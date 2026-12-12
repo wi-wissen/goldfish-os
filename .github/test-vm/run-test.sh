@@ -378,7 +378,7 @@ keymap=$(school_value KEYMAP)
 timezone=$(school_value TIMEZONE)
 IFS=, read -r -a langs <<< "${languages//[[:space:]]/}"
 system_lang=${langs[0]}
-vm_ssh localectl status | tee "$artifacts/localectl.txt"
+vm_ssh LC_ALL=C.UTF-8 localectl status | tee "$artifacts/localectl.txt"
 grep -q "System Locale: LANG=${system_lang}[_.]" "$artifacts/localectl.txt" ||
     fail "the system language is not ${system_lang}"
 grep -q "X11 Layout: ${keymap}\$" "$artifacts/localectl.txt" || fail "the keyboard layout is not ${keymap}"
@@ -549,7 +549,8 @@ case "$root_password" in
     '!'* | '*'*) pass "check 5: root is locked (password field '${root_password}')" ;;
     *) fail "root has a usable password" ;;
 esac
-sudo_schule=$(vm_root "sudo -l -U schule" || true)
+# English messages, whatever the system language.
+sudo_schule=$(vm_root "LC_ALL=C.UTF-8 sudo -l -U schule" || true)
 echo "$sudo_schule"
 grep -q "not allowed" <<< "$sudo_schule" || fail "schule may use sudo"
 schule_groups=$(vm_ssh id -nG schule) || fail "could not read the groups of schule"
