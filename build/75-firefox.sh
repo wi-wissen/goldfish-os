@@ -33,6 +33,37 @@ python3 -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' "$poli
     { echo "config/firefox/: a file is not valid JSON." >&2; exit 1; }
 install -D -m 0644 "$policy_source" /usr/share/goldfish/firefox/policies.json
 
+# Firefox's language packs for LANGUAGES, installed into the profile by the
+# same policy, from Fedora's files in the image (no download). Firefox then
+# shows its menus in the language of the session. (Fedora's start script
+# offers the language pack only as a sideloaded extension, which a profile
+# made in advance does not pick up.) English is built in.
+python3 - /usr/share/goldfish/firefox/policies.json "$(bash /ctx/system/usr/libexec/goldfish/env-value /ctx/config/school.env LANGUAGES)" <<'PY'
+import json, os, sys, zipfile
+policy_file, languages = sys.argv[1], sys.argv[2].split()
+policy = json.load(open(policy_file))
+settings = policy["policies"].setdefault("ExtensionSettings", {})
+for lang in languages:
+    if lang.split("_")[0] == "en":
+        continue
+    tag = lang.replace("_", "-")
+    for name in (tag, tag.split("-")[0]):
+        path = f"/usr/lib64/firefox/langpacks/langpack-{name}@firefox.mozilla.org.xpi"
+        if os.path.exists(path):
+            break
+    else:
+        sys.exit(f"config/school.env: Firefox has no language pack for '{lang}' in LANGUAGES.")
+    # Fedora's short names are links to a regional pack (pt -> pt-PT); the
+    # policy needs the ID that the pack itself carries.
+    path = os.path.realpath(path)
+    with zipfile.ZipFile(path) as xpi:
+        manifest = json.load(xpi.open("manifest.json"))
+    addon_id = (manifest.get("browser_specific_settings") or manifest["applications"])["gecko"]["id"]
+    settings[addon_id] = {"installation_mode": "force_installed", "install_url": f"file://{path}"}
+    print(f"Firefox language pack for {lang}: {addon_id}")
+json.dump(policy, open(policy_file, "w"), indent=2)
+PY
+
 # The policy file as a device without bookmarks gets it, written by the same
 # code as on the device; removed again at the end (the device writes its own).
 etc_firefox_existed=false

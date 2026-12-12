@@ -83,6 +83,18 @@
       "browser.newtabpage.pinned": {
         "Value": "[]",
         "Status": "default"
+      },
+      "extensions.getAddons.showPane": {
+        "Value": false,
+        "Status": "default"
+      },
+      "extensions.htmlaboutaddons.recommendations.enabled": {
+        "Value": false,
+        "Status": "default"
+      },
+      "browser.bookmarks.addedImportButton": {
+        "Value": true,
+        "Status": "default"
       }
     }
   }
