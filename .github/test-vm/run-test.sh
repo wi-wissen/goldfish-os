@@ -1075,16 +1075,16 @@ vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version,
 for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io; do
     grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in schule's Firefox"
 done
-# The extension buttons sit in the toolbar ("default_area": "navbar" in the
-# policy), not only in the extensions menu.
+# The buttons of uBlock Origin and Unhook sit in the toolbar ("default_area":
+# "navbar" in the policy), not only in the extensions menu.
 vm_root "cat ${profile_dir}/prefs.js" > "$work/firefox-prefs.js"
 python3 - "$work/firefox-prefs.js" <<'PY' || fail "the extension buttons are not in Firefox's toolbar"
 import json, re, sys
 line = next(l for l in open(sys.argv[1]) if '"browser.uiCustomization.state"' in l)
 state = json.loads(json.loads(re.search(r'user_pref\("browser.uiCustomization.state", (".*")\);', line).group(1)))
 navbar = state["placements"]["nav-bar"]
-wanted = ["ublock0_raymondhill_net-browser-action", "myallychou_gmail_com-browser-action",
-          "qrbeam_wi-wissen_github_io-browser-action"]
+# QR Beam has no toolbar button: its button sits in the address bar of web pages.
+wanted = ["ublock0_raymondhill_net-browser-action", "myallychou_gmail_com-browser-action"]
 print("toolbar:", navbar)
 sys.exit(0 if all(w in navbar for w in wanted) else 1)
 PY
@@ -1099,7 +1099,7 @@ print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
 pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-privacy-*.png, firefox-english.png, firefox-restart.png)"
-pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png; their buttons in the toolbar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
+pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png; uBlock Origin and Unhook in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"

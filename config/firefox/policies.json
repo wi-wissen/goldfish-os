@@ -16,8 +16,7 @@
       "qrbeam@wi-wissen.github.io": {
         "installation_mode": "force_installed",
         "install_url": "https://github.com/wi-wissen/qrbeam/releases/latest/download/qrbeam-firefox.xpi",
-        "updates_disabled": false,
-        "default_area": "navbar"
+        "updates_disabled": false
       }
     },
     "3rdparty": {
