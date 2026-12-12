@@ -17,14 +17,25 @@
 #                 and is active after the next restart
 #        check 4  Device Info shows the right version before and after
 #        check 5  root is locked, schule has no sudo, bootc's timer is off
+#        check 6  schule cannot keep anything over a restart: lingering, user
+#                 services, files outside the home, real name, network and
+#                 Bluetooth state; polkit denies what schule may not do and
+#                 allows what it needs; the Wi-Fi password stays secret
+#        check 7  the boot menu asks for a password before an entry can be
+#                 edited, but boots without one
+#        check 8  bootc switch is used when the device follows another image
+#        check 9  if the reset or the first-boot setup fails, schule is not
+#                 logged in and the screen shows a message
 #   Screenshots, the serial console and the journals end up in
 #   WORKDIR/artifacts.
 #
 # Test-only changes to the installed system, all made from outside:
-#   - kernel arguments console=ttyS0 (serial log) and systemd.wants=sshd.service
-#     (SSH for the test; sshd is off on Goldfish OS),
+#   - kernel argument console=ttyS0 (serial log),
+#   - sshd is enabled with a link in /etc/systemd/system (SSH for the test;
+#     sshd is off on Goldfish OS),
 #   - the local registry is allowed without TLS, and the device follows it
-#     instead of ghcr.io (/etc/goldfish/update-image).
+#     instead of ghcr.io (/etc/goldfish/update-image),
+#   - for check 7 only: the boot menu also uses the serial console.
 # The admin password is generated here and exists only for this run.
 set -euo pipefail
 
@@ -80,8 +91,12 @@ wait_for_ssh() {
     fail "the VM did not come up over SSH within 10 minutes"
 }
 
+monitor() {
+    echo "$1" | sudo socat - "UNIX-CONNECT:${work}/monitor.sock" > /dev/null
+}
+
 screenshot() {
-    echo "screendump ${artifacts}/$1 -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor.sock" > /dev/null
+    monitor "screendump ${artifacts}/$1 -f png"
     sleep 1
     sudo chown "$(id -u):$(id -g)" "$artifacts/$1"
     log "screenshot $1"
@@ -128,10 +143,41 @@ stop_as_root() { # unit
 
 json_value() { jq -r "$1" <<< "$2"; }
 
+# Prints "yes" if the command line succeeds as root in the VM, "no" if it
+# fails, and fails the test if the VM cannot be reached at all. Used for
+# checks that expect a failure, which must not pass just because SSH failed.
+vm_root_succeeds() {
+    local answer
+    answer=$(vm_root "if $1; then echo yes; else echo no; fi") || fail "the VM did not answer"
+    case "$answer" in
+        *yes) echo yes ;;
+        *no) echo no ;;
+        *) fail "unexpected answer: ${answer}" ;;
+    esac
+}
+
+# Size of the serial log now, and the part of it written after such a mark.
+serial_mark() { sudo stat -c %s "$artifacts/serial.log"; }
+serial_since() { sudo tail -c "+$(($1 + 1))" "$artifacts/serial.log" | tr -d '\r'; }
+
+# Asks polkit whether schule's graphical session may do something
+# (prints yes, no or auth for "needs a password").
+polkit_check() { # action
+    local result
+    result=$(vm_root "pkcheck --action-id $1 --process \$(pgrep -u schule -x gnome-shell | head -n 1) > /dev/null 2>&1; echo \$?") ||
+        fail "pkcheck could not be run"
+    case "$result" in
+        0) echo yes ;;
+        1) echo no ;;
+        2) echo auth ;;
+        *) fail "pkcheck for $1 ended with ${result}" ;;
+    esac
+}
+
 # At the end, also after a failure: save the journals of the Goldfish units
 # and make the artifacts readable for the upload step (QEMU runs as root).
 finish() {
-    vm_root "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u gdm.service -u bootc-fetch-apply-updates.timer" \
+    vm_root "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u gdm.service -u bootc-fetch-apply-updates.timer -u getty@tty1.service -u kmsconvt@tty1.service" \
         > "$artifacts/journal-goldfish.log" 2>&1 || true
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
 }
@@ -157,6 +203,9 @@ skopeo copy --preserve-digests --dest-tls-verify=false \
     "docker://${image}" "docker://${registry_host}/${repo}:latest"
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
 installed_image="${registry_host}/${repo}:latest"
+# A second tag of the same image for check 8 (only the manifest is copied).
+skopeo copy --preserve-digests --src-tls-verify=false --dest-tls-verify=false \
+    "docker://${registry_host}/${repo}:latest" "docker://${registry_host}/${repo}:original"
 
 version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' "$installed_image")
 next_version="${version}-next"
@@ -175,7 +224,7 @@ sudo podman run --rm --privileged --pid=host \
     "$installed_image" \
     bootc install to-disk --via-loopback --generic-image --wipe --filesystem xfs \
     --target-imgref "${registry_guest}/${repo}:latest" \
-    --karg console=ttyS0,115200 --karg systemd.wants=sshd.service \
+    --karg console=ttyS0,115200 \
     /output/disk.raw
 
 log "adding the installer's settings and the test registry to the disk"
@@ -197,7 +246,8 @@ put_file() { # path mode label content
     sudo setfattr -n security.selinux -v "system_u:object_r:$3:s0" "$1"
 }
 
-# What the installer will leave for the first boot (see goldfish-apply-setup).
+# What the installer will leave for the first boot (see goldfish-apply-setup),
+# in a directory only root can read (mode 0700), as the installer must do.
 put_file "$stateroot_var/lib/goldfish/setup/goldfish.env" 0600 var_lib_t "ROOM=Test
 NUMBER=01
 ADMIN_PASSWORD=${admin_password}
@@ -205,7 +255,12 @@ WIFI_SSID=\"Goldfish Test\"
 WIFI_PASSWORD=test-wifi-password
 BOOKMARKS=\"LernSax|https://www.lernsax.de;Example|https://example.org\"
 "
+sudo chmod 0700 "$stateroot_var/lib/goldfish/setup"
 sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$stateroot_var/lib/goldfish"
+# SSH for the test only: enable sshd the way "systemctl enable" would.
+sudo ln -s /usr/lib/systemd/system/sshd.service "$deploy_etc/systemd/system/multi-user.target.wants/sshd.service"
+sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 \
+    "$deploy_etc/systemd/system/multi-user.target.wants/sshd.service"
 put_file "$deploy_etc/containers/registries.conf.d/90-goldfish-test.conf" 0644 etc_t "[[registry]]
 location = \"${registry_guest}\"
 insecure = true
@@ -244,6 +299,17 @@ vm_ssh "jq -e '.policies.Bookmarks | length == 2' /etc/firefox/policies/policies
     fail "the Firefox bookmarks policy is missing"
 pass "device setup from the installer's goldfish.env applied (name test-01, admin in wheel, Wi-Fi, 2 bookmarks)"
 
+log "check 7a: boot menu password from ADMIN_PASSWORD"
+grub_user_cfg=$(vm_root "stat -c '%a %U' /boot/grub2/user.cfg && cat /boot/grub2/user.cfg") ||
+    fail "/boot/grub2/user.cfg is missing"
+grep -q '^600 root$' <<< "$grub_user_cfg" || fail "/boot/grub2/user.cfg is not mode 600, owned by root"
+grep -q '^GRUB2_PASSWORD=grub\.pbkdf2\.sha512\.10000\.[0-9A-F]*\.[0-9A-F]*$' <<< "$grub_user_cfg" ||
+    fail "/boot/grub2/user.cfg holds no PBKDF2 password hash"
+vm_root "grep -A 7 '01_users' /boot/grub2/grub.cfg" | tee "$artifacts/grub-users.cfg" | grep -q 'password_pbkdf2 root' ||
+    fail "the boot menu configuration does not load user.cfg"
+grub_hash_1=$(grep '^GRUB2_PASSWORD=' <<< "$grub_user_cfg")
+pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash of the admin password (mode 600), and grub.cfg loads it for the superuser root"
+
 log "check 1: automatic login of schule"
 wait_for_desktop
 sleep 20
@@ -259,9 +325,12 @@ esac
 sudo_schule=$(vm_root "sudo -l -U schule" || true)
 echo "$sudo_schule"
 grep -q "not allowed" <<< "$sudo_schule" || fail "schule may use sudo"
-! vm_ssh id -nG schule | grep -qw wheel || fail "schule is in wheel"
+schule_groups=$(vm_ssh id -nG schule) || fail "could not read the groups of schule"
+echo "groups of schule: ${schule_groups}"
+! grep -qw wheel <<< "$schule_groups" || fail "schule is in wheel"
 pass "check 5: schule has no sudo and is not in wheel"
-vm_root "runuser -u schule -- test -x /usr/bin/goldfish-update-now" && fail "schule can run the admin tools"
+[ "$(vm_root_succeeds "runuser -u schule -- test -x /usr/bin/goldfish-update-now")" = no ] ||
+    fail "schule can run the admin tools"
 pass "check 5: schule cannot run the admin tools"
 [ "$(vm_ssh systemctl is-enabled bootc-fetch-apply-updates.timer || true)" = masked ] ||
     fail "bootc-fetch-apply-updates.timer is not masked"
@@ -300,6 +369,75 @@ vm_root "runuser -u schule -- bash -c 'echo test > /var/home/schule/created-by-s
 vm_ssh "echo keep > ~/created-by-admin.txt"
 vm_root "ls -la /var/home/schule /var/home/schule/Downloads /var/tmp/schule-was-here.txt /var/home/admin/created-by-admin.txt"
 
+log "check 6a: what polkit allows schule's graphical session"
+for action in \
+    org.freedesktop.login1.set-self-linger \
+    org.freedesktop.login1.set-user-linger \
+    org.freedesktop.login1.set-reboot-to-firmware-setup \
+    org.freedesktop.login1.set-reboot-to-boot-loader-menu \
+    org.freedesktop.NetworkManager.settings.modify.system \
+    org.freedesktop.fwupd.update-internal-trusted \
+    org.freedesktop.fwupd.modify-device \
+    org.freedesktop.Flatpak.app-install \
+    org.freedesktop.sysupdate1.update \
+    io.github.wi_wissen.GoldfishOS.device-setup; do
+    answer=$(polkit_check "$action")
+    echo "${action}: ${answer}"
+    [ "$answer" = no ] || fail "polkit does not deny ${action} to schule (${answer})"
+done
+for action in \
+    org.freedesktop.udisks2.filesystem-mount \
+    org.freedesktop.udisks2.encrypted-unlock \
+    org.freedesktop.login1.reboot \
+    org.freedesktop.login1.power-off \
+    org.freedesktop.NetworkManager.network-control \
+    org.freedesktop.NetworkManager.settings.modify.own; do
+    answer=$(polkit_check "$action")
+    echo "${action}: ${answer}"
+    [ "$answer" = yes ] || fail "polkit does not allow ${action} to schule (${answer})"
+done
+pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firmware updates, software installs and Device setup to schule; mounting and unlocking USB sticks, restart, shutdown and own network connections stay allowed"
+
+log "check 6b: the Wi-Fi password stays secret"
+[ "$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")" = test-wifi-password ] ||
+    fail "root cannot read the Wi-Fi password (the check below would prove nothing)"
+psk_runuser=$(vm_root "runuser -u schule -- nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi 2>&1 || true") ||
+    fail "the VM did not answer"
+# The same from a program in schule's graphical session (its user manager).
+vm_root "systemd-run --quiet --user --machine=schule@.host --wait --property=StandardOutput=truncate:/var/tmp/goldfish-test-psk \
+    nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi || true"
+psk_session=$(vm_root "cat /var/tmp/goldfish-test-psk") || fail "nmcli did not run in schule's session"
+echo "as schule: '${psk_runuser}' / in schule's session: '${psk_session}'"
+! grep -q test-wifi-password <<< "${psk_runuser}${psk_session}" || fail "schule can read the Wi-Fi password"
+pass "check 6: schule cannot read the Wi-Fi password, neither with runuser nor in its session"
+
+log "check 6c: things schule could keep over a restart"
+linger=$(vm_root "runuser -u schule -- loginctl enable-linger 2>&1; echo \"exit=\$?\"") || fail "the VM did not answer"
+echo "$linger"
+grep -q '^exit=[1-9]' <<< "$linger" || fail "schule could switch on lingering"
+[ "$(vm_root_succeeds "test -e /var/lib/systemd/linger/schule")" = no ] || fail "the linger file of schule exists"
+# A device where lingering was switched on before the polkit rule existed,
+# with a service of schule that would start at boot.
+vm_root "touch /var/lib/systemd/linger/schule"
+units=/var/home/schule/.config/systemd/user
+vm_root "runuser -u schule -- bash -c 'mkdir -p ${units}/default.target.wants &&
+    printf \"[Service]\nExecStart=/usr/bin/touch /var/tmp/schule-service-ran\n[Install]\nWantedBy=default.target\n\" > ${units}/goldfish-test.service &&
+    ln -s ../goldfish-test.service ${units}/default.target.wants/goldfish-test.service'"
+# The real name, changed the way Settings does it (AccountsService).
+vm_root "runuser -u schule -- busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetRealName s 'Somebody Else'"
+[ "$(vm_root "getent passwd schule | cut -d: -f5")" = "Somebody Else" ] || fail "the real name of schule could not be changed for the test"
+# Files of schule outside its home, a crash dump, a network connection of
+# schule, Wi-Fi switched off, a paired Bluetooth device.
+vm_root "install -o schule -g schule -m 0644 /dev/null /var/lib/goldfish-test-of-schule &&
+    install -o schule -g schule -d /etc/goldfish-test-of-schule &&
+    mkdir -p /var/lib/systemd/coredump && touch /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst &&
+    printf '[connection]\nid=schule-test\ntype=ethernet\ninterface-name=eth9\npermissions=user:schule;\n' > /etc/NetworkManager/system-connections/schule-test.nmconnection &&
+    chmod 0600 /etc/NetworkManager/system-connections/schule-test.nmconnection &&
+    nmcli connection reload && nmcli radio wifi off &&
+    mkdir -p /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB &&
+    touch /var/lib/bluetooth/00:11:22:33:44:55/settings /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB/info"
+[ "$(vm_ssh nmcli radio wifi)" = disabled ] || fail "Wi-Fi could not be switched off for the test"
+
 log "check 3b: a newer image appears in the registry; Update now starts goldfish-update"
 sudo podman push --tls-verify=false "${registry_host}/${repo}:next" "docker://${registry_host}/${repo}:latest"
 # As admin, without sudo: the polkit rule lets wheel start the service (this
@@ -316,8 +454,14 @@ bootc_status=$(vm_root "bootc status --format json")
     fail "bootc status shows no staged ${next_version}"
 vm_root "bootc status"
 vm_root "journalctl -b -u goldfish-update.service --no-pager" | tee "$artifacts/goldfish-update.log"
-grep -q "Notifying schule" "$artifacts/goldfish-update.log" || fail "schule was not notified"
+grep -q "Notified schule" "$artifacts/goldfish-update.log" || fail "schule was not notified"
 pass "check 3: goldfish-update staged ${next_version} with bootc upgrade and notified schule; no restart"
+# A second check finds the same staged version and does not notify again.
+vm_ssh systemctl start goldfish-update.service || fail "the second run of goldfish-update.service failed"
+vm_root "journalctl -b -u goldfish-update.service --no-pager" > "$artifacts/goldfish-update.log"
+[ "$(grep -c "Notified schule" "$artifacts/goldfish-update.log")" = 1 ] || fail "schule was notified twice about ${next_version}"
+grep -q "already been told about ${next_version}" "$artifacts/goldfish-update.log" || fail "the second run did not recognise the notified version"
+pass "check 3: a second check does not notify schule again about ${next_version}"
 
 info=$(vm_ssh goldfish-device-info --json)
 echo "$info"
@@ -344,12 +488,34 @@ vm_root "ls -Zd /var/home/schule" | grep -q user_home_dir_t || fail "the new hom
 vm_root "journalctl -b -u goldfish-reset-home.service --no-pager" | tee "$artifacts/goldfish-reset-home.log"
 pass "check 2: the files of schule are gone after the restart, the file of admin stays; new home owned by schule, mode 700, labelled user_home_dir_t"
 
+log "check 6d: nothing of schule survived the restart"
+for path in /var/lib/systemd/linger/schule /var/home/schule/.config/systemd/user/goldfish-test.service \
+    /var/tmp/schule-service-ran /var/lib/goldfish-test-of-schule /etc/goldfish-test-of-schule \
+    /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst \
+    /etc/NetworkManager/system-connections/schule-test.nmconnection \
+    /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB; do
+    [ "$(vm_root_succeeds "test -e $path")" = no ] || fail "${path} survived the restart"
+done
+[ "$(vm_root_succeeds "test -e /var/lib/bluetooth/00:11:22:33:44:55/settings")" = yes ] ||
+    fail "the settings of the Bluetooth adapter were removed"
+[ "$(vm_root "getent passwd schule | cut -d: -f5")" = Schule ] || fail "the real name of schule was not restored"
+[ "$(vm_ssh nmcli radio wifi)" = enabled ] || fail "Wi-Fi is still switched off after the restart"
+[ "$(vm_root "systemctl show user@1000.service --property=ActiveEnterTimestampMonotonic --value")" -gt \
+  "$(vm_root "systemctl show goldfish-reset-home.service --property=ActiveEnterTimestampMonotonic --value")" ] ||
+    fail "the user manager of schule started before the reset had finished"
+[ "$(vm_root_succeeds "ls /var/log/journal/*/user-1000*.journal")" = no ] || fail "schule has its own journal file"
+vm_root "systemd-analyze cat-config systemd/journald.conf" | grep -q '^SplitMode=none' || fail "journald does not keep schule's messages in the system journal"
+pass "check 6: after the restart lingering, schule's user service, its files in /var and /etc, the crash dump, its network connection, the paired Bluetooth device and the changed real name are gone; Wi-Fi is on; schule has no readable journal file"
+
 log "check 3c / 4b: the new version is active"
 bootc_status=$(vm_root "bootc status --format json")
 vm_root "bootc status"
 [ "$(json_value .status.booted.image.version "$bootc_status")" = "$next_version" ] || fail "the booted version is not ${next_version}"
 [ "$(json_value .status.rollback.image.version "$bootc_status")" = "$version" ] || fail "the previous version is not kept for rollback"
 pass "check 3: ${next_version} is active after the restart; ${version} is kept as rollback"
+[ "$(vm_root "grep '^GRUB2_PASSWORD=' /boot/grub2/user.cfg")" = "$grub_hash_1" ] ||
+    fail "the boot menu password did not survive the update"
+pass "check 7: the device booted the update unattended, and the boot menu password survived it"
 info=$(vm_ssh goldfish-device-info --json)
 echo "$info"
 vm_ssh goldfish-device-info --text
@@ -390,6 +556,93 @@ vm_ssh "jq -e '(.policies.Bookmarks == null) and .policies.DisplayBookmarksToolb
     fail "Device setup did not remove the bookmarks"
 vm_ssh cat /etc/goldfish/device.env
 pass "Device setup: device renamed to test-02, bookmarks removed, toolbar hidden"
+
+log "Device setup: only a new admin password (the boot menu password follows)"
+new_admin_password=$(openssl rand -hex 16)
+echo "::add-mask::${new_admin_password}"
+printf '%s\n' "$admin_password" "ADMIN_PASSWORD=${new_admin_password}" |
+    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+admin_password=$new_admin_password
+[ "$(vm_ssh hostname)" = test-02 ] || fail "changing only the password changed the device name"
+grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work for sudo, or user.cfg is gone"
+[ "$grub_hash_2" != "$grub_hash_1" ] || fail "the boot menu password did not change with the admin password"
+pass "Device setup: only the admin password changed; sudo works with the new one, and the boot menu password changed with it"
+
+log "Device setup: a new Wi-Fi name without a password keeps the saved password"
+printf '%s\n' "$admin_password" 'WIFI_SSID="Goldfish Other"' |
+    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+[ "$(vm_root "nmcli -s -g 802-11-wireless.ssid,802-11-wireless-security.psk connection show goldfish-wifi")" = "Goldfish Other:test-wifi-password" ] ||
+    fail "the Wi-Fi name was not changed or the saved password was not kept"
+pass "Device setup: Wi-Fi name changed, saved password kept"
+
+log "check 8: the device follows another image, goldfish-update switches with bootc switch"
+vm_root "echo ${registry_guest}/${repo}:original > /etc/goldfish/update-image"
+vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
+vm_root "journalctl -b -u goldfish-update.service --no-pager -n 20" | tee "$artifacts/goldfish-update-switch.log" |
+    grep -q "switching to registry:${registry_guest}/${repo}:original" || fail "goldfish-update did not switch"
+bootc_status=$(vm_root "bootc status --format json")
+[ "$(json_value .spec.image.image "$bootc_status")" = "${registry_guest}/${repo}:original" ] &&
+    [ "$(json_value .spec.image.transport "$bootc_status")" = registry ] ||
+    fail "bootc does not follow ${registry_guest}/${repo}:original from the registry"
+[ "$(json_value .status.staged.image.version "$bootc_status")" = "$version" ] || fail "${version} is not staged after the switch"
+pass "check 8: goldfish-update used bootc switch for another image; ${version} from :original is staged"
+
+# --- 3. Failures at boot and the boot menu (last restart) ------------------
+
+log "check 9a: preparing a failing reset and a failing first-boot setup"
+# A file in schule's home that cannot be deleted makes the reset fail.
+vm_root "touch /var/home/schule/goldfish-test-undeletable && chattr +i /var/home/schule/goldfish-test-undeletable"
+# Installer settings with an invalid room make the first-boot setup fail.
+vm_root "install -d -m 0700 /var/lib/goldfish/setup && printf 'ROOM=no-good!\nNUMBER=01\n' > /var/lib/goldfish/setup/goldfish.env"
+
+log "check 7b: preparing the boot menu for the test (serial console, shown for 60 s once)"
+vm_root "unshare --mount --propagation private -- sh -c 'mount -o remount,rw /boot &&
+    printf \"serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial\n\" > /boot/grub2/console.cfg &&
+    grub2-editenv /boot/grub2/grubenv set menu_show_once_timeout=60'"
+
+mark=$(serial_mark)
+old_boot=$(boot_id)
+log "restarting the VM"
+vm_root "systemctl reboot" || true
+deadline=$((SECONDS + 180))
+until serial_since "$mark" | grep -q "ostree:0"; do
+    [ $SECONDS -lt $deadline ] || fail "the boot menu did not appear on the serial console"
+    sleep 1
+done
+sleep 2
+screenshot grub-menu.png
+monitor "sendkey e"
+sleep 3
+screenshot grub-username.png
+serial_since "$mark" > "$artifacts/serial-grub.log"
+grep -q "Enter username" "$artifacts/serial-grub.log" || fail "the boot menu let an entry be edited without asking for a user name"
+pass "check 7: pressing e in the boot menu asks for a user name"
+# Wrong (empty) user name and password, then start the selected entry.
+monitor "sendkey ret"
+sleep 2
+monitor "sendkey ret"
+sleep 5
+monitor "sendkey ret"
+sleep 5
+monitor "sendkey ret" # in case GRUB waited for a key after "access denied"
+wait_for_ssh "$old_boot"
+pass "check 7: the selected entry starts without a password"
+
+log "check 9b: after the failed reset and setup"
+sleep 30
+[ "$(vm_ssh systemctl is-active goldfish-reset-home.service || true)" = failed ] || fail "goldfish-reset-home.service did not fail"
+[ "$(vm_ssh systemctl is-active goldfish-firstboot-setup.service || true)" = failed ] || fail "goldfish-firstboot-setup.service did not fail"
+[ "$(vm_ssh systemctl is-active gdm.service || true)" != active ] || fail "the login screen started although the reset failed"
+[ -z "$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"'")" ] || fail "schule is logged in although the reset failed"
+[ "$(vm_ssh systemctl is-active getty@tty1.service || true)" = active ] || fail "the text console with the message is not running"
+vm_root "cat /etc/issue.d/50-goldfish-goldfish-reset-home.issue /etc/issue.d/50-goldfish-goldfish-firstboot-setup.issue" |
+    tee "$artifacts/boot-failure-messages.txt"
+grep -q "could not be reset" "$artifacts/boot-failure-messages.txt" || fail "no message about the failed reset"
+grep -q "konnte nicht zurückgesetzt werden" "$artifacts/boot-failure-messages.txt" || fail "no German message about the failed reset"
+grep -q "could not be applied" "$artifacts/boot-failure-messages.txt" || fail "no message about the failed setup"
+grep -q "Room and number" "$artifacts/boot-failure-messages.txt" || fail "the setup message does not show the error"
+screenshot boot-failure.png
+pass "check 9: with a failed reset and setup, schule is not logged in, the login screen does not start, and tty1 shows the messages in English and German"
 
 echo
 echo "All checks passed."
