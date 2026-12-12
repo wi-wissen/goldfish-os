@@ -855,16 +855,19 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     # portal. Started with a file, Video Player sometimes stays without a
     # window in the VM (no 3D graphics there; its GPU set-up fails and falls
     # back to software). Then it is started without a file first, as from the
-    # menu (that always works, check 17), and gets the file once its window
-    # is there.
+    # menu (that always works, check 17), and opens the file in a new window
+    # (a running Video Player opens files only with --new-window).
     shown=no
     for attempt in 1 2; do
         wake_screen
-        if [ "$attempt" = 2 ]; then
+        if [ "$attempt" = 1 ]; then
+            in_session "goldfish-test-video-${file%%.*}-1" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
+        else
             in_session "goldfish-test-video-${file%%.*}-window" flatpak run org.gnome.Showtime
             sleep 8
+            in_session "goldfish-test-video-${file%%.*}-2" flatpak run --file-forwarding org.gnome.Showtime --new-window @@ "/var/home/schule/Videos/${file}" @@
+            sleep 3
         fi
-        in_session "goldfish-test-video-${file%%.*}-${attempt}" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
         for _ in 1 2 3 4 5 6; do
             sleep 1
             screenshot "video/${file}-start.png"
@@ -1018,6 +1021,26 @@ grep -q "water cycle" <<< "$english_text" || fail "the English test page did not
 if grep -q -i -E "bersetz|translat" <<< "$english_text"; then
     fail "Firefox offers to translate the English page (firefox-english.png)"
 fi
+# A search from the address bar goes to DuckDuckGo (the policy's engine, by
+# POST): results centred, no ads, and the search term not in the history.
+press ctrl-t
+sleep 2
+for letter in p h o t o s y n t h e s e; do press "$letter"; done
+press ret
+sleep 10
+wake_screen
+screenshot firefox-search.png
+search_text=$(ocr firefox-search.png)
+grep -q -i "duckduckgo" <<< "$search_text" || fail "the search from the address bar did not go to DuckDuckGo (firefox-search.png)"
+grep -q -i "photosynthese" <<< "$search_text" || fail "DuckDuckGo shows no results for the search (firefox-search.png)"
+history=$(vm_root "rm -rf /tmp/goldfish-places && mkdir /tmp/goldfish-places && cp ${profile_dir}/places.sqlite* /tmp/goldfish-places/ &&
+    python3 -c 'import sqlite3; [print(r[0]) for r in sqlite3.connect(\"/tmp/goldfish-places/places.sqlite\").execute(\"select url from moz_places\")]'")
+echo "history: $(tr '\n' ' ' <<< "$history")"
+# The English test page opened before is there, so the history is recorded.
+grep -q "127.0.0.1:8099" <<< "$history" || fail "Firefox records no history, so the history check proves nothing"
+if grep -q -i "photosynthese" <<< "$history"; then
+    fail "the search term is in Firefox's history"
+fi
 test_cookies() { # prints the number of goldfish_test cookies in schule's profile
     vm_root "rm -rf /tmp/goldfish-cookies && mkdir /tmp/goldfish-cookies && cp ${profile_dir}/cookies.sqlite* /tmp/goldfish-cookies/ &&
         python3 -c 'import sqlite3; print(sqlite3.connect(\"/tmp/goldfish-cookies/cookies.sqlite\").execute(\"select count(*) from moz_cookies where name = ?\", (\"goldfish_test\",)).fetchone()[0])'"
@@ -1072,7 +1095,7 @@ wrong = {k: stored.get(k) for k, v in wanted.items() if stored.get(k) != v}
 print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
-pass "check 20: no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-privacy-*.png, firefox-english.png, firefox-restart.png)"
+pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-privacy-*.png, firefox-english.png, firefox-restart.png)"
 pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png; their buttons in the toolbar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"

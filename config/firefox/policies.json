@@ -47,7 +47,7 @@
     },
     "FirefoxHome": {
       "Search": true,
-      "TopSites": true,
+      "TopSites": false,
       "SponsoredTopSites": false,
       "Highlights": false,
       "Pocket": false,
@@ -55,12 +55,31 @@
       "SponsoredPocket": false,
       "SponsoredStories": false,
       "Snippets": false,
-      "Locked": false
+      "Locked": true
     },
     "FirefoxSuggest": {
       "WebSuggestions": false,
       "SponsoredSuggestions": false,
-      "ImproveSuggest": false
+      "ImproveSuggest": false,
+      "Locked": true
+    },
+    "SearchEngines": {
+      "Add": [
+        {
+          "Name": "DuckDuckGo Schule",
+          "Description": "DuckDuckGo: results centred, no ads, no reminders, search terms sent by POST",
+          "URLTemplate": "https://duckduckgo.com/",
+          "Method": "POST",
+          "PostData": "q={searchTerms}&km=m&k1=-1&kax=-1&kak=-1&kaq=-1&kao=-1&kap=-1&kau=-1&kpsb=-1&kg=p",
+          "SuggestURLTemplate": "https://duckduckgo.com/ac/?q={searchTerms}&type=list",
+          "IconURL": "https://duckduckgo.com/favicon.ico",
+          "Alias": "@ddg"
+        }
+      ],
+      "Default": "DuckDuckGo Schule",
+      "Remove": [
+        "DuckDuckGo"
+      ]
     },
     "UserMessaging": {
       "ExtensionRecommendations": false,
