@@ -1,11 +1,13 @@
 # Goldfish OS image.
 # Built by .github/workflows/build-image.yml; see README.md for a local build.
 
-# Build context: make build/ and config/ available to the build steps
-# without copying them into the final image.
+# Build context: make the repository parts the build steps need available
+# without copying them into the final image as they are.
 FROM scratch AS ctx
 COPY build /build
 COPY config /config
+COPY system /system
+COPY branding /branding
 
 # Base image. The Fedora release is pinned here; moving to the next release is
 # one commit, made after the VM test has passed on a branch.
