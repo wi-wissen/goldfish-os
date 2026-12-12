@@ -38,7 +38,8 @@ def changed(before, after):
 
 
 def name_of(rgb):
-    best, distance = "other", 90.0 ** 2 * 3
+    # Close to one of the test colours only; the wallpaper's orange is not red.
+    best, distance = "other", 60.0 ** 2 * 3
     for name, ref in COLOURS.items():
         d = sum((x - y) ** 2 for x, y in zip(rgb, ref))
         if d < distance:

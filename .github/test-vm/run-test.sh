@@ -827,8 +827,25 @@ mkdir -p "$artifacts/video"
 for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     put_schule "$work/videos/$file" "Videos/$file"
     # As the menu entry does: the file is handed over through the document portal.
-    in_session "goldfish-test-video-${file%%.*}" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
-    sleep 4
+    # Video Player's window sometimes does not appear on the first start in
+    # the VM (software rendering); then it is started a second time.
+    shown=no
+    for attempt in 1 2; do
+        in_session "goldfish-test-video-${file%%.*}-${attempt}" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
+        for _ in 1 2 3 4 5 6; do
+            sleep 1
+            screenshot "video/${file}-start.png"
+            changed=$(image_tool changed "$artifacts/apps-baseline.png" "$artifacts/video/${file}-start.png")
+            if awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }'; then
+                shown=yes
+                break
+            fi
+        done
+        [ "$shown" = yes ] && break
+        echo "Video Player showed no window for ${file} (attempt ${attempt})"
+        close_app org.gnome.Showtime
+    done
+    [ "$shown" = yes ] || fail "Video Player showed no window for ${file}"
     colours=()
     last=none
     pressed=no
