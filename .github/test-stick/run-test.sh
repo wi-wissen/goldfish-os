@@ -248,7 +248,8 @@ if [ "$mode" = refuse ]; then
     sleep 3
     screenshot 02-refused.png
     serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
-    grep -a -q 'STATE failed: This is the network stick' "$artifacts/installer.log" ||
+    # The message in the installer's language (first entry of LANGUAGES).
+    grep -a -q -E 'STATE failed: (This is the network stick|Dies ist der Netzwerk-Stick)' "$artifacts/installer.log" ||
         fail "the installer did not stop with the network stick's message"
     grep -a -E 'STATE (questions|summary|installing)' "$artifacts/installer.log" &&
         fail "the installer went on after the refusal"

@@ -185,7 +185,6 @@ jobs:
             (cd upload/full && sha256sum "$img".xz.[0-9]*)
             (cd upload/network && sha256sum "$netimg.xz")
           } > SHA256SUMS
-          rm "$img.xz"
           for dir in upload/full upload/network; do cp SHA256SUMS stick.env "$dir/"; done
           size() { echo "$(($(stat -c %s "$1") / 1024 / 1024)) MiB ($(stat -c %s "$1") bytes)"; }
           {
@@ -202,6 +201,7 @@ jobs:
             echo "| \`$netimg.xz\` | $(size "upload/network/$netimg.xz") |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           cat SHA256SUMS
+          rm "$img.xz"
 
       - name: Upload full stick image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

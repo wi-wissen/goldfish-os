@@ -111,8 +111,8 @@ and with the same `GOLDFISH` drive and questions:
 
 | Download | Content | Boot menu | Use it when |
 | --- | --- | --- | --- |
-| `goldfish-installer-<version>.img.xz.001`, `.002` (full stick, about 4 GB, USB stick of 8 GB or more) | the installer and the Goldfish OS image | *Install from this stick* (default), *Install over the network* | the device has no network during the installation, or the network is slow |
-| `goldfish-netinstaller-<version>.img.xz` (network stick, about 1.5 GB, one file, any USB stick of 2 GB or more) | the installer only | *Install over the network* | the device has a cable or the Wi-Fi from `goldfish.env` during the installation; quick to download and to write onto several sticks |
+| `goldfish-installer-<version>.img.xz.001`, `.002` (full stick: 3.2 GiB to download, 4.1 GiB on the stick, USB stick of 8 GB or more) | the installer and the Goldfish OS image | *Install from this stick* (default), *Install over the network* | the device has no network during the installation, or the network is slow |
+| `goldfish-netinstaller-<version>.img.xz` (network stick: one file of 650 MiB, 1.3 GiB on the stick, USB stick of 2 GB or more) | the installer only | *Install over the network* | the device has a cable or the Wi-Fi from `goldfish.env` during the installation; quick to download and to write onto several sticks |
 
 `SHA256SUMS` covers all files of both downloads. The workflow tests the sticks in
 virtual machines: the full stick installs from the stick, unattended; the network stick
