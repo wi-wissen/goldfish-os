@@ -114,14 +114,16 @@ device_info_screenshot() {
 
 # Shows a tool as root on the screen of schule's session, for screenshots of
 # the admin tools, which schule itself cannot start. The tool runs in root's
-# own user manager (so it has its own D-Bus session bus) and draws on
-# schule's Wayland display.
+# own user manager (kept running with linger), so it has its own D-Bus
+# session bus, and draws on schule's Wayland display.
 show_as_root() { # unit command
-    vm_root "systemctl start user@0.service && systemd-run --quiet --user --machine=root@.host --unit=$1 --setenv=WAYLAND_DISPLAY=/run/user/1000/wayland-0 $2"
+    vm_root "loginctl enable-linger root && systemctl start user@0.service &&
+        systemd-run --quiet --user --machine=root@.host --unit=$1 --setenv=WAYLAND_DISPLAY=/run/user/1000/wayland-0 $2"
 }
 
 stop_as_root() { # unit
-    vm_root "systemctl --user --machine=root@.host stop $1" || true
+    vm_root "systemctl --user --machine=root@.host stop $1; journalctl -b --no-pager -o cat USER_UNIT=$1.service" \
+        > "$artifacts/$1.log" 2>&1 || true
 }
 
 json_value() { jq -r "$1" <<< "$2"; }
