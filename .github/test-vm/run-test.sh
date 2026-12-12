@@ -631,9 +631,16 @@ echo "schule with DCONF_PROFILE=user: ${escape//$'\n'/ }"
 [ "$escape" = "false
 false" ] || fail "schule escapes the locks with DCONF_PROFILE=user"
 as_schule "gnome-extensions disable dash-to-panel@jderose9.github.com" || true
-sleep 2
-as_schule "env LC_ALL=C.UTF-8 gnome-extensions info dash-to-panel@jderose9.github.com" | grep -q "State: ACTIVE" ||
-    fail "schule could switch off Dash to Panel"
+# GNOME Shell turns the extension back on, which rebuilds the taskbar; while
+# it does, gnome-extensions may not reach the Shell. Ask up to 30 seconds.
+taskbar_state=unknown
+for _ in $(seq 10); do
+    sleep 3
+    taskbar_state=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info dash-to-panel@jderose9.github.com" 2>&1 | sed -n 's/^ *State: //p' || true)
+    [ -n "$taskbar_state" ] && break
+done
+echo "Dash to Panel after schule tried to switch it off: ${taskbar_state:-no answer}"
+[ "$taskbar_state" = ACTIVE ] || fail "schule could switch off Dash to Panel"
 pass "check 11: schule cannot change the locked settings (not even with DCONF_PROFILE=user) or switch off the taskbar"
 
 # The admin account reads the normal profile "user" (no /run/dconf/user file
