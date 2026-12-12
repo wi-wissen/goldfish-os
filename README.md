@@ -91,7 +91,8 @@ device to a local registry. Delete the file to return to `:latest`.
 The installer leaves its settings for the first boot in `/var/lib/goldfish/setup/`
 (`goldfish.env`, optionally `wallpaper.jpg`). It must create this directory with mode
 `0700`, owned by root, because `goldfish.env` holds passwords; the first-boot setup
-deletes it after it has applied the settings.
+overwrites its files (`shred`) and deletes it after it has applied the settings. The
+overwrite is best effort: on an SSD the old blocks may survive until the disk reuses them.
 
 `school.env` and `goldfish.env` are read as text, never run as shell code. Values with
 spaces or ` #` belong in quotes; without quotes, ` #` starts a comment. The full rules
@@ -110,8 +111,9 @@ the network with the stick pulled after the questions). It runs when started by 
 (optionally with an image version; empty means the version of `:latest`) and when the
 installer changes, not after every image build: installed devices update themselves.
 
-The stick has a GPT partition table and boots on x86-64 UEFI, also with Secure Boot
-(Fedora's signed shim, GRUB and kernel):
+The stick image is about 4 GB, so the USB stick needs 8 GB or more. It has a GPT
+partition table and boots on x86-64 UEFI, also with Secure Boot (Fedora's signed shim,
+GRUB and kernel):
 
 | Partition | Content |
 | --- | --- |
@@ -119,9 +121,11 @@ The stick has a GPT partition table and boots on x86-64 UEFI, also with Secure B
 | 2 EFI system partition, FAT32 | Boot loader at `EFI/BOOT/BOOTX64.EFI`, boot menu (`EFI/BOOT/grub.cfg`), kernel and initramfs of the installer |
 | 3 `GOLDFISH-SYS`, ext4, type "Linux filesystem" | The installer's live system (`LiveOS/squashfs.img`) and the Goldfish OS image as an OCI directory (`oci/`, layers and digests exactly as in the registry) |
 
-Windows assigns drive letters only to "basic data" partitions; it mounts the EFI system
-partition and partitions of unknown types without showing them. Windows 10 1703 and
-later show several partitions of a USB stick.
+Windows gives a drive letter only to the "basic data" partition, so it shows just the
+`GOLDFISH` drive; the EFI system partition and the Linux partition get no drive letter
+and stay hidden. Windows 10 1703 and later show several partitions of a USB stick. If
+the drive is renamed in Windows, the installer still finds it as the stick's first
+partition.
 
 The installer is a small Fedora live system ([`installer/Containerfile`](installer/Containerfile),
 the script [`goldfish-installer`](installer/rootfs/usr/libexec/goldfish-installer/goldfish-installer)),
@@ -131,21 +135,35 @@ installs with `bootc install to-disk`:
 
 1. It copies `goldfish.env` (also `goldfish.env.txt`) and `wallpaper.jpg` from the
    stick into memory. Without `goldfish.env` it asks for the Wi-Fi and the admin
-   password. It stops before erasing anything if a value would make the first boot fail.
+   password. It stops before erasing anything if a value would make the first boot fail:
+   it runs the device's own checks (`check()` of `goldfish-apply-setup`, copied into the
+   live system when the stick is built), and it also stops for the example password,
+   a file saved as UTF-16 and an unquoted value that a ` #` cuts short.
 2. It asks for room and number (letters and digits), unless the kernel arguments
    `goldfish.room=` and `goldfish.number=` give them.
-3. It shows the device name and the target disk for five seconds; any key cancels.
-   The target is always a whole internal disk: never the stick, a USB or removable disk,
-   a memory card or a disk below 20 GB; NVMe before SATA before eMMC, then by name. If
-   there is none, it stops without changing anything.
+3. It chooses the target, always a whole internal disk: never the stick, a USB,
+   removable or hot-pluggable disk (Thunderbolt and USB4 enclosures, if the firmware
+   marks their ports as external, as the kernel expects), a read-only disk, a memory
+   card or a disk below 20 GB. If there is none, it stops without changing anything. If
+   there are several, it lists them with model, size and connection (NVMe before SATA
+   before eMMC, then by name) and asks for the number of the disk to erase; there is no
+   default, also not in an unattended installation. Then it shows the device name and
+   the target disk for five seconds; any key cancels.
 4. *Install over the network* only: it connects by cable, or without a cable with the
-   Wi-Fi from `goldfish.env`, and asks the registry which version `IMAGE:latest` is.
+   Wi-Fi from `goldfish.env`, sets the clock from the internet (`chronyd -q`, at most
+   about 20 seconds; NTP blocked in the network only means the firmware's clock is
+   used), and asks the registry which version `IMAGE:latest` is. If the registry's
+   certificate is refused because the clock is wrong, the screen says so.
 5. It appends a line to `inventory.csv` on the stick: `name`, `room`, `number`,
    `mac_wired`, `mac_wireless` (permanent addresses of the built-in cards, USB adapters
    left out), `serial` (from the firmware), `date`, `image_version`. The first line is
    this header; line ends are CRLF; the separator is `;` (what Excel expects in German
-   and most other languages), or `,` if the first language is English.
-   *Install over the network* then shows "You can remove the stick now".
+   and most other languages), or `,` if the first language is English. The line is
+   written before the disk is erased; if the same device is installed again under the
+   same name (after a failed attempt, for example), its earlier line is replaced.
+   *Install over the network* then shows "You can remove the stick now". That is the
+   moment to pull the stick, not earlier: the connection to the registry has been
+   checked and the inventory line is on the stick.
 6. It erases the disk and installs the image from the stick (*Install from this stick*)
    or the version from step 4 from the registry. Either way the device follows
    `IMAGE:latest` from the registry afterwards, and the first update check downloads
@@ -163,10 +181,35 @@ system.
 The compressed stick image is larger than 2 GiB, the limit for a file attached to a
 GitHub release, because the image layers on it are already compressed. The workflow
 therefore cuts `goldfish-installer-<version>.img.xz` into parts of 1900 MiB
-(`.img.xz.001`, `.002`, ...) with a `SHA256SUMS` file. To join them: on Windows
+(`.img.xz.001`, `.002`, ...) with a `SHA256SUMS` file, which lists the parts and the
+joined file. To join them: on Windows
 `copy /b goldfish-installer-<version>.img.xz.001 + goldfish-installer-<version>.img.xz.002 goldfish-installer-<version>.img.xz`
 (or open the `.001` file with 7-Zip), on Linux and macOS `cat goldfish-installer-<version>.img.xz.0* > goldfish-installer-<version>.img.xz`.
+To check the download, run `sha256sum -c --ignore-missing SHA256SUMS` in the
+download folder on Linux; it checks whichever of the listed files are there (the parts,
+and the joined file once it exists). On Windows, compare the output of
+`certutil -hashfile goldfish-installer-<version>.img.xz SHA256` after joining with the
+line for the `.img.xz` in `SHA256SUMS`.
 Rufus (in DD mode), balenaEtcher and Fedora Media Writer write the `.img.xz` directly.
+
+`goldfish.env` on the stick holds `ADMIN_PASSWORD`, `WIFI_SSID`, `WIFI_PASSWORD`,
+optionally `WIFI_HIDDEN=yes` for a network that does not announce its name, and
+`BOOKMARKS` (see [`goldfish.env.example`](installer/stick/goldfish.env.example)). The
+Wi-Fi connection uses WPA personal (`key-mgmt=wpa-psk`), with which NetworkManager also
+uses WPA3 (SAE) when the Wi-Fi card supports it, so WPA2, mixed WPA2/WPA3 and WPA3-only
+networks work; the password has 8 to 63 characters in every case.
+
+Where the installer stick differs from the specification:
+
+- The release file is cut into parts below 2 GiB (`.img.xz.001`, ...), because the
+  compressed image does not fit into one release file.
+- `inventory.csv` has a header line and uses `;` as separator (`,` for English), so
+  that Excel opens it in columns; the specification only names the fields.
+- The boot menu entry accepts `goldfish.karg=ARG` (repeatable), a kernel argument for
+  the installed system; the VM test uses it for a serial console.
+- With more than one internal disk the installer asks which one to erase (the
+  specification assumes one internal disk).
+- `goldfish.env` may also hold `WIFI_HIDDEN`.
 
 ## Known limits
 
