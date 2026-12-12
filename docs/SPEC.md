@@ -165,6 +165,7 @@ Set through `policies.json`:
 - German interface, English available.
 - Clean start page: no sponsored tiles, no recommended stories, no first-run and "what's new" pages.
 - Passwords are not offered for saving; telemetry and the default-browser question are off.
+- Firefox never saves passwords, payment cards or addresses; cookies, site data, history, form data and cache are deleted when Firefox is closed; English pages get no translation offer (maintainer's instruction of 12 Dec).
 - Bookmarks come from BOOKMARKS in goldfish.env on the installer stick and appear in the bookmarks toolbar. Without that entry there are no bookmarks and the toolbar stays hidden.
 
 Unhook's switches come from the Firefox profile in `home-template`:
