@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares where the pages of PDF files begin (VM test, check 20).
+"""Compares where the pages of PDF files begin (VM test, check 21).
 
     compare-pdfs.py same A.pdf B.pdf        exit 0 if the page breaks are equal
     compare-pdfs.py different A.pdf B.pdf   exit 0 if they differ

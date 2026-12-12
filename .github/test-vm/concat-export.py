@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Cuts and exports a video with Concat, without its window (VM test, check 18).
+"""Cuts and exports a video with Concat, without its window (VM test, check 19).
 
     concat-export.py INPUT.mp4 OUTPUT.mp4
 

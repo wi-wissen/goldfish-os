@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the test videos for the VM test (checks 17 and 18):
+# Makes the test videos for the VM test (checks 18 and 19):
 #
 #   make-test-videos.sh DIR
 #
