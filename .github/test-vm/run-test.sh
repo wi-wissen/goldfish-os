@@ -508,11 +508,11 @@ echo "app IDs: ${app_ids[*]}"
 for app in "${app_ids[@]}"; do
     vm_ssh "flatpak info --system ${app} > /dev/null" || fail "${app} is not installed system-wide"
 done
-# Disabled remotes are not listed; the filter column is empty without a filter.
+# Disabled remotes are not listed; the filter column shows "-" without a filter.
 remotes=$(vm_ssh "flatpak remotes --system --columns=name,filter")
 echo "$remotes"
 awk '$1 == "flathub"' <<< "$remotes" | grep -q . || fail "the Flathub remote is missing or disabled"
-[ -z "$(awk '$1 == "flathub" {print $2}' <<< "$remotes")" ] || fail "the Flathub remote has a filter"
+[ "$(awk '$1 == "flathub" {print $2}' <<< "$remotes")" = - ] || fail "the Flathub remote has a filter"
 ! grep -q "^fedora" <<< "$remotes" || fail "Fedora's Flatpak remote is configured"
 flatpak_langs=$(vm_ssh "flatpak config --system --get languages")
 expected_langs=$(school_value LANGUAGES | tr -d '[:space:]' | tr ',' '\n' | sed 's/_.*//' | awk '!seen[$0]++' | paste -s -d ';')
