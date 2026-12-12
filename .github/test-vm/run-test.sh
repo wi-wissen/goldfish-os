@@ -468,19 +468,17 @@ grep -q -z -E "Goldfish OS.*[0-9]+ von [0-9]+: " <<< "$notification_text" ||
     fail "goldfish-apps.service was not restarted"
 pass "check 16: after a hard kill systemd restarted goldfish-apps; schule sees the progress in German in the notification list (apps-notification.png)"
 
-# Waiting for the end; the final notification is caught on the way.
+# Waiting for the end; then the final notification in the notification list.
 deadline=$((SECONDS + 2700))
-final_shot=no
 until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q 'apps of the list are installed'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not finish within 45 minutes"
-    if [ "$final_shot" = no ] && vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q '^Notified schule: Apps installiert'"; then
-        screenshot apps-installed.png
-        final_shot=yes
-    fi
-    sleep 2
+    sleep 5
 done
-[ "$final_shot" = yes ] || screenshot apps-installed.png
 sleep 5
+press meta_l-v
+sleep 2
+screenshot apps-installed.png
+press esc
 vm_root "journalctl --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps.log"
 grep -q "^All ${app_count} apps of the list are installed." "$artifacts/goldfish-apps.log" ||
     fail "goldfish-apps did not report all ${app_count} apps as installed"
