@@ -743,7 +743,7 @@ pass "check 13: gnome-remote-desktop, gnome-user-share and rygel are not install
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
 vm_ssh "grep -x -c -e 'BrowseRemoteProtocols dnssd' -e 'CreateIPPPrinterQueues Driverless' /etc/cups/cups-browsed.conf" | grep -qx 2 ||
     fail "cups-browsed does not browse DNS-SD or does not create driverless queues"
-vm_ssh "grep -x -c -e 'PreserveJobHistory No' -e 'PreserveJobFiles No' /etc/cups/cupsd.conf" | grep -qx 2 ||
+vm_root "grep -x -c -e 'PreserveJobHistory No' -e 'PreserveJobFiles No' /etc/cups/cupsd.conf" | grep -qx 2 ||
     fail "CUPS keeps the history or the files of finished print jobs"
 pass "check 13: Avahi, CUPS and cups-browsed are running; BrowseRemoteProtocols dnssd, CreateIPPPrinterQueues Driverless, PreserveJobHistory No, PreserveJobFiles No"
 
