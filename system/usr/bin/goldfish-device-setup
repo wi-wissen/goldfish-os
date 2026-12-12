@@ -1,0 +1,139 @@
+#!/usr/bin/python3
+"""Device setup (admin account only): asks the same questions as the
+installer (room, number, Wi-Fi, admin password, bookmarks) and applies them.
+
+The answers are handed to /usr/libexec/goldfish/goldfish-apply-setup, the same
+script that applies the installer's settings on the first boot. It runs as
+root through pkexec, which asks for the admin password. Passwords travel on
+stdin and are never written to a file.
+"""
+
+import socket
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk  # noqa: E402
+
+sys.path.insert(0, "/usr/lib/goldfish")
+from goldfish_common import DEVICE_ENV, read_env_file, tr  # noqa: E402
+
+APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceSetup"
+APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
+
+
+def quote(value):
+    """Write a value for the KEY="value" file format."""
+    return '"' + value.replace("\n", " ") + '"'
+
+
+class SetupWindow(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
+                         default_width=560, default_height=720)
+        current = read_env_file(DEVICE_ENV)
+        if "ROOM" not in current and "-" in socket.gethostname():
+            room, number = socket.gethostname().rsplit("-", 1)
+            current.update(ROOM=room, NUMBER=number)
+        self.current = current
+
+        page = Adw.PreferencesPage()
+
+        device = Adw.PreferencesGroup(
+            title=tr("Device name", "Gerätename"),
+            description=tr("The device is called <room>-<number>, for example vr1-03.",
+                           "Das Gerät heißt <Raum>-<Nummer>, zum Beispiel vr1-03."))
+        self.room = Adw.EntryRow(title=tr("Room", "Raum"), text=current.get("ROOM", ""))
+        self.number = Adw.EntryRow(title=tr("Number", "Nummer"), text=current.get("NUMBER", ""))
+        device.add(self.room)
+        device.add(self.number)
+        page.add(device)
+
+        wifi = Adw.PreferencesGroup(
+            title=tr("Wi-Fi", "WLAN"),
+            description=tr("Leave the password empty to keep the saved one.",
+                           "Passwort leer lassen, um das gespeicherte zu behalten."))
+        self.ssid = Adw.EntryRow(title=tr("Network name (SSID)", "Netzwerkname (SSID)"),
+                                 text=current.get("WIFI_SSID", ""))
+        self.wifi_password = Adw.PasswordEntryRow(title=tr("Password", "Passwort"))
+        wifi.add(self.ssid)
+        wifi.add(self.wifi_password)
+        page.add(wifi)
+
+        admin = Adw.PreferencesGroup(
+            title=tr("Admin password", "Admin-Passwort"),
+            description=tr("Leave empty to keep the current password.",
+                           "Leer lassen, um das aktuelle Passwort zu behalten."))
+        self.admin_password = Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort"))
+        self.admin_repeat = Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen"))
+        admin.add(self.admin_password)
+        admin.add(self.admin_repeat)
+        page.add(admin)
+
+        bookmarks = Adw.PreferencesGroup(
+            title=tr("Firefox bookmarks", "Firefox-Lesezeichen"),
+            description=tr("Title|URL, separated by semicolons. Empty: no bookmarks.",
+                           "Titel|URL, getrennt durch Semikolons. Leer: keine Lesezeichen."))
+        self.bookmarks = Adw.EntryRow(title=tr("Bookmarks", "Lesezeichen"),
+                                      text=current.get("BOOKMARKS", ""))
+        bookmarks.add(self.bookmarks)
+        page.add(bookmarks)
+
+        apply_button = Gtk.Button(label=tr("Apply", "Übernehmen"))
+        apply_button.add_css_class("suggested-action")
+        apply_button.connect("clicked", self.on_apply)
+        header = Adw.HeaderBar()
+        header.pack_end(apply_button)
+
+        self.toasts = Adw.ToastOverlay(child=page)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.set_content(self.toasts)
+        self.set_content(toolbar)
+
+    def settings_text(self):
+        """The answers in goldfish.env format; unchanged secrets are left out."""
+        lines = [f"ROOM={quote(self.room.get_text().strip())}",
+                 f"NUMBER={quote(self.number.get_text().strip())}",
+                 f"BOOKMARKS={quote(self.bookmarks.get_text().strip())}"]
+        ssid = self.ssid.get_text().strip()
+        wifi_password = self.wifi_password.get_text()
+        if ssid != self.current.get("WIFI_SSID", "") or wifi_password:
+            lines += [f"WIFI_SSID={quote(ssid)}", f"WIFI_PASSWORD={quote(wifi_password)}"]
+        if self.admin_password.get_text():
+            lines.append(f"ADMIN_PASSWORD={quote(self.admin_password.get_text())}")
+        return "\n".join(lines) + "\n"
+
+    def on_apply(self, _button):
+        if self.admin_password.get_text() != self.admin_repeat.get_text():
+            self.show_message(tr("The two admin passwords differ.",
+                                 "Die beiden Admin-Passwörter sind verschieden."))
+            return
+        process = subprocess.run(["pkexec", APPLY, "-"], input=self.settings_text(),
+                                 capture_output=True, text=True)
+        if process.returncode == 0:
+            self.show_message(tr("Settings applied.", "Einstellungen übernommen."))
+            self.current = read_env_file(DEVICE_ENV)
+            self.wifi_password.set_text("")
+            self.admin_password.set_text("")
+            self.admin_repeat.set_text("")
+        elif process.returncode in (126, 127):
+            self.show_message(tr("Not authorised.", "Nicht berechtigt."))
+        else:
+            self.show_message(process.stderr.strip() or tr("Failed.", "Fehlgeschlagen."))
+
+    def show_message(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=6))
+
+
+def main():
+    app = Adw.Application(application_id=APP_ID)
+    app.connect("activate", lambda app: SetupWindow(app).present())
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

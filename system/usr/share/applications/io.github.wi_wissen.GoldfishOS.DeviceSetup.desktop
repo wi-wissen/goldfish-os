@@ -1,0 +1,12 @@
+# Admin account only: the program can only be run by members of wheel
+# (mode 0750, group wheel), and TryExec hides the entry from everyone else.
+[Desktop Entry]
+Type=Application
+Name=Device setup
+Name[de]=Geräte-Einrichtung
+Comment=Device name, Wi-Fi, admin password and bookmarks
+Comment[de]=Gerätename, WLAN, Admin-Passwort und Lesezeichen
+TryExec=/usr/bin/goldfish-device-setup
+Exec=/usr/bin/goldfish-device-setup
+Icon=goldfish-os
+Categories=System;

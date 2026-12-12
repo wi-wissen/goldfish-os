@@ -1,0 +1,275 @@
+#!/usr/bin/python3
+"""Applies the device settings of Goldfish OS: device name, admin account,
+Wi-Fi and Firefox bookmarks. Run as root.
+
+Used by the admin tool "Device setup" and, on the first boot after an
+installation, by goldfish-firstboot-setup.service with the file the installer
+left in /var/lib/goldfish/setup/.
+
+    goldfish-apply-setup FILE                   apply the settings in FILE
+    goldfish-apply-setup -                      read the settings from stdin
+    goldfish-apply-setup --firefox-policy-only  only rewrite the Firefox policy
+
+FILE has the format of goldfish.env on the installer stick: KEY=value lines,
+values optionally in quotes. It is parsed, never run as shell code.
+
+    ROOM=204                 room, letters and digits     } device name
+    NUMBER=07                device number in the room    } <room>-<number>
+    ADMIN_PASSWORD=...       password of the account admin (created if missing)
+    WIFI_SSID=...            Wi-Fi network; empty value: remove the Wi-Fi connection
+    WIFI_PASSWORD=...        WPA password, 8-63 characters; empty: open network
+    BOOKMARKS="Title|URL;Title|URL"   Firefox bookmarks; empty value: none
+
+A key that is missing leaves that setting unchanged. If a file wallpaper.jpg
+lies next to FILE (as on the stick), it becomes this device's wallpaper.
+
+All values are checked before anything is changed. Secrets are never printed.
+Non-secret values are kept in /etc/goldfish/device.env.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+
+sys.path.insert(0, "/usr/lib/goldfish")
+from goldfish_common import DEVICE_ENV, parse_env_text, read_env_file  # noqa: E402
+
+ADMIN_USER = "admin"
+WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"
+WALLPAPER = "/etc/goldfish/wallpaper.jpg"
+FIREFOX_BASE_POLICY = "/usr/share/goldfish/firefox/policies.json"
+FIREFOX_POLICY = "/etc/firefox/policies/policies.json"
+NAME_PART = re.compile(r"^[a-z0-9]+$")
+
+
+class SetupError(Exception):
+    pass
+
+
+# --- Reading and checking -------------------------------------------------
+
+def parse_bookmarks(text):
+    """'Title|URL;Title|URL' -> [(title, url), ...]"""
+    bookmarks = []
+    for entry in text.split(";"):
+        entry = entry.strip()
+        if not entry:
+            continue
+        if "|" not in entry:
+            raise SetupError(f"Bookmark '{entry}' is not in the form Title|URL.")
+        title, url = (part.strip() for part in entry.split("|", 1))
+        if not title or not re.match(r"^(https?|file)://", url):
+            raise SetupError(f"Bookmark '{entry}' needs a title and an http(s) URL.")
+        bookmarks.append((title, url))
+    return bookmarks
+
+
+def check(settings):
+    """Raise SetupError if a value is not usable. Returns the device name."""
+    hostname = None
+    if "ROOM" in settings or "NUMBER" in settings:
+        room = settings.get("ROOM", "").strip().lower()
+        number = settings.get("NUMBER", "").strip().lower()
+        if not NAME_PART.match(room) or not NAME_PART.match(number):
+            raise SetupError("Room and number must both be given and may only "
+                             "contain letters a-z and digits.")
+        hostname = f"{room}-{number}"
+        if len(hostname) > 63:
+            raise SetupError("The device name is longer than 63 characters.")
+
+    if not settings.get("ADMIN_PASSWORD") and not user_exists(ADMIN_USER):
+        raise SetupError("ADMIN_PASSWORD is needed to create the admin account.")
+
+    ssid = settings.get("WIFI_SSID", "")
+    wifi_password = settings.get("WIFI_PASSWORD", "")
+    if len(ssid.encode()) > 32:
+        raise SetupError("The Wi-Fi name is longer than 32 bytes.")
+    if ssid and wifi_password and not 8 <= len(wifi_password) <= 63:
+        raise SetupError("A WPA Wi-Fi password has 8 to 63 characters.")
+
+    if "BOOKMARKS" in settings:
+        parse_bookmarks(settings["BOOKMARKS"])
+    return hostname
+
+
+# --- Applying --------------------------------------------------------------
+
+def run(*command, stdin=None):
+    subprocess.run(command, input=stdin, text=True, check=True)
+
+
+def user_exists(name):
+    return subprocess.run(["id", name], capture_output=True).returncode == 0
+
+
+def set_hostname(hostname):
+    try:
+        run("hostnamectl", "set-hostname", hostname)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        # hostnamed is not reachable (very early in boot): write the file.
+        with open("/etc/hostname", "w", encoding="ascii") as f:
+            f.write(hostname + "\n")
+    print(f"Device name: {hostname}")
+
+
+def set_admin(password):
+    if not user_exists(ADMIN_USER):
+        # Home under /var/home (Fedora's useradd default); wheel gives sudo.
+        run("useradd", "--create-home", "--groups", "wheel",
+            "--comment", "Administrator", ADMIN_USER)
+        print(f"Account {ADMIN_USER} created.")
+    else:
+        run("usermod", "--append", "--groups", "wheel", ADMIN_USER)
+    if password:
+        run("chpasswd", stdin=f"{ADMIN_USER}:{password}\n")
+        print(f"Password of {ADMIN_USER} set.")
+
+
+def keyfile_value(text):
+    """Escape a value for a NetworkManager keyfile (GKeyFile rules)."""
+    text = (text.replace("\\", "\\\\").replace("\n", "\\n")
+            .replace("\t", "\\t").replace("\r", "\\r"))
+    if text.startswith(" "):
+        text = "\\s" + text[1:]
+    return text
+
+
+def set_wifi(ssid, password):
+    if not ssid:
+        if os.path.exists(WIFI_CONNECTION):
+            os.remove(WIFI_CONNECTION)
+            print("Wi-Fi connection removed.")
+    else:
+        lines = [
+            "[connection]",
+            "id=goldfish-wifi",
+            f"uuid={uuid.uuid4()}",
+            "type=wifi",
+            "autoconnect=true",
+            "",
+            "[wifi]",
+            "mode=infrastructure",
+            f"ssid={keyfile_value(ssid)}",
+            "",
+        ]
+        if password:
+            lines += [
+                "[wifi-security]",
+                "key-mgmt=wpa-psk",
+                f"psk={keyfile_value(password)}",
+                "",
+            ]
+        lines += ["[ipv4]", "method=auto", "", "[ipv6]", "method=auto", ""]
+        os.makedirs(os.path.dirname(WIFI_CONNECTION), exist_ok=True)
+        # NetworkManager ignores connection files that others can read.
+        fd = os.open(WIFI_CONNECTION + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+        os.replace(WIFI_CONNECTION + ".new", WIFI_CONNECTION)
+        print(f"Wi-Fi connection to '{ssid}' saved.")
+    # Tell NetworkManager, if it is already running.
+    subprocess.run(["nmcli", "connection", "reload"], capture_output=True)
+
+
+def write_firefox_policy():
+    """Combine the policies from the image with this device's bookmarks.
+
+    Firefox reads only one policies.json, and /etc/firefox/policies wins over
+    the copy in the Firefox directory. So the device's file must contain the
+    image's policies as well. goldfish-firefox-policy.service rewrites it at
+    every boot, so changed image policies reach the device with an update.
+    """
+    policy = {"policies": {}}
+    if os.path.exists(FIREFOX_BASE_POLICY):
+        with open(FIREFOX_BASE_POLICY, encoding="utf-8") as f:
+            policy = json.load(f)
+    policies = policy.setdefault("policies", {})
+    bookmarks = parse_bookmarks(read_env_file(DEVICE_ENV).get("BOOKMARKS", ""))
+    if bookmarks:
+        policies["Bookmarks"] = [
+            {"Title": title, "URL": url, "Placement": "toolbar"}
+            for title, url in bookmarks
+        ]
+        policies["DisplayBookmarksToolbar"] = "always"
+    else:
+        policies.pop("Bookmarks", None)
+        policies["DisplayBookmarksToolbar"] = "never"
+    os.makedirs(os.path.dirname(FIREFOX_POLICY), exist_ok=True)
+    with open(FIREFOX_POLICY + ".new", "w", encoding="utf-8") as f:
+        json.dump(policy, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.chmod(FIREFOX_POLICY + ".new", 0o644)
+    os.replace(FIREFOX_POLICY + ".new", FIREFOX_POLICY)
+    print(f"Firefox policy written with {len(bookmarks)} bookmark(s).")
+
+
+def save_device_env(settings, hostname):
+    """Keep the non-secret settings for Device setup and the Firefox policy."""
+    device = read_env_file(DEVICE_ENV)
+    if hostname:
+        device["ROOM"] = settings["ROOM"].strip().lower()
+        device["NUMBER"] = settings["NUMBER"].strip().lower()
+    for key in ("WIFI_SSID", "BOOKMARKS"):
+        if key in settings:
+            device[key] = settings[key]
+    os.makedirs(os.path.dirname(DEVICE_ENV), exist_ok=True)
+    with open(DEVICE_ENV + ".new", "w", encoding="utf-8") as f:
+        f.write("# Settings of this device, written by goldfish-apply-setup.\n"
+                "# Secrets (passwords) are not stored here.\n")
+        for key, value in device.items():
+            f.write(f'{key}="{value}"\n')
+    os.chmod(DEVICE_ENV + ".new", 0o644)
+    os.replace(DEVICE_ENV + ".new", DEVICE_ENV)
+
+
+def apply(settings, wallpaper=None):
+    hostname = check(settings)
+    if hostname:
+        set_hostname(hostname)
+    if settings.get("ADMIN_PASSWORD") or not user_exists(ADMIN_USER):
+        set_admin(settings.get("ADMIN_PASSWORD", ""))
+    if "WIFI_SSID" in settings:
+        set_wifi(settings["WIFI_SSID"], settings.get("WIFI_PASSWORD", ""))
+    save_device_env(settings, hostname)
+    write_firefox_policy()
+    if wallpaper:
+        os.makedirs(os.path.dirname(WALLPAPER), exist_ok=True)
+        shutil.copyfile(wallpaper, WALLPAPER)
+        os.chmod(WALLPAPER, 0o644)
+        print("Wallpaper of this device replaced.")
+
+
+def main(args):
+    if os.geteuid() != 0:
+        print("goldfish-apply-setup must run as root.", file=sys.stderr)
+        return 2
+    if args == ["--firefox-policy-only"]:
+        write_firefox_policy()
+        return 0
+    if len(args) != 1:
+        print(__doc__, file=sys.stderr)
+        return 2
+    wallpaper = None
+    if args[0] == "-":
+        text = sys.stdin.read()
+    else:
+        with open(args[0], encoding="utf-8") as f:
+            text = f.read()
+        candidate = os.path.join(os.path.dirname(os.path.abspath(args[0])), "wallpaper.jpg")
+        if os.path.isfile(candidate):
+            wallpaper = candidate
+    try:
+        apply(parse_env_text(text), wallpaper)
+    except SetupError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    print("Device setup applied.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

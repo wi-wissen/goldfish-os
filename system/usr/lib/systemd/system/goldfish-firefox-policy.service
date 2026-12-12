@@ -1,0 +1,14 @@
+# Rewrites /etc/firefox/policies/policies.json at every boot from the
+# policies in the image and this device's bookmarks, so that changed image
+# policies reach the device with an update (see goldfish-apply-setup).
+[Unit]
+Description=Write the Firefox policy of this device
+After=local-fs.target
+Before=systemd-user-sessions.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only
+
+[Install]
+WantedBy=multi-user.target
