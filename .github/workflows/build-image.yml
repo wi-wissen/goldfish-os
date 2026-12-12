@@ -6,7 +6,8 @@
 # workflow"). There is no scheduled build. Each build gets the version
 # YYYY.MM.DD.N (UTC date, N counts the builds of that day) and is pushed as
 # :latest and as :<version>. A manual run on another branch builds and lints
-# the image but does not push it.
+# the image but does not push it, and neither does a re-run of a run whose
+# commit is no longer the newest on main.
 name: Build image
 
 on:
@@ -16,7 +17,8 @@ on:
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.
-# A newer push waits instead of cancelling a build that is already running.
+# A running build is never cancelled. GitHub keeps at most one more run waiting;
+# if another run arrives, it replaces the waiting one, which is then cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -33,8 +35,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build needs no Git credentials; do not leave the token in .git.
+          persist-credentials: false
 
       - name: Maximize build space
+        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
 
       - name: Read image name from config/school.env
@@ -43,6 +49,13 @@ jobs:
           image=$(sed -n -E 's/^IMAGE=["]?([^"]*)["]?[[:space:]]*$/\1/p' config/school.env)
           if [ -z "$image" ]; then
             echo "::error::IMAGE is not set in config/school.env"
+            exit 1
+          fi
+          # A fork must point IMAGE to its own owner, otherwise the push fails
+          # at the very end. Check this now instead of after a long build.
+          owner=$(cut -d / -f 2 <<< "$image")
+          if [ "${owner,,}" != "${GITHUB_REPOSITORY_OWNER,,}" ]; then
+            echo "::error::IMAGE in config/school.env belongs to '${owner}', but this repository belongs to '${GITHUB_REPOSITORY_OWNER}'. Set IMAGE=ghcr.io/<owner>/<repository> (lower case)."
             exit 1
           fi
           # Registry paths must be lower case.
@@ -66,7 +79,9 @@ jobs:
             last=$(jq -r --arg d "$today" \
               '[(.Tags // [])[] | select(startswith($d + ".")) | ltrimstr($d + ".") | select(test("^[0-9]+$")) | tonumber] | max // 0' \
               <<< "$tags")
-          elif grep -q -i -E 'name unknown|not found|manifest unknown' skopeo.err; then
+          elif grep -q -i -E 'name unknown|manifest unknown' skopeo.err; then
+            cat skopeo.err
+            echo "No tags yet, this is the first build."
             last=0
           else
             cat skopeo.err
@@ -119,8 +134,28 @@ jobs:
 
       - name: Push to GHCR
         if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+
+          # A re-run of an old run must not publish old code as :latest.
+          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          if [ "$main_sha" != "$GITHUB_SHA" ]; then
+            echo "::warning::Not pushed: this run builds ${GITHUB_SHA}, but main is now at ${main_sha}."
+            exit 0
+          fi
+
+          # A version tag is never overwritten.
+          if skopeo inspect --raw "docker://${IMAGE}:${VERSION}" > /dev/null 2> skopeo.err; then
+            echo "::error::${IMAGE}:${VERSION} already exists, not pushing."
+            exit 1
+          elif ! grep -q -i 'manifest unknown' skopeo.err; then
+            cat skopeo.err
+            echo "::error::Could not check whether ${IMAGE}:${VERSION} exists."
+            exit 1
+          fi
+
           for tag in "${VERSION}" latest; do
             podman push "${IMAGE}:${tag}"
           done
