@@ -1,0 +1,348 @@
+# Goldfish OS – Specification v1
+
+Dec 12, 2026 · @Julian Dorn
+
+## Purpose and principles
+
+Goldfish OS is a ready-made Linux system for school computers that forgets everything a user did as soon as the machine restarts. It is built for teachers' PCs and pupils' laptops that are shared by many people, have no personal accounts, and are looked after by a teacher in spare time.
+
+The project is public on GitHub at `wi-wissen/goldfish-os`. Other schools fork it, change a handful of configuration files, and get their own image.
+
+Design rules, in order of priority:
+
+1. **Set up once, then forget.** No server at the school, no domain, no per-device maintenance.
+2. **Every device is identical.** One image, built centrally; a device differs only in its name and its local secrets.
+3. **A restart fixes it.** The user session returns to a known state at every boot.
+4. **Readable by a computer science teacher.** The system is described in a Containerfile and plain configuration files, with no special-purpose language.
+5. **Nothing secret in the repository.** Passwords and Wi-Fi credentials live on the installer stick and on the device only.
+6. **Language is a setting.** A fork sets its languages, keyboard and time zone in one file; the reference configuration is German with English installed. Repository, README and this specification are in English.
+
+## Scope of version 1
+
+Version 1 is a working bridge solution for one school: about 8 desktop PCs in teachers' preparation rooms and 17 laptops used by pupils, all in the existing school network.
+
+Version 1 delivers:
+
+- A bootable container image (bootc) based on Fedora with GNOME, built by GitHub Actions and published on the GitHub Container Registry.
+- An installer USB stick that asks for room and device number and then installs unattended.
+- A shared account that logs in automatically and is reset at every boot, plus a password-protected admin account.
+- A Windows-like desktop: taskbar, start menu on the Super key, minimise and maximise buttons, own wallpaper.
+- Firefox with uBlock Origin and Unhook preconfigured, LibreOffice with the tabbed interface, Microsoft-compatible replacement fonts.
+- A fixed set of everyday apps (listed under Image contents).
+- Updates that download in the background after boot and become active at the next restart, with the running version visible on the device.
+- A logo and a public project website in English and German.
+
+Not part of version 1: scheduled rebuilds, a local image cache inside the school, classroom monitoring, a second office suite, image signing.
+
+## Architecture
+
+The system has three moving parts: a build on GitHub, an installer stick, and the devices, which pull updates directly from the registry.
+
+```
+On GitHub:   repository (Containerfile, config/) --push--> GitHub Actions --image--> ghcr.io (goldfish-os:latest)
+                                                              |                            |
+                                                       installer image             updates after boot
+                                                              v                            v
+At school:                                          installer stick --first install--> school device
+                                                    (room, number,                     - system image (read-only, identical)
+                                                     Wi-Fi, admin password)            - device state (name, Wi-Fi, admin)
+                                                                                       - home of schule (rebuilt at every boot)
+```
+
+A device holds three kinds of data. The system image is read-only and replaced as a whole by an update. The device state (name, Wi-Fi connection, admin account) is written once by the installer and survives updates. The home directory of the shared account is rebuilt at every boot.
+
+The school network needs nothing from the project: devices get their address from the existing DHCP server and reach GitHub over the internet connection. No server, switch or DHCP setting at the school is changed.
+
+## Repository layout and school configuration
+
+Everything a school changes lives in `config/`; everything else is identical for all forks. The build workflows start from the Universal Blue `image-template`, and the repository carries the same licence, Apache-2.0.
+
+```
+goldfish-os/
+├── Containerfile            # FROM quay.io/fedora/fedora-silverblue:45, then build/*.sh
+├── build/                   # build steps called from the Containerfile
+├── config/                  # the only directory a forking school edits
+│   ├── school.env           # language, keyboard, time zone, image name, update interval
+│   ├── packages.list        # RPM packages added to the image
+│   ├── flatpaks.list        # apps installed on first boot
+│   ├── wallpaper.jpg        # desktop background, plus WALLPAPER-CREDITS.md
+│   ├── firefox/policies.json
+│   ├── dconf/               # desktop defaults and locks
+│   └── home-template/       # copied into the shared user's home at every boot
+├── system/                  # systemd units, scripts and tools shipped in the image
+├── installer/               # kickstart, boot menu, stick image build
+├── branding/                # logo files
+├── site/                    # project website (GitHub Pages), en and de
+├── docs/SPEC.md             # this specification
+├── README.md
+└── .github/workflows/       # build-image, test-vm, build-stick, deploy-site
+```
+
+| File | What a school sets there |
+| --- | --- |
+| `config/school.env` | `OS_NAME` (shown in Settings and Device Info), `LANGUAGES=de,en` (the first entry is the system language), `KEYMAP=de`, `TIMEZONE=Europe/Berlin`, `WALLPAPER=wallpaper.jpg`, `IMAGE=ghcr.io/wi-wissen/goldfish-os`, `UPDATE_INTERVAL=3h` |
+| `config/packages.list` | RPM packages, one per line |
+| `config/flatpaks.list` | One app per line: a Flathub app ID, or the URL of a .flatpakref file for an app from another source |
+| `config/firefox/policies.json` | Extensions, start page |
+| `config/dconf/` | Taskbar layout, start menu, locked settings |
+| `config/home-template/` | Firefox profile with the Unhook switches, LibreOffice profile |
+| the file named in `WALLPAPER` | The default background picture shipped in the image |
+
+The Fedora release is pinned in the Containerfile. Moving to the next Fedora release is one commit, made after the VM test has passed on a branch.
+
+## Image contents
+
+The image is Fedora Silverblue 45 (GNOME, Wayland) plus the items below. Desktop apps are Flatpaks, from Flathub unless the table names another source, and are installed on the first boot; system parts are RPM packages inside the image.
+
+### Apps
+
+| App | Source and ID | Used for |
+| --- | --- | --- |
+| Firefox | in the base image (RPM) | Web, school cloud, LernSax |
+| Files (Nautilus) | in the base image (RPM) | File manager, USB sticks, BitLocker sticks |
+| Terminal (Ptyxis) | in the base image (RPM) | Command line |
+| LibreOffice | Flathub `org.libreoffice.LibreOffice` | Text, spreadsheets, slides; opens and saves Microsoft formats |
+| Document Viewer (Papers) | Flathub `org.gnome.Papers` | Reading PDFs |
+| PDF Arranger | Flathub `com.github.jeromerobert.pdfarranger` | Merging, splitting and reordering PDF pages |
+| Image Viewer (Loupe) | Flathub `org.gnome.Loupe` | Viewing pictures, simple cropping and rotating |
+| Video Player (Showtime) | Flathub `org.gnome.Showtime` | Video files; the Flathub build brings the codecs for MP4, MKV, H.264 and H.265 |
+| Concat | FlatPark `app.concat.editor` | Video editing: cutting on several tracks, titles, transitions, export; a Flatpak override gives it access to the home folder |
+| Sound Recorder | Flathub `org.gnome.SoundRecorder` | Recording with the microphone, for example for audio dramas |
+| Parabolic | Flathub `org.nickvision.tubeconverter` | Downloading web videos for lessons |
+| Document Scanner | Flathub `org.gnome.SimpleScan` | Scanning on network and USB scanners |
+| Calculator | Flathub `org.gnome.Calculator` | Calculator |
+| Text Editor | Flathub `org.gnome.TextEditor` | Plain text files |
+| Secrets | Flathub `org.gnome.World.Secrets` | Password manager for KeePass databases (`.kdbx`), opened from a USB stick or the cloud |
+| Resources | Flathub `net.nokyan.Resources` | Task manager: running apps, CPU, memory |
+| Impression | Flathub `io.gitlab.adhami3310.Impression` | Writing image files to USB sticks, for example the installer |
+| LocalSend | Flathub `org.localsend.localsend_app` | Sending files between nearby devices and phones; the firewall opens port 53317 for it |
+| Network Displays | Flathub `org.gnome.NetworkDisplays` | Sending the screen to Miracast and Chromecast projectors |
+| Device Info | own tool in the image | Device name, running version, update state |
+
+All apps are available in both accounts.
+
+The build fails if an ID in `flatpaks.list` cannot be resolved at its source. GNOME Software, GNOME Tour and the first-run setup are removed, so no store and no welcome dialogs appear.
+
+### Language
+
+Language, keyboard and time zone are settings in `config/school.env`. The build reads `LANGUAGES` and installs the matching language packs and dictionaries, so a fork in another country changes one line.
+
+- The first entry of `LANGUAGES` is the system language; every further entry is installed and selectable in Settings.
+- For each listed language the image carries the language packs for GNOME, Firefox and LibreOffice and a spell-checking dictionary; Flatpak apps are configured for the same list.
+- Goldfish's own texts (installer questions, update notification, Device Info) exist in English and German and follow the system language.
+- The reference configuration is `LANGUAGES=de,en`, `KEYMAP=de`, `TIMEZONE=Europe/Berlin`.
+
+### Desktop
+
+- GNOME with **Dash to Panel**: one taskbar at the bottom with app icons and system tray area.
+- **ArcMenu** as start menu; the Super (Windows) key opens it.
+- Window buttons: minimise, maximise, close.
+- Theme **adw-gtk3** for GTK 3 apps (RPM `adw-gtk3-theme` and Flathub `org.gtk.Gtk3theme.adw-gtk3`), light appearance.
+- Wallpaper from `config/wallpaper.jpg`, set as default and locked; a wallpaper.jpg on the installer stick replaces it on the devices installed from that stick.
+- No lock screen, no password prompt after screen blanking, hot corner off.
+- Laptops: tap-to-click on, natural defaults for lid and battery.
+- Printers are found automatically in the network (CUPS with DNS-SD); a printer added by the admin stays.
+- BitLocker USB sticks open in Files after the password prompt.
+
+### Fonts
+
+| Microsoft font | Replacement in the image | Package or source |
+| --- | --- | --- |
+| Arial, Times New Roman, Courier New | Liberation Sans, Serif, Mono | `liberation-sans-fonts`, `liberation-serif-fonts`, `liberation-mono-fonts` |
+| Arial Narrow | Liberation Sans Narrow | `liberation-narrow-fonts` |
+| Calibri | Carlito | `google-carlito-fonts` |
+| Cambria | Caladea | `google-crosextra-caladea-fonts` |
+| Aptos | Intos | release files from [github.com/muglug/intos](https://github.com/muglug/intos) (OFL 1.1), installed to `/usr/share/fonts/intos` |
+
+A fontconfig rule maps Aptos to Intos system-wide. The same mapping is set in LibreOffice's replacement table, because Flatpak apps do not read the host's fontconfig rules. No Microsoft font files are part of the image.
+
+### Firefox
+
+Set through `policies.json`:
+
+- uBlock Origin and Unhook are installed and cannot be removed; uBlock Origin has the German filter list enabled.
+- German interface, English available.
+- Clean start page: no sponsored tiles, no recommended stories, no first-run and "what's new" pages.
+- Passwords are not offered for saving; telemetry and the default-browser question are off.
+- Bookmarks come from BOOKMARKS in goldfish.env on the installer stick and appear in the bookmarks toolbar. Without that entry there are no bookmarks and the toolbar stays hidden.
+
+Unhook's switches come from the Firefox profile in `home-template`:
+
+| On | Off |
+| --- | --- |
+| Hide Home Feed, Hide Video Sidebar, Hide End Screen Feed, Hide End Screen Cards, Hide Shorts, Hide Comments, Hide Mixes, Hide Merch/Tickets/Offers, Hide Notifications, Hide Inapt Search Results, Hide More from YouTube, Hide Subscriptions, Disable Autoplay, Disable Annotations | Hide Video Info (with Buttons Bar, Channel, Description), Hide Top Header, Hide Explore/Trending |
+
+### LibreOffice
+
+- Interface **Tabbed** in Writer, Calc and Impress.
+- New documents are saved in OpenDocument format; a Word, Excel or PowerPoint file keeps its format when saved.
+- German interface and spell-checking, English available.
+- Aptos is replaced by Intos; Calibri and Cambria by Carlito and Caladea.
+- These settings are part of the LibreOffice profile in `home-template`.
+
+## Accounts and reset at boot
+
+A device has two accounts, and only one of them keeps anything.
+
+| Account | Login | Rights | Home directory |
+| --- | --- | --- | --- |
+| `schule` | automatic, no password | none: no sudo, no software installation | deleted and rebuilt at every boot |
+| `admin` | password from the installer stick | full (member of `wheel`) | kept |
+
+The root account is locked.
+
+**Reset.** A systemd service runs before the login screen starts. It deletes `/var/home/schule` and copies `/usr/share/goldfish/home-template` in its place. The home directory lives on the disk, so large downloads do not fill the memory. The template is part of the image, so a changed Firefox or LibreOffice setting reaches every device with the next update.
+
+**What a restart removes:** downloads, documents, browser history and logins, app settings, anything a user installed for themselves.
+
+**What stays:** the system, the device name, the Wi-Fi connection, printers set up by the admin, the admin's home directory.
+
+**Admin tools** in the `admin` account:
+
+- *Device setup*: asks the same questions as the installer (room, number, Wi-Fi, admin password, bookmarks) and applies them.
+- *Update now*: checks for a new image and downloads it immediately.
+
+## Installer stick
+
+One USB stick installs every device: boot from it, answer two questions, and the rest runs unattended. GitHub Actions builds the stick as a single file, `goldfish-installer-<version>.img`, which is written to a USB stick with Rufus, balenaEtcher or Fedora Media Writer.
+
+### The GOLDFISH partition
+
+The stick carries a small FAT32 partition named `GOLDFISH` that Windows, macOS and Linux show as a normal drive. It holds the school's secrets and collects the inventory:
+
+| File | Content |
+| --- | --- |
+| `goldfish.env` | `WIFI_SSID`, `WIFI_PASSWORD`, `ADMIN_PASSWORD` |
+| `wallpaper.jpg` (optional) | a background picture for this school; the installer copies it to the device, where it replaces the default from the image |
+| `inventory.csv` | one line per installed device: name, room, number, MAC addresses (wired, wireless), serial number, date, image version |
+
+The partition ships with `goldfish.env.example`. If `goldfish.env` is missing, the installer asks for these values on screen.
+
+`goldfish.env` can also carry `BOOKMARKS`: Firefox bookmarks as `Title|URL` entries separated by semicolons, for example `BOOKMARKS="LernSax|https://www.lernsax.de;Timetable|https://example.org/plan"`. The installer writes them to the device as a Firefox policy.
+
+### Boot menu
+
+| Entry | Image comes from | Stick |
+| --- | --- | --- |
+| Install from this stick (default) | the stick | stays plugged in until the copy has finished |
+| Install over the network | the container registry | can be removed as soon as the questions are answered |
+
+The network entry loads the installer into memory. It uses a wired connection when there is one and otherwise joins the Wi-Fi from `goldfish.env`.
+
+### Questions and device name
+
+1. **Room**, for example `204`, `vr1` or `laptop`.
+2. **Number**, for example `07`.
+
+The device name is `<room>-<number>` in lower case, for example `vr1-03` or `laptop-07`. The installer shows the name and the target disk for five seconds, appends the inventory line to the stick, and then erases the internal disk and installs.
+
+Both answers can be passed as kernel arguments (`goldfish.room=`, `goldfish.number=`), which makes the installation fully unattended for the automated test.
+
+### After the installation
+
+1. The device restarts from its own disk and logs in as `schule`.
+2. A first-boot service connects to the network and installs the apps from `flatpaks.list`; a notification shows progress.
+3. The device is ready. From then on, apps update themselves daily in the background.
+
+Target hardware is x86-64 with UEFI. The installer always uses the whole internal disk.
+
+## Updates and versions
+
+A new image exists only when the maintainer builds one; devices fetch it after their next boot and switch to it at the following restart.
+
+### Building
+
+- The image is built on every push to `main` and on a manual run of the workflow. There is no scheduled build.
+- Each build gets the version `YYYY.MM.DD.N` and is pushed as `ghcr.io/wi-wissen/goldfish-os:latest` and under its version tag.
+- Version, build date and Git commit are written to `/usr/lib/os-release` and to the image labels.
+
+### On the device
+
+1. Two minutes after boot, and then every three hours, the device asks the registry for a newer image. The check transfers a few kilobytes.
+2. A newer image is downloaded in the background and staged with `bootc upgrade`.
+3. The user sees the notification "Update bereit – bitte neu starten" ("Update ready – please restart").
+4. The next restart boots the new version. The device never restarts by itself.
+
+The previous version stays on the disk and can be chosen in the boot menu. bootc's own timer, which would restart the machine automatically, is disabled.
+
+### Seeing the version
+
+- **Settings → About** shows "Goldfish OS" with the version.
+- **Device Info** (in the start menu, both accounts) shows device name, running version, build date, time of the last update check, and whether an update is waiting for a restart.
+
+To confirm a rollout, compare the version in Device Info with the latest build on GitHub.
+
+## Project website and logo
+
+The project has a public page on GitHub Pages that explains Goldfish OS the way an operating system presents itself: one clear promise, a screenshot, and a download.
+
+- **Languages:** English at `/`, German at `/de/`. A first-time visitor whose browser language is German is forwarded to `/de/`; a language switch on every page overrides this and the choice is remembered.
+- **Technology:** static HTML and CSS in `site/`, no build step, deployed by a GitHub Actions workflow. Each language version links to the other with `hreflang`.
+- **Sections:** hero with logo and the sentence "The school computer that forgets"; how it works in three steps (build, install from the stick, restart resets); what is included; screenshots of the desktop; how a school forks and adapts it; download of the installer and link to the repository.
+- **Logo:** a goldfish mark and the wordmark "Goldfish OS", kept in `branding/` as SVG (colour, single colour, horizontal lockup, dark variant) with PNG favicons. The same mark is the system logo in Settings → About and the icon of Device Info.
+- **Tone:** friendly and plain, written for teachers; technical detail lives in the README.
+
+## Implementation stages
+
+The work runs in eight stages; each ends with a check that must pass before the next one starts.
+
+| Stage | Delivers | Done when |
+| --- | --- | --- |
+| 1. Build | Repository from the template, Containerfile on Fedora Silverblue 45, workflow that pushes to ghcr.io | A push to `main` produces a public image with version tag; `bootc container lint` passes |
+| 2. System behaviour | Accounts, reset service, update timer, Device Info, Update now, Device setup | In a VM booted from the image: a file created as `schule` is gone after a restart; a newer image is staged and active after the next restart; Device Info shows the right version |
+| 3. Desktop and language | Dash to Panel, ArcMenu on Super, window buttons, theme, wallpaper, German with English, fonts | Screenshots from the VM show the German desktop; `fc-match Aptos` returns Intos, `fc-match Calibri` returns Carlito |
+| 4. Apps | First-boot app installation, Firefox policies and profile, LibreOffice profile | All apps from the list start; Video Player plays an MP4 (H.264), an MKV (H.265) and a WebM test file; Concat opens a test video and exports it; Firefox shows both extensions with the Unhook switches set; a test document with Aptos, Calibri and Arial keeps its page breaks in LibreOffice; two or three LibreOffice icon-theme screenshots are ready for the maintainer to choose from |
+| 5. Installer stick, offline | Stick image with GOLDFISH partition, questions, inventory, install from the stick | The automated VM test installs unattended and boots into the desktop; on Windows 11 the GOLDFISH drive appears after flashing and `goldfish.env` is editable |
+| 6. Installer stick, network | Second boot entry, installer in memory, Wi-Fi from `goldfish.env` | The VM installs from the registry with the stick image detached after the questions; a real laptop installs over Wi-Fi |
+| 7. Website and logo | `site/` in English and German, logo files in `branding/` | The page is live on GitHub Pages; a German browser lands on `/de/`; the logo shows in Settings → About |
+| 8. Release 1.0 | README with install guide, tagged release with the installer image attached | A person who has not seen the project installs a device by following the README |
+
+Stages 2 to 4 are tested in a virtual machine started by the `test-vm` workflow, so they need no hardware.
+
+## Test plan
+
+Testing happens in three places: automatically on GitHub, at home on one machine, and at school on the real network.
+
+### Automated on GitHub
+
+- Every build: image lint, every entry in flatpaks.list resolves, version fields are set.
+- `test-vm`: boots the image in a virtual machine, logs in, checks the reset, checks that a staged update becomes active, takes desktop screenshots as build artefacts.
+- `build-stick`: builds the installer image and runs an unattended installation in a virtual machine with `goldfish.room=test goldfish.number=01`.
+
+### At home
+
+- [ ] Flash the installer image on Windows; the GOLDFISH drive appears; fill in `goldfish.env`.
+- [ ] Install in a virtual machine or on a spare PC from the stick; the two questions appear; the device name is correct.
+- [ ] `inventory.csv` on the stick has a line for the device.
+- [ ] Desktop is German; taskbar, start menu on the Super key and wallpaper are right.
+- [ ] Firefox, LibreOffice and every app from the list start.
+- [ ] Create a file, restart, the file is gone.
+- [ ] Push a small change, wait for the build, restart twice; Device Info shows the new version.
+
+### At school
+
+- [ ] One PC on cable: install from the stick, network comes up by DHCP.
+- [ ] One PC on cable: install over the network with the stick removed after the questions.
+- [ ] One laptop: install over Wi-Fi; if it does not start downloading, install from the stick.
+- [ ] The laptop joins the Wi-Fi after the first boot and installs the apps.
+- [ ] Printers appear and a test page prints.
+- [ ] HDMI output to a screen or projector works; try Network Displays with one of the new projectors.
+- [ ] Sound Recorder records from the laptop microphone; Concat cuts and exports a short video on a laptop.
+- [ ] A BitLocker USB stick opens after the password prompt.
+- [ ] A Word file from a Windows machine opens in LibreOffice with the same page breaks.
+- [ ] Roll out to the remaining devices and file `inventory.csv`.
+
+## References
+
+- [Universal Blue image-template](https://github.com/ublue-os/image-template): starting point for the build and disk-image workflows
+- [bootc: accessing registries and offline updates](https://www.mankier.com/7/bootc-registries-and-offline): registry configuration and mirrors
+- [bootc-upgrade manual page](https://mankier.com/8/bootc-upgrade): staging and applying updates
+- [Red Hat installer boot options](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/install-debug_boot_options): `rd.live.ram` for running the installer from memory
+- [Dash to Panel](https://extensions.gnome.org/extension/1160/dash-to-panel/): taskbar extension
+- [adw-gtk3](https://github.com/lassekongo83/adw-gtk3): GTK 3 theme and its Flatpak variant
+- [Intos](https://github.com/muglug/intos): metric-compatible replacement for Aptos
+- [Flatpak desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html): how Flatpak apps see host fonts
+- [Mozilla policy templates](https://mozilla.github.io/policy-templates): Firefox `policies.json` reference
+- [Flathub](https://flathub.org): source of the desktop apps
+- [FlatPark](https://flatpark.org/apps/app.concat.editor/): source of the Concat package
+- [Pexels licence](https://www.pexels.com/license/): terms for the wallpaper photo
