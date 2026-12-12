@@ -804,7 +804,12 @@ for app in "${app_ids[@]}"; do
 done
 coredumps=$(vm_root "coredumpctl --no-pager --no-legend list --since=@${coredump_since} 2> /dev/null" || true)
 [ -z "$coredumps" ] || fail "an app crashed: ${coredumps}"
-pass "check 17: every app of the list started in schule's session and showed a window, without a crash (app-*.png)"
+# Apps that store a secret (through the secret portal) must not stop at a
+# password prompt: schule's login keyring is open without a password.
+keyring=$(as_schule "gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets/aliases/default --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked")
+echo "login keyring of schule, locked: ${keyring}"
+[ "$keyring" = "(<false>,)" ] || fail "schule's login keyring is locked; apps would ask for a keyring password"
+pass "check 17: every app of the list started in schule's session and showed a window, without a crash or a keyring password prompt (app-*.png)"
 
 log "check 18: Video Player plays H.264, H.265 and VP9 (the default app for videos)"
 "$here/make-test-videos.sh" "$work/videos"

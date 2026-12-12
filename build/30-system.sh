@@ -45,6 +45,17 @@ rm -rf /usr/share/goldfish/home-template
 install -d -m 0755 /usr/share/goldfish/home-template
 install_tree /ctx/config/home-template /usr/share/goldfish/home-template
 find /usr/share/goldfish/home-template -name .gitkeep -delete
+# The login keyring of schule (config/home-template/.local/share/keyrings/):
+# an empty keyring in the plain format that gnome-keyring writes for an empty
+# password. schule logs in without a password, so an encrypted keyring could
+# never be unlocked, and apps that store a secret would ask for a keyring
+# password. The secret service (oo7-daemon, gnome-keyring) opens a plain
+# keyring without asking. What schule stores there is not encrypted, but it
+# is private to schule and gone at the next boot, like everything in the home.
+if [ -d /usr/share/goldfish/home-template/.local/share/keyrings ]; then
+    chmod 0700 /usr/share/goldfish/home-template/.local/share/keyrings
+    chmod 0600 /usr/share/goldfish/home-template/.local/share/keyrings/*
+fi
 
 # The goldfish mark is the icon of Device Info, the admin tools and the
 # update notification.
