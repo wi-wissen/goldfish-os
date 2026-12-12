@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # VM test of Goldfish OS: system behaviour (stage 2), desktop and language
-# (stage 3). Called by
+# (stage 3), apps (stage 4). Called by
 # .github/workflows/test-vm.yml on a GitHub-hosted runner with KVM.
 #
 #   run-test.sh IMAGE WORKDIR
@@ -43,8 +43,22 @@
 #        check 15 Goldfish logos instead of Fedora's, also on the boot screen
 #                 in the initramfs
 #        check 14 a wallpaper from the installer stick replaces the default
+#        check 15 goldfish-apps installs every app of config/flatpaks.list at
+#                 the first boot, continues after being killed, notifies
+#                 schule; Flathub, languages, override, daily update timer;
+#                 admin can run the apps
+#        check 16 every app starts in schule's session and shows a window
+#        check 17 Video Player plays H.264 (MP4), H.265 (MKV) and VP9 (WebM)
+#        check 18 Concat cuts and exports a video (through its MCP interface)
+#        check 19 Firefox shows uBlock Origin, Unhook and QR Beam, the Unhook
+#                 switches are set, the policies are active
+#        check 20 LibreOffice keeps the page breaks of a Word file with Aptos,
+#                 Calibri and Arial; tabbed interface in German
 #   Screenshots (1920x1080), the serial console and the journals end up in
 #   WORKDIR/artifacts.
+#
+# Text on screenshots is read with tesseract (OCR); the test files (videos,
+# Word documents) are made on the runner by the scripts next to this one.
 #
 # Test-only changes to the installed system, all made from outside:
 #   - kernel argument console=ttyS0 (serial log),
@@ -216,12 +230,46 @@ polkit_check() { # action
     esac
 }
 
+# --- Helpers for the apps (stage 4) ----------------------------------------
+
+# Starts a command in schule's user manager, as the start menu would. Only
+# the command itself belongs to the unit (KillMode=process): what it starts,
+# like an app launched with gio, keeps running when it ends.
+in_session() { # unit command...
+    local unit=$1
+    shift
+    vm_root "systemd-run --quiet --user --machine=schule@.host --collect --unit=${unit} --property=KillMode=process $*"
+}
+
+# Copies a file of the runner into schule's home, owned by schule.
+put_schule() { # local-file path-below-home
+    vm_ssh "cat > /tmp/goldfish-test-upload" < "$1"
+    vm_root "runuser -u schule -- install -D -m 0644 /tmp/goldfish-test-upload /var/home/schule/$2 && rm /tmp/goldfish-test-upload"
+}
+
+image_tool() { python3 "$here/image-tool.py" "$@"; }
+
+# Reads the text on a screenshot (tesseract, German and English) and keeps it
+# next to the screenshot as .txt.
+ocr() { # screenshot
+    image_tool enlarge "$artifacts/$1" "$work/ocr.png"
+    tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/${1%.png}.txt" || true
+    cat "$artifacts/${1%.png}.txt"
+}
+
+# Closes a Flatpak app of schule.
+close_app() { # app-id
+    as_schule "flatpak kill $1" 2> /dev/null || true
+    sleep 2
+}
+
 # At the end, also after a failure: save the journals of the Goldfish units
 # and make the artifacts readable for the upload step (QEMU runs as root).
 finish() {
     vm_root "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u gdm.service -u bootc-fetch-apply-updates.timer -u getty@tty1.service -u kmsconvt@tty1.service" \
         > "$artifacts/journal-goldfish.log" 2>&1 || true
     vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-schule.log" 2>&1 || true
+    vm_root "coredumpctl --no-pager list" > "$artifacts/coredumps.txt" 2>&1 || true
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
 }
 trap finish EXIT
@@ -374,6 +422,125 @@ wait_for_desktop
 sleep 20
 screenshot desktop-1.png
 pass "check 1: schule is logged in automatically into a graphical (Wayland) session"
+
+# --- Stage 4: installing the apps at the first boot ---------------------------
+
+log "check 15: goldfish-apps installs the apps of the list at the first boot"
+app_entries=$(vm_ssh "sed -e 's/#.*//' -e 's/[[:space:]]//g' /usr/share/goldfish/flatpaks.list | grep -v '^\$'")
+app_count=$(wc -l <<< "$app_entries")
+echo "$app_entries"
+# Interrupted installation: once two apps are in, the service is killed the
+# hard way (like a power cut). systemd starts it again a minute later, and
+# it must continue with the apps that are still missing.
+deadline=$((SECONDS + 1800))
+until [ "$(vm_root "jq '.installed | length' /var/lib/goldfish/apps-state.json 2> /dev/null || echo 0")" -ge 2 ]; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install two apps within 30 minutes"
+    [ "$(vm_ssh systemctl is-failed goldfish-apps.service || true)" != failed ] || fail "goldfish-apps.service failed"
+    sleep 5
+done
+vm_root "cat /var/lib/goldfish/apps-state.json"
+installed_before=$(vm_root "jq -r '.installed[]' /var/lib/goldfish/apps-state.json")
+kill_time=$(vm_ssh date +%s)
+vm_root "systemctl kill --signal=SIGKILL goldfish-apps.service"
+sleep 3
+vm_ssh "systemctl show goldfish-apps.service --property=ActiveState,SubState,Result"
+[ "$(vm_ssh systemctl show goldfish-apps.service --property=SubState --value)" = auto-restart ] ||
+    fail "goldfish-apps.service is not waiting to restart after it was killed"
+log "killed goldfish-apps after: $(tr '\n' ' ' <<< "$installed_before")"
+
+# The restarted run updates the notification of this boot. The screenshot
+# shows it in GNOME's notification list (Super+V), as schule would open it.
+deadline=$((SECONDS + 300))
+until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q '^Notified schule'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not restart and notify schule within 5 minutes"
+    sleep 2
+done
+press meta_l-v
+sleep 2
+screenshot apps-notification.png
+press esc
+notification_text=$(ocr apps-notification.png)
+grep -q "Apps werden installiert" <<< "$notification_text" ||
+    fail "the notification 'Apps werden installiert' is not in schule's notification list (apps-notification.png)"
+[ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] ||
+    fail "goldfish-apps.service was not restarted"
+pass "check 15: after a hard kill systemd restarted goldfish-apps; schule sees the progress in German in the notification list (apps-notification.png)"
+
+# Waiting for the end; the final notification is caught on the way.
+deadline=$((SECONDS + 2700))
+final_shot=no
+until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q 'apps of the list are installed'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not finish within 45 minutes"
+    if [ "$final_shot" = no ] && vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q '^Notified schule: Apps installiert'"; then
+        screenshot apps-installed.png
+        final_shot=yes
+    fi
+    sleep 2
+done
+[ "$final_shot" = yes ] || screenshot apps-installed.png
+sleep 5
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps.log"
+grep -q "^All ${app_count} apps of the list are installed." "$artifacts/goldfish-apps.log" ||
+    fail "goldfish-apps did not report all ${app_count} apps as installed"
+grep -q "^Notified schule: Apps installiert: Alle Apps sind installiert und bereit." "$artifacts/goldfish-apps.log" ||
+    fail "schule was not told (in German) that the apps are installed"
+[ "$(vm_ssh systemctl is-active goldfish-apps.service || true)" != failed ] || fail "goldfish-apps.service failed"
+# Resumed, not started again: the apps installed before the kill were not
+# installed a second time.
+for app in $installed_before; do
+    [ "$(grep -c "^+ flatpak install .*${app}\$" "$artifacts/goldfish-apps.log")" -le 1 ] ||
+        fail "${app} was installed again after the restart"
+done
+pass "check 15: all ${app_count} entries installed; the restart continued with the missing apps; final notification in German (apps-installed.png)"
+
+apps_state=$(vm_root "cat /var/lib/goldfish/apps-state.json")
+app_ids=()
+while read -r entry; do
+    if [[ "$entry" == *://* ]]; then
+        app_ids+=("$(jq -r --arg url "$entry" '.refs[$url]' <<< "$apps_state")")
+    else
+        app_ids+=("$entry")
+    fi
+done <<< "$app_entries"
+echo "app IDs: ${app_ids[*]}"
+for app in "${app_ids[@]}"; do
+    vm_ssh "flatpak info --system ${app} > /dev/null" || fail "${app} is not installed system-wide"
+done
+# Disabled remotes are not listed; the filter column is empty without a filter.
+remotes=$(vm_ssh "flatpak remotes --system --columns=name,filter")
+echo "$remotes"
+awk '$1 == "flathub"' <<< "$remotes" | grep -q . || fail "the Flathub remote is missing or disabled"
+[ -z "$(awk '$1 == "flathub" {print $2}' <<< "$remotes")" ] || fail "the Flathub remote has a filter"
+! grep -q "^fedora" <<< "$remotes" || fail "Fedora's Flatpak remote is configured"
+flatpak_langs=$(vm_ssh "flatpak config --system --get languages")
+expected_langs=$(school_value LANGUAGES | tr -d '[:space:]' | tr ',' '\n' | sed 's/_.*//' | awk '!seen[$0]++' | paste -s -d ';')
+[ "$flatpak_langs" = "$expected_langs" ] || fail "Flatpak languages are '${flatpak_langs}', expected '${expected_langs}'"
+vm_ssh "flatpak override --system --show app.concat.editor" | tee "$artifacts/concat-override.txt" | grep -q "^filesystems=.*home" ||
+    fail "Concat has no home folder override"
+vm_ssh "flatpak info --system org.gtk.Gtk3theme.adw-gtk3" > /dev/null || fail "the adw-gtk3 theme for Flatpak apps is missing"
+pass "check 15: every app is installed system-wide; Flathub without a filter, no Fedora remote; languages ${flatpak_langs}; Concat override filesystems=home"
+
+[ "$(vm_ssh systemctl is-enabled goldfish-apps-update.timer)" = enabled ] &&
+    [ "$(vm_ssh systemctl is-active goldfish-apps-update.timer)" = active ] || fail "goldfish-apps-update.timer is not active"
+vm_ssh "systemctl show goldfish-apps-update.timer --property=TimersCalendar --value" | grep -q "OnCalendar=daily" ||
+    fail "goldfish-apps-update.timer is not daily"
+vm_ssh "systemctl list-timers goldfish-apps-update.timer --all"
+vm_root "systemctl start goldfish-apps-update.service" || fail "goldfish-apps-update.service failed"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-apps-update.service" | tee "$artifacts/goldfish-apps-update.log" |
+    grep -q "^+ flatpak update --system --noninteractive -y" || fail "the daily update did not run flatpak update"
+pass "check 15: goldfish-apps-update.timer is active (daily); a run of the update service succeeds"
+
+log "check 15: the apps for admin"
+admin_apps=$(vm_ssh "flatpak list --app --columns=application")
+for app in "${app_ids[@]}"; do
+    [[ "$app" == org.gtk.Gtk3theme.* ]] && continue
+    grep -qx "$app" <<< "$admin_apps" || fail "admin does not see ${app}"
+    vm_ssh "flatpak run --command=true ${app}" || fail "admin cannot run ${app}"
+done
+pass "check 15: admin sees and can run every app"
+vm_root "firewall-cmd --info-zone=P2P-WiFi-Display" | tee "$artifacts/firewall-p2p.txt" | grep -q "7236/tcp" ||
+    fail "the firewall zone of Network Displays is missing"
+pass "check 15: the firewall zone P2P-WiFi-Display of Network Displays exists (only used for Wi-Fi Direct connections)"
 
 # --- Stage 3: desktop and language -------------------------------------------
 
@@ -601,6 +768,214 @@ vm_root "pkill -u schule -x nautilus" || true
 monitor "device_del bitlkstick"
 sleep 3
 
+# --- Stage 4: the apps in schule's session -------------------------------------
+
+log "check 16: every app of the list starts in schule's session"
+coredump_since=$(vm_ssh date +%s)
+screenshot apps-baseline.png
+for app in "${app_ids[@]}"; do
+    # The theme is no app; LibreOffice has its own check (20).
+    [[ "$app" == org.gtk.Gtk3theme.* || "$app" == org.libreoffice.LibreOffice ]] && continue
+    desktop=/var/lib/flatpak/exports/share/applications/${app}.desktop
+    vm_ssh "test -f ${desktop}" || fail "${app} has no menu entry (${desktop})"
+    in_session "goldfish-test-app-${app//./-}" gio launch "$desktop"
+    changed=0
+    for wait in 10 10 10; do
+        sleep "$wait"
+        screenshot "app-${app}.png"
+        changed=$(image_tool changed "$artifacts/apps-baseline.png" "$artifacts/app-${app}.png")
+        awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' && break
+    done
+    running=$(as_schule "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
+    echo "${app}: screen changed ${changed}; running: ${running}"
+    grep -qw "$app" <<< "$running" || fail "${app} is not running after the start"
+    awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' || fail "${app} did not show a window (app-${app}.png)"
+    close_app "$app"
+done
+coredumps=$(vm_root "coredumpctl --no-pager --no-legend list --since=@${coredump_since} 2> /dev/null" || true)
+[ -z "$coredumps" ] || fail "an app crashed: ${coredumps}"
+pass "check 16: every app of the list started in schule's session and showed a window, without a crash (app-*.png)"
+
+log "check 17: Video Player plays H.264, H.265 and VP9 (the default app for videos)"
+"$here/make-test-videos.sh" "$work/videos"
+mime=$(as_schule "LC_ALL=C.UTF-8 gio mime video/mp4; LC_ALL=C.UTF-8 gio mime application/pdf; LC_ALL=C.UTF-8 gio mime application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+echo "$mime"
+grep -q "Default application for .video/mp4.: org.gnome.Showtime.desktop" <<< "$mime" || fail "Video Player is not the default app for MP4"
+grep -q "Default application for .application/pdf.: org.gnome.Papers.desktop" <<< "$mime" || fail "Papers is not the default app for PDF"
+grep -q "wordprocessingml.document.: org.libreoffice.LibreOffice.writer.desktop" <<< "$mime" || fail "Writer is not the default app for DOCX"
+mkdir -p "$artifacts/video"
+for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
+    put_schule "$work/videos/$file" "Videos/$file"
+    in_session "goldfish-test-video-${file%%.*}" gio open "/var/home/schule/Videos/${file}"
+    sleep 4
+    colours=()
+    last=none
+    pressed=no
+    for shot in $(seq -w 1 16); do
+        screenshot "video/${file}-${shot}.png"
+        read -r colour _ < <(image_tool colour "$artifacts/video/${file}-${shot}.png")
+        if [ "$colour" != other ] && [ "$colour" != "$last" ]; then
+            colours+=("$colour")
+            last=$colour
+        fi
+        # Not playing on its own: press play once, like a person would.
+        if [ "$shot" = 06 ] && [ "${#colours[@]}" -lt 2 ] && [ "$pressed" = no ]; then
+            press spc
+            pressed=yes
+        fi
+    done
+    echo "${file}: colours in order: ${colours[*]} (play pressed: ${pressed})"
+    sequence=" ${colours[*]} "
+    [ "${#colours[@]}" -ge 2 ] && [[ " red green blue yellow " == *"$sequence"* ]] ||
+        fail "Video Player did not play ${file} (colours seen: ${colours[*]:-none})"
+    cp "$artifacts/video/${file}-08.png" "$artifacts/video-${file%%.*}.png"
+    close_app org.gnome.Showtime
+done
+pass "check 17: Video Player decoded and played the H.264 MP4, the H.265 MKV and the VP9 WebM file (colours in order; video-*.png); it opens videos, Papers PDFs, Writer DOCX files"
+
+log "check 18: Concat cuts and exports a video"
+vm_ssh "cat > /tmp/goldfish-concat-export.py" < "$here/concat-export.py"
+as_schule "python3 /tmp/goldfish-concat-export.py /var/home/schule/Videos/test-h264.mp4 /var/home/schule/Videos/concat-export.mp4" \
+    > "$artifacts/concat-export.log" 2>&1 || { tail -n 30 "$artifacts/concat-export.log"; fail "Concat could not cut and export the video"; }
+grep -E "^(clips after|exported)" "$artifacts/concat-export.log"
+vm_root "cat /var/home/schule/Videos/concat-export.mp4" > "$work/concat-export.mp4"
+export_info=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -show_entries format=duration -of default=nw=1 "$work/concat-export.mp4")
+echo "$export_info"
+duration=$(sed -n 's/^duration=//p' <<< "$export_info")
+awk -v d="$duration" 'BEGIN { exit !(d > 1.8 && d < 2.2) }' || fail "the exported video is ${duration} s long, expected 2 s"
+ffmpeg -v error -y -ss 1 -i "$work/concat-export.mp4" -frames:v 1 "$work/concat-frame.png"
+read -r colour _ < <(image_tool colour-file "$work/concat-frame.png")
+[ "$colour" = red ] || fail "the exported video does not show the first part of the test video (${colour})"
+# The project in Concat's window.
+in_session goldfish-test-concat flatpak run app.concat.editor --project /var/home/schule/Videos/Concat-Test
+sleep 15
+screenshot concat-project.png
+close_app app.concat.editor
+pass "check 18: Concat imported the test video, split it at 2 s, deleted the rest and exported 2 s of H.264 (concat-export.log; its window with the project: concat-project.png)"
+
+log "check 19: Firefox with uBlock Origin, Unhook and QR Beam"
+in_session goldfish-test-firefox gio launch /usr/share/applications/org.mozilla.firefox.desktop
+sleep 15
+screenshot firefox-start.png
+firefox_profile=$(vm_root "sed -n 's/^Default=//p' /var/home/schule/.config/mozilla/firefox/installs.ini | head -n 1")
+[ -n "$firefox_profile" ] || fail "Firefox has no default profile for its installation"
+profile_dir=/var/home/schule/.config/mozilla/firefox/${firefox_profile}
+firefox_tab() { # url screenshot
+    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect firefox --new-tab '$1'" || true
+    sleep 6
+    screenshot "$2"
+}
+firefox_tab about:addons firefox-addons.png
+addons_text=$(ocr firefox-addons.png)
+for name in "uBlock Origin" "Unhook" "QR Beam" "Erweiterungen"; do
+    grep -q "$name" <<< "$addons_text" || fail "about:addons does not show '${name}' (firefox-addons.png)"
+done
+unhook_uuid=$(vm_root "grep -o 'myallychou@gmail.com[^,]*' ${profile_dir}/prefs.js | grep -o '[0-9a-f]\{8\}-[0-9a-f-]\{27\}'")
+firefox_tab "moz-extension://${unhook_uuid}/popup.html" firefox-unhook.png
+firefox_tab about:policies firefox-policies.png
+policies_text=$(ocr firefox-policies.png)
+grep -q "ExtensionSettings" <<< "$policies_text" || fail "about:policies does not show the policies (firefox-policies.png)"
+vm_root "pkill -TERM -u schule -x firefox" || true
+sleep 8
+vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version, active, userDisabled}' ${profile_dir}/extensions.json" |
+    tee "$artifacts/firefox-extensions.txt"
+for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io; do
+    grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in schule's Firefox"
+done
+vm_root "python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute(\"select data from storage_sync_data where ext_id = ?\", (\"myallychou@gmail.com\",)).fetchone()[0])' ${profile_dir}/storage-sync-v2.sqlite" \
+    > "$artifacts/unhook-storage.json"
+python3 - "$artifacts/unhook-storage.json" "$here/../../config/firefox/extension-settings.json" <<'PY' || fail "the Unhook switches are not those of config/firefox/extension-settings.json"
+import json, sys
+stored = json.load(open(sys.argv[1]))
+wanted = json.load(open(sys.argv[2]))["myallychou@gmail.com"]
+wrong = {k: stored.get(k) for k, v in wanted.items() if stored.get(k) != v}
+print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
+sys.exit(1 if wrong else 0)
+PY
+pass "check 19: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
+
+log "check 20: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
+python3 "$here/make-test-docx.py" "$work/docx"
+for file in test.docx reference.docx control.docx; do
+    put_schule "$work/docx/$file" "Documents/lo-test/$file"
+done
+# The Goldfish profile; then a plain profile for comparison (LibreOffice's own
+# defaults, no replacement table).
+as_schule "cd ~/Documents/lo-test && timeout 300 flatpak run org.libreoffice.LibreOffice --headless --convert-to pdf --outdir pdf test.docx reference.docx control.docx" ||
+    fail "LibreOffice could not convert the test documents"
+as_schule "cd ~/Documents/lo-test && timeout 300 flatpak run org.libreoffice.LibreOffice -env:UserInstallation=file:///var/home/schule/Documents/lo-test/plain-profile --headless --convert-to pdf --outdir pdf-plain test.docx" ||
+    fail "LibreOffice could not convert with a plain profile"
+mkdir -p "$artifacts/lo-pdf"
+vm_root "tar -C /var/home/schule/Documents/lo-test -cf - pdf pdf-plain" | tar -C "$artifacts/lo-pdf" -xf -
+pdfs=$artifacts/lo-pdf
+pdffonts "$pdfs/pdf/test.pdf" | tee "$artifacts/lo-test-fonts.txt"
+for font in Intos Carlito LiberationSans; do
+    grep -q "$font" "$artifacts/lo-test-fonts.txt" || fail "test.pdf does not use ${font}"
+done
+python3 "$here/compare-pdfs.py" same "$pdfs/pdf/test.pdf" "$pdfs/pdf/reference.pdf" ||
+    fail "test.docx does not keep the page breaks of the reference"
+python3 "$here/compare-pdfs.py" different "$pdfs/pdf/control.pdf" "$pdfs/pdf/reference.pdf" ||
+    fail "the control document has the same page breaks; the comparison proves nothing"
+python3 "$here/compare-pdfs.py" different "$pdfs/pdf-plain/test.pdf" "$pdfs/pdf/reference.pdf" ||
+    echo "::warning::a plain LibreOffice profile gives the same page breaks as the reference"
+pass "check 20: test.docx (Aptos, Calibri, Arial) has the page breaks of the reference with Intos, Carlito, Liberation Sans; the control font changes them, so the comparison works"
+
+sandbox=$(as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'fc-match Calibri; fc-list : family | grep -c Intos; find /usr/share/hunspell /app/share/hunspell /app/share/runtime -name \"de_DE*.dic\" 2> /dev/null'")
+echo "$sandbox"
+grep -q "Carlito" <<< "$sandbox" || fail "LibreOffice does not see Carlito"
+grep -q "de_DE.*\.dic" <<< "$sandbox" || fail "LibreOffice has no German dictionary"
+pass "check 20: inside LibreOffice's sandbox the host fonts (Intos, Carlito) and the German dictionary are visible"
+
+# Succeeds if the text has all the words (patterns of whole words).
+shows_words() { # text word...
+    local text=$1 word
+    shift
+    for word in "$@"; do
+        grep -qw "$word" <<< "$text" || return 1
+    done
+}
+close_writer() {
+    vm_root "pkill -TERM -u schule -x soffice.bin" || true
+    for _ in $(seq 20); do vm_root "pgrep -u schule -x soffice.bin > /dev/null" || break; sleep 1; done
+    close_app org.libreoffice.LibreOffice
+}
+lo_profile=/var/home/schule/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu
+set_icon_theme() { # theme
+    vm_root "sed -i -E 's|(oor:name=\"SymbolStyle\"[^>]*><value>)[^<]*|\\1$1|' ${lo_profile} && grep -o 'SymbolStyle[^/]*' ${lo_profile}"
+}
+open_writer() { # screenshot
+    in_session "goldfish-test-writer-${1%.png}" gio launch /var/lib/flatpak/exports/share/applications/org.libreoffice.LibreOffice.writer.desktop \
+        /var/home/schule/Documents/lo-test/test.docx
+    sleep 20
+    screenshot "$1"
+}
+open_writer lo-writer.png
+cp "$artifacts/lo-writer.png" "$artifacts/screenshot-office.png"
+writer_text=$(ocr lo-writer.png)
+shows_words "$writer_text" "Einf.gen" Start Referenzen ||
+    fail "Writer does not show the tabbed interface in German (lo-writer.png)"
+! grep -q -i -E "Tipp des Tages|Neuigkeiten" <<< "$writer_text" || fail "Writer shows a first-start dialog (lo-writer.png)"
+close_writer
+for app in calc impress; do
+    in_session "goldfish-test-${app}" gio launch "/var/lib/flatpak/exports/share/applications/org.libreoffice.LibreOffice.${app}.desktop"
+    sleep 20
+    screenshot "lo-${app}.png"
+    app_text=$(ocr "lo-${app}.png")
+    shows_words "$app_text" "Einf.gen" Start ||
+        fail "LibreOffice ${app} does not show the tabbed interface in German (lo-${app}.png)"
+    close_writer
+done
+pass "check 20: Writer, Calc and Impress start with the tabbed interface in German, without first-start dialogs (lo-writer.png, lo-calc.png, lo-impress.png)"
+
+log "LibreOffice icon themes for the maintainer to choose from"
+cp "$artifacts/lo-writer.png" "$artifacts/lo-icons-colibre.png"
+for theme in elementary sukapura; do
+    set_icon_theme "$theme"
+    open_writer "lo-icons-${theme}.png"
+    close_writer
+done
+set_icon_theme colibre
+
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
 case "$root_password" in
@@ -793,6 +1168,17 @@ log "check 14b: the device's wallpaper is used after the restart"
     fail "the wallpaper setting changed"
 vm_root "journalctl -b -u goldfish-wallpaper.service --no-pager"
 pass "check 14: the wallpaper from the installer stick replaces the default (desktop-2.png shows it)"
+
+log "check 15b: after the restart goldfish-apps finds every app installed"
+deadline=$((SECONDS + 300))
+until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^All ${app_count} apps of the list are installed.'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes after the restart"
+    sleep 5
+done
+vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service"
+! vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q -e '^Notified' -e '^+ flatpak install'" ||
+    fail "goldfish-apps installed or notified again after the restart"
+pass "check 15: after the restart goldfish-apps had nothing to install and showed no notification"
 
 log "check 2b: reset"
 vm_root "ls -laZ /var/home/schule; ls -la /var/home/admin"

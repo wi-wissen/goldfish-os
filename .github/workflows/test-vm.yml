@@ -1,5 +1,6 @@
 # Boots a Goldfish OS image in a virtual machine and checks the system
-# behaviour: automatic login, reset at boot, updates, Device Info, accounts.
+# behaviour: automatic login, reset at boot, updates, Device Info, accounts,
+# desktop, and the apps installed at the first boot.
 # The checks are in .github/test-vm/run-test.sh.
 #
 # Runs after every image build that was pushed as :<version> (called by
@@ -26,7 +27,8 @@ jobs:
   test_vm:
     name: Test image in VM
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    # The first boot downloads and installs all apps (several GB).
+    timeout-minutes: 120
 
     permissions:
       contents: read
@@ -53,11 +55,14 @@ jobs:
           echo "IMAGE=${image,,}" >> "$GITHUB_ENV"
           echo "Testing ${image,,}"
 
-      - name: Install QEMU
+      - name: Install QEMU and test tools
+        # ffmpeg, python3-docx: test files; python3-pil, tesseract: checking
+        # screenshots; poppler-utils: checking the PDFs of LibreOffice.
         run: |
           set -euo pipefail
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr \
+            ffmpeg python3-docx python3-pil poppler-utils tesseract-ocr tesseract-ocr-deu
           ls -l /dev/kvm
 
       - name: Run VM test
