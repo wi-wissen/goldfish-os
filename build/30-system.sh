@@ -60,6 +60,10 @@ fi
 # The goldfish mark is the icon of Device Info, the admin tools and the
 # update notification.
 install -D -m 0644 /ctx/branding/mark.svg /usr/share/icons/hicolor/scalable/apps/goldfish-os.svg
+# The start button on the taskbar: the single-colour mark in white, like the
+# status icons at the other end of the taskbar.
+sed 's/currentColor/#ffffff/g' /ctx/branding/mark-mono.svg > /usr/share/icons/hicolor/scalable/apps/goldfish-os-start.svg
+grep -q '#ffffff' /usr/share/icons/hicolor/scalable/apps/goldfish-os-start.svg
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
 # How often devices check for updates, from UPDATE_INTERVAL in school.env.
