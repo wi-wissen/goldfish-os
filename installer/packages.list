@@ -44,6 +44,9 @@ wireless-regdb
 ethtool
 iproute
 ca-certificates
+# Sets the clock before the network installation (chronyd -q): the
+# registry's TLS certificate needs the right date.
+chrony
 
 # Firmware for network cards (wired and Wi-Fi). Graphics firmware is not
 # needed: the installer uses the firmware's screen (kernel argument nomodeset).

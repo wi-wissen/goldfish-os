@@ -7,10 +7,16 @@
 # memory. Build context: the repository root, plus the named context
 # goldfish-image (see below).
 
-# The same Fedora release as the image (build-stick.sh reads it from the
-# Containerfile in the repository root).
-ARG FEDORA_RELEASE=45
-FROM quay.io/fedora/fedora:${FEDORA_RELEASE}
+# The same Fedora release as the image: build-stick.sh stops if this tag
+# differs from the release in the Containerfile in the repository root.
+# Pinned by digest, so that a stick built twice from the same commit starts
+# from the same base (the packages from packages.list still come from
+# Fedora's repositories as they are on the day of the build). To move to Fedora's newest
+# build of the release, replace the digest with the output of
+#   skopeo inspect --format '{{.Digest}}' docker://quay.io/fedora/fedora:45
+# (Dependabot's "docker" ecosystem could do this; it is not configured,
+# because a change to .github/dependabot.yml starts a full image build.)
+FROM quay.io/fedora/fedora:45@sha256:880882b72a8a2cb0ea385a00e5082b19b3310777157c335e3817c31ac9ae76e3
 
 # The packages of the live system, one per line, with comments.
 COPY installer/packages.list /tmp/packages.list
@@ -23,6 +29,10 @@ COPY installer/rootfs/ /
 # The reader for goldfish.env that the installed system uses as well, so that
 # the installer understands the file exactly as the device will.
 COPY system/usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish-installer/goldfish_common.py
+# The device's own checks of goldfish.env (goldfish-apply-setup), which
+# goldfish-env calls, so that the installer refuses exactly what the device
+# would refuse on its first boot.
+COPY system/usr/libexec/goldfish/goldfish-apply-setup /usr/lib/goldfish-installer/goldfish-apply-setup
 # Settings of the Goldfish OS image that "bootc install" reads from the system
 # it runs on (ostree/prepare-root.conf, bootc/install/), taken from the image
 # by build-stick.sh (podman build --build-context goldfish-image=DIR).

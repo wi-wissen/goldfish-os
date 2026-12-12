@@ -66,10 +66,15 @@ podman rmi "$image_ref" > /dev/null || true
 
 fedora_release=$(sed -n 's|^FROM quay.io/fedora/fedora-silverblue:\([0-9]*\).*|\1|p' "$repo/Containerfile" | head -n 1)
 [ -n "$fedora_release" ] || { echo "No Fedora release found in Containerfile" >&2; exit 1; }
+live_release=$(sed -n 's|^FROM quay.io/fedora/fedora:\([0-9]*\)@.*|\1|p' "$repo/installer/Containerfile" | head -n 1)
+if [ "$live_release" != "$fedora_release" ]; then
+    echo "installer/Containerfile uses Fedora ${live_release:-?}, the image Fedora ${fedora_release}." >&2
+    echo "Change the FROM line of installer/Containerfile (tag and digest) to Fedora ${fedora_release}." >&2
+    exit 1
+fi
 log "building the live system (Fedora ${fedora_release})"
 installer_image=localhost/goldfish-installer:build
 podman build "${podman_build_opts[@]}" \
-    --build-arg FEDORA_RELEASE="$fedora_release" \
     --build-context goldfish-image="$work/from-image" \
     --file "$repo/installer/Containerfile" --tag "$installer_image" "$repo"
 
@@ -97,6 +102,13 @@ podman rm "$container" > /dev/null
 
 log "copying the image into the stick's OCI directory (digests unchanged)"
 skopeo copy --preserve-digests "docker://${image_ref}" "oci:${work}/payload/oci:goldfish"
+# The copy must be the image whose digest image.env records.
+oci_digest=$(skopeo inspect --format '{{.Digest}}' "oci:${work}/payload/oci:goldfish")
+if [ "$oci_digest" != "$digest" ]; then
+    echo "The OCI copy has the digest ${oci_digest}, the registry ${digest}." >&2
+    exit 1
+fi
+log "OCI copy: ${oci_digest}"
 image_name=$(school_value IMAGE)
 cat > "$work/payload/image.env" <<EOF
 # The Goldfish OS image in oci/ (written by installer/build-stick.sh).
