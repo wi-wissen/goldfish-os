@@ -12,7 +12,10 @@ set -euo pipefail
 : "${GOLDFISH_BUILD_DATE:?build argument GOLDFISH_BUILD_DATE is not set}"
 : "${GOLDFISH_GIT_COMMIT:?build argument GOLDFISH_GIT_COMMIT is not set}"
 
-os_release=/usr/lib/os-release
+# In the Fedora base image this is a regular file. readlink -f makes sure that
+# we edit the real file even if it becomes a symlink one day, because sed -i
+# would replace a symlink with a regular file.
+os_release=$(readlink -f /usr/lib/os-release)
 
 # Remove values from an earlier build step, if any, then append the new ones.
 sed -i -E '/^(IMAGE_ID|IMAGE_VERSION|GOLDFISH_[A-Z_]+)=/d' "$os_release"
@@ -23,5 +26,7 @@ GOLDFISH_VERSION=${GOLDFISH_VERSION}
 GOLDFISH_BUILD_DATE=${GOLDFISH_BUILD_DATE}
 GOLDFISH_GIT_COMMIT=${GOLDFISH_GIT_COMMIT}
 EOF
+# The base image ships the file as 0664; system files should not be group-writable.
+chmod 0644 "$os_release"
 
 cat "$os_release"
