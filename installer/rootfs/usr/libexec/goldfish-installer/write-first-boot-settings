@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Leaves the settings for the first boot in /var/lib/goldfish/setup/ of the
+# system that bootc just installed (see goldfish-firstboot-setup.service in
+# the image): goldfish.env and, if there is one, wallpaper.jpg.
+#
+#   write-first-boot-settings ROOT_PARTITION SETUP_DIR
+#
+# The installer runs this with "unshare --mount": the root file system is
+# mounted in a private mount namespace, where systemd cannot unmount it
+# behind our back (it does so when the disk's device unit is not ready yet
+# after bootc partitioned it, and the files would then land in memory).
+set -euo pipefail
+
+root_part=$1
+setup=$2
+mnt=/run/goldfish-installer/target
+
+mkdir -p "$mnt"
+mount "$root_part" "$mnt"
+mountpoint -q "$mnt"
+
+# /var of the installed system (the stateroot's var, "default" with bootc).
+var=$(echo "$mnt"/ostree/deploy/*/var)
+[ -d "$var" ] || { echo "No ostree/deploy/*/var on ${root_part}" >&2; exit 1; }
+
+# The SELinux label each file gets on the installed system. The live system
+# runs without SELinux, so the label is written as an extended attribute.
+label() { setfattr -h -n security.selinux -v "system_u:object_r:$1:s0" "$2"; }
+
+install -d -m 0755 "$var/lib/goldfish"
+label var_lib_t "$var/lib/goldfish"
+# Only root may read this directory: goldfish.env holds passwords.
+install -d -m 0700 "$var/lib/goldfish/setup"
+label var_lib_t "$var/lib/goldfish/setup"
+install -m 0600 "$setup/goldfish.env" "$var/lib/goldfish/setup/goldfish.env"
+label var_lib_t "$var/lib/goldfish/setup/goldfish.env"
+if [ -f "$setup/wallpaper.jpg" ]; then
+    install -m 0600 "$setup/wallpaper.jpg" "$var/lib/goldfish/setup/wallpaper.jpg"
+    label var_lib_t "$var/lib/goldfish/setup/wallpaper.jpg"
+fi
+ls -la "$var/lib/goldfish/setup"
+sync
+umount "$mnt"

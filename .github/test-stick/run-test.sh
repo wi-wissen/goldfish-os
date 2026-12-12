@@ -96,8 +96,8 @@ serial() { tail -c "+$((since + 1))" "$artifacts/serial.log" | tr -d '\r'; }
 wait_for() { # pattern minutes what
     local deadline=$((SECONDS + $2 * 60))
     while [ $SECONDS -lt $deadline ]; do
-        serial | grep -q -a -E "$1" && return 0
-        if serial | grep -q -a -E 'goldfish-installer\[[0-9]+\]: .*STATE failed'; then
+        serial | grep -a -E "$1" > /dev/null && return 0
+        if serial | grep -a -E 'goldfish-installer\[[0-9]+\]: .*STATE failed' > /dev/null; then
             screenshot failed.png
             serial | grep -a -E 'goldfish-(installer|bootc)' | tail -n 40
             fail "the installer stopped with an error (while waiting for: $3)"
@@ -238,7 +238,8 @@ mark
 wait_for 'Linux version' 3 "the restart"
 wait_for 'goldfish-apply-setup|Apply the device settings' 10 "the first boot of the installed system"
 pass "the VM restarted from its own disk without the stick"
-wait_for "New session [^ ]+ of user schule" 10 "the automatic login of schule"
+# systemd-logind: New session '1' of user 'schule' with class 'user' and type 'wayland'.
+wait_for "New session '?[^ ]+'? of user '?schule'?.* type '?wayland" 10 "the automatic login of schule"
 wait_for "_?gnome-shell\[[0-9]+\]|org\.gnome\.Shell@wayland" 5 "GNOME Shell"
 sleep 60
 screenshot 06-desktop.png
@@ -259,7 +260,7 @@ sudo chown -R "$(id -u):$(id -g)" "$artifacts"
 serial | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/serial-clean.log"
 clean=$artifacts/serial-clean.log
 
-grep -E "New session [^ ]+ of user schule" "$clean" | head -n 1
+grep -E "New session '?[^ ]+'? of user '?schule'?.* type '?wayland" "$clean" | head -n 1
 grep -q -E "gdm-autologin.*session opened for user schule" "$clean" ||
     fail "no automatic login of schule in the journal"
 grep -q -E "gnome-shell\[[0-9]+\]" "$clean" || fail "GNOME Shell did not run"

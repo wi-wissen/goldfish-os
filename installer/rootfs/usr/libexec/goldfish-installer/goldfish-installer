@@ -38,12 +38,14 @@ work=/run/goldfish-installer
 setup=$work/setup          # what goes to the new system, in memory
 stick_mnt=$work/stick      # the GOLDFISH drive, mounted only while needed
 payload_mnt=$work/payload  # the stick's installer partition (image in oci/)
-target_mnt=$work/target
 logfile=$work/install.log
 min_disk_gib=20
 
 mkdir -p "$work"
 install -d -m 0700 "$setup"
+# Keyboard layout and console font (with umlauts) from /etc/vconsole.conf.
+# systemd sets them up as well, but possibly only after this service started.
+/usr/lib/systemd/systemd-vconsole-setup /dev/tty1 2> /dev/null || true
 # Wait until the stick and the disks are known to the system.
 udevadm settle --timeout=30
 
@@ -81,7 +83,7 @@ log() { logger -t goldfish-installer -- "$*"; echo "$(date '+%H:%M:%S') $*" >> "
 bold=$'\e[1m' red=$'\e[1;31m' green=$'\e[1;32m' normal=$'\e[0m'
 
 header() {
-    clear
+    printf '\e[H\e[2J\e[3J' # clear the screen
     printf '%s%s – %s%s\n' "$bold" "$os_name" \
         "$(if [ "$source_kind" = network ]; then t "installation over the network" "Installation aus dem Netzwerk"; else t "installation from the stick" "Installation vom Stick"; fi)" "$normal"
     printf '%s\n\n' "────────────────────────────────────────────────────────────"
@@ -440,33 +442,19 @@ run_bootc_install() {
     return "${PIPESTATUS[0]}"
 }
 
-# Sets the SELinux label a file would get on the installed system (the live
-# system runs without SELinux, so the label is written directly).
-label() { setfattr -h -n security.selinux -v "system_u:object_r:$1:s0" "$2"; }
-
-# Leaves the settings for the first boot in /var/lib/goldfish/setup/ of the
-# new system (see goldfish-firstboot-setup.service in the image).
+# Leaves the settings for the first boot on the new system (see
+# write-first-boot-settings).
 write_first_boot_settings() {
-    local root_part var
+    local root_part
     udevadm settle
     root_part=$(lsblk -lnpo NAME,FSTYPE "$target_disk" | awk '$2 == "xfs" { print $1; exit }')
-    [ -n "$root_part" ] || return 1
-    mkdir -p "$target_mnt"
-    mount "$root_part" "$target_mnt" || return 1
-    var=$(echo "$target_mnt"/ostree/deploy/*/var)
-    [ -d "$var" ] || { umount "$target_mnt"; return 1; }
-    install -d -m 0755 "$var/lib/goldfish"
-    label var_lib_t "$var/lib/goldfish"
-    install -d -m 0700 "$var/lib/goldfish/setup"
-    label var_lib_t "$var/lib/goldfish/setup"
-    install -m 0600 "$setup/goldfish.env" "$var/lib/goldfish/setup/goldfish.env"
-    label var_lib_t "$var/lib/goldfish/setup/goldfish.env"
-    if [ -f "$setup/wallpaper.jpg" ]; then
-        install -m 0600 "$setup/wallpaper.jpg" "$var/lib/goldfish/setup/wallpaper.jpg"
-        label var_lib_t "$var/lib/goldfish/setup/wallpaper.jpg"
+    if [ -z "$root_part" ]; then
+        log "no xfs root partition found on ${target_disk}"
+        return 1
     fi
-    sync
-    umount "$target_mnt"
+    log "writing the first-boot settings to ${root_part}"
+    unshare --mount --propagation private \
+        "$here/write-first-boot-settings" "$root_part" "$setup" >> "$logfile" 2>&1
 }
 
 secure_boot_state() {
