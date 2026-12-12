@@ -77,16 +77,22 @@ screenshot() {
     sleep 1
     log "screenshot $1"
 }
-# Types text on the VM's keyboard (letters and digits only), then Enter.
-type_line() {
+# Types text on the VM's keyboard (letters and digits only).
+type_text() {
     local i char
     for ((i = 0; i < ${#1}; i++)); do
         char=${1:i:1}
         monitor "sendkey ${char}" > /dev/null
         sleep 0.15
     done
+}
+enter() {
     monitor "sendkey ret" > /dev/null
     sleep 0.5
+}
+type_line() {
+    type_text "$1"
+    enter
 }
 # The serial log from the last mark on (mark: remember its current size).
 since=0
@@ -203,9 +209,10 @@ if [ "$mode" = network ]; then
     wait_for 'STATE questions' 2 "the questions"
     sleep 2
     type_line vr1
-    type_line 03
+    type_text 03
     sleep 1
     screenshot 03-questions.png
+    enter
 fi
 
 wait_for 'STATE summary' 3 "the summary"

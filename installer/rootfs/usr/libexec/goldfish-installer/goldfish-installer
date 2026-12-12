@@ -83,7 +83,7 @@ log() { logger -t goldfish-installer -- "$*"; echo "$(date '+%H:%M:%S') $*" >> "
 bold=$'\e[1m' red=$'\e[1;31m' green=$'\e[1;32m' normal=$'\e[0m'
 
 header() {
-    printf '\e[H\e[2J\e[3J' # clear the screen
+    printf '\e[H\e[2J\e[3J\n' # clear the screen
     printf '%s%s – %s%s\n' "$bold" "$os_name" \
         "$(if [ "$source_kind" = network ]; then t "installation over the network" "Installation aus dem Netzwerk"; else t "installation from the stick" "Installation vom Stick"; fi)" "$normal"
     printf '%s\n\n' "────────────────────────────────────────────────────────────"
