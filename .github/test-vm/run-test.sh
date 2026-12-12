@@ -269,7 +269,11 @@ pass "check 5: schule cannot run the admin tools"
     fail "bootc-fetch-apply-updates.timer is active"
 [ "$(vm_ssh systemctl is-active goldfish-update.timer)" = active ] || fail "goldfish-update.timer is not active"
 vm_ssh systemctl list-timers goldfish-update.timer bootc-fetch-apply-updates.timer --all
-pass "check 5: bootc-fetch-apply-updates.timer masked and inactive, goldfish-update.timer active"
+timers=$(vm_ssh systemctl show goldfish-update.timer --property=TimersMonotonic --value)
+echo "$timers"
+grep -q "OnBootUSec=2min" <<< "$timers" || fail "goldfish-update.timer does not run 2 minutes after boot"
+grep -q "OnUnitActiveUSec=3h" <<< "$timers" || fail "goldfish-update.timer does not repeat every 3h (UPDATE_INTERVAL)"
+pass "check 5: bootc-fetch-apply-updates.timer masked and inactive, goldfish-update.timer active (2min after boot, then every 3h)"
 
 log "check 3a: the timer's first check two minutes after boot"
 deadline=$((SECONDS + 300))
