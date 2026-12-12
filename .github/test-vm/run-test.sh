@@ -826,7 +826,8 @@ pass "Device setup: Wi-Fi name changed, saved password kept"
 log "check 8: the device follows another image, goldfish-update switches with bootc switch"
 vm_root "echo ${registry_guest}/${repo}:original > /etc/goldfish/update-image"
 vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
-vm_root "journalctl -b -u goldfish-update.service --no-pager -n 20" | tee "$artifacts/goldfish-update-switch.log" |
+# The whole journal of this boot: bootc logs more than 20 lines per run.
+vm_root "journalctl -b -u goldfish-update.service --no-pager" | tee "$artifacts/goldfish-update-switch.log" |
     grep -q "switching to registry:${registry_guest}/${repo}:original" || fail "goldfish-update did not switch"
 bootc_status=$(vm_root "bootc status --format json")
 [ "$(json_value .spec.image.image "$bootc_status")" = "${registry_guest}/${repo}:original" ] &&
