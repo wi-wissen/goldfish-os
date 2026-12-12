@@ -1,0 +1,71 @@
+# Boots a Goldfish OS image in a virtual machine and checks the system
+# behaviour: automatic login, reset at boot, updates, Device Info, accounts.
+# The checks are in .github/test-vm/run-test.sh.
+#
+# Runs after every image build that was pushed (called by build-image.yml)
+# and when started by hand (Actions tab, "Run workflow"), optionally with the
+# image to test.
+name: Test in VM
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Image to test, with tag
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image to test, with tag (empty for IMAGE:latest from config/school.env)
+        type: string
+        required: false
+
+jobs:
+  test_vm:
+    name: Test image in VM
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Maximize build space
+        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Choose image
+        env:
+          INPUT_IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          image="$INPUT_IMAGE"
+          if [ -z "$image" ]; then
+            image="$(sed -n -E 's/^IMAGE=["]?([^"]*)["]?[[:space:]]*$/\1/p' config/school.env):latest"
+          fi
+          echo "IMAGE=${image,,}" >> "$GITHUB_ENV"
+          echo "Testing ${image,,}"
+
+      - name: Install QEMU
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr
+          ls -l /dev/kvm
+
+      - name: Run VM test
+        run: .github/test-vm/run-test.sh "$IMAGE" "$RUNNER_TEMP/vm"
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-test
+          path: ${{ runner.temp }}/vm/artifacts/
+          if-no-files-found: warn

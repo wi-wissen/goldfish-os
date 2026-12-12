@@ -4,8 +4,9 @@
 #
 # Runs on every push to main and when started by hand (Actions tab, "Run
 # workflow"). A push that only changes the website (site/), the documentation
-# (docs/) or README.md does not build a new image; a manual run always builds.
-# There is no scheduled build. Each build gets the version
+# (docs/), README.md or the VM test does not build a new image; a manual run
+# always builds. There is no scheduled build. After a push to the registry,
+# the job "test" runs the VM test (test-vm.yml) on the new image. Each build gets the version
 # YYYY.MM.DD.N (UTC date, N counts the builds of that day) and is pushed as
 # :latest and as :<version>. A manual run on another branch builds and lints
 # the image but does not push it, and neither does a re-run of a run whose
@@ -20,6 +21,8 @@ on:
       - "site/**"
       - "docs/**"
       - "README.md"
+      - ".github/test-vm/**"
+      - ".github/workflows/test-vm.yml"
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.
@@ -37,6 +40,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+      image: ${{ steps.push.outputs.image }}
 
     steps:
       - name: Checkout
@@ -139,6 +146,7 @@ jobs:
           echo "All version fields are set."
 
       - name: Push to GHCR
+        id: push
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -165,9 +173,21 @@ jobs:
           for tag in "${VERSION}" latest; do
             podman push "${IMAGE}:${tag}"
           done
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE}:${VERSION}" >> "$GITHUB_OUTPUT"
           {
             echo "### Image pushed"
             echo
             echo "- \`${IMAGE}:${VERSION}\`"
             echo "- \`${IMAGE}:latest\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Test in VM
+    needs: build_push
+    if: needs.build_push.outputs.pushed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test-vm.yml
+    with:
+      image: ${{ needs.build_push.outputs.image }}

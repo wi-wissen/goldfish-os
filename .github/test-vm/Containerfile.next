@@ -1,0 +1,11 @@
+# A newer version of the image under test, for the update check of the VM
+# test: the same image with a different version number. Its digest differs
+# from the original, so bootc sees it as an update.
+ARG BASE
+FROM ${BASE}
+ARG NEXT_VERSION
+RUN sed -i -E \
+        -e "s/^(IMAGE_VERSION|GOLDFISH_VERSION)=.*/\1=${NEXT_VERSION}/" \
+        -e "s/^PRETTY_NAME=\"(.*) [^ ]+\"$/PRETTY_NAME=\"\1 ${NEXT_VERSION}\"/" \
+        "$(readlink -f /usr/lib/os-release)"
+LABEL org.opencontainers.image.version="${NEXT_VERSION}"
