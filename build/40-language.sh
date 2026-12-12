@@ -3,7 +3,8 @@
 #
 #   LANGUAGES=de,en   the first entry is the system language, every further
 #                     entry is installed and selectable in Settings
-#   KEYMAP=de         keyboard layout (an XKB layout name)
+#   KEYMAP=de         keyboard layout, optionally with a variant: de, ch-fr,
+#                     de-nodeadkeys (see build/keyboard.sh)
 #   TIMEZONE=Europe/Berlin
 #
 # For each language the image gets Fedora's language packs (langpacks-<lang>,
@@ -109,44 +110,46 @@ cat > /etc/locale.conf <<EOF
 LANG=${locales[0]}
 EOF
 
-# Keyboard. KEYMAP is an XKB layout (graphical session); the text console
-# uses the console keymap that systemd's table maps to the same layout.
-[[ "$keymap" =~ ^[a-z]{2,8}$ ]] || fail "KEYMAP='${keymap}' is not a keyboard layout such as de, fr or us."
-[ -e "/usr/share/X11/xkb/symbols/${keymap}" ] || fail "KEYMAP='${keymap}' is not a known keyboard layout."
-console_keymap=$(awk -v layout="$keymap" '
-    !/^#/ && $1 == layout && $2 == layout && $4 == "-" { print $1; exit }
-' /usr/share/systemd/kbd-model-map)
-if [ -z "$console_keymap" ]; then
-    console_keymap=$(awk -v layout="$keymap" '!/^#/ && $2 == layout && $4 == "-" { print $1; exit }' /usr/share/systemd/kbd-model-map)
-fi
-[ -n "$console_keymap" ] || fail "there is no console keymap for the keyboard layout '${keymap}'."
+# Keyboard. KEYMAP is an XKB layout with an optional variant (graphical
+# session); the text console gets the matching console keymap, or "us" if
+# there is none (build/keyboard.sh).
+keyboard=$(bash /ctx/build/keyboard.sh "$keymap")
+{
+    read -r xkb_layout
+    read -r xkb_variant
+    read -r console_keymap
+} <<< "$keyboard"
+# GNOME writes a layout with a variant as "layout+variant".
+gnome_source=${xkb_layout}${xkb_variant:++${xkb_variant}}
 
 # The same files systemd-localed (localectl) writes.
-cat > /etc/vconsole.conf <<EOF
-# Written by build/40-language.sh from KEYMAP in config/school.env.
-KEYMAP=${console_keymap}
-XKBLAYOUT=${keymap}
-XKBMODEL=pc105
-EOF
+{
+    echo "# Written by build/40-language.sh from KEYMAP in config/school.env."
+    echo "KEYMAP=${console_keymap}"
+    echo "XKBLAYOUT=${xkb_layout}"
+    [ -z "$xkb_variant" ] || echo "XKBVARIANT=${xkb_variant}"
+    echo "XKBMODEL=pc105"
+} > /etc/vconsole.conf
 install -d -m 0755 /etc/X11/xorg.conf.d
-cat > /etc/X11/xorg.conf.d/00-keyboard.conf <<EOF
-# Written by build/40-language.sh from KEYMAP in config/school.env.
-Section "InputClass"
-        Identifier "system-keyboard"
-        MatchIsKeyboard "on"
-        Option "XkbLayout" "${keymap}"
-        Option "XkbModel" "pc105"
-EndSection
-EOF
+{
+    echo "# Written by build/40-language.sh from KEYMAP in config/school.env."
+    echo 'Section "InputClass"'
+    echo '        Identifier "system-keyboard"'
+    echo '        MatchIsKeyboard "on"'
+    echo "        Option \"XkbLayout\" \"${xkb_layout}\""
+    [ -z "$xkb_variant" ] || echo "        Option \"XkbVariant\" \"${xkb_variant}\""
+    echo '        Option "XkbModel" "pc105"'
+    echo 'EndSection'
+} > /etc/X11/xorg.conf.d/00-keyboard.conf
 
-# GNOME's input source for the shared account and the login screen. The
-# dconf databases are compiled by build/50-desktop.sh.
+# GNOME's input source for every account and the login screen. The dconf
+# databases are compiled by build/50-desktop.sh.
 for db in local gdm; do
     install -d -m 0755 "/etc/dconf/db/${db}.d"
     cat > "/etc/dconf/db/${db}.d/40-goldfish-keyboard" <<EOF
 # Written by build/40-language.sh from KEYMAP in config/school.env.
 [org/gnome/desktop/input-sources]
-sources=[('xkb', '${keymap}')]
+sources=[('xkb', '${gnome_source}')]
 EOF
 done
 
@@ -155,7 +158,7 @@ done
     fail "TIMEZONE='${timezone}' is not a known time zone (example: Europe/Berlin)."
 ln -sfn "../usr/share/zoneinfo/${timezone}" /etc/localtime
 
-echo "System language ${locales[0]}, keyboard ${keymap} (console ${console_keymap}), time zone ${timezone}."
+echo "System language ${locales[0]}, keyboard ${gnome_source} (console ${console_keymap}), time zone ${timezone}."
 
 # dnf leaves runtime and repository state behind that does not belong in an
 # image; bootc container lint warns about it.
