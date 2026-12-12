@@ -861,14 +861,15 @@ firefox_profile=$(vm_root "sed -n 's/^Default=//p' /var/home/schule/.config/mozi
 [ -n "$firefox_profile" ] || fail "Firefox has no default profile for its installation"
 profile_dir=/var/home/schule/.config/mozilla/firefox/${firefox_profile}
 firefox_tab() { # url screenshot
-    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect firefox --new-tab '$1'" || true
+    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect timeout 30 firefox --new-tab '$1'" || true
     sleep 6
     screenshot "$2"
 }
 firefox_tab about:addons firefox-addons.png
 addons_text=$(ocr firefox-addons.png)
-for name in "uBlock Origin" "Unhook" "QR Beam" "Erweiterungen"; do
-    grep -q "$name" <<< "$addons_text" || fail "about:addons does not show '${name}' (firefox-addons.png)"
+# QR Beam's name in its manifest is "QRbeam"; "Erweiterungen" shows the German UI.
+for name in "uBlock Origin" "Unhook" "QR ?beam" "Erweiterungen"; do
+    grep -q -i -E "$name" <<< "$addons_text" || fail "about:addons does not show '${name}' (firefox-addons.png)"
 done
 unhook_uuid=$(vm_root "grep -o 'myallychou@gmail.com[^,]*' ${profile_dir}/prefs.js | grep -o '[0-9a-f]\{8\}-[0-9a-f-]\{27\}'")
 firefox_tab "moz-extension://${unhook_uuid}/popup.html" firefox-unhook.png
@@ -920,7 +921,7 @@ python3 "$here/compare-pdfs.py" different "$pdfs/pdf-plain/test.pdf" "$pdfs/pdf/
     echo "::warning::a plain LibreOffice profile gives the same page breaks as the reference"
 pass "check 21: test.docx (Aptos, Calibri, Arial) has the page breaks of the reference with Intos, Carlito, Liberation Sans; the control font changes them, so the comparison works"
 
-sandbox=$(as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'fc-match Calibri; fc-list : family | grep -c Intos; find /usr/share/hunspell /app/share/hunspell /app/share/runtime -name \"de_DE*.dic\" 2> /dev/null'")
+sandbox=$(as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'fc-match Calibri; fc-list : family | grep -c Intos; find /usr/share/hunspell /app/share/hunspell /app/share/runtime -name \"de_DE*.dic\" 2> /dev/null; true'")
 echo "$sandbox"
 grep -q "Carlito" <<< "$sandbox" || fail "LibreOffice does not see Carlito"
 grep -q "de_DE.*\.dic" <<< "$sandbox" || fail "LibreOffice has no German dictionary"
