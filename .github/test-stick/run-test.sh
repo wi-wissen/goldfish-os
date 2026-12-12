@@ -259,7 +259,13 @@ if [ "$mode" = network ]; then
     monitor "device_del stick"
     sleep 3
     monitor "info usb"
+    # The installation in progress, and the last screen before the restart
+    # (it stays for 10 seconds).
+    sleep 90
+    screenshot 05b-installing.png
     wait_for 'STATE installed' 45 "the end of the installation (from the registry)"
+    sleep 1
+    screenshot 05c-installed-restarting.png
 else
     wait_for 'STATE remove-stick-to-restart' 45 "the end of the installation (from the stick)"
     sleep 1

@@ -12,6 +12,9 @@
   unquoted values cut at " #".
 - inventory-add: header line, CRLF, the line of a failed earlier attempt is
   replaced, other lines stay.
+- Texts: every text of goldfish-installer exists in English and German (for
+  a school with LANGUAGES=en,... the installer speaks English), and the
+  boot menu of the stick has English entries.
 
 Prints PASS lines; exits with 1 at the first failure.
 """
@@ -245,7 +248,31 @@ def test_inventory():
               "inventory: a last line without line end is ended first")
 
 
+# --- English and German texts ---------------------------------------------------------
+
+def test_texts():
+    import re
+    with open(os.path.join(INSTALLER, "goldfish-installer"), encoding="utf-8") as f:
+        script = f.read()
+    calls = len(re.findall(r'(?<![\w$-])t "', script))
+    pairs = re.findall(r'(?<![\w$-])t "((?:[^"\\]|\\.)*)"[ \t]*(?:\\\n[ \t]*)?"((?:[^"\\]|\\.)*)"', script)
+    check(calls > 30 and len(pairs) == calls,
+          f"texts: all {calls} texts of the installer have an English and a German version")
+    german_only = [english for english, german in pairs
+                   if not english.strip() or re.search(r"[äöüÄÖÜß]", english)]
+    check(not german_only, "texts: no English text is empty or contains German letters")
+    with open(os.path.join(REPO, "installer/build-stick.sh"), encoding="utf-8") as f:
+        build = f.read()
+    check('entry_stick="Install from this stick" entry_network="Install over the network"' in build,
+          "texts: the boot menu has English entries for LANGUAGES that do not start with de")
+    if os.environ.get("GOLDFISH_TEXTS_OUT"):
+        with open(os.environ["GOLDFISH_TEXTS_OUT"], "w", encoding="utf-8") as f:
+            for english, german in pairs:
+                f.write(f"{english}\n    {german}\n")
+
+
 if __name__ == "__main__":
+    test_texts()
     test_disks()
     test_env()
     test_inventory()
