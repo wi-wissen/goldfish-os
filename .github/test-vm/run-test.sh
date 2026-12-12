@@ -735,9 +735,10 @@ vm_root "firewall-cmd --info-service=goldfish-localsend" | grep -q "ports: 53317
     fail "the LocalSend service does not open 53317/tcp and 53317/udp"
 [ "$(vm_root "firewall-cmd --zone=P2P-WiFi-Display --list-ports")" = 7236/tcp ] || fail "the zone P2P-WiFi-Display is missing"
 pass "check 13: default zone goldfish allows exactly dhcpv6-client, mdns, goldfish-localsend (53317/tcp+udp), 7236/tcp, 7250/tcp and the Chromecast range from private networks; P2P-WiFi-Display exists"
-installed=$(vm_ssh "rpm -q gnome-remote-desktop gnome-user-share rygel" || true)
-echo "$installed"
-[ "$(grep -c 'is not installed' <<< "$installed")" = 3 ] || fail "a remote desktop or sharing package is installed"
+# rpm answers in the system language, so only its exit code is used.
+for package in gnome-remote-desktop gnome-user-share rygel; do
+    [ "$(vm_root_succeeds "rpm -q --quiet ${package}")" = no ] || fail "${package} is installed"
+done
 pass "check 13: gnome-remote-desktop, gnome-user-share and rygel are not installed"
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
 vm_ssh "grep -x -c -e 'BrowseRemoteProtocols dnssd' -e 'CreateIPPPrinterQueues Driverless' /etc/cups/cups-browsed.conf" | grep -qx 2 ||
@@ -1247,11 +1248,9 @@ screenshot settings-about.png
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-about" || true
 
 log "check 15: logos"
-logos=$(vm_ssh "rpm -q fedora-logos generic-logos" || true)
-echo "$logos"
-if ! grep -q "fedora-logos is not installed" <<< "$logos" || ! grep -q "^generic-logos-" <<< "$logos"; then
-    fail "fedora-logos is installed or generic-logos is not"
-fi
+# rpm answers in the system language, so only its exit code is used.
+vm_ssh "rpm -q generic-logos" || fail "generic-logos is not installed"
+[ "$(vm_root_succeeds "rpm -q --quiet fedora-logos")" = no ] || fail "fedora-logos is installed"
 vm_root "lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png /usr/lib/modules/*/initramfs.img | cmp - /usr/share/plymouth/themes/spinner/watermark.png" ||
     fail "the boot screen in the initramfs does not have the Goldfish watermark"
 pass "check 15: generic-logos instead of fedora-logos; the initramfs's boot screen has the Goldfish watermark (settings-about.png shows the logo)"
