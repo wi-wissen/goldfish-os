@@ -4,20 +4,25 @@
 #
 #   run-test.sh MODE STICK_IMG WORKDIR
 #
-# MODE stick:   boot menu entry "Install from this stick", unattended: the
+# MODE stick:   (full stick) boot menu entry "Install from this stick", unattended: the
 #               kernel arguments goldfish.room=test goldfish.number=01 answer
 #               the questions; goldfish.env (generated passwords, hidden
 #               Wi-Fi, bookmarks) and wallpaper.jpg (plain magenta, unlike
 #               any default wallpaper) are on the GOLDFISH drive. The stick
 #               is pulled (QEMU monitor) when the installer asks for it.
-# MODE network: boot menu entry "Install over the network", chosen with the
-#               arrow key; no goldfish.env on the stick, so the test types the
+# MODE network: boot menu entry "Install over the network" (on the network
+#               stick its only entry; on the full stick chosen with the arrow
+#               key); no goldfish.env on the stick, so the test types the
 #               admin password, an empty Wi-Fi name, room vr1 and number 03 on
 #               the VM's keyboard. The VM has a second internal disk, so the
 #               installer asks which disk to use; the test types 1 (the NVMe
 #               disk). The stick is pulled as soon as the installer says so;
 #               the image then comes from the registry (QEMU user network, by
 #               "cable").
+# MODE refuse:  (network stick) its network entry changed to
+#               goldfish.source=stick, as if someone forced an installation
+#               from the stick: the installer must stop with its message
+#               before asking anything, and leave the disk untouched.
 #
 # The VM: UEFI with Secure Boot (OVMF with Microsoft's keys), a blank 30 GB
 # NVMe disk (network mode: and a blank 25 GB virtio disk), the stick as a USB
@@ -39,7 +44,9 @@
 # the installed wallpaper is the stick's file (checksum) and the desktop
 # shows it (colour in the screenshot); the Wi-Fi connection is hidden.
 # Network mode: the disk question appeared, the NVMe disk was installed and
-# the second disk was not touched.
+# the second disk was not touched; on the network stick, its boot menu has
+# only the network entry. Refuse mode: the installer stops with the network
+# stick's message before any question, and the disk stays untouched.
 # Screenshots and the serial log end up in WORKDIR/artifacts.
 set -euo pipefail
 
@@ -74,6 +81,7 @@ fail() {
 case "$mode" in
     stick) expected_name=test-01 room=test number=01 ;;
     network) expected_name=vr1-03 room=vr1 number=03 ;;
+    refuse) ;;
     *) fail "unknown mode ${mode}" ;;
 esac
 
@@ -142,11 +150,26 @@ test_args+=" goldfish.karg=console=tty0 goldfish.karg=console=ttyS0,115200 goldf
 if [ "$mode" = stick ]; then
     test_args+=" goldfish.room=test goldfish.number=01"
 fi
-mtype -i "$esp_at" ::EFI/BOOT/grub.cfg |
-    sed -e "s/^set timeout=.*/set timeout=20/" \
-        -e "s/goldfish\.source=\([a-z]*\)$/goldfish.source=\1 ${test_args}/" \
-        -e "1i serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial" \
-        > "$work/grub.cfg"
+menu_args=()
+if [ "$mode" = refuse ]; then
+    menu_args=(-e "s/goldfish\.source=network$/goldfish.source=stick/")
+fi
+mtype -i "$esp_at" ::EFI/BOOT/grub.cfg > "$work/grub.cfg.orig"
+# The network stick (no oci/ on it) offers only the network entry.
+has_stick_entry=false
+grep -q -- '--id stick' "$work/grub.cfg.orig" && has_stick_entry=true
+if [ "$mode" = refuse ] && $has_stick_entry; then
+    fail "mode refuse needs the network stick (goldfish-netinstaller-*.img)"
+fi
+if [ "$mode" != stick ] && ! $has_stick_entry; then
+    grep -c '^menuentry ' "$work/grub.cfg.orig" | grep -q -x 1 || fail "the network stick's boot menu has more than one entry"
+    grep -q 'goldfish\.source=network' "$work/grub.cfg.orig" || fail "the network stick's boot menu has no network entry"
+    pass "the network stick's boot menu has only the entry \"Install over the network\""
+fi
+sed "${menu_args[@]}" -e "s/^set timeout=.*/set timeout=20/" \
+    -e "s/goldfish\.source=\([a-z]*\)$/goldfish.source=\1 ${test_args}/" \
+    -e "1i serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial" \
+    "$work/grub.cfg.orig" > "$work/grub.cfg"
 mcopy -o -i "$esp_at" "$work/grub.cfg" ::EFI/BOOT/grub.cfg
 cat "$work/grub.cfg"
 
@@ -209,18 +232,31 @@ trap finish EXIT
 wait_for 'Install|installieren' 3 "the boot menu"
 sleep 2
 screenshot 01-boot-menu.png
-if [ "$mode" = network ]; then
+if [ "$mode" = network ] && $has_stick_entry; then
     monitor "sendkey down" > /dev/null
     sleep 1
-    monitor "sendkey ret" > /dev/null
-else
-    monitor "sendkey ret" > /dev/null
 fi
+monitor "sendkey ret" > /dev/null
 
 wait_for 'goldfish-installer\[[0-9]+\]: .*STATE start' 5 "the installer"
 serial | grep -a 'STATE start' | tail -n 1
 serial | grep -a 'STATE start' | grep -q 'Secure Boot on' || fail "Secure Boot is not on in the installer"
 pass "the stick boots with Secure Boot on (Fedora's signed shim, GRUB and kernel)"
+
+if [ "$mode" = refuse ]; then
+    wait_for 'STATE no-image-on-stick' 2 "the refusal to install from the network stick"
+    sleep 3
+    screenshot 02-refused.png
+    serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+    grep -a -q 'STATE failed: This is the network stick' "$artifacts/installer.log" ||
+        fail "the installer did not stop with the network stick's message"
+    grep -a -E 'STATE (questions|summary|installing)' "$artifacts/installer.log" &&
+        fail "the installer went on after the refusal"
+    [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
+    pass "forced to install from the network stick, the installer stopped with its message before any question; the disk is untouched"
+    echo "All checks passed (${mode})."
+    exit 0
+fi
 
 if [ "$mode" = network ]; then
     # No goldfish.env: Wi-Fi name (empty), admin password twice.

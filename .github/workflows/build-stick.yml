@@ -1,7 +1,15 @@
 ---
-# Builds the installer stick image goldfish-installer-<version>.img and tests
-# it in virtual machines: an unattended installation from the stick and an
-# installation over the network with the stick pulled after the questions.
+# Builds the two installer stick images and tests them in virtual machines:
+#   goldfish-installer-<version>.img     full stick (live system and image):
+#                                        unattended installation from the stick
+#   goldfish-netinstaller-<version>.img  network stick (live system only):
+#                                        installation over the network with the
+#                                        stick pulled after the questions, and
+#                                        the refusal of a forced installation
+#                                        from the stick
+# The network entry of the full stick is not installed in a VM: it is the
+# same live system, kernel, initramfs and installer script, and its boot menu
+# line is checked to be the network stick's (step "Compare the boot menus").
 # The stick is built with installer/build-stick.sh; the tests are in
 # .github/test-stick/: quick checks of the installer's scripts and helpers
 # (test-installer-logic.py, no VM) first, then run-test.sh in the VMs.
@@ -12,8 +20,10 @@
 # every image build: a stick does not need to be rebuilt for every image,
 # because installed devices update themselves from the registry.
 #
-# The compressed image, cut into parts below 2 GiB, is attached to the run as
-# the artifact "goldfish-installer" (see "Compress, split and report sizes").
+# The artifacts: "goldfish-installer" (the full stick, compressed and cut
+# into parts below 2 GiB) and "goldfish-netinstaller" (the network stick,
+# one compressed file), each with the same SHA256SUMS covering all files
+# (see "Compress, split and report sizes").
 name: Build installer stick
 
 on:
@@ -120,51 +130,99 @@ jobs:
           . "$RUNNER_TEMP/stick/stick.env"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
+      - name: Compare the boot menus
+        # The network entry of the full stick is the network stick's only
+        # entry, line for line; the network stick has no stick entry.
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/stick"
+          # shellcheck disable=SC1091
+          . ./stick.env
+          esp_cfg() { # image -> grub.cfg
+            local start
+            start=$(sfdisk --json "$1" | jq -r '.partitiontable.partitions[] | select(.name == "EFI system partition") | .start * 512')
+            mtype -i "$1@@${start}" ::EFI/BOOT/grub.cfg
+          }
+          esp_cfg "$image" > full.cfg
+          esp_cfg "$netimage" > network.cfg
+          cat network.cfg
+          sed -n '/--id network {$/,/^}$/p' full.cfg > full-network-entry.cfg
+          sed -n '/--id network {$/,/^}$/p' network.cfg > network-entry.cfg
+          test -s network-entry.cfg
+          cmp full-network-entry.cfg network-entry.cfg
+          grep -q -- '--id stick' full.cfg
+          if grep -q 'goldfish.source=stick' network.cfg; then exit 1; fi
+          echo "PASS: the network stick's only entry equals the full stick's network entry"
+
       - name: Compress, split and report sizes
-        # A file attached to a GitHub release must be smaller than 2 GiB, and
-        # the compressed stick is larger (the image layers on it are already
-        # compressed). So it is cut into parts of 1900 MiB:
+        # A file attached to a GitHub release must be smaller than 2 GiB.
+        # The compressed full stick is larger (the image layers on it are
+        # already compressed), so it is cut into parts of 1900 MiB:
         # goldfish-installer-<version>.img.xz.001, .002, ... Joined again
         # (Windows: copy /b, Linux and macOS: cat, or 7-Zip opens .001
         # directly) they give the .img.xz that Rufus, balenaEtcher and
-        # Fedora Media Writer write to a stick. SHA256SUMS covers the parts
-        # and the joined file.
+        # Fedora Media Writer write to a stick. The network stick stays one
+        # file, goldfish-netinstaller-<version>.img.xz; the step fails if it
+        # reaches 2 GiB. SHA256SUMS covers the parts, the joined file and the
+        # network stick.
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/stick"
           img=$(basename "$(sed -n 's/^image=//p' stick.env)")
+          netimg=$(basename "$(sed -n 's/^netimage=//p' stick.env)")
           xz -T0 -6 --keep "$img"
-          raw=$(stat -c %s "$img")
-          packed=$(stat -c %s "$img.xz")
-          mkdir -p upload
-          split --bytes=1900M --numeric-suffixes=1 --suffix-length=3 "$img.xz" "upload/$img.xz."
-          sha256sum "$img.xz" > upload/SHA256SUMS
-          (cd upload && sha256sum "$img".xz.[0-9]* >> SHA256SUMS)
-          cp stick.env upload/
+          xz -T0 -6 --keep "$netimg"
+          netpacked=$(stat -c %s "$netimg.xz")
+          if [ "$netpacked" -ge $((2 * 1024 * 1024 * 1024)) ]; then
+            echo "::error::$netimg.xz has ${netpacked} bytes, 2 GiB or more"
+            exit 1
+          fi
+          mkdir -p upload/full upload/network
+          split --bytes=1900M --numeric-suffixes=1 --suffix-length=3 "$img.xz" "upload/full/$img.xz."
+          mv "$netimg.xz" upload/network/
           {
-            echo "### Installer stick"
+            sha256sum "$img.xz"
+            (cd upload/full && sha256sum "$img".xz.[0-9]*)
+            (cd upload/network && sha256sum "$netimg.xz")
+          } > SHA256SUMS
+          rm "$img.xz"
+          for dir in upload/full upload/network; do cp SHA256SUMS stick.env "$dir/"; done
+          size() { echo "$(($(stat -c %s "$1") / 1024 / 1024)) MiB ($(stat -c %s "$1") bytes)"; }
+          {
+            echo "### Installer sticks"
             echo
             echo "| File | Size |"
             echo "| --- | --- |"
-            echo "| \`$img\` | $((raw / 1024 / 1024)) MiB |"
-            echo "| \`$img.xz\` | $((packed / 1024 / 1024)) MiB |"
-            for part in upload/"$img".xz.[0-9]*; do
-              echo "| \`${part#upload/}\` | $(($(stat -c %s "$part") / 1024 / 1024)) MiB |"
+            echo "| \`$img\` (raw) | $(size "$img") |"
+            echo "| \`$img.xz\` | $(size "$img.xz") |"
+            for part in upload/full/"$img".xz.[0-9]*; do
+              echo "| \`${part#upload/full/}\` | $(size "$part") |"
             done
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat upload/SHA256SUMS
+            echo "| \`$netimg\` (raw) | $(size "$netimg") |"
+            echo "| \`$netimg.xz\` | $(size "upload/network/$netimg.xz") |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS
 
-      - name: Upload stick image
+      - name: Upload full stick image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: goldfish-installer
-          path: ${{ runner.temp }}/stick/upload/
+          path: ${{ runner.temp }}/stick/upload/full/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload network stick image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: goldfish-netinstaller
+          path: ${{ runner.temp }}/stick/upload/network/
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
 
   test:
-    name: Test installation (${{ matrix.mode }})
+    name: Test ${{ matrix.mode }} (${{ matrix.artifact }})
     needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 90
@@ -175,7 +233,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [stick, network]
+        include:
+          - mode: stick
+            artifact: goldfish-installer
+          - mode: network
+            artifact: goldfish-netinstaller
+          - mode: refuse
+            artifact: goldfish-netinstaller
 
     steps:
       - name: Checkout
@@ -197,19 +261,27 @@ jobs:
       - name: Download stick image
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: goldfish-installer
+          name: ${{ matrix.artifact }}
           path: ${{ runner.temp }}/stick
 
       - name: Unpack stick image
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/stick"
-          # Join the parts, as a user does before writing the stick.
-          img_xz=$(sed -n 's/^image=//p' stick.env | xargs basename).xz
-          cat "$img_xz".[0-9]* > "$img_xz"
-          rm "$img_xz".[0-9]*
-          grep " ${img_xz}\$" SHA256SUMS | sha256sum --check
-          xz -d -T0 "$img_xz"
+          if [ "$ARTIFACT" = goldfish-installer ]; then
+            img=$(sed -n 's/^image=//p' stick.env | xargs basename)
+            # Join the parts, as a user does before writing the stick.
+            cat "$img".xz.[0-9]* > "$img.xz"
+            rm "$img".xz.[0-9]*
+          else
+            img=$(sed -n 's/^netimage=//p' stick.env | xargs basename)
+          fi
+          sha256sum --check --ignore-missing SHA256SUMS
+          grep -q " ${img}.xz\$" SHA256SUMS
+          xz -d -T0 "$img.xz"
+          echo "STICK_IMG=$RUNNER_TEMP/stick/$img" >> "$GITHUB_ENV"
           ls -l
 
       - name: Run VM test
@@ -217,7 +289,7 @@ jobs:
           MODE: ${{ matrix.mode }}
         run: |
           set -euo pipefail
-          .github/test-stick/run-test.sh "$MODE" "$(ls "$RUNNER_TEMP"/stick/goldfish-installer-*.img)" "$RUNNER_TEMP/vm"
+          .github/test-stick/run-test.sh "$MODE" "$STICK_IMG" "$RUNNER_TEMP/vm"
 
       - name: Upload screenshots and logs
         if: always()
