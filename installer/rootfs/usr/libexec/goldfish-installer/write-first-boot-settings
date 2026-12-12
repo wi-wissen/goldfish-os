@@ -5,18 +5,19 @@
 #
 #   write-first-boot-settings ROOT_PARTITION SETUP_DIR
 #
-# The installer runs this with "unshare --mount": the root file system is
-# mounted in a private mount namespace, where systemd cannot unmount it
-# behind our back (it does so when the disk's device unit is not ready yet
-# after bootc partitioned it, and the files would then land in memory).
+# The installer runs this with "unshare --mount", so that the root file
+# system is mounted only for this script and nothing else in the live system
+# sees or touches it.
 set -euo pipefail
 
 root_part=$1
 setup=$2
 mnt=/run/goldfish-installer/target
 
+# bootc leaves the partition marked read-only when it has finished.
+blockdev --setrw "$root_part"
 mkdir -p "$mnt"
-mount "$root_part" "$mnt"
+mount -o rw "$root_part" "$mnt"
 mountpoint -q "$mnt"
 
 # /var of the installed system (the stateroot's var, "default" with bootc).
