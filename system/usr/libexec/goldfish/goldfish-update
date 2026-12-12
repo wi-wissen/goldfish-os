@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Checks the registry for a newer Goldfish OS image and stages it with
+# "bootc upgrade". The staged image becomes active at the next restart; this
+# script never restarts the device. Afterwards it tells every logged-in user
+# that an update is waiting, and records the result in
+# /var/lib/goldfish/update-state.json for Device Info.
+#
+# Called by goldfish-update.service (timer and "Update now").
+set -euo pipefail
+
+state_file=/var/lib/goldfish/update-state.json
+school_env=/usr/share/goldfish/school.env
+# Optional, machine-local: an image reference that replaces IMAGE from
+# school.env on this device only (used by the VM test with a local registry).
+image_override=/etc/goldfish/update-image
+
+# Reads KEY from a KEY=value file, without running it as shell code.
+read_value() {
+    sed -n -E "s/^$2=[\"']?([^\"']*)[\"']?[[:space:]]*\$/\\1/p" "$1" | tail -n 1
+}
+
+# The image this device follows: IMAGE from school.env with the tag :latest.
+if [ -s "$image_override" ]; then
+    target=$(tr -d '[:space:]' < "$image_override")
+else
+    target="$(read_value "$school_env" IMAGE):latest"
+fi
+
+result=ok
+error_message=""
+
+write_state() {
+    local status staged_version
+    status=$(bootc status --format json 2> /dev/null || echo '{}')
+    staged_version=$(jq -r '.status.staged.image.version // empty' <<< "$status")
+    install -d -m 0755 "$(dirname "$state_file")"
+    jq -n \
+        --arg last_check "$(date --iso-8601=seconds)" \
+        --arg result "$result" \
+        --arg error "$error_message" \
+        --arg image "$target" \
+        --arg boot_id "$(cat /proc/sys/kernel/random/boot_id)" \
+        --arg booted_version "$(jq -r '.status.booted.image.version // empty' <<< "$status")" \
+        --arg staged_version "$staged_version" \
+        --argjson staged "$(jq '.status.staged != null' <<< "$status")" \
+        '{last_check: $last_check, result: $result, error: $error, image: $image,
+          boot_id: $boot_id, booted_version: $booted_version,
+          update_staged: $staged, staged_version: $staged_version}' \
+        > "${state_file}.new"
+    chmod 0644 "${state_file}.new"
+    mv "${state_file}.new" "$state_file"
+}
+
+# Shows a notification in every graphical session, in the system language.
+notify_users() {
+    local version=$1 lang title body session user
+    lang=$(read_value /etc/locale.conf LANG 2> /dev/null || true)
+    case "${lang:-${LANG:-}}" in
+        de*)
+            title="Update bereit – bitte neu starten"
+            body="Goldfish OS ${version} ist heruntergeladen und wird beim nächsten Neustart aktiv."
+            ;;
+        *)
+            title="Update ready – please restart"
+            body="Goldfish OS ${version} has been downloaded and becomes active at the next restart."
+            ;;
+    esac
+    for session in $(loginctl list-sessions --no-legend | awk '{print $1}'); do
+        case "$(loginctl show-session "$session" --property=Type --value)" in
+            wayland | x11) ;;
+            *) continue ;;
+        esac
+        user=$(loginctl show-session "$session" --property=Name --value)
+        echo "Notifying ${user}"
+        systemd-run --quiet --collect --user --machine="${user}@.host" \
+            notify-send --app-name="Goldfish OS" --icon=goldfish-os "$title" "$body" ||
+            echo "Could not notify ${user}." >&2
+    done
+}
+
+echo "Checking ${target}"
+booted_ref=$(bootc status --format json | jq -r '.spec.image.image // empty')
+if [ "$booted_ref" = "$target" ]; then
+    command=(bootc upgrade --quiet)
+else
+    # The device follows another image (for example after IMAGE was changed in
+    # school.env): stage the configured one instead.
+    echo "Device follows ${booted_ref:-nothing}, switching to ${target}"
+    command=(bootc switch --quiet "$target")
+fi
+
+if ! output=$("${command[@]}" 2>&1); then
+    result=failed
+    error_message=$(tail -n 3 <<< "$output")
+    echo "$output" >&2
+    write_state
+    exit 1
+fi
+echo "$output"
+write_state
+
+staged_version=$(jq -r 'if .update_staged then .staged_version else empty end' "$state_file")
+if [ -n "$staged_version" ]; then
+    echo "Update to ${staged_version} is staged and becomes active at the next restart."
+    notify_users "$staged_version"
+else
+    echo "No update available."
+fi

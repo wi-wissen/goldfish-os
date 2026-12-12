@@ -1,0 +1,15 @@
+# Starts goldfish-update.service two minutes after boot and then again after
+# every UPDATE_INTERVAL from config/school.env. The build writes that interval
+# into goldfish-update.timer.d/10-interval.conf (see build/30-system.sh).
+#
+# This replaces bootc's own bootc-fetch-apply-updates.timer, which is masked
+# because it would restart the device after an update.
+[Unit]
+Description=Check for a newer Goldfish OS image regularly
+
+[Timer]
+OnBootSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

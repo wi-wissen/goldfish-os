@@ -1,0 +1,14 @@
+# Checks the registry for a newer Goldfish OS image and stages it.
+# Started by goldfish-update.timer, and by the admin tool "Update now".
+# It never restarts the device: the new version becomes active at the next
+# restart.
+[Unit]
+Description=Check for a newer Goldfish OS image and stage it
+Documentation=man:bootc-upgrade(8)
+ConditionPathExists=/run/ostree-booted
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-update
