@@ -335,13 +335,21 @@ wired_link() {
 # without an answer (NTP blocked in the network) the installer goes on with
 # the firmware's clock.
 sync_clock() {
+    local output status
     log "clock before NTP: $(date -u '+%Y-%m-%d %H:%M:%S') UTC"
     # Directives on the command line replace /etc/chrony.conf; cmdport 0:
     # no control socket. -q sets the clock once and exits, -t gives up.
-    if timeout 30 chronyd -q -t 20 'pool 2.fedora.pool.ntp.org iburst' 'cmdport 0' >> "$logfile" 2>&1; then
-        log "clock set by NTP: $(date -u '+%Y-%m-%d %H:%M:%S') UTC"
+    if output=$(timeout 30 chronyd -q -t 20 'pool 2.fedora.pool.ntp.org iburst' 'cmdport 0' 2>&1); then
+        status=ok
     else
-        log "clock: no answer from NTP; keeping the firmware's clock"
+        status=failed
+    fi
+    # chronyd's last message before "chronyd exiting", without its time stamp.
+    output=$(grep -v 'chronyd exiting' <<< "$output" | tail -n 1 | cut -d ' ' -f 2-)
+    if [ "$status" = ok ]; then
+        log "clock set by NTP: $(date -u '+%Y-%m-%d %H:%M:%S') UTC (${output})"
+    else
+        log "clock: no answer from NTP; keeping the firmware's clock (${output})"
     fi
 }
 

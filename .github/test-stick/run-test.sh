@@ -269,6 +269,9 @@ else
 fi
 pass "the installer finished: $(serial | grep -a -o 'STATE installed.*' | tail -n 1)"
 serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+# Information only: whether NTP was reachable from the runner (the
+# installation goes on with the firmware's clock if not).
+grep -a -E 'clock' "$artifacts/installer.log" || true
 
 # --- 3. First boot from the disk ------------------------------------------------------
 

@@ -41,6 +41,10 @@ passwd -l root
 systemctl set-default multi-user.target
 systemctl enable goldfish-installer.service NetworkManager.service
 systemctl mask getty@tty1.service
+# The installer sets the clock itself, once and with a time limit
+# (chronyd -q in goldfish-installer). The chronyd service that the chrony
+# package enables would hold the NTP port and make that fail.
+systemctl mask chronyd.service
 
 # The live system keeps its journal in memory only.
 mkdir -p /etc/systemd/journald.conf.d
