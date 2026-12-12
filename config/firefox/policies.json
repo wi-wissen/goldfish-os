@@ -4,17 +4,20 @@
       "uBlock0@raymondhill.net": {
         "installation_mode": "force_installed",
         "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",
-        "updates_disabled": false
+        "updates_disabled": false,
+        "default_area": "navbar"
       },
       "myallychou@gmail.com": {
         "installation_mode": "force_installed",
         "install_url": "https://addons.mozilla.org/firefox/downloads/latest/youtube-recommended-videos/latest.xpi",
-        "updates_disabled": false
+        "updates_disabled": false,
+        "default_area": "navbar"
       },
       "qrbeam@wi-wissen.github.io": {
         "installation_mode": "force_installed",
         "install_url": "https://github.com/wi-wissen/qrbeam/releases/latest/download/qrbeam-firefox.xpi",
-        "updates_disabled": false
+        "updates_disabled": false,
+        "default_area": "navbar"
       }
     },
     "3rdparty": {

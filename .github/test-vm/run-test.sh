@@ -392,6 +392,7 @@ sudo qemu-system-x86_64 \
     -device virtio-net-pci,netdev=net0 \
     -device virtio-vga,xres=1920,yres=1080 -display none \
     -device qemu-xhci,id=xhci \
+    -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
     -serial file:"$artifacts/serial.log" \
     -monitor unix:"$work/monitor.sock",server,nowait \
     -pidfile "$work/qemu.pid" -daemonize
@@ -811,6 +812,18 @@ echo "login keyring of schule, locked: ${keyring}"
 [ "$keyring" = "(<false>,)" ] || fail "schule's login keyring is locked; apps would ask for a keyring password"
 pass "check 17: every app of the list started in schule's session and showed a window, without a crash or a keyring password prompt (app-*.png)"
 
+log "check 17b: Parabolic starts without its copyright notice"
+# config/home-template/ carries Parabolic's setting as config.json; Parabolic
+# imports that file into its database at the first start and deletes it.
+parabolic_config="/var/home/schule/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic"
+vm_root "test ! -e '${parabolic_config}/config.json' && test -f '${parabolic_config}/app.db'" ||
+    fail "Parabolic did not import config.json from the home template"
+parabolic_text=$(ocr app-org.nickvision.tubeconverter.png)
+if grep -q -i -E "Copyright|Ich verstehe|I understand|Disclaimer" <<< "$parabolic_text"; then
+    fail "Parabolic shows its copyright notice (app-org.nickvision.tubeconverter.png)"
+fi
+pass "check 17b: Parabolic imported the setting from the home template and showed no copyright notice (app-org.nickvision.tubeconverter.png)"
+
 log "check 18: Video Player plays H.264, H.265 and VP9 (the default app for videos)"
 "$here/make-test-videos.sh" "$work/videos"
 # Asked in schule's user manager, whose environment (XDG_DATA_DIRS with the
@@ -824,6 +837,10 @@ grep -q "Default application for .*video/mp4.*: org.gnome.Showtime.desktop" <<< 
 grep -q "Default application for .*application/pdf.*: org.gnome.Papers.desktop" <<< "$mime" || fail "Papers is not the default app for PDF"
 grep -q "wordprocessingml.document.*: org.libreoffice.LibreOffice.writer.desktop" <<< "$mime" || fail "Writer is not the default app for DOCX"
 mkdir -p "$artifacts/video"
+# The codecs Video Player uses come from the Flatpak runtime and its codecs
+# extension (H.264 and AAC through FFmpeg in org.freedesktop.Platform.codecs-extra).
+vm_ssh "flatpak info --show-runtime org.gnome.Showtime; flatpak list --runtime --columns=application,branch | grep -i -E 'codecs|ffmpeg'" |
+    tee "$artifacts/video/codecs.txt" || true
 for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     put_schule "$work/videos/$file" "Videos/$file"
     # As the menu entry does: the file is handed over through the document portal.
@@ -846,15 +863,29 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
         close_app org.gnome.Showtime
     done
     [ "$shown" = yes ] || fail "Video Player showed no window for ${file}"
+    # The sound track (AAC, Opus): while the video plays, Video Player has an
+    # audio stream linked to the sound card (the VM's sound card discards it).
+    sleep 2
+    as_schule "wpctl status" > "$artifacts/video/${file}-audio.txt" || true
+    python3 -c '
+import sys
+text = open(sys.argv[1]).read()
+streams = text.split("Streams:", 1)[1].split("Video", 1)[0] if "Streams:" in text else ""
+print("audio streams:", " ".join(streams.split()) or "none")
+sys.exit(0 if "output_" in streams else 1)' "$artifacts/video/${file}-audio.txt" ||
+        fail "Video Player plays no sound for ${file} (video/${file}-audio.txt)"
     colours=()
     last=none
     pressed=no
+    playing_shot=08
     for shot in $(seq -w 1 16); do
         screenshot "video/${file}-${shot}.png"
         read -r colour _ < <(image_tool colour "$artifacts/video/${file}-${shot}.png")
         if [ "$colour" != other ] && [ "$colour" != "$last" ]; then
             colours+=("$colour")
             last=$colour
+            # The first picture after a colour change: the video is playing.
+            [ "${#colours[@]}" = 2 ] && playing_shot=$shot
         fi
         # Not playing on its own: press play once, like a person would.
         if [ "$shot" = 06 ] && [ "${#colours[@]}" -lt 2 ] && [ "$pressed" = no ]; then
@@ -874,14 +905,15 @@ while n < len(seen) and seen[n] == seen[n - 1] + 1:
     n += 1
 print(n)' "${colours[@]}")
     [ "$in_order" -ge 2 ] || fail "Video Player did not play ${file} (colours seen: ${colours[*]:-none})"
-    cp "$artifacts/video/${file}-08.png" "$artifacts/video-${file%%.*}.png"
+    cp "$artifacts/video/${file}-${playing_shot}.png" "$artifacts/video-${file%%.*}.png"
     close_app org.gnome.Showtime
 done
-pass "check 18: Video Player decoded and played the H.264 MP4, the H.265 MKV and the VP9 WebM file (colours in order; video-*.png); defaults: Video Player for videos, Papers for PDF, Writer for DOCX"
+pass "check 18: Video Player decoded and played the H.264/AAC MP4, the H.265/AAC MKV and the VP9/Opus WebM file (colours in order, an audio stream to the sound card; video-*.png); defaults: Video Player for videos, Papers for PDF, Writer for DOCX"
 
 log "check 19: Concat cuts and exports a video"
 vm_ssh "cat > /tmp/goldfish-concat-export.py" < "$here/concat-export.py"
-as_schule "python3 /tmp/goldfish-concat-export.py /var/home/schule/Videos/test-h264.mp4 /var/home/schule/Videos/concat-export.mp4" \
+put_schule "$work/videos/concat-h264.mp4" Videos/concat-h264.mp4
+as_schule "python3 /tmp/goldfish-concat-export.py /var/home/schule/Videos/concat-h264.mp4 /var/home/schule/Videos/concat-export.mp4" \
     > "$artifacts/concat-export.log" 2>&1 || { tail -n 30 "$artifacts/concat-export.log"; fail "Concat could not cut and export the video"; }
 grep -E "^(clips after|exported)" "$artifacts/concat-export.log"
 vm_root "cat /var/home/schule/Videos/concat-export.mp4" > "$work/concat-export.mp4"
@@ -898,6 +930,13 @@ sleep 15
 screenshot concat-project.png
 close_app app.concat.editor
 pass "check 19: Concat imported the test video, split it at 2 s, deleted the rest and exported 2 s of H.264 (concat-export.log; its window with the project: concat-project.png)"
+
+log "Files with the home folder of schule (for the website)"
+in_session goldfish-test-files-home nautilus --new-window /var/home/schule
+sleep 6
+screenshot files-home.png
+vm_root "pkill -TERM -u schule -x nautilus" || true
+sleep 2
 
 log "check 20: Firefox with uBlock Origin, Unhook and QR Beam"
 in_session goldfish-test-firefox firefox
@@ -929,6 +968,19 @@ vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version,
 for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io; do
     grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in schule's Firefox"
 done
+# The extension buttons sit in the toolbar ("default_area": "navbar" in the
+# policy), not only in the extensions menu.
+vm_root "cat ${profile_dir}/prefs.js" > "$work/firefox-prefs.js"
+python3 - "$work/firefox-prefs.js" <<'PY' || fail "the extension buttons are not in Firefox's toolbar"
+import json, re, sys
+line = next(l for l in open(sys.argv[1]) if '"browser.uiCustomization.state"' in l)
+state = json.loads(json.loads(re.search(r'user_pref\("browser.uiCustomization.state", (".*")\);', line).group(1)))
+navbar = state["placements"]["nav-bar"]
+wanted = ["ublock0_raymondhill_net-browser-action", "myallychou_gmail_com-browser-action",
+          "qrbeam_wi-wissen_github_io-browser-action"]
+print("toolbar:", navbar)
+sys.exit(0 if all(w in navbar for w in wanted) else 1)
+PY
 vm_root "python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute(\"select data from storage_sync_data where ext_id = ?\", (\"myallychou@gmail.com\",)).fetchone()[0])' ${profile_dir}/storage-sync-v2.sqlite" \
     > "$artifacts/unhook-storage.json"
 python3 - "$artifacts/unhook-storage.json" "$here/../../config/firefox/extension-settings.json" <<'PY' || fail "the Unhook switches are not those of config/firefox/extension-settings.json"
@@ -939,7 +991,7 @@ wrong = {k: stored.get(k) for k, v in wanted.items() if stored.get(k) != v}
 print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
-pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
+pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png; their buttons in the toolbar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"
