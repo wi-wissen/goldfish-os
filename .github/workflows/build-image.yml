@@ -1,0 +1,132 @@
+---
+# Builds the Goldfish OS image and pushes it to the GitHub Container Registry.
+# Based on the build workflow of https://github.com/ublue-os/image-template.
+#
+# Runs on every push to main and when started by hand (Actions tab, "Run
+# workflow"). There is no scheduled build. Each build gets the version
+# YYYY.MM.DD.N (UTC date, N counts the builds of that day) and is pushed as
+# :latest and as :<version>. A manual run on another branch builds and lints
+# the image but does not push it.
+name: Build image
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# One build at a time, so that two builds never get the same version number.
+# A newer push waits instead of cancelling a build that is already running.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build_push:
+    name: Build and push image
+    runs-on: ubuntu-26.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Read image name from config/school.env
+        run: |
+          set -euo pipefail
+          image=$(sed -n -E 's/^IMAGE=["]?([^"]*)["]?[[:space:]]*$/\1/p' config/school.env)
+          if [ -z "$image" ]; then
+            echo "::error::IMAGE is not set in config/school.env"
+            exit 1
+          fi
+          # Registry paths must be lower case.
+          echo "IMAGE=${image,,}" >> "$GITHUB_ENV"
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Determine version
+        run: |
+          set -euo pipefail
+          today=$(date -u +%Y.%m.%d)
+
+          # Highest build number of today among the tags already in the
+          # registry. On the very first build the repository does not exist yet.
+          if tags=$(skopeo list-tags "docker://${IMAGE}" 2> skopeo.err); then
+            last=$(jq -r --arg d "$today" \
+              '[(.Tags // [])[] | select(startswith($d + ".")) | ltrimstr($d + ".") | select(test("^[0-9]+$")) | tonumber] | max // 0' \
+              <<< "$tags")
+          elif grep -q -i -E 'name unknown|not found|manifest unknown' skopeo.err; then
+            last=0
+          else
+            cat skopeo.err
+            echo "::error::Could not list the tags of ${IMAGE}"
+            exit 1
+          fi
+
+          version="${today}.$((last + 1))"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "Version: ${version}"
+
+      - name: Build image
+        run: |
+          set -euo pipefail
+          podman build \
+            --pull=newer \
+            --file Containerfile \
+            --build-arg GOLDFISH_VERSION="${VERSION}" \
+            --build-arg GOLDFISH_BUILD_DATE="${BUILD_DATE}" \
+            --build-arg GOLDFISH_GIT_COMMIT="${GITHUB_SHA}" \
+            --label org.opencontainers.image.source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label org.opencontainers.image.url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --tag "${IMAGE}:${VERSION}" \
+            --tag "${IMAGE}:latest" \
+            .
+
+      - name: Check version fields
+        run: |
+          set -euo pipefail
+          labels=$(podman image inspect --format '{{ json .Labels }}' "${IMAGE}:${VERSION}")
+          echo "$labels" | jq .
+          os_release=$(podman run --rm "${IMAGE}:${VERSION}" cat /usr/lib/os-release)
+          echo "$os_release"
+
+          check() {
+            if [ "$2" != "$3" ]; then
+              echo "::error::$1 is '$2', expected '$3'"
+              exit 1
+            fi
+          }
+          check "label version" "$(jq -r '."org.opencontainers.image.version"' <<< "$labels")" "$VERSION"
+          check "label created" "$(jq -r '."org.opencontainers.image.created"' <<< "$labels")" "$BUILD_DATE"
+          check "label revision" "$(jq -r '."org.opencontainers.image.revision"' <<< "$labels")" "$GITHUB_SHA"
+          check "label containers.bootc" "$(jq -r '."containers.bootc"' <<< "$labels")" "1"
+          check "os-release GOLDFISH_VERSION" "$(sed -n 's/^GOLDFISH_VERSION=//p' <<< "$os_release")" "$VERSION"
+          check "os-release GOLDFISH_BUILD_DATE" "$(sed -n 's/^GOLDFISH_BUILD_DATE=//p' <<< "$os_release")" "$BUILD_DATE"
+          check "os-release GOLDFISH_GIT_COMMIT" "$(sed -n 's/^GOLDFISH_GIT_COMMIT=//p' <<< "$os_release")" "$GITHUB_SHA"
+          echo "All version fields are set."
+
+      - name: Push to GHCR
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          for tag in "${VERSION}" latest; do
+            podman push "${IMAGE}:${tag}"
+          done
+          {
+            echo "### Image pushed"
+            echo
+            echo "- \`${IMAGE}:${VERSION}\`"
+            echo "- \`${IMAGE}:latest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
