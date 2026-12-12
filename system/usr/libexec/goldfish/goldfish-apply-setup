@@ -20,6 +20,8 @@ values optionally in quotes. It is parsed, never run as shell code.
     WIFI_SSID=...            Wi-Fi network; empty value: remove the Wi-Fi connection
     WIFI_PASSWORD=...        WPA password, 8-63 characters; empty value: open
                              network; missing: keep the saved password
+    WIFI_HIDDEN=yes          the network does not announce its name (hidden
+                             SSID); "no" or empty: it does; missing: keep
     BOOKMARKS="Title|URL;Title|URL"   Firefox bookmarks (http or https); empty value: none
     WALLPAPER=default        remove this device's own wallpaper (the image's
                              default is used again from the next restart)
@@ -114,6 +116,8 @@ def check(settings):
         raise SetupError("The Wi-Fi name is longer than 32 bytes.")
     if ssid and wifi_password and not 8 <= len(wifi_password) <= 63:
         raise SetupError("A WPA Wi-Fi password has 8 to 63 characters.")
+    if settings.get("WIFI_HIDDEN", "").strip().lower() not in ("", "yes", "no"):
+        raise SetupError("WIFI_HIDDEN can only be \"yes\" or \"no\".")
     if ssid and "WIFI_PASSWORD" not in settings and saved_wifi_psk() is None:
         raise SetupError("WIFI_PASSWORD is missing and no Wi-Fi password is saved. "
                          "Give the password, or WIFI_PASSWORD=\"\" for an open network.")
@@ -167,9 +171,9 @@ def keyfile_value(text):
     return text
 
 
-def saved_wifi_psk():
-    """The password of the saved Wi-Fi connection, as written in the file
-    (already escaped), or None if there is no connection or it is open."""
+def saved_wifi_value(section_name, key):
+    """A value of the saved Wi-Fi connection, as written in the file
+    (already escaped), or None if there is no connection or no such key."""
     try:
         with open(WIFI_CONNECTION, encoding="utf-8") as f:
             lines = f.read().splitlines()
@@ -179,16 +183,30 @@ def saved_wifi_psk():
     for line in lines:
         if line.startswith("["):
             section = line.strip()
-        elif section == "[wifi-security]" and line.startswith("psk="):
-            return line[len("psk="):]
+        elif section == section_name and line.startswith(key + "="):
+            return line[len(key) + 1:]
     return None
 
 
-def set_wifi(ssid, password, keep_password=False):
-    """Write the Wi-Fi connection. keep_password: use the saved password."""
+def saved_wifi_psk():
+    """The saved Wi-Fi password (escaped), or None (no connection, or open)."""
+    return saved_wifi_value("[wifi-security]", "psk")
+
+
+def set_wifi(ssid, password, keep_password=False, hidden=None):
+    """Write the Wi-Fi connection. keep_password: use the saved password.
+    hidden: True for a network that does not announce its name; None keeps
+    the saved setting.
+
+    key-mgmt=wpa-psk covers WPA2, WPA2/WPA3 and WPA3-only (SAE) networks:
+    NetworkManager also offers SAE for wpa-psk connections when the Wi-Fi
+    card supports SAE and protected management frames
+    (src/core/supplicant/nm-supplicant-config.c)."""
     escaped_password = keyfile_value(password) if password else None
     if keep_password:
         escaped_password = saved_wifi_psk()
+    if hidden is None:
+        hidden = saved_wifi_value("[wifi]", "hidden") == "true"
     if not ssid:
         if os.path.exists(WIFI_CONNECTION):
             os.remove(WIFI_CONNECTION)
@@ -204,8 +222,11 @@ def set_wifi(ssid, password, keep_password=False):
             "[wifi]",
             "mode=infrastructure",
             f"ssid={keyfile_value(ssid)}",
-            "",
         ]
+        if hidden:
+            # NetworkManager probes for the name instead of waiting to see it.
+            lines.append("hidden=true")
+        lines.append("")
         if escaped_password:
             lines += [
                 "[wifi-security]",
@@ -381,8 +402,10 @@ def apply(settings, wallpaper=None):
     if settings.get("ADMIN_PASSWORD"):
         set_boot_menu_password(settings["ADMIN_PASSWORD"])
     if "WIFI_SSID" in settings:
+        hidden = settings.get("WIFI_HIDDEN")
         set_wifi(settings["WIFI_SSID"], settings.get("WIFI_PASSWORD", ""),
-                 keep_password="WIFI_PASSWORD" not in settings)
+                 keep_password="WIFI_PASSWORD" not in settings,
+                 hidden=None if hidden is None else hidden.strip().lower() == "yes")
     save_device_env(settings, hostname)
     write_firefox_policy()
     set_wallpaper(wallpaper, settings.get("WALLPAPER") == "default")

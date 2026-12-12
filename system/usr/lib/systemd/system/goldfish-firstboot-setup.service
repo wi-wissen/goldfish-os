@@ -5,7 +5,11 @@
 # The installer copies goldfish.env (with ROOM and NUMBER added) and, if
 # present, wallpaper.jpg to /var/lib/goldfish/setup/. That directory must be
 # created with mode 0700 and owned by root, because goldfish.env holds
-# passwords. After a successful run the directory is deleted.
+# passwords. After a successful run the directory is deleted; its files are
+# overwritten first (shred), so that the passwords do not stay readable in
+# free blocks of the disk. That is best effort: on an SSD, and with XFS
+# reflinks, an overwrite may land in other blocks than the original data.
+# A failing overwrite ("-") does not stop the removal.
 #
 # The login screen requires this unit (gdm.service.d/goldfish.conf). If the
 # settings cannot be applied, the shared account is not logged in, the
@@ -22,6 +26,7 @@ OnFailure=goldfish-boot-failure@%N.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/goldfish/goldfish-apply-setup /var/lib/goldfish/setup/goldfish.env
+ExecStartPost=-/usr/bin/find /var/lib/goldfish/setup -type f -exec /usr/bin/shred --remove {} +
 ExecStartPost=/usr/bin/rm -rf /var/lib/goldfish/setup
 
 [Install]
