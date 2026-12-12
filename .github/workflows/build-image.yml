@@ -3,7 +3,9 @@
 # Based on the build workflow of https://github.com/ublue-os/image-template.
 #
 # Runs on every push to main and when started by hand (Actions tab, "Run
-# workflow"). There is no scheduled build. Each build gets the version
+# workflow"). A push that only changes the website (site/), the documentation
+# (docs/) or README.md does not build a new image; a manual run always builds.
+# There is no scheduled build. Each build gets the version
 # YYYY.MM.DD.N (UTC date, N counts the builds of that day) and is pushed as
 # :latest and as :<version>. A manual run on another branch builds and lints
 # the image but does not push it, and neither does a re-run of a run whose
@@ -14,6 +16,10 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - "README.md"
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.
