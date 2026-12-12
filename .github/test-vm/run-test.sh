@@ -846,9 +846,17 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
         fi
     done
     echo "${file}: colours in order: ${colours[*]} (play pressed: ${pressed})"
-    sequence=" ${colours[*]} "
-    [ "${#colours[@]}" -ge 2 ] && [[ " red green blue yellow " == *"$sequence"* ]] ||
-        fail "Video Player did not play ${file} (colours seen: ${colours[*]:-none})"
+    # At least two colours one after the other in the order of the file
+    # (after the end, the player may start again with red).
+    in_order=$(python3 -c '
+import sys
+order = ["red", "green", "blue", "yellow"]
+seen = [order.index(c) for c in sys.argv[1:]]
+n = 1 if seen else 0
+while n < len(seen) and seen[n] == seen[n - 1] + 1:
+    n += 1
+print(n)' "${colours[@]}")
+    [ "$in_order" -ge 2 ] || fail "Video Player did not play ${file} (colours seen: ${colours[*]:-none})"
     cp "$artifacts/video/${file}-08.png" "$artifacts/video-${file%%.*}.png"
     close_app org.gnome.Showtime
 done
