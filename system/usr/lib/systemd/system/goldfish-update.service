@@ -12,3 +12,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/goldfish/goldfish-update
+# A download over a slow school connection may take long; give up after two
+# hours (the timer tries again later) instead of never.
+TimeoutStartSec=2h
+# The download runs in the background and should not slow down the lessons.
+Nice=10
+IOSchedulingClass=idle

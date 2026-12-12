@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Checks the registry for a newer Goldfish OS image and stages it with
 # "bootc upgrade". The staged image becomes active at the next restart; this
-# script never restarts the device. Afterwards it tells every logged-in user
-# that an update is waiting, and records the result in
-# /var/lib/goldfish/update-state.json for Device Info.
+# script never restarts the device. Afterwards it tells the logged-in users
+# that an update is waiting (once per staged version and boot), and records
+# the result in /var/lib/goldfish/update-state.json for Device Info.
 #
 # Called by goldfish-update.service (timer and "Update now").
 set -euo pipefail
@@ -13,18 +13,20 @@ school_env=/usr/share/goldfish/school.env
 # Optional, machine-local: an image reference that replaces IMAGE from
 # school.env on this device only (used by the VM test with a local registry).
 image_override=/etc/goldfish/update-image
-
-# Reads KEY from a KEY=value file, without running it as shell code.
-read_value() {
-    sed -n -E "s/^$2=[\"']?([^\"']*)[\"']?[[:space:]]*\$/\\1/p" "$1" | tail -n 1
-}
+# The staged version the users have been told about in this boot (/run is
+# emptied at every boot).
+notified_file=/run/goldfish/notified-version
+# Reads KEY from a KEY=value file (see the rules in env-value).
+env_value=/usr/libexec/goldfish/env-value
 
 # The image this device follows: IMAGE from school.env with the tag :latest.
 if [ -s "$image_override" ]; then
     target=$(tr -d '[:space:]' < "$image_override")
 else
-    target="$(read_value "$school_env" IMAGE):latest"
+    target="$("$env_value" "$school_env" IMAGE):latest"
 fi
+os_name=$("$env_value" "$school_env" OS_NAME)
+os_name=${os_name:-Goldfish OS}
 
 result=ok
 error_message=""
@@ -51,42 +53,54 @@ write_state() {
     mv "${state_file}.new" "$state_file"
 }
 
-# Shows a notification in every graphical session, in the system language.
+# Shows a notification in the graphical session of every logged-in user, in
+# the system language. Prints how many users were notified.
 notify_users() {
-    local version=$1 lang title body session user
-    lang=$(read_value /etc/locale.conf LANG 2> /dev/null || true)
+    local version=$1 lang title body session user count=0
+    lang=$("$env_value" /etc/locale.conf LANG 2> /dev/null || true)
     case "${lang:-${LANG:-}}" in
         de*)
             title="Update bereit – bitte neu starten"
-            body="Goldfish OS ${version} ist heruntergeladen und wird beim nächsten Neustart aktiv."
+            body="${os_name} ${version} ist heruntergeladen und wird beim nächsten Neustart aktiv."
             ;;
         *)
             title="Update ready – please restart"
-            body="Goldfish OS ${version} has been downloaded and becomes active at the next restart."
+            body="${os_name} ${version} has been downloaded and becomes active at the next restart."
             ;;
     esac
     for session in $(loginctl list-sessions --no-legend | awk '{print $1}'); do
+        # Only sessions of people (not the login screen) on a graphical display.
+        [ "$(loginctl show-session "$session" --property=Class --value)" = user ] || continue
         case "$(loginctl show-session "$session" --property=Type --value)" in
             wayland | x11) ;;
             *) continue ;;
         esac
         user=$(loginctl show-session "$session" --property=Name --value)
-        echo "Notifying ${user}"
-        systemd-run --quiet --collect --user --machine="${user}@.host" \
-            notify-send --app-name="Goldfish OS" --icon=goldfish-os "$title" "$body" ||
+        if systemd-run --quiet --collect --user --machine="${user}@.host" \
+            notify-send --app-name="$os_name" --icon=goldfish-os "$title" "$body" >&2; then
+            echo "Notified ${user}" >&2
+            count=$((count + 1))
+        else
             echo "Could not notify ${user}." >&2
+        fi
     done
+    echo "$count"
 }
 
 echo "Checking ${target}"
-booted_ref=$(bootc status --format json | jq -r '.spec.image.image // empty')
-if [ "$booted_ref" = "$target" ]; then
+# The image the device follows now, and how bootc fetches it ("registry"
+# means from a container registry over the network).
+spec=$(bootc status --format json | jq -c '.spec.image // {}')
+followed_ref=$(jq -r '.image // empty' <<< "$spec")
+followed_transport=$(jq -r '.transport // empty' <<< "$spec")
+if [ "$followed_ref" = "$target" ] && [ "$followed_transport" = registry ]; then
     command=(bootc upgrade --quiet)
 else
     # The device follows another image (for example after IMAGE was changed in
-    # school.env): stage the configured one instead.
-    echo "Device follows ${booted_ref:-nothing}, switching to ${target}"
-    command=(bootc switch --quiet "$target")
+    # school.env, or after a manual switch to a local image): stage the
+    # configured one from the registry instead.
+    echo "Device follows ${followed_transport:-nothing}:${followed_ref:-nothing}, switching to registry:${target}"
+    command=(bootc switch --quiet --transport registry "$target")
 fi
 
 if ! output=$("${command[@]}" 2>&1); then
@@ -102,7 +116,12 @@ write_state
 staged_version=$(jq -r 'if .update_staged then .staged_version else empty end' "$state_file")
 if [ -n "$staged_version" ]; then
     echo "Update to ${staged_version} is staged and becomes active at the next restart."
-    notify_users "$staged_version"
+    if [ "$(cat "$notified_file" 2> /dev/null)" = "$staged_version" ]; then
+        echo "The users have already been told about ${staged_version} in this boot."
+    elif [ "$(notify_users "$staged_version")" -gt 0 ]; then
+        install -d -m 0755 "$(dirname "$notified_file")"
+        echo "$staged_version" > "$notified_file"
+    fi
 else
     echo "Nothing staged."
 fi
