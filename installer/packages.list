@@ -1,0 +1,62 @@
+# Packages of the installer's live system (installer/Containerfile).
+# Weak dependencies are not installed, so everything needed is listed here.
+
+# Kernel and the initramfs that starts the live system from the stick
+# (dracut's dmsquash-live module is in dracut-live).
+kernel
+kernel-modules
+kernel-modules-extra
+dracut
+dracut-live
+systemd
+systemd-udev
+
+# Boot loader for the stick: Fedora's signed shim and GRUB (Secure Boot).
+shim-x64
+grub2-efi-x64
+
+# Installing the image: bootc writes the disk, bootupd the boot loader,
+# skopeo reads the image from the stick or the registry.
+bootc
+bootupd
+ostree
+skopeo
+efibootmgr
+xfsprogs
+dosfstools
+e2fsprogs
+util-linux
+attr
+
+# Text console: keyboard layouts and fonts.
+kbd
+kbd-misc
+kbd-legacy
+
+# The installer script reads goldfish.env with the Python reader of the image.
+python3
+
+# Network: wired (DHCP) and Wi-Fi.
+NetworkManager
+NetworkManager-wifi
+wpa_supplicant
+wireless-regdb
+ethtool
+iproute
+ca-certificates
+
+# Firmware for network cards (wired and Wi-Fi). Graphics firmware is not
+# needed: the installer uses the firmware's screen (kernel argument nomodeset).
+linux-firmware
+realtek-firmware
+iwlwifi-mvm-firmware
+iwlwifi-mld-firmware
+iwlwifi-dvm-firmware
+iwlegacy-firmware
+atheros-firmware
+brcmfmac-firmware
+mt7xxx-firmware
+mediatek-firmware
+libertas-firmware
+nxpwireless-firmware
+tiwilink-firmware

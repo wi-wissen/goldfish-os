@@ -1,0 +1,34 @@
+# The small Linux system that runs from the installer stick.
+#
+# It is not the Goldfish OS image itself: it only needs to ask the questions,
+# bring up the network and run "bootc install to-disk". The stick build
+# (installer/build-stick.sh) turns this container into a compressed live file
+# system (LiveOS/squashfs.img) and a kernel with an initramfs that loads it into
+# memory. Build context: the repository root, plus the named context
+# goldfish-image (see below).
+
+# The same Fedora release as the image (build-stick.sh reads it from the
+# Containerfile in the repository root).
+ARG FEDORA_RELEASE=45
+FROM quay.io/fedora/fedora:${FEDORA_RELEASE}
+
+# The packages of the live system, one per line, with comments.
+COPY installer/packages.list /tmp/packages.list
+RUN grep -v -E '^\s*(#|$)' /tmp/packages.list | xargs dnf -y install --setopt=install_weak_deps=False && \
+    dnf clean all && \
+    rm -rf /tmp/packages.list /var/cache/dnf /var/lib/dnf/repos /boot/*
+
+# The installer, its systemd unit and its settings.
+COPY installer/rootfs/ /
+# The reader for goldfish.env that the installed system uses as well, so that
+# the installer understands the file exactly as the device will.
+COPY system/usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish-installer/goldfish_common.py
+# Settings of the Goldfish OS image that "bootc install" reads from the system
+# it runs on (ostree/prepare-root.conf, bootc/install/), taken from the image
+# by build-stick.sh (podman build --build-context goldfish-image=DIR).
+COPY --from=goldfish-image / /
+# The school's settings: language of the installer texts, keyboard, time zone
+# and the image to install.
+COPY config/school.env /usr/share/goldfish-installer/school.env
+
+RUN bash /usr/libexec/goldfish-installer/configure-live-system

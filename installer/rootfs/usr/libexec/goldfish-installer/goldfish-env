@@ -1,0 +1,62 @@
+#!/usr/bin/python3 -I
+"""Reads and checks goldfish.env for the installer, with the same reader as
+the installed system (goldfish_common.py from the image), so that a file
+saved on Windows (byte order mark, CRLF, cp1252) is understood the same way.
+
+    goldfish-env get FILE KEY     print the value of KEY (empty if missing)
+    goldfish-env has FILE KEY     exit status 0 if KEY is in the file
+    goldfish-env check FILE       exit status 1 and a message if a value
+                                  would make the first boot fail
+
+The checks follow goldfish-apply-setup on the device.
+"""
+
+import re
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish-installer")
+from goldfish_common import parse_env_text, read_text_file  # noqa: E402
+
+
+def check(settings):
+    if not settings.get("ADMIN_PASSWORD"):
+        return "ADMIN_PASSWORD is missing or empty."
+    if settings["ADMIN_PASSWORD"] == "change-me":
+        return "ADMIN_PASSWORD is still the example value from goldfish.env.example."
+    ssid = settings.get("WIFI_SSID", "")
+    password = settings.get("WIFI_PASSWORD", "")
+    if len(ssid.encode()) > 32:
+        return "WIFI_SSID is longer than 32 bytes."
+    if ssid and "WIFI_PASSWORD" not in settings:
+        return 'WIFI_PASSWORD is missing (use WIFI_PASSWORD="" for an open network).'
+    if ssid and password and not 8 <= len(password) <= 63:
+        return "WIFI_PASSWORD must have 8 to 63 characters."
+    for entry in settings.get("BOOKMARKS", "").split(";"):
+        entry = entry.strip()
+        if not entry:
+            continue
+        title, _, url = (part.strip() for part in entry.partition("|"))
+        if not title or not re.match(r"^https?://", url):
+            return f"Bookmark '{entry}' is not in the form Title|https://..."
+    return None
+
+
+def main(args):
+    if len(args) < 2 or args[0] not in ("get", "has", "check"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    settings = parse_env_text(read_text_file(args[1]))
+    if args[0] == "get":
+        print(settings.get(args[2], ""))
+        return 0
+    if args[0] == "has":
+        return 0 if args[2] in settings else 1
+    problem = check(settings)
+    if problem:
+        print(problem)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

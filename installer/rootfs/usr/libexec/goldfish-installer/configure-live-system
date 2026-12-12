@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Configures the installer's live system; run once by installer/Containerfile.
+# Keyboard and time zone come from school.env, as on the installed devices
+# (compare build/40-language.sh).
+set -euo pipefail
+
+school_env=/usr/share/goldfish-installer/school.env
+school_value() {
+    python3 -I -c '
+import sys
+sys.path.insert(0, "/usr/lib/goldfish-installer")
+from goldfish_common import read_env_file
+print(read_env_file(sys.argv[1]).get(sys.argv[2], ""))
+' "$school_env" "$1"
+}
+
+keymap=$(school_value KEYMAP)
+timezone=$(school_value TIMEZONE)
+
+# Console keymap for the XKB layout, from systemd's table (as build/40-language.sh).
+console_keymap=$(awk -v layout="$keymap" '
+    !/^#/ && $1 == layout && $2 == layout && $4 == "-" { print $1; exit }
+' /usr/share/systemd/kbd-model-map)
+if [ -z "$console_keymap" ]; then
+    console_keymap=$(awk -v layout="$keymap" '!/^#/ && $2 == layout && $4 == "-" { print $1; exit }' /usr/share/systemd/kbd-model-map)
+fi
+[ -n "$console_keymap" ] || { echo "No console keymap for KEYMAP=${keymap}" >&2; exit 1; }
+cat > /etc/vconsole.conf <<EOF
+KEYMAP=${console_keymap}
+FONT=eurlatgr
+EOF
+
+[ -f "/usr/share/zoneinfo/${timezone}" ] || { echo "Unknown TIMEZONE=${timezone}" >&2; exit 1; }
+ln -sfn "../usr/share/zoneinfo/${timezone}" /etc/localtime
+echo "LANG=C.UTF-8" > /etc/locale.conf
+echo goldfish-installer > /etc/hostname
+
+# Nobody logs in: the installer runs on the first console instead of a login
+# prompt, and root has no password.
+passwd -l root
+systemctl set-default multi-user.target
+systemctl enable goldfish-installer.service NetworkManager.service
+systemctl mask getty@tty1.service
+
+# The live system keeps its journal in memory only.
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nStorage=volatile\n' > /etc/systemd/journald.conf.d/goldfish-installer.conf
+
+# Keep the hardware MAC address while scanning for Wi-Fi networks; the
+# inventory reads the permanent address anyway (ethtool -P).
+mkdir -p /etc/NetworkManager/conf.d
+printf '[device]\nwifi.scan-rand-mac-address=no\n' > /etc/NetworkManager/conf.d/goldfish-installer.conf
+
+echo "Live system: console keymap ${console_keymap}, time zone ${timezone}."

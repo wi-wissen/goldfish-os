@@ -1,0 +1,24 @@
+# Runs the Goldfish OS installer on the first text console of the live system
+# instead of a login prompt.
+[Unit]
+Description=Goldfish OS installer
+After=systemd-vconsole-setup.service NetworkManager.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=idle
+ExecStart=/usr/libexec/goldfish-installer/goldfish-installer
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+# When the installer ends without restarting the device (for example after an
+# error), it starts again from the beginning.
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

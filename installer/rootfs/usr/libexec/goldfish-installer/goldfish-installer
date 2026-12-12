@@ -1,0 +1,599 @@
+#!/usr/bin/env bash
+# The Goldfish OS installer. Runs on the first text console of the live system
+# that boots from the installer stick (goldfish-installer.service).
+#
+# What it does, in this order:
+#   1. Copies goldfish.env and wallpaper.jpg from the stick's GOLDFISH drive
+#      into memory. If goldfish.env is missing, it asks for the Wi-Fi and the
+#      admin password instead.
+#   2. Asks for room and number (skipped if the kernel arguments
+#      goldfish.room= and goldfish.number= are given).
+#   3. Shows the device name and the target disk for five seconds; any key
+#      cancels.
+#   4. Network install only: connects (cable, otherwise the Wi-Fi from
+#      goldfish.env) and asks the registry which version :latest is.
+#   5. Appends a line to inventory.csv on the stick. Network install: the
+#      stick can be removed now.
+#   6. Erases the internal disk and installs the image with
+#      "bootc install to-disk": from the stick (boot menu entry "Install from
+#      this stick") or from the registry ("Install over the network").
+#   7. Leaves goldfish.env (with ROOM and NUMBER) and wallpaper.jpg in
+#      /var/lib/goldfish/setup/ on the new system; its first boot applies them
+#      (goldfish-firstboot-setup.service).
+#   8. Restarts: install from the stick as soon as the stick is removed,
+#      network install right away.
+#
+# Kernel arguments (set in the stick's boot menu, grub.cfg):
+#   goldfish.source=stick|network   where the image comes from
+#   goldfish.room=, goldfish.number= answers for unattended installations
+#   goldfish.karg=ARG               kernel argument for the installed system
+#                                   (repeatable)
+# Progress lines tagged "goldfish-installer" go to the journal; the VM test
+# (.github/test-stick/run-test.sh) follows them on the serial console.
+set -uo pipefail
+
+here=/usr/libexec/goldfish-installer
+school_env=/usr/share/goldfish-installer/school.env
+work=/run/goldfish-installer
+setup=$work/setup          # what goes to the new system, in memory
+stick_mnt=$work/stick      # the GOLDFISH drive, mounted only while needed
+payload_mnt=$work/payload  # the stick's installer partition (image in oci/)
+target_mnt=$work/target
+logfile=$work/install.log
+min_disk_gib=20
+
+mkdir -p "$work"
+install -d -m 0700 "$setup"
+# Wait until the stick and the disks are known to the system.
+udevadm settle --timeout=30
+
+# --- Small helpers -----------------------------------------------------------
+
+env_get() { "$here/goldfish-env" get "$@"; }
+school_value() { env_get "$school_env" "$1"; }
+
+# The kernel argument NAME=value from the boot menu, or nothing.
+karg() {
+    local arg args
+    read -r -a args < /proc/cmdline
+    for arg in "${args[@]}"; do
+        case "$arg" in "$1="*) echo "${arg#*=}" ;; esac
+    done
+}
+
+# Texts follow the first entry of LANGUAGES in school.env (there is no
+# system language yet): German or English.
+case "$(school_value LANGUAGES)" in
+    de*) german=true ;;
+    *) german=false ;;
+esac
+t() { if $german; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+os_name=$(school_value OS_NAME)
+os_name=${os_name:-Goldfish OS}
+image=$(school_value IMAGE)
+image=${image,,}
+source_kind=$(karg goldfish.source)
+source_kind=${source_kind:-stick}
+
+log() { logger -t goldfish-installer -- "$*"; echo "$(date '+%H:%M:%S') $*" >> "$logfile"; }
+
+bold=$'\e[1m' red=$'\e[1;31m' green=$'\e[1;32m' normal=$'\e[0m'
+
+header() {
+    clear
+    printf '%s%s – %s%s\n' "$bold" "$os_name" \
+        "$(if [ "$source_kind" = network ]; then t "installation over the network" "Installation aus dem Netzwerk"; else t "installation from the stick" "Installation vom Stick"; fi)" "$normal"
+    printf '%s\n\n' "────────────────────────────────────────────────────────────"
+}
+
+# Discards keys pressed earlier, so that they do not answer the next question.
+flush_keys() { while read -r -s -n 1 -t 0.1; do :; done; }
+
+press_enter() {
+    flush_keys
+    read -r -s -p "$(t "Press Enter to continue." "Weiter mit der Eingabetaste.")"
+    echo
+}
+
+# Shows an error, saves the log on the stick if it is still there, and ends;
+# systemd starts the installer again from the beginning.
+fail() {
+    log "STATE failed: $*"
+    echo
+    printf '%s%s%s\n' "$red" "$(t "The installation stopped:" "Die Installation wurde abgebrochen:")" "$normal"
+    printf '  %s\n\n' "$*"
+    if save_log_on_stick; then
+        t "The log was saved on the stick as goldfish-install.log." \
+            "Das Protokoll liegt auf dem Stick als goldfish-install.log."
+        echo
+    fi
+    t "Press Enter to start again, or switch the device off." \
+        "Eingabetaste: von vorn beginnen. Oder das Gerät ausschalten."
+    flush_keys
+    read -r -s
+    exit 1
+}
+
+# --- The stick ----------------------------------------------------------------
+
+# The stick's installer partition is the one named in root=live:UUID=...
+live_uuid=$(karg root)
+live_uuid=${live_uuid#live:UUID=}
+live_part=$(blkid -U "$live_uuid" 2> /dev/null)
+stick_disk=""
+if [ -n "$live_part" ]; then
+    stick_disk=/dev/$(lsblk -no PKNAME "$live_part" | head -n 1)
+fi
+
+# The GOLDFISH drive on the same stick.
+goldfish_part() {
+    [ -n "$stick_disk" ] && [ -b "$stick_disk" ] || return 1
+    lsblk -lnpo NAME,LABEL "$stick_disk" | awk '$2 == "GOLDFISH" { print $1; exit }'
+}
+
+mount_goldfish() {
+    local part
+    part=$(goldfish_part) || return 1
+    [ -n "$part" ] || return 1
+    mkdir -p "$stick_mnt"
+    mount -t vfat -o rw,flush,utf8 "$part" "$stick_mnt"
+}
+
+umount_goldfish() {
+    sync
+    umount "$stick_mnt" 2> /dev/null || true
+}
+
+save_log_on_stick() {
+    mountpoint -q "$stick_mnt" || mount_goldfish 2> /dev/null || return 1
+    cp "$logfile" "$stick_mnt/goldfish-install.log" 2> /dev/null
+    local status=$?
+    umount_goldfish
+    return $status
+}
+
+# Copies goldfish.env and wallpaper.jpg from the stick into memory.
+read_stick() {
+    if ! mount_goldfish; then
+        fail "$(t "The GOLDFISH drive of the stick was not found." "Das Laufwerk GOLDFISH auf dem Stick wurde nicht gefunden.")"
+    fi
+    local env_file=""
+    if [ -f "$stick_mnt/goldfish.env" ]; then
+        env_file=$stick_mnt/goldfish.env
+    elif [ -f "$stick_mnt/goldfish.env.txt" ]; then
+        # Windows hides known file extensions; a new text document renamed
+        # to "goldfish.env" is really goldfish.env.txt.
+        env_file=$stick_mnt/goldfish.env.txt
+    fi
+    if [ -n "$env_file" ]; then
+        # Copied byte for byte; the new system reads it with the same rules.
+        install -m 0600 "$env_file" "$setup/goldfish.env"
+        log "goldfish.env read from the stick (${env_file##*/})"
+    fi
+    if [ -f "$stick_mnt/wallpaper.jpg" ]; then
+        install -m 0600 "$stick_mnt/wallpaper.jpg" "$setup/wallpaper.jpg"
+        log "wallpaper.jpg read from the stick"
+    fi
+    umount_goldfish
+}
+
+# --- Questions -----------------------------------------------------------------
+
+# Appends KEY="value" to the settings for the new system. Quoted values keep
+# every character (see the rules in goldfish_common.py / env-value).
+add_setting() {
+    printf '\n%s="%s"\n' "$1" "$2" >> "$setup/goldfish.env"
+}
+
+# Reads a secret twice without showing it. Prints it on stdout.
+ask_secret() { # prompt allow_empty
+    local first second
+    while true; do
+        read -r -s -p "$1: " first < /dev/tty; echo > /dev/tty
+        if [ -z "$first" ] && [ "$2" != yes ]; then
+            t "Please enter a password." "Bitte ein Passwort eingeben." > /dev/tty; echo > /dev/tty
+            continue
+        fi
+        read -r -s -p "$(t "Repeat" "Wiederholen"): " second < /dev/tty; echo > /dev/tty
+        if [ "$first" = "$second" ]; then
+            printf '%s' "$first"
+            return
+        fi
+        t "The two entries differ. Once more, please." "Die Eingaben stimmen nicht überein. Bitte noch einmal." > /dev/tty
+        echo > /dev/tty
+    done
+}
+
+# goldfish.env is missing on the stick: ask for its values on the screen.
+ask_device_secrets() {
+    local ssid password admin
+    header
+    t "There is no goldfish.env on the stick. Please enter the settings for this device." \
+        "Auf dem Stick liegt keine goldfish.env. Bitte die Einstellungen für dieses Gerät eingeben."
+    printf '\n\n'
+    while true; do
+        read -r -p "$(t "Wi-Fi name (SSID), empty for none" "WLAN-Name (SSID), leer für keines"): " ssid
+        [ "${#ssid}" -le 32 ] && break
+        t "At most 32 characters." "Höchstens 32 Zeichen."; echo
+    done
+    if [ -n "$ssid" ]; then
+        while true; do
+            password=$(ask_secret "$(t "Wi-Fi password (empty for an open network)" "WLAN-Passwort (leer für ein offenes Netz)")" yes)
+            [ -z "$password" ] || { [ "${#password}" -ge 8 ] && [ "${#password}" -le 63 ]; } && break
+            t "A Wi-Fi password has 8 to 63 characters." "Ein WLAN-Passwort hat 8 bis 63 Zeichen."; echo
+        done
+    fi
+    admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
+    : > "$setup/goldfish.env"
+    chmod 0600 "$setup/goldfish.env"
+    add_setting ADMIN_PASSWORD "$admin"
+    if [ -n "$ssid" ]; then
+        add_setting WIFI_SSID "$ssid"
+        add_setting WIFI_PASSWORD "$password"
+    fi
+    log "settings entered on the screen (goldfish.env was missing)"
+}
+
+valid_name_part() { [[ "$1" =~ ^[A-Za-z0-9]+$ ]]; }
+
+ask_room_and_number() {
+    header
+    log "STATE questions"
+    while true; do
+        read -r -p "$(t "Room (letters and digits, for example 204, vr1 or laptop)" "Raum (Buchstaben und Ziffern, zum Beispiel 204, vr1 oder laptop)"): " room
+        valid_name_part "$room" && break
+        t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern."; echo
+    done
+    while true; do
+        read -r -p "$(t "Number (for example 07)" "Nummer (zum Beispiel 07)"): " number
+        valid_name_part "$number" && [ $((${#room} + ${#number})) -le 62 ] && break
+        t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern."; echo
+    done
+}
+
+# --- Target disk -------------------------------------------------------------------
+
+# Prints the internal disks as "rank name", best first: NVMe, then SATA/SAS,
+# then virtual disks, then eMMC. Never the stick, never USB, removable or
+# small disks, and never memory cards.
+internal_disks() {
+    local dev name rank tran size_gib
+    for dev in /sys/block/*; do
+        name=${dev##*/}
+        case "$name" in
+            loop* | ram* | zram* | sr* | dm-* | md* | nbd* | fd* | *boot[0-9] | *rpmb) continue ;;
+        esac
+        [ "/dev/$name" = "$stick_disk" ] && continue
+        [ "$(cat "$dev/removable" 2> /dev/null)" = 0 ] || continue
+        tran=$(lsblk -dno TRAN "/dev/$name" 2> /dev/null | tr -d ' ')
+        [ "$tran" = usb ] && continue
+        size_gib=$(($(cat "$dev/size") * 512 / 1024 / 1024 / 1024))
+        [ "$size_gib" -ge "$min_disk_gib" ] || continue
+        case "$name" in
+            nvme*) rank=1 ;;
+            sd*) rank=2 ;;
+            vd* | xvd*) rank=3 ;;
+            mmcblk*)
+                # eMMC built into cheap laptops; SD cards have the type "SD".
+                [ "$(cat "$dev/device/type" 2> /dev/null)" = MMC ] || continue
+                rank=4
+                ;;
+            *) continue ;;
+        esac
+        echo "$rank $name"
+    done | sort -k1,1n -k2,2V
+}
+
+describe_disk() {
+    local model size
+    model=$(lsblk -dno MODEL "$1" 2> /dev/null | sed 's/ *$//')
+    size=$(lsblk -dno SIZE "$1" 2> /dev/null | tr -d ' ')
+    echo "$1  ${model:-?}  (${size})"
+}
+
+choose_disk() {
+    mapfile -t disks < <(internal_disks | awk '{ print "/dev/" $2 }')
+    if [ "${#disks[@]}" -eq 0 ]; then
+        fail "$(t "No internal disk of at least ${min_disk_gib} GB was found. Nothing was changed." \
+            "Es wurde keine eingebaute Festplatte mit mindestens ${min_disk_gib} GB gefunden. Es wurde nichts verändert.")"
+    fi
+    target_disk=${disks[0]}
+    log "internal disks: ${disks[*]}; chosen: ${target_disk}"
+}
+
+# --- Network (network install only) ------------------------------------------------
+
+wired_link() {
+    local iface
+    for iface in /sys/class/net/*; do
+        [ -e "$iface/device" ] && [ ! -e "$iface/wireless" ] && [ ! -e "$iface/phy80211" ] || continue
+        [ "$(cat "$iface/carrier" 2> /dev/null)" = 1 ] && return 0
+    done
+    return 1
+}
+
+# Connects: by cable if one is plugged in, otherwise with the Wi-Fi from
+# goldfish.env. Then asks the registry for the digest and version of :latest.
+connect_and_resolve() {
+    local ssid password i answer
+    printf '%s\n' "$(t "Connecting to the network ..." "Verbindung mit dem Netzwerk ...")"
+    for i in $(seq 10); do wired_link && break; sleep 1; done
+    if wired_link; then
+        log "network: cable"
+        nm-online -q -t 60 || log "network: no connection by cable within 60 s"
+    else
+        ssid=$(env_get "$setup/goldfish.env" WIFI_SSID)
+        password=$(env_get "$setup/goldfish.env" WIFI_PASSWORD)
+        if [ -z "$ssid" ]; then
+            log "network: no cable and no WIFI_SSID"
+            return 1
+        fi
+        log "network: Wi-Fi '${ssid}'"
+        printf '%s\n' "$(t "Wi-Fi: ${ssid}" "WLAN: ${ssid}")"
+        # Wi-Fi cards need a moment for their firmware.
+        for i in $(seq 20); do
+            nmcli -t -f TYPE device 2> /dev/null | grep -qx wifi && break
+            sleep 1
+        done
+        nmcli connection delete goldfish-wifi > /dev/null 2>&1
+        if [ -n "$password" ]; then
+            nmcli connection add type wifi con-name goldfish-wifi ifname '*' ssid "$ssid" \
+                wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$password" > /dev/null
+        else
+            nmcli connection add type wifi con-name goldfish-wifi ifname '*' ssid "$ssid" > /dev/null
+        fi
+        for i in $(seq 3); do
+            nmcli --wait 60 connection up goldfish-wifi > /dev/null 2>&1 && break
+            sleep 5
+        done
+        nm-online -q -t 30 || log "network: Wi-Fi did not connect"
+    fi
+    for i in $(seq 5); do
+        if answer=$(skopeo inspect --retry-times 2 \
+            --format '{{.Digest}} {{index .Labels "org.opencontainers.image.version"}}' \
+            "docker://${image}:latest" 2>> "$logfile"); then
+            read -r image_digest image_version <<< "$answer"
+            log "registry: ${image}:latest is ${image_version} (${image_digest})"
+            return 0
+        fi
+        sleep 5
+    done
+    return 1
+}
+
+# --- Inventory --------------------------------------------------------------------
+
+# The permanent MAC address of the first built-in network card of a kind
+# (wired or wireless). USB adapters are left out: they move between devices.
+mac_address() { # wired|wireless
+    local iface kind
+    for iface in /sys/class/net/*; do
+        [ -e "$iface/device" ] || continue
+        [ "$(cat "$iface/type")" = 1 ] || continue
+        readlink -f "$iface/device" | grep -q '/usb' && continue
+        if [ -e "$iface/wireless" ] || [ -e "$iface/phy80211" ]; then kind=wireless; else kind=wired; fi
+        [ "$kind" = "$1" ] || continue
+        ethtool -P "${iface##*/}" 2> /dev/null | awk '{ print $NF }' | grep -E '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' ||
+            cat "$iface/address"
+        return
+    done
+}
+
+# Makes a value safe for a CSV field: printable ASCII without separators.
+csv_safe() { printf '%s' "$1" | tr -cd '[:print:]' | tr -d ';,"' | sed 's/^ *//; s/ *$//'; }
+
+# Appends one line to inventory.csv on the stick. Line ends are CRLF and the
+# separator is ";" (the list separator of Excel in most non-English
+# languages) unless the installer language is English, then ",".
+write_inventory() {
+    local sep serial line file
+    if [ "$(school_value LANGUAGES | cut -c1-2)" = en ]; then sep=,; else sep=';'; fi
+    serial=$(cat /sys/class/dmi/id/product_serial 2> /dev/null)
+    [ -n "$(csv_safe "$serial")" ] || serial=$(cat /sys/class/dmi/id/board_serial 2> /dev/null)
+    line=$(printf '%s' "$device_name" "$sep" "$room" "$sep" "$number" "$sep" \
+        "$(mac_address wired)" "$sep" "$(mac_address wireless)" "$sep" "$(csv_safe "$serial")" "$sep" \
+        "$(date +%Y-%m-%d)" "$sep" "$image_version")
+    mount_goldfish || fail "$(t "The GOLDFISH drive of the stick was not found." "Das Laufwerk GOLDFISH auf dem Stick wurde nicht gefunden.")"
+    file=$stick_mnt/inventory.csv
+    if [ ! -s "$file" ]; then
+        printf 'name%sroom%snumber%smac_wired%smac_wireless%sserial%sdate%simage_version\r\n' \
+            "$sep" "$sep" "$sep" "$sep" "$sep" "$sep" "$sep" > "$file"
+    elif [ "$(tail -c 1 "$file" | od -An -c | tr -d ' ')" != '\n' ]; then
+        printf '\r\n' >> "$file"
+    fi
+    printf '%s\r\n' "$line" >> "$file" || fail "$(t "inventory.csv could not be written." "inventory.csv konnte nicht geschrieben werden.")"
+    umount_goldfish
+    log "inventory: ${line}"
+}
+
+# --- Installation -------------------------------------------------------------------
+
+payload_dir() {
+    # The live system was copied into memory; mount the stick's installer
+    # partition (read-only) to read the image.
+    if ! mountpoint -q "$payload_mnt"; then
+        mkdir -p "$payload_mnt"
+        mount -o ro "$live_part" "$payload_mnt" || return 1
+    fi
+    echo "$payload_mnt"
+}
+
+run_bootc_install() {
+    local args=(install to-disk --wipe --filesystem xfs --target-imgref "${image}:latest") extra
+    # goldfish.karg=ARG (repeatable): a kernel argument for the installed
+    # system, for example for unusual hardware or a serial console.
+    for extra in $(karg goldfish.karg); do
+        args+=(--karg "$extra")
+    done
+    if [ "$source_kind" = network ]; then
+        # The digest checked before, so that the installed version is the one
+        # in the inventory even if :latest moves meanwhile.
+        args+=(--source-imgref "docker://${image}@${image_digest}")
+    else
+        # The image on the stick, as an OCI directory. There is no network:
+        # do not check the registry.
+        args+=(--source-imgref "oci:$(payload_dir)/oci:goldfish" --skip-fetch-check)
+    fi
+    log "STATE installing: bootc ${args[*]} ${target_disk}"
+    bootc "${args[@]}" "$target_disk" 2>&1 | tee -a "$logfile" | tee >(systemd-cat -t goldfish-bootc)
+    return "${PIPESTATUS[0]}"
+}
+
+# Sets the SELinux label a file would get on the installed system (the live
+# system runs without SELinux, so the label is written directly).
+label() { setfattr -h -n security.selinux -v "system_u:object_r:$1:s0" "$2"; }
+
+# Leaves the settings for the first boot in /var/lib/goldfish/setup/ of the
+# new system (see goldfish-firstboot-setup.service in the image).
+write_first_boot_settings() {
+    local root_part var
+    udevadm settle
+    root_part=$(lsblk -lnpo NAME,FSTYPE "$target_disk" | awk '$2 == "xfs" { print $1; exit }')
+    [ -n "$root_part" ] || return 1
+    mkdir -p "$target_mnt"
+    mount "$root_part" "$target_mnt" || return 1
+    var=$(echo "$target_mnt"/ostree/deploy/*/var)
+    [ -d "$var" ] || { umount "$target_mnt"; return 1; }
+    install -d -m 0755 "$var/lib/goldfish"
+    label var_lib_t "$var/lib/goldfish"
+    install -d -m 0700 "$var/lib/goldfish/setup"
+    label var_lib_t "$var/lib/goldfish/setup"
+    install -m 0600 "$setup/goldfish.env" "$var/lib/goldfish/setup/goldfish.env"
+    label var_lib_t "$var/lib/goldfish/setup/goldfish.env"
+    if [ -f "$setup/wallpaper.jpg" ]; then
+        install -m 0600 "$setup/wallpaper.jpg" "$var/lib/goldfish/setup/wallpaper.jpg"
+        label var_lib_t "$var/lib/goldfish/setup/wallpaper.jpg"
+    fi
+    sync
+    umount "$target_mnt"
+}
+
+secure_boot_state() {
+    local value
+    value=$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2> /dev/null | tr -d ' ')
+    case "$value" in 1) echo on ;; 0) echo off ;; *) echo unknown ;; esac
+}
+
+# --- Main --------------------------------------------------------------------------
+
+: > "$logfile"
+log "STATE start: source=${source_kind}, image=${image}, stick=${stick_disk:-?}, Secure Boot $(secure_boot_state)"
+header
+
+[ -n "$stick_disk" ] || fail "$(t "The stick was not found." "Der Stick wurde nicht gefunden.")"
+read_stick
+if [ ! -f "$setup/goldfish.env" ]; then
+    ask_device_secrets
+fi
+if ! problem=$("$here/goldfish-env" check "$setup/goldfish.env"); then
+    fail "goldfish.env: ${problem}"
+fi
+# Rules for the answers are those of goldfish-apply-setup: letters and digits.
+for setting in ROOM NUMBER; do
+    "$here/goldfish-env" has "$setup/goldfish.env" "$setting" &&
+        log "goldfish.env sets ${setting}; the installer's answer replaces it"
+done
+
+if [ "$source_kind" != network ]; then
+    payload=$(payload_dir) || fail "$(t "The installer partition of the stick cannot be read." "Die Installationspartition des Sticks kann nicht gelesen werden.")"
+    image_version=$(env_get "$payload/image.env" VERSION)
+    log "image on the stick: ${image_version}"
+fi
+
+choose_disk
+
+room=$(karg goldfish.room)
+number=$(karg goldfish.number)
+unattended=false
+if valid_name_part "$room" && valid_name_part "$number"; then
+    unattended=true
+fi
+
+while true; do
+    $unattended || ask_room_and_number
+    device_name="${room,,}-${number,,}"
+    room=${room,,}
+    number=${number,,}
+
+    header
+    printf '%s  %s%s%s\n' "$(t "Device name:" "Gerätename: ")" "$bold" "$device_name" "$normal"
+    printf '%s  %s\n' "$(t "Target disk:" "Zielplatte: ")" "$(describe_disk "$target_disk")"
+    if [ "${#disks[@]}" -gt 1 ]; then
+        printf '%s  %s\n' "$(t "Other disks:" "Weitere:    ")" "${disks[*]:1}"
+    fi
+    echo
+    printf '%s%s%s\n\n' "$red" "$(t "EVERYTHING ON THIS DISK WILL BE ERASED." "ALLES AUF DIESER PLATTE WIRD GELÖSCHT.")" "$normal"
+    log "STATE summary: ${device_name} on ${target_disk}"
+    flush_keys
+    cancelled=false
+    for i in 5 4 3 2 1; do
+        printf '\r%s ' "$(t "The installation starts in ${i} s. Press any key to cancel." \
+            "Die Installation beginnt in ${i} s. Abbrechen mit einer beliebigen Taste.")"
+        if read -r -s -n 1 -t 1; then cancelled=true; break; fi
+    done
+    echo
+    if $cancelled; then
+        log "cancelled by a key press"
+        unattended=false
+        continue
+    fi
+    break
+done
+
+if [ "$source_kind" = network ]; then
+    until connect_and_resolve; do
+        log "STATE no-network"
+        printf '\n%s%s%s\n' "$red" "$(t "No connection to ${image}." "Keine Verbindung zu ${image}.")" "$normal"
+        t "Plug in a network cable or check WIFI_SSID and WIFI_PASSWORD in goldfish.env." \
+            "Netzwerkkabel einstecken oder WIFI_SSID und WIFI_PASSWORD in goldfish.env prüfen."
+        echo
+        t "Otherwise restart and choose \"Install from this stick\"." \
+            "Sonst neu starten und \"Von diesem Stick installieren\" wählen."
+        echo
+        press_enter
+    done
+fi
+
+add_setting ROOM "$room"
+add_setting NUMBER "$number"
+write_inventory
+
+if [ "$source_kind" = network ]; then
+    # Everything needed from the stick is in memory now.
+    echo
+    printf '%s%s%s\n' "$green" "$(t "You can remove the stick now." "Sie können den Stick jetzt abziehen.")" "$normal"
+    log "STATE remove-stick-now"
+fi
+
+echo
+t "Installing ${os_name}. This takes about 10 to 30 minutes; the device restarts by itself." \
+    "${os_name} wird installiert. Das dauert etwa 10 bis 30 Minuten; das Gerät startet danach von selbst neu."
+printf '\n\n'
+if ! run_bootc_install; then
+    fail "$(t "bootc install failed. The disk may be empty now; start the installation again." \
+        "bootc install ist fehlgeschlagen. Die Platte ist jetzt möglicherweise leer; bitte erneut installieren.")"
+fi
+write_first_boot_settings || fail "$(t "The settings could not be written to the new system." "Die Einstellungen konnten nicht auf das neue System geschrieben werden.")"
+umount "$payload_mnt" 2> /dev/null
+log "STATE installed: ${device_name}"
+
+echo
+printf '%s%s%s\n' "$green" "$(t "The installation is finished." "Die Installation ist abgeschlossen.")" "$normal"
+if [ "$source_kind" != network ] && [ -b "$stick_disk" ]; then
+    t "Remove the stick now. The device restarts as soon as the stick is removed (or press Enter)." \
+        "Bitte jetzt den Stick abziehen. Das Gerät startet neu, sobald er abgezogen ist (oder Eingabetaste)."
+    echo
+    log "STATE remove-stick-to-restart"
+    flush_keys
+    while [ -b "$stick_disk" ]; do
+        read -r -s -n 1 -t 1 && break
+    done
+else
+    t "The device restarts in 10 seconds." "Das Gerät startet in 10 Sekunden neu."
+    echo
+    sleep 10
+fi
+log "STATE restart"
+systemctl reboot
+sleep infinity
