@@ -1,0 +1,111 @@
+"""Shared helpers for the small Goldfish OS tools (Device Info, Update now,
+Device setup): texts in English and German, and the device information.
+
+The tools run with the system Python and the GTK 4 / libadwaita bindings that
+are part of Fedora Silverblue; nothing else is needed.
+"""
+
+import json
+import os
+import socket
+from datetime import datetime
+
+ICON_NAME = "goldfish-os"
+SCHOOL_ENV = "/usr/share/goldfish/school.env"
+DEVICE_ENV = "/etc/goldfish/device.env"
+UPDATE_STATE = "/var/lib/goldfish/update-state.json"
+
+
+def parse_env_text(text):
+    """Parse KEY=value lines (the format of school.env and goldfish.env).
+
+    The text is parsed, never run as shell code. Values may be wrapped in
+    double or single quotes. Returns a dict.
+    """
+    values = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
+def read_env_file(path):
+    """Read a KEY=value file with parse_env_text; a missing file gives {}."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return parse_env_text(f.read())
+    except FileNotFoundError:
+        return {}
+
+
+def german():
+    """True if the user's language is German. The session language follows
+    the system language unless the user changed it."""
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        value = os.environ.get(var)
+        if value:
+            return value.split(":")[0].startswith("de")
+    return False
+
+
+def tr(english, german_text):
+    """Return the text in the user's language (German or English)."""
+    return german_text if german() else english
+
+
+def format_time(iso_text):
+    """Turn an ISO 8601 time into local time, for example 2026-12-12 14:05."""
+    if not iso_text:
+        return ""
+    try:
+        moment = datetime.fromisoformat(iso_text.replace("Z", "+00:00"))
+    except ValueError:
+        return iso_text
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def current_boot_id():
+    with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+        return f.read().strip()
+
+
+def read_update_state():
+    """The result of the last update check, written by goldfish-update."""
+    try:
+        with open(UPDATE_STATE, encoding="utf-8") as f:
+            state = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+    # A staged update becomes the running version at the next restart (or is
+    # dropped if the device was switched off without shutting down). So the
+    # staged information only counts during the boot in which it was written.
+    if state.get("boot_id") != current_boot_id():
+        state["update_staged"] = False
+        state["staged_version"] = ""
+    return state
+
+
+def device_info():
+    """Everything Device Info shows, as a dict (also printed by --json)."""
+    os_release = read_env_file("/usr/lib/os-release")
+    school = read_env_file(SCHOOL_ENV)
+    state = read_update_state()
+    return {
+        "device_name": socket.gethostname(),
+        "os_name": school.get("OS_NAME", os_release.get("NAME", "")),
+        "version": os_release.get("GOLDFISH_VERSION", ""),
+        "build_date": os_release.get("GOLDFISH_BUILD_DATE", ""),
+        "git_commit": os_release.get("GOLDFISH_GIT_COMMIT", ""),
+        "image": state.get("image") or school.get("IMAGE", "") + ":latest",
+        "last_check": state.get("last_check", ""),
+        "last_check_result": state.get("result", ""),
+        "last_check_error": state.get("error", ""),
+        "update_staged": bool(state.get("update_staged", False)),
+        "staged_version": state.get("staged_version", ""),
+    }

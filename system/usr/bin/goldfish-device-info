@@ -1,0 +1,98 @@
+#!/usr/bin/python3
+"""Device Info: shows the device name, the running Goldfish OS version and
+the update state. Available to every account.
+
+    goldfish-device-info          open the window
+    goldfish-device-info --text   print the same information
+    goldfish-device-info --json   print it as JSON (used by the VM test)
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+from goldfish_common import ICON_NAME, device_info, format_time, tr  # noqa: E402
+
+APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceInfo"
+
+
+def rows(info):
+    """The lines Device Info shows: (label, value) pairs."""
+    if not info["last_check"]:
+        last_check = tr("not yet", "noch nicht")
+    elif info["last_check_result"] == "ok":
+        last_check = format_time(info["last_check"])
+    else:
+        last_check = tr("{} (failed)", "{} (fehlgeschlagen)").format(
+            format_time(info["last_check"]))
+    if info["update_staged"]:
+        staged = tr("Yes, version {} – becomes active at the next restart",
+                    "Ja, Version {} – wird beim nächsten Neustart aktiv").format(
+            info["staged_version"])
+    else:
+        staged = tr("No", "Nein")
+    return [
+        (tr("Device name", "Gerätename"), info["device_name"]),
+        (tr("Version", "Version"), info["version"]),
+        (tr("Build date", "Erstellt am"), format_time(info["build_date"])),
+        (tr("Last update check", "Letzte Update-Prüfung"), last_check),
+        (tr("Update waiting for restart", "Update wartet auf Neustart"), staged),
+    ]
+
+
+def run_gui():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gtk
+
+    def build_content(page):
+        info = device_info()
+        group = Adw.PreferencesGroup()
+        for label, value in rows(info):
+            row = Adw.ActionRow(title=label, subtitle=value or "–")
+            row.add_css_class("property")
+            row.set_subtitle_selectable(True)
+            group.add(row)
+        page.set_title(info["os_name"])
+        page.set_child(group)
+
+    def on_activate(app):
+        window = Adw.ApplicationWindow(application=app,
+                                       title=tr("Device Info", "Geräteinfo"),
+                                       default_width=520, default_height=600)
+        page = Adw.StatusPage(icon_name=ICON_NAME)
+        build_content(page)
+
+        refresh = Gtk.Button(icon_name="view-refresh-symbolic",
+                             tooltip_text=tr("Refresh", "Aktualisieren"))
+        refresh.connect("clicked", lambda _button: build_content(page))
+        header = Adw.HeaderBar()
+        header.pack_start(refresh)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.set_content(page)
+        window.set_content(toolbar)
+        window.present()
+
+    app = Adw.Application(application_id=APP_ID)
+    app.connect("activate", on_activate)
+    return app.run([sys.argv[0]])
+
+
+def main():
+    if "--json" in sys.argv:
+        print(json.dumps(device_info(), indent=2, ensure_ascii=False))
+        return 0
+    if "--text" in sys.argv:
+        info = device_info()
+        print(info["os_name"])
+        for label, value in rows(info):
+            print(f"{label}: {value}")
+        return 0
+    return run_gui()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

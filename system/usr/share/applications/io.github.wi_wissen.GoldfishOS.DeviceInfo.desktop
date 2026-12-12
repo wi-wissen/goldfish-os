@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Device Info
+Name[de]=Geräteinfo
+Comment=Device name, running version and update state
+Comment[de]=Gerätename, laufende Version und Update-Status
+Exec=goldfish-device-info
+Icon=goldfish-os
+Categories=System;
+Keywords=version;update;hostname;
+Keywords[de]=Version;Update;Gerätename;
