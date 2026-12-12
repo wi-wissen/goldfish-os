@@ -17,10 +17,12 @@
 # failed build remains in the registry but is never :latest.
 #
 # A manual run on another branch builds and lints the image but does not
-# push it. Nothing is pushed or released if the run's commit is no longer the
-# newest on main (for example a re-run of an old run, or a newer commit
-# arrived during the build or test); a newer image commit gets its own run,
-# and after a commit that builds no image, "Run workflow" builds a new one.
+# push it. Nothing is pushed or released if main has meanwhile received a
+# change to the image that the run's commit does not have (for example a
+# re-run of an old run, or a newer image commit arrived during the build or
+# test; that commit gets its own run). Commits that build no image (the
+# paths-ignore list below) do not stop the release. .github/main-unchanged.sh
+# decides this and reads the list from this file.
 name: Build image
 
 on:
@@ -164,9 +166,8 @@ jobs:
           set -euo pipefail
 
           # A re-run of an old run must not publish old code as :latest.
-          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
-          if [ "$main_sha" != "$GITHUB_SHA" ]; then
-            echo "::warning::Not pushed: this run builds ${GITHUB_SHA}, but main is now at ${main_sha}."
+          if ! .github/main-unchanged.sh "$GITHUB_SHA"; then
+            echo "::warning::Not pushed: main has image changes that ${GITHUB_SHA} does not have."
             exit 0
           fi
 
@@ -218,6 +219,11 @@ jobs:
       IMAGE_VERSION: ${{ needs.build_push.outputs.image }}
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -231,10 +237,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          # The test took a while; do not publish old code if main moved on.
-          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
-          if [ "$main_sha" != "$GITHUB_SHA" ]; then
-            echo "::warning::Not released: this run built ${GITHUB_SHA}, but main is now at ${main_sha}. ${IMAGE_VERSION} stays in the registry, :latest is unchanged."
+          # The test took a while; do not publish old code if main received
+          # an image change meanwhile (changes that build no image are fine).
+          if ! .github/main-unchanged.sh "$GITHUB_SHA"; then
+            echo "::warning::Not released: main has image changes that ${GITHUB_SHA} does not have. ${IMAGE_VERSION} stays in the registry, :latest is unchanged."
             exit 0
           fi
 
