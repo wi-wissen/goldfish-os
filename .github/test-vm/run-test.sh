@@ -1028,20 +1028,21 @@ fi
 # POST): results centred, no ads, and the search term not in the history.
 press ctrl-t
 sleep 2
-for letter in p h o t o s y n t h e s e; do press "$letter"; done
+# Letters that are at the same place on German and English keyboards.
+for letter in w a s s e r k r e i s l a u f; do press "$letter"; done
 press ret
 sleep 10
 wake_screen
 screenshot firefox-search.png
 search_text=$(ocr firefox-search.png)
 grep -q -i "duckduckgo" <<< "$search_text" || fail "the search from the address bar did not go to DuckDuckGo (firefox-search.png)"
-grep -q -i "photosynthese" <<< "$search_text" || fail "DuckDuckGo shows no results for the search (firefox-search.png)"
+grep -q -i "wasserkreislauf" <<< "$search_text" || fail "DuckDuckGo shows no results for the search (firefox-search.png)"
 history=$(vm_root "rm -rf /tmp/goldfish-places && mkdir /tmp/goldfish-places && cp ${profile_dir}/places.sqlite* /tmp/goldfish-places/ &&
     python3 -c 'import sqlite3; [print(r[0]) for r in sqlite3.connect(\"/tmp/goldfish-places/places.sqlite\").execute(\"select url from moz_places\")]'")
 echo "history: $(tr '\n' ' ' <<< "$history")"
 # The English test page opened before is there, so the history is recorded.
 grep -q "127.0.0.1:8099" <<< "$history" || fail "Firefox records no history, so the history check proves nothing"
-if grep -q -i "photosynthese" <<< "$history"; then
+if grep -q -i "wasserkreislauf" <<< "$history"; then
     fail "the search term is in Firefox's history"
 fi
 test_cookies() { # prints the number of goldfish_test cookies in schule's profile
