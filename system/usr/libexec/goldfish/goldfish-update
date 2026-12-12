@@ -103,6 +103,11 @@ else
     command=(bootc switch --quiet --transport registry "$target")
 fi
 
+# Keep the device from falling asleep (for example a laptop on battery after
+# GNOME's idle time) while the image is downloaded; the inhibitor ends with
+# the command. Closing a laptop's lid still suspends it, as logind decides.
+command=(systemd-inhibit --what=sleep --mode=block --who="$os_name"
+    --why="Downloading an update" "${command[@]}")
 if ! output=$("${command[@]}" 2>&1); then
     result=failed
     error_message=$(tail -n 3 <<< "$output")
