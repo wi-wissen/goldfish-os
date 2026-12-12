@@ -71,6 +71,7 @@ The version, the build date and the Git commit are recorded
 | Default apps for PDFs, pictures, videos, office files | `config/mimeapps.list` (installed as `/etc/xdg/mimeapps.list`) |
 | Firefox: uBlock Origin, Unhook and QR Beam force-installed, uBlock filter lists, start page, no password saving, no telemetry | `config/firefox/policies.json`; the device's bookmarks are merged in by `goldfish-apply-setup` |
 | Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Firefox once, then part of the home template | `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json` |
+| Login keyring of `schule` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
 | LibreOffice: tabbed interface, German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
