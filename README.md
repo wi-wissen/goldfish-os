@@ -58,6 +58,11 @@ The version, the build date and the Git commit are recorded
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user `root` and the admin password; starting an entry (also the previous version) needs no password | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two minutes after boot and every `UPDATE_INTERVAL`, `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself | `goldfish-update.timer`, `goldfish-update.service`; admin tool *Update now* |
 | Device name, running version, last update check, waiting update | *Device Info* (`goldfish-device-info`, also `--text` and `--json`) |
+| Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme, no lock screen; defaults and locks | `build/50-desktop.sh`, `config/dconf/` |
+| Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/wallpaper.jpg` from the installer stick | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
+| System language, further languages, keyboard, time zone from `school.env` | `build/40-language.sh` |
+| Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
+| Printers found in the network (CUPS, Avahi, cups-browsed); firewall open for mDNS and LocalSend (53317) | `build/50-desktop.sh` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
@@ -91,7 +96,7 @@ virtual machine and checks this behaviour; its screenshots are attached to the r
 | --- | --- |
 | `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
-| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper, `home-template/` |
+| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper, `dconf/` (desktop defaults and locks), `home-template/` |
 | `system/` | Systemd units, scripts and tools shipped in the image |
 | `branding/` | Logo files |
 | `docs/SPEC.md` | Specification |

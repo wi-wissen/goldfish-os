@@ -42,7 +42,11 @@ rm -rf "$arcmenu_dir"
 install -d -m 0755 "$arcmenu_dir"
 unzip -q /tmp/arcmenu.zip -d "$arcmenu_dir"
 chmod -R u=rwX,go=rX "$arcmenu_dir"
-# System-wide schema, so that its keys can have defaults and locks in dconf.
+# The extension loads its settings schema from its own schemas/ directory
+# (GNOME Shell does not fall back to the system schemas when that directory
+# exists), so compile it there. Also install it system-wide, so that gsettings
+# and the check of config/dconf/ below know its keys.
+glib-compile-schemas --strict "$arcmenu_dir/schemas"
 install -m 0644 "$arcmenu_dir/schemas/org.gnome.shell.extensions.arcmenu.gschema.xml" /usr/share/glib-2.0/schemas/
 glib-compile-schemas --strict /usr/share/glib-2.0/schemas
 
