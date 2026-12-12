@@ -96,9 +96,22 @@ if [ "$(systemctl is-enabled sshd.service || true)" != disabled ]; then
     echo "sshd.service is not disabled." >&2
     exit 1
 fi
-# Fedora's default firewall zone opens the SSH port; close it.
-firewall_zone=$(firewall-offline-cmd --get-default-zone)
-firewall-offline-cmd --zone="$firewall_zone" --remove-service-from-zone=ssh
+# Firewall: Goldfish's own zone (system/usr/lib/firewalld/zones/goldfish.xml)
+# is the default zone of every network connection. It lets in only what the
+# image needs (printer discovery, LocalSend, Network Displays). Fedora's
+# default zone, FedoraWorkstation, would accept every port above 1024 and SSH.
+# /etc/firewalld/firewalld.conf is a link to Fedora's workstation settings;
+# it becomes a copy of them with the other default zone.
+sed 's/^DefaultZone=.*/DefaultZone=goldfish/' /etc/firewalld/firewalld-workstation.conf > /tmp/firewalld.conf
+rm -f /etc/firewalld/firewalld.conf
+install -m 0644 /tmp/firewalld.conf /etc/firewalld/firewalld.conf
+rm -f /tmp/firewalld.conf
+if [ "$(firewall-offline-cmd --get-default-zone)" != goldfish ]; then
+    echo "The default firewall zone is not goldfish." >&2
+    exit 1
+fi
+firewall-offline-cmd --check-config
+echo "Firewall zone goldfish: $(firewall-offline-cmd --zone=goldfish --list-services) $(firewall-offline-cmd --zone=goldfish --list-ports)"
 
 # The reset of the shared account runs before systemd-logind and the login
 # screen requires it. Check that these orderings form no cycle, which systemd

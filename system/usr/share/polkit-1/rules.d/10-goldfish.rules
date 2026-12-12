@@ -23,6 +23,13 @@ polkit.addRule(function(action, subject) {
         // Goldfish's own admin actions (Device setup).
         "io.github.wi_wissen.GoldfishOS."
     ];
+    // Changing the firewall (it would stay changed after the restart).
+    // Reading its settings (the actions ending in ".info") stays allowed;
+    // Network Displays does that.
+    if (action.id.indexOf("org.fedoraproject.FirewallD1.") == 0 &&
+        !/\.info$/.test(action.id)) {
+        return polkit.Result.NO;
+    }
     var deniedActions = [
         // Lingering starts the account's own services at boot without a
         // login, before and around the reset of its home.
@@ -37,7 +44,12 @@ polkit.addRule(function(action, subject) {
         // Changing network connections of the whole device, including its
         // Wi-Fi, and reading their passwords. Connections the account makes
         // for itself stay allowed; they are removed at the next boot.
-        "org.freedesktop.NetworkManager.settings.modify.system"
+        "org.freedesktop.NetworkManager.settings.modify.system",
+        // Installing a colour profile for the whole device (into
+        // /var/lib/colord/icc). Assigning profiles stays allowed: GNOME does
+        // that for the screens at every login (Night Light needs it), and
+        // goldfish-reset-home removes colord's saved assignments at boot.
+        "org.freedesktop.color-manager.install-system-wide"
     ];
     if (deniedActions.indexOf(action.id) >= 0) {
         return polkit.Result.NO;

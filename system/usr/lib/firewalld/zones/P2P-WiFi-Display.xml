@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The zone that GNOME Network Displays uses for a Wi-Fi Direct (P2P)
+  connection to a Miracast projector. Network Displays would create it
+  itself, but that needs the admin password; the shared account must not
+  change the firewall (10-goldfish.rules). So it is shipped here, with the
+  same content as in Network Displays' source (src/nd-firewalld.c): DHCP and
+  DNS for the direct link, the RTSP port 7236, everything else rejected.
+  Only the direct Wi-Fi link to the projector uses this zone.
+-->
+<zone target="ACCEPT">
+  <short>GNOME Network Displays WiFi-Display</short>
+  <description>A zone intended to be used by GNOME Network Displays when establishing P2P connections to Wi-Fi Display (Miracast) sinks.</description>
+  <service name="dhcp"/>
+  <service name="dns"/>
+  <port port="7236" protocol="tcp"/>
+  <protocol value="icmp"/>
+  <protocol value="ipv6-icmp"/>
+  <rule priority="32767">
+    <reject/>
+  </rule>
+</zone>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The firewall zone of Goldfish OS, the default zone of every network
+  connection (set in build/30-system.sh). Everything that is not listed here
+  is rejected; replies to connections the device opened itself are always
+  let in. See firewalld.zone(5).
+
+  - dhcpv6-client: addresses in IPv6 networks.
+  - mdns: finding printers and other devices in the network (Avahi).
+  - goldfish-localsend: LocalSend, port 53317 (services/goldfish-localsend.xml).
+  - 7236/tcp, 7250/tcp: Network Displays sending the screen to a Miracast
+    projector over the school network (Miracast over Infrastructure, MS-MICE):
+    the projector connects back to the RTSP server on 7236, and Network
+    Displays listens on 7250 for its messages. (Wi-Fi Direct Miracast uses
+    its own zone, P2P-WiFi-Display.xml.)
+  - The rules: Chromecast. Network Displays serves the screen as a video
+    stream on an HTTP port that the kernel picks at random from its
+    ephemeral range (32768-60999), and the Chromecast fetches it from there.
+    That range is open for TCP only, and only to devices in private (local)
+    networks.
+-->
+<zone>
+  <short>Goldfish OS</short>
+  <description>Goldfish OS: printer discovery, LocalSend, Network Displays (Miracast, Chromecast). Everything else that comes in is rejected.</description>
+  <service name="dhcpv6-client"/>
+  <service name="mdns"/>
+  <service name="goldfish-localsend"/>
+  <port port="7236" protocol="tcp"/>
+  <port port="7250" protocol="tcp"/>
+  <rule family="ipv4">
+    <source address="10.0.0.0/8"/>
+    <port port="32768-60999" protocol="tcp"/>
+    <accept/>
+  </rule>
+  <rule family="ipv4">
+    <source address="172.16.0.0/12"/>
+    <port port="32768-60999" protocol="tcp"/>
+    <accept/>
+  </rule>
+  <rule family="ipv4">
+    <source address="192.168.0.0/16"/>
+    <port port="32768-60999" protocol="tcp"/>
+    <accept/>
+  </rule>
+  <rule family="ipv6">
+    <source address="fc00::/7"/>
+    <port port="32768-60999" protocol="tcp"/>
+    <accept/>
+  </rule>
+  <rule family="ipv6">
+    <source address="fe80::/10"/>
+    <port port="32768-60999" protocol="tcp"/>
+    <accept/>
+  </rule>
+</zone>
