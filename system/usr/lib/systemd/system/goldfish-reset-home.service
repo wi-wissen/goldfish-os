@@ -1,0 +1,14 @@
+# Rebuilds the home directory of the shared account at every boot.
+# It runs before any login is possible, so nobody uses the home while it is
+# being replaced.
+[Unit]
+Description=Reset the home directory of the shared account
+After=local-fs.target systemd-sysusers.service
+Before=systemd-user-sessions.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-reset-home
+
+[Install]
+WantedBy=multi-user.target

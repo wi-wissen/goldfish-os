@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Deletes the home directory of the shared account and rebuilds it from the
+# template in the image (config/home-template/ in the repository).
+# Called by goldfish-reset-home.service at every boot, before any login.
+set -euo pipefail
+
+user=schule
+home=/var/home/${user}
+template=/usr/share/goldfish/home-template
+
+if ! id "$user" > /dev/null 2>&1; then
+    echo "User ${user} does not exist." >&2
+    exit 1
+fi
+
+# Never pull the home away from a running session.
+if pgrep -u "$user" > /dev/null; then
+    echo "${user} has running processes, not resetting the home directory." >&2
+    exit 1
+fi
+
+echo "Resetting ${home}"
+# --one-file-system: never follow a mount point (for example a USB stick)
+# out of the home directory.
+rm -rf --one-file-system "$home"
+
+# The usual shell start files first, then the Goldfish template on top.
+install -d -m 0700 -o "$user" -g "$user" "$home"
+cp -a /etc/skel/. "$home/"
+cp -a "$template/." "$home/"
+chown -R "${user}:${user}" "$home"
+# Copying the template's top directory also copied its mode; homes are private.
+chmod 0700 "$home"
+# Files copied from /usr carry the wrong SELinux label for a home directory.
+restorecon -R "$home"
+
+# Things the user can leave behind outside the home directory:
+# files in /var/tmp (/tmp is in memory anyway) ...
+find /var/tmp -xdev -user "$user" -delete || echo "Warning: could not remove everything of ${user} in /var/tmp." >&2
+# ... and the settings GNOME keeps for each account (language, picture).
+rm -f "/var/lib/AccountsService/users/${user}" "/var/lib/AccountsService/icons/${user}"
+
+echo "Done."
