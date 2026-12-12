@@ -7,10 +7,10 @@ GitHub Container Registry.
 
 The full specification is [docs/SPEC.md](docs/SPEC.md).
 
-> **Status:** early development. The build pipeline is in place; the image is still
-> plain Fedora Silverblue 45 with version information added. Accounts, the reset at
-> boot, the desktop, the apps and the installer stick follow in later stages. Do not
-> install it on school computers yet.
+> **Status:** early development. The build pipeline and the system behaviour
+> (accounts, reset at boot, updates, Device Info, admin tools) are in place. The
+> desktop, the apps and the installer stick follow in later stages. Do not install it
+> on school computers yet.
 
 ## Image
 
@@ -30,16 +30,36 @@ build date and the Git commit are recorded
   `GOLDFISH_BUILD_DATE` and `GOLDFISH_GIT_COMMIT`, and
 - in the image labels `org.opencontainers.image.version`, `.created` and `.revision`.
 
+## How a device works
+
+| What | Where |
+| --- | --- |
+| Shared account `schule`: logs in automatically, no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf` |
+| Its home is deleted and rebuilt from `config/home-template/` at every boot | `goldfish-reset-home.service` |
+| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks | `goldfish-apply-setup`, run once at the first boot with the installer's `goldfish.env`, and by the admin tool *Device setup* |
+| Updates: two minutes after boot and every `UPDATE_INTERVAL`, `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself | `goldfish-update.timer`, `goldfish-update.service`; admin tool *Update now* |
+| Device name, running version, last update check, waiting update | *Device Info* (`goldfish-device-info`, also `--text` and `--json`) |
+
+Units, scripts and tools are in `system/`, which mirrors the file system of the image
+(`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
+survives updates: `/etc/hostname`, the admin account, the NetworkManager connection
+`goldfish-wifi`, `/etc/goldfish/device.env` (non-secret settings),
+`/etc/firefox/policies/policies.json` and `/var/lib/goldfish/update-state.json`.
+
+The workflow [`test-vm`](.github/workflows/test-vm.yml) installs every pushed image in a
+virtual machine and checks this behaviour; its screenshots are attached to the run.
+
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
 | `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
-| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper |
+| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper, `home-template/` |
+| `system/` | Systemd units, scripts and tools shipped in the image |
 | `branding/` | Logo files |
 | `docs/SPEC.md` | Specification |
-| `.github/workflows/` | Build workflow |
+| `.github/workflows/` | Build workflow, VM test (with its scripts in `.github/test-vm/`), website |
 
 ## For a forking school
 
