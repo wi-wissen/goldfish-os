@@ -6,19 +6,23 @@
 #
 # MODE stick:   boot menu entry "Install from this stick", unattended: the
 #               kernel arguments goldfish.room=test goldfish.number=01 answer
-#               the questions; goldfish.env (generated passwords, Wi-Fi,
-#               bookmarks) and wallpaper.jpg are on the GOLDFISH drive. The
-#               stick is pulled (QEMU monitor) when the installer asks for it.
+#               the questions; goldfish.env (generated passwords, hidden
+#               Wi-Fi, bookmarks) and wallpaper.jpg (plain magenta, unlike
+#               any default wallpaper) are on the GOLDFISH drive. The stick
+#               is pulled (QEMU monitor) when the installer asks for it.
 # MODE network: boot menu entry "Install over the network", chosen with the
 #               arrow key; no goldfish.env on the stick, so the test types the
 #               admin password, an empty Wi-Fi name, room vr1 and number 03 on
-#               the VM's keyboard. The stick is pulled as soon as the installer
-#               says so; the image then comes from the registry (QEMU user
-#               network, by "cable").
+#               the VM's keyboard. The VM has a second internal disk, so the
+#               installer asks which disk to use; the test types 1 (the NVMe
+#               disk). The stick is pulled as soon as the installer says so;
+#               the image then comes from the registry (QEMU user network, by
+#               "cable").
 #
 # The VM: UEFI with Secure Boot (OVMF with Microsoft's keys), a blank 30 GB
-# NVMe disk, the stick as a USB mass-storage device, a wired network card with
-# a fixed MAC address and the serial number GF-TEST-0001.
+# NVMe disk (network mode: and a blank 25 GB virtio disk), the stick as a USB
+# mass-storage device, a wired network card with a fixed MAC address and the
+# serial number GF-TEST-0001.
 #
 # Test-only changes: the boot menu on the stick gets a serial console, a
 # longer timeout and the kernel argument goldfish.karg=..., with which the
@@ -31,7 +35,11 @@
 # installer finished and the VM restarted from its disk without the stick;
 # hostname; schule logged in graphically; admin exists in wheel; first-boot
 # setup applied and removed its directory; the bootc image reference is
-# registry IMAGE:latest; goldfish-update did not have to switch.
+# registry IMAGE:latest; goldfish-update did not have to switch. Stick mode:
+# the installed wallpaper is the stick's file (checksum) and the desktop
+# shows it (colour in the screenshot); the Wi-Fi connection is hidden.
+# Network mode: the disk question appeared, the NVMe disk was installed and
+# the second disk was not touched.
 # Screenshots and the serial log end up in WORKDIR/artifacts.
 set -euo pipefail
 
@@ -145,10 +153,17 @@ cat "$work/grub.cfg"
 if [ "$mode" = stick ]; then
     # goldfish.env as Windows Notepad saves it: CRLF line ends.
     printf '%s\r\n' "# Test settings" "ADMIN_PASSWORD=${admin_password}" 'WIFI_SSID="Goldfish Test"' \
-        'WIFI_PASSWORD=test-wifi-password' 'BOOKMARKS="LernSax|https://www.lernsax.de;Example|https://example.org"' \
+        'WIFI_PASSWORD=test-wifi-password' 'WIFI_HIDDEN=yes' \
+        'BOOKMARKS="LernSax|https://www.lernsax.de;Example|https://example.org"' \
         > "$work/goldfish.env"
     mcopy -i "$goldfish_at" "$work/goldfish.env" ::goldfish.env
-    mcopy -i "$goldfish_at" "$repo/config/wallpaper.jpg" ::wallpaper.jpg
+    # A wallpaper that cannot be mistaken for the image's default: plain
+    # magenta. Its checksum is compared with the installed copy, and the
+    # desktop screenshot must show its colour.
+    python3 -c 'from PIL import Image; Image.new("RGB", (1920, 1080), (255, 0, 255)).save("'"$work"'/wallpaper.jpg", quality=95)'
+    wallpaper_sum=$(sha256sum "$work/wallpaper.jpg" | cut -d " " -f 1)
+    cmp -s "$work/wallpaper.jpg" "$repo/config/wallpaper.jpg" && fail "the test wallpaper equals the default"
+    mcopy -i "$goldfish_at" "$work/wallpaper.jpg" ::wallpaper.jpg
 fi
 mdir -i "$goldfish_at" ::
 
@@ -156,6 +171,13 @@ mdir -i "$goldfish_at" ::
 
 log "starting the VM (UEFI with Secure Boot)"
 truncate -s 30G "$work/disk.raw"
+second_disk=()
+if [ "$mode" = network ]; then
+    # A second internal disk: the installer must ask which one to erase.
+    truncate -s 25G "$work/disk2.raw"
+    second_disk=(-drive "file=$work/disk2.raw,format=raw,if=none,id=disk2,cache=unsafe")
+    second_disk+=(-device "virtio-blk-pci,drive=disk2,serial=GOLDFISHDATA")
+fi
 cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 sudo qemu-system-x86_64 \
     -name "goldfish-stick-${mode}" -machine q35,smm=on,accel=kvm -cpu host -smp 4 -m 6144 \
@@ -164,6 +186,7 @@ sudo qemu-system-x86_64 \
     -drive if=pflash,format=raw,file="$work/vars.fd" \
     -drive file="$work/disk.raw",format=raw,if=none,id=disk,cache=unsafe \
     -device nvme,drive=disk,serial=GOLDFISHNVME \
+    "${second_disk[@]}" \
     -device qemu-xhci,id=xhci \
     -drive file="$stick",format=raw,if=none,id=stickdrive,cache=unsafe \
     -device usb-storage,bus=xhci.0,drive=stickdrive,id=stick,removable=on \
@@ -212,6 +235,15 @@ if [ "$mode" = network ]; then
     type_text 03
     sleep 1
     screenshot 03-questions.png
+    enter
+    # Two internal disks: the installer asks which one; no default.
+    wait_for 'STATE disk-question' 2 "the question for the disk"
+    sleep 2
+    enter # an empty answer must not choose a disk
+    sleep 1
+    type_text 1
+    sleep 1
+    screenshot 03b-disk-question.png
     enter
 fi
 
@@ -309,10 +341,29 @@ pass "bootc image reference: registry ${image}:latest"
 
 if [ "$mode" = stick ]; then
     sudo test -f "$deploy/etc/goldfish/wallpaper.jpg" || fail "the wallpaper from the stick was not applied"
-    sudo test -f "$deploy/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection" ||
-        fail "the Wi-Fi connection from goldfish.env is missing"
+    installed_sum=$(sudo sha256sum "$deploy/etc/goldfish/wallpaper.jpg" | cut -d " " -f 1)
+    [ "$installed_sum" = "$wallpaper_sum" ] ||
+        fail "/etc/goldfish/wallpaper.jpg (${installed_sum}) is not the stick's wallpaper (${wallpaper_sum})"
+    pass "/etc/goldfish/wallpaper.jpg is the stick's magenta wallpaper (sha256 ${installed_sum})"
+    share=$(python3 "$here/wallpaper-colour.py" "$artifacts/07-desktop-later.png")
+    awk -v s="$share" 'BEGIN { exit !(s >= 0.6) }' ||
+        fail "the desktop does not show the stick's wallpaper (magenta share ${share})"
+    pass "the desktop shows the stick's wallpaper (share of magenta pixels above the taskbar: ${share})"
+    connection=$deploy/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
+    sudo test -f "$connection" || fail "the Wi-Fi connection from goldfish.env is missing"
+    if sudo grep -q WIFI_HIDDEN "$deploy/usr/libexec/goldfish/goldfish-apply-setup"; then
+        sudo grep -q -x 'hidden=true' "$connection" || fail "the Wi-Fi connection is not marked hidden (WIFI_HIDDEN=yes)"
+        pass "the Wi-Fi connection is marked hidden (WIFI_HIDDEN=yes)"
+    else
+        echo "SKIP: the installed image does not know WIFI_HIDDEN yet"
+    fi
     sudo grep -q 'lernsax' "$deploy/etc/firefox/policies/policies.json" || fail "the bookmarks are missing"
-    pass "wallpaper, Wi-Fi connection and bookmarks from the stick's goldfish.env applied"
+    pass "Wi-Fi connection and bookmarks from the stick's goldfish.env applied"
+else
+    grep -a -q 'disk chosen by number 1: /dev/nvme0n1' "$artifacts/installer.log" ||
+        fail "the installer did not log the choice of /dev/nvme0n1"
+    [ "$(stat -c %b "$work/disk2.raw")" = 0 ] || fail "the second disk was written to"
+    pass "two internal disks: the installer asked, installed on the NVMe disk chosen by number, and left the second disk untouched"
 fi
 sudo umount "$mnt"
 sudo losetup --detach "$loop"

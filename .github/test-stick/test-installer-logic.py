@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Quick tests of the installer's helpers, without a virtual machine. Run by
+.github/workflows/build-stick.yml (job "checks") from the repository root:
+
+    python3 .github/test-stick/test-installer-logic.py
+
+- goldfish-disks: which disks the installer offers, with fake lsblk output
+  (several disks, the stick, USB, Thunderbolt, memory cards, small disks).
+- goldfish-env: the same bad goldfish.env files are refused by the
+  installer (goldfish-env check) and by the device (check() of
+  goldfish-apply-setup); good files pass both. Also UTF-16 files and
+  unquoted values cut at " #".
+- inventory-add: header line, CRLF, the line of a failed earlier attempt is
+  replaced, other lines stay.
+
+Prints PASS lines; exits with 1 at the first failure.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+INSTALLER = os.path.join(REPO, "installer/rootfs/usr/libexec/goldfish-installer")
+DEVICE_LIB = os.path.join(REPO, "system/usr/lib/goldfish")
+APPLY_SETUP = os.path.join(REPO, "system/usr/libexec/goldfish/goldfish-apply-setup")
+GIB = 1024 ** 3
+
+
+def fail(message):
+    print(f"FAIL: {message}")
+    sys.exit(1)
+
+
+def check(condition, message):
+    if not condition:
+        fail(message)
+    print(f"PASS: {message}")
+
+
+# --- goldfish-disks ----------------------------------------------------------
+
+def disk(name, size_gib, tran, rm=False, hotplug=False, ro=False, model="Disk", kind="disk"):
+    return {"name": name, "path": f"/dev/{name}", "type": kind, "size": size_gib * GIB,
+            "rm": rm, "hotplug": hotplug, "ro": ro, "tran": tran, "model": model}
+
+
+def offered(devices, stick="/dev/sda", mmc_types=None):
+    """Runs goldfish-disks on fake lsblk output; returns the device paths
+    offered, in order, and the full output lines."""
+    with tempfile.TemporaryDirectory() as tmp:
+        sysfs = os.path.join(tmp, "sys")
+        for name, kind in (mmc_types or {}).items():
+            os.makedirs(os.path.join(sysfs, "block", name, "device"))
+            with open(os.path.join(sysfs, "block", name, "device", "type"), "w") as f:
+                f.write(kind + "\n")
+        data = os.path.join(tmp, "lsblk.json")
+        with open(data, "w") as f:
+            json.dump({"blockdevices": devices}, f)
+        result = subprocess.run(
+            [sys.executable, "-I", os.path.join(INSTALLER, "goldfish-disks"), "--stick", stick,
+             "--lsblk-json", data, "--sysfs", sysfs, "--no-device-check"],
+            capture_output=True, text=True, check=True)
+    lines = result.stdout.splitlines()
+    return [line.split("\t")[0] for line in lines], lines
+
+
+def test_disks():
+    stick = disk("sda", 16, "usb", rm=True, model="SanDisk")
+    paths, lines = offered([stick, disk("nvme0n1", 512, "nvme", model="Samsung SSD 980")])
+    check(paths == ["/dev/nvme0n1"], "disks: one NVMe next to the stick is the only candidate")
+    check(lines == ["/dev/nvme0n1\tSamsung SSD 980, 550 GB, NVMe"],
+          "disks: description has model, size in GB and connection")
+
+    paths, _ = offered([stick, disk("sdb", 1000, "sata"), disk("nvme1n1", 256, "nvme"),
+                        disk("nvme0n1", 1000, "nvme")])
+    check(paths == ["/dev/nvme0n1", "/dev/nvme1n1", "/dev/sdb"],
+          "disks: several disks are all offered, NVMe first, then SATA, by name")
+
+    paths, _ = offered([disk("sda", 58, "usb"), disk("sdb", 120, "sata")])
+    check(paths == ["/dev/sdb"], "disks: a USB SSD with removable=0 is left out")
+
+    paths, _ = offered([stick, disk("nvme0n1", 2000, "nvme", hotplug=True), disk("sdb", 240, "sata")])
+    check(paths == ["/dev/sdb"], "disks: an NVMe disk in a Thunderbolt enclosure (HOTPLUG) is left out")
+
+    paths, _ = offered([stick, disk("mmcblk0", 29, "mmc"), disk("mmcblk0boot0", 0, "mmc"),
+                        disk("mmcblk1", 64, "mmc")], mmc_types={"mmcblk0": "MMC", "mmcblk1": "SD"})
+    check(paths == ["/dev/mmcblk0"], "disks: eMMC is offered, its boot areas and an SD card are not")
+
+    paths, _ = offered([stick, disk("mmcblk0", 14, "mmc")], mmc_types={"mmcblk0": "MMC"})
+    check(paths == [], "disks: an eMMC below 20 GB is left out")
+
+    paths, _ = offered([stick, disk("sdb", 240, None), disk("vda", 30, "virtio"),
+                        disk("sr0", 1, "sata", kind="rom"), disk("zram0", 32, None),
+                        disk("sdc", 500, "sata", ro=True)])
+    check(paths == ["/dev/sdb", "/dev/vda"],
+          "disks: no TRAN is fine; optical drives, zram and read-only disks are left out")
+
+    paths, _ = offered([disk("sda", 58, "sata"), disk("nvme0n1", 256, "nvme")], stick="")
+    check(paths == ["/dev/nvme0n1", "/dev/sda"], "disks: with an unknown stick, both disks are offered")
+
+    old = [dict(disk("sda", 16, "usb"), rm="1", hotplug="1"), dict(disk("sdb", 240, "sata"), rm="0", hotplug="0")]
+    paths, _ = offered(old)
+    check(paths == ["/dev/sdb"], "disks: lsblk's older output with \"0\"/\"1\" is understood")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        data = os.path.join(tmp, "lsblk.json")
+        with open(data, "w") as f:
+            json.dump({"blockdevices": [disk("nvme7n7", 512, "nvme")]}, f)
+        result = subprocess.run(
+            [sys.executable, "-I", os.path.join(INSTALLER, "goldfish-disks"), "--lsblk-json", data],
+            capture_output=True, text=True, check=True)
+    check(result.stdout == "" and "no block device" in result.stderr,
+          "disks: a disk without a block device in /dev is left out")
+
+
+# --- goldfish-env and the device's check -----------------------------------------
+
+def device_check_module():
+    sys.path.insert(0, DEVICE_LIB)
+    loader = importlib.machinery.SourceFileLoader("goldfish_apply_setup_test", APPLY_SETUP)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    module.user_exists = lambda name: False  # a freshly installed device
+    module.saved_wifi_psk = lambda: None
+    return module
+
+
+def installer_check(path, final=False):
+    with tempfile.TemporaryDirectory() as lib:
+        os.symlink(os.path.join(DEVICE_LIB, "goldfish_common.py"), os.path.join(lib, "goldfish_common.py"))
+        os.symlink(APPLY_SETUP, os.path.join(lib, "goldfish-apply-setup"))
+        result = subprocess.run(
+            [sys.executable, "-I", os.path.join(INSTALLER, "goldfish-env"),
+             "check-final" if final else "check", path],
+            capture_output=True, text=True, env=dict(os.environ, GOLDFISH_INSTALLER_LIB=lib))
+    if result.returncode not in (0, 1):
+        fail(f"goldfish-env check crashed: {result.stderr}")
+    return result.returncode == 0, result.stdout.strip()
+
+
+def device_accepts(device, path):
+    from goldfish_common import parse_env_text, read_text_file
+    try:
+        device.check(parse_env_text(read_text_file(path)))
+        return True, ""
+    except device.SetupError as error:
+        return False, str(error)
+
+
+GOOD = 'ADMIN_PASSWORD="Geheim 123"\r\nWIFI_SSID="Schul WLAN"\r\nWIFI_PASSWORD="pass #word"\r\n'
+BAD_FOR_BOTH = {
+    "WALLPAPER=wallpaper.jpg": GOOD + "WALLPAPER=wallpaper.jpg\r\n",
+    "WIFI_PASSWORD too short": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID=Schule\nWIFI_PASSWORD=kurz\n',
+    "WIFI_PASSWORD missing": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID=Schule\n',
+    "ADMIN_PASSWORD missing": 'WIFI_SSID=Schule\nWIFI_PASSWORD=""\n',
+    "SSID longer than 32 bytes": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID="' + "ü" * 17 + '"\nWIFI_PASSWORD=""\n',
+    "bookmark without URL": 'ADMIN_PASSWORD=Geheim123\nBOOKMARKS="LernSax"\n',
+    "bookmark with ftp URL": 'ADMIN_PASSWORD=Geheim123\nBOOKMARKS="Files|ftp://example.org"\n',
+    "WIFI_HIDDEN=maybe": GOOD + "WIFI_HIDDEN=maybe\r\n",
+}
+GOOD_FOR_BOTH = {
+    "quoted values with spaces and #": GOOD,
+    "open network, hidden": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID=Schule\nWIFI_PASSWORD=""\nWIFI_HIDDEN=yes\n',
+    "WALLPAPER=default and bookmarks": 'ADMIN_PASSWORD=Geheim123\nWALLPAPER=default\n'
+                                       'BOOKMARKS="LernSax|https://www.lernsax.de;Plan|http://example.org/plan"\n',
+    "cable only": "﻿ADMIN_PASSWORD=Geheim123\r\n",
+}
+
+
+def test_env():
+    device = device_check_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "goldfish.env")
+        for name, text in BAD_FOR_BOTH.items():
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            installer_ok, message = installer_check(path)
+            device_ok, _ = device_accepts(device, path)
+            check(not installer_ok and not device_ok,
+                  f"env: installer and device both refuse {name} (installer: {message})")
+        for name, text in GOOD_FOR_BOTH.items():
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            installer_ok, message = installer_check(path)
+            device_ok, device_message = device_accepts(device, path)
+            check(installer_ok and device_ok,
+                  f"env: installer and device both accept {name} {message}{device_message}")
+
+        # Only the installer: the example password, UTF-16, values cut at " #".
+        cases = {
+            "the example password change-me": ('ADMIN_PASSWORD="change-me"\n'.encode(), "example value"),
+            "a file saved as UTF-16": ("ADMIN_PASSWORD=Geheim123\r\n".encode("utf-16"), "UTF-16"),
+            "an unquoted value cut at \" #\"": (b"ADMIN_PASSWORD=abc #123\n", "ADMIN_PASSWORD contains"),
+        }
+        for name, (data, expected) in cases.items():
+            with open(path, "wb") as f:
+                f.write(data)
+            installer_ok, message = installer_check(path)
+            check(not installer_ok and expected in message, f"env: the installer refuses {name} ({message})")
+
+        # ROOM and NUMBER: the installer's answers replace those in the file.
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('ADMIN_PASSWORD=Geheim123\nROOM="R 2.04"\n')
+        check(installer_check(path)[0], "env: check ignores a bad ROOM in the stick's file")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write('\nROOM="vr1"\nNUMBER="03"\n')
+        check(installer_check(path, final=True)[0], "env: check-final accepts the installer's ROOM and NUMBER")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write('\nNUMBER="0-3"\n')
+        check(not installer_check(path, final=True)[0], "env: check-final refuses a bad NUMBER")
+
+
+# --- inventory-add ---------------------------------------------------------------
+
+def test_inventory():
+    tool = os.path.join(INSTALLER, "inventory-add")
+    header = "name;room;number;mac_wired;mac_wireless;serial;date;image_version\r\n"
+    first = "vr1-03;vr1;03;52:54:00:12:34:56;;GF-1;2026-12-12;2026.12.12.1"
+    other = "vr1-04;vr1;04;52:54:00:12:34:57;;GF-2;2026-12-12;2026.12.12.1"
+    retry = "vr1-03;vr1;03;52:54:00:12:34:56;;GF-1;2026-12-12;2026.12.12.2"
+    renamed = "vr2-01;vr2;01;52:54:00:12:34:56;;GF-1;2026-12-12;2026.12.12.2"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "inventory.csv")
+
+        def add(line):
+            subprocess.run(["bash", tool, path, ";", line], check=True, capture_output=True)
+            with open(path, "rb") as f:
+                return f.read().decode()
+
+        check(add(first) == header + first + "\r\n", "inventory: new file gets the header and a CRLF line")
+        check(add(other) == header + first + "\r\n" + other + "\r\n", "inventory: a second device is appended")
+        check(add(retry) == header + other + "\r\n" + retry + "\r\n",
+              "inventory: a second attempt for the same device and name replaces the earlier line")
+        check(add(renamed) == header + other + "\r\n" + retry + "\r\n" + renamed + "\r\n",
+              "inventory: the same device under another name gets its own line")
+        with open(path, "ab") as f:
+            f.write(b"note without line end")
+        check(add(first).endswith("note without line end\r\n" + first + "\r\n"),
+              "inventory: a last line without line end is ended first")
+
+
+if __name__ == "__main__":
+    test_disks()
+    test_env()
+    test_inventory()
+    print("All installer logic tests passed.")
