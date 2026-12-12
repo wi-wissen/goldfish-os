@@ -522,7 +522,7 @@ pass "check 16: every app is installed system-wide; Flathub without a filter, no
 
 [ "$(vm_ssh systemctl is-enabled goldfish-apps-update.timer)" = enabled ] &&
     [ "$(vm_ssh systemctl is-active goldfish-apps-update.timer)" = active ] || fail "goldfish-apps-update.timer is not active"
-vm_ssh "systemctl show goldfish-apps-update.timer --property=TimersCalendar --value" | grep -q "OnCalendar=daily" ||
+vm_ssh "systemctl show goldfish-apps-update.timer --property=TimersCalendar --value" | grep -q -E "OnCalendar=(daily|\*-\*-\* 00:00:00)" ||
     fail "goldfish-apps-update.timer is not daily"
 vm_ssh "systemctl list-timers goldfish-apps-update.timer --all"
 vm_root "systemctl start goldfish-apps-update.service" || fail "goldfish-apps-update.service failed"
@@ -800,9 +800,9 @@ log "check 18: Video Player plays H.264, H.265 and VP9 (the default app for vide
 "$here/make-test-videos.sh" "$work/videos"
 mime=$(as_schule "LC_ALL=C.UTF-8 gio mime video/mp4; LC_ALL=C.UTF-8 gio mime application/pdf; LC_ALL=C.UTF-8 gio mime application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 echo "$mime"
-grep -q "Default application for .video/mp4.: org.gnome.Showtime.desktop" <<< "$mime" || fail "Video Player is not the default app for MP4"
-grep -q "Default application for .application/pdf.: org.gnome.Papers.desktop" <<< "$mime" || fail "Papers is not the default app for PDF"
-grep -q "wordprocessingml.document.: org.libreoffice.LibreOffice.writer.desktop" <<< "$mime" || fail "Writer is not the default app for DOCX"
+grep -q "Default application for .*video/mp4.*: org.gnome.Showtime.desktop" <<< "$mime" || fail "Video Player is not the default app for MP4"
+grep -q "Default application for .*application/pdf.*: org.gnome.Papers.desktop" <<< "$mime" || fail "Papers is not the default app for PDF"
+grep -q "wordprocessingml.document.*: org.libreoffice.LibreOffice.writer.desktop" <<< "$mime" || fail "Writer is not the default app for DOCX"
 mkdir -p "$artifacts/video"
 for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     put_schule "$work/videos/$file" "Videos/$file"
