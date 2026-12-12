@@ -114,6 +114,15 @@ device_info_screenshot() {
 
 json_value() { jq -r "$1" <<< "$2"; }
 
+# At the end, also after a failure: save the journals of the Goldfish units
+# and make the artifacts readable for the upload step (QEMU runs as root).
+finish() {
+    vm_root "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u gdm.service -u bootc-fetch-apply-updates.timer" \
+        > "$artifacts/journal-goldfish.log" 2>&1 || true
+    sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
+}
+trap finish EXIT
+
 reboot_vm() {
     local old
     old=$(boot_id)
@@ -194,11 +203,12 @@ sudo losetup --detach "$loop"
 
 # --- 2. Boot and check -----------------------------------------------------
 
-log "starting the VM"
+log "starting the VM (UEFI)"
+ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars.fd"
 sudo qemu-system-x86_64 \
     -name goldfish-test -machine q35,accel=kvm -cpu host -smp 4 -m 6144 \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive if=pflash,format=raw,readonly=on,file="$ovmf_code" \
     -drive if=pflash,format=raw,file="$work/vars.fd" \
     -drive file="$work/disk.raw",format=raw,if=virtio,cache=unsafe \
     -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
