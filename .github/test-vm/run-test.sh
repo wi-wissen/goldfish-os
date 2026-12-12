@@ -112,6 +112,13 @@ device_info_screenshot() {
     vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info" || true
 }
 
+# Shows a tool as root on the screen of schule's session, for a screenshot of
+# the admin tools, which schule itself cannot start. It gets its own D-Bus
+# session bus; the display is schule's Wayland socket.
+show_as_root() { # unit language command
+    vm_root "systemd-run --quiet --unit=$1 --setenv=LANG=$2 --setenv=XDG_RUNTIME_DIR=/run/user/1000 --setenv=WAYLAND_DISPLAY=wayland-0 dbus-run-session -- $3"
+}
+
 json_value() { jq -r "$1" <<< "$2"; }
 
 # At the end, also after a failure: save the journals of the Goldfish units
@@ -287,6 +294,7 @@ sudo podman push --tls-verify=false "${registry_host}/${repo}:next" "docker://${
 # As admin, without sudo: the polkit rule lets wheel start the service (this
 # is what the "Update now" tool does).
 vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
+sleep 3
 screenshot update-notification.png
 state=$(vm_ssh cat /var/lib/goldfish/update-state.json)
 echo "$state"
@@ -340,6 +348,31 @@ vm_ssh "LANG=de_DE.UTF-8 goldfish-device-info --text"
 vm_ssh "grep '^PRETTY_NAME=' /usr/lib/os-release" | grep -q "$next_version" || fail "PRETTY_NAME does not show the version"
 pass "check 4: Device Info shows version ${next_version} and no waiting update"
 device_info_screenshot device-info-2.png
+
+log "German texts"
+show_as_root goldfish-test-de de_DE.UTF-8 goldfish-device-info
+sleep 8
+screenshot device-info-de.png
+vm_root "systemctl stop goldfish-test-de" || true
+
+log "admin tools (shown as root on the session screen)"
+show_as_root goldfish-test-update-now C.UTF-8 goldfish-update-now
+sleep 25
+screenshot update-now.png
+vm_root "systemctl stop goldfish-test-update-now" || true
+show_as_root goldfish-test-device-setup C.UTF-8 goldfish-device-setup
+sleep 8
+screenshot device-setup.png
+vm_root "systemctl stop goldfish-test-device-setup" || true
+
+log "Device setup applies new answers (same script and stdin interface as the tool)"
+printf '%s\n' "$admin_password" 'ROOM=Test' 'NUMBER=02' 'BOOKMARKS=""' |
+    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+[ "$(vm_ssh hostname)" = test-02 ] || fail "Device setup did not rename the device to test-02"
+vm_ssh "jq -e '(.policies.Bookmarks == null) and .policies.DisplayBookmarksToolbar == \"never\"' /etc/firefox/policies/policies.json" > /dev/null ||
+    fail "Device setup did not remove the bookmarks"
+vm_ssh cat /etc/goldfish/device.env
+pass "Device setup: device renamed to test-02, bookmarks removed, toolbar hidden"
 
 echo
 echo "All checks passed."
