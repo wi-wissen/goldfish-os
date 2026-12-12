@@ -851,12 +851,19 @@ vm_ssh "flatpak info --show-runtime org.gnome.Showtime; flatpak list --runtime -
     tee "$artifacts/video/codecs.txt" || true
 for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     put_schule "$work/videos/$file" "Videos/$file"
-    # As the menu entry does: the file is handed over through the document portal.
-    # Video Player's window sometimes does not appear on the first start in
-    # the VM (software rendering); then it is started a second time.
+    # As a double click does: the file is handed over through the document
+    # portal. Started with a file, Video Player sometimes stays without a
+    # window in the VM (no 3D graphics there; its GPU set-up fails and falls
+    # back to software). Then it is started without a file first, as from the
+    # menu (that always works, check 17), and gets the file once its window
+    # is there.
     shown=no
     for attempt in 1 2; do
         wake_screen
+        if [ "$attempt" = 2 ]; then
+            in_session "goldfish-test-video-${file%%.*}-window" flatpak run org.gnome.Showtime
+            sleep 8
+        fi
         in_session "goldfish-test-video-${file%%.*}-${attempt}" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
         for _ in 1 2 3 4 5 6; do
             sleep 1
@@ -868,9 +875,10 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
             fi
         done
         [ "$shown" = yes ] && break
-        echo "Video Player showed no window for ${file} (attempt ${attempt})"
+        echo "Video Player showed no window for ${file} (attempt ${attempt}, started with the file)"
         close_app org.gnome.Showtime
     done
+    echo "${file}: Video Player window after attempt ${attempt}"
     [ "$shown" = yes ] || fail "Video Player showed no window for ${file}"
     # The sound track (AAC, Opus): while the video plays, Video Player has an
     # audio stream linked to the sound card (the VM's sound card discards it).
