@@ -1,15 +1,16 @@
 # Apps pinned to the taskbar and to the start menu, by the name of their
 # .desktop file (see /usr/share/applications and, for Flatpak apps,
 # /var/lib/flatpak/exports/share/applications). An app that is not installed
-# is skipped.
-#
-# The Flatpak apps from flatpaks.list are added here with the first-boot app
-# installation (stage 4).
+# yet is skipped; the Flatpak apps from flatpaks.list appear as soon as
+# goldfish-apps.service has installed them after the first boot. All other
+# apps are under "All apps" in the start menu.
 
 [org/gnome/shell]
-# Taskbar.
-favorite-apps=['org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop']
+# Taskbar: browser, files and the three office apps, as on a Windows PC with
+# Microsoft Office.
+favorite-apps=['org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.libreoffice.LibreOffice.writer.desktop', 'org.libreoffice.LibreOffice.calc.desktop', 'org.libreoffice.LibreOffice.impress.desktop']
 
 [org/gnome/shell/extensions/arcmenu]
-# Start menu, section "Pinned".
-pinned-apps=[{'id': 'org.mozilla.firefox.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'org.gnome.Ptyxis.desktop'}, {'id': 'io.github.wi_wissen.GoldfishOS.DeviceInfo.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
+# Start menu, section "Pinned": the everyday apps first, then Device Info and
+# Settings.
+pinned-apps=[{'id': 'org.mozilla.firefox.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'org.libreoffice.LibreOffice.writer.desktop'}, {'id': 'org.libreoffice.LibreOffice.calc.desktop'}, {'id': 'org.libreoffice.LibreOffice.impress.desktop'}, {'id': 'org.gnome.Papers.desktop'}, {'id': 'org.gnome.Loupe.desktop'}, {'id': 'org.gnome.Showtime.desktop'}, {'id': 'app.concat.editor.desktop'}, {'id': 'org.gnome.SoundRecorder.desktop'}, {'id': 'org.gnome.TextEditor.desktop'}, {'id': 'org.gnome.Calculator.desktop'}, {'id': 'org.gnome.SimpleScan.desktop'}, {'id': 'org.localsend.localsend_app.desktop'}, {'id': 'io.github.wi_wissen.GoldfishOS.DeviceInfo.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
