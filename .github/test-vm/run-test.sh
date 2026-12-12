@@ -578,8 +578,10 @@ pass "Device setup: only the admin password changed; sudo works with the new one
 log "Device setup: a new Wi-Fi name without a password keeps the saved password"
 printf '%s\n' "$admin_password" 'WIFI_SSID="Goldfish Other"' |
     vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
-[ "$(vm_root "nmcli -s -g 802-11-wireless.ssid,802-11-wireless-security.psk connection show goldfish-wifi")" = "Goldfish Other:test-wifi-password" ] ||
-    fail "the Wi-Fi name was not changed or the saved password was not kept"
+wifi_ssid=$(vm_root "nmcli -g 802-11-wireless.ssid connection show goldfish-wifi")
+wifi_psk=$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")
+[ "$wifi_ssid" = "Goldfish Other" ] || fail "the Wi-Fi name is '${wifi_ssid}', not 'Goldfish Other'"
+[ "$wifi_psk" = test-wifi-password ] || fail "the saved Wi-Fi password was not kept"
 pass "Device setup: Wi-Fi name changed, saved password kept"
 
 log "check 8: the device follows another image, goldfish-update switches with bootc switch"
