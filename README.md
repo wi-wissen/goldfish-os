@@ -7,9 +7,9 @@ GitHub Container Registry.
 
 The full specification is [docs/SPEC.md](docs/SPEC.md).
 
-> **Status:** early development. The build pipeline and the system behaviour
-> (accounts, reset at boot, updates, Device Info, admin tools) are in place. The
-> desktop, the apps and the installer stick follow in later stages. Do not install it
+> **Status:** early development. The build pipeline, the system behaviour
+> (accounts, reset at boot, updates, Device Info, admin tools), the desktop and the
+> apps are in place. The installer stick follows in a later stage. Do not install it
 > on school computers yet.
 
 ## Image
@@ -67,13 +67,19 @@ The version, the build date and the Git commit are recorded
 | Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs | `build/50-desktop.sh` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
+| Apps: installed system-wide from `config/flatpaks.list` at the first boot, after the network is up, with a progress notification; offline or interrupted, the service retries every minute; apps removed from the list are uninstalled (apps installed by hand stay); daily `flatpak update` in the background; Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`) |
+| Default apps for PDFs, pictures, videos, office files | `config/mimeapps.list` (installed as `/etc/xdg/mimeapps.list`) |
+| Firefox: uBlock Origin, Unhook and QR Beam force-installed, uBlock filter lists, start page, no password saving, no telemetry | `config/firefox/policies.json`; the device's bookmarks are merged in by `goldfish-apply-setup` |
+| Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Firefox once, then part of the home template | `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json` |
+| LibreOffice: tabbed interface, German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
 survives updates: `/etc/hostname`, the admin account, the NetworkManager connection
 `goldfish-wifi`, `/etc/goldfish/device.env` (non-secret settings),
-`/etc/firefox/policies/policies.json`, `/var/lib/goldfish/update-state.json` and the boot
-menu password in `/boot/grub2/user.cfg`.
+`/etc/firefox/policies/policies.json`, `/var/lib/goldfish/update-state.json`, the
+Flatpak apps in `/var/lib/flatpak` (with `/var/lib/goldfish/apps-state.json`) and the
+boot menu password in `/boot/grub2/user.cfg`.
 
 A device follows `IMAGE` from `config/school.env` with the tag `:latest`. The optional file
 `/etc/goldfish/update-image` replaces that on one device: it holds a full image reference,
@@ -118,7 +124,7 @@ virtual machine and checks this behaviour; its screenshots are attached to the r
 | --- | --- |
 | `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
-| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper, `dconf/` (desktop defaults and locks), `home-template/`, `printer-discovery.conf` |
+| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps), `home-template/`, `printer-discovery.conf` |
 | `system/` | Systemd units, scripts and tools shipped in the image |
 | `branding/` | Logo files |
 | `docs/SPEC.md` | Specification |
@@ -130,6 +136,18 @@ Edit the files in `config/`. In `config/school.env`, set `IMAGE` to
 `ghcr.io/<your-account>/<your-repository>` in lower case; the workflow pushes there.
 After the first build, make the package public on GitHub (package settings, "Change
 visibility"), so that devices can pull it without logging in.
+
+- Apps: one Flathub ID or `.flatpakref` URL per line in `config/flatpaks.list`; the build
+  fails if an entry does not exist. Taskbar and start menu apps are in
+  `config/dconf/local.d/20-goldfish-apps`.
+- Firefox: uBlock Origin's regional filter list must match `LANGUAGES` (for `de`:
+  `DEU-0`); the build fails and names the missing list otherwise. The list tokens are
+  the keys of uBlock Origin's `assets.json`. The Unhook switches are in
+  `config/firefox/extension-settings.json`.
+- LibreOffice: its settings are in
+  `config/home-template/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu`
+  (for example the icon theme, `SymbolStyle`). Its UI and spelling language follow the
+  system language.
 
 ## Building locally
 
