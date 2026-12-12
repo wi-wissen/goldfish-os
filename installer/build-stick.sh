@@ -137,26 +137,29 @@ payload_mib=$(($(mib "$(du -sb "$work/payload" | cut -f1)") * 105 / 100 + 64))
 
 log "partitions: GOLDFISH ${goldfish_mib} MiB, EFI ${esp_mib} MiB, installer ${payload_mib} MiB"
 
-truncate -s "${goldfish_mib}M" "$work/goldfish.part"
-# FAT32 with 4 KiB clusters, as Windows formats a drive of this size.
-mkfs.vfat -F 32 -s 8 -S 512 -n GOLDFISH "$work/goldfish.part" > /dev/null
-mcopy -i "$work/goldfish.part" "$work/goldfish/goldfish.env.example" ::
-
-truncate -s "${esp_mib}M" "$work/esp.part"
-mkfs.vfat -F 32 -S 512 -n GOLDFISHEFI -i "$esp_id" "$work/esp.part" > /dev/null
-mcopy -s -i "$work/esp.part" "$work/esp/EFI" "$work/esp/goldfish" ::
-
 truncate -s "${payload_mib}M" "$work/payload.part"
 mkfs.ext4 -q -F -L GOLDFISH-SYS -U "$live_uuid" -O ^has_journal -E root_owner=0:0 \
     -d "$work/payload" "$work/payload.part"
+
+# Partition start positions in MiB (aligned to 1 MiB).
+p1=1
+p2=$((p1 + goldfish_mib))
+p3=$((p2 + esp_mib))
+
+# FAT32 with 4 KiB clusters, as Windows formats a drive of this size. The
+# "hidden sectors" field holds the partition's start, as Windows writes it.
+truncate -s "${goldfish_mib}M" "$work/goldfish.part"
+mkfs.vfat -F 32 -s 8 -S 512 -h $((p1 * 2048)) -n GOLDFISH "$work/goldfish.part" > /dev/null
+mcopy -i "$work/goldfish.part" "$work/goldfish/goldfish.env.example" ::
+
+truncate -s "${esp_mib}M" "$work/esp.part"
+mkfs.vfat -F 32 -S 512 -h $((p2 * 2048)) -n GOLDFISHEFI -i "$esp_id" "$work/esp.part" > /dev/null
+mcopy -s -i "$work/esp.part" "$work/esp/EFI" "$work/esp/goldfish" ::
 
 img=$out/goldfish-installer-${version}.img
 rm -f "$img"
 total_mib=$((1 + goldfish_mib + esp_mib + payload_mib + 1))
 truncate -s "${total_mib}M" "$img"
-p1=1
-p2=$((p1 + goldfish_mib))
-p3=$((p2 + esp_mib))
 sfdisk --quiet "$img" <<EOF
 label: gpt
 unit: sectors

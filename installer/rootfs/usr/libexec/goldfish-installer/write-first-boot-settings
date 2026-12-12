@@ -14,10 +14,19 @@ root_part=$1
 setup=$2
 mnt=/run/goldfish-installer/target
 
-# bootc leaves the partition marked read-only when it has finished.
+# bootc remounts the root file system read-only when it has finished. If it
+# is still mounted somewhere (bootc's own mount, not yet released), a new
+# mount would share that read-only state: make it writable again first.
+disk=/dev/$(lsblk -no PKNAME "$root_part" | head -n 1)
+echo "read-only flags: ${disk} $(blockdev --getro "$disk"), ${root_part} $(blockdev --getro "$root_part")"
+blockdev --setrw "$disk"
 blockdev --setrw "$root_part"
+findmnt -n -l -o TARGET,OPTIONS -S "$root_part" | while read -r target options; do
+    echo "already mounted at ${target} (${options})"
+    mount -o remount,rw "$target" || true
+done
 mkdir -p "$mnt"
-mount -o rw "$root_part" "$mnt"
+mount -w "$root_part" "$mnt"
 mountpoint -q "$mnt"
 
 # /var of the installed system (the stateroot's var, "default" with bootc).
