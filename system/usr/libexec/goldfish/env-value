@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Prints the value of KEY in a KEY=value file such as config/school.env.
+#
+#   env-value FILE KEY
+#
+# The file is read as text, never run as shell code. The same rules are
+# implemented in Python in /usr/lib/goldfish/goldfish_common.py
+# (parse_env_text); build/check-env-parsers.py checks that both agree.
+#
+#   - One KEY=value per line. Spaces around the line and around "=" are
+#     ignored. Lines starting with # are comments.
+#   - A value in double or single quotes ends at the last quote of the same
+#     kind on the line; everything between the quotes is kept as it is,
+#     including # and the other kind of quote. Text after it is ignored.
+#   - Without quotes, the value ends before " #" (a comment after a space),
+#     and spaces at its end are removed. Quote values that contain " #".
+#   - If a key appears more than once, the last line counts.
+#   - Windows line ends and a UTF-8 byte order mark are ignored.
+#
+# Prints nothing if the key is missing; fails if the file cannot be read.
+set -euo pipefail
+
+if [ $# -ne 2 ]; then
+    echo "usage: env-value FILE KEY" >&2
+    exit 2
+fi
+file=$1
+key=$2
+
+value=""
+first_line=true
+while IFS= read -r line || [ -n "$line" ]; do
+    if $first_line; then
+        line=${line#$'\xef\xbb\xbf'} # UTF-8 byte order mark (Windows editors)
+        first_line=false
+    fi
+    line=${line%$'\r'}                         # Windows line end
+    line=${line#"${line%%[![:space:]]*}"}      # spaces at the start
+    [[ $line =~ ^${key}[[:space:]]*=(.*)$ ]] || continue
+    raw=${BASH_REMATCH[1]}
+    raw=${raw#"${raw%%[![:space:]]*}"}         # spaces after "="
+
+    quote=${raw:0:1}
+    rest=${raw:1}
+    if [[ ($quote == '"' || $quote == "'") && $rest == *"$quote"* ]]; then
+        value=${rest%"$quote"*}                # up to the last quote of that kind
+    else
+        value=${raw%%[[:space:]]#*}            # cut a comment after a space
+        value=${value%"${value##*[![:space:]]}"} # spaces at the end
+    fi
+done < "$file"
+
+printf '%s\n' "$value"

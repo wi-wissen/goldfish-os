@@ -7,6 +7,7 @@ are part of Fedora Silverblue; nothing else is needed.
 
 import json
 import os
+import re
 import socket
 from datetime import datetime
 
@@ -19,27 +20,43 @@ UPDATE_STATE = "/var/lib/goldfish/update-state.json"
 def parse_env_text(text):
     """Parse KEY=value lines (the format of school.env and goldfish.env).
 
-    The text is parsed, never run as shell code. Values may be wrapped in
-    double or single quotes. Returns a dict.
+    The text is parsed, never run as shell code. The rules are the same as in
+    the shell helper /usr/libexec/goldfish/env-value, which documents them;
+    build/check-env-parsers.py checks that both agree. In short: quoted
+    values end at the last quote of the same kind, unquoted values end
+    before " #", the last line of a key counts. Returns a dict.
     """
     values = {}
-    for line in text.splitlines():
+    for line in text.splitlines():  # also splits Windows line ends
         line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+        match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$", line)
+        if not match or line.startswith("#"):
             continue
-        key, value = line.split("=", 1)
-        key, value = key.strip(), value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
+        key, raw = match.group(1), match.group(2).lstrip()
+        quote, rest = raw[:1], raw[1:]
+        if quote in ("\"", "'") and quote in rest:
+            value = rest[:rest.rindex(quote)]
+        else:
+            value = re.split(r"\s#", raw, maxsplit=1)[0].rstrip()
         values[key] = value
     return values
+
+
+def read_text_file(path):
+    """Read a text file that may have been edited on Windows: UTF-8 with or
+    without byte order mark, or else the Windows code page 1252."""
+    with open(path, "rb") as f:
+        data = f.read()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
 
 
 def read_env_file(path):
     """Read a KEY=value file with parse_env_text; a missing file gives {}."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return parse_env_text(f.read())
+        return parse_env_text(read_text_file(path))
     except FileNotFoundError:
         return {}
 

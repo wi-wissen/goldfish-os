@@ -17,8 +17,8 @@ set -euo pipefail
 : "${GOLDFISH_BUILD_DATE:?build argument GOLDFISH_BUILD_DATE is not set}"
 : "${GOLDFISH_GIT_COMMIT:?build argument GOLDFISH_GIT_COMMIT is not set}"
 
-# Reads KEY from school.env, without running the file as shell code.
-os_name=$(sed -n -E 's/^OS_NAME="?([^"]*)"?[[:space:]]*$/\1/p' /ctx/config/school.env | tail -n 1)
+# Reads OS_NAME from school.env, without running the file as shell code.
+os_name=$(bash /ctx/system/usr/libexec/goldfish/env-value /ctx/config/school.env OS_NAME)
 : "${os_name:?OS_NAME is not set in config/school.env}"
 
 # In the Fedora base image this is a regular file. readlink -f makes sure that

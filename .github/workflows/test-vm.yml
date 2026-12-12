@@ -2,9 +2,10 @@
 # behaviour: automatic login, reset at boot, updates, Device Info, accounts.
 # The checks are in .github/test-vm/run-test.sh.
 #
-# Runs after every image build that was pushed (called by build-image.yml)
-# and when started by hand (Actions tab, "Run workflow"), optionally with the
-# image to test.
+# Runs after every image build that was pushed as :<version> (called by
+# build-image.yml, which moves :latest to that version only if this test
+# passes) and when started by hand (Actions tab, "Run workflow"), optionally
+# with the image to test.
 name: Test in VM
 
 on:
@@ -47,7 +48,7 @@ jobs:
           set -euo pipefail
           image="$INPUT_IMAGE"
           if [ -z "$image" ]; then
-            image="$(sed -n -E 's/^IMAGE=["]?([^"]*)["]?[[:space:]]*$/\1/p' config/school.env):latest"
+            image="$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE):latest"
           fi
           echo "IMAGE=${image,,}" >> "$GITHUB_ENV"
           echo "Testing ${image,,}"
