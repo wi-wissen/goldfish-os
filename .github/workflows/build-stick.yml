@@ -11,8 +11,8 @@
 # every image build: a stick does not need to be rebuilt for every image,
 # because installed devices update themselves from the registry.
 #
-# The compressed image is attached to the run as the artifact
-# "goldfish-installer".
+# The compressed image, cut into parts below 2 GiB, is attached to the run as
+# the artifact "goldfish-installer" (see "Compress, split and report sizes").
 name: Build installer stick
 
 on:
@@ -85,15 +85,27 @@ jobs:
           . "$RUNNER_TEMP/stick/stick.env"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-      - name: Compress and report sizes
+      - name: Compress, split and report sizes
+        # A file attached to a GitHub release must be smaller than 2 GiB, and
+        # the compressed stick is larger (the image layers on it are already
+        # compressed). So it is cut into parts of 1900 MiB:
+        # goldfish-installer-<version>.img.xz.001, .002, ... Joined again
+        # (Windows: copy /b, Linux and macOS: cat, or 7-Zip opens .001
+        # directly) they give the .img.xz that Rufus, balenaEtcher and
+        # Fedora Media Writer write to a stick. SHA256SUMS covers the parts
+        # and the joined file.
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/stick"
           img=$(basename "$(sed -n 's/^image=//p' stick.env)")
           xz -T0 -6 --keep "$img"
-          sha256sum "$img.xz" > "$img.xz.sha256"
           raw=$(stat -c %s "$img")
           packed=$(stat -c %s "$img.xz")
+          mkdir -p upload
+          split --bytes=1900M --numeric-suffixes=1 --suffix-length=3 "$img.xz" "upload/$img.xz."
+          sha256sum "$img.xz" > upload/SHA256SUMS
+          (cd upload && sha256sum "$img".xz.[0-9]* >> SHA256SUMS)
+          cp stick.env upload/
           {
             echo "### Installer stick"
             echo
@@ -101,13 +113,11 @@ jobs:
             echo "| --- | --- |"
             echo "| \`$img\` | $((raw / 1024 / 1024)) MiB |"
             echo "| \`$img.xz\` | $((packed / 1024 / 1024)) MiB |"
-            echo
-            if [ "$packed" -ge $((2 * 1024 * 1024 * 1024)) ]; then
-              echo "The compressed image is larger than 2 GiB, the limit for a file attached to a GitHub release."
-            fi
+            for part in upload/"$img".xz.[0-9]*; do
+              echo "| \`${part#upload/}\` | $(($(stat -c %s "$part") / 1024 / 1024)) MiB |"
+            done
           } >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p upload
-          mv "$img.xz" "$img.xz.sha256" stick.env upload/
+          cat upload/SHA256SUMS
 
       - name: Upload stick image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -159,8 +169,12 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/stick"
-          sha256sum --check ./*.img.xz.sha256
-          xz -d -T0 ./*.img.xz
+          # Join the parts, as a user does before writing the stick.
+          img_xz=$(sed -n 's/^image=//p' stick.env | xargs basename).xz
+          cat "$img_xz".[0-9]* > "$img_xz"
+          rm "$img_xz".[0-9]*
+          grep " ${img_xz}\$" SHA256SUMS | sha256sum --check
+          xz -d -T0 "$img_xz"
           ls -l
 
       - name: Run VM test

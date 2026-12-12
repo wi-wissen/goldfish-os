@@ -105,6 +105,9 @@ fail() {
     echo
     printf '%s%s%s\n' "$red" "$(t "The installation stopped:" "Die Installation wurde abgebrochen:")" "$normal"
     printf '  %s\n\n' "$*"
+    # The end of the log, for whoever looks into the problem.
+    tail -n 8 "$logfile" | cut -c 1-150
+    echo
     if save_log_on_stick; then
         t "The log was saved on the stick as goldfish-install.log." \
             "Das Protokoll liegt auf dem Stick als goldfish-install.log."
@@ -454,7 +457,9 @@ write_first_boot_settings() {
     fi
     log "writing the first-boot settings to ${root_part}"
     unshare --mount --propagation private \
-        "$here/write-first-boot-settings" "$root_part" "$setup" >> "$logfile" 2>&1
+        "$here/write-first-boot-settings" "$root_part" "$setup" 2>&1 |
+        tee -a "$logfile" | systemd-cat -t goldfish-installer
+    return "${PIPESTATUS[0]}"
 }
 
 secure_boot_state() {

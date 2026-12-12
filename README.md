@@ -100,6 +100,73 @@ build, the workflows and the device use; the Python tools follow the same rules.
 The workflow [`test-vm`](.github/workflows/test-vm.yml) installs every pushed image in a
 virtual machine and checks this behaviour; its screenshots are attached to the run.
 
+## Installer stick
+
+The workflow [`build-stick`](.github/workflows/build-stick.yml) builds
+`goldfish-installer-<version>.img` with [`installer/build-stick.sh`](installer/build-stick.sh)
+and tests it in two virtual machines (install from the stick, unattended; install over
+the network with the stick pulled after the questions). It runs when started by hand
+(optionally with an image version; empty means the version of `:latest`) and when the
+installer changes, not after every image build: installed devices update themselves.
+
+The stick has a GPT partition table and boots on x86-64 UEFI, also with Secure Boot
+(Fedora's signed shim, GRUB and kernel):
+
+| Partition | Content |
+| --- | --- |
+| 1 `GOLDFISH`, FAT32, type "Microsoft basic data", 512 MiB | The drive Windows, macOS and Linux show: `goldfish.env.example`, the school's `goldfish.env`, optional `wallpaper.jpg`, `inventory.csv` |
+| 2 EFI system partition, FAT32 | Boot loader at `EFI/BOOT/BOOTX64.EFI`, boot menu (`EFI/BOOT/grub.cfg`), kernel and initramfs of the installer |
+| 3 `GOLDFISH-SYS`, ext4, type "Linux filesystem" | The installer's live system (`LiveOS/squashfs.img`) and the Goldfish OS image as an OCI directory (`oci/`, layers and digests exactly as in the registry) |
+
+Windows assigns drive letters only to "basic data" partitions; it mounts the EFI system
+partition and partitions of unknown types without showing them. Windows 10 1703 and
+later show several partitions of a USB stick.
+
+The installer is a small Fedora live system ([`installer/Containerfile`](installer/Containerfile),
+the script [`goldfish-installer`](installer/rootfs/usr/libexec/goldfish-installer/goldfish-installer)),
+not Goldfish OS itself. It runs from memory, asks on the text console in the language
+of the first entry of `LANGUAGES` (German or English) with the keyboard `KEYMAP`, and
+installs with `bootc install to-disk`:
+
+1. It copies `goldfish.env` (also `goldfish.env.txt`) and `wallpaper.jpg` from the
+   stick into memory. Without `goldfish.env` it asks for the Wi-Fi and the admin
+   password. It stops before erasing anything if a value would make the first boot fail.
+2. It asks for room and number (letters and digits), unless the kernel arguments
+   `goldfish.room=` and `goldfish.number=` give them.
+3. It shows the device name and the target disk for five seconds; any key cancels.
+   The target is always a whole internal disk: never the stick, a USB or removable disk,
+   a memory card or a disk below 20 GB; NVMe before SATA before eMMC, then by name. If
+   there is none, it stops without changing anything.
+4. *Install over the network* only: it connects by cable, or without a cable with the
+   Wi-Fi from `goldfish.env`, and asks the registry which version `IMAGE:latest` is.
+5. It appends a line to `inventory.csv` on the stick: `name`, `room`, `number`,
+   `mac_wired`, `mac_wireless` (permanent addresses of the built-in cards, USB adapters
+   left out), `serial` (from the firmware), `date`, `image_version`. The first line is
+   this header; line ends are CRLF; the separator is `;` (what Excel expects in German
+   and most other languages), or `,` if the first language is English.
+   *Install over the network* then shows "You can remove the stick now".
+6. It erases the disk and installs the image from the stick (*Install from this stick*)
+   or the version from step 4 from the registry. Either way the device follows
+   `IMAGE:latest` from the registry afterwards, and the first update check downloads
+   nothing if that is still the installed version.
+7. It leaves `goldfish.env` (byte for byte, plus `ROOM` and `NUMBER`) and
+   `wallpaper.jpg` in `/var/lib/goldfish/setup/` for the first boot.
+8. *Install from this stick* restarts as soon as the stick is pulled (or on Enter);
+   *Install over the network* restarts by itself.
+
+If something fails, the screen says so, the log is saved on the stick as
+`goldfish-install.log` if the stick is still there, and Enter starts again. The kernel
+argument `goldfish.karg=ARG` (repeatable) passes a kernel argument to the installed
+system.
+
+The compressed stick image is larger than 2 GiB, the limit for a file attached to a
+GitHub release, because the image layers on it are already compressed. The workflow
+therefore cuts `goldfish-installer-<version>.img.xz` into parts of 1900 MiB
+(`.img.xz.001`, `.002`, ...) with a `SHA256SUMS` file. To join them: on Windows
+`copy /b goldfish-installer-<version>.img.xz.001 + goldfish-installer-<version>.img.xz.002 goldfish-installer-<version>.img.xz`
+(or open the `.001` file with 7-Zip), on Linux and macOS `cat goldfish-installer-<version>.img.xz.0* > goldfish-installer-<version>.img.xz`.
+Rufus (in DD mode), balenaEtcher and Fedora Media Writer write the `.img.xz` directly.
+
 ## Known limits
 
 - **Printers announced by anyone.** Any device in the network can announce a printer,
