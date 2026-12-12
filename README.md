@@ -20,7 +20,8 @@ ghcr.io/wi-wissen/goldfish-os:<version>
 ```
 
 Every push to `main` and every manual run of the workflow
-[`build-image`](.github/workflows/build-image.yml) builds a new image. Its version has
+[`build-image`](.github/workflows/build-image.yml) on `main` builds and publishes a new
+image. A manual run on another branch only builds and checks the image. Its version has
 the form `YYYY.MM.DD.N` (UTC date, `N` counts the builds of that day). The version, the
 build date and the Git commit are recorded
 
