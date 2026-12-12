@@ -1,4 +1,5 @@
-# Settings that no account can change, one key per line (see 00-goldfish-desktop).
+# Settings the shared account schule cannot change, one key per line (see
+# local.d/00-goldfish-desktop). The admin account can change them all.
 
 # Taskbar and start menu stay on.
 /org/gnome/shell/enabled-extensions

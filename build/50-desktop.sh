@@ -6,8 +6,7 @@
 # - the GTK 3 theme adw-gtk3,
 # - the wallpaper from WALLPAPER in config/school.env,
 # - the goldfish logo in Settings -> About and on the login screen,
-# - printers found in the network, the firewall port of LocalSend,
-#   BitLocker USB sticks,
+# - printers found in the network, BitLocker USB sticks,
 # - the desktop defaults and locks from config/dconf/, compiled into the
 #   system dconf databases.
 set -euo pipefail
@@ -109,12 +108,7 @@ PY
     chmod 0644 "$3"
 }
 
-# Settings -> About: Fedora builds GNOME Settings with fixed logo files
-# (meson options distributor_logo and dark_mode_distributor_logo), so the
-# LOGO field of os-release is not used there. Replace those two files with
-# the horizontal lockup, light and dark, at their size (height 80 pixels).
-render_png /ctx/branding/logo-horizontal.svg 80 /usr/share/pixmaps/fedora_logo_med.png
-render_png /ctx/branding/logo-horizontal-dark.svg 80 /usr/share/pixmaps/fedora_whitelogo_med.png
+# Settings -> About and the boot screen: see build/80-branding.sh.
 
 # For everything that follows LOGO=goldfish-os in os-release (see
 # build/90-os-release.sh), the icon names GNOME looks for: the mark
@@ -145,17 +139,40 @@ cat >> /etc/cups/cups-browsed.conf <<'EOF'
 CreateIPPPrinterQueues Driverless
 EOF
 grep -q '^BrowseRemoteProtocols dnssd$' /etc/cups/cups-browsed.conf
+
+# Optional: which printers in the network get a queue, from
+# config/printer-discovery.conf (empty by default: all of them). Only the
+# cups-browsed directives for this are accepted.
+if grep -v -E '^[[:space:]]*(#|$)' /ctx/config/printer-discovery.conf |
+    grep -v -E '^(BrowseAllow|BrowseDeny|BrowseOrder|BrowseFilter)[[:space:]]+[^[:space:]]'; then
+    echo "config/printer-discovery.conf: only BrowseAllow, BrowseDeny, BrowseOrder and BrowseFilter lines are allowed (see above)." >&2
+    exit 1
+fi
+{
+    echo
+    echo "# Goldfish OS: from config/printer-discovery.conf."
+    grep -v -E '^[[:space:]]*(#|$)' /ctx/config/printer-discovery.conf || true
+} >> /etc/cups/cups-browsed.conf
+
+# The next pupil uses the same account, so CUPS keeps no history and no files
+# of finished print jobs (the print queue would show their titles).
+cat >> /etc/cups/cupsd.conf <<'EOF'
+
+# Goldfish OS (build/50-desktop.sh): no history and no files of finished
+# print jobs; the next user of the shared account would see them.
+PreserveJobHistory No
+PreserveJobFiles No
+EOF
+if cupsd -t 2>&1 | grep -i "unknown directive"; then
+    exit 1
+fi
 systemctl enable cups.socket cups-browsed.service avahi-daemon.service
 
 # --- Firewall ----------------------------------------------------------------
 
-# Fedora's default zone (FedoraWorkstation) already accepts ports 1025-65535.
-# The services that Goldfish OS needs are added by name all the same, so that
-# they stay open if a school narrows the zone: mDNS for finding printers and
-# LocalSend's port 53317 (service file in system/usr/lib/firewalld/services/).
-zone=$(firewall-offline-cmd --get-default-zone)
-firewall-offline-cmd --zone="$zone" --add-service=mdns --add-service=goldfish-localsend
-echo "Firewall zone ${zone}: $(firewall-offline-cmd --zone="$zone" --list-services)"
+# mDNS (printers) and LocalSend's port 53317 are open in Goldfish's own
+# firewall zone, the default zone (system/usr/lib/firewalld/zones/goldfish.xml,
+# set up in build/30-system.sh).
 
 # --- BitLocker USB sticks ------------------------------------------------------
 
@@ -167,10 +184,13 @@ rpm -q udisks2 libblockdev-crypto cryptsetup cryptsetup-libs gvfs nautilus
 # --- dconf: desktop defaults and locks ---------------------------------------
 
 # config/dconf/<db>.d/ is copied to /etc/dconf/db/<db>.d/: local.d for all
-# accounts (Fedora's dconf profile "user" reads the database "local"), gdm.d
-# for the login screen.
+# accounts (Fedora's dconf profile "user" reads the database "local"),
+# schule.d only for the shared account (its profile /etc/dconf/profile/schule
+# is installed from system/), gdm.d for the login screen.
+dconf_dirs=()
 for dir in /ctx/config/dconf/*.d; do
     db=$(basename "$dir")
+    dconf_dirs+=("/etc/dconf/db/${db}")
     install -d -m 0755 "/etc/dconf/db/${db}" "/etc/dconf/db/${db}/locks"
     find "$dir" -maxdepth 1 -type f -exec install -m 0644 -t "/etc/dconf/db/${db}" {} +
     if [ -d "$dir/locks" ]; then
@@ -191,7 +211,7 @@ EOF
 
 # Check every key and lock against the installed schemas, so that a typo in
 # config/dconf/ fails the build instead of being ignored on the devices.
-python3 - /etc/dconf/db/local.d /etc/dconf/db/gdm.d <<'PY'
+python3 - "${dconf_dirs[@]}" <<'PY'
 import os
 import sys
 from gi.repository import Gio, GLib
@@ -254,7 +274,10 @@ PY
 
 dconf update
 # dconf update only reports problems as warnings; make sure the databases exist.
-test -s /etc/dconf/db/local && test -s /etc/dconf/db/gdm
+for dir in "${dconf_dirs[@]}"; do
+    test -s "${dir%.d}"
+done
+test -s /etc/dconf/db/schule
 
 # dnf leaves runtime and repository state behind that does not belong in an
 # image; bootc container lint warns about it.

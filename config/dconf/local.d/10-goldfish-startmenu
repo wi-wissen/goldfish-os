@@ -20,9 +20,10 @@ show-recently-installed-apps=false
 # Buttons at the bottom right: Files and Settings.
 eleven-layout-extra-shortcuts=[{'id': 'org.gnome.Nautilus.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
 # Power options, in this order: restart, shut down, suspend, log out (to log
-# in as admin). No lock: there is no lock screen. Numbers are ArcMenu's:
+# in as admin), lock. The shared account has no lock screen and gets the
+# same list without "lock" (see schule.d/). Numbers are ArcMenu's:
 # 0 log out, 1 lock, 2 restart, 3 power off, 4 suspend, 5 hybrid sleep,
 # 6 hibernate, 7 switch user.
-power-options=[(2, true), (3, true), (4, true), (0, true), (1, false), (5, false), (6, false), (7, false)]
+power-options=[(2, true), (3, true), (4, true), (0, true), (1, true), (5, false), (6, false), (7, false)]
 # Right click on the start button: no settings of the extensions.
 context-menu-items=[{'id': 'ArcMenu_PowerOptions', 'name': 'Power Options', 'icon': 'system-shutdown-symbolic'}, {'id': 'ArcMenu_ShowDesktop', 'name': 'Show Desktop', 'icon': 'computer-symbolic'}]

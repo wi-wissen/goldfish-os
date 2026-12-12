@@ -1,13 +1,21 @@
-# Desktop defaults of Goldfish OS, for every account.
+# Desktop defaults of Goldfish OS, for every account (schule and admin).
 #
-# How these files work: config/dconf/local.d/ is copied to
-# /etc/dconf/db/local.d/ in the image and compiled with "dconf update". Each
-# [section] is a settings path, each line a key with a value in GVariant
+# How the files in config/dconf/ work: each directory is copied to
+# /etc/dconf/db/<name>.d/ in the image and compiled with "dconf update".
+#
+#   local.d/   defaults for every account
+#   schule.d/  only for the shared account schule: what differs from the
+#              defaults (no lock screen) and, in locks/, the settings schule
+#              cannot change. The admin account keeps GNOME's lock screen
+#              and can change everything.
+#   gdm.d/     the login screen
+#
+# Each [section] is a settings path, each line a key with a value in GVariant
 # notation (strings in single quotes). The values are defaults: a user can
 # change them for the running session, and the shared account starts from
-# them again at every boot. Keys listed in locks/goldfish cannot be changed.
-# The build checks every key against the installed schemas and fails on a
-# typo. To find keys: "gsettings list-recursively" on a device.
+# them again at every boot. The build checks every key against the installed
+# schemas and fails on a typo. To find keys: "gsettings list-recursively" on
+# a device.
 
 [org/gnome/desktop/interface]
 # GTK 3 apps use adw-gtk3, which looks like the GTK 4 (libadwaita) apps.
@@ -33,21 +41,25 @@ picture-uri-dark='file:///run/goldfish/wallpaper.jpg'
 picture-options='zoom'
 
 [org/gnome/desktop/screensaver]
-# No lock screen: the screen only blanks, and no password is asked for
-# afterwards (the shared account has none).
-lock-enabled=false
+# The lock screen shows the wallpaper, too. (The shared account has no lock
+# screen, see schule.d/; the admin account keeps it.)
 picture-uri='file:///run/goldfish/wallpaper.jpg'
 
-[org/gnome/desktop/lockdown]
-disable-lock-screen=true
+[org/gnome/settings-daemon/plugins/power]
+# Do not suspend after 15 minutes when on mains power (GNOME's default): a
+# sleeping desktop PC cannot download updates in the background, and a
+# teacher's PC should not fall asleep during a lesson. On battery, GNOME's
+# defaults stay.
+sleep-inactive-ac-type='nothing'
 
 [org/gnome/desktop/peripherals/touchpad]
 # Laptops: a tap on the touchpad is a click.
 tap-to-click=true
 
 [org/gnome/shell]
-# The taskbar (Dash to Panel) and the start menu (ArcMenu). Locked, so that
-# they cannot be switched off; user-installed extensions are not allowed.
+# The taskbar (Dash to Panel) and the start menu (ArcMenu). Locked for the
+# shared account (schule.d/locks/), so that they cannot be switched off;
+# user-installed extensions are not allowed.
 enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com']
 disabled-extensions=@as []
 disable-user-extensions=false

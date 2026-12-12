@@ -1,0 +1,14 @@
+# dconf profile of the shared account schule (see dconf(7)). The first line
+# is the account's own settings; the system databases follow, the first one
+# wins. "schule" comes from config/dconf/schule.d/ (no lock screen, locked
+# settings), the others are those of Fedora's profile "user", which every
+# other account (admin) uses.
+#
+# goldfish-reset-home links /run/dconf/user/<uid of schule> to this file at
+# every boot. dconf reads that file before DCONF_PROFILE or anything else a
+# user could set.
+user-db:user
+system-db:schule
+system-db:local
+system-db:site
+system-db:distro
