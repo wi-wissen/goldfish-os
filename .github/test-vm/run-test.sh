@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# VM test of Goldfish OS, stage 2 (system behaviour). Called by
+# VM test of Goldfish OS: system behaviour (stage 2), desktop and language
+# (stage 3). Called by
 # .github/workflows/test-vm.yml on a GitHub-hosted runner with KVM.
 #
 #   run-test.sh IMAGE WORKDIR
@@ -26,7 +27,17 @@
 #        check 8  bootc switch is used when the device follows another image
 #        check 9  if the reset or the first-boot setup fails, schule is not
 #                 logged in and the screen shows a message
-#   Screenshots, the serial console and the journals end up in
+#        check 10 system language, keyboard and time zone from school.env;
+#                 schule's session runs in the system language; every
+#                 language of LANGUAGES is installed
+#        check 11 Dash to Panel and ArcMenu are active in schule's session;
+#                 locked settings cannot be changed by schule; the Super key
+#                 opens the start menu (sent as a key press to the VM)
+#        check 12 fc-match maps the Microsoft fonts to their replacements
+#        check 13 firewall (LocalSend, mDNS), printer discovery services,
+#                 a BitLocker USB stick opens after the password prompt
+#        check 14 a wallpaper from the installer stick replaces the default
+#   Screenshots (1920x1080), the serial console and the journals end up in
 #   WORKDIR/artifacts.
 #
 # Test-only changes to the installed system, all made from outside:
@@ -37,6 +48,8 @@
 #   - the local registry is allowed without TLS, and the device follows it
 #     instead of ghcr.io (/etc/goldfish/update-image),
 #   - for check 7 only: the boot menu also uses the serial console.
+# The BitLocker stick is a test image of the cryptsetup project (BitLocker To
+# Go, created on Windows), downloaded at a pinned commit and checked.
 # The admin password is generated here and exists only for this run.
 set -euo pipefail
 
@@ -52,6 +65,11 @@ repo=goldfish-os
 
 admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${admin_password}"
+
+# Reads KEY from the school configuration the image was built from.
+school_value() {
+    bash "$here/../../system/usr/libexec/goldfish/env-value" "$here/../../config/school.env" "$1"
+}
 
 log() { echo "==> $*"; }
 pass() { echo "PASS: $*"; }
@@ -92,6 +110,7 @@ wait_for_ssh() {
     fail "the VM did not come up over SSH within 10 minutes"
 }
 
+# Runs a command of QEMU's monitor.
 monitor() {
     echo "$1" | sudo socat - "UNIX-CONNECT:${work}/monitor.sock" > /dev/null
 }
@@ -101,6 +120,22 @@ screenshot() {
     sleep 1
     sudo chown "$(id -u):$(id -g)" "$artifacts/$1"
     log "screenshot $1"
+}
+
+# Presses keys on the VM's keyboard, as a person would, for example
+# "meta_l" (the Super key) or "ret".
+press() {
+    local key
+    for key in "$@"; do
+        monitor "sendkey ${key}"
+        sleep 0.3
+    done
+}
+
+# Runs a command line as schule, with the D-Bus session bus of schule's
+# graphical session.
+as_schule() {
+    vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 
 # Waits until schule has an active graphical session with a running GNOME Shell.
@@ -180,6 +215,7 @@ polkit_check() { # action
 finish() {
     vm_root "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u gdm.service -u bootc-fetch-apply-updates.timer -u getty@tty1.service -u kmsconvt@tty1.service" \
         > "$artifacts/journal-goldfish.log" 2>&1 || true
+    vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-schule.log" 2>&1 || true
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
 }
 trap finish EXIT
@@ -277,9 +313,19 @@ put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${rep
 sudo umount /mnt/goldfish
 sudo losetup --detach "$loop"
 
+log "BitLocker test stick (cryptsetup's test images)"
+bitlk_commit=edbbabd0b550d8e09050bd516674684cd0c7317a
+bitlk_sha256=68bf5669f777668112d497234ebe2166b5feaf0e33b206b095b917f82937bd30
+curl --fail --silent --show-error --location --retry 3 --output "$work/bitlk-images.tar.xz" \
+    "https://gitlab.com/cryptsetup/cryptsetup/-/raw/${bitlk_commit}/tests/bitlk-images.tar.xz"
+echo "${bitlk_sha256}  $work/bitlk-images.tar.xz" | sha256sum --check --strict -
+tar -xJf "$work/bitlk-images.tar.xz" -C "$work" bitlk-images/bitlk-togo-aes-xts-128.img
+bitlk_image=$work/bitlk-images/bitlk-togo-aes-xts-128.img
+bitlk_password=anaconda # from bitlk-images/images.conf
+
 # --- 2. Boot and check -----------------------------------------------------
 
-log "starting the VM (UEFI)"
+log "starting the VM (UEFI, 1920x1080)"
 ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars.fd"
 sudo qemu-system-x86_64 \
@@ -289,7 +335,8 @@ sudo qemu-system-x86_64 \
     -drive file="$work/disk.raw",format=raw,if=virtio,cache=unsafe \
     -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
     -device virtio-net-pci,netdev=net0 \
-    -device virtio-vga -display none \
+    -device virtio-vga,xres=1920,yres=1080 -display none \
+    -device qemu-xhci,id=xhci \
     -serial file:"$artifacts/serial.log" \
     -monitor unix:"$work/monitor.sock",server,nowait \
     -pidfile "$work/qemu.pid" -daemonize
@@ -322,6 +369,172 @@ wait_for_desktop
 sleep 20
 screenshot desktop-1.png
 pass "check 1: schule is logged in automatically into a graphical (Wayland) session"
+
+# --- Stage 3: desktop and language -------------------------------------------
+
+log "check 10: language, keyboard and time zone"
+languages=$(school_value LANGUAGES)
+keymap=$(school_value KEYMAP)
+timezone=$(school_value TIMEZONE)
+IFS=, read -r -a langs <<< "${languages//[[:space:]]/}"
+system_lang=${langs[0]}
+vm_ssh localectl status | tee "$artifacts/localectl.txt"
+grep -q "System Locale: LANG=${system_lang}[_.]" "$artifacts/localectl.txt" ||
+    fail "the system language is not ${system_lang}"
+grep -q "X11 Layout: ${keymap}\$" "$artifacts/localectl.txt" || fail "the keyboard layout is not ${keymap}"
+grep -q "VC Keymap: [a-z]" "$artifacts/localectl.txt" || fail "the console has no keymap"
+vm_ssh timedatectl
+[ "$(vm_ssh timedatectl show --property=Timezone --value)" = "$timezone" ] || fail "the time zone is not ${timezone}"
+pass "check 10: system language ${system_lang}, keyboard ${keymap}, time zone ${timezone}"
+
+# The session of schule: its AccountsService data is reset at every boot, so
+# the language must come from the system default.
+# shellcheck disable=SC2016 # expanded in the VM
+shell_lang=$(vm_root 'pid=$(pgrep -u schule -x gnome-shell | head -n 1); tr "\0" "\n" < "/proc/${pid}/environ" | sed -n "s/^LANG=//p"')
+manager_lang=$(vm_root "systemctl --user --machine=schule@.host show-environment" | sed -n 's/^LANG=//p')
+echo "GNOME Shell of schule: LANG=${shell_lang}; user manager of schule: LANG=${manager_lang}"
+[[ "$shell_lang" == "${system_lang}"[_.]* ]] || fail "schule's session runs with LANG=${shell_lang}"
+[[ "$manager_lang" == "${system_lang}"[_.]* ]] || fail "schule's apps start with LANG=${manager_lang}"
+pass "check 10: schule's session and the apps it starts use ${shell_lang}"
+
+for lang in "${langs[@]}"; do
+    base=${lang%%_*}
+    vm_ssh "locale -a | grep -q -i '^${lang}[_.]'" || fail "no locale for ${lang}"
+    vm_ssh "rpm -qa 'langpacks-${base}*' | grep -q ." || fail "no language packs for ${lang}"
+    vm_ssh "rpm -q hunspell-${base}" || fail "no dictionary for ${lang}"
+    if [ "$base" != en ]; then
+        vm_ssh "ls /usr/lib64/firefox/langpacks/langpack-${base}*@firefox.mozilla.org.xpi" || fail "no Firefox language pack for ${lang}"
+    fi
+done
+pass "check 10: languages ${langs[*]} installed (locale, language packs, dictionary, Firefox)"
+
+log "check 11: taskbar and start menu"
+for uuid in dash-to-panel@jderose9.github.com arcmenu@arcmenu.com; do
+    info=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${uuid}")
+    echo "$info"
+    grep -q "State: ACTIVE" <<< "$info" || fail "${uuid} is not active in schule's session"
+done
+pass "check 11: Dash to Panel and ArcMenu are ACTIVE in schule's session"
+
+# Every key in the image's lock list must refuse a write by schule; an
+# unlocked key must accept one (control).
+vm_ssh "cat > /tmp/goldfish-lock-check.sh" <<'SH'
+failed=0
+for key in $(grep -h -v -e '^#' -e '^[[:space:]]*$' /etc/dconf/db/local.d/locks/*); do
+    value=$(dconf read "$key")
+    if [ -z "$value" ]; then
+        echo "no value: ${key}"
+        failed=1
+    elif dconf write "$key" "$value" 2> /dev/null; then
+        echo "WRITABLE: ${key}"
+        failed=1
+    else
+        echo "locked: ${key} = ${value}"
+    fi
+done
+if dconf write /org/gnome/desktop/interface/gtk-theme "'adw-gtk3'"; then
+    echo "unlocked (control): /org/gnome/desktop/interface/gtk-theme can be written"
+    dconf reset /org/gnome/desktop/interface/gtk-theme
+else
+    echo "control write failed"
+    failed=1
+fi
+exit "$failed"
+SH
+as_schule "bash /tmp/goldfish-lock-check.sh" || fail "schule can change a locked setting"
+as_schule "gnome-extensions disable dash-to-panel@jderose9.github.com" || true
+sleep 2
+as_schule "env LC_ALL=C.UTF-8 gnome-extensions info dash-to-panel@jderose9.github.com" | grep -q "State: ACTIVE" ||
+    fail "schule could switch off Dash to Panel"
+pass "check 11: schule cannot change the locked settings or switch off the taskbar"
+
+settings=$(as_schule "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.interface gtk-theme; gsettings get org.gnome.desktop.interface enable-hot-corners; gsettings get org.gnome.desktop.screensaver lock-enabled; gsettings get org.gnome.desktop.peripherals.touchpad tap-to-click; gsettings get org.gnome.desktop.background picture-uri; gsettings get org.gnome.desktop.input-sources sources")
+echo "$settings"
+[ "$settings" = "'appmenu:minimize,maximize,close'
+'adw-gtk3'
+false
+false
+true
+'file:///run/goldfish/wallpaper.jpg'
+[('xkb', '${keymap}')]" ] || fail "the desktop settings of schule are not the defaults"
+[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /usr/share/goldfish/wallpaper.jpg ] ||
+    fail "the wallpaper is not the default from the image"
+pass "check 11: window buttons, adw-gtk3, no hot corner, no lock screen, tap-to-click, wallpaper from the image, keyboard ${keymap}"
+
+screenshot desktop-start.png
+cp "$artifacts/desktop-start.png" "$artifacts/screenshot-desktop.png"
+
+log "check 11: the Super key opens the start menu"
+press meta_l
+sleep 3
+screenshot startmenu.png
+cp "$artifacts/startmenu.png" "$artifacts/screenshot-startmenu.png"
+press esc
+sleep 2
+
+log "a window with minimise, maximise and close"
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-files nautilus --new-window"
+sleep 6
+screenshot window-buttons.png
+vm_root "systemctl --user --machine=schule@.host stop goldfish-test-files" || true
+
+log "Settings -> About in the system language"
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-about-1 gnome-control-center system about"
+sleep 10
+screenshot settings-about-1.png
+vm_root "systemctl --user --machine=schule@.host stop goldfish-test-about-1" || true
+sleep 2
+
+log "check 12: fonts"
+while IFS='|' read -r font expected; do
+    got=$(vm_ssh "fc-match --format '%{family[0]}' '${font}'")
+    echo "fc-match '${font}': ${got}"
+    [ "$got" = "$expected" ] || fail "fc-match '${font}' gives '${got}', expected '${expected}'"
+done <<'FONTS'
+Aptos|Intos
+Calibri|Carlito
+Cambria|Caladea
+Arial|Liberation Sans
+Times New Roman|Liberation Serif
+Courier New|Liberation Mono
+Arial Narrow|Liberation Sans Narrow
+FONTS
+vm_ssh "test -f /usr/share/licenses/intos/LICENSE.txt && ! ls /usr/share/fonts | grep -i -E 'msttcore|microsoft'" ||
+    fail "Intos licence missing or Microsoft fonts present"
+pass "check 12: Aptos -> Intos, Calibri -> Carlito, Cambria -> Caladea, Arial/Times New Roman/Courier New/Arial Narrow -> Liberation"
+
+log "check 13: firewall and printers"
+vm_root "firewall-cmd --get-default-zone; firewall-cmd --list-all; firewall-cmd --info-service=goldfish-localsend"
+vm_root "firewall-cmd --query-service=goldfish-localsend && firewall-cmd --query-service=mdns" ||
+    fail "LocalSend or mDNS is not open in the firewall"
+vm_root "firewall-cmd --info-service=goldfish-localsend" | grep -q "ports: 53317/tcp 53317/udp" ||
+    fail "the LocalSend service does not open 53317/tcp and 53317/udp"
+pass "check 13: firewall opens 53317/tcp+udp (LocalSend) and mDNS in the default zone"
+vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
+vm_ssh "grep -E '^(BrowseRemoteProtocols|CreateIPPPrinterQueues)' /etc/cups/cups-browsed.conf"
+pass "check 13: Avahi, CUPS and cups-browsed (DNS-SD, driverless queues) are running"
+
+log "check 13: a BitLocker stick is plugged in"
+monitor "drive_add 0 if=none,id=bitlk,format=raw,file=${bitlk_image}"
+monitor "device_add usb-storage,bus=xhci.0,drive=bitlk,id=bitlkstick,removable=on"
+sleep 10
+screenshot bitlocker-prompt.png
+log "typing the password into the prompt"
+# shellcheck disable=SC2046 # one key per letter
+press $(fold -w 1 <<< "$bitlk_password") ret
+sleep 10
+screenshot bitlocker-files.png
+mounts=$(vm_root "findmnt --list --noheadings --output SOURCE,TARGET,FSTYPE | grep ' /run/media/schule/'" || true)
+if [ -z "$mounts" ]; then
+    vm_root "lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS; journalctl -b --no-pager -n 50 -u udisks2.service" || true
+    fail "the BitLocker stick was not opened after the password prompt"
+fi
+echo "$mounts"
+vm_root "ls -la /run/media/schule/*/"
+pass "check 13: after the password prompt the BitLocker stick is unlocked and mounted for schule (${mounts})"
+vm_root "pkill -u schule -x nautilus" || true
+monitor "device_del bitlkstick"
+sleep 3
 
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
@@ -477,12 +690,29 @@ echo "$info"
 pass "check 4: Device Info shows that ${next_version} waits for a restart"
 device_info_screenshot device-info-1.png
 
+log "check 14a: a wallpaper from the installer stick (applied with the installer's script)"
+# A plain orange picture stands in for the school's wallpaper.jpg on the stick.
+vm_root "install -d -m 0700 /root/stick &&
+    echo '# only a wallpaper' > /root/stick/goldfish.env &&
+    python3 -c 'import gi; gi.require_version(\"GdkPixbuf\", \"2.0\"); from gi.repository import GdkPixbuf; p = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 1920, 1080); p.fill(0xF5821FFF); p.savev(\"/root/stick/wallpaper.jpg\", \"jpeg\", [], [])' &&
+    /usr/libexec/goldfish/goldfish-apply-setup /root/stick/goldfish.env &&
+    rm -rf /root/stick"
+vm_ssh "test -s /etc/goldfish/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/wallpaper.jpg"
+
 reboot_vm
 
 log "after the restart"
 wait_for_desktop
 sleep 20
 screenshot desktop-2.png
+
+log "check 14b: the device's wallpaper is used after the restart"
+[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/wallpaper.jpg ] ||
+    fail "the wallpaper of this device is not used"
+[ "$(as_schule "gsettings get org.gnome.desktop.background picture-uri")" = "'file:///run/goldfish/wallpaper.jpg'" ] ||
+    fail "the wallpaper setting changed"
+vm_root "journalctl -b -u goldfish-wallpaper.service --no-pager"
+pass "check 14: the wallpaper from the installer stick replaces the default (desktop-2.png shows it)"
 
 log "check 2b: reset"
 vm_root "ls -laZ /var/home/schule; ls -la /var/home/admin"
@@ -539,8 +769,9 @@ sleep 10
 screenshot settings-about.png
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-about" || true
 
-log "German texts"
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-de --setenv=LANG=de_DE.UTF-8 goldfish-device-info"
+log "Goldfish's own texts in the system language (no LANG set by the test)"
+vm_ssh "goldfish-device-info --text"
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-de goldfish-device-info"
 sleep 8
 screenshot device-info-de.png
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-de" || true
