@@ -1,0 +1,34 @@
+# Goldfish OS image.
+# Built by .github/workflows/build-image.yml; see README.md for a local build.
+
+# Build context: make build/ and config/ available to the build steps
+# without copying them into the final image.
+FROM scratch AS ctx
+COPY build /build
+COPY config /config
+
+# Base image. The Fedora release is pinned here; moving to the next release is
+# one commit, made after the VM test has passed on a branch.
+FROM quay.io/fedora/fedora-silverblue:45
+
+# Set by the build workflow. The defaults mark a local development build.
+ARG GOLDFISH_VERSION=dev
+ARG GOLDFISH_BUILD_DATE=unknown
+ARG GOLDFISH_GIT_COMMIT=unknown
+
+# Run all build steps from build/ (see build/build.sh).
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/build/build.sh
+
+LABEL org.opencontainers.image.title="Goldfish OS" \
+      org.opencontainers.image.description="Linux image for shared school computers that resets the user session at every boot" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${GOLDFISH_VERSION}" \
+      org.opencontainers.image.created="${GOLDFISH_BUILD_DATE}" \
+      org.opencontainers.image.revision="${GOLDFISH_GIT_COMMIT}"
+
+# Check that the result is a valid bootc image.
+RUN bootc container lint
