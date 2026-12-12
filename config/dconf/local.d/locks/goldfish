@@ -1,0 +1,20 @@
+# Settings that no account can change, one key per line (see 00-goldfish-desktop).
+
+# Taskbar and start menu stay on.
+/org/gnome/shell/enabled-extensions
+/org/gnome/shell/disabled-extensions
+/org/gnome/shell/disable-user-extensions
+/org/gnome/shell/allow-extension-installation
+
+# Wallpaper.
+/org/gnome/desktop/background/picture-uri
+/org/gnome/desktop/background/picture-uri-dark
+/org/gnome/desktop/background/picture-options
+
+# No lock screen.
+/org/gnome/desktop/screensaver/lock-enabled
+/org/gnome/desktop/lockdown/disable-lock-screen
+
+# Window buttons and hot corner.
+/org/gnome/desktop/wm/preferences/button-layout
+/org/gnome/desktop/interface/enable-hot-corners

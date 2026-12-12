@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+# The Windows-like desktop of Goldfish OS (SPEC "Desktop"):
+#
+# - Dash to Panel (taskbar at the bottom) and ArcMenu (start menu on the
+#   Super key) as system-wide GNOME Shell extensions,
+# - the GTK 3 theme adw-gtk3,
+# - the wallpaper from WALLPAPER in config/school.env,
+# - the goldfish logo in Settings -> About and on the login screen,
+# - printers found in the network, the firewall port of LocalSend,
+#   BitLocker USB sticks,
+# - the desktop defaults and locks from config/dconf/, compiled into the
+#   system dconf databases.
+set -euo pipefail
+
+school_env=/ctx/config/school.env
+
+# Reads KEY from school.env, without running the file as shell code.
+school_value() {
+    sed -n -E "s/^$1=[\"']?([^\"']*)[\"']?[[:space:]]*\$/\\1/p" "$school_env" | tail -n 1
+}
+
+# --- GNOME Shell extensions --------------------------------------------------
+
+# Dash to Panel and the GTK 3 theme come from Fedora.
+dnf5 install -y gnome-shell-extension-dash-to-panel adw-gtk3-theme
+
+# ArcMenu is not packaged in Fedora. Its release from extensions.gnome.org,
+# where the upstream project (https://gitlab.com/arcmenu/ArcMenu, GPL-2.0)
+# publishes it, is pinned here by version and checksum. To update: look up the
+# version_tag for the new GNOME Shell version with
+#   https://extensions.gnome.org/extension-info/?uuid=arcmenu@arcmenu.com&shell_version=<major>
+# and replace both values.
+arcmenu_uuid=arcmenu@arcmenu.com
+arcmenu_version_tag=75483 # ArcMenu 70.0 (extensions.gnome.org version 74), GNOME Shell 45-51
+arcmenu_sha256=ef414c90dcb5f2b0c6ccb5f8e59fd9963c584789d3d8d26740ddb731100c4b40
+
+curl --fail --silent --show-error --location --retry 3 --output /tmp/arcmenu.zip \
+    "https://extensions.gnome.org/download-extension/${arcmenu_uuid}.shell-extension.zip?version_tag=${arcmenu_version_tag}"
+echo "${arcmenu_sha256}  /tmp/arcmenu.zip" | sha256sum --check --strict -
+arcmenu_dir=/usr/share/gnome-shell/extensions/${arcmenu_uuid}
+rm -rf "$arcmenu_dir"
+install -d -m 0755 "$arcmenu_dir"
+unzip -q /tmp/arcmenu.zip -d "$arcmenu_dir"
+chmod -R u=rwX,go=rX "$arcmenu_dir"
+# System-wide schema, so that its keys can have defaults and locks in dconf.
+install -m 0644 "$arcmenu_dir/schemas/org.gnome.shell.extensions.arcmenu.gschema.xml" /usr/share/glib-2.0/schemas/
+glib-compile-schemas --strict /usr/share/glib-2.0/schemas
+
+# GNOME Shell does not load an extension whose metadata does not name the
+# running Shell version. Fail here instead of shipping a desktop without
+# taskbar or start menu (for example after moving to the next Fedora release).
+shell_major=$(rpm -q --queryformat '%{VERSION}' gnome-shell | cut -d . -f 1)
+for uuid in dash-to-panel@jderose9.github.com "$arcmenu_uuid"; do
+    metadata=/usr/share/gnome-shell/extensions/${uuid}/metadata.json
+    python3 - "$metadata" "$uuid" "$shell_major" <<'PY'
+import json, sys
+path, uuid, shell = sys.argv[1:]
+meta = json.load(open(path))
+if meta.get("uuid") != uuid:
+    sys.exit(f"{path}: uuid is {meta.get('uuid')!r}, expected {uuid!r}")
+if shell not in meta.get("shell-version", []):
+    sys.exit(f"{uuid} version {meta.get('version')} supports GNOME Shell "
+             f"{meta.get('shell-version')}, not {shell}. Update it in build/50-desktop.sh.")
+print(f"{uuid}: version {meta.get('version')}, GNOME Shell {shell} supported")
+PY
+done
+
+# --- Wallpaper ---------------------------------------------------------------
+
+# The image carries the school's default; a device may replace it with
+# /etc/goldfish/wallpaper.jpg (from the installer stick, written by
+# goldfish-apply-setup). goldfish-wallpaper.service points
+# /run/goldfish/wallpaper.jpg, which the dconf default names, to the right one
+# at every boot.
+wallpaper=$(school_value WALLPAPER)
+[ -n "$wallpaper" ] && [ -f "/ctx/config/${wallpaper}" ] || {
+    echo "config/school.env: WALLPAPER='${wallpaper}' is not a file in config/." >&2
+    exit 1
+}
+python3 - "/ctx/config/${wallpaper}" <<'PY'
+import sys
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+info, width, height = GdkPixbuf.Pixbuf.get_file_info(sys.argv[1])
+if info is None or info.get_name() != "jpeg":
+    sys.exit(f"config/{sys.argv[1].rsplit('/', 1)[1]}: the wallpaper must be a JPEG picture.")
+print(f"Wallpaper: {width}x{height} JPEG")
+PY
+install -D -m 0644 "/ctx/config/${wallpaper}" /usr/share/goldfish/wallpaper.jpg
+
+# --- Logo --------------------------------------------------------------------
+
+# Renders an SVG from branding/ to a PNG of the given height.
+render_png() { # svg height png
+    python3 - "$@" <<'PY'
+import sys
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+svg, height, png = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+GdkPixbuf.Pixbuf.new_from_file_at_scale(svg, -1, height, True).savev(png, "png", [], [])
+PY
+    chmod 0644 "$3"
+}
+
+# Settings -> About: Fedora builds GNOME Settings with fixed logo files
+# (meson options distributor_logo and dark_mode_distributor_logo), so the
+# LOGO field of os-release is not used there. Replace those two files with
+# the horizontal lockup, light and dark, at their size (height 80 pixels).
+render_png /ctx/branding/logo-horizontal.svg 80 /usr/share/pixmaps/fedora_logo_med.png
+render_png /ctx/branding/logo-horizontal-dark.svg 80 /usr/share/pixmaps/fedora_whitelogo_med.png
+
+# For everything that follows LOGO=goldfish-os in os-release (see
+# build/90-os-release.sh), the icon names GNOME looks for: the mark
+# (goldfish-os, installed by build/30-system.sh), its dark variant and the
+# lockup with the name ("-text").
+icons=/usr/share/icons/hicolor/scalable/apps
+install -m 0644 /ctx/branding/mark-dark.svg "$icons/goldfish-os-dark.svg"
+install -m 0644 /ctx/branding/logo-horizontal.svg "$icons/goldfish-os-text.svg"
+install -m 0644 /ctx/branding/logo-horizontal-dark.svg "$icons/goldfish-os-text-dark.svg"
+gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
+
+# Login screen (seen when someone logs out, for example to log in as admin);
+# config/dconf/gdm.d/ points to this file.
+render_png /ctx/branding/logo-horizontal-dark.svg 48 /usr/share/pixmaps/goldfish-gdm-logo.png
+
+# --- Printing ----------------------------------------------------------------
+
+# CUPS itself shows driverless network printers (IPP Everywhere, AirPrint)
+# that it finds with DNS-SD (Avahi) in print dialogs that ask it. cups-browsed
+# also creates a local queue for each of them, so that every app sees them,
+# including Flatpak apps that cannot browse the network themselves. Printers
+# that the admin adds stay in /etc/cups, which is kept across updates.
+sed -i -E 's/^BrowseRemoteProtocols .*/BrowseRemoteProtocols dnssd/' /etc/cups/cups-browsed.conf
+cat >> /etc/cups/cups-browsed.conf <<'EOF'
+
+# Goldfish OS (build/50-desktop.sh): create local queues for driverless
+# network printers found with DNS-SD.
+CreateIPPPrinterQueues Driverless
+EOF
+grep -q '^BrowseRemoteProtocols dnssd$' /etc/cups/cups-browsed.conf
+systemctl enable cups.socket cups-browsed.service avahi-daemon.service
+
+# --- Firewall ----------------------------------------------------------------
+
+# Fedora's default zone (FedoraWorkstation) already accepts ports 1025-65535.
+# The services that Goldfish OS needs are added by name all the same, so that
+# they stay open if a school narrows the zone: mDNS for finding printers and
+# LocalSend's port 53317 (service file in system/usr/lib/firewalld/services/).
+zone=$(firewall-offline-cmd --get-default-zone)
+firewall-offline-cmd --zone="$zone" --add-service=mdns --add-service=goldfish-localsend
+echo "Firewall zone ${zone}: $(firewall-offline-cmd --zone="$zone" --list-services)"
+
+# --- BitLocker USB sticks ------------------------------------------------------
+
+# Files asks for the password and udisks unlocks the stick with cryptsetup,
+# which reads BitLocker (BITLK). All parts are in the base image; fail if
+# one ever goes missing.
+rpm -q udisks2 libblockdev-crypto cryptsetup cryptsetup-libs gvfs nautilus
+
+# --- dconf: desktop defaults and locks ---------------------------------------
+
+# config/dconf/<db>.d/ is copied to /etc/dconf/db/<db>.d/: local.d for all
+# accounts (Fedora's dconf profile "user" reads the database "local"), gdm.d
+# for the login screen.
+for dir in /ctx/config/dconf/*.d; do
+    db=$(basename "$dir")
+    install -d -m 0755 "/etc/dconf/db/${db}" "/etc/dconf/db/${db}/locks"
+    find "$dir" -maxdepth 1 -type f -exec install -m 0644 -t "/etc/dconf/db/${db}" {} +
+    if [ -d "$dir/locks" ]; then
+        find "$dir/locks" -maxdepth 1 -type f -exec install -m 0644 -t "/etc/dconf/db/${db}/locks" {} +
+    fi
+done
+
+# Dash to Panel announces a new version with a notification when its stored
+# version differs from the running one, which would happen at every boot
+# because the home of the shared account is new. Store the installed version.
+d2p_version=$(python3 -c 'import json; print(json.load(open("/usr/share/gnome-shell/extensions/dash-to-panel@jderose9.github.com/metadata.json"))["version"])')
+cat > /etc/dconf/db/local.d/90-goldfish-generated <<EOF
+# Written by build/50-desktop.sh. The installed version of Dash to Panel, so
+# that it does not announce itself as updated at every login.
+[org/gnome/shell/extensions/dash-to-panel]
+extension-version=${d2p_version}
+EOF
+
+# Check every key and lock against the installed schemas, so that a typo in
+# config/dconf/ fails the build instead of being ignored on the devices.
+python3 - /etc/dconf/db/local.d /etc/dconf/db/gdm.d <<'PY'
+import os
+import sys
+from gi.repository import Gio, GLib
+
+source = Gio.SettingsSchemaSource.get_default()
+by_path = {}
+for schema_id in source.list_schemas(True)[0]:
+    schema = source.lookup(schema_id, True)
+    if schema.get_path():
+        by_path[schema.get_path()] = schema
+
+errors = []
+
+def key_of(path, key, where):
+    schema = by_path.get(path)
+    if schema is None:
+        errors.append(f"{where}: no schema has the path {path}")
+        return None
+    if not schema.has_key(key):
+        errors.append(f"{where}: {schema.get_id()} has no key '{key}'")
+        return None
+    return schema.get_key(key)
+
+for directory in sys.argv[1:]:
+    for name in sorted(os.listdir(directory)):
+        file = os.path.join(directory, name)
+        if not os.path.isfile(file):
+            continue
+        keyfile = GLib.KeyFile()
+        keyfile.load_from_file(file, GLib.KeyFileFlags.NONE)
+        for group in keyfile.get_groups()[0]:
+            path = "/" + group.strip("/") + "/"
+            for key in keyfile.get_keys(group)[0]:
+                where = f"{file} [{group}] {key}"
+                settings_key = key_of(path, key, where)
+                if settings_key is None:
+                    continue
+                text = keyfile.get_value(group, key)
+                try:
+                    value = GLib.Variant.parse(settings_key.get_value_type(), text, None, None)
+                except GLib.Error as error:
+                    errors.append(f"{where}: {text!r} is not a valid {settings_key.get_value_type().dup_string()}: {error.message}")
+                    continue
+                if not settings_key.range_check(value):
+                    errors.append(f"{where}: {text!r} is not an allowed value")
+    locks = os.path.join(directory, "locks")
+    for name in sorted(os.listdir(locks)) if os.path.isdir(locks) else []:
+        with open(os.path.join(locks, name), encoding="utf-8") as f:
+            for number, line in enumerate(f, 1):
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                path, _, key = line.rpartition("/")
+                key_of(path + "/", key, f"{locks}/{name}:{number}")
+
+if errors:
+    sys.exit("Errors in the dconf settings (config/dconf/):\n  " + "\n  ".join(errors))
+print("dconf settings checked against the installed schemas.")
+PY
+
+dconf update
+# dconf update only reports problems as warnings; make sure the databases exist.
+test -s /etc/dconf/db/local && test -s /etc/dconf/db/gdm
+
+# dnf leaves runtime and repository state behind that does not belong in an
+# image; bootc container lint warns about it.
+rm -rf /run/dnf /var/lib/dnf/repos /tmp/arcmenu.zip

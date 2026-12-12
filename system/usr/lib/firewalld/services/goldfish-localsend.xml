@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Firewall service for LocalSend (https://localsend.org), opened in the
+     default zone by build/50-desktop.sh. -->
+<service>
+  <short>LocalSend</short>
+  <description>LocalSend sends files between nearby devices in the same network.</description>
+  <port protocol="tcp" port="53317"/>
+  <port protocol="udp" port="53317"/>
+</service>

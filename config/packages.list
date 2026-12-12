@@ -1,3 +1,5 @@
 # RPM packages added to the image, one per line.
 # Empty lines and lines starting with "#" are ignored.
 # Packages come from the Fedora repositories enabled in the base image.
+# What Goldfish OS itself needs (taskbar, start menu, theme, language packs
+# for LANGUAGES, fonts) is installed by the build steps in build/.

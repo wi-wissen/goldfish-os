@@ -1,0 +1,15 @@
+# Apps pinned to the taskbar and to the start menu, by the name of their
+# .desktop file (see /usr/share/applications and, for Flatpak apps,
+# /var/lib/flatpak/exports/share/applications). An app that is not installed
+# is skipped.
+#
+# The Flatpak apps from flatpaks.list are added here with the first-boot app
+# installation (stage 4).
+
+[org/gnome/shell]
+# Taskbar.
+favorite-apps=['org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop']
+
+[org/gnome/shell/extensions/arcmenu]
+# Start menu, section "Pinned".
+pinned-apps=[{'id': 'org.mozilla.firefox.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'org.gnome.Ptyxis.desktop'}, {'id': 'io.github.wi_wissen.GoldfishOS.DeviceInfo.desktop'}, {'id': 'org.gnome.Settings.desktop'}]

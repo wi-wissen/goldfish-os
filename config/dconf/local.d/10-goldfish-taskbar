@@ -1,0 +1,13 @@
+# The taskbar: Dash to Panel, one panel at the bottom of each screen with the
+# start button, the app icons, the system tray, the clock and the system menu.
+# The apps pinned to it are in 20-goldfish-apps.
+
+[org/gnome/shell/extensions/dash-to-panel]
+panel-position='BOTTOM'
+# Order and visibility of the panel's parts, per monitor ("0" is the first
+# monitor, "1" the second, for example a projector). Compared with Dash to
+# Panel's default, GNOME's "Show Apps" grid button is hidden: the start menu
+# replaces it.
+panel-element-positions='{"0":[{"element":"showAppsButton","visible":false,"position":"stackedTL"},{"element":"activitiesButton","visible":false,"position":"stackedTL"},{"element":"leftBox","visible":true,"position":"stackedTL"},{"element":"taskbar","visible":true,"position":"stackedTL"},{"element":"centerBox","visible":true,"position":"stackedBR"},{"element":"rightBox","visible":true,"position":"stackedBR"},{"element":"dateMenu","visible":true,"position":"stackedBR"},{"element":"systemMenu","visible":true,"position":"stackedBR"},{"element":"desktopButton","visible":true,"position":"stackedBR"}],"1":[{"element":"showAppsButton","visible":false,"position":"stackedTL"},{"element":"activitiesButton","visible":false,"position":"stackedTL"},{"element":"leftBox","visible":true,"position":"stackedTL"},{"element":"taskbar","visible":true,"position":"stackedTL"},{"element":"centerBox","visible":true,"position":"stackedBR"},{"element":"rightBox","visible":true,"position":"stackedBR"},{"element":"dateMenu","visible":true,"position":"stackedBR"},{"element":"systemMenu","visible":true,"position":"stackedBR"},{"element":"desktopButton","visible":true,"position":"stackedBR"}]}'
+# Start on the desktop, not in GNOME's overview.
+hide-overview-on-startup=true

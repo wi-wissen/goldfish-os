@@ -1,0 +1,14 @@
+# Chooses this device's wallpaper at every boot: the picture from the
+# installer stick if there is one, otherwise the default from the image
+# (see goldfish-wallpaper).
+[Unit]
+Description=Choose the wallpaper of this device
+After=local-fs.target goldfish-firstboot-setup.service
+Before=systemd-user-sessions.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-wallpaper
+
+[Install]
+WantedBy=multi-user.target

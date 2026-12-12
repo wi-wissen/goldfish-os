@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Points /run/goldfish/wallpaper.jpg, the wallpaper named in the dconf
+# defaults (config/dconf/local.d/), to this device's picture: the one from the
+# installer stick if there is one (/etc/goldfish/wallpaper.jpg, written by
+# goldfish-apply-setup), otherwise the default from the image.
+# Called by goldfish-wallpaper.service at every boot, before any login.
+set -euo pipefail
+
+wallpaper=/usr/share/goldfish/wallpaper.jpg
+if [ -s /etc/goldfish/wallpaper.jpg ]; then
+    wallpaper=/etc/goldfish/wallpaper.jpg
+fi
+
+install -d -m 0755 /run/goldfish
+ln -sfn "$wallpaper" /run/goldfish/wallpaper.jpg
+echo "Wallpaper: ${wallpaper}"

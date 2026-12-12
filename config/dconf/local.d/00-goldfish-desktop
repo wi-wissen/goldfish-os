@@ -1,0 +1,54 @@
+# Desktop defaults of Goldfish OS, for every account.
+#
+# How these files work: config/dconf/local.d/ is copied to
+# /etc/dconf/db/local.d/ in the image and compiled with "dconf update". Each
+# [section] is a settings path, each line a key with a value in GVariant
+# notation (strings in single quotes). The values are defaults: a user can
+# change them for the running session, and the shared account starts from
+# them again at every boot. Keys listed in locks/goldfish cannot be changed.
+# The build checks every key against the installed schemas and fails on a
+# typo. To find keys: "gsettings list-recursively" on a device.
+
+[org/gnome/desktop/interface]
+# GTK 3 apps use adw-gtk3, which looks like the GTK 4 (libadwaita) apps.
+gtk-theme='adw-gtk3'
+# Light appearance ("default" is light in GNOME).
+color-scheme='default'
+# No hot corner that opens the overview when the mouse touches the top left.
+enable-hot-corners=false
+# Laptops: show the battery level in percent next to the battery icon.
+show-battery-percentage=true
+
+[org/gnome/desktop/wm/preferences]
+# Window buttons like on Windows: minimise, maximise, close.
+button-layout='appmenu:minimize,maximize,close'
+
+[org/gnome/desktop/background]
+# The wallpaper. Do not change the path here: set WALLPAPER in school.env.
+# /run/goldfish/wallpaper.jpg is the picture from config/ or, on devices
+# installed with a wallpaper.jpg on the installer stick, that picture
+# (see system/usr/libexec/goldfish/goldfish-wallpaper).
+picture-uri='file:///run/goldfish/wallpaper.jpg'
+picture-uri-dark='file:///run/goldfish/wallpaper.jpg'
+picture-options='zoom'
+
+[org/gnome/desktop/screensaver]
+# No lock screen: the screen only blanks, and no password is asked for
+# afterwards (the shared account has none).
+lock-enabled=false
+picture-uri='file:///run/goldfish/wallpaper.jpg'
+
+[org/gnome/desktop/lockdown]
+disable-lock-screen=true
+
+[org/gnome/desktop/peripherals/touchpad]
+# Laptops: a tap on the touchpad is a click.
+tap-to-click=true
+
+[org/gnome/shell]
+# The taskbar (Dash to Panel) and the start menu (ArcMenu). Locked, so that
+# they cannot be switched off; user-installed extensions are not allowed.
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com']
+disabled-extensions=@as []
+disable-user-extensions=false
+allow-extension-installation=false

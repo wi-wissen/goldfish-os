@@ -82,6 +82,7 @@ systemctl enable \
     goldfish-reset-home.service \
     goldfish-firstboot-setup.service \
     goldfish-firefox-policy.service \
+    goldfish-wallpaper.service \
     goldfish-update.timer
 
 # bootc's own update timer would restart the device after an update, and

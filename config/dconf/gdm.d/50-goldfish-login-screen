@@ -1,0 +1,8 @@
+# The login screen, seen when someone logs out (for example to log in as
+# admin). Copied to /etc/dconf/db/gdm.d/ like local.d (see
+# local.d/00-goldfish-desktop).
+
+[org/gnome/login-screen]
+# The Goldfish OS logo below the list of accounts (rendered from branding/ by
+# build/50-desktop.sh).
+logo='/usr/share/pixmaps/goldfish-gdm-logo.png'
