@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Remove parts of Fedora Silverblue that Goldfish OS replaces (SPEC: "GNOME
+# Software, GNOME Tour and the first-run setup are removed").
+#
+# - GNOME Software would offer a store and install system updates on its
+#   own; on Goldfish OS only goldfish-update.service updates the system.
+# - GNOME Tour and the first-run setup would greet the shared account at
+#   every boot, because its home directory is new each time.
+set -euo pipefail
+
+dnf5 remove -y \
+    gnome-software \
+    gnome-software-rpm-ostree \
+    gnome-initial-setup \
+    gnome-tour
+
+# dnf leaves runtime and repository state behind that does not belong in an
+# image; bootc container lint warns about it.
+rm -rf /run/dnf /var/lib/dnf/repos
