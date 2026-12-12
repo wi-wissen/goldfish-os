@@ -95,6 +95,9 @@ if [ "$(systemctl is-enabled sshd.service || true)" != disabled ]; then
     echo "sshd.service is not disabled." >&2
     exit 1
 fi
+# Fedora's default firewall zone opens the SSH port; close it.
+firewall_zone=$(firewall-offline-cmd --get-default-zone)
+firewall-offline-cmd --zone="$firewall_zone" --remove-service-from-zone=ssh
 
 # The reset of the shared account runs before systemd-logind and the login
 # screen requires it. Check that these orderings form no cycle, which systemd

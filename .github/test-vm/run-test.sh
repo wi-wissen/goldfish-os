@@ -31,8 +31,9 @@
 #
 # Test-only changes to the installed system, all made from outside:
 #   - kernel argument console=ttyS0 (serial log),
-#   - sshd is enabled with a link in /etc/systemd/system (SSH for the test;
-#     sshd is off on Goldfish OS),
+#   - sshd is enabled with a link in /etc/systemd/system and its port is
+#     opened in the firewall zone (SSH for the test; both are off on
+#     Goldfish OS),
 #   - the local registry is allowed without TLS, and the device follows it
 #     instead of ghcr.io (/etc/goldfish/update-image),
 #   - for check 7 only: the boot menu also uses the serial console.
@@ -261,6 +262,12 @@ sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$stateroot_
 sudo ln -s /usr/lib/systemd/system/sshd.service "$deploy_etc/systemd/system/multi-user.target.wants/sshd.service"
 sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 \
     "$deploy_etc/systemd/system/multi-user.target.wants/sshd.service"
+# ... and open its port in the firewall zone that the image closed it in.
+# Written into the existing file (tee), so that its SELinux label stays.
+zone_file=$(sudo find "$deploy_etc/firewalld/zones" -name '*.xml' | head -n 1)
+[ -n "$zone_file" ] || fail "the image has no firewall zone file in /etc"
+zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$zone_file")
+printf '%s\n' "$zone_with_ssh" | sudo tee "$zone_file" > /dev/null
 put_file "$deploy_etc/containers/registries.conf.d/90-goldfish-test.conf" 0644 etc_t "[[registry]]
 location = \"${registry_guest}\"
 insecure = true
@@ -305,7 +312,7 @@ grub_user_cfg=$(vm_root "stat -c '%a %U' /boot/grub2/user.cfg && cat /boot/grub2
 grep -q '^600 root$' <<< "$grub_user_cfg" || fail "/boot/grub2/user.cfg is not mode 600, owned by root"
 grep -q '^GRUB2_PASSWORD=grub\.pbkdf2\.sha512\.10000\.[0-9A-F]*\.[0-9A-F]*$' <<< "$grub_user_cfg" ||
     fail "/boot/grub2/user.cfg holds no PBKDF2 password hash"
-vm_root "grep -A 7 '01_users' /boot/grub2/grub.cfg" | tee "$artifacts/grub-users.cfg" | grep -q 'password_pbkdf2 root' ||
+vm_root "grep -r -A 7 '01_users' /boot/grub2 --include='*.cfg'" | tee "$artifacts/grub-users.cfg" | grep -q 'password_pbkdf2 root' ||
     fail "the boot menu configuration does not load user.cfg"
 grub_hash_1=$(grep '^GRUB2_PASSWORD=' <<< "$grub_user_cfg")
 pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash of the admin password (mode 600), and grub.cfg loads it for the superuser root"
