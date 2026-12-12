@@ -21,13 +21,22 @@ values optionally in quotes. It is parsed, never run as shell code.
     WIFI_PASSWORD=...        WPA password, 8-63 characters; empty value: open
                              network; missing: keep the saved password
     BOOKMARKS="Title|URL;Title|URL"   Firefox bookmarks (http or https); empty value: none
+    WALLPAPER=default        remove this device's own wallpaper (the image's
+                             default is used again from the next restart)
 
 A key that is missing leaves that setting unchanged. If a file wallpaper.jpg
-lies next to FILE (as on the stick), it becomes this device's wallpaper.
+lies next to FILE (as on the stick), it becomes this device's wallpaper: a
+JPEG or PNG picture of at most 20 MB.
 The rules for quotes and comments are those of /usr/libexec/goldfish/env-value.
 
 All values are checked before anything is changed. Secrets are never printed.
 Non-secret values are kept in /etc/goldfish/device.env.
+
+Two steps only warn instead of failing, so that a problem with them never
+keeps the device from starting after the installation: the boot menu
+password (see set_boot_menu_password) and the wallpaper. Their warnings start
+with "Warning:" and end up in the journal (journalctl -b -u
+goldfish-firstboot-setup.service) or, in Device setup, on the screen.
 """
 
 import json
@@ -48,11 +57,21 @@ FIREFOX_BASE_POLICY = "/usr/share/goldfish/firefox/policies.json"
 FIREFOX_POLICY = "/etc/firefox/policies/policies.json"
 # Read by the boot menu (GRUB); see set_boot_menu_password.
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
+# PBKDF2 rounds of the boot menu password hash (grub2-mkpasswd-pbkdf2 uses
+# 10000 by default). More rounds make guessing the password from the hash
+# slower; GRUB needs about two seconds to check it on a slow computer.
+GRUB_PBKDF2_ROUNDS = 200000
+WALLPAPER_MAX_BYTES = 20 * 1024 * 1024
 NAME_PART = re.compile(r"^[a-z0-9]+$")
 
 
 class SetupError(Exception):
     pass
+
+
+def warn(message):
+    """A problem that does not stop the setup (see the module text)."""
+    print(f"Warning: {message}", file=sys.stderr)
 
 
 # --- Reading and checking -------------------------------------------------
@@ -101,6 +120,8 @@ def check(settings):
 
     if "BOOKMARKS" in settings:
         parse_bookmarks(settings["BOOKMARKS"])
+    if settings.get("WALLPAPER", "default") != "default":
+        raise SetupError("WALLPAPER can only be \"default\" (the image's wallpaper).")
     return hostname
 
 
@@ -231,13 +252,29 @@ def set_boot_menu_password(password):
     grub2-setpassword writes; Fedora's boot menu configuration
     (01_users.cfg, installed by bootupd) loads it. /boot keeps it across
     updates.
+
+    At the boot menu the keyboard has the US layout (on a German keyboard,
+    y and z are swapped and most symbols are elsewhere).
+
+    A failure here only warns: the account password is already set, and
+    stopping the first boot would keep everyone, including the admin, from
+    using the device. The boot menu then keeps its previous password (none
+    after an installation) until Device setup sets one again.
     """
-    result = subprocess.run(["grub2-mkpasswd-pbkdf2"], input=f"{password}\n{password}\n",
-                            capture_output=True, text=True, check=True)
-    match = re.search(r"grub\.pbkdf2\.sha512\.\S+", result.stdout)
-    if not match:
-        raise SetupError("grub2-mkpasswd-pbkdf2 did not return a password hash.")
-    write_boot_file(GRUB_USER_CFG, f"GRUB2_PASSWORD={match.group(0)}\n")
+    try:
+        result = subprocess.run(
+            ["grub2-mkpasswd-pbkdf2", "--iteration-count", str(GRUB_PBKDF2_ROUNDS)],
+            input=f"{password}\n{password}\n", capture_output=True, text=True, check=True)
+        match = re.search(r"grub\.pbkdf2\.sha512\.\S+", result.stdout)
+        if not match:
+            raise SetupError("grub2-mkpasswd-pbkdf2 did not return a password hash")
+        write_boot_file(GRUB_USER_CFG, f"GRUB2_PASSWORD={match.group(0)}\n")
+    except (OSError, SetupError, subprocess.CalledProcessError) as error:
+        detail = error if not isinstance(error, subprocess.CalledProcessError) else \
+            f"{error.cmd[0]} failed (exit status {error.returncode})"
+        warn(f"the boot menu password could not be set ({detail}). "
+             "Set the admin password again in Device setup.")
+        return
     print("Boot menu password set.")
 
 
@@ -292,6 +329,49 @@ def save_device_env(settings, hostname):
     os.replace(DEVICE_ENV + ".new", DEVICE_ENV)
 
 
+def check_wallpaper(path):
+    """True if path is a JPEG or PNG picture of at most 20 MB."""
+    size = os.path.getsize(path)
+    if size > WALLPAPER_MAX_BYTES:
+        warn(f"wallpaper.jpg is larger than 20 MB ({size // 1048576} MB); it is not used.")
+        return False
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        info, width, height = GdkPixbuf.Pixbuf.get_file_info(path)
+    except Exception as error:  # GdkPixbuf missing or the file unreadable
+        warn(f"wallpaper.jpg could not be checked ({error}); it is not used.")
+        return False
+    if info is None or info.get_name() not in ("jpeg", "png"):
+        warn("wallpaper.jpg is not a JPEG or PNG picture; it is not used.")
+        return False
+    print(f"Wallpaper: {width}x{height} {info.get_name().upper()}")
+    return True
+
+
+def set_wallpaper(wallpaper, use_default):
+    """Copy this device's wallpaper, or remove it (use_default), and point
+    /run/goldfish/wallpaper.jpg to the right picture right away."""
+    if use_default:
+        if os.path.exists(WALLPAPER):
+            os.remove(WALLPAPER)
+            print("Wallpaper of this device removed; the image's default is used.")
+    elif wallpaper and check_wallpaper(wallpaper):
+        try:
+            os.makedirs(os.path.dirname(WALLPAPER), exist_ok=True)
+            shutil.copyfile(wallpaper, WALLPAPER + ".new")
+            os.chmod(WALLPAPER + ".new", 0o644)
+            os.replace(WALLPAPER + ".new", WALLPAPER)
+        except OSError as error:
+            warn(f"the wallpaper could not be copied ({error}).")
+            return
+        print("Wallpaper of this device replaced.")
+    else:
+        return
+    subprocess.run(["/usr/libexec/goldfish/goldfish-wallpaper"], capture_output=True)
+
+
 def apply(settings, wallpaper=None):
     hostname = check(settings)
     if hostname:
@@ -305,11 +385,7 @@ def apply(settings, wallpaper=None):
                  keep_password="WIFI_PASSWORD" not in settings)
     save_device_env(settings, hostname)
     write_firefox_policy()
-    if wallpaper:
-        os.makedirs(os.path.dirname(WALLPAPER), exist_ok=True)
-        shutil.copyfile(wallpaper, WALLPAPER)
-        os.chmod(WALLPAPER, 0o644)
-        print("Wallpaper of this device replaced.")
+    set_wallpaper(wallpaper, settings.get("WALLPAPER") == "default")
 
 
 def main(args):

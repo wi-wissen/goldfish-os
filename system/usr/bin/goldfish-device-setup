@@ -8,6 +8,7 @@ root through pkexec, which asks for the admin password. Passwords travel on
 stdin and are never written to a file.
 """
 
+import os
 import socket
 import subprocess
 import sys
@@ -23,6 +24,8 @@ from goldfish_common import DEVICE_ENV, read_env_file, tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceSetup"
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
+# This device's own wallpaper (see goldfish-apply-setup).
+DEVICE_WALLPAPER = "/etc/goldfish/wallpaper.jpg"
 
 
 def quote(value):
@@ -87,6 +90,19 @@ class SetupWindow(Adw.ApplicationWindow):
         bookmarks.add(self.bookmarks)
         page.add(bookmarks)
 
+        # Only shown if this device has its own wallpaper (from the
+        # installer stick); switching it on removes it.
+        self.wallpaper_default = Adw.SwitchRow(
+            title=tr("Use the default wallpaper of the system",
+                     "Standard-Hintergrundbild des Systems verwenden"))
+        if os.path.exists(DEVICE_WALLPAPER):
+            wallpaper = Adw.PreferencesGroup(
+                title=tr("Wallpaper", "Hintergrundbild"),
+                description=tr("This device has its own wallpaper from the installer stick.",
+                               "Dieses Gerät hat ein eigenes Hintergrundbild vom Installations-Stick."))
+            wallpaper.add(self.wallpaper_default)
+            page.add(wallpaper)
+
         apply_button = Gtk.Button(label=tr("Apply", "Übernehmen"))
         apply_button.add_css_class("suggested-action")
         apply_button.connect("clicked", self.on_apply)
@@ -122,6 +138,8 @@ class SetupWindow(Adw.ApplicationWindow):
             lines.append(f"WIFI_SSID={quote(ssid)}")
         if self.admin_password.get_text():
             lines.append(f"ADMIN_PASSWORD={quote(self.admin_password.get_text())}")
+        if self.wallpaper_default.get_active():
+            lines.append("WALLPAPER=default")
         return "\n".join(lines) + "\n"
 
     def on_apply(self, _button):
@@ -139,7 +157,11 @@ class SetupWindow(Adw.ApplicationWindow):
         process = subprocess.run(["pkexec", APPLY, "-"], input=self.settings_text(),
                                  capture_output=True, text=True)
         if process.returncode == 0:
-            self.show_message(tr("Settings applied.", "Einstellungen übernommen."))
+            # Steps that only warn (boot menu password, wallpaper).
+            warnings = [line for line in process.stderr.splitlines() if line.startswith("Warning:")]
+            self.show_message("\n".join(warnings) if warnings else
+                              tr("Settings applied.", "Einstellungen übernommen."))
+            self.wallpaper_default.set_active(False)
             self.current = read_env_file(DEVICE_ENV)
             self.wifi_password.set_text("")
             self.wifi_open.set_active(False)
