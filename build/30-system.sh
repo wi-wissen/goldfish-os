@@ -6,19 +6,44 @@ set -euo pipefail
 
 school_env=/ctx/config/school.env
 
-# Reads KEY from school.env, without running the file as shell code.
+# Reads KEY from school.env, without running the file as shell code. The
+# same helper is used by the workflows and on the device; it documents the
+# rules for quotes and comments.
 school_value() {
-    sed -n -E "s/^$1=[\"']?([^\"']*)[\"']?[[:space:]]*\$/\\1/p" "$school_env" | tail -n 1
+    bash /ctx/system/usr/libexec/goldfish/env-value "$school_env" "$1"
+}
+
+# Copies the directory tree $1 to $2 with fixed modes, independent of the
+# modes in the Git checkout and of the umask: directories 0755, files 0644,
+# and 0755 for the programs in usr/bin/ and usr/libexec/. Directories that
+# exist already (such as /etc) keep their mode.
+install_tree() {
+    local source=$1 target=$2 path mode
+    (cd "$source" && find . -mindepth 1 -type d) | while IFS= read -r path; do
+        [ -d "${target}/${path}" ] || install -d -m 0755 "${target}/${path}"
+    done
+    (cd "$source" && find . -type f) | while IFS= read -r path; do
+        case "$path" in
+            ./usr/bin/* | ./usr/libexec/*) mode=0755 ;;
+            *) mode=0644 ;;
+        esac
+        install -m "$mode" "${source}/${path}" "${target}/${path}"
+    done
+    # Symbolic links, if any, are copied as they are.
+    (cd "$source" && find . -type l) | while IFS= read -r path; do
+        cp -P "${source}/${path}" "${target}/${path}"
+    done
 }
 
 # system/ mirrors the file system: system/usr/bin/x ends up as /usr/bin/x.
-cp -r --no-preserve=ownership /ctx/system/. /
+install_tree /ctx/system /
 
 # Configuration and template from config/.
 install -d -m 0755 /usr/share/goldfish
 install -m 0644 "$school_env" /usr/share/goldfish/school.env
 rm -rf /usr/share/goldfish/home-template
-cp -r --no-preserve=ownership /ctx/config/home-template /usr/share/goldfish/home-template
+install -d -m 0755 /usr/share/goldfish/home-template
+install_tree /ctx/config/home-template /usr/share/goldfish/home-template
 find /usr/share/goldfish/home-template -name .gitkeep -delete
 
 # The goldfish mark is the icon of Device Info, the admin tools and the
@@ -46,10 +71,12 @@ for tool in goldfish-update-now goldfish-device-setup; do
     chmod 0750 "/usr/bin/${tool}"
 done
 
-# Fail early if one of the Python tools has a syntax error.
+# Fail early if one of the Python tools has a syntax error, and check that
+# the shell and the Python reader of KEY=value files agree.
 python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' \
     /usr/bin/goldfish-device-info /usr/bin/goldfish-update-now /usr/bin/goldfish-device-setup \
     /usr/libexec/goldfish/goldfish-apply-setup /usr/lib/goldfish/goldfish_common.py
+python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
 systemctl enable \
     goldfish-reset-home.service \
@@ -61,6 +88,26 @@ systemctl enable \
 # rpm-ostree's automatic updates would compete with goldfish-update. Neither
 # may ever run.
 systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer
+
+# The SSH server is part of the base image but must stay off: Goldfish OS is
+# not administered over the network.
+if [ "$(systemctl is-enabled sshd.service || true)" != disabled ]; then
+    echo "sshd.service is not disabled." >&2
+    exit 1
+fi
+
+# The reset of the shared account runs before systemd-logind and the login
+# screen requires it. Check that these orderings form no cycle, which systemd
+# would break at boot by dropping one of the units.
+cycles=$(systemd-analyze verify --man=no graphical.target 2>&1 | grep -i "ordering cycle" || true)
+# systemd-analyze leaves a marker in /run, which must be empty in an image.
+rm -rf /run/systemd/systemd-units-load
+rmdir --ignore-fail-on-non-empty /run/systemd
+if [ -n "$cycles" ]; then
+    echo "$cycles" >&2
+    exit 1
+fi
+echo "No ordering cycles in graphical.target."
 
 # The root account must stay locked: its password field in the base image is
 # "*" (no password can match). Fail the build if that ever changes.
