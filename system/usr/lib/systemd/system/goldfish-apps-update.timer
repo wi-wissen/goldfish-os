@@ -1,0 +1,13 @@
+# Updates the apps once a day. School devices are switched off at night, so
+# "Persistent" runs a missed update after the next boot (within the random
+# delay, so that not every device downloads at the same moment).
+[Unit]
+Description=Update the apps of Goldfish OS daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

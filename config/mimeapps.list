@@ -1,0 +1,53 @@
+# Default apps for file types, for every account (installed as
+# /etc/xdg/mimeapps.list). Each line: a file type (MIME type) and the .desktop
+# file of the app that opens it. An app that is not installed is skipped.
+# The file format is the freedesktop.org "MIME Applications Associations"
+# specification.
+
+[Default Applications]
+# PDF: Document Viewer (Papers)
+application/pdf=org.gnome.Papers.desktop
+
+# Pictures: Image Viewer (Loupe)
+image/jpeg=org.gnome.Loupe.desktop
+image/png=org.gnome.Loupe.desktop
+image/gif=org.gnome.Loupe.desktop
+image/webp=org.gnome.Loupe.desktop
+image/tiff=org.gnome.Loupe.desktop
+image/bmp=org.gnome.Loupe.desktop
+image/svg+xml=org.gnome.Loupe.desktop
+image/heic=org.gnome.Loupe.desktop
+image/avif=org.gnome.Loupe.desktop
+
+# Videos: Video Player (Showtime)
+video/mp4=org.gnome.Showtime.desktop
+video/x-matroska=org.gnome.Showtime.desktop
+video/webm=org.gnome.Showtime.desktop
+video/quicktime=org.gnome.Showtime.desktop
+video/x-msvideo=org.gnome.Showtime.desktop
+video/mpeg=org.gnome.Showtime.desktop
+video/ogg=org.gnome.Showtime.desktop
+video/x-ogm+ogg=org.gnome.Showtime.desktop
+
+# Texts: LibreOffice Writer
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=org.libreoffice.LibreOffice.writer.desktop
+application/msword=org.libreoffice.LibreOffice.writer.desktop
+application/vnd.oasis.opendocument.text=org.libreoffice.LibreOffice.writer.desktop
+application/rtf=org.libreoffice.LibreOffice.writer.desktop
+
+# Spreadsheets: LibreOffice Calc
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=org.libreoffice.LibreOffice.calc.desktop
+application/vnd.ms-excel=org.libreoffice.LibreOffice.calc.desktop
+application/vnd.oasis.opendocument.spreadsheet=org.libreoffice.LibreOffice.calc.desktop
+text/csv=org.libreoffice.LibreOffice.calc.desktop
+
+# Presentations: LibreOffice Impress
+application/vnd.openxmlformats-officedocument.presentationml.presentation=org.libreoffice.LibreOffice.impress.desktop
+application/vnd.ms-powerpoint=org.libreoffice.LibreOffice.impress.desktop
+application/vnd.oasis.opendocument.presentation=org.libreoffice.LibreOffice.impress.desktop
+
+# Plain text: Text Editor
+text/plain=org.gnome.TextEditor.desktop
+
+# KeePass password databases: Secrets
+application/x-keepass2=org.gnome.World.Secrets.desktop

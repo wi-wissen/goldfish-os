@@ -1,0 +1,25 @@
+# Installs the apps from config/flatpaks.list system-wide, at every boot (see
+# goldfish-apps). With everything installed it ends after a second. Otherwise
+# it installs the missing apps as soon as the device is online, shows the
+# progress in a notification, and starts again a minute after a failure
+# (offline, interrupted), until all apps are there.
+[Unit]
+Description=Install the apps of Goldfish OS
+Documentation=man:flatpak(1)
+Wants=network-online.target
+After=network-online.target goldfish-reset-home.service
+# Try again for as long as it takes.
+StartLimitIntervalSec=0
+
+[Service]
+# "exec": the boot does not wait for the installation.
+Type=exec
+ExecStart=/usr/libexec/goldfish/goldfish-apps install
+Restart=on-failure
+RestartSec=1min
+# The apps are downloaded in the background, without slowing down the lessons.
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# Updates the Flatpak apps in the background (see goldfish-apps). Started
+# daily by goldfish-apps-update.timer. Apps that are running keep their
+# version until they are started again; nothing is closed or restarted.
+[Unit]
+Description=Update the apps of Goldfish OS
+Documentation=man:flatpak-update(1)
+Wants=network-online.target
+After=network-online.target goldfish-apps.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-apps update
+Nice=19
+IOSchedulingClass=idle
+# Give up after two hours on a slow connection; the timer tries again.
+TimeoutStartSec=2h

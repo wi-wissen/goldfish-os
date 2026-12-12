@@ -1,0 +1,6 @@
+# Flatpak override for Concat: access to the whole home folder, so that videos
+# can be opened from and exported to any folder there (the app itself only
+# asks for the Videos folder). One file per app, named after its ID, in the
+# format of flatpak-override(1); goldfish-apps applies them system-wide.
+[Context]
+filesystems=home;

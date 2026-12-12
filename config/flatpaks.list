@@ -1,6 +1,37 @@
-# Apps installed on the first boot of a device, one per line:
-# a Flathub app ID (for example org.gnome.Calculator), or the URL of a
-# .flatpakref file for an app from another source.
-# Empty lines and lines starting with "#" are ignored.
+# Apps installed on every device, one per line: a Flathub app ID (for example
+# org.gnome.Calculator), or the URL of a .flatpakref file for an app from
+# another source. Empty lines and lines starting with "#" are ignored.
 #
-# Not used yet: the first-boot installation is added in a later stage.
+# goldfish-apps.service installs them system-wide (for both accounts) as soon
+# as the device is online after its first boot, and again after an update of
+# the image that changed this list. An app removed from the list is
+# uninstalled from the devices. The build fails if an entry cannot be found at
+# its source. Apps then update themselves daily (goldfish-apps-update.timer).
+#
+# Default apps for file types are in mimeapps.list, the apps on the taskbar
+# and in the start menu in dconf/local.d/20-goldfish-apps.
+
+# Office
+org.libreoffice.LibreOffice
+org.gnome.Papers
+com.github.jeromerobert.pdfarranger
+org.gnome.TextEditor
+org.gnome.Calculator
+
+# Pictures, sound and video
+org.gnome.Loupe
+org.gnome.Showtime
+https://dl.flatpark.org/app.concat.editor.flatpakref
+org.gnome.SoundRecorder
+org.nickvision.tubeconverter
+
+# Tools
+org.gnome.SimpleScan
+org.gnome.World.Secrets
+net.nokyan.Resources
+io.gitlab.adhami3310.Impression
+org.localsend.localsend_app
+org.gnome.NetworkDisplays
+
+# The GTK 3 theme adw-gtk3 for Flatpak apps (see dconf/local.d/00-goldfish-desktop).
+org.gtk.Gtk3theme.adw-gtk3
