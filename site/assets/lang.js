@@ -8,7 +8,7 @@
  * - Clicking a link with a data-set-lang attribute stores the choice.
  *
  * All URLs are relative, so the site works under any path, for example
- * https://<owner>.github.io/<repository>/.
+ * https://<owner>.github.io/<repository>/ or a custom domain.
  */
 (function () {
   "use strict";
