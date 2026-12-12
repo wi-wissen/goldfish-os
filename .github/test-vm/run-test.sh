@@ -993,7 +993,10 @@ firefox_tab "moz-extension://${unhook_uuid}/popup.html" firefox-unhook.png
 firefox_tab about:policies firefox-policies.png
 policies_text=$(ocr firefox-policies.png)
 grep -q "ExtensionSettings" <<< "$policies_text" || fail "about:policies does not show the policies (firefox-policies.png)"
-grep -q "SanitizeOnShutdown" <<< "$policies_text" || fail "about:policies does not show SanitizeOnShutdown (firefox-policies.png)"
+# A policy that Firefox cannot apply adds the page "Fehler" (errors).
+if grep -q -w -E "Fehler|Errors" <<< "$policies_text"; then
+    fail "about:policies reports errors in the policies (firefox-policies.png)"
+fi
 vm_ssh "jq -e '.policies | (.PasswordManagerEnabled == false) and (.OfferToSaveLogins == false)
     and (.AutofillCreditCardEnabled == false) and (.AutofillAddressEnabled == false)
     and (.SanitizeOnShutdown | .Cookies and .Sessions and .Cache and .FormData and .History and .Locked)
