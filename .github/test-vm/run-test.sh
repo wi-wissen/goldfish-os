@@ -459,9 +459,11 @@ press meta_l-v
 sleep 2
 screenshot apps-notification.png
 press esc
+# The bold title is often misread by the OCR; the body ("3 von 14: ...") and
+# the sender are reliable.
 notification_text=$(ocr apps-notification.png)
-grep -q "Apps werden installiert" <<< "$notification_text" ||
-    fail "the notification 'Apps werden installiert' is not in schule's notification list (apps-notification.png)"
+grep -q -z -E "Goldfish OS.*[0-9]+ von [0-9]+: " <<< "$notification_text" ||
+    fail "the progress notification of goldfish-apps is not in schule's notification list (apps-notification.png)"
 [ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] ||
     fail "goldfish-apps.service was not restarted"
 pass "check 16: after a hard kill systemd restarted goldfish-apps; schule sees the progress in German in the notification list (apps-notification.png)"
