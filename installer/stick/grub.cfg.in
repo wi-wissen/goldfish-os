@@ -1,0 +1,25 @@
+# Boot menu of the Goldfish OS installer stick (GRUB, started by Fedora's
+# signed shim, so the stick also boots with Secure Boot).
+# installer/build-stick.sh fills in the @...@ values.
+#
+# Kernel arguments of the installer:
+#   root=live:UUID=...       the stick's installer partition (LiveOS/squashfs.img)
+#   rd.live.ram=1            copy the live system into memory
+#   selinux=0                the live system runs without SELinux
+#   nomodeset                text screen of the firmware, no graphics drivers
+#   goldfish.source=...      stick: image from the stick, network: from the registry
+# For an unattended installation add goldfish.room=... goldfish.number=...
+
+set default=0
+set timeout=@TIMEOUT@
+search --no-floppy --set=root --fs-uuid @ESP_UUID@
+
+menuentry '@ENTRY_STICK@' --id stick {
+    linux /goldfish/vmlinuz root=live:UUID=@LIVE_UUID@ rd.live.image rd.live.ram=1 rd.live.overlay.overlayfs=1 selinux=0 nomodeset quiet loglevel=3 systemd.show_status=false goldfish.source=stick
+    initrd /goldfish/initrd.img
+}
+
+menuentry '@ENTRY_NETWORK@' --id network {
+    linux /goldfish/vmlinuz root=live:UUID=@LIVE_UUID@ rd.live.image rd.live.ram=1 rd.live.overlay.overlayfs=1 selinux=0 nomodeset quiet loglevel=3 systemd.show_status=false goldfish.source=network
+    initrd /goldfish/initrd.img
+}
