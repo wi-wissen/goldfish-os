@@ -8,10 +8,12 @@
 #      admin password instead.
 #   2. Asks for room and number (skipped if the kernel arguments
 #      goldfish.room= and goldfish.number= are given).
-#   3. Shows the device name and the target disk for five seconds; any key
+#   3. Chooses the internal disk; if there is more than one, asks which.
+#      Shows the device name and the target disk for five seconds; any key
 #      cancels.
 #   4. Network install only: connects (cable, otherwise the Wi-Fi from
-#      goldfish.env) and asks the registry which version :latest is.
+#      goldfish.env), sets the clock (NTP) and asks the registry which
+#      version :latest is.
 #   5. Appends a line to inventory.csv on the stick. Network install: the
 #      stick can be removed now.
 #   6. Erases the internal disk and installs the image with
@@ -131,10 +133,18 @@ if [ -n "$live_part" ]; then
     stick_disk=/dev/$(lsblk -no PKNAME "$live_part" | head -n 1)
 fi
 
-# The GOLDFISH drive on the same stick.
+# The GOLDFISH drive on the same stick: the partition with that label, or
+# else partition 1, where build-stick.sh puts it (renaming the drive in
+# Windows changes its label).
 goldfish_part() {
     [ -n "$stick_disk" ] && [ -b "$stick_disk" ] || return 1
-    lsblk -lnpo NAME,LABEL "$stick_disk" | awk '$2 == "GOLDFISH" { print $1; exit }'
+    local part
+    part=$(lsblk -lnpo NAME,LABEL "$stick_disk" | awk '$2 == "GOLDFISH" { print $1; exit }')
+    if [ -z "$part" ]; then
+        part=$(lsblk -lnpo NAME,PARTN,FSTYPE "$stick_disk" | awk '$2 == 1 && $3 == "vfat" { print $1; exit }')
+        [ -n "$part" ] && log "no drive named GOLDFISH; using partition 1 of the stick (${part})"
+    fi
+    [ -n "$part" ] && echo "$part"
 }
 
 mount_goldfish() {
@@ -195,12 +205,13 @@ add_setting() {
 ask_secret() { # prompt allow_empty
     local first second
     while true; do
-        read -r -s -p "$1: " first < /dev/tty; echo > /dev/tty
+        # IFS= keeps spaces at the start and the end of the password.
+        IFS= read -r -s -p "$1: " first < /dev/tty; echo > /dev/tty
         if [ -z "$first" ] && [ "$2" != yes ]; then
             t "Please enter a password." "Bitte ein Passwort eingeben." > /dev/tty; echo > /dev/tty
             continue
         fi
-        read -r -s -p "$(t "Repeat" "Wiederholen"): " second < /dev/tty; echo > /dev/tty
+        IFS= read -r -s -p "$(t "Repeat" "Wiederholen"): " second < /dev/tty; echo > /dev/tty
         if [ "$first" = "$second" ]; then
             printf '%s' "$first"
             return
@@ -218,7 +229,8 @@ ask_device_secrets() {
         "Auf dem Stick liegt keine goldfish.env. Bitte die Einstellungen für dieses Gerät eingeben."
     printf '\n\n'
     while true; do
-        read -r -p "$(t "Wi-Fi name (SSID), empty for none" "WLAN-Name (SSID), leer für keines"): " ssid
+        # IFS= keeps spaces at the start and the end of the name.
+        IFS= read -r -p "$(t "Wi-Fi name (SSID), empty for none" "WLAN-Name (SSID), leer für keines"): " ssid
         [ "${#ssid}" -le 32 ] && break
         t "At most 32 characters." "Höchstens 32 Zeichen."; echo
     done
@@ -259,52 +271,51 @@ ask_room_and_number() {
 
 # --- Target disk -------------------------------------------------------------------
 
-# Prints the internal disks as "rank name", best first: NVMe, then SATA/SAS,
-# then virtual disks, then eMMC. Never the stick, never USB, removable or
-# small disks, and never memory cards.
-internal_disks() {
-    local dev name rank tran size_gib
-    for dev in /sys/block/*; do
-        name=${dev##*/}
-        case "$name" in
-            loop* | ram* | zram* | sr* | dm-* | md* | nbd* | fd* | *boot[0-9] | *rpmb) continue ;;
-        esac
-        [ "/dev/$name" = "$stick_disk" ] && continue
-        [ "$(cat "$dev/removable" 2> /dev/null)" = 0 ] || continue
-        tran=$(lsblk -dno TRAN "/dev/$name" 2> /dev/null | tr -d ' ')
-        [ "$tran" = usb ] && continue
-        size_gib=$(($(cat "$dev/size") * 512 / 1024 / 1024 / 1024))
-        [ "$size_gib" -ge "$min_disk_gib" ] || continue
-        case "$name" in
-            nvme*) rank=1 ;;
-            sd*) rank=2 ;;
-            vd* | xvd*) rank=3 ;;
-            mmcblk*)
-                # eMMC built into cheap laptops; SD cards have the type "SD".
-                [ "$(cat "$dev/device/type" 2> /dev/null)" = MMC ] || continue
-                rank=4
-                ;;
-            *) continue ;;
-        esac
-        echo "$rank $name"
-    done | sort -k1,1n -k2,2V
-}
-
-describe_disk() {
-    local model size
-    model=$(lsblk -dno MODEL "$1" 2> /dev/null | sed 's/ *$//')
-    size=$(lsblk -dno SIZE "$1" 2> /dev/null | tr -d ' ')
-    echo "$1  ${model:-?}  (${size})"
-}
-
-choose_disk() {
-    mapfile -t disks < <(internal_disks | awk '{ print "/dev/" $2 }')
+# The internal disks, best first (see goldfish-disks for the rules): fills
+# disks (device paths) and disk_texts (model, size, connection).
+find_disks() {
+    local path text
+    disks=() disk_texts=()
+    while IFS=$'\t' read -r path text; do
+        disks+=("$path")
+        disk_texts+=("$text")
+    done < <("$here/goldfish-disks" --stick "$stick_disk" 2>> "$logfile")
     if [ "${#disks[@]}" -eq 0 ]; then
         fail "$(t "No internal disk of at least ${min_disk_gib} GB was found. Nothing was changed." \
             "Es wurde keine eingebaute Festplatte mit mindestens ${min_disk_gib} GB gefunden. Es wurde nichts verändert.")"
     fi
-    target_disk=${disks[0]}
-    log "internal disks: ${disks[*]}; chosen: ${target_disk}"
+    log "internal disks: ${disks[*]}"
+}
+
+# Sets target_disk and target_text: the only internal disk, or the one the
+# user picks by number if there are several. There is no default: erasing
+# the wrong one of two disks cannot be undone.
+choose_disk() {
+    local i answer
+    if [ "${#disks[@]}" -eq 1 ]; then
+        target_disk=${disks[0]} target_text=${disk_texts[0]}
+        return
+    fi
+    header
+    log "STATE disk-question: ${disks[*]}"
+    t "This device has more than one internal disk:" "Dieses Gerät hat mehrere eingebaute Festplatten:"
+    printf '\n\n'
+    for i in "${!disks[@]}"; do
+        printf '  %s%d%s  %s  (%s)\n' "$bold" $((i + 1)) "$normal" "${disks[i]}" "${disk_texts[i]}"
+    done
+    echo
+    t "The disk you choose is erased completely." "Die gewählte Platte wird vollständig gelöscht."
+    printf '\n\n'
+    flush_keys
+    while true; do
+        read -r -p "$(t "Number of the disk for ${os_name} (1-${#disks[@]})" "Nummer der Platte für ${os_name} (1-${#disks[@]})"): " answer
+        if [[ "$answer" =~ ^[0-9]+$ ]] && [ "$answer" -ge 1 ] && [ "$answer" -le "${#disks[@]}" ]; then
+            break
+        fi
+        t "Please type one of the numbers shown." "Bitte eine der angezeigten Nummern eingeben."; echo
+    done
+    target_disk=${disks[answer - 1]} target_text=${disk_texts[answer - 1]}
+    log "disk chosen by number ${answer}: ${target_disk}"
 }
 
 # --- Network (network install only) ------------------------------------------------
@@ -318,10 +329,30 @@ wired_link() {
     return 1
 }
 
+# Sets the clock from the internet (NTP), because the registry's TLS
+# certificate is only accepted if the date is right, and the clock of a
+# computer with an empty firmware battery is not. At most about 20 seconds;
+# without an answer (NTP blocked in the network) the installer goes on with
+# the firmware's clock.
+sync_clock() {
+    log "clock before NTP: $(date -u '+%Y-%m-%d %H:%M:%S') UTC"
+    # Directives on the command line replace /etc/chrony.conf; cmdport 0:
+    # no control socket. -q sets the clock once and exits, -t gives up.
+    if timeout 30 chronyd -q -t 20 'pool 2.fedora.pool.ntp.org iburst' 'cmdport 0' >> "$logfile" 2>&1; then
+        log "clock set by NTP: $(date -u '+%Y-%m-%d %H:%M:%S') UTC"
+    else
+        log "clock: no answer from NTP; keeping the firmware's clock"
+    fi
+}
+
 # Connects: by cable if one is plugged in, otherwise with the Wi-Fi from
-# goldfish.env. Then asks the registry for the digest and version of :latest.
+# goldfish.env. Then sets the clock and asks the registry for the digest and
+# version of :latest. Sets clock_problem=true if the registry's certificate
+# was refused because of the date.
 connect_and_resolve() {
-    local ssid password i answer
+    local ssid password hidden i answer
+    local wifi_args=()
+    clock_problem=false
     printf '%s\n' "$(t "Connecting to the network ..." "Verbindung mit dem Netzwerk ...")"
     for i in $(seq 10); do wired_link && break; sleep 1; done
     if wired_link; then
@@ -330,6 +361,7 @@ connect_and_resolve() {
     else
         ssid=$(env_get "$setup/goldfish.env" WIFI_SSID)
         password=$(env_get "$setup/goldfish.env" WIFI_PASSWORD)
+        hidden=$(env_get "$setup/goldfish.env" WIFI_HIDDEN)
         if [ -z "$ssid" ]; then
             log "network: no cable and no WIFI_SSID"
             return 1
@@ -342,18 +374,23 @@ connect_and_resolve() {
             sleep 1
         done
         nmcli connection delete goldfish-wifi > /dev/null 2>&1
-        if [ -n "$password" ]; then
-            nmcli connection add type wifi con-name goldfish-wifi ifname '*' ssid "$ssid" \
-                wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$password" > /dev/null
-        else
-            nmcli connection add type wifi con-name goldfish-wifi ifname '*' ssid "$ssid" > /dev/null
+        # A hidden network does not announce its name: probe for it.
+        if [ "${hidden,,}" = yes ]; then
+            wifi_args+=(wifi.hidden yes)
         fi
+        # key-mgmt wpa-psk: NetworkManager also uses WPA3 (SAE) with it when
+        # the Wi-Fi card can, so WPA2, WPA2/WPA3 and WPA3-only networks work.
+        if [ -n "$password" ]; then
+            wifi_args+=(wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$password")
+        fi
+        nmcli connection add type wifi con-name goldfish-wifi ifname '*' ssid "$ssid" "${wifi_args[@]}" > /dev/null
         for i in $(seq 3); do
             nmcli --wait 60 connection up goldfish-wifi > /dev/null 2>&1 && break
             sleep 5
         done
         nm-online -q -t 30 || log "network: Wi-Fi did not connect"
     fi
+    sync_clock
     for i in $(seq 5); do
         if answer=$(skopeo inspect --retry-times 2 \
             --format '{{.Digest}} {{index .Labels "org.opencontainers.image.version"}}' \
@@ -361,6 +398,10 @@ connect_and_resolve() {
             read -r image_digest image_version <<< "$answer"
             log "registry: ${image}:latest is ${image_version} (${image_digest})"
             return 0
+        fi
+        if tail -n 20 "$logfile" | grep -q 'certificate has expired or is not yet valid'; then
+            clock_problem=true
+            break
         fi
         sleep 5
     done
@@ -388,9 +429,11 @@ mac_address() { # wired|wireless
 # Makes a value safe for a CSV field: printable ASCII without separators.
 csv_safe() { printf '%s' "$1" | tr -cd '[:print:]' | tr -d ';,"' | sed 's/^ *//; s/ *$//'; }
 
-# Appends one line to inventory.csv on the stick. Line ends are CRLF and the
-# separator is ";" (the list separator of Excel in most non-English
-# languages) unless the installer language is English, then ",".
+# Adds this device's line to inventory.csv on the stick (inventory-add:
+# header line, CRLF, an earlier line of the same device and name from a
+# failed attempt is replaced). The separator is ";" (the list separator of
+# Excel in most non-English languages) unless the installer language is
+# English, then ",".
 write_inventory() {
     local sep serial line file
     if [ "$(school_value LANGUAGES | cut -c1-2)" = en ]; then sep=,; else sep=';'; fi
@@ -401,13 +444,8 @@ write_inventory() {
         "$(date +%Y-%m-%d)" "$sep" "$image_version")
     mount_goldfish || fail "$(t "The GOLDFISH drive of the stick was not found." "Das Laufwerk GOLDFISH auf dem Stick wurde nicht gefunden.")"
     file=$stick_mnt/inventory.csv
-    if [ ! -s "$file" ]; then
-        printf 'name%sroom%snumber%smac_wired%smac_wireless%sserial%sdate%simage_version\r\n' \
-            "$sep" "$sep" "$sep" "$sep" "$sep" "$sep" "$sep" > "$file"
-    elif [ "$(tail -c 1 "$file" | od -An -c | tr -d ' ')" != '\n' ]; then
-        printf '\r\n' >> "$file"
-    fi
-    printf '%s\r\n' "$line" >> "$file" || fail "$(t "inventory.csv could not be written." "inventory.csv konnte nicht geschrieben werden.")"
+    "$here/inventory-add" "$file" "$sep" "$line" >> "$logfile" 2>&1 ||
+        fail "$(t "inventory.csv could not be written." "inventory.csv konnte nicht geschrieben werden.")"
     umount_goldfish
     log "inventory: ${line}"
 }
@@ -494,7 +532,7 @@ if [ "$source_kind" != network ]; then
     log "image on the stick: ${image_version}"
 fi
 
-choose_disk
+find_disks
 
 room=$(karg goldfish.room)
 number=$(karg goldfish.number)
@@ -505,16 +543,14 @@ fi
 
 while true; do
     $unattended || ask_room_and_number
+    choose_disk
     device_name="${room,,}-${number,,}"
     room=${room,,}
     number=${number,,}
 
     header
     printf '%s  %s%s%s\n' "$(t "Device name:" "Gerätename: ")" "$bold" "$device_name" "$normal"
-    printf '%s  %s\n' "$(t "Target disk:" "Zielplatte: ")" "$(describe_disk "$target_disk")"
-    if [ "${#disks[@]}" -gt 1 ]; then
-        printf '%s  %s\n' "$(t "Other disks:" "Weitere:    ")" "${disks[*]:1}"
-    fi
+    printf '%s  %s  (%s)\n' "$(t "Target disk:" "Zielplatte: ")" "$target_disk" "$target_text"
     echo
     printf '%s%s%s\n\n' "$red" "$(t "EVERYTHING ON THIS DISK WILL BE ERASED." "ALLES AUF DIESER PLATTE WIRD GELÖSCHT.")" "$normal"
     log "STATE summary: ${device_name} on ${target_disk}"
@@ -538,8 +574,17 @@ if [ "$source_kind" = network ]; then
     until connect_and_resolve; do
         log "STATE no-network"
         printf '\n%s%s%s\n' "$red" "$(t "No connection to ${image}." "Keine Verbindung zu ${image}.")" "$normal"
-        t "Plug in a network cable or check WIFI_SSID and WIFI_PASSWORD in goldfish.env." \
-            "Netzwerkkabel einstecken oder WIFI_SSID und WIFI_PASSWORD in goldfish.env prüfen."
+        if $clock_problem; then
+            log "STATE clock-wrong: $(date -u '+%Y-%m-%d %H:%M') UTC"
+            t "The registry's certificate was refused because the clock of this device is wrong: $(date '+%Y-%m-%d %H:%M')." \
+                "Das Zertifikat der Registry wurde abgelehnt, weil die Uhr dieses Geräts falsch geht: $(date '+%d.%m.%Y %H:%M')."
+            echo
+            t "Set the date and time in the firmware (BIOS/UEFI) settings, or allow NTP (UDP port 123) in the network." \
+                "Datum und Uhrzeit in den Firmware-Einstellungen (BIOS/UEFI) richtig stellen oder NTP (UDP-Port 123) im Netzwerk erlauben."
+        else
+            t "Plug in a network cable or check WIFI_SSID, WIFI_PASSWORD and WIFI_HIDDEN in goldfish.env." \
+                "Netzwerkkabel einstecken oder WIFI_SSID, WIFI_PASSWORD und WIFI_HIDDEN in goldfish.env prüfen."
+        fi
         echo
         t "Otherwise restart and choose \"Install from this stick\"." \
             "Sonst neu starten und \"Von diesem Stick installieren\" wählen."
@@ -550,6 +595,11 @@ fi
 
 add_setting ROOM "$room"
 add_setting NUMBER "$number"
+# The file exactly as the new system will read it, checked by the device's
+# own rules once more before anything is written or erased.
+if ! problem=$("$here/goldfish-env" check-final "$setup/goldfish.env"); then
+    fail "goldfish.env: ${problem}"
+fi
 write_inventory
 
 if [ "$source_kind" = network ]; then

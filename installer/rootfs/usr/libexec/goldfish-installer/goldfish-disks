@@ -1,0 +1,142 @@
+#!/usr/bin/python3 -I
+"""Lists the internal disks the installer may erase, best first.
+
+    goldfish-disks [--stick DEVICE]
+
+Prints one line per disk: the device path, a tab, and a description for the
+screen (model, size, connection). Disks that are left out are listed on
+stderr with the reason (the installer writes that to its log).
+
+A disk is left out if it is the stick, a USB disk, a removable disk, a disk
+the kernel marks as hot-pluggable (lsblk HOTPLUG), read-only, smaller than
+20 GB, a memory card or not a disk at all. HOTPLUG is how a disk in a
+Thunderbolt or USB4 enclosure shows: the kernel marks every PCI device below
+a port that the firmware declares external-facing as "removable"
+(drivers/pci/probe.c, pci_set_removable; Documentation/ABI/testing/
+sysfs-devices-removable), and lsblk reports that for the disk. Firmware
+without that declaration (some older Thunderbolt 3 computers) is not
+detected; the installer then asks which disk to use whenever there is more
+than one.
+
+Order: NVMe, then SATA/SAS, then virtual disks, then eMMC; then by name.
+
+For the tests (.github/test-stick/test-installer-logic.py):
+    --lsblk-json FILE   read lsblk's output from FILE instead of running it
+    --sysfs DIR         sysfs root (default /sys), for the eMMC/SD card check
+    --no-device-check   do not require /dev/NAME to be a block device
+"""
+
+import argparse
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+
+MIN_BYTES = 20 * 1024 ** 3
+LSBLK = ["lsblk", "--json", "--bytes", "--nodeps",
+         "--output", "NAME,PATH,TYPE,SIZE,RM,HOTPLUG,RO,TRAN,MODEL"]
+SKIP_NAMES = re.compile(r"^(loop|ram|zram|sr|dm-|md|nbd|fd)|boot[0-9]$|rpmb$")
+CONNECTIONS = {"nvme": "NVMe", "sata": "SATA", "ata": "ATA", "sas": "SAS",
+               "virtio": "virtio", "mmc": "eMMC", "scsi": "SCSI"}
+
+
+def flag(value):
+    """lsblk prints true/false; older versions "0"/"1"."""
+    return value is True or str(value).strip() in ("1", "true")
+
+
+def rank_of(name, sysfs):
+    if name.startswith("nvme"):
+        return 1
+    if name.startswith("sd"):
+        return 2
+    if name.startswith(("vd", "xvd")):
+        return 3
+    if name.startswith("mmcblk"):
+        # eMMC built into cheap laptops has the type MMC; SD cards have "SD".
+        try:
+            with open(os.path.join(sysfs, "block", name, "device", "type"), encoding="ascii") as f:
+                return 4 if f.read().strip() == "MMC" else None
+        except OSError:
+            return None
+    return None
+
+
+def is_block_device(path):
+    try:
+        return stat.S_ISBLK(os.stat(path).st_mode)
+    except OSError:
+        return False
+
+
+def describe(disk):
+    model = (disk.get("model") or "").strip() or "?"
+    size_gb = int(disk.get("size") or 0) / 1000 ** 3  # as disk makers count
+    tran = (disk.get("tran") or "").strip()
+    connection = CONNECTIONS.get(tran, tran or "?")
+    return f"{model}, {size_gb:.0f} GB, {connection}"
+
+
+def candidates(lsblk, stick="", sysfs="/sys", device_check=True):
+    """Returns ([(rank, name, path, description)], [(name, reason)])."""
+    chosen, skipped = [], []
+    for disk in lsblk.get("blockdevices", []):
+        name = disk.get("name") or ""
+        path = disk.get("path") or f"/dev/{name}"
+        reason = None
+        if disk.get("type") != "disk" or SKIP_NAMES.search(name):
+            reason = "not a disk"
+        elif stick and path == stick:
+            reason = "the stick"
+        elif (disk.get("tran") or "").strip() == "usb":
+            reason = "USB"
+        elif flag(disk.get("rm")):
+            reason = "removable"
+        elif flag(disk.get("hotplug")):
+            reason = "hot-pluggable (external, for example Thunderbolt)"
+        elif flag(disk.get("ro")):
+            reason = "read-only"
+        elif int(disk.get("size") or 0) < MIN_BYTES:
+            reason = "smaller than 20 GB"
+        elif device_check and not is_block_device(path):
+            reason = "no block device"
+        else:
+            rank = rank_of(name, sysfs)
+            if rank is None:
+                reason = "memory card or unknown kind of disk"
+            else:
+                chosen.append((rank, name, path, describe(disk)))
+        if reason:
+            skipped.append((name, reason))
+
+    def natural(name):
+        return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
+
+    chosen.sort(key=lambda d: (d[0], natural(d[1])))
+    return chosen, skipped
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("--stick", default="")
+    parser.add_argument("--lsblk-json")
+    parser.add_argument("--sysfs", default="/sys")
+    parser.add_argument("--no-device-check", action="store_true")
+    args = parser.parse_args(argv)
+    if args.lsblk_json:
+        with open(args.lsblk_json, encoding="utf-8") as f:
+            data = json.load(f)
+    else:
+        data = json.loads(subprocess.run(LSBLK, capture_output=True, text=True, check=True).stdout)
+    chosen, skipped = candidates(data, args.stick, args.sysfs, not args.no_device_check)
+    for name, reason in skipped:
+        print(f"disk {name} left out: {reason}", file=sys.stderr)
+    for _rank, _name, path, description in chosen:
+        print(f"{path}\t{description}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

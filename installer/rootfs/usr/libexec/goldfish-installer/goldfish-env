@@ -6,56 +6,126 @@ saved on Windows (byte order mark, CRLF, cp1252) is understood the same way.
     goldfish-env get FILE KEY     print the value of KEY (empty if missing)
     goldfish-env has FILE KEY     exit status 0 if KEY is in the file
     goldfish-env check FILE       exit status 1 and a message if a value
-                                  would make the first boot fail
+                                  would make the first boot fail; ROOM and
+                                  NUMBER are left out (the installer's
+                                  answers replace them)
+    goldfish-env check-final FILE the same with ROOM and NUMBER, for the file
+                                  as it goes to the new system
 
-The checks follow goldfish-apply-setup on the device.
+The checks are those of the device itself: the check() function of
+goldfish-apply-setup, copied from the image into the live system at stick
+build time (installer/Containerfile), called as on a freshly installed
+device (no admin account, no saved Wi-Fi password). The installer adds a few
+checks of its own (see installer_problem).
+
+For the tests, GOLDFISH_INSTALLER_LIB names the directory that holds
+goldfish_common.py and goldfish-apply-setup (default
+/usr/lib/goldfish-installer).
 """
 
+import importlib.machinery
+import importlib.util
+import os
 import re
 import sys
 
-sys.path.insert(0, "/usr/lib/goldfish-installer")
+LIB = os.environ.get("GOLDFISH_INSTALLER_LIB", "/usr/lib/goldfish-installer")
+sys.path.insert(0, LIB)
 from goldfish_common import parse_env_text, read_text_file  # noqa: E402
 
+LINE_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(.*)$", re.DOTALL)
 
-def check(settings):
-    if not settings.get("ADMIN_PASSWORD"):
-        return "ADMIN_PASSWORD is missing or empty."
-    if settings["ADMIN_PASSWORD"] == "change-me":
-        return "ADMIN_PASSWORD is still the example value from goldfish.env.example."
-    ssid = settings.get("WIFI_SSID", "")
-    password = settings.get("WIFI_PASSWORD", "")
-    if len(ssid.encode()) > 32:
-        return "WIFI_SSID is longer than 32 bytes."
-    if ssid and "WIFI_PASSWORD" not in settings:
-        return 'WIFI_PASSWORD is missing (use WIFI_PASSWORD="" for an open network).'
-    if ssid and password and not 8 <= len(password) <= 63:
-        return "WIFI_PASSWORD must have 8 to 63 characters."
-    for entry in settings.get("BOOKMARKS", "").split(";"):
-        entry = entry.strip()
-        if not entry:
+
+def device_setup_module():
+    """goldfish-apply-setup from the image, loaded as a module."""
+    path = os.path.join(LIB, "goldfish-apply-setup")
+    loader = importlib.machinery.SourceFileLoader("goldfish_apply_setup", path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    # A freshly installed device: no admin account, no saved Wi-Fi.
+    module.user_exists = lambda name: False
+    module.saved_wifi_psk = lambda: None
+    return module
+
+
+def text_problem(data):
+    """Problems the reader would hide: a file saved as UTF-16, and unquoted
+    values cut at " #" (the rest of the line counts as a comment)."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in data:
+        return ("goldfish.env is saved as UTF-16 (\"Unicode\"). Open it in an editor "
+                "and save it again with the encoding UTF-8.")
+    text = read_text_file_bytes(data)
+    if text.startswith("﻿"):
+        text = text[1:]
+    text = text.replace(" ", " ")
+    for line in text.split("\n"):
+        line = line.rstrip("\r").strip(" \t")
+        match = LINE_KEY.match(line)
+        if not match:
             continue
-        title, _, url = (part.strip() for part in entry.partition("|"))
-        if not title or not re.match(r"^https?://", url):
-            return f"Bookmark '{entry}' is not in the form Title|https://..."
+        key, raw = match.group(1), match.group(2).lstrip(" \t")
+        quote, rest = raw[:1], raw[1:]
+        if quote in ("\"", "'") and quote in rest:
+            continue  # quoted: every character counts
+        if re.search(r"[ \t]#", raw):
+            return (f"The value of {key} contains \" #\", and everything from there on "
+                    "counts as a comment. Put the value in double quotes, or move the "
+                    "comment to a line of its own.")
+    return None
+
+
+def read_text_file_bytes(data):
+    # The decoding of goldfish_common.read_text_file, for bytes in memory.
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="ignore")
+
+
+def installer_problem(settings):
+    """Checks only the installer makes (the device cannot know these)."""
+    if settings.get("ADMIN_PASSWORD") == "change-me":
+        return "ADMIN_PASSWORD is still the example value from goldfish.env.example."
+    return None
+
+
+def check(path, with_name):
+    with open(path, "rb") as f:
+        problem = text_problem(f.read())
+    if problem:
+        return problem
+    settings = parse_env_text(read_text_file(path))
+    if not with_name:
+        settings.pop("ROOM", None)
+        settings.pop("NUMBER", None)
+    problem = installer_problem(settings)
+    if problem:
+        return problem
+    device = device_setup_module()
+    try:
+        device.check(settings)
+    except device.SetupError as error:
+        return str(error)
     return None
 
 
 def main(args):
-    if len(args) < 2 or args[0] not in ("get", "has", "check"):
+    commands = {"get": 3, "has": 3, "check": 2, "check-final": 2}
+    if not args or commands.get(args[0]) != len(args):
         print(__doc__, file=sys.stderr)
         return 2
+    if args[0] in ("check", "check-final"):
+        problem = check(args[1], args[0] == "check-final")
+        if problem:
+            print(problem)
+            return 1
+        return 0
     settings = parse_env_text(read_text_file(args[1]))
     if args[0] == "get":
         print(settings.get(args[2], ""))
         return 0
-    if args[0] == "has":
-        return 0 if args[2] in settings else 1
-    problem = check(settings)
-    if problem:
-        print(problem)
-        return 1
-    return 0
+    return 0 if args[2] in settings else 1
 
 
 if __name__ == "__main__":

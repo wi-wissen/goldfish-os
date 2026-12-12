@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Adds a device's line to inventory.csv on the stick.
+#
+#   inventory-add FILE SEPARATOR LINE
+#
+# LINE has the fields name, room, number, mac_wired, mac_wireless, serial,
+# date, image_version. A new or empty FILE gets the header line first. Line
+# ends are CRLF (the file is opened with Excel on Windows).
+#
+# The installer writes the line before it erases the disk, so a failed
+# installation leaves a line behind. When the same device is installed again
+# under the same name (same name, MAC addresses and serial number), its
+# earlier line is replaced instead of adding a second one; every other line
+# stays as it is.
+set -euo pipefail
+
+file=$1
+sep=$2
+line=$3
+
+if [ ! -s "$file" ]; then
+    printf 'name%sroom%snumber%smac_wired%smac_wireless%sserial%sdate%simage_version\r\n' \
+        "$sep" "$sep" "$sep" "$sep" "$sep" "$sep" "$sep" > "$file"
+fi
+
+# Earlier lines of this device under this name: fields 1, 4, 5 and 6 equal.
+same_device() {
+    awk -F "$sep" -v new="$line" '
+        BEGIN { split(new, n, FS) }
+        NR > 1 { sub(/\r$/, ""); if ($1 == n[1] && $4 == n[4] && $5 == n[5] && $6 == n[6]) found = 1 }
+        END { exit found ? 0 : 1 }
+    ' "$file"
+}
+
+if same_device; then
+    # Rewrite the file without those lines (on the same drive, then rename).
+    awk -F "$sep" -v new="$line" '
+        BEGIN { split(new, n, FS) }
+        {
+            plain = $0; sub(/\r$/, "", plain)
+            split(plain, f, FS)
+            if (NR > 1 && f[1] == n[1] && f[4] == n[4] && f[5] == n[5] && f[6] == n[6]) next
+            sub(/\r$/, ""); printf "%s\r\n", $0
+        }
+    ' "$file" > "$file.new"
+    mv -f "$file.new" "$file"
+    echo "inventory: earlier line of ${line%%"$sep"*} replaced"
+elif [ "$(tail -c 1 "$file" | od -An -c | tr -d ' ')" != '\n' ]; then
+    # The last line was saved without a line end (for example by an editor).
+    printf '\r\n' >> "$file"
+fi
+printf '%s\r\n' "$line" >> "$file"
