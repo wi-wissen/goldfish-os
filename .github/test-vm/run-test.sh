@@ -112,11 +112,16 @@ device_info_screenshot() {
     vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info" || true
 }
 
-# Shows a tool as root on the screen of schule's session, for a screenshot of
-# the admin tools, which schule itself cannot start. It gets its own D-Bus
-# session bus; the display is schule's Wayland socket.
-show_as_root() { # unit language command
-    vm_root "systemd-run --quiet --unit=$1 --setenv=LANG=$2 --setenv=XDG_RUNTIME_DIR=/run/user/1000 --setenv=WAYLAND_DISPLAY=wayland-0 dbus-run-session -- $3"
+# Shows a tool as root on the screen of schule's session, for screenshots of
+# the admin tools, which schule itself cannot start. The tool runs in root's
+# own user manager (so it has its own D-Bus session bus) and draws on
+# schule's Wayland display.
+show_as_root() { # unit command
+    vm_root "systemctl start user@0.service && systemd-run --quiet --user --machine=root@.host --unit=$1 --setenv=WAYLAND_DISPLAY=/run/user/1000/wayland-0 $2"
+}
+
+stop_as_root() { # unit
+    vm_root "systemctl --user --machine=root@.host stop $1" || true
 }
 
 json_value() { jq -r "$1" <<< "$2"; }
@@ -349,21 +354,27 @@ vm_ssh "grep '^PRETTY_NAME=' /usr/lib/os-release" | grep -q "$next_version" || f
 pass "check 4: Device Info shows version ${next_version} and no waiting update"
 device_info_screenshot device-info-2.png
 
+log "Settings -> About (OS name and version from os-release)"
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-about gnome-control-center system about"
+sleep 10
+screenshot settings-about.png
+vm_root "systemctl --user --machine=schule@.host stop goldfish-test-about" || true
+
 log "German texts"
-show_as_root goldfish-test-de de_DE.UTF-8 goldfish-device-info
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-de --setenv=LANG=de_DE.UTF-8 goldfish-device-info"
 sleep 8
 screenshot device-info-de.png
-vm_root "systemctl stop goldfish-test-de" || true
+vm_root "systemctl --user --machine=schule@.host stop goldfish-test-de" || true
 
 log "admin tools (shown as root on the session screen)"
-show_as_root goldfish-test-update-now C.UTF-8 goldfish-update-now
+show_as_root goldfish-test-update-now goldfish-update-now
 sleep 25
 screenshot update-now.png
-vm_root "systemctl stop goldfish-test-update-now" || true
-show_as_root goldfish-test-device-setup C.UTF-8 goldfish-device-setup
+stop_as_root goldfish-test-update-now
+show_as_root goldfish-test-device-setup goldfish-device-setup
 sleep 8
 screenshot device-setup.png
-vm_root "systemctl stop goldfish-test-device-setup" || true
+stop_as_root goldfish-test-device-setup
 
 log "Device setup applies new answers (same script and stdin interface as the tool)"
 printf '%s\n' "$admin_password" 'ROOM=Test' 'NUMBER=02' 'BOOKMARKS=""' |
