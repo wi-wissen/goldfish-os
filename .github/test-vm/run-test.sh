@@ -961,8 +961,59 @@ firefox_tab "moz-extension://${unhook_uuid}/popup.html" firefox-unhook.png
 firefox_tab about:policies firefox-policies.png
 policies_text=$(ocr firefox-policies.png)
 grep -q "ExtensionSettings" <<< "$policies_text" || fail "about:policies does not show the policies (firefox-policies.png)"
+grep -q "SanitizeOnShutdown" <<< "$policies_text" || fail "about:policies does not show SanitizeOnShutdown (firefox-policies.png)"
+vm_ssh "jq -e '.policies | (.PasswordManagerEnabled == false) and (.OfferToSaveLogins == false)
+    and (.AutofillCreditCardEnabled == false) and (.AutofillAddressEnabled == false)
+    and (.SanitizeOnShutdown | .Cookies and .Sessions and .Cache and .FormData and .History and .Locked)
+    and (.Preferences[\"browser.translations.neverTranslateLanguages\"].Value == \"en\")' /etc/firefox/policies/policies.json" > /dev/null ||
+    fail "the device's Firefox policy lacks the password, autofill, clear-on-close or translation settings"
+# Passwords: about:logins is blocked; Settings -> Privacy shows passwords and
+# autofill switched off (several pictures, the page is long).
+firefox_tab about:logins firefox-logins.png
+firefox_tab about:preferences#privacy firefox-privacy-1.png
+for page in 2 3 4; do
+    press pgdn pgdn
+    sleep 2
+    screenshot "firefox-privacy-${page}.png"
+done
+# An English page (from a small web server in the VM) gets no translation
+# offer; it also sets a cookie that would last a day.
+vm_ssh "cat > /tmp/goldfish-test-web.py" < "$here/test-web.py"
+vm_root "systemd-run --quiet --collect --unit=goldfish-test-web python3 /tmp/goldfish-test-web.py 8099"
+sleep 2
+firefox_tab http://127.0.0.1:8099/cookie firefox-english.png
+sleep 10
+screenshot firefox-english.png
+english_text=$(ocr firefox-english.png)
+grep -q "water cycle" <<< "$english_text" || fail "the English test page did not open (firefox-english.png)"
+if grep -q -i -E "bersetz|translat" <<< "$english_text"; then
+    fail "Firefox offers to translate the English page (firefox-english.png)"
+fi
+test_cookies() { # prints the number of goldfish_test cookies in schule's profile
+    vm_root "rm -rf /tmp/goldfish-cookies && mkdir /tmp/goldfish-cookies && cp ${profile_dir}/cookies.sqlite* /tmp/goldfish-cookies/ &&
+        python3 -c 'import sqlite3; print(sqlite3.connect(\"/tmp/goldfish-cookies/cookies.sqlite\").execute(\"select count(*) from moz_cookies where name = ?\", (\"goldfish_test\",)).fetchone()[0])'"
+}
+cookies_open=$(test_cookies)
+echo "test cookie while Firefox is open: ${cookies_open}"
+[ "$cookies_open" = 1 ] || fail "the test page could not set its cookie, so the clear-on-close check proves nothing"
 vm_root "pkill -TERM -u schule -x firefox" || true
-sleep 8
+for _ in $(seq 30); do vm_root "pgrep -u schule -x firefox > /dev/null" || break; sleep 1; done
+echo "test cookie after closing Firefox: $(test_cookies)"
+log "check 20: Firefox again, after it deleted cookies and site data on closing"
+in_session goldfish-test-firefox-again firefox
+sleep 15
+screenshot firefox-restart.png
+restart_text=$(ocr firefox-restart.png)
+cookies_again=$(test_cookies)
+echo "test cookie after reopening Firefox: ${cookies_again}"
+[ "$cookies_again" = 0 ] || fail "the cookie set before closing Firefox is still there after reopening"
+grep -q "LernSax" <<< "$restart_text" || fail "the bookmarks are gone after reopening Firefox (firefox-restart.png)"
+vm_root "systemctl stop goldfish-test-web" || true
+vm_root "pkill -TERM -u schule -x firefox" || true
+for _ in $(seq 30); do vm_root "pgrep -u schule -x firefox > /dev/null" || break; sleep 1; done
+# The extensions' own data (moz-extension storage) is not site data and stays.
+vm_root "ls -d ${profile_dir}/storage/default/moz-extension* | wc -l" | tee "$work/extension-storage-count"
+[ "$(cat "$work/extension-storage-count")" -ge 1 ] || fail "the extensions' storage is gone after closing Firefox"
 vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version, active, userDisabled}' ${profile_dir}/extensions.json" |
     tee "$artifacts/firefox-extensions.txt"
 for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io; do
@@ -991,6 +1042,7 @@ wrong = {k: stored.get(k) for k, v in wanted.items() if stored.get(k) != v}
 print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
+pass "check 20: no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-privacy-*.png, firefox-english.png, firefox-restart.png)"
 pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png; their buttons in the toolbar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
