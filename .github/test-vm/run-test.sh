@@ -232,9 +232,11 @@ polkit_check() { # action
 
 # --- Helpers for the apps (stage 4) ----------------------------------------
 
-# Starts a command in schule's user manager, as the start menu would. Only
-# the command itself belongs to the unit (KillMode=process): what it starts,
-# like an app launched with gio, keeps running when it ends.
+# Starts a command in schule's user manager, where the apps of the session
+# run. Only the command itself belongs to the unit (KillMode=process): what
+# it starts keeps running when it ends. Apps are started with "flatpak run"
+# (what their menu entries run), not with "gio launch": for apps started over
+# D-Bus, gio may exit before its request is sent.
 in_session() { # unit command...
     local unit=$1
     shift
@@ -786,7 +788,7 @@ for app in "${app_ids[@]}"; do
     [[ "$app" == org.gtk.Gtk3theme.* || "$app" == org.libreoffice.LibreOffice ]] && continue
     desktop=/var/lib/flatpak/exports/share/applications/${app}.desktop
     vm_ssh "test -f ${desktop}" || fail "${app} has no menu entry (${desktop})"
-    in_session "goldfish-test-app-${app//./-}" gio launch "$desktop"
+    in_session "goldfish-test-app-${app//./-}" flatpak run "$app"
     changed=0
     for wait in 10 10 10; do
         sleep "$wait"
@@ -814,7 +816,8 @@ grep -q "wordprocessingml.document.*: org.libreoffice.LibreOffice.writer.desktop
 mkdir -p "$artifacts/video"
 for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     put_schule "$work/videos/$file" "Videos/$file"
-    in_session "goldfish-test-video-${file%%.*}" gio open "/var/home/schule/Videos/${file}"
+    # As the menu entry does: the file is handed over through the document portal.
+    in_session "goldfish-test-video-${file%%.*}" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
     sleep 4
     colours=()
     last=none
@@ -839,7 +842,7 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     cp "$artifacts/video/${file}-08.png" "$artifacts/video-${file%%.*}.png"
     close_app org.gnome.Showtime
 done
-pass "check 18: Video Player decoded and played the H.264 MP4, the H.265 MKV and the VP9 WebM file (colours in order; video-*.png); it opens videos, Papers PDFs, Writer DOCX files"
+pass "check 18: Video Player decoded and played the H.264 MP4, the H.265 MKV and the VP9 WebM file (colours in order; video-*.png); defaults: Video Player for videos, Papers for PDF, Writer for DOCX"
 
 log "check 19: Concat cuts and exports a video"
 vm_ssh "cat > /tmp/goldfish-concat-export.py" < "$here/concat-export.py"
@@ -862,7 +865,7 @@ close_app app.concat.editor
 pass "check 19: Concat imported the test video, split it at 2 s, deleted the rest and exported 2 s of H.264 (concat-export.log; its window with the project: concat-project.png)"
 
 log "check 20: Firefox with uBlock Origin, Unhook and QR Beam"
-in_session goldfish-test-firefox gio launch /usr/share/applications/org.mozilla.firefox.desktop
+in_session goldfish-test-firefox firefox
 sleep 15
 screenshot firefox-start.png
 firefox_profile=$(vm_root "sed -n 's/^Default=//p' /var/home/schule/.config/mozilla/firefox/installs.ini | head -n 1")
@@ -953,7 +956,7 @@ set_icon_theme() { # theme
     vm_root "sed -i -E 's|(oor:name=\"SymbolStyle\"[^>]*><value>)[^<]*|\\1$1|' ${lo_profile} && grep -o 'SymbolStyle[^/]*' ${lo_profile}"
 }
 open_writer() { # screenshot
-    in_session "goldfish-test-writer-${1%.png}" gio launch /var/lib/flatpak/exports/share/applications/org.libreoffice.LibreOffice.writer.desktop \
+    in_session "goldfish-test-writer-${1%.png}" flatpak run org.libreoffice.LibreOffice --writer \
         /var/home/schule/Documents/lo-test/test.docx
     sleep 20
     screenshot "$1"
@@ -966,7 +969,7 @@ shows_words "$writer_text" "Einf.gen" Start Referenzen ||
 ! grep -q -i -E "Tipp des Tages|Neuigkeiten" <<< "$writer_text" || fail "Writer shows a first-start dialog (lo-writer.png)"
 close_writer
 for app in calc impress; do
-    in_session "goldfish-test-${app}" gio launch "/var/lib/flatpak/exports/share/applications/org.libreoffice.LibreOffice.${app}.desktop"
+    in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice "--${app}"
     sleep 20
     screenshot "lo-${app}.png"
     app_text=$(ocr "lo-${app}.png")
