@@ -253,6 +253,13 @@ image_tool() { python3 "$here/image-tool.py" "$@"; }
 
 # Reads the text on a screenshot (tesseract, German and English) and keeps it
 # next to the screenshot as .txt.
+# GNOME blanks the screen after some minutes without input; a key press
+# (Shift, which does nothing on its own) switches it on again.
+wake_screen() {
+    press shift
+    sleep 2
+}
+
 ocr() { # screenshot
     image_tool enlarge "$artifacts/$1" "$work/ocr.png"
     tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/${1%.png}.txt" || true
@@ -783,6 +790,7 @@ sleep 3
 
 log "check 17: every app of the list starts in schule's session"
 coredump_since=$(vm_ssh date +%s)
+wake_screen
 screenshot apps-baseline.png
 for app in "${app_ids[@]}"; do
     # The theme is no app; LibreOffice has its own check (21).
@@ -848,6 +856,7 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     # the VM (software rendering); then it is started a second time.
     shown=no
     for attempt in 1 2; do
+        wake_screen
         in_session "goldfish-test-video-${file%%.*}-${attempt}" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
         for _ in 1 2 3 4 5 6; do
             sleep 1
@@ -865,15 +874,21 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     [ "$shown" = yes ] || fail "Video Player showed no window for ${file}"
     # The sound track (AAC, Opus): while the video plays, Video Player has an
     # audio stream linked to the sound card (the VM's sound card discards it).
-    sleep 2
-    as_schule "wpctl status" > "$artifacts/video/${file}-audio.txt" || true
-    python3 -c '
+    sound=no
+    for _ in 1 2 3 4 5 6 7 8; do
+        sleep 1
+        as_schule "wpctl status" > "$artifacts/video/${file}-audio.txt" || true
+        if python3 -c '
 import sys
 text = open(sys.argv[1]).read()
 streams = text.split("Streams:", 1)[1].split("Video", 1)[0] if "Streams:" in text else ""
 print("audio streams:", " ".join(streams.split()) or "none")
-sys.exit(0 if "output_" in streams else 1)' "$artifacts/video/${file}-audio.txt" ||
-        fail "Video Player plays no sound for ${file} (video/${file}-audio.txt)"
+sys.exit(0 if "output_" in streams else 1)' "$artifacts/video/${file}-audio.txt"; then
+            sound=yes
+            break
+        fi
+    done
+    [ "$sound" = yes ] || fail "Video Player plays no sound for ${file} (video/${file}-audio.txt)"
     colours=()
     last=none
     pressed=no
@@ -925,6 +940,7 @@ ffmpeg -v error -y -ss 1 -i "$work/concat-export.mp4" -frames:v 1 "$work/concat-
 read -r colour _ < <(image_tool colour-file "$work/concat-frame.png")
 [ "$colour" = red ] || fail "the exported video does not show the first part of the test video (${colour})"
 # The project in Concat's window.
+wake_screen
 in_session goldfish-test-concat flatpak run app.concat.editor --project /var/home/schule/Videos/Concat-Test
 sleep 15
 screenshot concat-project.png
@@ -932,6 +948,7 @@ close_app app.concat.editor
 pass "check 19: Concat imported the test video, split it at 2 s, deleted the rest and exported 2 s of H.264 (concat-export.log; its window with the project: concat-project.png)"
 
 log "Files with the home folder of schule (for the website)"
+wake_screen
 in_session goldfish-test-files-home nautilus --new-window /var/home/schule
 sleep 6
 screenshot files-home.png
@@ -939,6 +956,7 @@ vm_root "pkill -TERM -u schule -x nautilus" || true
 sleep 2
 
 log "check 20: Firefox with uBlock Origin, Unhook and QR Beam"
+wake_screen
 in_session goldfish-test-firefox firefox
 sleep 15
 screenshot firefox-start.png
@@ -948,6 +966,7 @@ profile_dir=/var/home/schule/.config/mozilla/firefox/${firefox_profile}
 firefox_tab() { # url screenshot
     vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect timeout 30 firefox --new-tab '$1'" || true
     sleep 6
+    wake_screen
     screenshot "$2"
 }
 firefox_tab about:addons firefox-addons.png
@@ -1000,6 +1019,7 @@ vm_root "pkill -TERM -u schule -x firefox" || true
 for _ in $(seq 30); do vm_root "pgrep -u schule -x firefox > /dev/null" || break; sleep 1; done
 echo "test cookie after closing Firefox: $(test_cookies)"
 log "check 20: Firefox again, after it deleted cookies and site data on closing"
+wake_screen
 in_session goldfish-test-firefox-again firefox
 sleep 15
 screenshot firefox-restart.png
@@ -1095,6 +1115,7 @@ set_icon_theme() { # theme
     vm_root "sed -i -E 's|(oor:name=\"SymbolStyle\"[^>]*><value>)[^<]*|\\1$1|' ${lo_profile} && grep -o 'SymbolStyle[^/]*' ${lo_profile}"
 }
 open_writer() { # screenshot
+    wake_screen
     in_session "goldfish-test-writer-${1%.png}" flatpak run org.libreoffice.LibreOffice --writer \
         /var/home/schule/Documents/lo-test/test.docx
     sleep 20
@@ -1108,6 +1129,7 @@ shows_words "$writer_text" "Einf.gen" Start Referenzen ||
 ! grep -q -i -E "Tipp des Tages|Neuigkeiten" <<< "$writer_text" || fail "Writer shows a first-start dialog (lo-writer.png)"
 close_writer
 for app in calc impress; do
+    wake_screen
     in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice "--${app}"
     sleep 20
     screenshot "lo-${app}.png"
