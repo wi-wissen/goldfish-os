@@ -46,6 +46,11 @@ for tool in goldfish-update-now goldfish-device-setup; do
     chmod 0750 "/usr/bin/${tool}"
 done
 
+# Fail early if one of the Python tools has a syntax error.
+python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' \
+    /usr/bin/goldfish-device-info /usr/bin/goldfish-update-now /usr/bin/goldfish-device-setup \
+    /usr/libexec/goldfish/goldfish-apply-setup /usr/lib/goldfish/goldfish_common.py
+
 systemctl enable \
     goldfish-reset-home.service \
     goldfish-firstboot-setup.service \

@@ -104,5 +104,5 @@ if [ -n "$staged_version" ]; then
     echo "Update to ${staged_version} is staged and becomes active at the next restart."
     notify_users "$staged_version"
 else
-    echo "No update available."
+    echo "Nothing staged."
 fi
