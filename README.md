@@ -33,7 +33,7 @@ build date and the Git commit are recorded
 
 | Path | Content |
 | --- | --- |
-| `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint` |
+| `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
 | `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper |
 | `branding/` | Logo files |

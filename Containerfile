@@ -31,4 +31,4 @@ LABEL org.opencontainers.image.title="Goldfish OS" \
       org.opencontainers.image.revision="${GOLDFISH_GIT_COMMIT}"
 
 # Check that the result is a valid bootc image.
-RUN bootc container lint
+RUN bootc container lint --fatal-warnings
