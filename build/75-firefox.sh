@@ -40,7 +40,8 @@ install -D -m 0644 "$policy_source" /usr/share/goldfish/firefox/policies.json
 # made in advance does not pick up.) English is built in.
 python3 - /usr/share/goldfish/firefox/policies.json "$(bash /ctx/system/usr/libexec/goldfish/env-value /ctx/config/school.env LANGUAGES)" <<'PY'
 import json, os, sys, zipfile
-policy_file, languages = sys.argv[1], sys.argv[2].split()
+policy_file = sys.argv[1]
+languages = [lang.strip() for lang in sys.argv[2].split(",") if lang.strip()]
 policy = json.load(open(policy_file))
 settings = policy["policies"].setdefault("ExtensionSettings", {})
 for lang in languages:
