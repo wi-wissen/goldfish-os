@@ -881,7 +881,9 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
         if python3 -c '
 import sys
 text = open(sys.argv[1]).read()
-streams = text.split("Streams:", 1)[1].split("Video", 1)[0] if "Streams:" in text else ""
+# The audio part of the listing ends at the line "Video" (the stream itself
+# may be called "Videowiedergabe").
+streams = text.split("\nVideo\n", 1)[0].split("Streams:", 1)[1] if "Streams:" in text else ""
 print("audio streams:", " ".join(streams.split()) or "none")
 sys.exit(0 if "output_" in streams else 1)' "$artifacts/video/${file}-audio.txt"; then
             sound=yes
