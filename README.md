@@ -105,22 +105,30 @@ virtual machine and checks this behaviour; its screenshots are attached to the r
 
 ## Installer stick
 
-The workflow [`build-stick`](.github/workflows/build-stick.yml) builds
-`goldfish-installer-<version>.img` with [`installer/build-stick.sh`](installer/build-stick.sh)
-and tests it in two virtual machines (install from the stick, unattended; install over
-the network with the stick pulled after the questions). It runs when started by hand
-(optionally with an image version; empty means the version of `:latest`) and when the
-installer changes, not after every image build: installed devices update themselves.
+The workflow [`build-stick`](.github/workflows/build-stick.yml) builds two stick images
+with [`installer/build-stick.sh`](installer/build-stick.sh), from the same live system
+and with the same `GOLDFISH` drive and questions:
 
-The stick image is about 4 GB, so the USB stick needs 8 GB or more. It has a GPT
-partition table and boots on x86-64 UEFI, also with Secure Boot (Fedora's signed shim,
-GRUB and kernel):
+| Download | Content | Boot menu | Use it when |
+| --- | --- | --- | --- |
+| `goldfish-installer-<version>.img.xz.001`, `.002` (full stick, about 4 GB, USB stick of 8 GB or more) | the installer and the Goldfish OS image | *Install from this stick* (default), *Install over the network* | the device has no network during the installation, or the network is slow |
+| `goldfish-netinstaller-<version>.img.xz` (network stick, about 1.5 GB, one file, any USB stick of 2 GB or more) | the installer only | *Install over the network* | the device has a cable or the Wi-Fi from `goldfish.env` during the installation; quick to download and to write onto several sticks |
+
+`SHA256SUMS` covers all files of both downloads. The workflow tests the sticks in
+virtual machines: the full stick installs from the stick, unattended; the network stick
+installs over the network with the stick pulled after the questions, and it refuses a
+forced installation from the stick. It runs when started by hand (optionally with an
+image version; empty means the version of `:latest`) and when the installer changes,
+not after every image build: installed devices update themselves.
+
+Both sticks have a GPT partition table and boot on x86-64 UEFI, also with Secure Boot
+(Fedora's signed shim, GRUB and kernel):
 
 | Partition | Content |
 | --- | --- |
 | 1 `GOLDFISH`, FAT32, type "Microsoft basic data", 512 MiB | The drive Windows, macOS and Linux show: `goldfish.env.example`, the school's `goldfish.env`, optional `wallpaper.jpg`, `inventory.csv` |
 | 2 EFI system partition, FAT32 | Boot loader at `EFI/BOOT/BOOTX64.EFI`, boot menu (`EFI/BOOT/grub.cfg`), kernel and initramfs of the installer |
-| 3 `GOLDFISH-SYS`, ext4, type "Linux filesystem" | The installer's live system (`LiveOS/squashfs.img`) and the Goldfish OS image as an OCI directory (`oci/`, layers and digests exactly as in the registry) |
+| 3 `GOLDFISH-SYS`, ext4, type "Linux filesystem", sized to its content | The installer's live system (`LiveOS/squashfs.img`), `image.env` and, on the full stick only, the Goldfish OS image as an OCI directory (`oci/`, layers and digests exactly as in the registry) |
 
 Windows gives a drive letter only to the "basic data" partition, so it shows just the
 `GOLDFISH` drive; the EFI system partition and the Linux partition get no drive letter
@@ -166,7 +174,9 @@ installs with `bootc install to-disk`:
    moment to pull the stick, not earlier: the connection to the registry has been
    checked and the inventory line is on the stick.
 6. It erases the disk and installs the image from the stick (*Install from this stick*)
-   or the version from step 4 from the registry. Either way the device follows
+   or the version from step 4 from the registry. The network stick has no image: if
+   an installation from the stick is forced with the kernel argument
+   `goldfish.source=stick`, it stops at the start with a message and changes nothing. Either way the device follows
    `IMAGE:latest` from the registry afterwards, and the first update check downloads
    nothing if that is still the installed version.
 7. It leaves `goldfish.env` (byte for byte, plus `ROOM` and `NUMBER`) and
@@ -179,18 +189,20 @@ If something fails, the screen says so, the log is saved on the stick as
 argument `goldfish.karg=ARG` (repeatable) passes a kernel argument to the installed
 system.
 
-The compressed stick image is larger than 2 GiB, the limit for a file attached to a
+The compressed full stick is larger than 2 GiB, the limit for a file attached to a
 GitHub release, because the image layers on it are already compressed. The workflow
 therefore cuts `goldfish-installer-<version>.img.xz` into parts of 1900 MiB
-(`.img.xz.001`, `.002`, ...) with a `SHA256SUMS` file, which lists the parts and the
-joined file. To join them: on Windows
+(`.img.xz.001`, `.002`, ...); the network stick stays one file,
+`goldfish-netinstaller-<version>.img.xz` (the workflow fails if it reaches 2 GiB). The
+`SHA256SUMS` file lists the parts, the joined file and the network stick. To join the
+parts: on Windows
 `copy /b goldfish-installer-<version>.img.xz.001 + goldfish-installer-<version>.img.xz.002 goldfish-installer-<version>.img.xz`
 (or open the `.001` file with 7-Zip), on Linux and macOS `cat goldfish-installer-<version>.img.xz.0* > goldfish-installer-<version>.img.xz`.
 To check the download, run `sha256sum -c --ignore-missing SHA256SUMS` in the
 download folder on Linux; it checks whichever of the listed files are there (the parts,
 and the joined file once it exists). On Windows, compare the output of
-`certutil -hashfile goldfish-installer-<version>.img.xz SHA256` after joining with the
-line for the `.img.xz` in `SHA256SUMS`.
+`certutil -hashfile goldfish-installer-<version>.img.xz SHA256` after joining (or of
+the network stick's file) with its line in `SHA256SUMS`.
 Rufus (in DD mode), balenaEtcher and Fedora Media Writer write the `.img.xz` directly.
 
 `goldfish.env` on the stick holds `ADMIN_PASSWORD`, `WIFI_SSID`, `WIFI_PASSWORD`,
@@ -204,6 +216,9 @@ Where the installer stick differs from the specification:
 
 - The release file is cut into parts below 2 GiB (`.img.xz.001`, ...), because the
   compressed image does not fit into one release file.
+- There is a second download, the network stick `goldfish-netinstaller-<version>.img.xz`:
+  the same installer without the image, with only the entry *Install over the network*
+  (maintainer's decision of 12 December 2026). The specification names one stick.
 - `inventory.csv` has a header line and uses `;` as separator (`,` for English), so
   that Excel opens it in columns; the specification only names the fields.
 - The boot menu entry accepts `goldfish.karg=ARG` (repeatable), a kernel argument for
@@ -211,6 +226,19 @@ Where the installer stick differs from the specification:
 - With more than one internal disk the installer asks which one to erase (the
   specification assumes one internal disk).
 - `goldfish.env` may also hold `WIFI_HIDDEN`.
+
+Design notes:
+
+- *A stick that boots Goldfish OS itself and installs from it* was considered and left
+  for later. bootc needs the image as container layers, not the unpacked live system,
+  but the layers can sit in a containers-storage inside the same squashfs as the live
+  system (osbuild's [ISO image types](https://osbuild.org/docs/developer-guide/projects/image-builder/advanced/bootc/isos/)
+  with `--bootc-installer-payload-ref`; Bazzite ships its installer this way).
+  Measured on the image of 12 December 2026, the second copy costs about 12 MB in
+  that squashfs, because mksquashfs stores identical files once (2,492 MB without it,
+  2,504 MB with it). The full stick would shrink by about 0.6 GB and still need
+  splitting, and *Install over the network* would need about 3.5 to 4 GB of RAM to run
+  the whole system from memory, so version 1 keeps the small live system.
 
 ## Known limits
 

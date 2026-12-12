@@ -208,6 +208,8 @@ The root account is locked.
 
 One USB stick installs every device: boot from it, answer two questions, and the rest runs unattended. GitHub Actions builds the stick as a single file, `goldfish-installer-<version>.img`, which is written to a USB stick with Rufus, balenaEtcher or Fedora Media Writer.
 
+*Maintainer's instruction of 12 December 2026:* there are two downloads: the full stick as described here, and a small network stick, `goldfish-netinstaller-<version>.img.xz` (one file, below 2 GiB), with the same installer and `GOLDFISH` partition but without the image, whose boot menu offers only *Install over the network*.
+
 ### The GOLDFISH partition
 
 The stick carries a small FAT32 partition named `GOLDFISH` that Windows, macOS and Linux show as a normal drive. It holds the school's secrets and collects the inventory:
