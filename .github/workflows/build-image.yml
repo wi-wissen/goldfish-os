@@ -5,12 +5,22 @@
 # Runs on every push to main and when started by hand (Actions tab, "Run
 # workflow"). A push that only changes the website (site/), the documentation
 # (docs/), README.md or the VM test does not build a new image; a manual run
-# always builds. There is no scheduled build. After a push to the registry,
-# the job "test" runs the VM test (test-vm.yml) on the new image. Each build gets the version
-# YYYY.MM.DD.N (UTC date, N counts the builds of that day) and is pushed as
-# :latest and as :<version>. A manual run on another branch builds and lints
-# the image but does not push it, and neither does a re-run of a run whose
-# commit is no longer the newest on main.
+# always builds. There is no scheduled build.
+#
+# Each build gets the version YYYY.MM.DD.N (UTC date, N counts the builds of
+# that day). The release has three jobs, so that devices only ever get an
+# image that passed the VM test:
+#   1. build_push: builds the image and pushes it as :<version> only.
+#   2. test:       runs the VM test (test-vm.yml) on :<version>.
+#   3. release:    moves :latest, the tag the devices follow, to :<version>.
+# If the test fails, :latest stays where it was; the version tag of the
+# failed build remains in the registry but is never :latest.
+#
+# A manual run on another branch builds and lints the image but does not
+# push it. Nothing is pushed or released if the run's commit is no longer the
+# newest on main (for example a re-run of an old run, or a newer commit
+# arrived during the build or test); a newer image commit gets its own run,
+# and after a commit that builds no image, "Run workflow" builds a new one.
 name: Build image
 
 on:
@@ -43,6 +53,7 @@ jobs:
 
     outputs:
       pushed: ${{ steps.push.outputs.pushed }}
+      version: ${{ steps.push.outputs.version }}
       image: ${{ steps.push.outputs.image }}
 
     steps:
@@ -59,7 +70,7 @@ jobs:
       - name: Read image name from config/school.env
         run: |
           set -euo pipefail
-          image=$(sed -n -E 's/^IMAGE=["]?([^"]*)["]?[[:space:]]*$/\1/p' config/school.env)
+          image=$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE)
           if [ -z "$image" ]; then
             echo "::error::IMAGE is not set in config/school.env"
             exit 1
@@ -119,7 +130,6 @@ jobs:
             --label org.opencontainers.image.source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label org.opencontainers.image.url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --tag "${IMAGE}:${VERSION}" \
-            --tag "${IMAGE}:latest" \
             .
 
       - name: Check version fields
@@ -145,7 +155,7 @@ jobs:
           check "os-release GOLDFISH_GIT_COMMIT" "$(sed -n 's/^GOLDFISH_GIT_COMMIT=//p' <<< "$os_release")" "$GITHUB_SHA"
           echo "All version fields are set."
 
-      - name: Push to GHCR
+      - name: Push to GHCR as :<version>
         id: push
         if: github.ref == 'refs/heads/main'
         env:
@@ -170,16 +180,17 @@ jobs:
             exit 1
           fi
 
-          for tag in "${VERSION}" latest; do
-            podman push "${IMAGE}:${tag}"
-          done
-          echo "pushed=true" >> "$GITHUB_OUTPUT"
-          echo "image=${IMAGE}:${VERSION}" >> "$GITHUB_OUTPUT"
+          # Only the version tag: :latest follows after the VM test (job "release").
+          podman push "${IMAGE}:${VERSION}"
+          {
+            echo "pushed=true"
+            echo "version=${VERSION}"
+            echo "image=${IMAGE}:${VERSION}"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "### Image pushed"
             echo
-            echo "- \`${IMAGE}:${VERSION}\`"
-            echo "- \`${IMAGE}:latest\`"
+            echo "- \`${IMAGE}:${VERSION}\` (becomes \`:latest\` if the VM test passes)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:
@@ -191,3 +202,48 @@ jobs:
     uses: ./.github/workflows/test-vm.yml
     with:
       image: ${{ needs.build_push.outputs.image }}
+
+  release:
+    name: Release as latest
+    # Runs only if the image was pushed and the VM test passed.
+    needs: [build_push, test]
+    if: needs.build_push.outputs.pushed == 'true'
+    runs-on: ubuntu-26.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE_VERSION: ${{ needs.build_push.outputs.image }}
+
+    steps:
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Move :latest to the tested version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # The test took a while; do not publish old code if main moved on.
+          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          if [ "$main_sha" != "$GITHUB_SHA" ]; then
+            echo "::warning::Not released: this run built ${GITHUB_SHA}, but main is now at ${main_sha}. ${IMAGE_VERSION} stays in the registry, :latest is unchanged."
+            exit 0
+          fi
+
+          # Same registry and repository: only the manifest is copied, the
+          # digest stays the same.
+          latest="${IMAGE_VERSION%:*}:latest"
+          skopeo copy --preserve-digests "docker://${IMAGE_VERSION}" "docker://${latest}"
+          {
+            echo "### Released"
+            echo
+            echo "- \`${latest}\` now points to \`${IMAGE_VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
