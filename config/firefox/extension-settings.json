@@ -1,0 +1,24 @@
+{
+  "myallychou@gmail.com": {
+    "hide_feed": true,
+    "hide_sidebar": true,
+    "hide_endscreen": true,
+    "hide_cards": true,
+    "hide_shorts": true,
+    "hide_comments": true,
+    "hide_mix": true,
+    "hide_merch": true,
+    "hide_notifs": true,
+    "hide_search": true,
+    "hide_moreyt": true,
+    "hide_subs": true,
+    "hide_autoplay": true,
+    "hide_annotations": true,
+    "hide_meta": false,
+    "hide_bar": false,
+    "hide_channel": false,
+    "hide_desc": false,
+    "hide_header": false,
+    "hide_trending": false
+  }
+}

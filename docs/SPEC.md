@@ -161,6 +161,7 @@ A fontconfig rule maps Aptos to Intos system-wide. The same mapping is set in Li
 Set through `policies.json`:
 
 - uBlock Origin and Unhook are installed and cannot be removed; uBlock Origin has the German filter list enabled.
+- QR Beam is installed and cannot be removed, like uBlock Origin and Unhook: it shows the address of the current page large and as a QR code, for projectors in the classroom.
 - German interface, English available.
 - Clean start page: no sponsored tiles, no recommended stories, no first-run and "what's new" pages.
 - Passwords are not offered for saving; telemetry and the default-browser question are off.
