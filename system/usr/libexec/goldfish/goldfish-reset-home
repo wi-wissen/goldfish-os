@@ -5,8 +5,8 @@
 #
 # Called by goldfish-reset-home.service at every boot. The service runs
 # before systemd-logind, so no session and no user manager of the account
-# can run yet, and before NetworkManager and bluetoothd, whose files it
-# cleans up. If this script fails, the login screen does not start (see
+# can run yet, and before NetworkManager, bluetoothd and colord, whose files
+# it cleans up. If this script fails, the login screen does not start (see
 # gdm.service.d/goldfish.conf) and goldfish-boot-failure@.service shows a
 # message on the screen.
 set -euo pipefail
@@ -41,6 +41,11 @@ fi
 
 # 3. The home directory.
 echo "Resetting ${home}"
+# Deleting a home with very many files can take a while; say so on the boot
+# screen (if the boot splash is shown).
+if plymouth --ping 2> /dev/null; then
+    plymouth display-message --text="Goldfish OS: resetting the shared account ..." || true
+fi
 # --one-file-system: never follow a mount point (for example a USB stick)
 # out of the home directory.
 rm -rf --one-file-system "$home"
@@ -55,26 +60,61 @@ chmod 0700 "$home"
 # Files copied from /usr carry the wrong SELinux label for a home directory.
 restorecon -R "$home"
 
-# Steps 1 to 3 must succeed, otherwise the account is not logged in. The
+# 4. Desktop settings that bind only this account: the dconf profile
+#    /etc/dconf/profile/schule adds the database "schule" (no lock screen,
+#    locked settings; from config/dconf/schule.d/) in front of the one all
+#    accounts use. dconf reads /run/dconf/user/<uid> before anything a user
+#    can set (such as DCONF_PROFILE), and /run is root's and new at every
+#    boot, so the account cannot escape it. Other accounts (admin) have no
+#    such file and get the normal profile "user", with GNOME's lock screen.
+install -d -m 0755 /run/dconf /run/dconf/user
+ln -sfn /etc/dconf/profile/schule "/run/dconf/user/${uid}"
+echo "dconf profile for ${user}: /etc/dconf/profile/schule"
+
+# Steps 1 to 4 must succeed, otherwise the account is not logged in. The
 # clean-up below only warns if something goes wrong, so that a small problem
 # does not keep the device from starting.
 warn() { echo "Warning: $*" >&2; }
 
-# 4. Files of the account outside its home, for example in /var/tmp or a mail
+# 5. Files of the account outside its home, for example in /var/tmp or a mail
 #    spool (/tmp and /dev/shm are in memory anyway). Directories that are
-#    large and never belong to the account are skipped. Paths are printed to
-#    the journal before they are removed.
-{ find /etc /var -xdev \
+#    large and never belong to the account are skipped. Only the number of
+#    removed paths is logged: printing each name would let a file name with
+#    a line break forge journal lines, and would slow down the boot when
+#    there are very many files.
+count=$(find /etc /var -xdev \
     \( -path /var/home -o -path /var/lib/flatpak -o -path /var/lib/containers \
        -o -path /var/lib/ostree -o -path /var/log/journal \) -prune \
-    -o -uid "$uid" -print0 |
-    while IFS= read -r -d '' path; do
-        echo "Removing ${path}"
-        rm -rf --one-file-system "$path"
-    done
-} || warn "could not remove all files of ${user} outside its home."
+    -o -uid "$uid" -printf . 2> /dev/null | wc -c) || true
+if [ "$count" -gt 0 ]; then
+    echo "Removing ${count} file(s) and directories of ${user} outside its home."
+    find /etc /var -xdev \
+        \( -path /var/home -o -path /var/lib/flatpak -o -path /var/lib/containers \
+           -o -path /var/lib/ostree -o -path /var/log/journal \) -prune \
+        -o -uid "$uid" -prune -exec rm -rf --one-file-system {} + ||
+        warn "could not remove all files of ${user} outside its home."
+fi
+# /var/tmp is the only directory on the disk that every account may write
+# to. Programs of the account can also create files there under other user
+# IDs: the extra ID ranges of rootless containers, or the transient ranges
+# that systemd-nsresourced hands out to unprivileged user namespaces. So
+# everything at the top of /var/tmp that belongs neither to root nor to the
+# admin account is removed as well. Nothing that must survive a restart
+# lives there: root's own entries (for example the private /tmp directories
+# of services that already started in this boot) are kept.
+keep_uids=(-uid 0)
+if admin_uid=$(id -u admin 2> /dev/null); then
+    keep_uids+=(-o -uid "$admin_uid")
+fi
+count=$(find /var/tmp -xdev -mindepth 1 -maxdepth 1 ! \( "${keep_uids[@]}" \) -printf . | wc -c) || true
+if [ "$count" -gt 0 ]; then
+    echo "Removing ${count} entries of other user IDs from /var/tmp."
+    find /var/tmp -xdev -mindepth 1 -maxdepth 1 ! \( "${keep_uids[@]}" \) \
+        -exec rm -rf --one-file-system {} + ||
+        warn "could not clean up /var/tmp."
+fi
 
-# 5. Files that belong to root but hold data of the account.
+# 6. Files that belong to root but hold data of the account.
 # Settings GNOME keeps for each account (language, picture, real name).
 rm -f "/var/lib/AccountsService/users/${user}" "/var/lib/AccountsService/icons/${user}"
 # The real name is kept in /etc/passwd; Settings lets the account change it.
@@ -85,23 +125,55 @@ if [ "$(getent passwd "$user" | cut -d: -f5)" != Schule ]; then
         warn "could not restore the real name of ${user}."
     fi
 fi
+# Colour profiles that a user assigned to a screen or printer in Settings
+# (colord's saved devices and assignments). colord is not running yet (the
+# service starts after this one) and recreates both files; printers register
+# themselves again.
+rm -f /var/lib/colord/mapping.db /var/lib/colord/storage.db
 # Crash dumps of the account's programs (memory contents) ...
 rm -f /var/lib/systemd/coredump/core.*."${uid}".*
 # ... and journal files of the account from before journald kept everything
 # in the system journal (see journald.conf.d/50-goldfish.conf).
 rm -f /var/log/journal/*/user-"${uid}".journal /var/log/journal/*/user-"${uid}"@*.journal*
 
-# 6. Network and Bluetooth state the account can change.
-# Network connections the account created for itself (NetworkManager keeps
-# them in /etc with "permissions=user:schule"). The device's own Wi-Fi
-# connection is not affected.
-for connection in /etc/NetworkManager/system-connections/*.nmconnection; do
+# 7. Network and Bluetooth state the account can change.
+# Network connections the account created for itself, for example a Wi-Fi
+# network or a phone's hotspot it joined in GNOME. NetworkManager keeps them
+# in /etc, with the account in the "permissions" list of the [connection]
+# section, written as "user:schule:;" (or "user:schule;" by hand). The polkit
+# rule (10-goldfish.rules) lets the account create only such connections, so
+# every connection without it in that list was made by root or the admin and
+# stays: the device's own Wi-Fi (goldfish-wifi) and connections the admin
+# added.
+connection_belongs_to_user() { # file
+    local value entry kind name
+    # The value of permissions= in the [connection] section ("key = value"
+    # with spaces is valid, too).
+    value=$(awk '
+        /^[[:space:]]*\[/ { section = $0; gsub(/[[:space:]]/, "", section); next }
+        section == "[connection]" && /^[[:space:]]*permissions[[:space:]]*=/ {
+            sub(/^[^=]*=[[:space:]]*/, ""); print
+        }' "$1")
+    # A list of entries separated by ";", each "user:<name>" or
+    # "user:<name>:<reserved>".
+    IFS=';' read -r -a entries <<< "$value"
+    for entry in "${entries[@]}"; do
+        IFS=: read -r kind name _ <<< "$entry"
+        if [ "$kind" = user ] && [ "$name" = "$user" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+removed=0
+for connection in /etc/NetworkManager/system-connections/*; do
     [ -f "$connection" ] || continue
-    if grep -q -E "^permissions=.*user:${user}(;|\$)" "$connection"; then
-        echo "Removing network connection ${connection}"
+    if connection_belongs_to_user "$connection"; then
         rm -f "$connection"
+        removed=$((removed + 1))
     fi
 done
+echo "Removed ${removed} network connection(s) of ${user}."
 # Wi-Fi or mobile data switched off by a user stays off after a restart
 # unless NetworkManager's state file is removed; without it, all are on.
 rm -f /var/lib/NetworkManager/NetworkManager.state

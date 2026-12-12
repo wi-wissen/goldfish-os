@@ -10,7 +10,7 @@
 Description=Reset the home directory of the shared account
 After=local-fs.target systemd-sysusers.service
 Before=systemd-logind.service systemd-user-sessions.service display-manager.service
-Before=NetworkManager.service bluetooth.service
+Before=NetworkManager.service bluetooth.service colord.service
 OnFailure=goldfish-boot-failure@%N.service
 
 [Service]
@@ -19,6 +19,10 @@ Type=oneshot
 # if the login screen is restarted.
 RemainAfterExit=yes
 ExecStart=/usr/libexec/goldfish/goldfish-reset-home
+# No time limit. A limit would only turn a slow reset (a home with millions
+# of files) into a failed one, and then the shared account would not be
+# logged in at all. The script shows a message on the boot screen instead.
+TimeoutStartSec=infinity
 
 [Install]
 WantedBy=multi-user.target
