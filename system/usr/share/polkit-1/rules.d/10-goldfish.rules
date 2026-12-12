@@ -1,16 +1,51 @@
 // Polkit rules of Goldfish OS. Files in this directory are read in name
 // order; "10-" puts these rules before Fedora's own ones.
 
-// The shared account may not install, remove or update software, not even
-// when someone types the admin password into a prompt.
+// What the shared account may not do, not even when someone types the admin
+// password into a prompt: everything that would change the system or
+// survive the reset at the next boot. (Plain ECMAScript 5: polkit's
+// JavaScript engine does not know newer syntax such as "let".)
 polkit.addRule(function(action, subject) {
-    if (subject.user == "schule" &&
-        (action.id.indexOf("org.freedesktop.Flatpak.") == 0 ||
-         action.id.indexOf("org.projectatomic.rpmostree1.") == 0 ||
-         action.id.indexOf("org.freedesktop.packagekit.") == 0 ||
-         action.id.indexOf("org.rpm.dnf.") == 0 ||
-         action.id.indexOf("io.github.wi_wissen.GoldfishOS.") == 0)) {
+    if (subject.user != "schule") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var deniedPrefixes = [
+        // Installing, removing or updating software for the whole system.
+        // (Flatpak installs into the account's own home stay possible; they
+        // disappear with the home at the next restart.)
+        "org.freedesktop.Flatpak.",
+        "org.projectatomic.rpmostree1.",
+        "org.freedesktop.packagekit.",
+        "org.rpm.dnf.",
+        "org.freedesktop.sysupdate1.",
+        // Firmware updates and firmware settings.
+        "org.freedesktop.fwupd.",
+        // Goldfish's own admin actions (Device setup).
+        "io.github.wi_wissen.GoldfishOS."
+    ];
+    var deniedActions = [
+        // Lingering starts the account's own services at boot without a
+        // login, before and around the reset of its home.
+        "org.freedesktop.login1.set-self-linger",
+        "org.freedesktop.login1.set-user-linger",
+        // Restarting into the firmware setup or the boot menu, or with
+        // special restart parameters.
+        "org.freedesktop.login1.set-reboot-to-firmware-setup",
+        "org.freedesktop.login1.set-reboot-to-boot-loader-menu",
+        "org.freedesktop.login1.set-reboot-to-boot-loader-entry",
+        "org.freedesktop.login1.set-reboot-parameter",
+        // Changing network connections of the whole device, including its
+        // Wi-Fi, and reading their passwords. Connections the account makes
+        // for itself stay allowed; they are removed at the next boot.
+        "org.freedesktop.NetworkManager.settings.modify.system"
+    ];
+    if (deniedActions.indexOf(action.id) >= 0) {
         return polkit.Result.NO;
+    }
+    for (var i = 0; i < deniedPrefixes.length; i++) {
+        if (action.id.indexOf(deniedPrefixes[i]) == 0) {
+            return polkit.Result.NO;
+        }
     }
     return polkit.Result.NOT_HANDLED;
 });

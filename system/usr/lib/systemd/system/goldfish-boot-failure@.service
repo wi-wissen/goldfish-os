@@ -1,0 +1,13 @@
+# Started when goldfish-reset-home.service or goldfish-firstboot-setup.service
+# fails (OnFailure=). The login screen does not start then; this unit shows a
+# message in English and German on the text console instead (see
+# goldfish-boot-failure).
+[Unit]
+Description=Show on the screen that %i.service failed
+After=%i.service
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-boot-failure %i
+StandardOutput=journal+console

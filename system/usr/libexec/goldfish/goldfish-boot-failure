@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Shows on the screen that a step before the login failed, in English and
+# German. Called by goldfish-boot-failure@.service when
+# goldfish-reset-home.service or goldfish-firstboot-setup.service fails.
+#
+#   goldfish-boot-failure UNIT        (UNIT without ".service")
+#
+# The login screen does not start in that case (gdm.service.d/goldfish.conf),
+# so the device shows the text console. The message is written to
+# /etc/issue.d/, which the text console's login prompt (agetty) shows above
+# "login:"; systemd-tmpfiles removes it again at the next boot. The admin can
+# log in there with the admin password.
+set -euo pipefail
+
+unit=$1
+issue=/etc/issue.d/50-goldfish-${unit}.issue
+
+# The last lines the failed program wrote (not systemd's own messages about
+# the unit), for the message. Backslashes are removed because agetty would
+# read them as escape sequences.
+# shellcheck disable=SC1003 # '\\' is one backslash for tr
+details=$(journalctl --boot "_SYSTEMD_UNIT=${unit}.service" --output=cat --lines=4 --no-pager 2> /dev/null |
+    tr -d '\\' || true)
+
+case "$unit" in
+    goldfish-reset-home)
+        message="Goldfish OS: The shared account could not be reset, so it is not logged in.
+Restart the device. If this message appears again, log in as admin and check:
+  journalctl -b -u goldfish-reset-home.service
+
+Goldfish OS: Das gemeinsame Konto konnte nicht zurückgesetzt werden und wird
+deshalb nicht angemeldet. Bitte das Gerät neu starten. Erscheint diese Meldung
+wieder, als admin anmelden und nachsehen:
+  journalctl -b -u goldfish-reset-home.service"
+        ;;
+    goldfish-firstboot-setup)
+        message="Goldfish OS: The device settings from the installation could not be applied.
+Correct goldfish.env on the installer stick and install the device again.
+
+Goldfish OS: Die Geräteeinstellungen aus der Installation konnten nicht
+übernommen werden. Bitte goldfish.env auf dem Installations-Stick korrigieren
+und das Gerät neu installieren."
+        ;;
+    *)
+        message="Goldfish OS: ${unit}.service failed. / ${unit}.service ist fehlgeschlagen."
+        ;;
+esac
+
+text="
+${message}
+
+Error / Fehler:
+${details:-(no details / keine Details)}
+"
+
+# In the journal and on the system console (serial console, boot screen).
+echo "$text"
+
+install -d -m 0755 /etc/issue.d
+printf '%s\n' "$text" > "${issue}.new"
+chmod 0644 "${issue}.new"
+mv "${issue}.new" "$issue"
+
+# The text console on tty1 is normally kmscon, which does not show
+# /etc/issue.d. Start the classic agetty console there instead; it replaces
+# kmscon on tty1 for this boot (the two units conflict). --no-block, because
+# the console waits for systemd-user-sessions.service, which waits for us.
+systemctl start --no-block getty@tty1.service || true
+# Consoles that are already running show the new message.
+agetty --reload 2> /dev/null || true

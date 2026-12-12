@@ -1,24 +1,45 @@
 #!/usr/bin/env bash
 # Deletes the home directory of the shared account and rebuilds it from the
-# template in the image (config/home-template/ in the repository).
-# Called by goldfish-reset-home.service at every boot, before any login.
+# template in the image (config/home-template/ in the repository), and removes
+# what the account can leave behind elsewhere on the disk.
+#
+# Called by goldfish-reset-home.service at every boot. The service runs
+# before systemd-logind, so no session and no user manager of the account
+# can run yet, and before NetworkManager and bluetoothd, whose files it
+# cleans up. If this script fails, the login screen does not start (see
+# gdm.service.d/goldfish.conf) and goldfish-boot-failure@.service shows a
+# message on the screen.
 set -euo pipefail
 
 user=schule
 home=/var/home/${user}
 template=/usr/share/goldfish/home-template
 
-if ! id "$user" > /dev/null 2>&1; then
+uid=$(id -u "$user") || {
     echo "User ${user} does not exist." >&2
     exit 1
+}
+
+# 1. Lingering would let systemd-logind start the account's own services at
+#    boot, without a login (loginctl enable-linger). Polkit no longer allows
+#    the account to switch it on; remove it in case it was switched on before.
+rm -f "/var/lib/systemd/linger/${user}"
+
+# 2. Nothing of the account may run while its files are removed. At this
+#    point nothing should; stop whatever does.
+if pkill -KILL -u "$user"; then
+    echo "Stopped leftover processes of ${user}."
+    for _ in $(seq 50); do
+        pgrep -u "$user" > /dev/null || break
+        sleep 0.1
+    done
+    if pgrep -u "$user" > /dev/null; then
+        echo "Processes of ${user} are still running, not resetting." >&2
+        exit 1
+    fi
 fi
 
-# Never pull the home away from a running session.
-if pgrep -u "$user" > /dev/null; then
-    echo "${user} has running processes, not resetting the home directory." >&2
-    exit 1
-fi
-
+# 3. The home directory.
 echo "Resetting ${home}"
 # --one-file-system: never follow a mount point (for example a USB stick)
 # out of the home directory.
@@ -34,10 +55,58 @@ chmod 0700 "$home"
 # Files copied from /usr carry the wrong SELinux label for a home directory.
 restorecon -R "$home"
 
-# Things the user can leave behind outside the home directory:
-# files in /var/tmp (/tmp is in memory anyway) ...
-find /var/tmp -xdev -user "$user" -delete || echo "Warning: could not remove everything of ${user} in /var/tmp." >&2
-# ... and the settings GNOME keeps for each account (language, picture).
+# Steps 1 to 3 must succeed, otherwise the account is not logged in. The
+# clean-up below only warns if something goes wrong, so that a small problem
+# does not keep the device from starting.
+warn() { echo "Warning: $*" >&2; }
+
+# 4. Files of the account outside its home, for example in /var/tmp or a mail
+#    spool (/tmp and /dev/shm are in memory anyway). Directories that are
+#    large and never belong to the account are skipped. Paths are printed to
+#    the journal before they are removed.
+{ find /etc /var -xdev \
+    \( -path /var/home -o -path /var/lib/flatpak -o -path /var/lib/containers \
+       -o -path /var/lib/ostree -o -path /var/log/journal \) -prune \
+    -o -uid "$uid" -print0 |
+    while IFS= read -r -d '' path; do
+        echo "Removing ${path}"
+        rm -rf --one-file-system "$path"
+    done
+} || warn "could not remove all files of ${user} outside its home."
+
+# 5. Files that belong to root but hold data of the account.
+# Settings GNOME keeps for each account (language, picture, real name).
 rm -f "/var/lib/AccountsService/users/${user}" "/var/lib/AccountsService/icons/${user}"
+# The real name is kept in /etc/passwd; Settings lets the account change it.
+if [ "$(getent passwd "$user" | cut -d: -f5)" != Schule ]; then
+    if usermod --comment Schule "$user"; then
+        echo "Real name of ${user} restored."
+    else
+        warn "could not restore the real name of ${user}."
+    fi
+fi
+# Crash dumps of the account's programs (memory contents) ...
+rm -f /var/lib/systemd/coredump/core.*."${uid}".*
+# ... and journal files of the account from before journald kept everything
+# in the system journal (see journald.conf.d/50-goldfish.conf).
+rm -f /var/log/journal/*/user-"${uid}".journal /var/log/journal/*/user-"${uid}"@*.journal*
+
+# 6. Network and Bluetooth state the account can change.
+# Network connections the account created for itself (NetworkManager keeps
+# them in /etc with "permissions=user:schule"). The device's own Wi-Fi
+# connection is not affected.
+for connection in /etc/NetworkManager/system-connections/*.nmconnection; do
+    [ -f "$connection" ] || continue
+    if grep -q -E "^permissions=.*user:${user}(;|\$)" "$connection"; then
+        echo "Removing network connection ${connection}"
+        rm -f "$connection"
+    fi
+done
+# Wi-Fi or mobile data switched off by a user stays off after a restart
+# unless NetworkManager's state file is removed; without it, all are on.
+rm -f /var/lib/NetworkManager/NetworkManager.state
+# Bluetooth devices paired by a user (one directory per device address in
+# the adapter's directory). The adapter's own settings are kept.
+rm -rf /var/lib/bluetooth/*/[0-9A-F][0-9A-F]:*:* /var/lib/bluetooth/*/cache
 
 echo "Done."

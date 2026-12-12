@@ -1,13 +1,23 @@
-# Rebuilds the home directory of the shared account at every boot.
-# It runs before any login is possible, so nobody uses the home while it is
-# being replaced.
+# Rebuilds the home directory of the shared account at every boot and removes
+# what the account left elsewhere (see goldfish-reset-home).
+#
+# It runs before systemd-logind, so no session and no user manager of the
+# account (lingering) can start while the home is being replaced. The login
+# screen requires it (gdm.service.d/goldfish.conf): if the reset fails, the
+# shared account is not logged in and goldfish-boot-failure@.service shows a
+# message on the screen instead.
 [Unit]
 Description=Reset the home directory of the shared account
 After=local-fs.target systemd-sysusers.service
-Before=systemd-user-sessions.service display-manager.service
+Before=systemd-logind.service systemd-user-sessions.service display-manager.service
+Before=NetworkManager.service bluetooth.service
+OnFailure=goldfish-boot-failure@%N.service
 
 [Service]
 Type=oneshot
+# Counts as active until shutdown, so the reset runs only once per boot, even
+# if the login screen is restarted.
+RemainAfterExit=yes
 ExecStart=/usr/libexec/goldfish/goldfish-reset-home
 
 [Install]
