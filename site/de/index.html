@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Goldfish OS – der Schulcomputer, der vergisst</title>
+  <meta name="description" content="Goldfish OS ist ein freies Linux-System für gemeinsam genutzte Schulcomputer. Nach jedem Neustart ist der Desktop wieder sauber und überall gleich.">
+  <link rel="canonical" href="https://wi-wissen.github.io/goldfish-os/de/">
+  <link rel="alternate" hreflang="en" href="https://wi-wissen.github.io/goldfish-os/">
+  <link rel="alternate" hreflang="de" href="https://wi-wissen.github.io/goldfish-os/de/">
+  <link rel="alternate" hreflang="x-default" href="https://wi-wissen.github.io/goldfish-os/">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="./" aria-label="Goldfish OS – Startseite">
+        <img src="../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <nav class="lang-switch" aria-label="Sprache">
+        <a href="../" hreflang="en" lang="en" data-set-lang="en">English</a>
+        <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+      </nav>
+    </header>
+
+    <div class="wrap hero">
+      <div>
+        <h1>Der Schulcomputer, der <em>vergisst</em>.</h1>
+        <p class="lead">Goldfish OS ist ein freies Linux-System für Computer, an denen viele Menschen arbeiten. Was auch immer in der letzten Stunde passiert ist: Nach einem Neustart ist der Desktop wieder aufgeräumt.</p>
+        <div class="actions">
+          <a class="button button-primary" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+            Installer herunterladen
+          </a>
+          <a class="button button-ghost" href="#how">So funktioniert’s</a>
+        </div>
+      </div>
+      <div class="bowl">
+        <img src="../img/mark.svg" alt="" width="64" height="64">
+        <span class="bubble"></span>
+        <span class="bubble"></span>
+        <span class="bubble"></span>
+      </div>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <main id="main">
+    <section class="shots" id="screenshots" aria-labelledby="screenshots-title">
+      <div class="wrap">
+        <h2 id="screenshots-title" class="visually-hidden">Bildschirmfotos des Desktops</h2>
+        <!--
+          Screenshots: put the files into site/img/ and replace the placeholder
+          <div> below with:
+            <img src="../img/screenshot-desktop.png" width="1920" height="1080"
+                 alt="Der Desktop von Goldfish OS mit der Taskleiste am unteren Rand">
+          Further screens (screenshot-startmenu.png, screenshot-office.png) go into
+          their own <figure class="screen"> in the same way.
+        -->
+        <figure class="screen">
+          <div class="placeholder" role="img" aria-label="Platzhalter: Bildschirmfotos des Desktops folgen">
+            <img src="../img/mark.svg" alt="" width="64" height="64">
+            <strong>Bildschirmfotos folgen</strong>
+            <span>Sobald der Desktop fertig ist, zeigen wir ihn hier.</span>
+          </div>
+          <figcaption>Ein vertrauter Desktop: Taskleiste unten, Startmenü auf der Windows-Taste und Fenster, die sich wie gewohnt minimieren, maximieren und schließen lassen.</figcaption>
+        </figure>
+
+        <ul class="feature-strip">
+          <li><strong>Sofort vertraut</strong>Taskleiste, Startmenü und Fensterknöpfe wie unter Windows.</li>
+          <li><strong>Immer aufgeräumt</strong>Jeder Neustart bringt denselben sauberen Desktop zurück.</li>
+          <li><strong>Stört nie</strong>Updates laden still im Hintergrund und gelten ab dem nächsten Neustart.</li>
+          <li><strong>Deutsch und Englisch</strong>Die Oberfläche ist deutsch, Englisch ist mit dabei.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">So funktioniert’s</span>
+          <h2 id="how-title">Drei Schritte – danach läuft es von allein</h2>
+          <p>Kein Server in der Schule, keine Änderungen am Netzwerk, kein Nachpflegen einzelner Rechner.</p>
+        </div>
+
+        <ol class="steps">
+          <li class="card">
+            <h3>Bauen</h3>
+            <p>GitHub baut das komplette System aus ein paar einfachen Dateien. Jede Änderung ergibt eine neue Version, und die Rechner holen sie sich selbstständig.</p>
+          </li>
+          <li class="card">
+            <h3>Vom Stick installieren</h3>
+            <p>Rechner vom USB-Stick starten, zwei Fragen beantworten – Raum und Nummer –, fertig. Den Rest erledigt der Installer allein. WLAN-Zugang und Admin-Passwort liegen auf dem Stick, nicht im Internet.</p>
+          </li>
+          <li class="card">
+            <h3>Neu starten, alles sauber</h3>
+            <p>Der Rechner meldet sich automatisch mit einem gemeinsamen Konto an. Bei jedem Neustart wird dieses Konto geleert und frisch eingerichtet.</p>
+          </li>
+        </ol>
+
+        <div class="restart">
+          <div class="card">
+            <h3>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8"/></svg>
+              Nach dem Neustart weg
+            </h3>
+            <ul class="checklist gone">
+              <li>Downloads und gespeicherte Dokumente</li>
+              <li>Browserverlauf und vergessene Anmeldungen</li>
+              <li>Geänderte Einstellungen in Apps</li>
+              <li>Alles, was jemand für sich selbst installiert hat</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.1 8 7.5 9.5 4.4-1.5 7.5-5.1 7.5-9.5V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+              Bleibt erhalten
+            </h3>
+            <ul class="checklist kept">
+              <li>Das System und alle Apps</li>
+              <li>Der Name des Rechners und seine WLAN-Verbindung</li>
+              <li>Drucker, die der Admin eingerichtet hat</li>
+              <li>Das Admin-Konto mit seinen Dateien</li>
+            </ul>
+          </div>
+        </div>
+        <p class="note">Schülerinnen, Schüler und Lehrkräfte arbeiten im gemeinsamen Konto: ohne Passwort und ohne die Möglichkeit, etwas zu installieren. Ein eigenes Admin-Konto mit Passwort behält seine Dateien und darf Einstellungen ändern.</p>
+      </div>
+    </section>
+
+    <section id="included" aria-labelledby="included-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Was drin ist</span>
+          <h2 id="included-title">Alles für den Unterricht, nichts einzurichten</h2>
+          <p>Die Apps werden beim ersten Start automatisch installiert und halten sich selbst aktuell. Es gibt keinen App-Store und keine Willkommensdialoge, die erst weggeklickt werden müssen.</p>
+        </div>
+
+        <div class="groups">
+          <div class="card group">
+            <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg></span>Internet und Dateien</h3>
+            <ul class="applist">
+              <li><b>Firefox</b> mit uBlock Origin gegen Werbung und Unhook, das bei YouTube Empfehlungen, Shorts und Kommentare ausblendet</li>
+              <li><b>Dateien</b> für USB-Sticks, auch mit BitLocker verschlüsselte</li>
+              <li><b>LocalSend</b>, um Dateien zwischen Rechnern und Handys in der Nähe zu verschicken</li>
+            </ul>
+          </div>
+          <div class="card group">
+            <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5M8.5 12.5h7M8.5 16h7"/></svg></span>Schreiben und Büro</h3>
+            <ul class="applist">
+              <li><b>LibreOffice</b> mit Registerkarten wie bei Microsoft Office; öffnet und speichert Word-, Excel- und PowerPoint-Dateien</li>
+              <li><b>Texteditor</b> und <b>Taschenrechner</b></li>
+              <li>Passende Ersatzschriften für Arial, Times New Roman, Calibri, Cambria und Aptos, damit Seitenumbrüche dort bleiben, wo sie hingehören</li>
+            </ul>
+          </div>
+          <div class="card group">
+            <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="12" height="15" rx="1.5"/><path d="M8 21h10.5a1.5 1.5 0 0 0 1.5-1.5V7"/><path d="M7.5 8h5M7.5 11.5h5"/></svg></span>PDFs und Papier</h3>
+            <ul class="applist">
+              <li><b>Dokumentenbetrachter</b> zum Lesen von PDFs</li>
+              <li><b>PDF Arranger</b> zum Zusammenfügen, Aufteilen und Umsortieren von Seiten</li>
+              <li><b>Dokumentenscanner</b> für Netzwerk- und USB-Scanner</li>
+              <li>Drucker im Netzwerk werden automatisch gefunden</li>
+            </ul>
+          </div>
+          <div class="card group">
+            <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m10 9.5 4.5 2.5-4.5 2.5z"/></svg></span>Bild, Ton und Video</h3>
+            <ul class="applist">
+              <li><b>Bildbetrachter</b> zum Ansehen, Zuschneiden und Drehen von Fotos</li>
+              <li><b>Videoplayer</b> für MP4, MKV und andere gängige Formate</li>
+              <li><b>Concat</b> für den Videoschnitt mit mehreren Spuren, Titeln und Übergängen</li>
+              <li><b>Tonaufnahme</b>, zum Beispiel für Hörspiele</li>
+              <li><b>Parabolic</b>, um Videos aus dem Netz für den Unterricht herunterzuladen</li>
+            </ul>
+          </div>
+          <div class="card group">
+            <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 17a4 4 0 0 1 4 4M3.5 13a8 8 0 0 1 8 8"/><path d="M3.5 9V6A1.5 1.5 0 0 1 5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5h-4"/><circle cx="3.75" cy="20.75" r=".5"/></svg></span>Im Klassenzimmer</h3>
+            <ul class="applist">
+              <li><b>Network Displays</b>, um den Bildschirm drahtlos auf Miracast- und Chromecast-Beamer zu bringen</li>
+              <li><b>Impression</b>, um Abbilder wie den Installer auf USB-Sticks zu schreiben</li>
+              <li><b>Secrets</b> für KeePass-Passwortdateien vom Stick oder aus der Cloud</li>
+            </ul>
+          </div>
+          <div class="card group">
+            <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.01"/></svg></span>Den Überblick behalten</h3>
+            <ul class="applist">
+              <li><b>Geräteinfo</b> zeigt Rechnername, Version und ob ein Update auf den Neustart wartet</li>
+              <li><b>Ressourcen</b> zeigt laufende Apps und die Auslastung</li>
+              <li><b>Terminal</b> für die Kommandozeile</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="extras">
+          <div class="card">
+            <h3>Updates ohne Überraschungen</h3>
+            <p>Eine neue Version lädt im Hintergrund, während gearbeitet wird, und ist ab dem nächsten Neustart aktiv. Von sich aus startet der Rechner nie neu. Die vorherige Version bleibt zur Sicherheit auf der Festplatte.</p>
+          </div>
+          <div class="card">
+            <h3>Alle Rechner sind gleich</h3>
+            <p>Ein System für alle Geräte, an einer Stelle gebaut. Die Rechner unterscheiden sich nur im Namen, etwa <code>204-07</code> oder <code>laptop-12</code>, sowie im WLAN-Zugang und im Admin-Passwort.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="fork" id="fork" aria-labelledby="fork-title">
+      <div class="wrap fork-grid">
+        <div>
+          <span class="eyebrow">Für die eigene Schule</span>
+          <h2 id="fork-title">Ein Ordner macht es zum eigenen System</h2>
+          <p>Goldfish OS ist Open Source. Eine Schule kopiert das Projekt auf GitHub, passt eine Handvoll Dateien an und bekommt ihr eigenes System – kostenlos gebaut von GitHub.</p>
+          <ol class="fork-steps">
+            <li><strong>Repository forken.</strong> Das ist die eigene Kopie auf GitHub.</li>
+            <li><strong>Den Ordner <code>config/</code> anpassen.</strong> Alles, was eine Schule ändert, steht dort und nirgends sonst.</li>
+            <li><strong>GitHub bauen lassen.</strong> Jede Änderung ergibt eine neue Version, die sich die Rechner selbst holen.</li>
+            <li><strong>Stick vorbereiten.</strong> Installer auf einen USB-Stick schreiben und WLAN-Zugang und Admin-Passwort dort eintragen. Ins Repository kommen sie nie.</li>
+          </ol>
+          <p>Die Schritt-für-Schritt-Anleitung steht in der <a href="https://github.com/wi-wissen/goldfish-os#readme" hreflang="en">README auf GitHub</a> (auf Englisch).</p>
+        </div>
+        <div class="card files">
+          <h3>Was sich anpassen lässt</h3>
+          <dl>
+            <dt>Sprache, Tastatur und Zeitzone</dt>
+            <dd>Je eine Zeile in <code>school.env</code>. Die erste Sprache ist die Systemsprache, die übrigen lassen sich in den Einstellungen wählen.</dd>
+            <dt>Apps</dt>
+            <dd>Eine App pro Zeile in <code>flatpaks.list</code>.</dd>
+            <dt>Browser und Desktop</dt>
+            <dd>Firefox-Erweiterungen und Startseite, Taskleiste und Startmenü.</dd>
+            <dt>Hintergrundbild</dt>
+            <dd><code>wallpaper.jpg</code> austauschen, zum Beispiel gegen ein Foto der eigenen Schule.</dd>
+          </dl>
+          <figure class="wallpaper">
+            <img src="../img/wallpaper-640.jpg" srcset="../img/wallpaper-640.jpg 640w, ../img/wallpaper-1200.jpg 1200w" sizes="(max-width: 48rem) 100vw, 30rem" width="640" height="427" loading="lazy" alt="Ein Eisvogel mit orangefarbener Brust und blauem Rücken sitzt auf einem bemoosten Ast.">
+            <figcaption>Das Standard-Hintergrundbild: ein Eisvogel, fotografiert von Siegfried Poepperl.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <div class="download-box">
+          <img class="mark" src="../img/mark.svg" alt="" width="64" height="64">
+          <div>
+            <h2 id="download-title">Goldfish OS holen</h2>
+            <p>Der Installer ist eine einzige Datei, <code>goldfish-installer-&lt;version&gt;.img</code>, die jedem Release beiliegt. Mit Rufus, balenaEtcher oder Fedora Media Writer auf einen USB-Stick schreiben, dann WLAN-Zugang und Admin-Passwort auf dem Laufwerk GOLDFISH des Sticks eintragen.</p>
+            <h3 class="visually-hidden">Voraussetzungen</h3>
+            <ul class="requirements">
+              <li>64-Bit-PC oder Laptop mit UEFI</li>
+              <li>USB-Stick</li>
+              <li>Internetverbindung</li>
+            </ul>
+            <div class="actions">
+              <a class="button button-primary" href="https://github.com/wi-wissen/goldfish-os/releases/latest">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+                Installer herunterladen
+              </a>
+              <a class="button button-ghost" href="https://github.com/wi-wissen/goldfish-os">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/></svg>
+                Quellcode auf GitHub
+              </a>
+            </div>
+            <p class="small">Die Installation löscht die interne Festplatte des Rechners. Die Grundeinstellung ist Deutsch mit Englisch als zweiter Sprache; wer das ändern möchte, forkt das Projekt. Ist die Release-Seite noch leer, wird das erste Release gerade vorbereitet.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="./" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Apache-2.0-Lizenz und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
