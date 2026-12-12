@@ -54,13 +54,18 @@ class SetupWindow(Adw.ApplicationWindow):
 
         wifi = Adw.PreferencesGroup(
             title=tr("Wi-Fi", "WLAN"),
-            description=tr("Leave the password empty to keep the saved one.",
-                           "Passwort leer lassen, um das gespeicherte zu behalten."))
+            description=tr("Leave the password empty to keep the saved one. "
+                           "An empty network name removes the Wi-Fi connection.",
+                           "Passwort leer lassen, um das gespeicherte zu behalten. "
+                           "Ein leerer Netzwerkname entfernt die WLAN-Verbindung."))
         self.ssid = Adw.EntryRow(title=tr("Network name (SSID)", "Netzwerkname (SSID)"),
                                  text=current.get("WIFI_SSID", ""))
         self.wifi_password = Adw.PasswordEntryRow(title=tr("Password", "Passwort"))
+        self.wifi_open = Adw.SwitchRow(title=tr("Open network without password",
+                                                "Offenes Netzwerk ohne Passwort"))
         wifi.add(self.ssid)
         wifi.add(self.wifi_password)
+        wifi.add(self.wifi_open)
         page.add(wifi)
 
         admin = Adw.PreferencesGroup(
@@ -95,14 +100,26 @@ class SetupWindow(Adw.ApplicationWindow):
         self.set_content(toolbar)
 
     def settings_text(self):
-        """The answers in goldfish.env format; unchanged secrets are left out."""
-        lines = [f"ROOM={quote(self.room.get_text().strip())}",
-                 f"NUMBER={quote(self.number.get_text().strip())}",
-                 f"BOOKMARKS={quote(self.bookmarks.get_text().strip())}"]
+        """The answers in goldfish.env format. Only what was changed is sent,
+        so that the admin can, for example, change only the password; a
+        missing key leaves that setting as it is (see goldfish-apply-setup)."""
+        lines = []
+        room = self.room.get_text().strip()
+        number = self.number.get_text().strip()
+        if (room, number) != (self.current.get("ROOM", ""), self.current.get("NUMBER", "")):
+            lines += [f"ROOM={quote(room)}", f"NUMBER={quote(number)}"]
+        bookmarks = self.bookmarks.get_text().strip()
+        if bookmarks != self.current.get("BOOKMARKS", ""):
+            lines.append(f"BOOKMARKS={quote(bookmarks)}")
         ssid = self.ssid.get_text().strip()
         wifi_password = self.wifi_password.get_text()
-        if ssid != self.current.get("WIFI_SSID", "") or wifi_password:
+        if self.wifi_open.get_active():
+            lines += [f"WIFI_SSID={quote(ssid)}", 'WIFI_PASSWORD=""']
+        elif wifi_password:
             lines += [f"WIFI_SSID={quote(ssid)}", f"WIFI_PASSWORD={quote(wifi_password)}"]
+        elif ssid != self.current.get("WIFI_SSID", ""):
+            # No WIFI_PASSWORD: the saved password is kept.
+            lines.append(f"WIFI_SSID={quote(ssid)}")
         if self.admin_password.get_text():
             lines.append(f"ADMIN_PASSWORD={quote(self.admin_password.get_text())}")
         return "\n".join(lines) + "\n"
@@ -112,12 +129,20 @@ class SetupWindow(Adw.ApplicationWindow):
             self.show_message(tr("The two admin passwords differ.",
                                  "Die beiden Admin-Passwörter sind verschieden."))
             return
+        if self.wifi_open.get_active() and self.wifi_password.get_text():
+            self.show_message(tr("An open network has no password.",
+                                 "Ein offenes Netzwerk hat kein Passwort."))
+            return
+        if not self.settings_text().strip():
+            self.show_message(tr("Nothing was changed.", "Es wurde nichts geändert."))
+            return
         process = subprocess.run(["pkexec", APPLY, "-"], input=self.settings_text(),
                                  capture_output=True, text=True)
         if process.returncode == 0:
             self.show_message(tr("Settings applied.", "Einstellungen übernommen."))
             self.current = read_env_file(DEVICE_ENV)
             self.wifi_password.set_text("")
+            self.wifi_open.set_active(False)
             self.admin_password.set_text("")
             self.admin_repeat.set_text("")
         elif process.returncode in (126, 127):
