@@ -4,7 +4,8 @@
 #
 # Runs on every push to main and when started by hand (Actions tab, "Run
 # workflow"). A push that only changes the website (site/), the documentation
-# (docs/), README.md or the VM test does not build a new image; a manual run
+# (docs/), README.md, the VM test or the installer stick (installer/, its
+# workflow and test) does not build a new image; a manual run
 # always builds. There is no scheduled build.
 #
 # Each build gets the version YYYY.MM.DD.N (UTC date, N counts the builds of
@@ -35,6 +36,9 @@ on:
       - "README.md"
       - ".github/test-vm/**"
       - ".github/workflows/test-vm.yml"
+      - "installer/**"
+      - ".github/test-stick/**"
+      - ".github/workflows/build-stick.yml"
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.

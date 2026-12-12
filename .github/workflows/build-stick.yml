@@ -1,0 +1,179 @@
+---
+# Builds the installer stick image goldfish-installer-<version>.img and tests
+# it in virtual machines: an unattended installation from the stick and an
+# installation over the network with the stick pulled after the questions.
+# The stick is built with installer/build-stick.sh; the tests are in
+# .github/test-stick/run-test.sh.
+#
+# Runs when started by hand (Actions tab, "Run workflow", optionally with an
+# image version; empty means the version :latest points to) and on pushes to
+# main that change the installer or this workflow. It does not run after
+# every image build: a stick does not need to be rebuilt for every image,
+# because installed devices update themselves from the registry.
+#
+# The compressed image is attached to the run as the artifact
+# "goldfish-installer".
+name: Build installer stick
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "installer/**"
+      - ".github/test-stick/**"
+      - ".github/workflows/build-stick.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Image version to put on the stick (empty for the version of :latest)
+        type: string
+        required: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build stick image
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    permissions:
+      contents: read
+
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Maximize build space
+        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q squashfs-tools mtools dosfstools e2fsprogs fdisk xz-utils jq skopeo
+
+      - name: Choose image version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          image=$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE)
+          image=${image,,}
+          version="$INPUT_VERSION"
+          if [ -z "$version" ]; then
+            version=$(skopeo inspect "docker://${image}:latest" | jq -r '.Labels["org.opencontainers.image.version"]')
+          fi
+          echo "IMAGE_REF=${image}:${version}" >> "$GITHUB_ENV"
+          echo "Stick with ${image}:${version}"
+
+      - name: Build stick image
+        id: build
+        run: |
+          set -euo pipefail
+          installer/build-stick.sh "$IMAGE_REF" "$RUNNER_TEMP/stick"
+          # shellcheck disable=SC1091
+          . "$RUNNER_TEMP/stick/stick.env"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Compress and report sizes
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/stick"
+          img=$(basename "$(sed -n 's/^image=//p' stick.env)")
+          xz -T0 -6 --keep "$img"
+          sha256sum "$img.xz" > "$img.xz.sha256"
+          raw=$(stat -c %s "$img")
+          packed=$(stat -c %s "$img.xz")
+          {
+            echo "### Installer stick"
+            echo
+            echo "| File | Size |"
+            echo "| --- | --- |"
+            echo "| \`$img\` | $((raw / 1024 / 1024)) MiB |"
+            echo "| \`$img.xz\` | $((packed / 1024 / 1024)) MiB |"
+            echo
+            if [ "$packed" -ge $((2 * 1024 * 1024 * 1024)) ]; then
+              echo "The compressed image is larger than 2 GiB, the limit for a file attached to a GitHub release."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p upload
+          mv "$img.xz" "$img.xz.sha256" stick.env upload/
+
+      - name: Upload stick image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: goldfish-installer
+          path: ${{ runner.temp }}/stick/upload/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  test:
+    name: Test installation (${{ matrix.mode }})
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [stick, network]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Maximize build space
+        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Install QEMU and tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf socat mtools fdisk xz-utils jq skopeo
+          ls -l /dev/kvm
+
+      - name: Download stick image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: goldfish-installer
+          path: ${{ runner.temp }}/stick
+
+      - name: Unpack stick image
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/stick"
+          sha256sum --check ./*.img.xz.sha256
+          xz -d -T0 ./*.img.xz
+          ls -l
+
+      - name: Run VM test
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          .github/test-stick/run-test.sh "$MODE" "$(ls "$RUNNER_TEMP"/stick/goldfish-installer-*.img)" "$RUNNER_TEMP/vm"
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stick-test-${{ matrix.mode }}
+          path: ${{ runner.temp }}/vm/artifacts/
+          if-no-files-found: warn

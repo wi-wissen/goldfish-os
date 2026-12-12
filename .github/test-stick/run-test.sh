@@ -1,0 +1,328 @@
+#!/usr/bin/env bash
+# VM test of the installer stick (stages 5 and 6). Called by
+# .github/workflows/build-stick.yml on a GitHub-hosted runner with KVM.
+#
+#   run-test.sh MODE STICK_IMG WORKDIR
+#
+# MODE stick:   boot menu entry "Install from this stick", unattended: the
+#               kernel arguments goldfish.room=test goldfish.number=01 answer
+#               the questions; goldfish.env (generated passwords, Wi-Fi,
+#               bookmarks) and wallpaper.jpg are on the GOLDFISH drive. The
+#               stick is pulled (QEMU monitor) when the installer asks for it.
+# MODE network: boot menu entry "Install over the network", chosen with the
+#               arrow key; no goldfish.env on the stick, so the test types the
+#               admin password, an empty Wi-Fi name, room vr1 and number 03 on
+#               the VM's keyboard. The stick is pulled as soon as the installer
+#               says so; the image then comes from the registry (QEMU user
+#               network, by "cable").
+#
+# The VM: UEFI with Secure Boot (OVMF with Microsoft's keys), a blank 30 GB
+# NVMe disk, the stick as a USB mass-storage device, a wired network card with
+# a fixed MAC address and the serial number GF-TEST-0001.
+#
+# Test-only changes: the boot menu on the stick gets a serial console, a
+# longer timeout and the kernel argument goldfish.karg=..., with which the
+# installer gives the installed system a serial console and forwards its
+# journal there; that is how the test sees the installed system. Nothing else
+# in the installed system is changed. After the first boot the test stops the
+# VM and checks the installed disk directly.
+#
+# Checks (PASS lines): Secure Boot on; the inventory line on the stick; the
+# installer finished and the VM restarted from its disk without the stick;
+# hostname; schule logged in graphically; admin exists in wheel; first-boot
+# setup applied and removed its directory; the bootc image reference is
+# registry IMAGE:latest; goldfish-update did not have to switch.
+# Screenshots and the serial log end up in WORKDIR/artifacts.
+set -euo pipefail
+
+mode=$1
+stick_src=$2
+work=$3
+artifacts=$work/artifacts
+mkdir -p "$artifacts"
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+
+school_value() { bash "$repo/system/usr/libexec/goldfish/env-value" "$repo/config/school.env" "$1"; }
+image=$(school_value IMAGE)
+image=${image,,}
+timezone=$(school_value TIMEZONE)
+case "$(school_value LANGUAGES)" in en*) sep=, ;; *) sep=';' ;; esac
+
+mac=52:54:00:12:34:56
+serial_number=GF-TEST-0001
+# Generated for this run only; letters a-f and digits, which are on the same
+# keys with a German and a US keyboard layout.
+admin_password=$(openssl rand -hex 12)
+echo "::add-mask::${admin_password}"
+
+log() { echo "==> $*"; }
+pass() { echo "PASS: $*"; }
+fail() {
+    echo "::error::FAIL: $*"
+    exit 1
+}
+
+case "$mode" in
+    stick) expected_name=test-01 room=test number=01 ;;
+    network) expected_name=vr1-03 room=vr1 number=03 ;;
+    *) fail "unknown mode ${mode}" ;;
+esac
+
+# --- Helpers ---------------------------------------------------------------
+
+monitor() { echo "$1" | socat - "UNIX-CONNECT:${work}/monitor.sock"; }
+screenshot() {
+    monitor "screendump ${artifacts}/$1 -f png" > /dev/null
+    sleep 1
+    log "screenshot $1"
+}
+# Types text on the VM's keyboard (letters and digits only), then Enter.
+type_line() {
+    local i char
+    for ((i = 0; i < ${#1}; i++)); do
+        char=${1:i:1}
+        monitor "sendkey ${char}" > /dev/null
+        sleep 0.15
+    done
+    monitor "sendkey ret" > /dev/null
+    sleep 0.5
+}
+# The serial log from the last mark on (mark: remember its current size).
+since=0
+mark() { since=$(stat -c %s "$artifacts/serial.log"); }
+serial() { tail -c "+$((since + 1))" "$artifacts/serial.log" | tr -d '\r'; }
+# Waits until the serial log contains PATTERN (extended regex).
+wait_for() { # pattern minutes what
+    local deadline=$((SECONDS + $2 * 60))
+    while [ $SECONDS -lt $deadline ]; do
+        serial | grep -q -a -E "$1" && return 0
+        if serial | grep -q -a -E 'goldfish-installer\[[0-9]+\]: .*STATE failed'; then
+            screenshot failed.png
+            serial | grep -a -E 'goldfish-(installer|bootc)' | tail -n 40
+            fail "the installer stopped with an error (while waiting for: $3)"
+        fi
+        if [ ! -e "/proc/$(cat "$work/qemu.pid")" ]; then
+            fail "QEMU ended while waiting for: $3"
+        fi
+        sleep 3
+    done
+    serial | tail -n 60
+    fail "timeout after $2 minutes while waiting for: $3"
+}
+
+# --- 1. The stick for this test ------------------------------------------------
+
+log "preparing the stick (${mode})"
+stick=$work/stick.img
+cp --sparse=always "$stick_src" "$stick"
+offset() { # partition name -> byte offset
+    sfdisk --json "$stick" | jq -r --arg n "$1" '.partitiontable.partitions[] | select(.name == $n) | .start * 512'
+}
+goldfish_at="${stick}@@$(offset GOLDFISH)"
+esp_at="${stick}@@$(offset 'EFI system partition')"
+
+# Boot menu: serial console (so the test sees the menu), and test arguments.
+test_args="console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"
+test_args+=" goldfish.karg=console=tty0 goldfish.karg=console=ttyS0,115200 goldfish.karg=systemd.journald.forward_to_console=1"
+if [ "$mode" = stick ]; then
+    test_args+=" goldfish.room=test goldfish.number=01"
+fi
+mtype -i "$esp_at" ::EFI/BOOT/grub.cfg |
+    sed -e "s/^set timeout=.*/set timeout=20/" \
+        -e "s/goldfish\.source=\([a-z]*\)$/goldfish.source=\1 ${test_args}/" \
+        -e "1i serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial" \
+        > "$work/grub.cfg"
+mcopy -o -i "$esp_at" "$work/grub.cfg" ::EFI/BOOT/grub.cfg
+cat "$work/grub.cfg"
+
+if [ "$mode" = stick ]; then
+    # goldfish.env as Windows Notepad saves it: CRLF line ends.
+    printf '%s\r\n' "# Test settings" "ADMIN_PASSWORD=${admin_password}" 'WIFI_SSID="Goldfish Test"' \
+        'WIFI_PASSWORD=test-wifi-password' 'BOOKMARKS="LernSax|https://www.lernsax.de;Example|https://example.org"' \
+        > "$work/goldfish.env"
+    mcopy -i "$goldfish_at" "$work/goldfish.env" ::goldfish.env
+    mcopy -i "$goldfish_at" "$repo/config/wallpaper.jpg" ::wallpaper.jpg
+fi
+mdir -i "$goldfish_at" ::
+
+# --- 2. Installation -------------------------------------------------------------
+
+log "starting the VM (UEFI with Secure Boot)"
+truncate -s 30G "$work/disk.raw"
+cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
+sudo qemu-system-x86_64 \
+    -name "goldfish-stick-${mode}" -machine q35,smm=on,accel=kvm -cpu host -smp 4 -m 6144 \
+    -global driver=cfi.pflash01,property=secure,value=on \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
+    -drive if=pflash,format=raw,file="$work/vars.fd" \
+    -drive file="$work/disk.raw",format=raw,if=none,id=disk,cache=unsafe \
+    -device nvme,drive=disk,serial=GOLDFISHNVME \
+    -device qemu-xhci,id=xhci \
+    -drive file="$stick",format=raw,if=none,id=stickdrive,cache=unsafe \
+    -device usb-storage,bus=xhci.0,drive=stickdrive,id=stick,removable=on \
+    -netdev user,id=net0 -device virtio-net-pci,netdev=net0,mac="$mac" \
+    -smbios type=1,serial="$serial_number" \
+    -device virtio-vga,xres=1920,yres=1080 -display none \
+    -serial file:"$artifacts/serial.log" \
+    -monitor unix:"$work/monitor.sock",server,nowait \
+    -pidfile "$work/qemu.pid" -daemonize
+sudo chown "$(id -u)" "$work/monitor.sock" "$artifacts/serial.log" "$work/qemu.pid"
+
+finish() {
+    sudo chown -R "$(id -u):$(id -g)" "$artifacts" 2> /dev/null || true
+    if [ -e "$work/qemu.pid" ] && sudo kill -0 "$(cat "$work/qemu.pid")" 2> /dev/null; then
+        monitor quit > /dev/null 2>&1 || sudo kill "$(cat "$work/qemu.pid")" || true
+    fi
+}
+trap finish EXIT
+
+wait_for 'Install|installieren' 3 "the boot menu"
+sleep 2
+screenshot 01-boot-menu.png
+if [ "$mode" = network ]; then
+    monitor "sendkey down" > /dev/null
+    sleep 1
+    monitor "sendkey ret" > /dev/null
+else
+    monitor "sendkey ret" > /dev/null
+fi
+
+wait_for 'goldfish-installer\[[0-9]+\]: .*STATE start' 5 "the installer"
+serial | grep -a 'STATE start' | tail -n 1
+serial | grep -a 'STATE start' | grep -q 'Secure Boot on' || fail "Secure Boot is not on in the installer"
+pass "the stick boots with Secure Boot on (Fedora's signed shim, GRUB and kernel)"
+
+if [ "$mode" = network ]; then
+    # No goldfish.env: Wi-Fi name (empty), admin password twice.
+    sleep 8
+    screenshot 02-settings-questions.png
+    type_line ""
+    type_line "$admin_password"
+    type_line "$admin_password"
+    wait_for 'STATE questions' 2 "the questions"
+    sleep 2
+    type_line vr1
+    type_line 03
+    sleep 1
+    screenshot 03-questions.png
+fi
+
+wait_for 'STATE summary' 3 "the summary"
+sleep 1
+screenshot 04-summary.png
+
+if [ "$mode" = network ]; then
+    wait_for 'STATE remove-stick-now' 10 "the message to remove the stick"
+    sleep 1
+    screenshot 05-remove-stick-now.png
+    log "pulling the stick"
+    monitor "device_del stick"
+    sleep 3
+    monitor "info usb"
+    wait_for 'STATE installed' 45 "the end of the installation (from the registry)"
+else
+    wait_for 'STATE remove-stick-to-restart' 45 "the end of the installation (from the stick)"
+    sleep 1
+    screenshot 05-installed-remove-stick.png
+    log "pulling the stick"
+    monitor "device_del stick"
+fi
+pass "the installer finished: $(serial | grep -a -o 'STATE installed.*' | tail -n 1)"
+serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+
+# --- 3. First boot from the disk ------------------------------------------------------
+
+wait_for 'STATE restart' 2 "the restart"
+mark
+wait_for 'Linux version' 3 "the restart"
+wait_for 'goldfish-apply-setup|Apply the device settings' 10 "the first boot of the installed system"
+pass "the VM restarted from its own disk without the stick"
+wait_for "New session [^ ]+ of user schule" 10 "the automatic login of schule"
+wait_for "_?gnome-shell\[[0-9]+\]|org\.gnome\.Shell@wayland" 5 "GNOME Shell"
+sleep 60
+screenshot 06-desktop.png
+# Leave time for the first update check (two minutes after boot).
+sleep 120
+screenshot 07-desktop-later.png
+
+log "stopping the VM (sync with SysRq, then quit)"
+monitor "sendkey alt-sysrq-s" > /dev/null
+sleep 5
+monitor quit > /dev/null || true
+for _ in $(seq 30); do sudo kill -0 "$(cat "$work/qemu.pid")" 2> /dev/null || break; sleep 1; done
+sudo chown -R "$(id -u):$(id -g)" "$artifacts"
+
+# --- 4. Checks ---------------------------------------------------------------------------
+
+# The journal of the installed system (since the restart).
+serial | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/serial-clean.log"
+clean=$artifacts/serial-clean.log
+
+grep -E "New session [^ ]+ of user schule" "$clean" | head -n 1
+grep -q -E "gdm-autologin.*session opened for user schule" "$clean" ||
+    fail "no automatic login of schule in the journal"
+grep -q -E "gnome-shell\[[0-9]+\]" "$clean" || fail "GNOME Shell did not run"
+pass "schule was logged in automatically into a graphical session (GDM autologin, GNOME Shell)"
+
+grep -q -E "Finished goldfish-firstboot-setup.service" "$clean" || fail "the first-boot setup did not finish"
+pass "the first-boot setup ran"
+if grep -E "goldfish-update\[[0-9]+\]:.*switching to registry" "$clean"; then
+    fail "goldfish-update had to switch: the installed system does not follow registry ${image}:latest"
+fi
+grep -E "goldfish-update\[[0-9]+\]:" "$clean" | tail -n 5 || true
+
+log "checking the installed disk"
+loop=$(sudo losetup --find --partscan --show "$work/disk.raw")
+sudo udevadm settle
+root_part=$(sudo blkid --match-token TYPE=xfs --output device "${loop}"p* | head -n 1)
+mnt=$work/mnt
+mkdir -p "$mnt"
+sudo mount "$root_part" "$mnt"
+deploy=$(echo "$mnt"/ostree/deploy/default/deploy/*.0)
+var=$mnt/ostree/deploy/default/var
+
+hostname=$(sudo cat "$deploy/etc/hostname")
+[ "$hostname" = "$expected_name" ] || fail "hostname is '${hostname}', expected ${expected_name}"
+pass "hostname ${hostname}"
+
+sudo grep -q '^admin:' "$deploy/etc/passwd" || fail "the account admin does not exist"
+sudo grep -E '^wheel:' "$deploy/etc/group" | grep -q -w admin || fail "admin is not in wheel"
+pass "admin exists and is in wheel"
+
+sudo test ! -e "$var/lib/goldfish/setup" || fail "/var/lib/goldfish/setup (with the passwords) is still there"
+pass "the first-boot setup removed /var/lib/goldfish/setup"
+
+origin=$(sudo cat "$deploy".origin)
+echo "$origin"
+grep -q "^container-image-reference=ostree-unverified-registry:${image}:latest$" <<< "$origin" ||
+    fail "the bootc image reference is not registry ${image}:latest"
+pass "bootc image reference: registry ${image}:latest"
+
+if [ "$mode" = stick ]; then
+    sudo test -f "$deploy/etc/goldfish/wallpaper.jpg" || fail "the wallpaper from the stick was not applied"
+    sudo test -f "$deploy/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection" ||
+        fail "the Wi-Fi connection from goldfish.env is missing"
+    sudo grep -q 'lernsax' "$deploy/etc/firefox/policies/policies.json" || fail "the bookmarks are missing"
+    pass "wallpaper, Wi-Fi connection and bookmarks from the stick's goldfish.env applied"
+fi
+sudo umount "$mnt"
+sudo losetup --detach "$loop"
+
+log "inventory.csv on the stick"
+mtype -i "$goldfish_at" ::inventory.csv | tee "$artifacts/inventory.csv"
+if [ "$mode" = stick ]; then
+    # The version of the image on the stick (written by build-stick.sh).
+    expected_version=$(sed -n 's/^version=//p' "$(dirname "$stick_src")/stick.env")
+else
+    # The version :latest pointed to (the installer pins its digest).
+    expected_version=$(skopeo inspect "docker://${image}:latest" | jq -r '.Labels["org.opencontainers.image.version"]')
+fi
+expected="${expected_name}${sep}${room}${sep}${number}${sep}${mac}${sep}${sep}${serial_number}${sep}$(TZ=$timezone date +%Y-%m-%d)${sep}${expected_version}"
+head -n 1 "$artifacts/inventory.csv" | grep -q "^name${sep}room${sep}number${sep}mac_wired${sep}mac_wireless${sep}serial${sep}date${sep}image_version"$'\r'"$" ||
+    fail "inventory.csv has no header line with CRLF"
+grep -q -x -F "${expected}"$'\r' "$artifacts/inventory.csv" ||
+    fail "inventory.csv has no line '${expected}'"
+pass "inventory.csv: ${expected} (CRLF)"
+
+echo "All checks passed (${mode})."
