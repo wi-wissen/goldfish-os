@@ -855,16 +855,19 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     # portal. Started with a file, Video Player sometimes stays without a
     # window in the VM (no 3D graphics there; its GPU set-up fails and falls
     # back to software). Then it is started without a file first, as from the
-    # menu (that always works, check 17), and gets the file once its window
-    # is there.
+    # menu (that always works, check 17), and opens the file in a new window
+    # (a running Video Player opens files only with --new-window).
     shown=no
     for attempt in 1 2; do
         wake_screen
-        if [ "$attempt" = 2 ]; then
+        if [ "$attempt" = 1 ]; then
+            in_session "goldfish-test-video-${file%%.*}-1" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
+        else
             in_session "goldfish-test-video-${file%%.*}-window" flatpak run org.gnome.Showtime
             sleep 8
+            in_session "goldfish-test-video-${file%%.*}-2" flatpak run --file-forwarding org.gnome.Showtime --new-window @@ "/var/home/schule/Videos/${file}" @@
+            sleep 3
         fi
-        in_session "goldfish-test-video-${file%%.*}-${attempt}" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
         for _ in 1 2 3 4 5 6; do
             sleep 1
             screenshot "video/${file}-start.png"
