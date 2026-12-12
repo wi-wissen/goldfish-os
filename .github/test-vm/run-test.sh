@@ -523,14 +523,21 @@ log "typing the password into the prompt"
 # shellcheck disable=SC2046 # one key per letter
 press $(fold -w 1 <<< "$bitlk_password") ret
 sleep 10
-screenshot bitlocker-files.png
 mounts=$(vm_root "findmnt --list --noheadings --output SOURCE,TARGET,FSTYPE | grep ' /run/media/schule/'" || true)
 if [ -z "$mounts" ]; then
+    screenshot bitlocker-files.png
     vm_root "lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS; journalctl -b --no-pager -n 50 -u udisks2.service" || true
     fail "the BitLocker stick was not opened after the password prompt"
 fi
 echo "$mounts"
-vm_root "ls -la /run/media/schule/*/"
+vm_root "lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS"
+# The files on cryptsetup's test image are not meant to be read (random
+# names); what matters is that the volume is unlocked and mounted.
+mountpoint=$(awk '{print $2}' <<< "$mounts" | head -n 1)
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-bitlk nautilus --new-window ${mountpoint}"
+sleep 6
+screenshot bitlocker-files.png
+vm_root "systemctl --user --machine=schule@.host stop goldfish-test-bitlk" || true
 pass "check 13: after the password prompt the BitLocker stick is unlocked and mounted for schule (${mounts})"
 vm_root "pkill -u schule -x nautilus" || true
 monitor "device_del bitlkstick"
