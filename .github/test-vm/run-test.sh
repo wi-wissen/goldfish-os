@@ -808,7 +808,12 @@ pass "check 17: every app of the list started in schule's session and showed a w
 
 log "check 18: Video Player plays H.264, H.265 and VP9 (the default app for videos)"
 "$here/make-test-videos.sh" "$work/videos"
-mime=$(as_schule "LC_ALL=C.UTF-8 gio mime video/mp4; LC_ALL=C.UTF-8 gio mime application/pdf; LC_ALL=C.UTF-8 gio mime application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+# Asked in schule's user manager, whose environment (XDG_DATA_DIRS with the
+# Flatpak apps) is that of the session; a plain runuser shell lacks it.
+vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect --setenv=LC_ALL=C.UTF-8 \
+    --property=StandardOutput=truncate:/var/tmp/goldfish-test-mime sh -c 'gio mime video/mp4; gio mime application/pdf;
+    gio mime application/vnd.openxmlformats-officedocument.wordprocessingml.document'"
+mime=$(vm_root "cat /var/tmp/goldfish-test-mime")
 echo "$mime"
 grep -q "Default application for .*video/mp4.*: org.gnome.Showtime.desktop" <<< "$mime" || fail "Video Player is not the default app for MP4"
 grep -q "Default application for .*application/pdf.*: org.gnome.Papers.desktop" <<< "$mime" || fail "Papers is not the default app for PDF"
