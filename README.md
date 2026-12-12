@@ -36,9 +36,11 @@ test:
 
 If the test fails, `:latest` stays on the previous version; the version tag of the
 failed build stays in the registry but no device installs it. Nothing is pushed or
-released if `main` has moved on to a newer commit in the meantime. A newer image commit
-gets its own build; after a commit that builds no image (for example a README change),
-start the workflow by hand to release the current state.
+released if `main` has received a change to the image in the meantime (that commit gets
+its own build), or if an old run is started again. Commits that build no image (the
+`paths-ignore` list of the workflow: website, documentation, README, VM test) do not
+stop the release; [`.github/main-unchanged.sh`](.github/main-unchanged.sh) decides this
+and reads that list from the workflow file.
 
 The version, the build date and the Git commit are recorded
 
@@ -51,18 +53,20 @@ The version, the build date and the Git commit are recorded
 | What | Where |
 | --- | --- |
 | Shared account `schule`: logs in automatically, no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf` |
-| Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere (for example `/var/tmp`), its network connections, paired Bluetooth devices and crash dumps are removed too | `goldfish-reset-home.service` |
+| Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices, colour profile assignments and crash dumps are removed too | `goldfish-reset-home.service` |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
-| What `schule` may not do (install system software, firmware, lingering services, system network settings, Device setup) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
+| What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, Device setup) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
 | Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks | `goldfish-apply-setup`, run once at the first boot with the installer's `goldfish.env`, and by the admin tool *Device setup* |
-| Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user `root` and the admin password; starting an entry (also the previous version) needs no password | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
+| Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two minutes after boot and every `UPDATE_INTERVAL`, `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself | `goldfish-update.timer`, `goldfish-update.service`; admin tool *Update now* |
 | Device name, running version, last update check, waiting update | *Device Info* (`goldfish-device-info`, also `--text` and `--json`) |
-| Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme, no lock screen; defaults and locks | `build/50-desktop.sh`, `config/dconf/` |
-| Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/wallpaper.jpg` from the installer stick | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
-| System language, further languages, keyboard, time zone from `school.env` | `build/40-language.sh` |
+| Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme; no suspend on mains power; defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home` |
+| Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/wallpaper.jpg` from the installer stick (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default) | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
+| System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
-| Printers found in the network (CUPS, Avahi, cups-browsed); firewall open for mDNS and LocalSend (53317) | `build/50-desktop.sh` |
+| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs | `build/50-desktop.sh` |
+| Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
+| Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
@@ -90,13 +94,31 @@ build, the workflows and the device use; the Python tools follow the same rules.
 The workflow [`test-vm`](.github/workflows/test-vm.yml) installs every pushed image in a
 virtual machine and checks this behaviour; its screenshots are attached to the run.
 
+## Known limits
+
+- **Printers announced by anyone.** Any device in the network can announce a printer,
+  and the devices create a print queue for it. To accept only the school's printers,
+  list their addresses in `config/printer-discovery.conf`.
+- **ArcMenu download.** The start menu is downloaded from extensions.gnome.org at build
+  time, pinned by version and checksum. If that site no longer offers the pinned
+  version, the build fails until `build/50-desktop.sh` names a newer one.
+- **Airplane mode stays on.** The device remembers the radio switches over a restart,
+  so airplane mode switched on by one user is still on for the next. Switch it off in
+  the system menu at the top right of the taskbar.
+- **Booting from another stick.** All protection ends if someone starts the computer
+  from their own USB stick. Set a firmware (BIOS/UEFI) password and switch off booting
+  from USB in the firmware settings of every device.
+- **Boot screen in the VM test.** The Goldfish watermark is checked in the initramfs,
+  but the test does not take a screenshot of the boot screen: it starts without the
+  kernel options that show it.
+
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
 | `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
-| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper, `dconf/` (desktop defaults and locks), `home-template/` |
+| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, wallpaper, `dconf/` (desktop defaults and locks), `home-template/`, `printer-discovery.conf` |
 | `system/` | Systemd units, scripts and tools shipped in the image |
 | `branding/` | Logo files |
 | `docs/SPEC.md` | Specification |

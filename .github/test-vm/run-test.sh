@@ -23,7 +23,8 @@
 #                 Bluetooth state; polkit denies what schule may not do and
 #                 allows what it needs; the Wi-Fi password stays secret
 #        check 7  the boot menu asks for a password before an entry can be
-#                 edited, but boots without one
+#                 edited (the admin password works, timed), and boots the
+#                 previous version without one
 #        check 8  bootc switch is used when the device follows another image
 #        check 9  if the reset or the first-boot setup fails, schule is not
 #                 logged in and the screen shows a message
@@ -31,20 +32,25 @@
 #                 schule's session runs in the system language; every
 #                 language of LANGUAGES is installed
 #        check 11 Dash to Panel and ArcMenu are active in schule's session;
-#                 locked settings cannot be changed by schule; the Super key
-#                 opens the start menu (sent as a key press to the VM)
+#                 locked settings cannot be changed by schule, not even with
+#                 another dconf profile; admin keeps the lock screen and can
+#                 change the settings; the Super key opens the start menu
+#                 (sent as a key press to the VM)
 #        check 12 fc-match maps the Microsoft fonts to their replacements
-#        check 13 firewall (LocalSend, mDNS), printer discovery services,
+#        check 13 firewall (exactly the zone goldfish), no remote desktop or
+#                 sharing services, printer discovery and print job settings,
 #                 a BitLocker USB stick opens after the password prompt
+#        check 15 Goldfish logos instead of Fedora's, also on the boot screen
+#                 in the initramfs
 #        check 14 a wallpaper from the installer stick replaces the default
 #   Screenshots (1920x1080), the serial console and the journals end up in
 #   WORKDIR/artifacts.
 #
 # Test-only changes to the installed system, all made from outside:
 #   - kernel argument console=ttyS0 (serial log),
-#   - sshd is enabled with a link in /etc/systemd/system and its port is
-#     opened in the firewall zone (SSH for the test; both are off on
-#     Goldfish OS),
+#   - sshd is enabled with a link in /etc/systemd/system and the zone goldfish
+#     gets the service ssh in /etc/firewalld/zones (SSH for the test; both
+#     are off on Goldfish OS),
 #   - the local registry is allowed without TLS, and the device follows it
 #     instead of ghcr.io (/etc/goldfish/update-image),
 #   - for check 7 only: the boot menu also uses the serial console.
@@ -298,12 +304,11 @@ sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$stateroot_
 sudo ln -s /usr/lib/systemd/system/sshd.service "$deploy_etc/systemd/system/multi-user.target.wants/sshd.service"
 sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 \
     "$deploy_etc/systemd/system/multi-user.target.wants/sshd.service"
-# ... and open its port in the firewall zone that the image closed it in.
-# Written into the existing file (tee), so that its SELinux label stays.
-zone_file=$(sudo find "$deploy_etc/firewalld/zones" -name '*.xml' | head -n 1)
-[ -n "$zone_file" ] || fail "the image has no firewall zone file in /etc"
-zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$zone_file")
-printf '%s\n' "$zone_with_ssh" | sudo tee "$zone_file" > /dev/null
+# ... and open its port: a copy of the image's zone goldfish with the service
+# ssh in /etc, which firewalld prefers to the one in /usr/lib.
+[ -z "$(sudo ls -A "$deploy_etc/firewalld/zones")" ] || fail "the image has firewall zone files in /etc"
+zone_with_ssh=$(sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$here/../../system/usr/lib/firewalld/zones/goldfish.xml")
+put_file "$deploy_etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
 put_file "$deploy_etc/containers/registries.conf.d/90-goldfish-test.conf" 0644 etc_t "[[registry]]
 location = \"${registry_guest}\"
 insecure = true
@@ -357,12 +362,12 @@ log "check 7a: boot menu password from ADMIN_PASSWORD"
 grub_user_cfg=$(vm_root "stat -c '%a %U' /boot/grub2/user.cfg && cat /boot/grub2/user.cfg") ||
     fail "/boot/grub2/user.cfg is missing"
 grep -q '^600 root$' <<< "$grub_user_cfg" || fail "/boot/grub2/user.cfg is not mode 600, owned by root"
-grep -q '^GRUB2_PASSWORD=grub\.pbkdf2\.sha512\.10000\.[0-9A-F]*\.[0-9A-F]*$' <<< "$grub_user_cfg" ||
-    fail "/boot/grub2/user.cfg holds no PBKDF2 password hash"
+grep -q '^GRUB2_PASSWORD=grub\.pbkdf2\.sha512\.200000\.[0-9A-F]*\.[0-9A-F]*$' <<< "$grub_user_cfg" ||
+    fail "/boot/grub2/user.cfg holds no PBKDF2 password hash with 200000 rounds"
 vm_root "grep -r -A 7 '01_users' /boot/grub2 --include='*.cfg'" | tee "$artifacts/grub-users.cfg" | grep -q 'password_pbkdf2 root' ||
     fail "the boot menu configuration does not load user.cfg"
 grub_hash_1=$(grep '^GRUB2_PASSWORD=' <<< "$grub_user_cfg")
-pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash of the admin password (mode 600), and grub.cfg loads it for the superuser root"
+pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash (200000 rounds) of the admin password (mode 600), and grub.cfg loads it for the superuser root"
 
 log "check 1: automatic login of schule"
 wait_for_desktop
@@ -376,16 +381,25 @@ log "check 10: language, keyboard and time zone"
 languages=$(school_value LANGUAGES)
 keymap=$(school_value KEYMAP)
 timezone=$(school_value TIMEZONE)
+# KEYMAP is "layout" or "layout-variant" (see build/keyboard.sh); GNOME names
+# the input source "layout+variant".
+xkb_layout=${keymap%%-*}
+xkb_variant=""
+[ "$xkb_layout" = "$keymap" ] || xkb_variant=${keymap#*-}
+gnome_source=${xkb_layout}${xkb_variant:++${xkb_variant}}
 IFS=, read -r -a langs <<< "${languages//[[:space:]]/}"
 system_lang=${langs[0]}
 vm_ssh LC_ALL=C.UTF-8 localectl status | tee "$artifacts/localectl.txt"
 grep -q "System Locale: LANG=${system_lang}[_.]" "$artifacts/localectl.txt" ||
     fail "the system language is not ${system_lang}"
-grep -q "X11 Layout: ${keymap}\$" "$artifacts/localectl.txt" || fail "the keyboard layout is not ${keymap}"
+grep -q "X11 Layout: ${xkb_layout}\$" "$artifacts/localectl.txt" || fail "the keyboard layout is not ${xkb_layout}"
+if [ -n "$xkb_variant" ]; then
+    grep -q "X11 Variant: ${xkb_variant}\$" "$artifacts/localectl.txt" || fail "the keyboard variant is not ${xkb_variant}"
+fi
 grep -q "VC Keymap: [a-z]" "$artifacts/localectl.txt" || fail "the console has no keymap"
 vm_ssh timedatectl
 [ "$(vm_ssh timedatectl show --property=Timezone --value)" = "$timezone" ] || fail "the time zone is not ${timezone}"
-pass "check 10: system language ${system_lang}, keyboard ${keymap}, time zone ${timezone}"
+pass "check 10: system language ${system_lang}, keyboard ${keymap} (layout ${xkb_layout}${xkb_variant:+, variant ${xkb_variant}}), time zone ${timezone}"
 
 # The session of schule: its AccountsService data is reset at every boot, so
 # the language must come from the system default.
@@ -420,7 +434,7 @@ pass "check 11: Dash to Panel and ArcMenu are ACTIVE in schule's session"
 # unlocked key must accept one (control).
 vm_ssh "cat > /tmp/goldfish-lock-check.sh" <<'SH'
 failed=0
-for key in $(grep -h -v -e '^#' -e '^[[:space:]]*$' /etc/dconf/db/local.d/locks/*); do
+for key in $(grep -h -v -e '^#' -e '^[[:space:]]*$' /etc/dconf/db/schule.d/locks/*); do
     value=$(dconf read "$key")
     if [ -z "$value" ]; then
         echo "no value: ${key}"
@@ -442,13 +456,37 @@ fi
 exit "$failed"
 SH
 as_schule "bash /tmp/goldfish-lock-check.sh" || fail "schule can change a locked setting"
+# Another dconf profile (DCONF_PROFILE, as a user could set it) does not help:
+# dconf reads /run/dconf/user/<uid> first.
+[ "$(vm_ssh readlink /run/dconf/user/1000)" = /etc/dconf/profile/schule ] || fail "schule has no mandatory dconf profile"
+escape=$(as_schule "DCONF_PROFILE=user gsettings writable org.gnome.desktop.screensaver lock-enabled; DCONF_PROFILE=user gsettings get org.gnome.desktop.screensaver lock-enabled")
+echo "schule with DCONF_PROFILE=user: ${escape//$'\n'/ }"
+[ "$escape" = "false
+false" ] || fail "schule escapes the locks with DCONF_PROFILE=user"
 as_schule "gnome-extensions disable dash-to-panel@jderose9.github.com" || true
 sleep 2
 as_schule "env LC_ALL=C.UTF-8 gnome-extensions info dash-to-panel@jderose9.github.com" | grep -q "State: ACTIVE" ||
     fail "schule could switch off Dash to Panel"
-pass "check 11: schule cannot change the locked settings or switch off the taskbar"
+pass "check 11: schule cannot change the locked settings (not even with DCONF_PROFILE=user) or switch off the taskbar"
 
-settings=$(as_schule "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.interface gtk-theme; gsettings get org.gnome.desktop.interface enable-hot-corners; gsettings get org.gnome.desktop.screensaver lock-enabled; gsettings get org.gnome.desktop.peripherals.touchpad tap-to-click; gsettings get org.gnome.desktop.background picture-uri; gsettings get org.gnome.desktop.input-sources sources")
+# The admin account reads the normal profile "user" (no /run/dconf/user file
+# of its own): GNOME's lock screen, nothing locked. Read the way the admin's
+# own programs do (dconf needs no session for reading); a graphical admin
+# session is not started by the test.
+admin_dconf=$(vm_ssh "test ! -e /run/dconf/user/\$(id -u) && gsettings get org.gnome.desktop.screensaver lock-enabled &&
+    gsettings writable org.gnome.desktop.screensaver lock-enabled &&
+    gsettings get org.gnome.desktop.lockdown disable-lock-screen &&
+    gsettings writable org.gnome.desktop.background picture-uri &&
+    gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type") || fail "could not read admin's settings"
+echo "admin: ${admin_dconf//$'\n'/ }"
+[ "$admin_dconf" = "true
+true
+false
+true
+'nothing'" ] || fail "admin has no lock screen, or a setting is locked for admin"
+pass "check 11: admin keeps the lock screen (lock-enabled true and writable), the wallpaper is not locked for admin, no suspend on mains power"
+
+settings=$(as_schule "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.interface gtk-theme; gsettings get org.gnome.desktop.interface enable-hot-corners; gsettings get org.gnome.desktop.screensaver lock-enabled; gsettings get org.gnome.desktop.peripherals.touchpad tap-to-click; gsettings get org.gnome.desktop.background picture-uri; gsettings get org.gnome.desktop.input-sources sources; gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type")
 echo "$settings"
 [ "$settings" = "'appmenu:minimize,maximize,close'
 'adw-gtk3'
@@ -456,10 +494,11 @@ false
 false
 true
 'file:///run/goldfish/wallpaper.jpg'
-[('xkb', '${keymap}')]" ] || fail "the desktop settings of schule are not the defaults"
+[('xkb', '${gnome_source}')]
+'nothing'" ] || fail "the desktop settings of schule are not the defaults"
 [ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /usr/share/goldfish/wallpaper.jpg ] ||
     fail "the wallpaper is not the default from the image"
-pass "check 11: window buttons, adw-gtk3, no hot corner, no lock screen, tap-to-click, wallpaper from the image, keyboard ${keymap}"
+pass "check 11: window buttons, adw-gtk3, no hot corner, no lock screen, tap-to-click, wallpaper from the image, keyboard ${gnome_source}, no suspend on mains power"
 
 screenshot desktop-start.png
 cp "$artifacts/desktop-start.png" "$artifacts/screenshot-desktop.png"
@@ -504,15 +543,34 @@ vm_ssh "test -f /usr/share/licenses/intos/LICENSE.txt && ! ls /usr/share/fonts |
 pass "check 12: Aptos -> Intos, Calibri -> Carlito, Cambria -> Caladea, Arial/Times New Roman/Courier New/Arial Narrow -> Liberation"
 
 log "check 13: firewall and printers"
-vm_root "firewall-cmd --get-default-zone; firewall-cmd --list-all; firewall-cmd --info-service=goldfish-localsend"
-vm_root "firewall-cmd --query-service=goldfish-localsend && firewall-cmd --query-service=mdns" ||
-    fail "LocalSend or mDNS is not open in the firewall"
+vm_root "firewall-cmd --get-default-zone; firewall-cmd --list-all; firewall-cmd --info-service=goldfish-localsend" |
+    tee "$artifacts/firewall.txt"
+# Exactly what the zone goldfish allows; "ssh" is added by this test only
+# (see the top of this file), the image's own zone file has no ssh.
+[ "$(vm_root "firewall-cmd --get-default-zone")" = goldfish ] || fail "the default firewall zone is not goldfish"
+[ "$(vm_root "firewall-cmd --list-services")" = "dhcpv6-client goldfish-localsend mdns ssh" ] ||
+    fail "the firewall allows other services than dhcpv6-client, goldfish-localsend, mdns (and the test's ssh)"
+[ "$(vm_root "firewall-cmd --list-ports")" = "7236/tcp 7250/tcp" ] || fail "the firewall opens other ports than 7236/tcp and 7250/tcp"
+rich_rules=$(vm_root "firewall-cmd --list-rich-rules")
+if [ "$(grep -c . <<< "$rich_rules")" != 5 ] || grep -v 'port port="32768-60999" protocol="tcp" accept' <<< "$rich_rules"; then
+    fail "the firewall has other rules than the five for Chromecast"
+fi
+[ "$(vm_root_succeeds "grep -q ssh /usr/lib/firewalld/zones/goldfish.xml")" = no ] || fail "the image's zone goldfish allows ssh"
+[ "$(vm_root "ls /etc/firewalld/zones")" = goldfish.xml ] || fail "/etc/firewalld/zones has other files than the test's goldfish.xml"
 vm_root "firewall-cmd --info-service=goldfish-localsend" | grep -q "ports: 53317/tcp 53317/udp" ||
     fail "the LocalSend service does not open 53317/tcp and 53317/udp"
-pass "check 13: firewall opens 53317/tcp+udp (LocalSend) and mDNS in the default zone"
+[ "$(vm_root "firewall-cmd --zone=P2P-WiFi-Display --list-ports")" = 7236/tcp ] || fail "the zone P2P-WiFi-Display is missing"
+pass "check 13: default zone goldfish allows exactly dhcpv6-client, mdns, goldfish-localsend (53317/tcp+udp), 7236/tcp, 7250/tcp and the Chromecast range from private networks; P2P-WiFi-Display exists"
+installed=$(vm_ssh "rpm -q gnome-remote-desktop gnome-user-share rygel" || true)
+echo "$installed"
+[ "$(grep -c 'is not installed' <<< "$installed")" = 3 ] || fail "a remote desktop or sharing package is installed"
+pass "check 13: gnome-remote-desktop, gnome-user-share and rygel are not installed"
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
-vm_ssh "grep -E '^(BrowseRemoteProtocols|CreateIPPPrinterQueues)' /etc/cups/cups-browsed.conf"
-pass "check 13: Avahi, CUPS and cups-browsed (DNS-SD, driverless queues) are running"
+vm_ssh "grep -x -c -e 'BrowseRemoteProtocols dnssd' -e 'CreateIPPPrinterQueues Driverless' /etc/cups/cups-browsed.conf" | grep -qx 2 ||
+    fail "cups-browsed does not browse DNS-SD or does not create driverless queues"
+vm_ssh "grep -x -c -e 'PreserveJobHistory No' -e 'PreserveJobFiles No' /etc/cups/cupsd.conf" | grep -qx 2 ||
+    fail "CUPS keeps the history or the files of finished print jobs"
+pass "check 13: Avahi, CUPS and cups-browsed are running; BrowseRemoteProtocols dnssd, CreateIPPPrinterQueues Driverless, PreserveJobHistory No, PreserveJobFiles No"
 
 log "check 13: a BitLocker stick is plugged in"
 monitor "drive_add 0 if=none,id=bitlk,format=raw,file=${bitlk_image}"
@@ -608,6 +666,9 @@ for action in \
     org.freedesktop.fwupd.modify-device \
     org.freedesktop.Flatpak.app-install \
     org.freedesktop.sysupdate1.update \
+    org.fedoraproject.FirewallD1.config \
+    org.fedoraproject.FirewallD1.all \
+    org.freedesktop.color-manager.install-system-wide \
     io.github.wi_wissen.GoldfishOS.device-setup; do
     answer=$(polkit_check "$action")
     echo "${action}: ${answer}"
@@ -619,12 +680,13 @@ for action in \
     org.freedesktop.login1.reboot \
     org.freedesktop.login1.power-off \
     org.freedesktop.NetworkManager.network-control \
-    org.freedesktop.NetworkManager.settings.modify.own; do
+    org.freedesktop.NetworkManager.settings.modify.own \
+    org.fedoraproject.FirewallD1.config.info; do
     answer=$(polkit_check "$action")
     echo "${action}: ${answer}"
     [ "$answer" = yes ] || fail "polkit does not allow ${action} to schule (${answer})"
 done
-pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firmware updates, software installs and Device setup to schule; mounting and unlocking USB sticks, restart, shutdown and own network connections stay allowed"
+pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Device setup to schule; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
 
 log "check 6b: the Wi-Fi password stays secret"
 [ "$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")" = test-wifi-password ] ||
@@ -654,14 +716,24 @@ vm_root "runuser -u schule -- bash -c 'mkdir -p ${units}/default.target.wants &&
 # The real name, changed the way Settings does it (AccountsService).
 vm_root "runuser -u schule -- busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetRealName s 'Somebody Else'"
 [ "$(vm_root "getent passwd schule | cut -d: -f5")" = "Somebody Else" ] || fail "the real name of schule could not be changed for the test"
-# Files of schule outside its home, a crash dump, a network connection of
-# schule, Wi-Fi switched off, a paired Bluetooth device.
+# A network connection made by schule the way GNOME makes one when a pupil
+# joins a Wi-Fi network: in its session, for itself only. And one made by
+# root (as the admin would), which must stay.
+vm_root "systemd-run --quiet --user --machine=schule@.host --wait \
+    nmcli connection add type ethernet ifname eth9 con-name schule-test connection.permissions schule" ||
+    fail "schule could not add a network connection for itself"
+vm_root "nmcli connection add type ethernet ifname eth8 con-name admin-test > /dev/null" || fail "root could not add a network connection"
+vm_root "grep -H '^permissions=' /etc/NetworkManager/system-connections/schule-test.nmconnection" | tee "$artifacts/schule-connection.txt"
+grep -q 'permissions=user:schule' "$artifacts/schule-connection.txt" || fail "the connection of schule is not restricted to schule"
+# Files of schule outside its home, a file in /var/tmp under a user ID of a
+# user namespace (as rootless containers or systemd-nsresourced use them) and
+# one of root, a crash dump, Wi-Fi switched off, a paired Bluetooth device.
 vm_root "install -o schule -g schule -m 0644 /dev/null /var/lib/goldfish-test-of-schule &&
     install -o schule -g schule -d /etc/goldfish-test-of-schule &&
+    install -o 600000 -g 600000 -d /var/tmp/goldfish-test-userns && touch /var/tmp/goldfish-test-userns/file &&
+    install -m 0644 /dev/null /var/tmp/goldfish-test-of-root &&
     mkdir -p /var/lib/systemd/coredump && touch /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst &&
-    printf '[connection]\nid=schule-test\ntype=ethernet\ninterface-name=eth9\npermissions=user:schule;\n' > /etc/NetworkManager/system-connections/schule-test.nmconnection &&
-    chmod 0600 /etc/NetworkManager/system-connections/schule-test.nmconnection &&
-    nmcli connection reload && nmcli radio wifi off &&
+    nmcli radio wifi off &&
     mkdir -p /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB &&
     touch /var/lib/bluetooth/00:11:22:33:44:55/settings /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB/info"
 [ "$(vm_ssh nmcli radio wifi)" = disabled ] || fail "Wi-Fi could not be switched off for the test"
@@ -737,12 +809,15 @@ log "check 6d: nothing of schule survived the restart"
 for path in /var/lib/systemd/linger/schule /var/home/schule/.config/systemd/user/goldfish-test.service \
     /var/tmp/schule-service-ran /var/lib/goldfish-test-of-schule /etc/goldfish-test-of-schule \
     /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst \
-    /etc/NetworkManager/system-connections/schule-test.nmconnection \
+    /etc/NetworkManager/system-connections/schule-test.nmconnection /var/tmp/goldfish-test-userns \
     /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB; do
     [ "$(vm_root_succeeds "test -e $path")" = no ] || fail "${path} survived the restart"
 done
 [ "$(vm_root_succeeds "test -e /var/lib/bluetooth/00:11:22:33:44:55/settings")" = yes ] ||
     fail "the settings of the Bluetooth adapter were removed"
+[ "$(vm_root_succeeds "test -e /etc/NetworkManager/system-connections/admin-test.nmconnection && test -e /var/tmp/goldfish-test-of-root")" = yes ] ||
+    fail "the network connection made by root or root's file in /var/tmp was removed"
+vm_root "nmcli --get-values connection.id connection show goldfish-wifi" > /dev/null || fail "the device's Wi-Fi connection was removed"
 [ "$(vm_root "getent passwd schule | cut -d: -f5")" = Schule ] || fail "the real name of schule was not restored"
 [ "$(vm_ssh nmcli radio wifi)" = enabled ] || fail "Wi-Fi is still switched off after the restart"
 [ "$(vm_root "systemctl show user@1000.service --property=ActiveEnterTimestampMonotonic --value")" -gt \
@@ -750,7 +825,7 @@ done
     fail "the user manager of schule started before the reset had finished"
 [ "$(vm_root_succeeds "ls /var/log/journal/*/user-1000*.journal")" = no ] || fail "schule has its own journal file"
 vm_root "systemd-analyze cat-config systemd/journald.conf" | grep -q '^SplitMode=none' || fail "journald does not keep schule's messages in the system journal"
-pass "check 6: after the restart lingering, schule's user service, its files in /var and /etc, the crash dump, its network connection, the paired Bluetooth device and the changed real name are gone; Wi-Fi is on; schule has no readable journal file"
+pass "check 6: after the restart lingering, schule's user service, its files in /var and /etc, a /var/tmp directory of a user namespace ID, the crash dump, its network connection (made with nmcli in its session), the paired Bluetooth device and the changed real name are gone; root's connection, goldfish-wifi and root's /var/tmp file stay; Wi-Fi is on; schule has no readable journal file"
 
 log "check 3c / 4b: the new version is active"
 bootc_status=$(vm_root "bootc status --format json")
@@ -777,6 +852,16 @@ sleep 10
 screenshot settings-about.png
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-about" || true
 
+log "check 15: logos"
+logos=$(vm_ssh "rpm -q fedora-logos generic-logos" || true)
+echo "$logos"
+if ! grep -q "fedora-logos is not installed" <<< "$logos" || ! grep -q "^generic-logos-" <<< "$logos"; then
+    fail "fedora-logos is installed or generic-logos is not"
+fi
+vm_root "lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png /usr/lib/modules/*/initramfs.img | cmp - /usr/share/plymouth/themes/spinner/watermark.png" ||
+    fail "the boot screen in the initramfs does not have the Goldfish watermark"
+pass "check 15: generic-logos instead of fedora-logos; the initramfs's boot screen has the Goldfish watermark (settings-about.png shows the logo)"
+
 log "Goldfish's own texts in the system language (no LANG set by the test)"
 vm_ssh "goldfish-device-info --text"
 vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-de goldfish-device-info"
@@ -802,6 +887,24 @@ vm_ssh "jq -e '(.policies.Bookmarks == null) and .policies.DisplayBookmarksToolb
     fail "Device setup did not remove the bookmarks"
 vm_ssh cat /etc/goldfish/device.env
 pass "Device setup: device renamed to test-02, bookmarks removed, toolbar hidden"
+
+log "Device setup: a wallpaper.jpg that is no picture is ignored with a warning"
+vm_root "install -d -m 0700 /root/stick && echo '# only a wallpaper' > /root/stick/goldfish.env &&
+    echo 'not a picture' > /root/stick/wallpaper.jpg &&
+    /usr/libexec/goldfish/goldfish-apply-setup /root/stick/goldfish.env 2>&1; rm -rf /root/stick" |
+    tee "$artifacts/wallpaper-invalid.txt"
+grep -q "^Warning: wallpaper.jpg is not a JPEG or PNG picture" "$artifacts/wallpaper-invalid.txt" ||
+    fail "an invalid wallpaper gave no warning"
+[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/wallpaper.jpg ] ||
+    fail "an invalid wallpaper replaced the device's wallpaper"
+pass "Device setup: an invalid wallpaper.jpg is ignored with a warning; the device's wallpaper stays"
+log "Device setup: back to the image's wallpaper"
+printf '%s\n' "$admin_password" 'WALLPAPER=default' |
+    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+[ "$(vm_root_succeeds "test -e /etc/goldfish/wallpaper.jpg")" = no ] || fail "WALLPAPER=default did not remove the device's wallpaper"
+[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /usr/share/goldfish/wallpaper.jpg ] ||
+    fail "WALLPAPER=default did not switch to the image's wallpaper"
+pass "Device setup: WALLPAPER=default removes the device's wallpaper and uses the image's at once"
 
 log "Device setup: only a new admin password (the boot menu password follows)"
 new_admin_password=$(openssl rand -hex 16)
@@ -849,33 +952,76 @@ vm_root "unshare --mount --propagation private -- sh -c 'mount -o remount,rw /bo
     printf \"serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial\n\" > /boot/grub2/console.cfg &&
     grub2-editenv /boot/grub2/grubenv set menu_show_once_timeout=60'"
 
+# Waits until a text has appeared at least COUNT times on the serial console
+# since $mark (GRUB redraws its screen, so texts repeat).
+wait_serial() { # text count seconds
+    local deadline=$((SECONDS + $3))
+    until [ "$(serial_since "$mark" | grep -c -F -- "$1")" -ge "$2" ]; do
+        [ $SECONDS -lt $deadline ] || return 1
+        sleep 0.5
+    done
+}
+
 mark=$(serial_mark)
 old_boot=$(boot_id)
 log "restarting the VM"
 vm_root "systemctl reboot" || true
-deadline=$((SECONDS + 180))
-until serial_since "$mark" | grep -q "ostree:0"; do
-    [ $SECONDS -lt $deadline ] || fail "the boot menu did not appear on the serial console"
-    sleep 1
-done
+wait_serial "ostree:0" 1 180 || fail "the boot menu did not appear on the serial console"
 sleep 2
 screenshot grub-menu.png
 monitor "sendkey e"
-sleep 3
+wait_serial "Enter username" 1 15 || {
+    serial_since "$mark" > "$artifacts/serial-grub.log"
+    fail "the boot menu let an entry be edited without asking for a user name"
+}
 screenshot grub-username.png
-serial_since "$mark" > "$artifacts/serial-grub.log"
-grep -q "Enter username" "$artifacts/serial-grub.log" || fail "the boot menu let an entry be edited without asking for a user name"
 pass "check 7: pressing e in the boot menu asks for a user name"
-# Wrong (empty) user name and password, then start the selected entry.
+
+# Wrong (empty) user name and password: access denied.
 monitor "sendkey ret"
-sleep 2
+wait_serial "Enter password" 1 15 || fail "the boot menu did not ask for a password"
 monitor "sendkey ret"
-sleep 5
+wait_serial "denied" 1 30 || fail "the boot menu did not deny access to an empty user name"
+sleep 3
+if serial_since "$mark" | grep -q -F "Press any key"; then
+    monitor "sendkey esc"
+    sleep 2
+fi
+pass "check 7: an empty user name and password are denied"
+
+# The real user name and the admin password (GRUB has the US keyboard
+# layout; the generated password only has digits and a-f): the editor opens.
+# The time GRUB needs to check the PBKDF2 hash is measured.
+monitor "sendkey e"
+wait_serial "Enter username" 2 15 || fail "the boot menu did not ask for a user name the second time"
+press r o o t ret
+wait_serial "Enter password" 2 15 || fail "the boot menu did not ask for the password the second time"
+# shellcheck disable=SC2046 # one key per letter
+press $(fold -w 1 <<< "$admin_password")
+started=$(date +%s.%N)
 monitor "sendkey ret"
-sleep 5
-monitor "sendkey ret" # in case GRUB waited for a key after "access denied"
+wait_serial "Emacs-like" 1 120 || {
+    serial_since "$mark" > "$artifacts/serial-grub.log"
+    screenshot grub-password.png
+    fail "the boot menu did not open the editor with user root and the admin password"
+}
+grub_seconds=$(echo "$(date +%s.%N) - ${started}" | bc)
+screenshot grub-editor.png
+pass "check 7: user root with the admin password opens the entry editor; GRUB needed ${grub_seconds} s to check the password (200000 PBKDF2 rounds, in the VM)"
+
+# Back to the menu without changes, then start the second entry (the
+# previous version) without any password.
+monitor "sendkey esc"
+sleep 3
+monitor "sendkey down"
+sleep 1
+screenshot grub-menu-second.png
+monitor "sendkey ret"
+serial_since "$mark" > "$artifacts/serial-grub.log"
 wait_for_ssh "$old_boot"
-pass "check 7: the selected entry starts without a password"
+booted=$(json_value .status.booted.image.version "$(vm_root "bootc status --format json")")
+[ "$booted" = "$next_version" ] || fail "the second boot menu entry did not start the previous version ${next_version} (booted: ${booted})"
+pass "check 7: the second entry (previous version ${next_version}) starts without a password"
 
 log "check 9b: after the failed reset and setup"
 sleep 30
