@@ -14,9 +14,10 @@ set -euo pipefail
 
 school_env=/ctx/config/school.env
 
-# Reads KEY from school.env, without running the file as shell code.
+# Reads KEY from school.env, without running the file as shell code (the
+# shared reader, see system/usr/libexec/goldfish/env-value).
 school_value() {
-    sed -n -E "s/^$1=[\"']?([^\"']*)[\"']?[[:space:]]*\$/\\1/p" "$school_env" | tail -n 1
+    bash /ctx/system/usr/libexec/goldfish/env-value "$school_env" "$1"
 }
 
 # --- GNOME Shell extensions --------------------------------------------------
