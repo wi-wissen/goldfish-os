@@ -1,0 +1,28 @@
+// Polkit rules of Goldfish OS. Files in this directory are read in name
+// order; "10-" puts these rules before Fedora's own ones.
+
+// The shared account may not install, remove or update software, not even
+// when someone types the admin password into a prompt.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "schule" &&
+        (action.id.indexOf("org.freedesktop.Flatpak.") == 0 ||
+         action.id.indexOf("org.projectatomic.rpmostree1.") == 0 ||
+         action.id.indexOf("org.freedesktop.packagekit.") == 0 ||
+         action.id.indexOf("org.rpm.dnf.") == 0 ||
+         action.id.indexOf("io.github.wi_wissen.GoldfishOS.") == 0)) {
+        return polkit.Result.NO;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+
+// "Update now": members of wheel (the admin account) may start the update
+// service without typing a password. It only downloads; it never restarts.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "goldfish-update.service" &&
+        action.lookup("verb") == "start" &&
+        subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

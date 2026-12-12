@@ -1,0 +1,92 @@
+#!/usr/bin/python3
+"""Update now (admin account only): checks for a newer Goldfish OS image and
+downloads it immediately, instead of waiting for the next regular check.
+
+It starts goldfish-update.service, the same service the timer starts, and
+shows the result. The device does not restart; the new version becomes active
+at the next restart. A polkit rule (10-goldfish.rules) lets members of wheel
+start the service without a password.
+"""
+
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, "/usr/lib/goldfish")
+from goldfish_common import ICON_NAME, device_info, tr  # noqa: E402
+
+APP_ID = "io.github.wi_wissen.GoldfishOS.UpdateNow"
+
+
+def run_update():
+    """Start the update service and wait until it has finished."""
+    process = subprocess.run(
+        ["systemctl", "start", "goldfish-update.service"],
+        capture_output=True, text=True)
+    return process.returncode == 0, process.stderr.strip()
+
+
+def describe_result(success, error_text):
+    info = device_info()
+    if not success:
+        detail = info["last_check_error"] or error_text
+        return (tr("The check failed", "Die Prüfung ist fehlgeschlagen"),
+                tr("Details: journalctl -u goldfish-update\n\n{}",
+                   "Details: journalctl -u goldfish-update\n\n{}").format(detail))
+    if info["update_staged"]:
+        return (tr("Update ready – please restart", "Update bereit – bitte neu starten"),
+                tr("Version {} has been downloaded and becomes active at the next restart.",
+                   "Version {} ist heruntergeladen und wird beim nächsten Neustart aktiv.")
+                .format(info["staged_version"]))
+    return (tr("No update available", "Kein Update verfügbar"),
+            tr("Version {} is the newest.", "Version {} ist die neueste.")
+            .format(info["version"]))
+
+
+def on_activate(app):
+    window = Adw.ApplicationWindow(application=app,
+                                   title=tr("Update now", "Jetzt aktualisieren"),
+                                   default_width=480, default_height=420)
+    page = Adw.StatusPage(icon_name=ICON_NAME,
+                          title=tr("Checking for updates …", "Suche nach Updates …"),
+                          description=tr("A new version is downloaded in the background.",
+                                         "Eine neue Version wird im Hintergrund heruntergeladen."))
+    spinner = Adw.Spinner()
+    page.set_child(spinner)
+
+    toolbar = Adw.ToolbarView()
+    toolbar.add_top_bar(Adw.HeaderBar())
+    toolbar.set_content(page)
+    window.set_content(toolbar)
+    window.present()
+
+    def show_result(success, error_text):
+        title, description = describe_result(success, error_text)
+        page.set_title(title)
+        page.set_description(description)
+        close = Gtk.Button(label=tr("Close", "Schließen"), halign=Gtk.Align.CENTER)
+        close.add_css_class("pill")
+        close.connect("clicked", lambda _button: window.close())
+        page.set_child(close)
+
+    def work():
+        success, error_text = run_update()
+        GLib.idle_add(show_result, success, error_text)
+
+    threading.Thread(target=work, daemon=True).start()
+
+
+def main():
+    app = Adw.Application(application_id=APP_ID)
+    app.connect("activate", on_activate)
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
