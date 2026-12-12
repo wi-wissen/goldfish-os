@@ -1,0 +1,3 @@
+# RPM packages added to the image, one per line.
+# Empty lines and lines starting with "#" are ignored.
+# Packages come from the Fedora repositories enabled in the base image.

@@ -1,0 +1,6 @@
+# Apps installed on the first boot of a device, one per line:
+# a Flathub app ID (for example org.gnome.Calculator), or the URL of a
+# .flatpakref file for an app from another source.
+# Empty lines and lines starting with "#" are ignored.
+#
+# Not used yet: the first-boot installation is added in a later stage.
