@@ -11,7 +11,8 @@
 # - Flathub is configured system-wide by
 #   /usr/share/flatpak/remotes.d/flathub.flatpakrepo (from system/), which
 #   Flatpak applies by itself. Fedora's own Flatpak remote is not added.
-# - The firewall zone that Network Displays uses for Miracast.
+# The firewall rules for the apps (LocalSend, Network Displays) are in
+# system/usr/lib/firewalld/zones/.
 set -euo pipefail
 
 list=/ctx/config/flatpaks.list
@@ -166,29 +167,5 @@ install -D -m 0644 /ctx/config/mimeapps.list /etc/xdg/mimeapps.list
 # first boot. Goldfish OS installs from Flathub and the sources named in
 # flatpaks.list only.
 systemctl disable flatpak-add-fedora-repos.service
-
-# Network Displays connects to Miracast projectors over Wi-Fi Direct and
-# puts that connection into this firewall zone (upstream's zone file
-# data/P2P-WiFi-Display.xml of gnome-network-displays). The app would create
-# the zone itself on first use, which needs the admin password; shipped here,
-# it exists already.
-install -d -m 0755 /usr/lib/firewalld/zones
-cat > /usr/lib/firewalld/zones/P2P-WiFi-Display.xml <<'XML'
-<?xml version="1.0" encoding="utf-8"?>
-<zone target="ACCEPT">
-  <short>GNOME Network Displays WiFi-Display</short>
-  <description>A zone intended to be used by GNOME Network Displays when establishing P2P connections to Wi-Fi Display (Miracast) sinks.</description>
-  <service name="dhcp"/>
-  <service name="dns"/>
-  <port port="7236" protocol="tcp"/>
-  <protocol value="icmp"/>
-  <protocol value="ipv6-icmp"/>
-  <rule priority="32767">
-    <reject/>
-  </rule>
-</zone>
-XML
-chmod 0644 /usr/lib/firewalld/zones/P2P-WiFi-Display.xml
-firewall-offline-cmd --info-zone=P2P-WiFi-Display
 
 systemctl enable goldfish-apps.service goldfish-apps-update.timer
