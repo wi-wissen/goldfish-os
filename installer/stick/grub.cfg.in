@@ -1,6 +1,8 @@
 # Boot menu of the Goldfish OS installer stick (GRUB, started by Fedora's
 # signed shim, so the stick also boots with Secure Boot).
-# installer/build-stick.sh fills in the @...@ values.
+# installer/build-stick.sh fills in the @...@ values. The network stick
+# (goldfish-netinstaller-*.img, without the image) gets this menu without the
+# entry "stick".
 #
 # Kernel arguments of the installer:
 #   root=live:UUID=...       the stick's installer partition (LiveOS/squashfs.img)

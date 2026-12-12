@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
-# Builds the installer stick image goldfish-installer-<version>.img.
+# Builds the two installer stick images:
+#
+#   goldfish-installer-<version>.img     the full stick: the live system and
+#                                        the Goldfish OS image; boot menu
+#                                        "Install from this stick" and
+#                                        "Install over the network"
+#   goldfish-netinstaller-<version>.img  the network stick: the same live
+#                                        system without the image; boot menu
+#                                        "Install over the network" only
 #
 #   installer/build-stick.sh IMAGE_REF OUTDIR
 #
 #   IMAGE_REF  the Goldfish OS image to put on the stick, with its version
 #              tag, for example ghcr.io/wi-wissen/goldfish-os:2026.12.12.10
-#   OUTDIR     where the .img ends up (and a work directory, OUTDIR/work)
+#   OUTDIR     where the .img files end up (and a work directory, OUTDIR/work)
 #
 # Needs podman, skopeo, mksquashfs (squashfs-tools 4.6 or newer), mkfs.vfat
 # and mcopy (dosfstools, mtools), mkfs.ext4 (e2fsprogs) and sfdisk. Runs
 # without root: no loop devices, no mounts.
 #
-# The stick (GPT partition table, x86-64 UEFI):
+# Both sticks (GPT partition table, x86-64 UEFI); only partition 3 and the
+# boot menu differ:
 #
 #   1  GOLDFISH      FAT32, "Microsoft basic data", 512 MiB. The drive that
 #                    Windows, macOS and Linux show: goldfish.env.example,
@@ -20,9 +29,10 @@
 #                    removable-media path EFI/BOOT/BOOTX64.EFI), the boot menu,
 #                    kernel and initramfs. Windows gives it no drive letter.
 #   3  installer     ext4, "Linux filesystem": the live system
-#                    (LiveOS/squashfs.img) and the Goldfish OS image as an OCI
-#                    directory (oci/), plus image.env. Windows and macOS ignore
-#                    this partition type.
+#                    (LiveOS/squashfs.img) and image.env; on the full stick
+#                    also the Goldfish OS image as an OCI directory (oci/).
+#                    Sized to what it holds. Windows and macOS ignore this
+#                    partition type.
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
@@ -110,11 +120,28 @@ if [ "$oci_digest" != "$digest" ]; then
 fi
 log "OCI copy: ${oci_digest}"
 image_name=$(school_value IMAGE)
+
+# The installer partition of the network stick: the same live system (a hard
+# link, no copy), no image.
+mkdir -p "$work/payload-network/LiveOS"
+ln "$work/payload/LiveOS/squashfs.img" "$work/payload-network/LiveOS/squashfs.img"
+
+# image.env on each stick. The installer reads VARIANT: only the full stick
+# holds the image (oci/), whose digest DIGEST records.
 cat > "$work/payload/image.env" <<EOF
-# The Goldfish OS image in oci/ (written by installer/build-stick.sh).
+# The installer stick (written by installer/build-stick.sh): full, with the
+# Goldfish OS image in oci/.
+VARIANT=full
 IMAGE=${image_name,,}
 VERSION=${version}
 DIGEST=${digest}
+EOF
+cat > "$work/payload-network/image.env" <<EOF
+# The installer stick (written by installer/build-stick.sh): network only,
+# without the image; VERSION is the image the stick was built with.
+VARIANT=network
+IMAGE=${image_name,,}
+VERSION=${version}
 EOF
 
 # --- Boot menu ------------------------------------------------------------------
@@ -131,59 +158,83 @@ case "$(school_value LANGUAGES)" in
 esac
 sed -e "s|@TIMEOUT@|${GRUB_TIMEOUT:-10}|" -e "s|@ESP_UUID@|${esp_uuid}|" -e "s|@LIVE_UUID@|${live_uuid}|g" \
     -e "s|@ENTRY_STICK@|${entry_stick}|" -e "s|@ENTRY_NETWORK@|${entry_network}|" \
-    "$repo/installer/stick/grub.cfg.in" > "$work/esp/EFI/BOOT/grub.cfg"
-# GRUB looks for grub.cfg next to itself; Fedora's GRUB also in EFI/fedora.
-cp "$work/esp/EFI/BOOT/grub.cfg" "$work/esp/EFI/fedora/grub.cfg"
+    "$repo/installer/stick/grub.cfg.in" > "$work/grub-full.cfg"
+# The network stick has no image: its menu has only the network entry.
+sed '/^menuentry .* --id stick {$/,/^}$/d' "$work/grub-full.cfg" > "$work/grub-network.cfg"
+if grep -q 'goldfish\.source=stick' "$work/grub-network.cfg" ||
+    ! grep -q 'goldfish\.source=network' "$work/grub-network.cfg"; then
+    echo "The boot menu of the network stick is wrong:" >&2
+    cat "$work/grub-network.cfg" >&2
+    exit 1
+fi
 
 # --- The GOLDFISH drive -----------------------------------------------------------
 
 # CRLF line ends, so that every Windows editor shows the lines.
 sed 's/$/\r/' "$repo/installer/stick/goldfish.env.example" > "$work/goldfish/goldfish.env.example"
 
-# --- Partition images and the stick image ---------------------------------------------
+# --- Partition images and the stick images ---------------------------------------------
 
 mib() { echo $((($1 + 1048575) / 1048576)); }
 goldfish_mib=512
 esp_mib=$(($(mib "$(du -sb "$work/esp" | cut -f1)") + 32))
-payload_mib=$(($(mib "$(du -sb "$work/payload" | cut -f1)") * 105 / 100 + 64))
-
-log "partitions: GOLDFISH ${goldfish_mib} MiB, EFI ${esp_mib} MiB, installer ${payload_mib} MiB"
-
-truncate -s "${payload_mib}M" "$work/payload.part"
-mkfs.ext4 -q -F -L GOLDFISH-SYS -U "$live_uuid" -O ^has_journal -E root_owner=0:0 \
-    -d "$work/payload" "$work/payload.part"
 
 # Partition start positions in MiB (aligned to 1 MiB).
 p1=1
 p2=$((p1 + goldfish_mib))
 p3=$((p2 + esp_mib))
 
-# FAT32 with 4 KiB clusters, as Windows formats a drive of this size. The
-# "hidden sectors" field holds the partition's start, as Windows writes it.
+# The GOLDFISH partition, the same on both sticks. FAT32 with 4 KiB clusters,
+# as Windows formats a drive of this size. The "hidden sectors" field holds
+# the partition's start, as Windows writes it.
 truncate -s "${goldfish_mib}M" "$work/goldfish.part"
 mkfs.vfat -F 32 -s 8 -S 512 -h $((p1 * 2048)) -n GOLDFISH "$work/goldfish.part" > /dev/null
 mcopy -i "$work/goldfish.part" "$work/goldfish/goldfish.env.example" ::
 
-truncate -s "${esp_mib}M" "$work/esp.part"
-mkfs.vfat -F 32 -S 512 -h $((p2 * 2048)) -n GOLDFISHEFI -i "$esp_id" "$work/esp.part" > /dev/null
-mcopy -s -i "$work/esp.part" "$work/esp/EFI" "$work/esp/goldfish" ::
+# assemble VARIANT PAYLOAD_DIR IMG: one stick image. Only the boot menu and
+# the installer partition differ between the variants.
+assemble() {
+    local variant=$1 payload=$2 img=$3 payload_mib total_mib
+    payload_mib=$(($(mib "$(du -sb "$payload" | cut -f1)") * 105 / 100 + 64))
+    log "${img##*/}: GOLDFISH ${goldfish_mib} MiB, EFI ${esp_mib} MiB, installer ${payload_mib} MiB"
 
-img=$out/goldfish-installer-${version}.img
-rm -f "$img"
-total_mib=$((1 + goldfish_mib + esp_mib + payload_mib + 1))
-truncate -s "${total_mib}M" "$img"
-sfdisk --quiet "$img" <<EOF
+    rm -f "$work/payload.part" "$work/esp.part"
+    truncate -s "${payload_mib}M" "$work/payload.part"
+    mkfs.ext4 -q -F -L GOLDFISH-SYS -U "$live_uuid" -O ^has_journal -E root_owner=0:0 \
+        -d "$payload" "$work/payload.part"
+
+    # GRUB looks for grub.cfg next to itself; Fedora's GRUB also in EFI/fedora.
+    cp "$work/grub-${variant}.cfg" "$work/esp/EFI/BOOT/grub.cfg"
+    cp "$work/grub-${variant}.cfg" "$work/esp/EFI/fedora/grub.cfg"
+    truncate -s "${esp_mib}M" "$work/esp.part"
+    mkfs.vfat -F 32 -S 512 -h $((p2 * 2048)) -n GOLDFISHEFI -i "$esp_id" "$work/esp.part" > /dev/null
+    mcopy -s -i "$work/esp.part" "$work/esp/EFI" "$work/esp/goldfish" ::
+
+    rm -f "$img"
+    total_mib=$((1 + goldfish_mib + esp_mib + payload_mib + 1))
+    truncate -s "${total_mib}M" "$img"
+    sfdisk --quiet "$img" <<EOF
 label: gpt
 unit: sectors
 start=$((p1 * 2048)), size=$((goldfish_mib * 2048)), type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="GOLDFISH"
 start=$((p2 * 2048)), size=$((esp_mib * 2048)), type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI system partition"
 start=$((p3 * 2048)), size=$((payload_mib * 2048)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="Goldfish installer"
 EOF
-dd if="$work/goldfish.part" of="$img" bs=1M seek="$p1" conv=notrunc,sparse status=none
-dd if="$work/esp.part" of="$img" bs=1M seek="$p2" conv=notrunc,sparse status=none
-dd if="$work/payload.part" of="$img" bs=1M seek="$p3" conv=notrunc,sparse status=none
-sfdisk --dump "$img"
+    dd if="$work/goldfish.part" of="$img" bs=1M seek="$p1" conv=notrunc,sparse status=none
+    dd if="$work/esp.part" of="$img" bs=1M seek="$p2" conv=notrunc,sparse status=none
+    dd if="$work/payload.part" of="$img" bs=1M seek="$p3" conv=notrunc,sparse status=none
+    rm -f "$work/payload.part" "$work/esp.part"
+    sfdisk --dump "$img"
+    log "done: ${img} ($(du -h --apparent-size "$img" | cut -f1))"
+}
 
-echo "version=${version}" > "$out/stick.env"
-echo "image=${img}" >> "$out/stick.env"
-log "done: ${img} ($(du -h --apparent-size "$img" | cut -f1))"
+img=$out/goldfish-installer-${version}.img
+netimg=$out/goldfish-netinstaller-${version}.img
+assemble full "$work/payload" "$img"
+assemble network "$work/payload-network" "$netimg"
+
+{
+    echo "version=${version}"
+    echo "image=${img}"
+    echo "netimage=${netimg}"
+} > "$out/stick.env"

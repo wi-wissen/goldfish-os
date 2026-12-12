@@ -271,9 +271,29 @@ def test_texts():
                 f.write(f"{english}\n    {german}\n")
 
 
+# --- Boot menu of the network stick ---------------------------------------------------
+
+def test_netstick_menu():
+    """The network stick's menu: build-stick.sh's own sed command removes the
+    entry "stick" from grub.cfg.in and keeps the network entry."""
+    import re
+    with open(os.path.join(REPO, "installer/build-stick.sh"), encoding="utf-8") as f:
+        build = f.read()
+    m = re.search(r"^sed '([^']*)' \"\$work/grub-full.cfg\" > \"\$work/grub-network.cfg\"$", build, re.M)
+    check(m is not None, "network stick: build-stick.sh derives grub-network.cfg from grub-full.cfg with sed")
+    with open(os.path.join(REPO, "installer/stick/grub.cfg.in"), encoding="utf-8") as f:
+        menu = f.read().replace("@ENTRY_STICK@", "Install from this stick").replace("@ENTRY_NETWORK@", "Install over the network")
+    out = subprocess.run(["sed", m.group(1)], input=menu, capture_output=True, text=True, check=True).stdout
+    check("goldfish.source=stick" in menu and "goldfish.source=stick" not in out and "--id stick" not in out,
+          "network stick: the boot menu has no entry \"Install from this stick\"")
+    check(out.count("menuentry ") == 1 and "goldfish.source=network" in out and "set default=0" in out,
+          "network stick: the boot menu keeps the network entry as its only and default entry")
+
+
 if __name__ == "__main__":
     test_texts()
     test_disks()
     test_env()
     test_inventory()
+    test_netstick_menu()
     print("All installer logic tests passed.")

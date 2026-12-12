@@ -18,7 +18,10 @@
 #      stick can be removed now.
 #   6. Erases the internal disk and installs the image with
 #      "bootc install to-disk": from the stick (boot menu entry "Install from
-#      this stick") or from the registry ("Install over the network").
+#      this stick") or from the registry ("Install over the network"). The
+#      network stick (goldfish-netinstaller-*.img) holds no image and only
+#      installs from the registry; forced to install from the stick, it stops
+#      with a message before anything is changed.
 #   7. Leaves goldfish.env (with ROOM and NUMBER) and wallpaper.jpg in
 #      /var/lib/goldfish/setup/ on the new system; its first boot applies them
 #      (goldfish-firstboot-setup.service).
@@ -26,7 +29,9 @@
 #      network install right away.
 #
 # Kernel arguments (set in the stick's boot menu, grub.cfg):
-#   goldfish.source=stick|network   where the image comes from
+#   goldfish.source=stick|network   where the image comes from (default:
+#                                   stick on the full stick, network on the
+#                                   network stick)
 #   goldfish.room=, goldfish.number= answers for unattended installations
 #   goldfish.karg=ARG               kernel argument for the installed system
 #                                   (repeatable)
@@ -77,8 +82,8 @@ os_name=$(school_value OS_NAME)
 os_name=${os_name:-Goldfish OS}
 image=$(school_value IMAGE)
 image=${image,,}
+# Empty means the default; decided once the stick has been looked at.
 source_kind=$(karg goldfish.source)
-source_kind=${source_kind:-stick}
 
 log() { logger -t goldfish-installer -- "$*"; echo "$(date '+%H:%M:%S') $*" >> "$logfile"; }
 
@@ -517,10 +522,34 @@ secure_boot_state() {
 # --- Main --------------------------------------------------------------------------
 
 : > "$logfile"
-log "STATE start: source=${source_kind}, image=${image}, stick=${stick_disk:-?}, Secure Boot $(secure_boot_state)"
+# The full stick holds the image (oci/ on its installer partition), the
+# network stick does not.
+stick_has_image=false
+if payload=$(payload_dir 2> /dev/null) && [ -f "$payload/oci/index.json" ]; then
+    stick_has_image=true
+fi
+if [ -z "$source_kind" ]; then
+    if $stick_has_image || ! mountpoint -q "$payload_mnt"; then source_kind=stick; else source_kind=network; fi
+fi
+if [ "$source_kind" = network ]; then
+    # The stick is pulled during the installation: do not keep it mounted.
+    umount "$payload_mnt" 2> /dev/null || true
+fi
+log "STATE start: source=${source_kind}, image=${image}, stick=${stick_disk:-?}, stick has the image: ${stick_has_image}, Secure Boot $(secure_boot_state)"
 header
 
 [ -n "$stick_disk" ] || fail "$(t "The stick was not found." "Der Stick wurde nicht gefunden.")"
+if [ "$source_kind" != network ]; then
+    payload=$(payload_dir) || fail "$(t "The installer partition of the stick cannot be read." "Die Installationspartition des Sticks kann nicht gelesen werden.")"
+    if ! $stick_has_image; then
+        log "STATE no-image-on-stick"
+        fail "$(t "This is the network stick: it holds no image to install from. Restart and choose \"Install over the network\", or use the full installer stick (goldfish-installer). Nothing was changed." \
+            "Dies ist der Netzwerk-Stick: Er enthält kein Image zum Installieren. Neu starten und \"Aus dem Netzwerk installieren\" wählen oder den vollständigen Installationsstick (goldfish-installer) verwenden. Es wurde nichts verändert.")"
+    fi
+    image_version=$(env_get "$payload/image.env" VERSION)
+    log "image on the stick: ${image_version}"
+fi
+
 read_stick
 if [ ! -f "$setup/goldfish.env" ]; then
     ask_device_secrets
@@ -533,12 +562,6 @@ for setting in ROOM NUMBER; do
     "$here/goldfish-env" has "$setup/goldfish.env" "$setting" &&
         log "goldfish.env sets ${setting}; the installer's answer replaces it"
 done
-
-if [ "$source_kind" != network ]; then
-    payload=$(payload_dir) || fail "$(t "The installer partition of the stick cannot be read." "Die Installationspartition des Sticks kann nicht gelesen werden.")"
-    image_version=$(env_get "$payload/image.env" VERSION)
-    log "image on the stick: ${image_version}"
-fi
 
 find_disks
 
@@ -594,8 +617,13 @@ if [ "$source_kind" = network ]; then
                 "Netzwerkkabel einstecken oder WIFI_SSID, WIFI_PASSWORD und WIFI_HIDDEN in goldfish.env prüfen."
         fi
         echo
-        t "Otherwise restart and choose \"Install from this stick\"." \
-            "Sonst neu starten und \"Von diesem Stick installieren\" wählen."
+        if $stick_has_image; then
+            t "Otherwise restart and choose \"Install from this stick\"." \
+                "Sonst neu starten und \"Von diesem Stick installieren\" wählen."
+        else
+            t "Otherwise use the full installer stick (goldfish-installer), which needs no network." \
+                "Sonst den vollständigen Installationsstick (goldfish-installer) verwenden, der kein Netzwerk braucht."
+        fi
         echo
         press_enter
     done
