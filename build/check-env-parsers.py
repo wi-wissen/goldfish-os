@@ -55,25 +55,66 @@ EXPECTED = {
     "LAST": "no line end",
 }
 
+# Cases where the two readers used to differ: other encodings, no-break
+# spaces and characters that Python would otherwise treat as line ends.
+EXTRA_CASES = [
+    # (description, file content as bytes, {key: expected value})
+    ("code page 1252", "ROOM=Bücherei\r\nSSID=\"Café 1\"\r\n".encode("cp1252"),
+     {"ROOM": "Bücherei", "SSID": "Café 1"}),
+    ("code page 1252 with an unused byte", b"A=x\x81y\nB=\x80\n",
+     {"A": "xy", "B": "€"}),
+    ("no-break spaces", "\u00a0NBSP\u00a0=\u00a0de\u00a0\nNBSP_COMMENT=3h\u00a0# x\n"
+     "NBSP_QUOTED=\"\u00a0a\u00a0\"\n".encode(),
+     {"NBSP": "de", "NBSP_COMMENT": "3h", "NBSP_QUOTED": " a "}),
+    ("old Mac line ends (a lone carriage return is no line end)", b"A=1\rB=2\r\n",
+     {"A": "1\rB=2", "B": ""}),
+    ("characters that are no line ends",
+     "A=x\u2028B=1\nC=y\x0bD=2\nE=z\x1cF=3\nG=w\u0085H=4\n".encode(),
+     {"A": "x\u2028B=1", "B": "", "C": "y\x0bD=2", "D": "", "E": "z\x1cF=3", "F": "",
+      "G": "w\u0085H=4", "H": ""}),
+    ("vertical tab and form feed are no spaces", b"A=\x0bv\nB=f\x0c\n",
+     {"A": "\x0bv", "B": "f\x0c"}),
+]
+
+
+def shell_value(path, key, locale):
+    """The value env-value prints, run with the given locale."""
+    result = subprocess.run(["bash", env_value, path, key], check=True, capture_output=True,
+                            env=dict(os.environ, LC_ALL=locale))
+    return result.stdout.decode("utf-8", errors="replace").removesuffix("\n")
+
+
+# The shell reader must give the same answer whatever the locale is.
+LOCALES = ["C", "C.UTF-8"]
+
 errors = []
+cases = 0
 with tempfile.TemporaryDirectory() as tmp:
     path = os.path.join(tmp, "example.env")
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(EXAMPLE)
     python_values = read_env_file(path)
     for key, expected in EXPECTED.items():
-        shell_value = subprocess.run(["bash", env_value, path, key], check=True,
-                                     capture_output=True, text=True).stdout.rstrip("\n")
-        for reader, value in (("env-value", shell_value),
-                              ("parse_env_text", python_values.get(key, ""))):
+        cases += 1
+        readers = [("parse_env_text", python_values.get(key, ""))]
+        readers += [(f"env-value (LC_ALL={loc})", shell_value(path, key, loc)) for loc in LOCALES]
+        for reader, value in readers:
             if value != expected:
                 errors.append(f"{reader}: {key} is {value!r}, expected {expected!r}")
 
-    # A goldfish.env saved by an older Windows editor in code page 1252.
-    with open(path, "wb") as f:
-        f.write("ROOM=Bücherei\r\n".encode("cp1252"))
-    if read_env_file(path).get("ROOM") != "Bücherei":
-        errors.append("parse_env_text: a cp1252 file is not read correctly")
+    for description, content, expected_values in EXTRA_CASES:
+        with open(path, "wb") as f:
+            f.write(content)
+        python_values = read_env_file(path)
+        for key, expected in expected_values.items():
+            cases += 1
+            readers = [("parse_env_text", python_values.get(key, ""))]
+            readers += [(f"env-value (LC_ALL={loc})", shell_value(path, key, loc))
+                        for loc in LOCALES]
+            for reader, value in readers:
+                if value != expected:
+                    errors.append(f"{description}: {reader}: {key} is {value!r}, "
+                                  f"expected {expected!r}")
 
 if parse_env_text("A=1\nA=2").get("A") != "2":
     errors.append("parse_env_text: the last line of a key does not count")
@@ -81,4 +122,4 @@ if parse_env_text("A=1\nA=2").get("A") != "2":
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print(f"Both readers of KEY=value files agree on {len(EXPECTED)} examples.")
+print(f"Both readers of KEY=value files agree on {cases} examples.")

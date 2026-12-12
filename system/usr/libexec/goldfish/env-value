@@ -5,8 +5,16 @@
 #
 # The file is read as text, never run as shell code. The same rules are
 # implemented in Python in /usr/lib/goldfish/goldfish_common.py
-# (parse_env_text); build/check-env-parsers.py checks that both agree.
+# (read_text_file and parse_env_text); build/check-env-parsers.py checks that
+# both agree.
 #
+#   - The file is UTF-8, with or without a byte order mark. A file that is
+#     not valid UTF-8 is read as Windows code page 1252 (older Windows
+#     editors); its five unused bytes are dropped.
+#   - Lines end with a line feed; a carriage return before it (Windows) is
+#     ignored. Other characters never end a line.
+#   - "Spaces" are space and tab; a no-break space (often pasted from a word
+#     processor) counts as a space.
 #   - One KEY=value per line. Spaces around the line and around "=" are
 #     ignored. Lines starting with # are comments.
 #   - A value in double or single quotes ends at the last quote of the same
@@ -15,7 +23,6 @@
 #   - Without quotes, the value ends before " #" (a comment after a space),
 #     and spaces at its end are removed. Quote values that contain " #".
 #   - If a key appears more than once, the last line counts.
-#   - Windows line ends and a UTF-8 byte order mark are ignored.
 #
 # Prints nothing if the key is missing; fails if the file cannot be read.
 set -euo pipefail
@@ -27,27 +34,35 @@ fi
 file=$1
 key=$2
 
+# Bytes, not characters: the same result in every locale. Space classes such
+# as [[:blank:]] then mean exactly space and tab.
+export LC_ALL=C
+
+# Encoding: UTF-8, or else code page 1252 converted to UTF-8. (iconv -c
+# drops the unused bytes and then ends with status 1, which is expected.)
+text=$(cat "$file")
+if ! iconv -f UTF-8 -t UTF-8 <<< "$text" > /dev/null 2>&1; then
+    text=$(iconv -c -f CP1252 -t UTF-8 <<< "$text" || true)
+fi
+text=${text#$'\xef\xbb\xbf'}          # UTF-8 byte order mark (Windows editors)
+text=${text//$'\xc2\xa0'/ }           # no-break space -> space
+
 value=""
-first_line=true
 while IFS= read -r line || [ -n "$line" ]; do
-    if $first_line; then
-        line=${line#$'\xef\xbb\xbf'} # UTF-8 byte order mark (Windows editors)
-        first_line=false
-    fi
     line=${line%$'\r'}                         # Windows line end
-    line=${line#"${line%%[![:space:]]*}"}      # spaces at the start
-    [[ $line =~ ^${key}[[:space:]]*=(.*)$ ]] || continue
+    line=${line#"${line%%[![:blank:]]*}"}      # spaces at the start
+    [[ $line =~ ^${key}[[:blank:]]*=(.*)$ ]] || continue
     raw=${BASH_REMATCH[1]}
-    raw=${raw#"${raw%%[![:space:]]*}"}         # spaces after "="
+    raw=${raw#"${raw%%[![:blank:]]*}"}         # spaces after "="
 
     quote=${raw:0:1}
     rest=${raw:1}
     if [[ ($quote == '"' || $quote == "'") && $rest == *"$quote"* ]]; then
         value=${rest%"$quote"*}                # up to the last quote of that kind
     else
-        value=${raw%%[[:space:]]#*}            # cut a comment after a space
-        value=${value%"${value##*[![:space:]]}"} # spaces at the end
+        value=${raw%%[[:blank:]]#*}            # cut a comment after a space
+        value=${value%"${value##*[![:blank:]]}"} # spaces at the end
     fi
-done < "$file"
+done <<< "$text"
 
 printf '%s\n' "$value"

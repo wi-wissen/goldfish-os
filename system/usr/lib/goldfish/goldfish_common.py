@@ -22,35 +22,43 @@ def parse_env_text(text):
 
     The text is parsed, never run as shell code. The rules are the same as in
     the shell helper /usr/libexec/goldfish/env-value, which documents them;
-    build/check-env-parsers.py checks that both agree. In short: quoted
-    values end at the last quote of the same kind, unquoted values end
-    before " #", the last line of a key counts. Returns a dict.
+    build/check-env-parsers.py checks that both agree. In short: lines end
+    with a line feed (a carriage return before it is ignored), spaces are
+    space and tab (a no-break space counts as one), quoted values end at the
+    last quote of the same kind, unquoted values end before " #", the last
+    line of a key counts. Returns a dict.
     """
     values = {}
-    for line in text.splitlines():  # also splits Windows line ends
-        line = line.strip()
-        match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$", line)
-        if not match or line.startswith("#"):
+    if text.startswith("\ufeff"):  # byte order mark
+        text = text[1:]
+    text = text.replace("\u00a0", " ")  # no-break space
+    for line in text.split("\n"):
+        if line.endswith("\r"):  # Windows line end
+            line = line[:-1]
+        line = line.strip(" \t")
+        match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(.*)$", line, re.DOTALL)
+        if not match:  # also comments: they start with "#"
             continue
-        key, raw = match.group(1), match.group(2).lstrip()
+        key, raw = match.group(1), match.group(2).lstrip(" \t")
         quote, rest = raw[:1], raw[1:]
         if quote in ("\"", "'") and quote in rest:
             value = rest[:rest.rindex(quote)]
         else:
-            value = re.split(r"\s#", raw, maxsplit=1)[0].rstrip()
+            value = re.split(r"[ \t]#", raw, maxsplit=1)[0].rstrip(" \t")
         values[key] = value
     return values
 
 
 def read_text_file(path):
     """Read a text file that may have been edited on Windows: UTF-8 with or
-    without byte order mark, or else the Windows code page 1252."""
+    without byte order mark, or else the Windows code page 1252 (whose five
+    unused bytes are dropped, as env-value does)."""
     with open(path, "rb") as f:
         data = f.read()
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")
+        return data.decode("cp1252", errors="ignore")
 
 
 def read_env_file(path):
