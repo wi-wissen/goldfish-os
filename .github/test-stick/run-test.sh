@@ -328,7 +328,13 @@ root_part=$(sudo blkid --match-token TYPE=xfs --output device "${loop}"p* | head
 mnt=$work/mnt
 mkdir -p "$mnt"
 sudo mount "$root_part" "$mnt"
-deploy=$(echo "$mnt"/ostree/deploy/default/deploy/*.0)
+# The deployment that was booted. If the first update check already staged
+# another version (the stick's image is not :latest), there are two: the
+# boot loader's link (ostree/boot.N/default/CHECKSUM/0) names the booted one.
+deploy=$(sudo bash -c 'cd "$1"/ostree/boot.?/default/*/0 && pwd -P' _ "$mnt")
+case "$deploy" in "$mnt"/ostree/deploy/default/deploy/*.0) ;; *) fail "booted deployment not found (${deploy})" ;; esac
+ls -d "$mnt"/ostree/deploy/default/deploy/*.0
+echo "booted deployment: ${deploy}"
 var=$mnt/ostree/deploy/default/var
 
 hostname=$(sudo cat "$deploy/etc/hostname")
