@@ -131,6 +131,23 @@ class Notifier:
             else:
                 print(f"Could not notify {user}: {result.stderr.strip()}", file=sys.stderr)
 
+    def refresh_start_menu(self):
+        """ArcMenu leaves out pinned apps that were not installed when the
+        session started, and does not look again by itself. Writing the same
+        list once more (and removing that write again) makes it rebuild the
+        pinned section with the apps installed now."""
+        key = "/org/gnome/shell/extensions/arcmenu/pinned-apps"
+        for user in self.graphical_users():
+            try:
+                uid = int(subprocess.run(["id", "-u", user], capture_output=True,
+                                         text=True, check=True).stdout)
+            except (subprocess.CalledProcessError, ValueError):
+                continue
+            script = f'v=$(dconf read {key}) && [ -n "$v" ] && dconf write {key} "$v" && sleep 1 && dconf reset {key}'
+            subprocess.run(["runuser", "-u", user, "--", "env",
+                            f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
+                            "sh", "-c", script], check=False)
+
 
 # --- State -------------------------------------------------------------------
 
@@ -332,6 +349,7 @@ def install(notifier):
         notifier.show(tr("Apps installed", "Apps installiert"),
                       tr("All apps are installed and ready to use.",
                          "Alle Apps sind installiert und bereit."), final=True)
+        notifier.refresh_start_menu()
     print(f"All {len(entries)} apps of the list are installed.")
 
 
