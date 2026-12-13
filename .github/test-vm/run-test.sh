@@ -310,6 +310,12 @@ reboot_vm() {
     wait_for_ssh "$old"
 }
 
+# Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
+# separated: timers, system, desktop, apps, firefox, office); all by
+# default. The device setup, the first boot, check 1 and the installation
+# of the apps (check 16) always run. Meant for trial branches, to save time.
+section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
+
 # --- 1. Registry, update image and disk -----------------------------------
 
 log "local registry"
@@ -329,11 +335,14 @@ version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontaine
 next_version="${version}-next"
 log "version under test: ${version}; update for the test: ${next_version}"
 
+if section system; then
 log "building the newer image ${next_version}"
 sudo podman build --file "$here/Containerfile.next" \
     --build-arg BASE="$installed_image" --build-arg NEXT_VERSION="$next_version" \
     --tag "${registry_host}/${repo}:next" "$here"
 
+fi # section system
+if section timers; then
 log "check 22: the random delays of the update timers follow config/school.env"
 # The build writes the timers' settings with build/update-timers.sh. Run it
 # in a container of the image under test with a changed school.env: changed
@@ -368,6 +377,7 @@ grep -q "school-missing.env: refused: APPS_UPDATE_RANDOM_DELAY is not set" "$art
     fail "a missing APPS_UPDATE_RANDOM_DELAY does not fail the build"
 pass "check 22: changed keys give RandomizedDelaySec=45min and 1h 30min in the timers' drop-ins; an invalid or missing value fails the build with a message (update-timers-changed.txt)"
 
+fi # section timers
 log "installing into a disk image with bootc install to-disk"
 truncate -s 30G "$work/disk.raw"
 sudo podman run --rm --privileged --pid=host \
@@ -424,9 +434,18 @@ insecure = true
 "
 put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${repo}:latest
 "
+if section firefox; then
+    # For the picture of a device before its apps are installed (as without
+    # network at the first boot): goldfish-apps waits until the test starts it.
+    for unit in goldfish-apps.service goldfish-apps-update.service; do
+        sudo ln -s /dev/null "$deploy_etc/systemd/system/$unit"
+        sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy_etc/systemd/system/$unit"
+    done
+fi
 sudo umount /mnt/goldfish
 sudo losetup --detach "$loop"
 
+if section desktop; then
 log "BitLocker test stick (cryptsetup's test images)"
 bitlk_commit=edbbabd0b550d8e09050bd516674684cd0c7317a
 bitlk_sha256=68bf5669f777668112d497234ebe2166b5feaf0e33b206b095b917f82937bd30
@@ -437,6 +456,7 @@ tar -xJf "$work/bitlk-images.tar.xz" -C "$work" bitlk-images/bitlk-togo-aes-xts-
 bitlk_image=$work/bitlk-images/bitlk-togo-aes-xts-128.img
 bitlk_password=anaconda # from bitlk-images/images.conf
 
+fi # section desktop
 # --- 2. Boot and check -----------------------------------------------------
 
 log "starting the VM (UEFI, 1920x1080)"
@@ -464,10 +484,13 @@ vm_ssh id -nG admin | grep -qw wheel || fail "admin is not in wheel"
 vm_root "test ! -e /var/lib/goldfish/setup" || fail "the setup directory with the passwords was not removed"
 vm_root "nmcli --get-values connection.id,802-11-wireless.ssid connection show goldfish-wifi" ||
     fail "the Wi-Fi connection is missing"
-vm_ssh "jq -e '.policies.Bookmarks | length == 2' /etc/firefox/policies/policies.json" > /dev/null ||
+# The Firefox Flatpak reads its policies from its extension point.
+firefox_policy=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
+vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null ||
     fail "the Firefox bookmarks policy is missing"
 pass "device setup from the installer's goldfish.env applied (name test-01, admin in wheel, Wi-Fi, 2 bookmarks)"
 
+if section system; then
 log "check 7a: boot menu password from ADMIN_PASSWORD"
 grub_user_cfg=$(vm_root "stat -c '%a %U' /boot/grub2/user.cfg && cat /boot/grub2/user.cfg") ||
     fail "/boot/grub2/user.cfg is missing"
@@ -479,6 +502,7 @@ vm_root "grep -r -A 7 '01_users' /boot/grub2 --include='*.cfg'" | tee "$artifact
 grub_hash_1=$(grep '^GRUB2_PASSWORD=' <<< "$grub_user_cfg")
 pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash (200000 rounds) of the admin password (mode 600), and grub.cfg loads it for the superuser root"
 
+fi # section system
 log "check 1: automatic login of schule"
 wait_for_desktop
 sleep 20
@@ -486,6 +510,22 @@ screenshot desktop-1.png
 pass "check 1: schule is logged in automatically into a graphical (Wayland) session"
 
 # --- Stage 4: installing the apps at the first boot ---------------------------
+
+if section firefox; then
+    log "check 20e: a device before its apps are installed (no browser yet)"
+    vm_ssh "flatpak info --system org.mozilla.firefox" > /dev/null 2>&1 && fail "Firefox is installed although goldfish-apps did not run yet"
+    wake_screen
+    screenshot no-apps-desktop.png
+    press meta_l
+    sleep 3
+    screenshot no-apps-startmenu.png
+    press esc
+    as_schule "gio open https://example.org" > "$artifacts/no-apps-open-link.txt" 2>&1 || true
+    cat "$artifacts/no-apps-open-link.txt"
+    pass "check 20e: before goldfish-apps has installed the apps there is no browser: taskbar and start menu without Firefox (no-apps-desktop.png, no-apps-startmenu.png), opening a link gives: $(head -c 200 "$artifacts/no-apps-open-link.txt")"
+    vm_root "rm /etc/systemd/system/goldfish-apps.service /etc/systemd/system/goldfish-apps-update.service &&
+        systemctl daemon-reload && systemctl start --no-block goldfish-apps.service"
+fi
 
 log "check 16: goldfish-apps installs the apps of the list at the first boot"
 app_entries=$(vm_ssh "sed -e 's/#.*//' -e 's/[[:space:]]//g' /usr/share/goldfish/flatpaks.list | grep -v '^\$'")
@@ -620,6 +660,7 @@ vm_root "firewall-cmd --info-zone=P2P-WiFi-Display" | tee "$artifacts/firewall-p
     fail "the firewall zone of Network Displays is missing"
 pass "check 16: the firewall zone P2P-WiFi-Display of Network Displays exists (only used for Wi-Fi Direct connections)"
 
+if section desktop; then
 # --- Stage 3: desktop and language -------------------------------------------
 
 log "check 10: language, keyboard and time zone"
@@ -662,7 +703,8 @@ for lang in "${langs[@]}"; do
     vm_ssh "rpm -qa 'langpacks-${base}*' | grep -q ." || fail "no language packs for ${lang}"
     vm_ssh "rpm -q hunspell-${base}" || fail "no dictionary for ${lang}"
     if [ "$base" != en ]; then
-        vm_ssh "ls /usr/lib64/firefox/langpacks/langpack-${base}*@firefox.mozilla.org.xpi" || fail "no Firefox language pack for ${lang}"
+        vm_ssh "ls /var/lib/flatpak/runtime/org.mozilla.firefox.Locale/x86_64/stable/active/files/${base}/langpack-${base}*@firefox.mozilla.org.xpi" ||
+            fail "no Firefox language pack for ${lang} (org.mozilla.firefox.Locale)"
     fi
 done
 pass "check 10: languages ${langs[*]} installed (locale, language packs, dictionary, Firefox)"
@@ -856,6 +898,8 @@ sleep 3
 
 # --- Stage 4: the apps in schule's session -------------------------------------
 
+fi # section desktop
+if section apps; then
 log "check 17: every app of the list starts in schule's session"
 coredump_since=$(vm_ssh date +%s)
 wake_screen
@@ -1038,16 +1082,20 @@ screenshot files-home.png
 vm_root "pkill -TERM -u schule -x nautilus" || true
 sleep 2
 
+fi # section apps
+if section firefox; then
 log "check 20: Firefox with uBlock Origin, Unhook and QR Beam"
 wake_screen
-in_session goldfish-test-firefox firefox
+in_session goldfish-test-firefox flatpak run org.mozilla.firefox
 sleep 15
 screenshot firefox-start.png
-firefox_profile=$(vm_root "sed -n 's/^Default=//p' /var/home/schule/.config/mozilla/firefox/installs.ini | head -n 1")
+# The Flatpak keeps the profile below ~/.var/app/org.mozilla.firefox.
+firefox_home=/var/home/schule/.var/app/org.mozilla.firefox/config/mozilla/firefox
+firefox_profile=$(vm_root "sed -n 's/^Default=//p' ${firefox_home}/installs.ini | head -n 1")
 [ -n "$firefox_profile" ] || fail "Firefox has no default profile for its installation"
-profile_dir=/var/home/schule/.config/mozilla/firefox/${firefox_profile}
+profile_dir=${firefox_home}/${firefox_profile}
 firefox_tab() { # url screenshot
-    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect timeout 30 firefox --new-tab '$1'" || true
+    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect timeout 30 flatpak run org.mozilla.firefox --new-tab '$1'" || true
     sleep 6
     wake_screen
     screenshot "$2"
@@ -1075,7 +1123,7 @@ vm_ssh "jq -e '.policies | (.PasswordManagerEnabled == false) and (.OfferToSaveL
     and (.Preferences[\"browser.sessionstore.max_resumed_crashes\"] == {\"Value\": 0, \"Status\": \"locked\"})
     and (.Preferences[\"browser.warnOnQuitShortcut\"].Value == false)
     and (.BlockAboutConfig == true) and (.ExtensionSettings[\"*\"].installation_mode == \"blocked\")
-    and (.DisableAccounts == true) and (.DisplayBookmarksToolbar == \"newtab\")' /etc/firefox/policies/policies.json" > /dev/null ||
+    and (.DisableAccounts == true) and (.DisplayBookmarksToolbar == \"newtab\")' ${firefox_policy}" > /dev/null ||
     fail "the device's Firefox policy lacks the password, autofill, clear-on-close, translation, crash recovery, extension, account or toolbar settings"
 # Passwords: about:logins is blocked; Settings shows passwords and autofill
 # switched off, and the history settings with clearing on close.
@@ -1145,7 +1193,7 @@ put_schule "$work/user.js" "${profile_dir#/var/home/schule/}/user.js"
 probe() { vm_root "timeout 300 python3 /tmp/goldfish-firefox-probe.py $*"; }
 start_probe_firefox() { # unit
     wake_screen
-    in_session "$1" env MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 firefox --marionette
+    in_session "$1" flatpak run --env=MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 org.mozilla.firefox --marionette
     sleep 15
 }
 # Exactly one tab with the start page, none of the pages opened before.
@@ -1277,7 +1325,7 @@ done
 # I still don't care about cookies is pinned to one reviewed version
 # (README, "Firefox"): the installed version is the one of the policy's
 # install_url, and its updates are switched off.
-idcac_policy=$(vm_root "jq -c '.policies.ExtensionSettings[\"idcac-pub@guus.ninja\"]' /etc/firefox/policies/policies.json")
+idcac_policy=$(vm_root "jq -c '.policies.ExtensionSettings[\"idcac-pub@guus.ninja\"]' ${firefox_policy}")
 echo "idcac policy: ${idcac_policy}"
 idcac_wanted=$(jq -r '.install_url' <<< "$idcac_policy" | sed -n -E 's/.*-([0-9][0-9.]*)\.xpi$/\1/p')
 idcac_installed=$(grep '"id":"idcac-pub@guus.ninja"' "$artifacts/firefox-extensions.txt" | jq -r .version)
@@ -1311,6 +1359,10 @@ PY
 pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-settings-*.png, firefox-english.png, firefox-restart.png)"
 pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin, Unhook and the cookie extension in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration; I still don't care about cookies is the pinned version ${idcac_installed} without updates"
 
+# shellcheck source=check-firefox-flatpak.sh
+source "$here/check-firefox-flatpak.sh"
+fi # section firefox
+if section office; then
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"
 for file in test.docx reference.docx control.docx; do
@@ -1420,6 +1472,8 @@ for theme in elementary sukapura; do
 done
 set_icon_theme colibre
 
+fi # section office
+if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
 case "$root_password" in
@@ -2108,7 +2162,7 @@ log "Device setup applies new answers (same script and stdin interface as the to
 printf '%s\n' "$admin_password" 'ROOM=Test' 'NUMBER=02' 'BOOKMARKS=""' |
     vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
 [ "$(vm_ssh hostname)" = test-02 ] || fail "Device setup did not rename the device to test-02"
-vm_ssh "jq -e '(.policies.Bookmarks == null) and .policies.DisplayBookmarksToolbar == \"never\"' /etc/firefox/policies/policies.json" > /dev/null ||
+vm_ssh "jq -e '(.policies.Bookmarks == null) and .policies.DisplayBookmarksToolbar == \"never\"' ${firefox_policy}" > /dev/null ||
     fail "Device setup did not remove the bookmarks"
 vm_ssh cat /etc/goldfish/device.env
 pass "Device setup: device renamed to test-02, bookmarks removed, toolbar hidden"
@@ -2268,5 +2322,10 @@ grep -q "Room and number" "$artifacts/boot-failure-messages.txt" || fail "the se
 screenshot boot-failure.png
 pass "check 9: with a failed reset and setup, schule is not logged in, the login screen does not start, and tty1 shows the messages in English and German"
 
+fi # section system
 echo
-echo "All checks passed."
+if [ -n "${GOLDFISH_TEST_ONLY:-}" ]; then
+    echo "The checks of ${GOLDFISH_TEST_ONLY} passed (only these groups ran)."
+else
+    echo "All checks passed."
+fi
