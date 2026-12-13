@@ -135,8 +135,8 @@ log "check 20i: a Firefox update keeps the German menus"
 # its language packs at an older commit of Flathub make a profile (with the
 # same policy, as the build does), then they are updated to the current
 # commit and Firefox starts with that profile.
-log_app=$(vm_ssh "flatpak remote-info --system --log flathub org.mozilla.firefox")
-log_locale=$(vm_ssh "flatpak remote-info --system --log flathub org.mozilla.firefox.Locale")
+log_app=$(vm_ssh "LC_ALL=C flatpak remote-info --system --log flathub org.mozilla.firefox")
+log_locale=$(vm_ssh "LC_ALL=C flatpak remote-info --system --log flathub org.mozilla.firefox.Locale")
 printf '%s\n\n%s\n' "$log_app" "$log_locale" > "$artifacts/firefox-flathub-log.txt"
 current_commit=$(vm_ssh "flatpak info --system --show-commit org.mozilla.firefox")
 # Commits with their dates: "commit date".
@@ -152,7 +152,7 @@ fi
 vm_root "flatpak update --system --noninteractive -y --commit=${old_commit} org.mozilla.firefox &&
     flatpak update --system --noninteractive -y --commit=${old_locale} org.mozilla.firefox.Locale" > "$artifacts/firefox-downgrade.log" 2>&1 ||
     { cat "$artifacts/firefox-downgrade.log"; fail "Firefox could not be set to the older commit"; }
-old_version=$(vm_ssh "flatpak info --system org.mozilla.firefox" | sed -n 's/^ *Version: //p')
+old_version=$(vm_ssh "LC_ALL=C flatpak info --system org.mozilla.firefox" | sed -n 's/^ *Version: //p')
 vm_root "rm -rf ${firefox_home%/firefox} && runuser -u schule -- mkdir -p ${firefox_home%/firefox}"
 start_probe_firefox goldfish-test-firefox-old
 for _ in $(seq 60); do
