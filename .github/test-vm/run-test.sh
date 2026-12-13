@@ -505,8 +505,12 @@ log "killed goldfish-apps after: $(tr '\n' ' ' <<< "$installed_before")"
 
 # The restarted run updates the notification of this boot. The screenshot
 # shows it in GNOME's notification list (Super+V), as schule would open it.
+# (The killed run may have notified in the same second as the kill, so the
+# restart is awaited first.)
 deadline=$((SECONDS + 300))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q '^Notified schule'"; do
+until [ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] &&
+    restart_time=$(vm_ssh "systemctl show goldfish-apps.service --property=ExecMainStartTimestamp --value | xargs -I{} date -d {} +%s") &&
+    vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep -q '^Notified schule'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not restart and notify schule within 5 minutes"
     sleep 2
 done
