@@ -98,7 +98,7 @@ The image is Fedora Silverblue 45 (GNOME, Wayland) plus the items below. Desktop
 
 | App | Source and ID | Used for |
 | --- | --- | --- |
-| Firefox | in the base image (RPM) | Web, school cloud, LernSax |
+| Firefox | Flathub `org.mozilla.firefox` (maintainer's decision of 13 Dec: updates itself with the other apps; the base image's RPM is removed) | Web, school cloud, LernSax |
 | Files (Nautilus) | in the base image (RPM) | File manager, USB sticks, BitLocker sticks |
 | Terminal (Ptyxis) | in the base image (RPM) | Command line |
 | LibreOffice | Flathub `org.libreoffice.LibreOffice` | Text, spreadsheets, slides; opens and saves Microsoft formats |

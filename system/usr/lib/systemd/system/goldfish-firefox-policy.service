@@ -1,4 +1,5 @@
-# Rewrites /etc/firefox/policies/policies.json at every boot from the
+# Rewrites the Firefox policy (extension point of the Firefox Flatpak, see
+# goldfish-apply-setup) at every boot from the
 # policies in the image and this device's bookmarks, so that changed image
 # policies reach the device with an update (see goldfish-apply-setup).
 [Unit]

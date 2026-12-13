@@ -11,6 +11,10 @@
 # Default apps for file types are in mimeapps.list, the apps on the taskbar
 # and in the start menu in dconf/local.d/20-goldfish-apps.
 
+# Web: Firefox first, so that a new device has a browser as soon as possible.
+# Its policies and profile come from the image (build/firefox-profile.sh).
+org.mozilla.firefox
+
 # Office
 org.libreoffice.LibreOffice
 org.gnome.Papers

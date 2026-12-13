@@ -5,6 +5,12 @@
 # specification.
 
 [Default Applications]
+# Web pages and links: Firefox (Flatpak)
+text/html=org.mozilla.firefox.desktop
+application/xhtml+xml=org.mozilla.firefox.desktop
+x-scheme-handler/http=org.mozilla.firefox.desktop
+x-scheme-handler/https=org.mozilla.firefox.desktop
+
 # PDF: Document Viewer (Papers)
 application/pdf=org.gnome.Papers.desktop
 
