@@ -255,7 +255,10 @@ Design notes:
   `config/` stay the same; the RPM database and the Firefox profile change in every
   build. So the build now has three layers: all build steps, then the initramfs
   (`build/initramfs.sh`, with fixed file times), then os-release with the version
-  (629 bytes).
+  (629 bytes). Measured: from 2026.12.13.14 to 2026.12.13.15 (same base image, changes
+  in the Firefox policy, a new extension and the lid setting) a device downloads two
+  layers, 117.7 MB, instead of about 365 MB before; the initramfs layer (248 MB) has the
+  same digest in both builds.
   A base image update changes some of Fedora's layers as well (from 2026.12.12.11 to
   2026.12.13.7: 23 layers, about 1 GB) and brings a new kernel, so the initramfs layer
   is new then too.
