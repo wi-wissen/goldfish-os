@@ -80,20 +80,30 @@ class Marionette:
 
 TABS = "return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);"
 
-# SessionSaver moved from resource:///modules/sessionstore/ to moz-src:///.
+# Makes Firefox write its session file now and returns the tabs it knows
+# (in memory) and the tabs in the file it wrote. SessionSaver and
+# SessionStore moved from resource:///modules/sessionstore/ to moz-src:///.
 SAVE_SESSION = """
 const resolve = arguments[arguments.length - 1];
-let module = null;
-for (const uri of ["moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs",
-                   "resource:///modules/sessionstore/SessionSaver.sys.mjs"]) {
-    try { module = ChromeUtils.importESModule(uri); break; } catch (e) {}
+function load(name) {
+    for (const uri of ["moz-src:///browser/components/sessionstore/" + name + ".sys.mjs",
+                       "resource:///modules/sessionstore/" + name + ".sys.mjs"]) {
+        try { return ChromeUtils.importESModule(uri)[name]; } catch (e) {}
+    }
+    throw new Error(name + " not found");
 }
-if (!module) {
-    resolve({saved: false, error: "SessionSaver not found"});
-} else {
-    module.SessionSaver.run().then(() => resolve({saved: true}),
-                                   e => resolve({saved: false, error: String(e)}));
-}
+const urls = state => (state.windows || []).flatMap(w => (w.tabs || []).map(
+    t => (t.entries || []).map(e => e.url).join(" ")));
+(async () => {
+    const saver = load("SessionSaver"), store = load("SessionStore");
+    const path = PathUtils.join(PathUtils.profileDir, "sessionstore-backups", "recovery.jsonlz4");
+    const started = Date.now();
+    await saver.run();
+    const info = await IOUtils.stat(path);
+    const file = await IOUtils.readJSON(path, {decompress: true});
+    return {saved: true, writtenAfterRequest: info.lastModified >= started - 1000,
+            memoryTabs: urls(JSON.parse(store.getBrowserState())), fileTabs: urls(file)};
+})().then(resolve, e => resolve({saved: false, error: String(e)}));
 """
 
 TRANSLATION_STATE = """
