@@ -1236,7 +1236,10 @@ echo "$cookie_button"
 jq -e '.found == true and .shown == true' <<< "$cookie_button" > /dev/null || fail "the cookie extension's button is not shown in the toolbar"
 sleep 3
 screenshot firefox-cookie-extension.png
-grep -q "Deaktiviere die Erweiterung" <<< "$(ocr firefox-cookie-extension.png)" ||
+# "Deaktiviere die Erweiterung für 127.0.0.1"; tesseract misreads the small
+# menu text now and then (run 49086772275: "Deakivire"), so the verb may vary.
+cookie_menu_text="$(ocr firefox-cookie-extension.png; ocr_inverted firefox-cookie-extension.png)"
+grep -q -E "De[a-z]+ die Erweiterung f" <<< "$cookie_menu_text" ||
     fail "the cookie extension's menu does not offer to switch it off for the site (firefox-cookie-extension.png)"
 press esc
 pass "check 20: the button of I still don't care about cookies is in the toolbar; its menu offers to switch it off for the current site (firefox-normal-page.png, firefox-cookie-extension.png)"
