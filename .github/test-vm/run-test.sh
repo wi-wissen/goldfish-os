@@ -1141,6 +1141,10 @@ shows_words() { # text word...
     done
 }
 close_writer() {
+    # Ctrl+Q, as a person quits; a killed LibreOffice would offer document
+    # recovery at its next start.
+    press ctrl-q
+    for _ in $(seq 20); do vm_root "pgrep -u schule -x soffice.bin > /dev/null" || break; sleep 1; done
     vm_root "pkill -TERM -u schule -x soffice.bin" || true
     for _ in $(seq 20); do vm_root "pgrep -u schule -x soffice.bin > /dev/null" || break; sleep 1; done
     close_app org.libreoffice.LibreOffice
@@ -1151,7 +1155,7 @@ set_icon_theme() { # theme
 }
 open_writer() { # screenshot
     wake_screen
-    in_session "goldfish-test-writer-${1%.png}" flatpak run org.libreoffice.LibreOffice --writer \
+    in_session "goldfish-test-writer-${1%.png}" flatpak run org.libreoffice.LibreOffice --norestore --writer \
         /var/home/schule/Documents/lo-test/test.docx
     sleep 20
     screenshot "$1"
@@ -1165,7 +1169,7 @@ shows_words "$writer_text" "Einf.gen" Start Layout ||
 close_writer
 for app in calc impress; do
     wake_screen
-    in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice "--${app}"
+    in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice --norestore "--${app}"
     sleep 20
     screenshot "lo-${app}.png"
     app_text=$(ocr "lo-${app}.png")
