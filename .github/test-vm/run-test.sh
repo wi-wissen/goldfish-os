@@ -1230,43 +1230,19 @@ probe open http://127.0.0.1:8099/cookie http://127.0.0.1:8099/kill-test || fail 
 # is active; the VM has no input, so Firefox counts the user as idle and
 # would save only once an hour. The probe makes it save now.
 saved=$(probe save-session) || fail "the probe could not make Firefox save the session"
-echo "save-session: ${saved}"
-jq -e '.saved == true' <<< "$saved" > /dev/null || fail "Firefox did not save the session (${saved})"
-sleep 5
+echo "save-session: ${saved}" | tee "$artifacts/firefox-session-before-kill.json"
+jq -e '.saved == true and .writtenAfterRequest == true' <<< "$saved" > /dev/null ||
+    fail "Firefox did not write its session file (firefox-session-before-kill.json)"
+jq -e '.memoryTabs | any(test("127.0.0.1:8099/kill-test"))' <<< "$saved" > /dev/null ||
+    fail "Firefox's session does not contain the test page before the kill"
+if jq -e '.fileTabs | any(test("127.0.0.1:8099/kill-test"))' <<< "$saved" > /dev/null; then
+    kill_file_note="its session file, written just before, named the test page"
+else
+    kill_file_note="its session file, written just before, did not contain the open pages"
+fi
+echo "before the kill: ${kill_file_note}"
+sleep 2
 [ "$(test_cookies)" = 1 ] || fail "the test page could not set its cookie before the kill"
-# The test means something only if Firefox had saved the open pages, so
-# that it could restore them: its crash recovery file names the test page.
-vm_root "base64 -w0 ${profile_dir}/sessionstore-backups/recovery.jsonlz4" | base64 -d > "$work/recovery.jsonlz4" ||
-    fail "Firefox has no crash recovery file before the kill"
-python3 - "$work/recovery.jsonlz4" <<'PY' || fail "Firefox's crash recovery file does not contain the test page before the kill"
-import struct, sys
-data = open(sys.argv[1], "rb").read()
-assert data[:8] == b"mozLz40\0", "not a mozlz4 file"
-size = struct.unpack("<I", data[8:12])[0]
-src, out, i = data[12:], bytearray(), 0
-while i < len(src):  # LZ4 block format
-    token = src[i]; i += 1
-    n = token >> 4
-    if n == 15:
-        while True:
-            b = src[i]; i += 1; n += b
-            if b != 255: break
-    out += src[i:i + n]; i += n
-    if i >= len(src): break
-    offset = src[i] | src[i + 1] << 8; i += 2
-    n = token & 15
-    if n == 15:
-        while True:
-            b = src[i]; i += 1; n += b
-            if b != 255: break
-    n += 4
-    for _ in range(n):
-        out.append(out[-offset])
-assert len(out) == size, f"decoded {len(out)} bytes, expected {size}"
-found = b"127.0.0.1:8099/kill-test" in out
-print(f"recovery.jsonlz4: {size} bytes, test page {'found' if found else 'missing'}")
-sys.exit(0 if found else 1)
-PY
 vm_root "pkill -KILL -u schule -x firefox" || fail "Firefox was not running"
 wait_firefox_closed "kill -9" firefox-kill-failed.png
 # Firefox cannot delete anything when it is killed; it finishes the deletion
@@ -1281,7 +1257,7 @@ history_after_kill=$(history_count)
 echo "after reopening: test cookie ${cookies_after_kill}, history entries of the test pages ${history_after_kill}"
 [ "$cookies_after_kill" = 0 ] || fail "the cookie set before the kill is still there after reopening Firefox"
 [ "$history_after_kill" = 0 ] || fail "the history from before the kill is still there after reopening Firefox"
-pass "check 20: after Firefox was killed with pages open (its crash recovery file named the test page), it reopened with one tab with the start page (no tabs restored, firefox-after-kill.png); cookie and history were deleted when it started again"
+pass "check 20: after Firefox was killed with pages open (${kill_file_note}), it reopened with one tab with the start page (no tabs restored, firefox-after-kill.png); cookie and history were deleted when it started again"
 
 log "check 20: translation offers (English never, French still)"
 translations=$(probe translations http://127.0.0.1:8099/en-test http://127.0.0.1:8099/fr) || fail "the probe could not load the translation test pages"

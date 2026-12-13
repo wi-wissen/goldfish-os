@@ -83,6 +83,32 @@ class Marionette:
 
 TABS = "return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);"
 
+# Makes Firefox write its session file now and returns the tabs it knows
+# (in memory) and the tabs in the file it wrote. SessionSaver and
+# SessionStore moved from resource:///modules/sessionstore/ to moz-src:///.
+SAVE_SESSION = """
+const resolve = arguments[arguments.length - 1];
+function load(name) {
+    for (const uri of ["moz-src:///browser/components/sessionstore/" + name + ".sys.mjs",
+                       "resource:///modules/sessionstore/" + name + ".sys.mjs"]) {
+        try { return ChromeUtils.importESModule(uri)[name]; } catch (e) {}
+    }
+    throw new Error(name + " not found");
+}
+const urls = state => (state.windows || []).flatMap(w => (w.tabs || []).map(
+    t => (t.entries || []).map(e => e.url).join(" ")));
+(async () => {
+    const saver = load("SessionSaver"), store = load("SessionStore");
+    const path = PathUtils.join(PathUtils.profileDir, "sessionstore-backups", "recovery.jsonlz4");
+    const started = Date.now();
+    await saver.run();
+    const info = await IOUtils.stat(path);
+    const file = await IOUtils.readJSON(path, {decompress: true});
+    return {saved: true, writtenAfterRequest: info.lastModified >= started - 1000,
+            memoryTabs: urls(JSON.parse(store.getBrowserState())), fileTabs: urls(file)};
+})().then(resolve, e => resolve({saved: false, error: String(e)}));
+"""
+
 TRANSLATION_STATE = """
 const { TranslationsParent } = ChromeUtils.importESModule("resource://gre/actors/TranslationsParent.sys.mjs");
 const button = document.getElementById("translations-button");
@@ -225,11 +251,7 @@ def main(argv):
         # Firefox does every 15 s while the user is active. Without input
         # (as in the VM) Firefox counts the user as idle after 3 minutes and
         # then saves only once an hour.
-        result = m.chrome("const resolve = arguments[arguments.length - 1];"
-                          "const { SessionSaver } = ChromeUtils.importESModule("
-                          "'resource:///modules/sessionstore/SessionSaver.sys.mjs');"
-                          "SessionSaver.run().then(() => resolve({saved: true}), e => resolve({saved: false, error: String(e)}));",
-                          asynchronous=True)
+        result = m.chrome(SAVE_SESSION, asynchronous=True)
     elif command == "translations":
         result = {}
         for url, lang in ((argv[1], "en"), (argv[2], "fr")):
