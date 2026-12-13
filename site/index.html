@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/lang.js"></script>
   <script src="assets/lightbox.js" defer></script>
+  <script src="assets/strip.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -68,31 +69,228 @@
         <h2 id="screenshots-title" class="visually-hidden">Screenshots of the desktop</h2>
         <div class="gallery">
           <figure class="featured">
-            <a class="zoom" href="img/shots/desktop-1600.webp" data-zoom="desktop">
+            <a class="zoom" href="img/shots/desktop-1600.webp" data-zoom="desktop" data-srcset="img/shots/desktop-800.webp 800w, img/shots/desktop-1600.webp 1600w">
               <img src="img/shots/desktop-1600.webp" srcset="img/shots/desktop-800.webp 800w, img/shots/desktop-1600.webp 1600w" sizes="(max-width: 62.5rem) calc(100vw - 2rem), 60rem" width="1600" height="900" alt="The Goldfish OS desktop: a kingfisher on a mossy branch as wallpaper and a dark taskbar at the bottom with the start button, Firefox, Files and LibreOffice Writer, Calc and Impress on the left, and the date, time and system icons on the right.">
             </a>
             <figcaption>A familiar desktop: taskbar at the bottom, start menu on the Windows key, and windows that minimise, maximise and close the way people expect.</figcaption>
           </figure>
-          <figure>
-            <a class="zoom" href="img/shots/startmenu-1600.webp" data-zoom="desktop">
-              <img src="img/shots/startmenu-800.webp" srcset="img/shots/startmenu-800.webp 800w, img/shots/startmenu-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="The start menu, open above the taskbar, with a search field and the pinned apps Firefox, Files, LibreOffice Writer, Calc and Impress, Document Viewer, Image Viewer, Video Player, Concat, Sound Recorder, Text Editor, Calculator, Document Scanner, LocalSend, Device Info and Settings, labelled in German.">
-            </a>
-            <figcaption>The start menu opens with the Windows key.</figcaption>
-          </figure>
-          <figure>
-            <a class="zoom" href="img/shots/files-1600.webp" data-zoom="desktop">
-              <img src="img/shots/files-800.webp" srcset="img/shots/files-800.webp 800w, img/shots/files-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="The file manager Files showing the home folder with the folders Pictures, Documents, Downloads, Music, Public, Projects, Desktop, Videos and Templates, labelled in German.">
-            </a>
-            <figcaption>Files, the file manager, also opens USB sticks.</figcaption>
-          </figure>
-          <figure>
-            <a class="zoom" href="img/shots/about-1600.webp" data-zoom="desktop">
-              <img src="img/shots/about-800.webp" srcset="img/shots/about-800.webp 800w, img/shots/about-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="Settings, page About: the orange goldfish logo with the name Goldfish OS above the device name and the operating system's name and version.">
-            </a>
-            <figcaption>Settings → System → About shows the Goldfish logo and the running version.</figcaption>
-          </figure>
         </div>
-        <p class="shots-note">Screenshots from the automated test in a virtual machine, with the German reference setup. Click a picture to see it large.</p>
+        <div class="strip" data-strip>
+          <ul class="strip-track" aria-label="More screenshots">
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/startmenu-1600.webp" data-zoom="desktop" data-srcset="img/shots/startmenu-800.webp 800w, img/shots/startmenu-1600.webp 1600w">
+                  <img src="img/shots/startmenu-480.webp" srcset="img/shots/startmenu-480.webp 480w, img/shots/startmenu-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The start menu, open above the taskbar, with a search field and the pinned apps Firefox, Files, LibreOffice Writer, Calc and Impress, Document Viewer, Image Viewer, Video Player, Concat, Sound Recorder, Text Editor, Calculator, Document Scanner, LocalSend, Device Info and Settings, labelled in German.">
+                </a>
+                <figcaption>The start menu opens with the Windows key.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/files-1600.webp" data-zoom="desktop" data-srcset="img/shots/files-800.webp 800w, img/shots/files-1600.webp 1600w">
+                  <img src="img/shots/files-480.webp" srcset="img/shots/files-480.webp 480w, img/shots/files-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The file manager Files showing the home folder with the folders Pictures, Documents, Downloads, Music, Public, Projects, Desktop, Videos and Templates, labelled in German.">
+                </a>
+                <figcaption>Files, the file manager, also opens USB sticks.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/about-1600.webp" data-zoom="desktop" data-srcset="img/shots/about-800.webp 800w, img/shots/about-1600.webp 1600w">
+                  <img src="img/shots/about-480.webp" srcset="img/shots/about-480.webp 480w, img/shots/about-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Settings, page About: the orange goldfish logo with the name Goldfish OS above the device name and the operating system's name and version.">
+                </a>
+                <figcaption>Settings → System → About shows the Goldfish logo and the running version.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/firefox-1600.webp" data-zoom="desktop" data-srcset="img/shots/firefox-800.webp 800w, img/shots/firefox-1600.webp 1600w">
+                  <img src="img/shots/firefox-480.webp" srcset="img/shots/firefox-480.webp 480w, img/shots/firefox-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Firefox showing DuckDuckGo&#x27;s results for the German search term Wasserkreislauf (water cycle): a summary from Wikipedia and results from Wikipedia, Studyflix and Planet Schule. Several tabs are open at the top; the extensions sit in the toolbar on the right.">
+                </a>
+                <figcaption>Firefox searches with DuckDuckGo.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/writer-1600.webp" data-zoom="desktop" data-srcset="img/shots/writer-800.webp 800w, img/shots/writer-1600.webp 1600w">
+                  <img src="img/shots/writer-480.webp" srcset="img/shots/writer-480.webp 480w, img/shots/writer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Writer full screen with a Word file: at the top the tabs File, Home, Insert, Layout, References, Review, View, Extension and Tools, labelled in German, and below them the Home tools for font, paragraph and styles.">
+                </a>
+                <figcaption>LibreOffice Writer with tabs like Microsoft Office.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/bitlocker-1600.webp" data-zoom="desktop" data-srcset="img/shots/bitlocker-800.webp 800w, img/shots/bitlocker-1600.webp 1600w">
+                  <img src="img/shots/bitlocker-480.webp" srcset="img/shots/bitlocker-480.webp 480w, img/shots/bitlocker-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Over the dimmed desktop, the dialog Authentication required, in German: a passphrase is needed to access the encrypted data. Below it a password field, a box to remember the password and the buttons Cancel and Unlock.">
+                </a>
+                <figcaption>A USB stick encrypted with BitLocker asks for its password and then opens in Files.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/localsend-1600.webp" data-zoom="desktop" data-srcset="img/shots/localsend-800.webp 800w, img/shots/localsend-1600.webp 1600w">
+                  <img src="img/shots/localsend-480.webp" srcset="img/shots/localsend-480.webp 480w, img/shots/localsend-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LocalSend on its Receive page with the random device name Lovely Pear #15; on the left Receive, Send and Settings, labelled in German.">
+                </a>
+                <figcaption>LocalSend passes files to computers and phones nearby.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/calc-1600.webp" data-zoom="desktop" data-srcset="img/shots/calc-800.webp 800w, img/shots/calc-1600.webp 1600w">
+                  <img src="img/shots/calc-480.webp" srcset="img/shots/calc-480.webp 480w, img/shots/calc-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Calc full screen with an empty sheet and the tabs File, Home, Insert, Layout, Data, Functions, Review, View, Extension and Tools, labelled in German.">
+                </a>
+                <figcaption>LibreOffice Calc for spreadsheets, with tabs as well.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/impress-1600.webp" data-zoom="desktop" data-srcset="img/shots/impress-800.webp 800w, img/shots/impress-1600.webp 1600w">
+                  <img src="img/shots/impress-480.webp" srcset="img/shots/impress-480.webp 480w, img/shots/impress-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Impress with an empty slide (click to add title, click to add text, in German), the slide list on the left and the properties with the slide layouts on the right.">
+                </a>
+                <figcaption>LibreOffice Impress for presentations.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/texteditor-1600.webp" data-zoom="desktop" data-srcset="img/shots/texteditor-800.webp 800w, img/shots/texteditor-1600.webp 1600w">
+                  <img src="img/shots/texteditor-480.webp" srcset="img/shots/texteditor-480.webp 480w, img/shots/texteditor-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Text Editor with an empty new document.">
+                </a>
+                <figcaption>Text Editor for plain text files.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/calculator-1600.webp" data-zoom="desktop" data-srcset="img/shots/calculator-800.webp 800w, img/shots/calculator-1600.webp 1600w">
+                  <img src="img/shots/calculator-480.webp" srcset="img/shots/calculator-480.webp 480w, img/shots/calculator-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Calculator in standard mode with number keys and the basic operations.">
+                </a>
+                <figcaption>Calculator.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/papers-1600.webp" data-zoom="desktop" data-srcset="img/shots/papers-800.webp 800w, img/shots/papers-1600.webp 1600w">
+                  <img src="img/shots/papers-480.webp" srcset="img/shots/papers-480.webp 480w, img/shots/papers-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Document Viewer with no document open: Open a document, drag documents here and the button Open, in German.">
+                </a>
+                <figcaption>Document Viewer to read PDFs.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/pdfarranger-1600.webp" data-zoom="desktop" data-srcset="img/shots/pdfarranger-800.webp 800w, img/shots/pdfarranger-1600.webp 1600w">
+                  <img src="img/shots/pdfarranger-480.webp" srcset="img/shots/pdfarranger-480.webp 480w, img/shots/pdfarranger-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="PDF Arranger with its note on the first start, in German: cropping or hiding does not remove content from the PDF file, and tables of contents and links are kept only in some cases.">
+                </a>
+                <figcaption>PDF Arranger merges, splits and reorders PDF pages.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/scanner-1600.webp" data-zoom="desktop" data-srcset="img/shots/scanner-800.webp 800w, img/shots/scanner-1600.webp 1600w">
+                  <img src="img/shots/scanner-480.webp" srcset="img/shots/scanner-480.webp 480w, img/shots/scanner-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Document Scanner reports, in German, that no scanner was found, as none is attached to the test&#x27;s virtual machine.">
+                </a>
+                <figcaption>Document Scanner for network and USB scanners.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/imageviewer-1600.webp" data-zoom="desktop" data-srcset="img/shots/imageviewer-800.webp 800w, img/shots/imageviewer-1600.webp 1600w">
+                  <img src="img/shots/imageviewer-480.webp" srcset="img/shots/imageviewer-480.webp 480w, img/shots/imageviewer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Image Viewer with no picture open: View and edit images and the button Open files, in German.">
+                </a>
+                <figcaption>Image Viewer to look at, crop and rotate pictures.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/videoplayer-1600.webp" data-zoom="desktop" data-srcset="img/shots/videoplayer-800.webp 800w, img/shots/videoplayer-1600.webp 1600w">
+                  <img src="img/shots/videoplayer-480.webp" srcset="img/shots/videoplayer-480.webp 480w, img/shots/videoplayer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Video Player with no video open: Watch videos, drag and drop videos here and the button Open, in German.">
+                </a>
+                <figcaption>Video Player for MP4, MKV and other common formats.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/concat-1600.webp" data-zoom="desktop" data-srcset="img/shots/concat-800.webp 800w, img/shots/concat-1600.webp 1600w">
+                  <img src="img/shots/concat-480.webp" srcset="img/shots/concat-480.webp 480w, img/shots/concat-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Concat with the test&#x27;s project: the media with a red test video on the left, the preview in the middle, the project details on the right and the timeline with several tracks and one clip at the bottom. Its interface is in English.">
+                </a>
+                <figcaption>Concat to cut videos on several tracks, with titles and transitions; in English in the test.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/soundrecorder-1600.webp" data-zoom="desktop" data-srcset="img/shots/soundrecorder-800.webp 800w, img/shots/soundrecorder-1600.webp 1600w">
+                  <img src="img/shots/soundrecorder-480.webp" srcset="img/shots/soundrecorder-480.webp 480w, img/shots/soundrecorder-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Sound Recorder with the button Record and the hint Add recordings, in German.">
+                </a>
+                <figcaption>Sound Recorder, for example for radio plays.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/parabolic-1600.webp" data-zoom="desktop" data-srcset="img/shots/parabolic-800.webp 800w, img/shots/parabolic-1600.webp 1600w">
+                  <img src="img/shots/parabolic-480.webp" srcset="img/shots/parabolic-480.webp 480w, img/shots/parabolic-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Parabolic with Download media and the button Add download, in German; at the bottom a note that a new version of yt-dlp is available.">
+                </a>
+                <figcaption>Parabolic downloads web videos for a lesson.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/networkdisplays-1600.webp" data-zoom="desktop" data-srcset="img/shots/networkdisplays-800.webp 800w, img/shots/networkdisplays-1600.webp 1600w">
+                  <img src="img/shots/networkdisplays-480.webp" srcset="img/shots/networkdisplays-480.webp 480w, img/shots/networkdisplays-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Network Displays first asks what to show: the dialog Share screen, in German, with the choice between a window and a screen, and the screens of the virtual machine.">
+                </a>
+                <figcaption>Network Displays shows the screen on Miracast and Chromecast projectors.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/impression-1600.webp" data-zoom="desktop" data-srcset="img/shots/impression-800.webp 800w, img/shots/impression-1600.webp 1600w">
+                  <img src="img/shots/impression-480.webp" srcset="img/shots/impression-480.webp 480w, img/shots/impression-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Impression with Choose a disk image, in German: open a file or pick a direct download such as Arch Linux or Fedora.">
+                </a>
+                <figcaption>Impression writes disk images, such as the installer, to USB sticks.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/secrets-1600.webp" data-zoom="desktop" data-srcset="img/shots/secrets-800.webp 800w, img/shots/secrets-1600.webp 1600w">
+                  <img src="img/shots/secrets-480.webp" srcset="img/shots/secrets-480.webp 480w, img/shots/secrets-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Secrets with Secure secrets: create or import a new KeePass safe, and the button New safe, in German.">
+                </a>
+                <figcaption>Secrets opens KeePass password files.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/resources-1600.webp" data-zoom="desktop" data-srcset="img/shots/resources-800.webp 800w, img/shots/resources-1600.webp 1600w">
+                  <img src="img/shots/resources-480.webp" srcset="img/shots/resources-480.webp 480w, img/shots/resources-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Resources with the list of applications and their use of memory, processor and GPU; on the left small graphs for processor, memory, GPU, drives and network, labelled in German.">
+                </a>
+                <figcaption>Resources shows running apps and how busy the computer is.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/apps-installed-1600.webp" data-zoom="desktop" data-srcset="img/shots/apps-installed-800.webp 800w, img/shots/apps-installed-1600.webp 1600w">
+                  <img src="img/shots/apps-installed-480.webp" srcset="img/shots/apps-installed-480.webp 480w, img/shots/apps-installed-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The open notification list next to the calendar with the notification from Goldfish OS, in German: Apps installed. All apps are installed and ready.">
+                </a>
+                <figcaption>At the first start the apps install themselves. A notification says when they are all ready.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/device-setup-1600.webp" data-zoom="desktop" data-srcset="img/shots/device-setup-800.webp 800w, img/shots/device-setup-1600.webp 1600w">
+                  <img src="img/shots/device-setup-480.webp" srcset="img/shots/device-setup-480.webp 480w, img/shots/device-setup-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The window Device setup, in German, with the button Apply and the sections device name (room test, number 01), Wi-Fi (network name Goldfish Test, password, open network without password), admin password and Firefox bookmarks, in front of a plain orange test background.">
+                </a>
+                <figcaption>For admins: Device setup changes the device name, Wi-Fi, admin password and Firefox bookmarks. The orange is the background of the automated test.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="img/shots/device-info-1600.webp" data-zoom="desktop" data-srcset="img/shots/device-info-800.webp 800w, img/shots/device-info-1600.webp 1600w">
+                  <img src="img/shots/device-info-480.webp" srcset="img/shots/device-info-480.webp 480w, img/shots/device-info-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The window Device Info, in German, with the device name test-01, the version, the build date, the last update check and the line Update waiting for restart: yes. Below it the button Check for updates now and its result: system update ready, please restart; apps all up to date.">
+                </a>
+                <figcaption>Device Info shows the device name, the version and whether an update waits for the restart, and checks for updates at the press of a button.</figcaption>
+              </figure>
+            </li>
+          </ul>
+          <div class="strip-bar">
+            <p class="shots-note">Screenshots from the automated test in a virtual machine, with the German reference setup. Click a picture to see it large; there the arrow keys, a swipe or the buttons step through all of them.</p>
+            <div class="strip-nav" hidden></div>
+          </div>
+        </div>
 
         <ul class="feature-strip">
           <li><strong>Feels familiar</strong>Taskbar, start menu and window buttons like on Windows.</li>
@@ -258,7 +456,7 @@
             <dd>Replace <code>wallpaper.jpg</code>, for example with a photo of your school.</dd>
           </dl>
           <figure class="wallpaper">
-            <img src="img/wallpaper-640.jpg" srcset="img/wallpaper-640.jpg 640w, img/wallpaper-1200.jpg 1200w" sizes="(max-width: 48rem) 100vw, 30rem" width="640" height="427" loading="lazy" alt="A kingfisher with an orange breast and blue back sits on a mossy branch.">
+            <img src="img/wallpaper-640.webp" srcset="img/wallpaper-640.webp 640w, img/wallpaper-1200.webp 1200w" sizes="(max-width: 48rem) 100vw, 30rem" width="640" height="427" loading="lazy" alt="A kingfisher with an orange breast and blue back sits on a mossy branch.">
             <figcaption>The default wallpaper: a kingfisher, photographed by <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</figcaption>
           </figure>
         </div>

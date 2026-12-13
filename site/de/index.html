@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="../assets/style.css">
   <script src="../assets/lang.js"></script>
   <script src="../assets/lightbox.js" defer></script>
+  <script src="../assets/strip.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Zum Inhalt springen</a>
@@ -68,31 +69,228 @@
         <h2 id="screenshots-title" class="visually-hidden">Bildschirmfotos des Desktops</h2>
         <div class="gallery">
           <figure class="featured">
-            <a class="zoom" href="../img/shots/desktop-1600.webp" data-zoom="desktop">
+            <a class="zoom" href="../img/shots/desktop-1600.webp" data-zoom="desktop" data-srcset="../img/shots/desktop-800.webp 800w, ../img/shots/desktop-1600.webp 1600w">
               <img src="../img/shots/desktop-1600.webp" srcset="../img/shots/desktop-800.webp 800w, ../img/shots/desktop-1600.webp 1600w" sizes="(max-width: 62.5rem) calc(100vw - 2rem), 60rem" width="1600" height="900" alt="Der Desktop von Goldfish OS: ein Eisvogel auf einem bemoosten Ast als Hintergrundbild und unten eine dunkle Taskleiste mit Startknopf, Firefox, Dateien und LibreOffice Writer, Calc und Impress links sowie Datum, Uhrzeit und Systemsymbolen rechts.">
             </a>
             <figcaption>Ein vertrauter Desktop: Taskleiste unten, Startmenü auf der Windows-Taste und Fenster, die sich wie gewohnt minimieren, maximieren und schließen lassen.</figcaption>
           </figure>
-          <figure>
-            <a class="zoom" href="../img/shots/startmenu-1600.webp" data-zoom="desktop">
-              <img src="../img/shots/startmenu-800.webp" srcset="../img/shots/startmenu-800.webp 800w, ../img/shots/startmenu-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="Das geöffnete Startmenü über der Taskleiste mit Suchfeld und den angehefteten Apps Firefox, Dateien, LibreOffice Writer, Calc und Impress, Dokumentenbetrachter, Bildbetrachter, Videowiedergabe, Concat, Tonaufzeichner, Texteditor, Taschenrechner, Dokument-Scanner, LocalSend, Geräteinfo und Einstellungen.">
-            </a>
-            <figcaption>Das Startmenü öffnet sich mit der Windows-Taste.</figcaption>
-          </figure>
-          <figure>
-            <a class="zoom" href="../img/shots/files-1600.webp" data-zoom="desktop">
-              <img src="../img/shots/files-800.webp" srcset="../img/shots/files-800.webp 800w, ../img/shots/files-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="Der Dateimanager Dateien zeigt den persönlichen Ordner mit den Ordnern Bilder, Dokumente, Downloads, Musik, Öffentlich, Projekte, Schreibtisch, Videos und Vorlagen.">
-            </a>
-            <figcaption>Dateien, der Dateimanager, öffnet auch USB-Sticks.</figcaption>
-          </figure>
-          <figure>
-            <a class="zoom" href="../img/shots/about-1600.webp" data-zoom="desktop">
-              <img src="../img/shots/about-800.webp" srcset="../img/shots/about-800.webp 800w, ../img/shots/about-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="Einstellungen, Seite Info: das orange Goldfisch-Logo mit dem Namen Goldfish OS über dem Gerätenamen sowie Name und Version des Betriebssystems.">
-            </a>
-            <figcaption>Einstellungen → System → Info zeigt das Goldfish-Logo und die laufende Version.</figcaption>
-          </figure>
         </div>
-        <p class="shots-note">Bildschirmfotos aus dem automatischen Test in einer virtuellen Maschine, mit der deutschen Grundeinstellung. Ein Klick auf ein Bild zeigt es groß.</p>
+        <div class="strip" data-strip>
+          <ul class="strip-track" aria-label="Weitere Bildschirmfotos">
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/startmenu-1600.webp" data-zoom="desktop" data-srcset="../img/shots/startmenu-800.webp 800w, ../img/shots/startmenu-1600.webp 1600w">
+                  <img src="../img/shots/startmenu-480.webp" srcset="../img/shots/startmenu-480.webp 480w, ../img/shots/startmenu-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Das geöffnete Startmenü über der Taskleiste mit Suchfeld und den angehefteten Apps Firefox, Dateien, LibreOffice Writer, Calc und Impress, Dokumentenbetrachter, Bildbetrachter, Videowiedergabe, Concat, Tonaufzeichner, Texteditor, Taschenrechner, Dokument-Scanner, LocalSend, Geräteinfo und Einstellungen.">
+                </a>
+                <figcaption>Das Startmenü öffnet sich mit der Windows-Taste.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/files-1600.webp" data-zoom="desktop" data-srcset="../img/shots/files-800.webp 800w, ../img/shots/files-1600.webp 1600w">
+                  <img src="../img/shots/files-480.webp" srcset="../img/shots/files-480.webp 480w, ../img/shots/files-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Der Dateimanager Dateien zeigt den persönlichen Ordner mit den Ordnern Bilder, Dokumente, Downloads, Musik, Öffentlich, Projekte, Schreibtisch, Videos und Vorlagen.">
+                </a>
+                <figcaption>Dateien, der Dateimanager, öffnet auch USB-Sticks.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/about-1600.webp" data-zoom="desktop" data-srcset="../img/shots/about-800.webp 800w, ../img/shots/about-1600.webp 1600w">
+                  <img src="../img/shots/about-480.webp" srcset="../img/shots/about-480.webp 480w, ../img/shots/about-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Einstellungen, Seite Info: das orange Goldfisch-Logo mit dem Namen Goldfish OS über dem Gerätenamen sowie Name und Version des Betriebssystems.">
+                </a>
+                <figcaption>Einstellungen → System → Info zeigt das Goldfish-Logo und die laufende Version.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/firefox-1600.webp" data-zoom="desktop" data-srcset="../img/shots/firefox-800.webp 800w, ../img/shots/firefox-1600.webp 1600w">
+                  <img src="../img/shots/firefox-480.webp" srcset="../img/shots/firefox-480.webp 480w, ../img/shots/firefox-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Firefox zeigt die Ergebnisse von DuckDuckGo für die Suche nach Wasserkreislauf: eine Kurzinfo aus der Wikipedia und Treffer von Wikipedia, Studyflix und Planet Schule. Oben sind mehrere Tabs offen, rechts in der Symbolleiste stehen die Erweiterungen.">
+                </a>
+                <figcaption>Firefox sucht mit DuckDuckGo.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/writer-1600.webp" data-zoom="desktop" data-srcset="../img/shots/writer-800.webp 800w, ../img/shots/writer-1600.webp 1600w">
+                  <img src="../img/shots/writer-480.webp" srcset="../img/shots/writer-480.webp 480w, ../img/shots/writer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Writer im Vollbild mit einer Word-Datei: oben die Registerkarten Datei, Start, Einfügen, Layout, Verweise, Überprüfen, Ansicht, Erweiterung und Extras, darunter die Werkzeuge der Registerkarte Start für Schriftart, Absatz und Formatvorlagen.">
+                </a>
+                <figcaption>LibreOffice Writer mit Registerkarten wie in Microsoft Office.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/bitlocker-1600.webp" data-zoom="desktop" data-srcset="../img/shots/bitlocker-800.webp 800w, ../img/shots/bitlocker-1600.webp 1600w">
+                  <img src="../img/shots/bitlocker-480.webp" srcset="../img/shots/bitlocker-480.webp 480w, ../img/shots/bitlocker-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Über dem abgedunkelten Desktop der Dialog Anmeldung erforderlich: Für den Zugriff auf verschlüsselte Daten wird eine Passphrase benötigt. Darunter ein Passwortfeld, das Kästchen Passwort speichern und die Knöpfe Abbrechen und Entsperren.">
+                </a>
+                <figcaption>Ein mit BitLocker verschlüsselter USB-Stick fragt nach seinem Passwort und öffnet sich dann in Dateien.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/localsend-1600.webp" data-zoom="desktop" data-srcset="../img/shots/localsend-800.webp 800w, ../img/shots/localsend-1600.webp 1600w">
+                  <img src="../img/shots/localsend-480.webp" srcset="../img/shots/localsend-480.webp 480w, ../img/shots/localsend-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LocalSend auf der Seite Empfangen mit dem zufälligen Gerätenamen Lovely Pear #15; links die Bereiche Empfangen, Senden und Einstellungen.">
+                </a>
+                <figcaption>LocalSend schickt Dateien an Rechner und Handys in der Nähe.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/calc-1600.webp" data-zoom="desktop" data-srcset="../img/shots/calc-800.webp 800w, ../img/shots/calc-1600.webp 1600w">
+                  <img src="../img/shots/calc-480.webp" srcset="../img/shots/calc-480.webp 480w, ../img/shots/calc-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Calc im Vollbild mit einer leeren Tabelle und den Registerkarten Datei, Start, Einfügen, Layout, Daten, Funktionen, Änderungen, Ansicht, Erweiterung und Extras.">
+                </a>
+                <figcaption>LibreOffice Calc für Tabellen, ebenfalls mit Registerkarten.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/impress-1600.webp" data-zoom="desktop" data-srcset="../img/shots/impress-800.webp 800w, ../img/shots/impress-1600.webp 1600w">
+                  <img src="../img/shots/impress-480.webp" srcset="../img/shots/impress-480.webp 480w, ../img/shots/impress-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Impress mit einer leeren Folie (Titel durch Klicken hinzufügen, Text durch Klicken hinzufügen), links die Folienübersicht, rechts die Eigenschaften mit den Folienlayouts.">
+                </a>
+                <figcaption>LibreOffice Impress für Präsentationen.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/texteditor-1600.webp" data-zoom="desktop" data-srcset="../img/shots/texteditor-800.webp 800w, ../img/shots/texteditor-1600.webp 1600w">
+                  <img src="../img/shots/texteditor-480.webp" srcset="../img/shots/texteditor-480.webp 480w, ../img/shots/texteditor-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Der Texteditor mit einem leeren neuen Dokument.">
+                </a>
+                <figcaption>Texteditor für einfache Textdateien.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/calculator-1600.webp" data-zoom="desktop" data-srcset="../img/shots/calculator-800.webp 800w, ../img/shots/calculator-1600.webp 1600w">
+                  <img src="../img/shots/calculator-480.webp" srcset="../img/shots/calculator-480.webp 480w, ../img/shots/calculator-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Der Taschenrechner im Modus Standard mit Zifferntasten und Grundrechenarten.">
+                </a>
+                <figcaption>Taschenrechner.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/papers-1600.webp" data-zoom="desktop" data-srcset="../img/shots/papers-800.webp 800w, ../img/shots/papers-1600.webp 1600w">
+                  <img src="../img/shots/papers-480.webp" srcset="../img/shots/papers-480.webp 480w, ../img/shots/papers-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Der Dokumentenbetrachter ohne geöffnetes Dokument: Ein Dokument öffnen, Dokumente hierher ziehen und der Knopf Öffnen.">
+                </a>
+                <figcaption>Dokumentenbetrachter zum Lesen von PDFs.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/pdfarranger-1600.webp" data-zoom="desktop" data-srcset="../img/shots/pdfarranger-800.webp 800w, ../img/shots/pdfarranger-1600.webp 1600w">
+                  <img src="../img/shots/pdfarranger-480.webp" srcset="../img/shots/pdfarranger-480.webp 480w, ../img/shots/pdfarranger-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="PDF Arranger mit seinem Hinweis beim ersten Start: Durch Beschneiden oder Verbergen wird kein Inhalt aus der PDF-Datei entfernt, und Inhaltsverzeichnisse und Verweise bleiben nur in bestimmten Fällen erhalten.">
+                </a>
+                <figcaption>PDF Arranger fügt PDFs zusammen, teilt sie und sortiert Seiten um.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/scanner-1600.webp" data-zoom="desktop" data-srcset="../img/shots/scanner-800.webp 800w, ../img/shots/scanner-1600.webp 1600w">
+                  <img src="../img/shots/scanner-480.webp" srcset="../img/shots/scanner-480.webp 480w, ../img/shots/scanner-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Der Dokument-Scanner meldet Kein Scanner gefunden, denn an der virtuellen Maschine des Tests hängt keiner.">
+                </a>
+                <figcaption>Dokument-Scanner für Netzwerk- und USB-Scanner.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/imageviewer-1600.webp" data-zoom="desktop" data-srcset="../img/shots/imageviewer-800.webp 800w, ../img/shots/imageviewer-1600.webp 1600w">
+                  <img src="../img/shots/imageviewer-480.webp" srcset="../img/shots/imageviewer-480.webp 480w, ../img/shots/imageviewer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Der Bildbetrachter ohne geöffnetes Bild: Bilder betrachten und bearbeiten und der Knopf Dateien öffnen.">
+                </a>
+                <figcaption>Bildbetrachter zum Ansehen, Zuschneiden und Drehen von Fotos.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/videoplayer-1600.webp" data-zoom="desktop" data-srcset="../img/shots/videoplayer-800.webp 800w, ../img/shots/videoplayer-1600.webp 1600w">
+                  <img src="../img/shots/videoplayer-480.webp" srcset="../img/shots/videoplayer-480.webp 480w, ../img/shots/videoplayer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Die Videowiedergabe ohne geöffnetes Video: Videos ansehen, Videos hierher ziehen und ablegen und der Knopf Öffnen.">
+                </a>
+                <figcaption>Videowiedergabe für MP4, MKV und andere gängige Formate.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/concat-1600.webp" data-zoom="desktop" data-srcset="../img/shots/concat-800.webp 800w, ../img/shots/concat-1600.webp 1600w">
+                  <img src="../img/shots/concat-480.webp" srcset="../img/shots/concat-480.webp 480w, ../img/shots/concat-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Concat mit dem Projekt aus dem Test: links die Medien mit einem roten Testvideo, in der Mitte die Vorschau, rechts die Projektdetails und unten die Zeitleiste mit mehreren Spuren und einem Clip. Die Oberfläche ist englisch.">
+                </a>
+                <figcaption>Concat für den Videoschnitt mit mehreren Spuren, Titeln und Übergängen; im Test mit englischer Oberfläche.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/soundrecorder-1600.webp" data-zoom="desktop" data-srcset="../img/shots/soundrecorder-800.webp 800w, ../img/shots/soundrecorder-1600.webp 1600w">
+                  <img src="../img/shots/soundrecorder-480.webp" srcset="../img/shots/soundrecorder-480.webp 480w, ../img/shots/soundrecorder-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Der Tonaufzeichner mit dem Knopf Aufnehmen und dem Hinweis Aufnahmen hinzufügen.">
+                </a>
+                <figcaption>Tonaufzeichner, zum Beispiel für Hörspiele.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/parabolic-1600.webp" data-zoom="desktop" data-srcset="../img/shots/parabolic-800.webp 800w, ../img/shots/parabolic-1600.webp 1600w">
+                  <img src="../img/shots/parabolic-480.webp" srcset="../img/shots/parabolic-480.webp 480w, ../img/shots/parabolic-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Parabolic mit Medien herunterladen und dem Knopf Download hinzufügen; unten der Hinweis, dass eine neue Version von yt-dlp bereitsteht.">
+                </a>
+                <figcaption>Parabolic lädt Videos aus dem Netz für den Unterricht herunter.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/networkdisplays-1600.webp" data-zoom="desktop" data-srcset="../img/shots/networkdisplays-800.webp 800w, ../img/shots/networkdisplays-1600.webp 1600w">
+                  <img src="../img/shots/networkdisplays-480.webp" srcset="../img/shots/networkdisplays-480.webp 480w, ../img/shots/networkdisplays-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Netzwerkbildschirme fragt zuerst, was gezeigt werden soll: der Dialog Bildschirm freigeben mit der Wahl zwischen Fenster und Bildschirm und den Bildschirmen der virtuellen Maschine.">
+                </a>
+                <figcaption>Netzwerkbildschirme bringen den Bildschirm auf Miracast- und Chromecast-Beamer.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/impression-1600.webp" data-zoom="desktop" data-srcset="../img/shots/impression-800.webp 800w, ../img/shots/impression-1600.webp 1600w">
+                  <img src="../img/shots/impression-480.webp" srcset="../img/shots/impression-480.webp 480w, ../img/shots/impression-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Impression mit Datenträgerabbild auswählen: Datei öffnen oder ein direkter Download wie Arch Linux oder Fedora.">
+                </a>
+                <figcaption>Impression schreibt Abbilder wie den Installer auf USB-Sticks.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/secrets-1600.webp" data-zoom="desktop" data-srcset="../img/shots/secrets-800.webp 800w, ../img/shots/secrets-1600.webp 1600w">
+                  <img src="../img/shots/secrets-480.webp" srcset="../img/shots/secrets-480.webp 480w, ../img/shots/secrets-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Secrets mit Sichere Geheimnisse: Einen neuen Keepass-Safe erstellen oder importieren und der Knopf Neuer Safe.">
+                </a>
+                <figcaption>Secrets öffnet KeePass-Passwortdateien.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/resources-1600.webp" data-zoom="desktop" data-srcset="../img/shots/resources-800.webp 800w, ../img/shots/resources-1600.webp 1600w">
+                  <img src="../img/shots/resources-480.webp" srcset="../img/shots/resources-480.webp 480w, ../img/shots/resources-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Ressourcen mit der Liste der Anwendungen und ihrem Bedarf an Arbeitsspeicher, Prozessor und GPU; links kleine Verläufe für Prozessor, Arbeitsspeicher, GPU, Laufwerke und Netzwerk.">
+                </a>
+                <figcaption>Ressourcen zeigt laufende Apps und die Auslastung.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/apps-installed-1600.webp" data-zoom="desktop" data-srcset="../img/shots/apps-installed-800.webp 800w, ../img/shots/apps-installed-1600.webp 1600w">
+                  <img src="../img/shots/apps-installed-480.webp" srcset="../img/shots/apps-installed-480.webp 480w, ../img/shots/apps-installed-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Die geöffnete Mitteilungsliste neben dem Kalender mit der Mitteilung von Goldfish OS: Apps installiert. Alle Apps sind installiert und bereit.">
+                </a>
+                <figcaption>Beim ersten Start installieren sich die Apps von selbst. Eine Mitteilung sagt, wenn alle bereit sind.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/device-setup-1600.webp" data-zoom="desktop" data-srcset="../img/shots/device-setup-800.webp 800w, ../img/shots/device-setup-1600.webp 1600w">
+                  <img src="../img/shots/device-setup-480.webp" srcset="../img/shots/device-setup-480.webp 480w, ../img/shots/device-setup-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Das Fenster Geräte-Einrichtung mit dem Knopf Übernehmen und den Abschnitten Gerätename (Raum test, Nummer 01), WLAN (Netzwerkname Goldfish Test, Passwort, Offenes Netzwerk ohne Passwort), Admin-Passwort und Firefox-Lesezeichen, vor einem einfarbig orangen Testhintergrund.">
+                </a>
+                <figcaption>Für Admins: Geräte-Einrichtung ändert Gerätename, WLAN, Admin-Passwort und Firefox-Lesezeichen. Das Orange ist der Testhintergrund aus dem automatischen Test.</figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <a class="zoom" href="../img/shots/device-info-1600.webp" data-zoom="desktop" data-srcset="../img/shots/device-info-800.webp 800w, ../img/shots/device-info-1600.webp 1600w">
+                  <img src="../img/shots/device-info-480.webp" srcset="../img/shots/device-info-480.webp 480w, ../img/shots/device-info-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Das Fenster Geräteinfo mit Gerätename test-01, Version, Erstellungsdatum, letzter Update-Prüfung und der Zeile Update wartet auf Neustart: Ja. Darunter der Knopf Jetzt nach Updates suchen und sein Ergebnis: System: Update bereit – bitte neu starten; Apps: Alle sind aktuell.">
+                </a>
+                <figcaption>Geräteinfo zeigt Gerätename, Version und ob ein Update auf den Neustart wartet, und sucht auf Knopfdruck nach Updates.</figcaption>
+              </figure>
+            </li>
+          </ul>
+          <div class="strip-bar">
+            <p class="shots-note">Bildschirmfotos aus dem automatischen Test in einer virtuellen Maschine, mit der deutschen Grundeinstellung. Ein Klick auf ein Bild zeigt es groß; dort führen Pfeiltasten, Wischen oder die Knöpfe durch alle Bilder.</p>
+            <div class="strip-nav" hidden></div>
+          </div>
+        </div>
 
         <ul class="feature-strip">
           <li><strong>Sofort vertraut</strong>Taskleiste, Startmenü und Fensterknöpfe wie unter Windows.</li>
@@ -258,7 +456,7 @@
             <dd><code>wallpaper.jpg</code> austauschen, zum Beispiel gegen ein Foto der eigenen Schule.</dd>
           </dl>
           <figure class="wallpaper">
-            <img src="../img/wallpaper-640.jpg" srcset="../img/wallpaper-640.jpg 640w, ../img/wallpaper-1200.jpg 1200w" sizes="(max-width: 48rem) 100vw, 30rem" width="640" height="427" loading="lazy" alt="Ein Eisvogel mit orangefarbener Brust und blauem Rücken sitzt auf einem bemoosten Ast.">
+            <img src="../img/wallpaper-640.webp" srcset="../img/wallpaper-640.webp 640w, ../img/wallpaper-1200.webp 1200w" sizes="(max-width: 48rem) 100vw, 30rem" width="640" height="427" loading="lazy" alt="Ein Eisvogel mit orangefarbener Brust und blauem Rücken sitzt auf einem bemoosten Ast.">
             <figcaption>Das Standard-Hintergrundbild: ein Eisvogel, fotografiert von <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</figcaption>
           </figure>
         </div>

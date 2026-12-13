@@ -5,10 +5,13 @@
  * JavaScript (or without <dialog> support) the link simply opens the picture.
  * With JavaScript the picture opens in a modal dialog:
  * - Escape, the close button or a click next to the picture closes it,
- * - the arrow keys and the two buttons move through the pictures of the same
- *   group (links with the same data-zoom value),
- * - focus returns to the link that opened it.
- * The caption is taken from the link's <figure>.
+ * - the arrow keys, Home and End, a swipe on a touch screen and the two
+ *   buttons move through the pictures of the same group (links with the same
+ *   data-zoom value); after the last comes the first again,
+ * - on closing, focus goes to the link of the picture shown last.
+ * The caption is taken from the link's <figure>. A data-srcset attribute on
+ * the link offers the picture in several sizes; the large pictures load only
+ * when the dialog shows them (and their neighbours, once it is open).
  */
 (function () {
   "use strict";
@@ -60,7 +63,24 @@
 
   var group = [];
   var index = 0;
-  var opener = null;
+  var SIZES = "(max-width: 100rem) 100vw, 100rem";
+
+  function setSource(img, link) {
+    var srcset = link.getAttribute("data-srcset");
+    if (srcset) {
+      img.sizes = SIZES;
+      img.srcset = srcset;
+    } else {
+      img.removeAttribute("srcset");
+    }
+    img.src = link.getAttribute("href");
+  }
+
+  // Fetches the neighbouring pictures so that stepping through is quick.
+  function preload(i) {
+    var link = group[(i + group.length) % group.length];
+    setSource(new Image(), link);
+  }
 
   function captionOf(link) {
     var fig = link.closest("figure");
@@ -72,12 +92,14 @@
     index = (i + group.length) % group.length;
     var link = group[index];
     var thumb = link.querySelector("img");
-    image.src = link.getAttribute("href");
+    setSource(image, link);
     image.alt = thumb ? thumb.getAttribute("alt") || "" : "";
     caption.textContent = captionOf(link);
     if (group.length > 1) {
       counter.textContent = " (" + (index + 1) + " " + text.of + " " + group.length + ")";
       caption.appendChild(counter);
+      preload(index + 1);
+      preload(index - 1);
     }
   }
 
@@ -89,7 +111,6 @@
     var single = group.length < 2;
     prevButton.hidden = single;
     nextButton.hidden = single;
-    opener = link;
     show(group.indexOf(link));
     dialog.showModal();
     closeButton.focus();
@@ -132,13 +153,39 @@
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
       show(index + 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      show(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      show(group.length - 1);
     }
   });
 
+  // A sideways swipe with one finger moves to the next or previous picture.
+  var touchX = null;
+  var touchY = 0;
+  dialog.addEventListener("touchstart", function (event) {
+    touchX = event.touches.length === 1 ? event.touches[0].clientX : null;
+    touchY = touchX === null ? 0 : event.touches[0].clientY;
+  }, { passive: true });
+  dialog.addEventListener("touchend", function (event) {
+    if (touchX === null || group.length < 2 || event.changedTouches.length !== 1) {
+      return;
+    }
+    var dx = event.changedTouches[0].clientX - touchX;
+    var dy = event.changedTouches[0].clientY - touchY;
+    touchX = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+      show(dx < 0 ? index + 1 : index - 1);
+    }
+  }, { passive: true });
+
   dialog.addEventListener("close", function () {
+    image.removeAttribute("srcset");
     image.removeAttribute("src");
-    if (opener) {
-      opener.focus();
+    if (group[index]) {
+      group[index].focus();
     }
   });
 })();
