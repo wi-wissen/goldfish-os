@@ -30,6 +30,25 @@
     ? { dialog: "Bild in groß", close: "Schließen", prev: "Vorheriges Bild", next: "Nächstes Bild", of: "von" }
     : { dialog: "Enlarged picture", close: "Close", prev: "Previous picture", next: "Next picture", of: "of" };
 
+  // Icons as inline SVG, drawn symmetric around the centre of a 24 x 24 box,
+  // so they sit in the middle of the round buttons whatever the font.
+  var ICONS = {
+    prev: "M15.25 5.5 8.75 12l6.5 6.5",
+    next: "M8.75 5.5 15.25 12l-6.5 6.5",
+    close: "M6.5 6.5l11 11M17.5 6.5l-11 11"
+  };
+  function icon(name) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+
   function el(tag, cls, attrs) {
     var node = document.createElement(tag);
     if (cls) {
@@ -43,11 +62,11 @@
 
   var dialog = el("dialog", "lightbox", { "aria-label": text.dialog });
   var closeButton = el("button", "lightbox-close", { type: "button", "aria-label": text.close });
-  closeButton.textContent = "×";
+  closeButton.appendChild(icon("close"));
   var prevButton = el("button", "lightbox-prev", { type: "button", "aria-label": text.prev });
-  prevButton.textContent = "‹";
+  prevButton.appendChild(icon("prev"));
   var nextButton = el("button", "lightbox-next", { type: "button", "aria-label": text.next });
-  nextButton.textContent = "›";
+  nextButton.appendChild(icon("next"));
   var figure = el("figure", "lightbox-figure");
   var image = el("img", "", { alt: "" });
   var caption = el("figcaption", "");

@@ -16,6 +16,25 @@
     : { prev: "Previous pictures", next: "More pictures", of: "of" };
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  // Icons as inline SVG, drawn symmetric around the centre of a 24 x 24 box,
+  // so they sit in the middle of the round buttons whatever the font.
+  var ICONS = {
+    prev: "M15.25 5.5 8.75 12l6.5 6.5",
+    next: "M8.75 5.5 15.25 12l-6.5 6.5",
+    close: "M6.5 6.5l11 11M17.5 6.5l-11 11"
+  };
+  function icon(name) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+
   Array.prototype.forEach.call(document.querySelectorAll("[data-strip]"), function (strip, n) {
     var track = strip.querySelector(".strip-track");
     var nav = strip.querySelector(".strip-nav");
@@ -27,20 +46,20 @@
       track.id = "strip-track-" + n;
     }
 
-    function button(cls, label, sign) {
+    function button(cls, label, name) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = cls;
       b.setAttribute("aria-label", label);
       b.setAttribute("aria-controls", track.id);
-      b.textContent = sign;
+      b.appendChild(icon(name));
       return b;
     }
 
     var count = document.createElement("span");
     count.className = "strip-count";
-    var prev = button("strip-prev", text.prev, "‹");
-    var next = button("strip-next", text.next, "›");
+    var prev = button("strip-prev", text.prev, "prev");
+    var next = button("strip-next", text.next, "next");
     nav.appendChild(count);
     nav.appendChild(prev);
     nav.appendChild(next);
