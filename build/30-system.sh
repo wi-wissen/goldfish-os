@@ -98,7 +98,11 @@ systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer
 # automount, which detaches the bind mount too, before ostree-finalize-staged
 # writes the staged update to /boot ("Remounting /boot read-write: Invalid
 # argument"), so the update would never be booted. Without the automount the
-# EFI system partition stays unmounted; bootupd mounts it when it needs it.
+# EFI system partition stays unmounted; bootupd mounts it when it needs it
+# (the VM test runs bootupctl status and update to show this). The same error
+# message is reported upstream in https://github.com/bootc-dev/bootc/issues/1673.
+# An empty /efi directory is no alternative: systemd-gpt-auto-generator(8)
+# mounts the ESP to /efi only when an XBOOTLDR partition uses /boot.
 systemctl mask boot.automount
 
 # The SSH server is part of the base image but must stay off: Goldfish OS is
