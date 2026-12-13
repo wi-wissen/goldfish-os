@@ -9,6 +9,14 @@ COPY config /config
 COPY system /system
 COPY branding /branding
 
+# Firefox profile and policies, made with the Firefox Flatpak from Flathub
+# in a stage of its own: the Flatpak's files are only here, never in the
+# image (see build/firefox-profile.sh). The result is in /out.
+FROM quay.io/fedora/fedora-silverblue:45 AS firefox-profile
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    bash /ctx/build/firefox-profile.sh
+
 # Base image. The Fedora release is pinned here; moving to the next release is
 # one commit, made after the VM test has passed on a branch.
 FROM quay.io/fedora/fedora-silverblue:45
@@ -20,6 +28,7 @@ ARG GOLDFISH_GIT_COMMIT=unknown
 
 # Run all build steps from build/ (see build/build.sh).
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=bind,from=firefox-profile,source=/out,target=/firefox-profile \
     --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \

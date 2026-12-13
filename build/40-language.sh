@@ -93,15 +93,9 @@ echo "Languages: ${langs[*]} (locales ${locales[*]})"
 echo "Installing: ${packages[*]}"
 dnf5 install -y "${packages[@]}"
 
-# Firefox (RPM in the base image) carries its translations in
-# firefox-langpacks; English (en-US) is built in.
-for lang in "${langs[@]}"; do
-    base=${lang%%_*}
-    [ "$base" = en ] && continue
-    if ! compgen -G "/usr/lib64/firefox/langpacks/langpack-${base}*@firefox.mozilla.org.xpi" > /dev/null; then
-        fail "Firefox has no language pack for '${lang}' in /usr/lib64/firefox/langpacks."
-    fi
-done
+# Firefox's language packs come with the Flatpak (org.mozilla.firefox.Locale,
+# installed by Flatpak for the same languages); build/firefox-profile.sh
+# fails if one is missing.
 
 # System language: used by GDM, the shared account's session and all
 # services, including Goldfish's own tools.
