@@ -66,6 +66,10 @@ jobs:
           ls -l /dev/kvm
 
       - name: Run VM test
+        # TRIAL BRANCH ONLY (not for main): only the groups of checks that the
+        # Firefox Flatpak trial is about (see section() in run-test.sh).
+        env:
+          GOLDFISH_TEST_ONLY: firefox
         run: .github/test-vm/run-test.sh "$IMAGE" "$RUNNER_TEMP/vm"
 
       - name: Upload screenshots and logs
