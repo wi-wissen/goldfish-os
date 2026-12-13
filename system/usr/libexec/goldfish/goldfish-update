@@ -5,8 +5,34 @@
 # that an update is waiting (once per staged version and boot), and records
 # the result in /var/lib/goldfish/update-state.json for Device Info.
 #
-# Called by goldfish-update.service (timer and "Update now").
+# Called by goldfish-update.service (goldfish-update.timer, "Update now" and
+# "Check for updates now" in Device Info).
+#
+#   goldfish-update               check, download and stage
+#   goldfish-update --check-only  only check whether a newer image exists
+#                                 ("bootc upgrade --check": manifest and
+#                                 configuration, a few kilobytes); called by
+#                                 goldfish-update-check.service after boot
+#
+# Runs never overlap: a second run waits for the first (a lock in /run).
 set -euo pipefail
+
+mode=update
+case "${1:-}" in
+    "") ;;
+    --check-only) mode=check ;;
+    *)
+        echo "Usage: goldfish-update [--check-only]" >&2
+        exit 2
+        ;;
+esac
+
+install -d -m 0755 /run/goldfish
+exec 9> /run/goldfish/update.lock
+if ! flock --nonblock 9; then
+    echo "Another update run is active; waiting for it to finish."
+    flock 9
+fi
 
 state_file=/var/lib/goldfish/update-state.json
 school_env=/usr/share/goldfish/school.env
@@ -30,14 +56,21 @@ os_name=${os_name:-Goldfish OS}
 
 result=ok
 error_message=""
+# Set by a check without download that found a newer image.
+check_found=false
+check_version=""
 
 write_state() {
     local status staged_version
     status=$(bootc status --format json 2> /dev/null || echo '{}')
     staged_version=$(jq -r '.status.staged.image.version // empty' <<< "$status")
     install -d -m 0755 "$(dirname "$state_file")"
+    # update_available: a newer image exists, staged or (after a check
+    # without download) still to be downloaded; available_version is its
+    # version, if known.
     jq -n \
         --arg last_check "$(date --iso-8601=seconds)" \
+        --arg mode "$mode" \
         --arg result "$result" \
         --arg error "$error_message" \
         --arg image "$target" \
@@ -45,9 +78,13 @@ write_state() {
         --arg booted_version "$(jq -r '.status.booted.image.version // empty' <<< "$status")" \
         --arg staged_version "$staged_version" \
         --argjson staged "$(jq '.status.staged != null' <<< "$status")" \
-        '{last_check: $last_check, result: $result, error: $error, image: $image,
+        --argjson check_found "$check_found" \
+        --arg check_version "$check_version" \
+        '{last_check: $last_check, mode: $mode, result: $result, error: $error, image: $image,
           boot_id: $boot_id, booted_version: $booted_version,
-          update_staged: $staged, staged_version: $staged_version}' \
+          update_staged: $staged, staged_version: $staged_version,
+          update_available: ($staged or $check_found),
+          available_version: (if $staged then $staged_version else $check_version end)}' \
         > "${state_file}.new"
     chmod 0644 "${state_file}.new"
     mv "${state_file}.new" "$state_file"
@@ -93,6 +130,30 @@ echo "Checking ${target}"
 spec=$(bootc status --format json | jq -c '.spec.image // {}')
 followed_ref=$(jq -r '.image // empty' <<< "$spec")
 followed_transport=$(jq -r '.transport // empty' <<< "$spec")
+if [ "$mode" = check ]; then
+    if [ "$followed_ref" != "$target" ] || [ "$followed_transport" != registry ]; then
+        # The next download switches to the configured image (see below).
+        echo "Device follows ${followed_transport:-nothing}:${followed_ref:-nothing}; the next download switches to registry:${target}"
+        check_found=true
+    elif ! output=$(bootc upgrade --check 2>&1); then
+        result=failed
+        error_message=$(tail -n 3 <<< "$output")
+        echo "$output" >&2
+        write_state
+        exit 1
+    else
+        echo "$output"
+        # bootc prints "Update available for: ..." and "  Version: ...", or
+        # "No changes in: ..." (also when the newer image is already staged).
+        if grep -q '^Update available' <<< "$output"; then
+            check_found=true
+            check_version=$(sed -n 's/^ *Version: *//p' <<< "$output" | head -n 1)
+        fi
+    fi
+    write_state
+    echo "Check only: update available: $(jq -r .update_available "$state_file")$(jq -r '.available_version | if . != "" then " (" + . + ")" else "" end' "$state_file")."
+    exit 0
+fi
 if [ "$followed_ref" = "$target" ] && [ "$followed_transport" = registry ]; then
     command=(bootc upgrade --quiet)
 else

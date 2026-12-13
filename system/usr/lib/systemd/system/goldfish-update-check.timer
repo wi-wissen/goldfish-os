@@ -1,0 +1,19 @@
+# Checks a few minutes after boot whether a newer image exists, without
+# downloading it (goldfish-update-check.service, "bootc upgrade --check":
+# only the manifest and configuration, a few kilobytes). Device Info then
+# shows the result at once, while the download itself waits for
+# goldfish-update.timer and its random delay (UPDATE_RANDOM_DELAY).
+#
+# Once per boot, two to five minutes after it: the short random delay keeps
+# a classroom of devices switched on together from asking the registry in the
+# same second; for a few kilobytes more is not needed.
+[Unit]
+Description=Check for a newer Goldfish OS image after boot
+
+[Timer]
+OnBootSec=2min
+RandomizedDelaySec=3min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+# Checks the registry for a newer Goldfish OS image without downloading it
+# (see goldfish-update --check-only), and records the result for Device Info.
+# Started by goldfish-update-check.timer a few minutes after boot.
+[Unit]
+Description=Check for a newer Goldfish OS image
+Documentation=man:bootc-upgrade(8)
+ConditionPathExists=/run/ostree-booted
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-update --check-only
+TimeoutStartSec=10min
+Nice=10
+IOSchedulingClass=idle
