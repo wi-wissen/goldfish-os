@@ -240,6 +240,53 @@ Design notes:
   splitting, and *Install over the network* would need about 3.5 to 4 GB of RAM to run
   the whole system from memory, so version 1 keeps the small live system.
 
+## Design notes
+
+- **Image layers and the size of an update** (examined on 13 December
+  2026). The base image from Fedora comes in about 65 layers; the build adds its own.
+  A device downloads only the layers it does not have yet. Until 12 December 2026 the
+  whole build was one layer, and it grew from 48 MB (2026.12.12.10) to 364 MB
+  (2026.12.12.11, compressed sizes in the registry) when the initramfs was built again
+  for the boot screen watermark. Its parts, measured on 2026.12.13.7: the initramfs
+  249 MB (already compressed, so it stays 248 MB in the layer), the RPM database 80 MB
+  (27 MB compressed), Firefox's profile in the home template 100 MB (62 MB compressed;
+  uBlock Origin's filter lists alone are about 45 MB of it) and about 36 MB of the rest.
+  The initramfs is the same in every build as long as the base image, the packages and
+  `config/` stay the same; the RPM database and the Firefox profile change in every
+  build. So the build now has three layers: all build steps, then the initramfs
+  (`build/initramfs.sh`, with fixed file times), then os-release with the version
+  (629 bytes).
+  A base image update changes some of Fedora's layers as well (from 2026.12.12.11 to
+  2026.12.13.7: 23 layers, about 1 GB) and brings a new kernel, so the initramfs layer
+  is new then too.
+  `bootc-base-imagectl rechunk` (Fedora's tool to cut an image into layers by RPM
+  package, with timestamps set to zero) was evaluated from its documentation and not
+  adopted: it puts files that belong to no package, like the initramfs, the RPM database
+  and the home template, together into the remaining layers, so those would still change
+  in every build; it replaces all of Fedora's layers with new ones, so every device
+  would download the whole image (about 2.5 GB) once after the switch; and it needs a
+  privileged container with write access to the container storage in the workflow. The
+  Silverblue image does not contain it (it is part of `fedora-bootc`). Not tried in
+  a build.
+- **Firefox from Flathub instead of the RPM** (examined on 13 December
+  2026) was examined and not done for version 1. Verified: Flathub's
+  `org.mozilla.firefox` (162.0, 132.5 MB download, 352 MB installed) uses the
+  Freedesktop 25.08 runtime that the app list installs anyway; it reads policies from
+  the extension point `org.mozilla.firefox.systemconfig` (mounted at `/app/etc/firefox`,
+  so a device would provide `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json`);
+  its profile is in `~/.var/app/org.mozilla.firefox/.mozilla`; its language packs come
+  in `org.mozilla.firefox.Locale` (`/app/share/runtime/langpack/<language>/`). The
+  open points: (1) the profile in the home template is made by running Firefox once
+  during the build; the Flatpak cannot run inside the container build and is not in the
+  image, so the profile would come from another Firefox build or be made on the device
+  at every boot (with Unhook's welcome page and uBlock Origin's list download each
+  time); (2) Firefox would update without a new image, while the language pack in the
+  template belongs to one Firefox version and `ExtensionSettings` blocks add-ons it
+  does not name, so whether the German menus survive a Firefox update needs a test that
+  simulates one; (3) until the apps are installed at the first boot a device would have
+  no browser. The image would lose the RPM's 366 MB (Firefox and its language packs,
+  uncompressed); the first boot would download about 140 MB more.
+
 ## Known limits
 
 - **Printers announced by anyone.** Any device in the network can announce a printer,
