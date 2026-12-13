@@ -1177,8 +1177,13 @@ pass "check 20: reopened, Firefox shows one tab with the start page and the book
 
 log "check 20: Firefox is killed (as by a crash) with pages open"
 probe open http://127.0.0.1:8099/cookie http://127.0.0.1:8099/kill-test || fail "the probe could not open the test pages"
-# Firefox saves the open tabs for crash recovery every 15 s.
-sleep 20
+# Firefox saves the open tabs for crash recovery every 15 s while the user
+# is active; the VM has no input, so Firefox counts the user as idle and
+# would save only once an hour. The probe makes it save now.
+saved=$(probe save-session) || fail "the probe could not make Firefox save the session"
+echo "save-session: ${saved}"
+jq -e '.saved == true' <<< "$saved" > /dev/null || fail "Firefox did not save the session (${saved})"
+sleep 5
 [ "$(test_cookies)" = 1 ] || fail "the test page could not set its cookie before the kill"
 # The test means something only if Firefox had saved the open pages, so
 # that it could restore them: its crash recovery file names the test page.
