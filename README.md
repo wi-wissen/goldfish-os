@@ -70,8 +70,8 @@ The version, the build date and the Git commit are recorded
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
 | Apps: installed system-wide from `config/flatpaks.list` at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most; daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 2h; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
 | Default apps for PDFs, pictures, videos, office files | `config/mimeapps.list` (installed as `/etc/xdg/mimeapps.list`) |
-| Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec), uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox's language packs for `LANGUAGES` are added to the policy during the build (from the image, no download) | `config/firefox/policies.json`; the device's bookmarks are merged in by `goldfish-apply-setup` |
-| Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Firefox once, then part of the home template . Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of the extensions in the template |
+| Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec), uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox comes from Flathub (`org.mozilla.firefox`, installed with the other apps at the first boot); the language packs of `LANGUAGES` come with it (`org.mozilla.firefox.Locale`) and are allowed by name in the policy during the build | `config/firefox/policies.json`, on the device in the Flatpak's extension point `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json` (root only; Firefox reads it as `/app/etc/firefox/policies/policies.json`); the device's bookmarks are merged in by `goldfish-apply-setup` |
+| Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Flathub's Firefox build once (in a build stage, at `~/.var/app/org.mozilla.firefox/config/mozilla/firefox`, the place the Flatpak uses), then part of the home template. Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/firefox-profile.sh` (build stage) and `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of Firefox and of the extensions in the template |
 | Login keyring of `schule` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
 | Parabolic (Video Downloader) starts without its copyright notice: Parabolic imports this `config.json` into its own database at the first start and deletes it | `config/home-template/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic/config.json` |
 | LibreOffice: tabbed interface (neutral background instead of the blue/green/orange module colour), German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
@@ -80,7 +80,7 @@ Units, scripts and tools are in `system/`, which mirrors the file system of the 
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
 survives updates: `/etc/hostname`, the admin account, the NetworkManager connection
 `goldfish-wifi`, `/etc/goldfish/device.env` (non-secret settings),
-`/etc/firefox/policies/policies.json`, `/var/lib/goldfish/update-state.json`, the
+the Firefox policy in `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/`, `/var/lib/goldfish/update-state.json`, the
 Flatpak apps in `/var/lib/flatpak` (with `/var/lib/goldfish/apps-state.json`) and the
 boot menu password in `/boot/grub2/user.cfg`.
 
@@ -272,24 +272,42 @@ Design notes:
   privileged container with write access to the container storage in the workflow. The
   Silverblue image does not contain it (it is part of `fedora-bootc`). Not tried in
   a build.
-- **Firefox from Flathub instead of the RPM** (examined on 13 December
-  2026) was examined and not done for version 1. Verified: Flathub's
-  `org.mozilla.firefox` (162.0, 132.5 MB download, 352 MB installed) uses the
-  Freedesktop 25.08 runtime that the app list installs anyway; it reads policies from
-  the extension point `org.mozilla.firefox.systemconfig` (mounted at `/app/etc/firefox`,
-  so a device would provide `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json`);
-  its profile is in `~/.var/app/org.mozilla.firefox/.mozilla`; its language packs come
-  in `org.mozilla.firefox.Locale` (`/app/share/runtime/langpack/<language>/`). The
-  open points: (1) the profile in the home template is made by running Firefox once
-  during the build; the Flatpak cannot run inside the container build and is not in the
-  image, so the profile would come from another Firefox build or be made on the device
-  at every boot (with Unhook's welcome page and uBlock Origin's list download each
-  time); (2) Firefox would update without a new image, while the language pack in the
-  template belongs to one Firefox version and `ExtensionSettings` blocks add-ons it
-  does not name, so whether the German menus survive a Firefox update needs a test that
-  simulates one; (3) until the apps are installed at the first boot a device would have
-  no browser. The image would lose the RPM's 366 MB (Firefox and its language packs,
-  uncompressed); the first boot would download about 140 MB more.
+- **Firefox from Flathub instead of the RPM** (trial of 13 December 2026, VM test on
+  the branch `claude/kind-johnson-xwvbgz`). Firefox is `org.mozilla.firefox` from
+  Flathub, the first entry of `config/flatpaks.list`; the image has no Firefox RPM
+  (`build/20-remove-packages.sh` removes Fedora's `firefox` and `firefox-langpacks`).
+  - *Policy:* the Flatpak reads `/app/etc/firefox/policies/policies.json` from its
+    extension point `org.mozilla.firefox.systemconfig`; `goldfish-apply-setup` writes
+    the policy to `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json`
+    (root:root, not writable by `schule`). Flatpak, by design, prefers an extension of
+    the same name in the user's own installation (`~/.local/share/flatpak/extension`,
+    or any directory named by `FLATPAK_USER_DIR`), so `schule` could start Firefox with
+    a policy of their own. `goldfish-firefox-guard.service` compares the policy each
+    running Firefox sees (`/proc/<pid>/root/app/etc/firefox/...`) with the device's
+    every 2 seconds and ends a Firefox that sees another one (VM test 20f). With the
+    RPM this hole did not exist.
+  - *Profile:* a build stage (`build/firefox-profile.sh`) installs the current Flathub
+    build into a scratch Flatpak installation, runs it once headless with the
+    Flatpak's directories, and the profile goes into the home template as before. It
+    then sets the file times of the profile to 0, as the image stores them, and starts
+    Firefox once more: otherwise Firefox registered all add-ons again at the first
+    start on a device, and the first new tab after each boot was English.
+  - *Language packs:* they come with the Flatpak (`org.mozilla.firefox.Locale`,
+    `/app/share/runtime/langpack/<language>/`, as distribution add-ons). Because
+    `ExtensionSettings` blocks every add-on it does not name, the build adds
+    `langpack-<language>@firefox.mozilla.org` with `installation_mode` `allowed`.
+    After a Flathub update Firefox installs the new language pack from the Flatpak
+    into the profile by itself; tested by installing an older Flathub commit,
+    making a profile with it and updating (VM test 20i).
+  - *Before the apps are installed* at the first boot a device has no browser: the
+    taskbar and start menu show no Firefox, and a link cannot be opened (VM test 20e).
+  - *Size* (measured in the VM test against main of the same day): the image is only
+    19 MB smaller in the registry (3.105 instead of 3.124 GB compressed), because
+    Fedora's base layers still contain the RPM (366 MB uncompressed) and the build can
+    only delete it in its own layer; on the disk the system takes about 44 MB less
+    (the device keeps the base layers too). The first boot downloads about 240 MB more
+    (2.49 instead of 2.25 GB: Firefox and the Freedesktop 25.08 runtime, which no
+    other app of the list needs) and the Flatpak apps use about 455 MB more disk.
 
 ## Known limits
 
