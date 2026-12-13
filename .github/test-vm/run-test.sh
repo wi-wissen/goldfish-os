@@ -310,6 +310,12 @@ reboot_vm() {
     wait_for_ssh "$old"
 }
 
+# Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
+# separated: timers, system, desktop, apps, firefox, office); all by
+# default. The device setup, the first boot, check 1 and the installation
+# of the apps (check 16) always run. Meant for trial branches, to save time.
+section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
+
 # --- 1. Registry, update image and disk -----------------------------------
 
 log "local registry"
@@ -329,11 +335,14 @@ version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontaine
 next_version="${version}-next"
 log "version under test: ${version}; update for the test: ${next_version}"
 
+if section system; then
 log "building the newer image ${next_version}"
 sudo podman build --file "$here/Containerfile.next" \
     --build-arg BASE="$installed_image" --build-arg NEXT_VERSION="$next_version" \
     --tag "${registry_host}/${repo}:next" "$here"
 
+fi # section system
+if section timers; then
 log "check 22: the random delays of the update timers follow config/school.env"
 # The build writes the timers' settings with build/update-timers.sh. Run it
 # in a container of the image under test with a changed school.env: changed
@@ -368,6 +377,7 @@ grep -q "school-missing.env: refused: APPS_UPDATE_RANDOM_DELAY is not set" "$art
     fail "a missing APPS_UPDATE_RANDOM_DELAY does not fail the build"
 pass "check 22: changed keys give RandomizedDelaySec=45min and 1h 30min in the timers' drop-ins; an invalid or missing value fails the build with a message (update-timers-changed.txt)"
 
+fi # section timers
 log "installing into a disk image with bootc install to-disk"
 truncate -s 30G "$work/disk.raw"
 sudo podman run --rm --privileged --pid=host \
@@ -427,6 +437,7 @@ put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${rep
 sudo umount /mnt/goldfish
 sudo losetup --detach "$loop"
 
+if section desktop; then
 log "BitLocker test stick (cryptsetup's test images)"
 bitlk_commit=edbbabd0b550d8e09050bd516674684cd0c7317a
 bitlk_sha256=68bf5669f777668112d497234ebe2166b5feaf0e33b206b095b917f82937bd30
@@ -437,6 +448,7 @@ tar -xJf "$work/bitlk-images.tar.xz" -C "$work" bitlk-images/bitlk-togo-aes-xts-
 bitlk_image=$work/bitlk-images/bitlk-togo-aes-xts-128.img
 bitlk_password=anaconda # from bitlk-images/images.conf
 
+fi # section desktop
 # --- 2. Boot and check -----------------------------------------------------
 
 log "starting the VM (UEFI, 1920x1080)"
@@ -468,6 +480,7 @@ vm_ssh "jq -e '.policies.Bookmarks | length == 2' /etc/firefox/policies/policies
     fail "the Firefox bookmarks policy is missing"
 pass "device setup from the installer's goldfish.env applied (name test-01, admin in wheel, Wi-Fi, 2 bookmarks)"
 
+if section system; then
 log "check 7a: boot menu password from ADMIN_PASSWORD"
 grub_user_cfg=$(vm_root "stat -c '%a %U' /boot/grub2/user.cfg && cat /boot/grub2/user.cfg") ||
     fail "/boot/grub2/user.cfg is missing"
@@ -479,6 +492,7 @@ vm_root "grep -r -A 7 '01_users' /boot/grub2 --include='*.cfg'" | tee "$artifact
 grub_hash_1=$(grep '^GRUB2_PASSWORD=' <<< "$grub_user_cfg")
 pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash (200000 rounds) of the admin password (mode 600), and grub.cfg loads it for the superuser root"
 
+fi # section system
 log "check 1: automatic login of schule"
 wait_for_desktop
 sleep 20
@@ -620,6 +634,7 @@ vm_root "firewall-cmd --info-zone=P2P-WiFi-Display" | tee "$artifacts/firewall-p
     fail "the firewall zone of Network Displays is missing"
 pass "check 16: the firewall zone P2P-WiFi-Display of Network Displays exists (only used for Wi-Fi Direct connections)"
 
+if section desktop; then
 # --- Stage 3: desktop and language -------------------------------------------
 
 log "check 10: language, keyboard and time zone"
@@ -856,6 +871,8 @@ sleep 3
 
 # --- Stage 4: the apps in schule's session -------------------------------------
 
+fi # section desktop
+if section apps; then
 log "check 17: every app of the list starts in schule's session"
 coredump_since=$(vm_ssh date +%s)
 wake_screen
@@ -1038,6 +1055,8 @@ screenshot files-home.png
 vm_root "pkill -TERM -u schule -x nautilus" || true
 sleep 2
 
+fi # section apps
+if section firefox; then
 log "check 20: Firefox with uBlock Origin, Unhook and QR Beam"
 wake_screen
 in_session goldfish-test-firefox firefox
@@ -1335,6 +1354,8 @@ PY
 pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-settings-*.png, firefox-english.png, firefox-restart.png)"
 pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin, Unhook and the cookie extension in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration; I still don't care about cookies is the pinned version ${idcac_installed} without updates"
 
+fi # section firefox
+if section office; then
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"
 for file in test.docx reference.docx control.docx; do
@@ -1444,6 +1465,10 @@ for theme in elementary sukapura; do
 done
 set_icon_theme colibre
 
+# shellcheck source=check-euro-office.sh
+source "$here/check-euro-office.sh"
+fi # section office
+if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
 case "$root_password" in
@@ -2292,5 +2317,10 @@ grep -q "Room and number" "$artifacts/boot-failure-messages.txt" || fail "the se
 screenshot boot-failure.png
 pass "check 9: with a failed reset and setup, schule is not logged in, the login screen does not start, and tty1 shows the messages in English and German"
 
+fi # section system
 echo
-echo "All checks passed."
+if [ -n "${GOLDFISH_TEST_ONLY:-}" ]; then
+    echo "The checks of ${GOLDFISH_TEST_ONLY} passed (only these groups ran)."
+else
+    echo "All checks passed."
+fi
