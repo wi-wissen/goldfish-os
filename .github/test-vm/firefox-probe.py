@@ -80,6 +80,22 @@ class Marionette:
 
 TABS = "return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);"
 
+# SessionSaver moved from resource:///modules/sessionstore/ to moz-src:///.
+SAVE_SESSION = """
+const resolve = arguments[arguments.length - 1];
+let module = null;
+for (const uri of ["moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs",
+                   "resource:///modules/sessionstore/SessionSaver.sys.mjs"]) {
+    try { module = ChromeUtils.importESModule(uri); break; } catch (e) {}
+}
+if (!module) {
+    resolve({saved: false, error: "SessionSaver not found"});
+} else {
+    module.SessionSaver.run().then(() => resolve({saved: true}),
+                                   e => resolve({saved: false, error: String(e)}));
+}
+"""
+
 TRANSLATION_STATE = """
 const { TranslationsParent } = ChromeUtils.importESModule("resource://gre/actors/TranslationsParent.sys.mjs");
 const button = document.getElementById("translations-button");
@@ -177,11 +193,7 @@ def main(argv):
         # Firefox does every 15 s while the user is active. Without input
         # (as in the VM) Firefox counts the user as idle after 3 minutes and
         # then saves only once an hour.
-        result = m.chrome("const resolve = arguments[arguments.length - 1];"
-                          "const { SessionSaver } = ChromeUtils.importESModule("
-                          "'resource:///modules/sessionstore/SessionSaver.sys.mjs');"
-                          "SessionSaver.run().then(() => resolve({saved: true}), e => resolve({saved: false, error: String(e)}));",
-                          asynchronous=True)
+        result = m.chrome(SAVE_SESSION, asynchronous=True)
     elif command == "translations":
         result = {}
         for url, lang in ((argv[1], "en"), (argv[2], "fr")):
