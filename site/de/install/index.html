@@ -83,7 +83,7 @@
 
         <div class="callout">
           <p>Außerdem braucht es einen 64-Bit-PC oder Laptop mit UEFI. Secure Boot kann eingeschaltet bleiben: Die Sticks starten mit dem signierten Bootloader von Fedora. <strong>Die Installation löscht die interne Festplatte vollständig.</strong> Beim ersten Start braucht der Rechner Internet, um seine Apps zu installieren.</p>
-          <p>Goldfish OS ist noch im Aufbau, und der Installer wurde bisher in virtuellen Maschinen getestet. Die Bildschirmfotos auf dieser Seite stammen aus diesem automatischen Test.</p>
+          <p>Die Bildschirmfotos auf dieser Seite stammen aus dem automatischen Test in virtuellen Maschinen.</p>
         </div>
       </div>
     </section>
@@ -99,7 +99,7 @@
           <li class="card text-only" id="download">
             <div>
               <h3>Herunterladen</h3>
-              <p>Die <a href="https://github.com/wi-wissen/goldfish-os/releases">Release-Seite auf GitHub</a> öffnen und in einen gemeinsamen Ordner entweder den Netzwerk-Stick oder beide Teile des vollen Sticks herunterladen, dazu die Datei <code>SHA256SUMS</code> mit den Prüfsummen aller Dateien. Steht dort noch kein Release, wird das erste gerade vorbereitet.</p>
+              <p>Die <a href="https://github.com/wi-wissen/goldfish-os/releases">Release-Seite auf GitHub</a> öffnen und in einen gemeinsamen Ordner entweder den Netzwerk-Stick oder beide Teile des vollen Sticks herunterladen, dazu die Datei <code>SHA256SUMS</code> mit den Prüfsummen aller Dateien. Ein als „Pre-release“ markiertes Release, etwa der Release-Kandidat v1.0-rc1, wurde nur in virtuellen Maschinen getestet; ein volles Release wurde auch auf echten Rechnern geprüft. Die Release-Notizen nennen die Version des Systems auf den Sticks und was getestet wurde.</p>
             </div>
           </li>
 
@@ -252,7 +252,8 @@ WIFI_PASSWORD="…"
           <li class="card" id="first-start">
             <div>
               <h3>Der erste Start</h3>
-              <p>Der Rechner startet von seiner eigenen Platte und meldet sich selbst mit dem gemeinsamen Konto an. Er verbindet sich mit dem Netzwerk und installiert die Apps; eine Benachrichtigung zeigt den Fortschritt, und der Desktop lässt sich währenddessen schon benutzen. Ohne Netzwerk versucht er es einfach jede Minute wieder.</p>
+              <p>Der Rechner startet von seiner eigenen Platte und meldet sich selbst mit dem gemeinsamen Konto an. Er verbindet sich mit dem Netzwerk und installiert die Apps; eine Benachrichtigung zeigt den Fortschritt, und der Desktop lässt sich währenddessen schon benutzen. Ohne Netzwerk versucht er es einfach wieder: nach einer Minute, dann mit wachsenden Pausen bis zu einer Stunde.</p>
+              <p>Jeder Rechner lädt beim ersten Start etwa 2,25 GB an Apps herunter. Hängen viele Rechner an einer Internetleitung, sollten sie gestaffelt zum ersten Mal eingeschaltet werden, zum Beispiel Raum für Raum.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/install/first-start-1600.webp" data-zoom="install">
@@ -265,13 +266,13 @@ WIFI_PASSWORD="…"
           <li class="card" id="device-info">
             <div>
               <h3>Geräteinfo ansehen</h3>
-              <p><strong>Geräteinfo</strong> im Startmenü öffnen. Es zeigt Gerätenamen, laufende Version, Erstellungsdatum, die letzte Update-Prüfung und ob ein Update auf den Neustart wartet. Wer prüfen will, ob ein Update überall angekommen ist, vergleicht die Version mit dem neuesten Build auf GitHub.</p>
+              <p><strong>Geräteinfo</strong> im Startmenü öffnen. Es zeigt Gerätenamen, laufende Version, Erstellungsdatum, die letzte Update-Prüfung und ob ein Update auf den Neustart wartet. Der Knopf <em>Jetzt nach Updates suchen</em> holt eine neue Version und App-Updates sofort, ohne auf die Prüfung im Hintergrund zu warten, die das Herunterladen über bis zu zwei Stunden verteilt. Wer prüfen will, ob ein Update überall angekommen ist, vergleicht die Version mit dem neuesten Build auf GitHub.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../img/install/device-info-520.webp" data-zoom="install">
-                <img src="../../img/install/device-info-520.webp" width="520" height="600" loading="lazy" alt="Das Fenster Geräteinfo mit dem Goldfisch-Logo, Gerätename, Version, Erstellungsdatum, letzter Update-Prüfung und der Angabe, ob ein Update auf den Neustart wartet.">
+                <img src="../../img/install/device-info-520.webp" width="520" height="739" loading="lazy" alt="Das Fenster Geräteinfo mit dem Goldfisch-Logo, Gerätename, Version, Erstellungsdatum, letzter Update-Prüfung und der Angabe, ob ein Update auf den Neustart wartet, dem Knopf Jetzt nach Updates suchen und seinem Ergebnis: Das System-Update ist bereit, die Apps sind aktuell.">
               </a>
-              <figcaption>Geräteinfo im Test, mit einem Update, das auf den nächsten Neustart wartet.</figcaption>
+              <figcaption>Geräteinfo im Test nach „Jetzt nach Updates suchen“: Ein Update wartet auf den nächsten Neustart.</figcaption>
             </figure>
           </li>
         </ol>

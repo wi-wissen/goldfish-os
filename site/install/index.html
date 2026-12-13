@@ -83,7 +83,7 @@
 
         <div class="callout">
           <p>You also need a 64-bit PC or laptop with UEFI. Secure Boot can stay switched on: the sticks start with Fedora's signed boot loader. <strong>The installation erases the internal disk completely.</strong> At the first start the device needs the internet to install its apps.</p>
-          <p>Goldfish OS is still being built, and the installer has so far been tested in virtual machines. The screenshots on this page come from that automated test and show the German installer: the installer speaks the first language listed in <code>LANGUAGES</code> in the school's <code>school.env</code>; its texts exist in English and German.</p>
+          <p>The screenshots on this page come from the automated test in virtual machines and show the German installer: the installer speaks the first language listed in <code>LANGUAGES</code> in the school's <code>school.env</code>; its texts exist in English and German.</p>
         </div>
       </div>
     </section>
@@ -99,7 +99,7 @@
           <li class="card text-only" id="download">
             <div>
               <h3>Download</h3>
-              <p>Open the <a href="https://github.com/wi-wissen/goldfish-os/releases">releases page on GitHub</a> and download into one folder either the network stick or both parts of the full stick, plus the file <code>SHA256SUMS</code>, which lists the checksums of all files. If the page shows no release yet, the first release is still being prepared.</p>
+              <p>Open the <a href="https://github.com/wi-wissen/goldfish-os/releases">releases page on GitHub</a> and download into one folder either the network stick or both parts of the full stick, plus the file <code>SHA256SUMS</code>, which lists the checksums of all files. A release marked “Pre-release”, such as the release candidate v1.0-rc1, has been tested in virtual machines only; a full release has also been checked on real computers. The release notes list the image version on the sticks and what has been tested.</p>
             </div>
           </li>
 
@@ -252,7 +252,8 @@ WIFI_PASSWORD="…"
           <li class="card" id="first-start">
             <div>
               <h3>The first start</h3>
-              <p>The device starts from its own disk and logs in by itself with the shared account. It connects to the network and installs the apps; a notification shows the progress, and the desktop can be used in the meantime. Without a network it simply tries again every minute.</p>
+              <p>The device starts from its own disk and logs in by itself with the shared account. It connects to the network and installs the apps; a notification shows the progress, and the desktop can be used in the meantime. Without a network it simply tries again: after a minute, then with growing pauses of up to an hour.</p>
+              <p>Each device downloads about 2.25 GB of apps at its first start. With many devices on one internet line, switch them on for the first time in batches, for example one room at a time.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/install/first-start-1600.webp" data-zoom="install">
@@ -265,13 +266,13 @@ WIFI_PASSWORD="…"
           <li class="card" id="device-info">
             <div>
               <h3>Check Device Info</h3>
-              <p>Open <strong>Device Info</strong> in the start menu. It shows the device name, the running version, the build date, the last update check and whether an update is waiting for a restart. To confirm a rollout, compare the version with the latest build on GitHub.</p>
+              <p>Open <strong>Device Info</strong> in the start menu. It shows the device name, the running version, the build date, the last update check and whether an update is waiting for a restart. The button <em>Check for updates now</em> fetches a new version and app updates at once, without waiting for the background check, which spreads downloads over up to two hours. To confirm a rollout, compare the version with the latest build on GitHub.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../img/install/device-info-520.webp" data-zoom="install">
-                <img src="../img/install/device-info-520.webp" width="520" height="600" loading="lazy" alt="The Device Info window in German with the goldfish logo and the device name, version, build date, last update check and whether an update is waiting for the restart.">
+                <img src="../img/install/device-info-520.webp" width="520" height="739" loading="lazy" alt="The Device Info window in German with the goldfish logo, the device name, version, build date, last update check and whether an update is waiting for the restart, the button Check for updates now and its result: the system update is ready, the apps are up to date.">
               </a>
-              <figcaption>Device Info in the test, with an update waiting for the next restart.</figcaption>
+              <figcaption>Device Info in the test, after “Check for updates now”: an update is waiting for the next restart.</figcaption>
             </figure>
           </li>
         </ol>

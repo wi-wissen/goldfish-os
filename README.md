@@ -1,16 +1,236 @@
 # Goldfish OS
 
-Goldfish OS is a Linux system for shared school computers that forgets everything a
-user did as soon as the machine restarts. It is a bootable container image (bootc)
-based on Fedora Silverblue with GNOME, built by GitHub Actions and published on the
-GitHub Container Registry.
+Goldfish OS is a Linux system for shared school computers. One shared account logs in
+by itself, without a password, and everything a user did (files, browser history,
+settings, Wi-Fi networks joined) is gone after the next restart. Devices update
+themselves in the background and never restart on their own. It is a bootable
+container image (bootc) based on Fedora Silverblue with GNOME, built by GitHub Actions
+and published on the GitHub Container Registry. Schools install it from a USB stick.
 
-The full specification is [docs/SPEC.md](docs/SPEC.md).
+The website with a step-by-step guide and screenshots is
+<https://goldfish-os.wi7.net/> ([German](https://goldfish-os.wi7.net/de/)). The full
+specification is [docs/SPEC.md](docs/SPEC.md).
 
-> **Status:** early development. The build pipeline, the system behaviour
-> (accounts, reset at boot, updates, Device Info, admin tools), the desktop and the
-> apps are in place. The installer stick follows in a later stage. Do not install it
-> on school computers yet.
+> **Status: release candidate.** [v1.0-rc1](https://github.com/wi-wissen/goldfish-os/releases/tag/v1.0-rc1)
+> is marked "Pre-release" on GitHub: it has been tested in virtual machines only (see
+> [Tested and not tested](#tested-and-not-tested)). Version 1.0 follows once the open
+> checks on real computers have passed. Try a release candidate on a few devices before
+> you install it on a whole school.
+
+## Requirements
+
+- Computers with an x86-64 processor and UEFI firmware (no legacy BIOS boot). Secure
+  Boot may stay on.
+- An internal disk of at least 20 GB (NVMe, SATA or eMMC). The installation erases the
+  whole disk; there is no dual boot.
+- Memory: the installer runs from memory. The tests use virtual machines with 6 GB; a
+  lower minimum has not been measured.
+- A USB stick: 2 GB or more for the network stick, 8 GB or more for the full stick.
+- Internet access for every device at its first start (apps from Flathub, about
+  2.25 GB) and afterwards for updates (`ghcr.io`, Flathub). A network cable or a WPA2/WPA3
+  personal Wi-Fi network with a password (or an open one); enterprise Wi-Fi (802.1X) is
+  not supported.
+
+## Quick start
+
+1. **Download a stick image** from the
+   [latest release](https://github.com/wi-wissen/goldfish-os/releases), plus
+   `SHA256SUMS`:
+   - `goldfish-netinstaller-<version>.img.xz`, the **network stick** (about 650 MiB):
+     the installer only. The device downloads Goldfish OS during the installation, by
+     cable or over the Wi-Fi from `goldfish.env`. Quick to download and to write onto
+     several sticks.
+   - `goldfish-installer-<version>.img.xz.001` and `.002`, the **full stick** in two
+     parts (about 3.2 GiB together): the installer and Goldfish OS. Installs without a
+     network. GitHub allows at most 2 GiB per file, so it comes in parts.
+2. **Check the download and join the parts.** In the download folder:
+   - Linux: `sha256sum -c --ignore-missing SHA256SUMS` checks every listed file that
+     is there. Join the full stick with
+     `cat goldfish-installer-<version>.img.xz.0* > goldfish-installer-<version>.img.xz`
+     and run the check again; it then also checks the joined file.
+   - macOS: `shasum -a 256 <file>` for each file, compared with its line in
+     `SHA256SUMS`. Join with the same `cat` command as on Linux.
+   - Windows: `certutil -hashfile <file> SHA256` for each file, compared with its line
+     in `SHA256SUMS`. Join with
+     `copy /b goldfish-installer-<version>.img.xz.001 + goldfish-installer-<version>.img.xz.002 goldfish-installer-<version>.img.xz`
+     (or open the `.001` file with 7-Zip and extract it).
+3. **Write the stick.** This erases the USB stick. The tools take the `.img.xz` file
+   as it is; do not unpack it first.
+   - Windows: [Rufus](https://rufus.ie/) (select the `.img.xz` file; Rufus writes it as
+     a disk image, the "DD" mode) or [balenaEtcher](https://etcher.balena.io/).
+   - macOS: balenaEtcher.
+   - Linux: Fedora Media Writer, balenaEtcher, or
+     `xzcat goldfish-netinstaller-<version>.img.xz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress`
+     (`/dev/sdX` is the whole stick, not a partition; check it with `lsblk`).
+
+   Afterwards, unplug the stick and plug it in again. The computer shows a drive
+   called `GOLDFISH` (the stick's other partitions are hidden).
+4. **Fill in `goldfish.env`.** On the `GOLDFISH` drive, copy `goldfish.env.example`,
+   name the copy `goldfish.env` (on Windows check that it does not end in `.txt`) and
+   edit it with any text editor. One `KEY=value` per line; values with spaces or `#`
+   belong in double quotes; save as UTF-8 (Notepad's default), not as "Unicode".
+
+   | Key | Required | Meaning |
+   | --- | --- | --- |
+   | `ADMIN_PASSWORD` | yes | Password of the account `admin` on every device installed from this stick, and of the boot menu (user `root`). The installer refuses the example value `change-me`. |
+   | `WIFI_SSID` | no | Name of the Wi-Fi network the devices join. Leave out (or comment out) both Wi-Fi lines for devices on a cable only. |
+   | `WIFI_PASSWORD` | with `WIFI_SSID` | Its password, 8 to 63 characters (WPA2, WPA2/WPA3 or WPA3 personal); `""` for an open network. |
+   | `WIFI_HIDDEN` | no | `yes` if the network does not show its name in the list of networks (it is found a little more slowly). |
+   | `BOOKMARKS` | no | Firefox bookmarks as `Title\|URL`, separated by `;`, for example `"LernSax\|https://www.lernsax.de;Timetable\|https://example.org/plan"`. Without it there are no bookmarks and the bookmarks toolbar stays hidden. |
+
+   Optionally put a picture named `wallpaper.jpg` (JPEG or PNG, at most 20 MB) on the
+   drive: it replaces the default desktop background on the devices installed from
+   this stick. Without `goldfish.env` the installer asks every device for the Wi-Fi and
+   the admin password. **The file holds passwords: keep the stick in a safe place.**
+5. **Boot the computer from the stick.** Plug it in, switch the computer on and open
+   the firmware's boot menu (often F12, F11, F9, F8 or Esc, depending on the maker), then
+   choose the USB stick. The stick's menu offers *Install from this stick* (full stick,
+   default) and *Install over the network*.
+6. **Answer the questions.** The installer asks in the school's first language (German
+   or English):
+   - the **room** and the **device number** (letters and digits): the device is named
+     `<room>-<number>`, for example `204-07`;
+   - which **disk** to erase, only if the computer has more than one internal disk (USB
+     disks, memory cards and disks below 20 GB are never offered).
+
+   It then shows the device name and the disk for five seconds; any key cancels.
+   *Install over the network* says "You can remove the stick now" once it has reached
+   the registry; pull the stick then and use it on the next device. The installer adds
+   a line for each device to `inventory.csv` on the stick (name, room, number, MAC
+   addresses, serial number, date, version). When it has finished, the computer
+   restarts into Goldfish OS (the full stick: once the stick is pulled, or on Enter).
+7. **First start.** The shared account logs in by itself, and Goldfish OS installs the
+   apps in the background, with a progress notification. **This downloads about
+   2.25 GB from Flathub for every device.** With many devices on one internet line,
+   switch them on for the first time in batches (30 devices at once load about 68 GB
+   through the school's line). Without a network the device tries again after a
+   minute, then with growing pauses of up to an hour.
+
+## Daily use
+
+- **Everything is reset at every start.** The shared account `schule` gets a fresh home
+  folder, and what it changed elsewhere (Wi-Fi networks it joined, paired Bluetooth
+  devices, the power mode, print jobs still waiting, radios switched off) is put back.
+  Files that must be kept belong on a USB stick or in the school's cloud.
+- **Updates come by themselves.** A few minutes after boot each device checks whether a
+  newer version exists. The download then waits a random time of up to two hours
+  (`UPDATE_RANDOM_DELAY` in `config/school.env`), so that a classroom switched on in
+  the same minute does not download at once; the daily app update waits the same way
+  (`APPS_UPDATE_RANDOM_DELAY`). A device that is switched on only briefly does not miss
+  them forever: from the third start on which an update was found but not downloaded
+  (or the app update is more than a day old), it downloads right after boot. A
+  downloaded system update becomes active at the next restart; the device never
+  restarts by itself, and the previous version stays in the boot menu.
+- **Check for updates now.** *Device Info* (*Geräteinfo*, in the start menu, for both
+  accounts) shows the device name, the running version and a waiting update. Its
+  button *Check for updates now* (*Jetzt nach Updates suchen*) starts the system and
+  the app update at once, without a password and without waiting for the random delay,
+  and shows the result. Within five minutes after a check has ended, the button only
+  shows the earlier result.
+- **Closed laptops.** On the charger a closed laptop stays on and keeps downloading
+  updates; on battery it sleeps (and does not download).
+
+## Admin tasks
+
+- **The admin account.** `admin` has the password `ADMIN_PASSWORD` from `goldfish.env`.
+  To use it on the desktop, log out of the shared account (system menu at the right end
+  of the taskbar) and choose `admin` on the login screen. After the next restart the
+  shared account logs in by itself again. `admin` keeps its files and its lock screen,
+  and may use `sudo`.
+- **Device setup** (*Geräte-Einrichtung*, start menu, admin only) changes the device
+  name, the Wi-Fi, the admin password and the bookmarks of one device, with the same
+  questions as the installer, and can switch its wallpaper back to the default. *Update now* (*Jetzt aktualisieren*) starts
+  the system update at once.
+- **Boot menu password.** Editing a boot menu entry or opening the GRUB command line
+  asks for a user name and password: the user name is `root`, the password is the admin
+  password. Starting an entry, also the previous version, needs no password. In the boot
+  menu the keyboard always has the **US layout**: on a German keyboard y and z are
+  swapped and most symbols are on other keys.
+- **Firmware password and USB boot.** Anyone who can start the computer from their own
+  USB stick gets past all of this. After the installation, set a firmware (BIOS/UEFI)
+  password on every device and switch off booting from USB (switch it on again to
+  reinstall).
+- **Reinstalling** a device: boot it from the stick again. If it keeps its name, its
+  line in `inventory.csv` is replaced.
+
+## For a forking school
+
+Everything a school changes is in `config/`; the rest stays generic.
+
+1. Fork the repository on GitHub and enable Actions in the fork.
+2. In `config/school.env` set `IMAGE` to `ghcr.io/<your-account>/<your-repository>` in
+   lower case (the workflows push there and the devices follow it), and `OS_NAME`,
+   `LANGUAGES`, `KEYMAP`, `TIMEZONE`, the update settings and the wallpaper as needed.
+   Each key is explained in the file.
+3. Change apps, desktop, Firefox and home template in `config/` (details in
+   [Changing config/](#changing-config)).
+4. Push to `main`. The workflow *Build image* builds the image, tests it in a VM and
+   only then moves `:latest`. After the first build, make the package public (package
+   settings on GitHub, "Change visibility"), so that devices can download it without
+   logging in.
+5. Make installer sticks with a release: push a tag (`git tag v1.0 && git push origin
+   v1.0`) or run the workflow *Build installer stick* by hand with a release tag. It
+   builds both sticks from the image that `:latest` is at that moment, tests them in
+   VMs and only then publishes a GitHub release with the files and `SHA256SUMS`. A tag
+   containing `-rc` becomes a pre-release. The release notes link to this project's
+   website; change `installer/release-notes.md` if that does not suit you.
+
+Installed devices follow `:latest` of `IMAGE`, so they get every change you push once
+it has passed the VM test; a new stick is needed only for new installations.
+
+## Troubleshooting
+
+- **"The shared account could not be reset" on a black text screen.** The reset at
+  boot failed, so the shared account is not logged in (it must never see an old home
+  folder). Restart the device. If the message comes back, log in as `admin` on that text
+  screen and run `journalctl -b -u goldfish-reset-home.service`. A similar message
+  about "device settings from the installation" means that `goldfish.env` could not be
+  applied: correct it on the stick and install the device again.
+- **The installation failed.** The screen says why, and the installer saves its log as
+  `goldfish-install.log` on the stick's `GOLDFISH` drive (if the stick is still
+  plugged in). Enter starts again. It stops before erasing anything if `goldfish.env`
+  has a value that would not work, and if no suitable internal disk is found.
+- **"The clock of this device is wrong".** *Install over the network* sets the clock
+  from the internet (NTP) and needs the right date to reach the registry. If NTP
+  (UDP port 123) is blocked, set the date and time in the firmware settings, allow
+  NTP, or use the full stick. An installed device with a wrong clock cannot download
+  updates either.
+- **No network during the installation.** Plug in a cable, or check `WIFI_SSID`,
+  `WIFI_PASSWORD` and `WIFI_HIDDEN` in `goldfish.env` (an enterprise network with user
+  names does not work). Otherwise use the full stick.
+- **No network after the installation.** The device joins the Wi-Fi from `goldfish.env`
+  and any cable. To change the Wi-Fi of one device, use *Device setup* as `admin`. The
+  apps are installed as soon as the network is there; *Device Info* shows the last
+  update check.
+- **Apps missing after the first start.** They are still downloading (see the
+  notification), or Flathub was not reachable: the device keeps trying, and the users
+  are told at most once a day that apps are missing.
+
+## Tested and not tested
+
+Tested, in virtual machines only (QEMU with UEFI firmware, in GitHub Actions): every
+image is installed and checked by the VM test (reset at boot, accounts and polkit,
+updates and their catch-up, *Check for updates now*, apps, desktop, Firefox,
+LibreOffice, the boot menu password, a failed reset); every stick release builds both
+sticks and tests an unattended installation from the full stick, an installation over
+the network with the stick pulled after the questions, the refusal of a forced
+installation from the network stick, and the refusal of a `goldfish.env` that cannot be
+used. The VM test logs in as `admin` over SSH; the admin login on the desktop has not
+been tested.
+
+Not tested yet, on real computers (the checks before version 1.0):
+
+- writing the sticks on Windows with Rufus and balenaEtcher;
+- the `GOLDFISH` drive appearing on Windows after writing, and editing `goldfish.env`
+  there;
+- an installation over real Wi-Fi;
+- Secure Boot on real firmware;
+- installing to an eMMC disk;
+- the laptop lid on the charger and on battery;
+- printers and projectors (HDMI, Network Displays);
+- opening the boot menu on real firmware.
+
+# Technical reference
 
 ## Image
 
@@ -21,8 +241,8 @@ ghcr.io/wi-wissen/goldfish-os:<version>
 
 Every push to `main` and every manual run of the workflow
 [`build-image`](.github/workflows/build-image.yml) on `main` builds a new image. Pushes
-that only change the website (`site/`), the documentation (`docs/`), this README or the
-VM test do not create a new image version. A manual run on another branch only builds
+that only change the website (`site/`), the documentation (`docs/`), this README, the
+VM test or the installer stick do not create a new image version. A manual run on another branch only builds
 and checks the image. Its version has the form `YYYY.MM.DD.N` (UTC date, `N` counts the
 builds of that day).
 
@@ -38,7 +258,8 @@ If the test fails, `:latest` stays on the previous version; the version tag of t
 failed build stays in the registry but no device installs it. Nothing is pushed or
 released if `main` has received a change to the image in the meantime (that commit gets
 its own build), or if an old run is started again. Commits that build no image (the
-`paths-ignore` list of the workflow: website, documentation, README, VM test) do not
+`paths-ignore` list of the workflow: website, documentation, README, VM test, installer
+stick) do not
 stop the release; [`.github/main-unchanged.sh`](.github/main-unchanged.sh) decides this
 and reads that list from the workflow file.
 
@@ -53,24 +274,24 @@ The version, the build date and the Git commit are recorded
 | What | Where |
 | --- | --- |
 | Shared account `schule`: logs in automatically, no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf` |
-| Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices, colour profile assignments and crash dumps are removed too | `goldfish-reset-home.service` |
+| Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, Device setup, setting a password or changing accounts in *Settings → Users*) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
 | Account of `schule` restored at every boot: a password set some other way is locked again (`!*`), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
 | Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks | `goldfish-apply-setup`, run once at the first boot with the installer's `goldfish.env`, and by the admin tool *Device setup* |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
-| Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 2h, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
-| Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. A polkit rule allows `schule` and the members of `wheel` exactly `start` of `goldfish-check-now.service`, which starts both update services and waits for them; a press while a check runs waits for that check, and within five minutes after a check nothing is started again (the window says when the next check is possible), so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.service`, `goldfish-check-now`, `10-goldfish.rules` |
+| Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 2h, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
+| Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `schule` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
 | Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home` |
 | Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/wallpaper.jpg` from the installer stick (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default) | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
-| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs | `build/50-desktop.sh` |
+| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot | `build/50-desktop.sh` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
-| Apps: installed system-wide from `config/flatpaks.list` at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most; daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 2h; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
+| Apps: installed system-wide from `config/flatpaks.list` at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most; daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 2h; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
 | Default apps for PDFs, pictures, videos, office files | `config/mimeapps.list` (installed as `/etc/xdg/mimeapps.list`) |
-| Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec), uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox comes from Flathub (`org.mozilla.firefox`, installed with the other apps at the first boot); the language packs of `LANGUAGES` come with it (`org.mozilla.firefox.Locale`) and are allowed by name in the policy during the build | `config/firefox/policies.json`, on the device in the Flatpak's extension point `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json` (root only; Firefox reads it as `/app/etc/firefox/policies/policies.json`); the device's bookmarks are merged in by `goldfish-apply-setup` |
+| Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec). Extension updates: uBlock Origin and Unhook are installed from addons.mozilla.org's `latest` address and update themselves, because both are in Mozilla's Recommended Extensions programme (each version is reviewed by Mozilla before it is published), and uBlock Origin's filter lists update independently of the extension; I still don't care about cookies is not in that programme, so it is pinned to one version (`install_url` of that file, `updates_disabled`), and a new version is taken by changing the URL in `config/firefox/policies.json`; QR Beam comes from this project. uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox comes from Flathub (`org.mozilla.firefox`, installed with the other apps at the first boot); the language packs of `LANGUAGES` come with it (`org.mozilla.firefox.Locale`) and are allowed by name in the policy during the build | `config/firefox/policies.json`, on the device in the Flatpak's extension point `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json` (root only; Firefox reads it as `/app/etc/firefox/policies/policies.json`); the device's bookmarks are merged in by `goldfish-apply-setup` |
 | Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Flathub's Firefox build once (in a build stage, at `~/.var/app/org.mozilla.firefox/config/mozilla/firefox`, the place the Flatpak uses), then part of the home template. Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/firefox-profile.sh` (build stage) and `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of Firefox and of the extensions in the template |
 | Login keyring of `schule` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
 | Parabolic (Video Downloader) starts without its copyright notice: Parabolic imports this `config.json` into its own database at the first start and deletes it | `config/home-template/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic/config.json` |
@@ -121,6 +342,20 @@ installs over the network with the stick pulled after the questions, and it refu
 forced installation from the stick. It runs when started by hand (optionally with an
 image version; empty means the version of `:latest`) and when the installer changes,
 not after every image build: installed devices update themselves.
+
+Releases: a pushed tag `v*` (or a manual run with the input `release_tag`) builds both
+sticks from the image that `:latest` points to at that moment, resolved to its digest,
+so that both sticks carry the same image; the version and digest are in the sticks'
+`image.env` (the digest on the full stick, which holds the image) and in the release
+notes. Only when all stick tests have passed
+does the job `release` (the only job with `contents: write`) check the files (the
+`SHA256SUMS` of both builds, each file below 2 GiB, the checksums), create a draft
+release from [`installer/release-notes.md`](installer/release-notes.md), upload
+`goldfish-netinstaller-<version>.img.xz`, the parts `goldfish-installer-<version>.img.xz.001`,
+`.002` and `SHA256SUMS`, download every uploaded file again and compare it with
+`SHA256SUMS`, and then publish it. A tag containing `-rc` becomes a pre-release; others
+become the latest release. With `dry_run` the draft is checked and deleted again. A
+release for a tag that already has one fails instead of replacing it.
 
 Both sticks have a GPT partition table and boot on x86-64 UEFI, also with Secure Boot
 (Fedora's signed shim, GRUB and kernel):
@@ -317,9 +552,6 @@ Design notes:
 - **ArcMenu download.** The start menu is downloaded from extensions.gnome.org at build
   time, pinned by version and checksum. If that site no longer offers the pinned
   version, the build fails until `build/50-desktop.sh` names a newer one.
-- **Airplane mode stays on.** The device remembers the radio switches over a restart,
-  so airplane mode switched on by one user is still on for the next. Switch it off in
-  the system menu at the top right of the taskbar.
 - **Booting from another stick.** All protection ends if someone starts the computer
   from their own USB stick. Set a firmware (BIOS/UEFI) password and switch off booting
   from USB in the firmware settings of every device.
@@ -346,9 +578,9 @@ Design notes:
   depends on the laptop; otherwise GNOME blanks it after the idle time. The VM has no
   lid, so this is checked on a real laptop (test plan, "At school").
 - **First boot downloads the apps.** Every device downloads its apps and their runtimes
-  from Flathub at the first boot: about 2.2 GB, which take about 5.8 GB on the disk
+  from Flathub at the first boot: about 2.25 GB, which take about 5.8 GB on the disk
   (VM test of 13 December 2026, `first-boot-size.txt` and `flatpak-sizes.txt` of the
-  run). A class of 30 devices switched on for the first time at once loads about 66 GB
+  run). A class of 30 devices switched on for the first time at once loads about 68 GB
   through the school's line. The runtimes are chosen by the apps' developers, so fewer
   are not possible without changing the app list: the list needs GNOME 50 and 51, so
   both GNOME runtimes, both Freedesktop runtimes (25.08 and 26.08), their graphics
@@ -367,14 +599,13 @@ Design notes:
 | `system/` | Systemd units, scripts and tools shipped in the image |
 | `branding/` | Logo files |
 | `docs/SPEC.md` | Specification |
-| `.github/workflows/` | Build workflow, VM test (with its scripts in `.github/test-vm/`), website |
+| `.github/workflows/` | Image build, VM test (scripts in `.github/test-vm/`), installer sticks and releases (`build-stick.yml`, tests in `.github/test-stick/`), website |
+| `installer/` | Installer stick: live system, stick layout, release notes template |
+| `site/` | Website |
 
-## For a forking school
+## Changing config/
 
-Edit the files in `config/`. In `config/school.env`, set `IMAGE` to
-`ghcr.io/<your-account>/<your-repository>` in lower case; the workflow pushes there.
-After the first build, make the package public on GitHub (package settings, "Change
-visibility"), so that devices can pull it without logging in.
+See also [For a forking school](#for-a-forking-school).
 
 - Apps: one Flathub ID or `.flatpakref` URL per line in `config/flatpaks.list`; the build
   fails if an entry does not exist. For a `.flatpakref` URL, put a copy of the file under
