@@ -581,7 +581,7 @@ pass "check 16: every app is installed system-wide; Flathub without a filter, no
 # Size of the first-boot installation, for the README: what the device
 # received over the network since boot (apps, plus anything else at that time)
 # and what the apps and runtimes take on the disk.
-vm_root "flatpak list --system --app --columns=application,branch,installed-size; echo; flatpak list --system --runtime --columns=application,branch,installed-size" |
+vm_root "flatpak list --system --app --columns=application,branch,size; echo; flatpak list --system --runtime --columns=application,branch,size" |
     tee "$artifacts/flatpak-sizes.txt"
 rx_bytes=$(vm_root "cat /sys/class/net/\$(ip -o route get 1.1.1.1 | sed -n 's/.* dev \\([^ ]*\\).*/\\1/p')/statistics/rx_bytes" || echo 0)
 flatpak_disk=$(vm_root "du -sxb /var/lib/flatpak | cut -f1" || echo 0)
