@@ -25,6 +25,13 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     /ctx/build/build.sh
 
+# The initramfs in a layer of its own: it is the same from build to build, so
+# devices do not download its 250 MB with every update (see build/initramfs.sh).
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    --mount=type=tmpfs,dst=/var/tmp \
+    bash /ctx/build/initramfs.sh
+
 LABEL org.opencontainers.image.title="Goldfish OS" \
       org.opencontainers.image.description="Linux image for shared school computers that resets the user session at every boot" \
       org.opencontainers.image.licenses="Apache-2.0" \

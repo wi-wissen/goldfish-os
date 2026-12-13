@@ -9,7 +9,8 @@
 # fedora-logos had its files, so no file of a package is overwritten.
 #
 # The boot screen is drawn before the root file system is mounted, from the
-# initramfs, so the initramfs is built again with the new picture. Fedora's
+# initramfs, so the initramfs is built again with the new picture (in
+# build/initramfs.sh, its own layer). Fedora's
 # dracut configuration for bootc images (20-atomic-bootc-ostree.conf) is made
 # for exactly this ("derived container builds regenerate the initramfs").
 set -euo pipefail
@@ -47,29 +48,9 @@ if rpm -q fedora-logos > /dev/null; then
     exit 1
 fi
 
-# The initramfs, with the new watermark (and this image's keyboard layout,
-# /etc/vconsole.conf from build/40-language.sh). dracut needs the directory
-# that /root points to in the image; it is empty and removed again.
-kernel=$(ls /usr/lib/modules)
-[ "$(wc -w <<< "$kernel")" -eq 1 ] || {
-    echo "Expected exactly one kernel in /usr/lib/modules, found: ${kernel}" >&2
-    exit 1
-}
-roothome_created=false
-if [ ! -e /var/roothome ]; then
-    mkdir /var/roothome
-    roothome_created=true
-fi
-dracut --no-hostonly --reproducible --force --kver "$kernel" "/usr/lib/modules/${kernel}/initramfs.img"
-if $roothome_created; then
-    rmdir /var/roothome
-fi
-chmod 0644 "/usr/lib/modules/${kernel}/initramfs.img"
-# Check that the boot screen in the initramfs got the new picture.
-lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png "/usr/lib/modules/${kernel}/initramfs.img" |
-    cmp - /usr/share/plymouth/themes/spinner/watermark.png
-echo "initramfs of ${kernel} rebuilt with the Goldfish watermark."
+# The initramfs with the new watermark is built in a layer of its own, after
+# all build steps: build/initramfs.sh.
 
-# dnf and dracut leave runtime state behind that does not belong in an image;
+# dnf leaves runtime state behind that does not belong in an image;
 # bootc container lint warns about it.
-rm -rf /run/dnf /var/lib/dnf/repos /var/tmp/dracut.*
+rm -rf /run/dnf /var/lib/dnf/repos
