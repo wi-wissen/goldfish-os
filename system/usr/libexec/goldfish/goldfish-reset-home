@@ -125,6 +125,36 @@ if [ "$(getent passwd "$user" | cut -d: -f5)" != Schule ]; then
         warn "could not restore the real name of ${user}."
     fi
 fi
+# The account itself, as /usr/lib/sysusers.d/goldfish.conf defines it: no
+# usable password (a password set some other way would survive in
+# /etc/shadow), no password expiry data, no further groups, its shell and
+# home. AccountsService's password mode and hint are in the file removed above.
+case "$(getent shadow "$user" | cut -d: -f2)" in
+    '!*' | '!!' | '!' | '*') password_locked=true ;;
+    *) password_locked=false ;;
+esac
+if ! $password_locked; then
+    if usermod --password '!*' "$user" && chage --lastday -1 --mindays -1 --maxdays -1 --warndays -1 --inactive -1 --expiredate -1 "$user"; then
+        echo "Password of ${user} locked again."
+    else
+        warn "could not lock the password of ${user}."
+    fi
+fi
+extra_groups=$(id -nG "$user" | tr ' ' '\n' | grep -v -x "$user" | paste -s -d, || true)
+if [ -n "$extra_groups" ]; then
+    if usermod --groups '' "$user"; then
+        echo "${user} removed from the groups ${extra_groups}."
+    else
+        warn "could not remove ${user} from the groups ${extra_groups}."
+    fi
+fi
+if [ "$(getent passwd "$user" | cut -d: -f6,7)" != "/var/home/${user}:/bin/bash" ]; then
+    if usermod --home "/var/home/${user}" --shell /bin/bash "$user"; then
+        echo "Home and shell of ${user} restored."
+    else
+        warn "could not restore the home and shell of ${user}."
+    fi
+fi
 # Colour profiles that a user assigned to a screen or printer in Settings
 # (colord's saved devices and assignments). colord is not running yet (the
 # service starts after this one) and recreates both files; printers register

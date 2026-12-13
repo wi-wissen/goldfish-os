@@ -49,7 +49,16 @@ polkit.addRule(function(action, subject) {
         // /var/lib/colord/icc). Assigning profiles stays allowed: GNOME does
         // that for the screens at every login (Night Light needs it), and
         // goldfish-reset-home removes colord's saved assignments at boot.
-        "org.freedesktop.color-manager.install-system-wide"
+        "org.freedesktop.color-manager.install-system-wide",
+        // A password of its own (Settings -> Users, or AccountsService's
+        // SetPassword over D-Bus, which sets the hash without the old
+        // password), administering accounts and login options. A password
+        // would survive the reset in /etc/shadow. Changing its own real name
+        // and picture stays allowed (change-own-user-data), so that Settings
+        // works; goldfish-reset-home restores both at boot.
+        "org.freedesktop.accounts.change-own-password",
+        "org.freedesktop.accounts.user-administration",
+        "org.freedesktop.accounts.set-login-option"
     ];
     if (deniedActions.indexOf(action.id) >= 0) {
         return polkit.Result.NO;
