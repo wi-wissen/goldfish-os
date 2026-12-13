@@ -10,12 +10,13 @@ image update and the app update at once. Available to every account.
     goldfish-device-info --check-updates --text  run the check, print the result
     goldfish-device-info --json                  print it as JSON (used by the VM test)
 
-The check starts goldfish-check-now.service, which runs goldfish-update.service
-and goldfish-apps-update.service (the services the timers start), without a
-password (polkit rule in 10-goldfish.rules). They download in the background
-and never restart the device. Pressing the button again while a check runs
-waits for that check; within five minutes after a check, a new one only shows
-the earlier result.
+The check connects to goldfish-check-now.socket; systemd then runs
+goldfish-update.service and goldfish-apps-update.service (the services the
+timers start), without a password, and the answer comes back on the
+connection. They download in the background and never restart the device.
+Pressing the button again while a check runs waits for that check; within
+five minutes after the end of a check, a new one only shows the earlier
+result.
 """
 
 import json

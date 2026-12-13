@@ -143,19 +143,29 @@ def device_info():
 
 # --- "Check for updates now" (Device Info) ------------------------------------
 
-CHECK_NOW_UNIT = "goldfish-check-now.service"
-CHECK_NOW_RESULT = "/run/goldfish/check-now.json"
+CHECK_NOW_SOCKET = "/run/goldfish/check-now.sock"
 
 
-def start_unit(unit):
-    """Start a system service and wait until it has finished; returns
-    (success, error text). A polkit rule (10-goldfish.rules) lets both
-    accounts start goldfish-check-now.service without a password; if that
-    rule were missing, --no-ask-password makes this fail at once instead of
-    asking. A start while the service is running joins that run."""
-    process = subprocess.run(["systemctl", "start", "--no-ask-password", unit],
-                             capture_output=True, text=True)
-    return process.returncode == 0, process.stderr.strip()
+def request_check():
+    """Ask for "Check for updates now" through goldfish-check-now.socket and
+    wait for the answer: one line of JSON when the check has finished (or at
+    once, if a check ended less than five minutes ago). Returns (result dict,
+    error text)."""
+    data = b""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.connect(CHECK_NOW_SOCKET)
+            while True:
+                chunk = connection.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+    except OSError as error:
+        return {}, str(error)
+    try:
+        return json.loads(data.decode("utf-8").strip().splitlines()[-1]), ""
+    except (IndexError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}, "no answer from goldfish-check-now.socket (journalctl -u 'goldfish-check-now@*')"
 
 
 def installed_flatpaks():
@@ -171,18 +181,13 @@ def installed_flatpaks():
 
 
 def check_now():
-    """Run "Check for updates now" (goldfish-check-now.service) and wait for
+    """Run "Check for updates now" (goldfish-check-now.socket) and wait for
     it. Returns {"image": (state, title, detail), "apps": (state, title,
     detail)}; image states: staged, none, failed, cooldown; app states:
     updated, none, failed, cooldown."""
     before = installed_flatpaks()
-    success, error_text = start_unit(CHECK_NOW_UNIT)
+    result, error_text = request_check()
     after = installed_flatpaks()
-    try:
-        with open(CHECK_NOW_RESULT, encoding="utf-8") as f:
-            result = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        result = {}
     info = device_info()
 
     if result.get("cooldown"):
@@ -198,8 +203,10 @@ def check_now():
         return {"image": image,
                 "apps": ("cooldown", tr("Apps: checked a moment ago", "Apps: Gerade erst geprüft"), wait)}
 
-    if not success and not result.get("image"):
-        # The unit could not be started at all (for example no permission).
+    if result.get("refused") or not result.get("image"):
+        # The check could not be asked for, or was refused.
+        if result.get("refused"):
+            error_text = tr("This account may not start the check.", "Dieses Konto darf die Suche nicht starten.")
         failed = ("failed", tr("The check could not be started", "Die Suche konnte nicht gestartet werden"),
                   error_text)
         return {"image": failed, "apps": failed}

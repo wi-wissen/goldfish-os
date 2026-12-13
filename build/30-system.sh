@@ -84,7 +84,8 @@ systemctl enable \
     goldfish-firefox-policy.service \
     goldfish-wallpaper.service \
     goldfish-update-check.timer \
-    goldfish-update.timer
+    goldfish-update.timer \
+    goldfish-check-now.socket
 
 # bootc's own update timer would restart the device after an update, and
 # rpm-ostree's automatic updates would compete with goldfish-update. Neither

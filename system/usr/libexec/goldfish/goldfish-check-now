@@ -1,34 +1,71 @@
 #!/usr/bin/env bash
 # "Check for updates now" (Device Info): starts the image update
 # (goldfish-update.service) and the app update (goldfish-apps-update.service)
-# at once, waits for both and writes the result to /run/goldfish/check-now.json.
-# Run as root by goldfish-check-now.service, the only unit that the shared
-# account may start without a password (polkit rule in 10-goldfish.rules).
+# at once, waits for both and writes the result as one line of JSON to
+# stdout, which is the connection from Device Info (goldfish-check-now@.service,
+# started by goldfish-check-now.socket for each connection). The same result
+# is kept in /run/goldfish/check-now.json. Messages go to stderr (the journal).
 #
-# Pressing the button again while a check runs joins that run (systemd starts
-# a oneshot service only once). A new check within COOLDOWN seconds after the
-# last one started does nothing and reports the earlier result, so repeated
-# presses cannot cause repeated downloads. The timers and the admin tool
-# "Update now" are not affected by this.
+# Who may ask: the peer of the connection must be root, the shared account
+# schule or a member of wheel (the admin account).
+#
+# A press while a check runs waits for that check and reports its result.
+# A press within COOLDOWN seconds after the end of the last check starts
+# nothing and reports the earlier result with the time until a new check is
+# possible, so repeated presses cannot cause repeated downloads. The time is
+# counted on the clock since boot (CLOCK_BOOTTIME, /proc/uptime), which a
+# changed wall clock does not move; /run, and with it the last result, is
+# emptied at every boot. The timers and the admin tool "Update now" are not
+# affected by this.
 set -euo pipefail
 
 cooldown=300
 result_file=/run/goldfish/check-now.json
+user=schule
+
+# The result goes to the connection only; everything else to the journal.
+exec 3>&1 1>&2
+reply() { printf '%s\n' "$1" >&3; }
+uptime_s() { cut -d. -f1 /proc/uptime; }
+
+# The account at the other end of the connection (SO_PEERCRED).
+peer_uid=$(python3 -I -c '
+import socket, struct
+s = socket.socket(fileno=0)
+pid, uid, gid = struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+s.detach()
+print(uid)') || peer_uid=""
+peer=$(getent passwd "$peer_uid" | cut -d: -f1 || true)
+if [ -z "$peer" ] || ! { [ "$peer_uid" = 0 ] || [ "$peer" = "$user" ] || id -nG "$peer" | tr ' ' '\n' | grep -qx wheel; }; then
+    echo "Refused a request from user ID ${peer_uid:-unknown}."
+    reply '{"refused": true}'
+    exit 1
+fi
+echo "Request from ${peer}."
 
 install -d -m 0755 /run/goldfish
-now=$(date +%s)
+exec 9> /run/goldfish/check-now.lock
+if ! flock --nonblock 9; then
+    # A check is running: wait for it and report its result.
+    echo "A check is running; waiting for it."
+    flock 9
+    reply "$(jq -c '. + {joined: true}' "$result_file")"
+    exit 0
+fi
+
+now=$(uptime_s)
 if [ -s "$result_file" ]; then
-    last=$(jq -r '.started // 0' "$result_file")
-    if [ $((now - last)) -lt "$cooldown" ]; then
-        echo "The last check started $((now - last)) s ago; not starting another within ${cooldown} s."
-        jq --argjson now "$now" --argjson cooldown "$cooldown" \
-            '. + {cooldown: true, retry_after: (.started + $cooldown - $now)}' "$result_file" > "${result_file}.new"
-        mv "${result_file}.new" "$result_file"
+    finished=$(jq -r '.finished_uptime // empty' "$result_file")
+    if [ -n "$finished" ] && [ $((now - finished)) -lt "$cooldown" ]; then
+        echo "The last check ended $((now - finished)) s ago; not starting another within ${cooldown} s."
+        reply "$(jq -c --argjson now "$now" --argjson cooldown "$cooldown" \
+            '. + {cooldown: true, retry_after: (.finished_uptime + $cooldown - $now)}' "$result_file")"
         exit 0
     fi
 fi
-jq -n --argjson started "$now" '{started: $started, running: true, cooldown: false}' > "$result_file"
-chmod 0644 "$result_file"
+jq -n --argjson started "$now" '{started_uptime: $started, running: true, cooldown: false}' > "${result_file}.new"
+chmod 0644 "${result_file}.new"
+mv "${result_file}.new" "$result_file"
 
 echo "Starting goldfish-update.service and goldfish-apps-update.service"
 image=ok
@@ -41,9 +78,9 @@ wait "$image_pid" || image=failed
 wait "$apps_pid" || apps=failed
 echo "Image update: ${image}; app update: ${apps}"
 
-jq -n --argjson started "$now" --argjson finished "$(date +%s)" --arg image "$image" --arg apps "$apps" \
-    '{started: $started, finished: $finished, running: false, cooldown: false, image: $image, apps: $apps}' \
+jq -n --argjson started "$now" --argjson finished "$(uptime_s)" --arg image "$image" --arg apps "$apps" \
+    '{started_uptime: $started, finished_uptime: $finished, running: false, cooldown: false, image: $image, apps: $apps}' \
     > "${result_file}.new"
 chmod 0644 "${result_file}.new"
 mv "${result_file}.new" "$result_file"
-[ "$image" = ok ] && [ "$apps" = ok ]
+reply "$(jq -c . "$result_file")"

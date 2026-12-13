@@ -1,0 +1,32 @@
+# "Check for updates now" in Device Info. Connecting to this socket asks for
+# a check; a connection starts goldfish-check-now@.service, which runs the
+# image update and the app update and writes the result back on the
+# connection (see goldfish-check-now).
+#
+# Why a socket and not a polkit rule that lets the accounts start a service:
+# with "systemctl start" the caller also chooses the job mode, which polkit
+# does not see. A start with --job-mode=replace-irreversibly would make
+# every restart and shutdown fail while the check runs, and
+# --job-mode=flush would cancel the system's queued jobs. Here the account
+# only connects; systemd starts the service, and nothing else can be asked
+# for.
+#
+# The socket file is open to every local account (mode 0666): who may ask is
+# decided for each connection from its peer credentials (schule, members of
+# wheel and root), and a check started within five minutes after the last
+# one starts nothing.
+[Unit]
+Description=Check for updates now (requests from Device Info)
+
+[Socket]
+ListenStream=/run/goldfish/check-now.sock
+SocketMode=0666
+DirectoryMode=0755
+Accept=yes
+# A few presses at the same time; systemd refuses further connections
+# while eight are open (Device Info then reports that the check could not
+# be started).
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target
