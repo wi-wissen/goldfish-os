@@ -55,8 +55,16 @@ lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png "${modules}/initramf
     cmp - /usr/share/plymouth/themes/spinner/watermark.png
 echo "initramfs of ${kernel} rebuilt with the Goldfish watermark: $(sha256sum < "${modules}/initramfs.img" | cut -d' ' -f1)"
 
-# Fixed file times for everything this step changed.
+# Fixed file times for everything this step changed, and for all directories
+# above it: the layer stores those directories too, with their times from the
+# build steps before (2026.12.13.12 and .13 differed only in the times of
+# usr/lib and usr/lib/modules).
 time=$(stat -c %Y "${modules}/vmlinuz")
-find /usr /etc /var -xdev -newer "$marker" -exec touch -h -d "@${time}" {} +
-touch -h -d "@${time}" /usr /etc /var
+find /usr /etc /var -xdev -newer "$marker" -print0 |
+    while IFS= read -r -d '' path; do
+        while [ "$path" != / ]; do
+            printf '%s\0' "$path"
+            path=$(dirname "$path")
+        done
+    done | sort -zu | xargs -0 touch -h -d "@${time}"
 rm -f "$marker"
