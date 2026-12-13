@@ -16,7 +16,11 @@
 #   skopeo inspect --format '{{.Digest}}' docker://quay.io/fedora/fedora:45
 # (Dependabot's "docker" ecosystem could do this; it is not configured,
 # because a change to .github/dependabot.yml starts a full image build.)
-FROM quay.io/fedora/fedora:45@sha256:880882b72a8a2cb0ea385a00e5082b19b3310777157c335e3817c31ac9ae76e3
+# Fedora removes old builds from quay.io within about a day (the previous
+# pin, set on 12 December 2026, was gone on 13 December). If the pinned
+# digest no longer exists, build-stick.sh builds from the tag as it is that
+# day and warns, so that a release does not fail for this.
+FROM quay.io/fedora/fedora:45@sha256:9e74c1bcea5afb52fea10ec755be5bb08454d4bcd8df496df82789d59129d725
 
 # The packages of the live system, one per line, with comments.
 COPY installer/packages.list /tmp/packages.list
