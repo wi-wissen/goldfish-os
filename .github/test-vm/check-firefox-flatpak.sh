@@ -42,8 +42,18 @@ as_schule "flatpak override --user --reset org.mozilla.firefox" || true
 [ "$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)" = "$system_sum" ] || fail "schule changed the Firefox policy from inside the sandbox"
 pass "check 20f: Firefox $(sed -n 's/^ *Version: //p' "$artifacts/firefox-flatpak-info.txt" | head -n 1) from Flathub, no Firefox RPM; the policy is in the Flatpak's extension point, root:root, not writable by schule; an extension of the same name in schule's own installation and a user override do not change what Firefox reads (firefox-policy-permissions.txt)"
 
+# Runs a command in schule's user manager, whose environment (XDG_DATA_DIRS
+# with the Flatpak apps) is that of the session, and prints its output in
+# English; a plain runuser shell (as_schule) does not see the Flatpak apps.
+session_output() { # command
+    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect --setenv=LC_ALL=C.UTF-8 \
+        --property=StandardOutput=truncate:/var/tmp/goldfish-test-out --property=StandardError=append:/var/tmp/goldfish-test-out \
+        sh -c $(printf '%q' "$1")" || true
+    vm_root "cat /var/tmp/goldfish-test-out"
+}
+
 log "check 20g: default browser, menu entry, admin"
-defaults=$(as_schule "gio mime x-scheme-handler/http; gio mime x-scheme-handler/https; gio mime text/html; xdg-settings get default-web-browser" 2>&1)
+defaults=$(session_output "gio mime x-scheme-handler/http; gio mime x-scheme-handler/https; gio mime text/html; xdg-settings get default-web-browser")
 echo "$defaults" | tee "$artifacts/firefox-defaults.txt"
 [ "$(grep -c 'Default application for .*: org.mozilla.firefox.desktop' <<< "$defaults")" = 3 ] ||
     fail "Firefox is not the default app for http, https and HTML (firefox-defaults.txt)"
