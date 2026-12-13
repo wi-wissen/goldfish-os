@@ -1354,6 +1354,16 @@ writer_text=$(ocr lo-writer.png)
 shows_words "$writer_text" "Einf.gen" Start Layout ||
     fail "Writer does not show the tabbed interface in German (lo-writer.png)"
 ! grep -q -i -E "Tipp des Tages|Neuigkeiten" <<< "$writer_text" || fail "Writer shows a first-start dialog (lo-writer.png)"
+# The tabbed interface has a neutral background (NotebookbarColorTransparency
+# 255), not the module colour (about 16,000 to 35,000 pixels at the default).
+tinted() { # app screenshot
+    local count
+    count=$(image_tool module-tint "$1" "$artifacts/$2")
+    echo "Pixels in the module colour of $1 in $2: $count"
+    [ "$count" -lt 1000 ] || fail "the tabbed interface of $1 has its module colour ($count pixels, $2)"
+}
+tinted writer lo-writer.png
+tinted writer lo-writer-max.png
 close_writer
 for app in calc impress; do
     wake_screen
@@ -1366,9 +1376,12 @@ for app in calc impress; do
     app_text=$(ocr "lo-${app}.png")
     shows_words "$app_text" "Einf.gen" Start ||
         fail "LibreOffice ${app} does not show the tabbed interface in German (lo-${app}.png)"
+    tinted "$app" "lo-${app}.png"
+    tinted "$app" "lo-${app}-max.png"
     close_writer
 done
 pass "check 21: Writer, Calc and Impress start with the tabbed interface in German, without first-start dialogs (lo-writer.png, lo-calc.png, lo-impress.png)"
+pass "check 21: the tabbed interface of Writer, Calc and Impress has a neutral background, without the blue, green or orange module colour (lo-writer.png, lo-calc.png, lo-impress.png)"
 
 log "LibreOffice icon themes for the maintainer to choose from"
 cp "$artifacts/lo-writer.png" "$artifacts/lo-icons-colibre.png"

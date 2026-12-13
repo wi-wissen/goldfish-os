@@ -181,6 +181,7 @@ Unhook's switches come from the Firefox profile in `home-template`:
 ### LibreOffice
 
 - Interface **Tabbed** in Writer, Calc and Impress.
+  - *Maintainer's instruction of 13 Dec:* the tabbed bar has the neutral dialog colour, not LibreOffice's module colour (blue Writer, green Calc, orange Impress): `NotebookbarColorTransparency` 255 in the profile. Icon theme (Colibre) and the tabbed interface stay as they are.
 - New documents are saved in OpenDocument format; a Word, Excel or PowerPoint file keeps its format when saved.
 - German interface and spell-checking, English available.
 - Aptos is replaced by Intos; Calibri and Cambria by Carlito and Caladea.

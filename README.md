@@ -55,7 +55,8 @@ The version, the build date and the Git commit are recorded
 | Shared account `schule`: logs in automatically, no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf` |
 | Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices, colour profile assignments and crash dumps are removed too | `goldfish-reset-home.service` |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
-| What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, Device setup) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
+| What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, Device setup, setting a password or changing accounts in *Settings → Users*) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
+| Account of `schule` restored at every boot: a password set some other way is locked again (`!*`), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
 | Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks | `goldfish-apply-setup`, run once at the first boot with the installer's `goldfish.env`, and by the admin tool *Device setup* |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 2h, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
@@ -73,7 +74,7 @@ The version, the build date and the Git commit are recorded
 | Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Firefox once, then part of the home template . Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of the extensions in the template |
 | Login keyring of `schule` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
 | Parabolic (Video Downloader) starts without its copyright notice: Parabolic imports this `config.json` into its own database at the first start and deletes it | `config/home-template/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic/config.json` |
-| LibreOffice: tabbed interface, German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
+| LibreOffice: tabbed interface (neutral background instead of the blue/green/orange module colour), German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
@@ -367,7 +368,8 @@ visibility"), so that devices can pull it without logging in.
   `config/firefox/extension-settings.json`.
 - LibreOffice: its settings are in
   `config/home-template/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu`
-  (for example the icon theme, `SymbolStyle`). Its UI and spelling language follow the
+  (for example the icon theme, `SymbolStyle`, or the background of the tabbed bar,
+  `NotebookbarColorTransparency`: 255 neutral, 150 LibreOffice's coloured default). Its UI and spelling language follow the
   system language.
 
 ## Building locally

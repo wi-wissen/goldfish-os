@@ -16,6 +16,11 @@
     image-tool.py enlarge-inverted IN.png OUT.png
         The same in grey with dark and light swapped, for light text on a
         coloured button, which tesseract misses otherwise.
+    image-tool.py module-tint APP SCREENSHOT.png
+        Prints how many pixels have the colour LibreOffice (26.8) paints
+        behind the tabbed interface of APP (writer, calc or impress): the
+        module colour mixed with the light dialog colour at the default
+        NotebookbarColorTransparency of 150. Zero when the bar is neutral.
 """
 
 import sys
@@ -28,6 +33,24 @@ COLOURS = {
     "blue": (0, 0, 255),
     "yellow": (255, 255, 0),
 }
+
+
+# Measured in the VM test of 12 December 2026 (LibreOffice 26.8.3, Adwaita).
+MODULE_TINTS = {
+    "writer": (158, 202, 234),  # from #1a85d1
+    "calc": (172, 225, 176),  # from #3cbc45
+    "impress": (243, 183, 165),  # from #e75729
+}
+
+
+def module_tint(app, picture):
+    image = Image.open(picture).convert("RGB")
+    tint = MODULE_TINTS[app]
+    return sum(
+        count
+        for count, rgb in image.getcolors(image.size[0] * image.size[1])
+        if max(abs(a - b) for a, b in zip(rgb, tint)) <= 8
+    )
 
 
 def changed(before, after):
@@ -75,6 +98,8 @@ def main(args):
     elif len(args) == 3 and args[0] == "enlarge-inverted":
         image = ImageOps.invert(Image.open(args[1]).convert("L"))
         image.resize((image.size[0] * 2, image.size[1] * 2), Image.LANCZOS).save(args[2])
+    elif len(args) == 3 and args[0] == "module-tint" and args[1] in MODULE_TINTS:
+        print(module_tint(args[1], args[2]))
     else:
         print(__doc__, file=sys.stderr)
         return 2

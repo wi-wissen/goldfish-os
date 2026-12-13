@@ -19,6 +19,11 @@
 <!-- Icon theme (Tools > Options > View). "auto" lets LibreOffice choose; others: colibre, elementary, sifr, breeze, sukapura, karasa_jaga. -->
 <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="SymbolStyle" oor:op="fuse"><value>colibre</value></prop></item>
 
+<!-- Background of the tabbed interface. LibreOffice mixes a module colour
+     (blue Writer, green Calc, orange Impress) with the dialog colour; 0 is
+     the full module colour, 255 the plain dialog colour (default 150). -->
+<item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="NotebookbarColorTransparency" oor:op="fuse"><value>255</value></prop></item>
+
 <!-- Saving: new documents are saved in OpenDocument format (LibreOffice's
      default). A Word, Excel or PowerPoint file is saved in its own format,
      without the question "Use Word 2007-365! / Use ODF Format!". -->
