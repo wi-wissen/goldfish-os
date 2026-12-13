@@ -1563,6 +1563,25 @@ echo "as schule: '${psk_runuser}' / in schule's session: '${psk_session}'"
 ! grep -q test-wifi-password <<< "${psk_runuser}${psk_session}" || fail "schule can read the Wi-Fi password"
 pass "check 6: schule cannot read the Wi-Fi password, neither with runuser nor in its session"
 
+log "check 6: schule cannot give itself a password"
+shadow_before=$(vm_root "getent shadow schule | cut -d: -f2")
+echo "schule's password field: ${shadow_before}"
+for call in "SetPassword ss goldfishtest hint" "SetPasswordMode i 2"; do
+    answer=$(as_schule "busctl --system call --allow-interactive-authorization=no org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User ${call} 2>&1; echo exit=\$?" || true)
+    echo "AccountsService ${call%% *}: ${answer//$'\n'/ }"
+    grep -q "^exit=0" <<< "$answer" && fail "schule could call ${call%% *} on its own account"
+done
+answer=$(as_schule "printf 'x\nGoldfish-Test-7\nGoldfish-Test-7\n' | passwd 2>&1; echo exit=\$?" || true)
+echo "passwd: ${answer//$'\n'/ }"
+grep -q "^exit=0" <<< "$answer" && fail "schule could change its password with passwd"
+[ "$(vm_root "getent shadow schule | cut -d: -f2")" = "$shadow_before" ] || fail "schule's password field changed"
+# Settings -> Users in schule's session, for the record.
+in_session goldfish-test-users gnome-control-center system users
+sleep 8
+screenshot settings-users.png
+vm_root "systemctl --user --machine=schule@.host stop goldfish-test-users" || true
+pass "check 6: schule cannot set a password, neither with AccountsService (SetPassword, SetPasswordMode) nor with passwd; its password field stays '${shadow_before}' (settings-users.png)"
+
 log "check 6c: things schule could keep over a restart"
 linger=$(vm_root "runuser -u schule -- loginctl enable-linger 2>&1; echo \"exit=\$?\"") || fail "the VM did not answer"
 echo "$linger"
@@ -1744,6 +1763,10 @@ esp=$(vm_root "lsblk --noheadings --raw --paths -o NAME,PARTTYPE | awk 'tolower(
 [ -z "$(vm_root "findmnt --noheadings --source ${esp} -o TARGET" || true)" ] || fail "the EFI system partition ${esp} stays mounted after bootupctl"
 pass "check 14: with boot.automount masked, bootupctl status and update work (they mount the EFI system partition while they need it; bootupctl-status.txt, bootupctl-update.txt), and the partition is not mounted afterwards"
 
+# What root (or a gap) could leave in schule's account; the reset at boot
+# must put it back as sysusers defines it.
+vm_root "usermod --password goldfish-planted-hash --append --groups audio --shell /bin/sh schule && getent shadow schule | cut -d: -f1,2 && id schule"
+
 reboot_vm
 
 log "after the restart"
@@ -1799,6 +1822,15 @@ vm_root "journalctl -b -u goldfish-reset-home.service --no-pager" | tee "$artifa
 pass "check 2: the files of schule are gone after the restart, the file of admin stays; new home owned by schule, mode 700, labelled user_home_dir_t"
 
 log "check 6d: nothing of schule survived the restart"
+shadow_after=$(vm_root "getent shadow schule | cut -d: -f2")
+case "$shadow_after" in
+    '!*' | '!!' | '!' | '*') ;;
+    *) fail "schule's password field is '${shadow_after}' after the restart, not locked" ;;
+esac
+[ "$(vm_ssh "id -nG schule")" = schule ] || fail "schule is still in other groups after the restart: $(vm_ssh "id -nG schule")"
+[ "$(vm_ssh "getent passwd schule | cut -d: -f6,7")" = /var/home/schule:/bin/bash ] || fail "schule's home or shell was not restored"
+vm_ssh "loginctl list-sessions --no-legend" | awk '$3 == "schule"' | grep -q . || fail "schule is not logged in automatically after the reset of its account"
+pass "check 6: a password hash, a group and a shell planted into schule's account are gone after the restart (password field '${shadow_after}', only group schule, /bin/bash); schule still logs in automatically"
 for path in /var/lib/systemd/linger/schule /var/home/schule/.config/systemd/user/goldfish-test.service \
     /var/tmp/schule-service-ran /var/lib/goldfish-test-of-schule /etc/goldfish-test-of-schule \
     /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst \
