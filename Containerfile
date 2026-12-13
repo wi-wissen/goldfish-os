@@ -33,8 +33,9 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     bash /ctx/build/initramfs.sh
 
 # The version, build date and commit in os-release, last: the only layer that
-# differs in every build (and the initramfs above copies os-release, so it
-# gets Fedora's, which does not change from build to build).
+# differs in every build (the initramfs above copies os-release, so it gets
+# the system's name without the version, which does not change from build to
+# build).
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     bash /ctx/build/os-release.sh
 
