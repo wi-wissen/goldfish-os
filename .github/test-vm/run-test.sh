@@ -1073,6 +1073,13 @@ in_session goldfish-test-concat flatpak run app.concat.editor --project /var/hom
 sleep 15
 screenshot concat-project.png
 close_app app.concat.editor
+# Where Concat keeps its settings (its language does not follow LANG):
+# recorded for the maintainer, not checked.
+vm_root "cd /var/home/schule/.var/app/app.concat.editor 2> /dev/null && find . -maxdepth 6 -printf '%y %8s %p\\n' | head -n 200;
+    echo '--- settings that mention a language:';
+    grep -r -I -i -n -E 'lang|locale|sprache' . 2> /dev/null | cut -c 1-300 | head -n 50;
+    echo '--- /app:'; ls -la /var/lib/flatpak/app/app.concat.editor/current/active/files /var/lib/flatpak/app/app.concat.editor/current/active/files/bin 2> /dev/null" \
+    > "$artifacts/concat-settings.txt" 2>&1 || true
 pass "check 19: Concat imported the test video, split it at 2 s, deleted the rest and exported 2 s of H.264 (concat-export.log; its window with the project: concat-project.png)"
 
 log "Files with the home folder of schule (for the website)"
@@ -2191,6 +2198,16 @@ printf '%s\n' "$admin_password" 'WALLPAPER=default' |
 [ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /usr/share/goldfish/wallpaper.jpg ] ||
     fail "WALLPAPER=default did not switch to the image's wallpaper"
 pass "Device setup: WALLPAPER=default removes the device's wallpaper and uses the image's at once"
+# For the website: Device setup in front of the image's wallpaper, and Device
+# Info without a notification banner on the screen (banners off for a moment).
+show_as_root goldfish-test-device-setup-2 goldfish-device-setup
+sleep 8
+screenshot device-setup-wallpaper.png
+stop_as_root goldfish-test-device-setup-2
+vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect gsettings set org.gnome.desktop.notifications show-banners false" || true
+sleep 10
+device_info_screenshot device-info-clean.png
+vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect gsettings reset org.gnome.desktop.notifications show-banners" || true
 
 log "Device setup: only a new admin password (the boot menu password follows)"
 new_admin_password=$(openssl rand -hex 16)
