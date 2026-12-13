@@ -1369,6 +1369,24 @@ pre.code {
   }
 }
 
+/* Very narrow phones (360 px): the header links must fit in one row. */
+@media (max-width: 23.5rem) {
+  .header-links {
+    gap: 0.25rem;
+  }
+  .site-nav,
+  .lang-switch {
+    gap: 0;
+    font-size: 0.9rem;
+  }
+  .site-nav a {
+    padding: 0.3rem 0.4rem;
+  }
+  .lang-switch a {
+    padding: 0.3rem 0.5rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
