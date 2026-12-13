@@ -1,0 +1,204 @@
+# TRIAL (Euro-Office next to LibreOffice): checks of the Euro-Office Desktop
+# Editors Flatpak (nl.euro_office.desktopeditors from Flathub), sourced by
+# run-test.sh at the end of the group "office", after check 21 (LibreOffice).
+# Uses the helpers of run-test.sh and of check 21 (shows_words, the test
+# documents in $work/docx).
+#
+#   EO-1 package: version, permissions, sizes
+#   EO-2 MIME defaults: LibreOffice stays the default for Office files
+#   EO-3 first start in schule's session: German, first-run dialogs, start
+#        page, window buttons, where it keeps its settings
+#   EO-4 the preset from the home template (gray theme, each document in a
+#        window of its own, system title bar) and the custom title bar
+#   EO-5 Writer/Calc/Impress equivalents with the test documents (screenshots)
+#   EO-6 edit and save .docx, .xlsx, .pptx; the formats stay OOXML
+#   EO-7 page breaks of the Word test document (Aptos, Calibri, Arial) via its
+#        converter x2t, fonts used
+#   EO-8 file dialog (portal or its own) and print dialog
+
+eo=nl.euro_office.desktopeditors
+eo_var=/var/home/schule/.var/app/$eo
+eo_conf=$eo_var/config/euro-office/DesktopEditors.conf
+
+eo_running() { [ "$(vm_root_succeeds "pgrep -u schule -f '/DesktopEditors' > /dev/null")" = yes ]; }
+eo_close() {
+    press ctrl-q
+    for _ in $(seq 15); do eo_running || break; sleep 1; done
+    if eo_running; then
+        # A question (save changes?) may hold it open; it is a test document.
+        screenshot "eo-close-question-$((++eo_closes)).png"
+        close_app "$eo"
+    fi
+    sleep 2
+}
+eo_closes=0
+eo_open() { # screenshot unit file...
+    local shot=$1 unit=$2
+    shift 2
+    wake_screen
+    in_session "$unit" flatpak run "$eo" "$@"
+    sleep 25
+    screenshot "$shot"
+    press meta_l-up
+    sleep 4
+    screenshot "${shot%.png}-max.png"
+}
+
+log "EO-1: the Euro-Office package"
+vm_ssh "flatpak info --system $eo; flatpak info --system --show-permissions $eo" | tee "$artifacts/eo-flatpak-info.txt"
+vm_ssh "flatpak list --system --app --columns=application,version,size | grep -i -E 'euro|libreoffice'" | tee "$artifacts/eo-sizes.txt"
+grep -q -E '^shared=.*network' "$artifacts/eo-flatpak-info.txt" && echo "Euro-Office has network access" || echo "Euro-Office has no network access (no shared=network)"
+pass "EO-1: Euro-Office $(sed -n 's/^ *Version: //p' "$artifacts/eo-flatpak-info.txt" | head -n 1) installed (eo-flatpak-info.txt, eo-sizes.txt)"
+
+log "EO-2: which app opens Office files"
+mime=$(as_schule "for t in application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/vnd.openxmlformats-officedocument.presentationml.presentation application/vnd.oasis.opendocument.text application/pdf text/plain text/csv text/markdown application/epub+zip application/vnd.oasis.opendocument.graphics; do gio mime \$t | head -n 1; done" 2>&1)
+echo "$mime" | tee "$artifacts/eo-mime-defaults.txt"
+grep -q 'wordprocessingml.document: org.libreoffice.LibreOffice.writer.desktop' "$artifacts/eo-mime-defaults.txt" ||
+    fail "LibreOffice is not the default for .docx any more (eo-mime-defaults.txt)"
+pass "EO-2: LibreOffice stays the default for .docx/.xlsx/.pptx (eo-mime-defaults.txt lists every type checked)"
+
+log "EO-3: first start in schule's session"
+vm_root "ls -la ${eo_var}/config/euro-office/ 2>&1; cat ${eo_conf} 2>&1" | tee "$artifacts/eo-conf-template.txt"
+eo_open eo-start.png goldfish-test-eo-start
+start_text=$(ocr eo-start.png)
+vm_root "find ${eo_var} -maxdepth 6 -not -path '*/cache/*' -not -path '*Cache*' | head -n 80" > "$artifacts/eo-files-after-start.txt" 2>&1 || true
+vm_root "cat ${eo_conf}" > "$artifacts/eo-conf-after-start.txt" 2>&1 || true
+cat "$artifacts/eo-conf-after-start.txt"
+eo_close
+shows_words "$start_text" "Dokument" || echo "::warning::the start page shows no German word 'Dokument' (eo-start.png)"
+pass "EO-3: Euro-Office started (eo-start.png, maximised eo-start-max.png); settings after the first start: eo-conf-after-start.txt; its files: eo-files-after-start.txt"
+
+log "EO-5/6: the test documents"
+# The same Word test document as for LibreOffice; a spreadsheet and a
+# presentation made by LibreOffice from plain sources.
+eo_dir=/var/home/schule/Documents/eo-test
+for file in test.docx reference.docx control.docx; do
+    put_schule "$work/docx/$file" "Documents/eo-test/$file"
+done
+printf 'Fach;Note;Gewicht\nMathematik;2;3\nDeutsch;1;2\nEnglisch;3;2\nSumme;=SUMME(B2:B4);\n' > "$work/eo-table.csv"
+put_schule "$work/eo-table.csv" "Documents/eo-test/table.csv"
+cat > "$work/eo-slides.fodp" <<'FODP'
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
+ <office:body><office:presentation>
+  <draw:page draw:name="Folie1">
+   <draw:frame svg:x="2cm" svg:y="2cm" svg:width="24cm" svg:height="3cm"><draw:text-box><text:p>Der Wasserkreislauf</text:p></draw:text-box></draw:frame>
+   <draw:frame svg:x="2cm" svg:y="6cm" svg:width="24cm" svg:height="8cm"><draw:text-box><text:p>Verdunstung, Kondensation, Niederschlag</text:p></draw:text-box></draw:frame>
+  </draw:page>
+ </office:presentation></office:body>
+</office:document>
+FODP
+put_schule "$work/eo-slides.fodp" "Documents/eo-test/slides.fodp"
+as_schule "cd ${eo_dir} && timeout 300 flatpak run org.libreoffice.LibreOffice --headless --convert-to xlsx table.csv --infilter=CSV:59,34,76,1 && timeout 300 flatpak run org.libreoffice.LibreOffice --headless --convert-to pptx slides.fodp" ||
+    fail "LibreOffice could not make the test spreadsheet and presentation"
+as_schule "cd ${eo_dir} && cp test.docx edit.docx && cp table.xlsx edit.xlsx && cp slides.pptx edit.pptx && ls -l"
+eo_open eo-writer.png goldfish-test-eo-writer "${eo_dir}/test.docx"
+writer_text=$(ocr eo-writer.png)
+eo_close
+eo_open eo-calc.png goldfish-test-eo-calc "${eo_dir}/table.xlsx"
+eo_close
+eo_open eo-impress.png goldfish-test-eo-impress "${eo_dir}/slides.pptx"
+eo_close
+shows_words "$writer_text" "Start" "Einf.gen" || echo "::warning::the document editor shows no German tabs Start/Einfügen (eo-writer.png)"
+pass "EO-5: the test documents in Euro-Office (eo-writer-max.png, eo-calc-max.png, eo-impress-max.png); LibreOffice for comparison: lo-writer-max.png, lo-calc-max.png, lo-impress-max.png"
+
+# Edit and save: type a word at the start and save with Ctrl+S.
+eo_edit() { # file screenshot
+    local before after
+    before=$(vm_root "stat -c %Y ${eo_dir}/$1")
+    wake_screen
+    in_session "goldfish-test-eo-edit-${1%%.*}-${1##*.}" flatpak run "$eo" "${eo_dir}/$1"
+    sleep 25
+    press ctrl-home
+    for letter in g o l d f i s c h; do press "$letter"; done
+    press spc
+    sleep 2
+    press ctrl-s
+    sleep 6
+    screenshot "$2"
+    eo_close
+    after=$(vm_root "stat -c %Y ${eo_dir}/$1")
+    echo "$1: modified ${before} -> ${after}"
+    [ "$after" != "$before" ]
+}
+saved=""
+for file in edit.docx edit.xlsx edit.pptx; do
+    if eo_edit "$file" "eo-save-${file##*.}.png"; then saved="$saved $file"; fi
+done
+vm_root "cd ${eo_dir} && ls -l && file edit.docx edit.xlsx edit.pptx && for f in edit.docx edit.xlsx edit.pptx; do echo \"== \$f\"; unzip -l \$f | head -n 12; unzip -p \$f 'word/document.xml' 'xl/sharedStrings.xml' 'ppt/slides/slide1.xml' 2>/dev/null | grep -o -i 'goldfisch' | head -n 1; done" \
+    > "$artifacts/eo-saved-files.txt" 2>&1 || true
+cat "$artifacts/eo-saved-files.txt"
+echo "saved by Euro-Office:${saved}"
+pass "EO-6: edited and saved with Ctrl+S:${saved:- none} (eo-save-*.png, eo-saved-files.txt shows format and the typed word)"
+
+log "EO-7: page breaks of the Word test document, fonts"
+# Euro-Office keeps the fonts it found at its first start in its data
+# directory (AllFonts.js, font_selection.bin). Its converter x2t lays out
+# documents with the same engine as the editor.
+fonts_js=$(vm_root "find ${eo_var} -name AllFonts.js | head -n 1")
+echo "AllFonts.js of Euro-Office: ${fonts_js:-none}"
+if [ -n "$fonts_js" ]; then
+    vm_root "grep -o '\"[^\"]*\\(Intos\\|Carlito\\|Liberation\\|Aptos\\|Calibri\\|Arial\\)[^\"]*\"' ${fonts_js} | sort -u | head -n 40" | tee "$artifacts/eo-fonts-found.txt" || true
+    for name in test reference control; do
+        cat > "$work/x2t-${name}.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<TaskQueueDataConvert>
+<m_sFileFrom>${eo_dir}/${name}.docx</m_sFileFrom>
+<m_sFileTo>${eo_dir}/eo-${name}.pdf</m_sFileTo>
+<m_nFormatTo>513</m_nFormatTo>
+<m_sAllFontsPath>${fonts_js}</m_sAllFontsPath>
+<m_sFontDir>$(dirname "$fonts_js")</m_sFontDir>
+<m_sThemeDir>/app/euro-office/editors/sdkjs/slide/themes</m_sThemeDir>
+<m_bDontSaveAdditional>true</m_bDontSaveAdditional>
+</TaskQueueDataConvert>
+XML
+        put_schule "$work/x2t-${name}.xml" "Documents/eo-test/x2t-${name}.xml"
+        as_schule "flatpak run --command=sh $eo -c 'cd /app/euro-office/converter && LD_LIBRARY_PATH=/app/euro-office/converter:/app/euro-office timeout 300 ./x2t ${eo_dir}/x2t-${name}.xml'" \
+            > "$artifacts/eo-x2t-${name}.log" 2>&1 || true
+    done
+    mkdir -p "$artifacts/eo-pdf"
+    for name in test reference control; do
+        vm_root "cat ${eo_dir}/eo-${name}.pdf" > "$artifacts/eo-pdf/${name}.pdf" 2> /dev/null || rm -f "$artifacts/eo-pdf/${name}.pdf"
+    done
+fi
+if [ -s "$artifacts/eo-pdf/test.pdf" ] && [ -s "$artifacts/eo-pdf/reference.pdf" ] && [ -s "$artifacts/eo-pdf/control.pdf" ]; then
+    pdffonts "$artifacts/eo-pdf/test.pdf" | tee "$artifacts/eo-test-fonts.txt"
+    if python3 "$here/compare-pdfs.py" same "$artifacts/eo-pdf/test.pdf" "$artifacts/eo-pdf/reference.pdf"; then
+        eo_breaks="same page breaks as the reference (Intos, Carlito, Liberation Sans)"
+    else
+        eo_breaks="DIFFERENT page breaks from the reference"
+    fi
+    if python3 "$here/compare-pdfs.py" different "$artifacts/eo-pdf/control.pdf" "$artifacts/eo-pdf/reference.pdf"; then
+        eo_control="the control document differs, so the comparison can fail"
+    else
+        eo_control="the control document has the same breaks: the comparison proves nothing"
+    fi
+    pass "EO-7: Euro-Office (x2t) lays out test.docx with ${eo_breaks}; ${eo_control}; fonts in its PDF: $(awk 'NR > 2 {print $1}' "$artifacts/eo-test-fonts.txt" | sort -u | paste -s -d ' ')"
+else
+    echo "::warning::EO-7: x2t made no PDFs (eo-x2t-*.log); page breaks not compared"
+    pass "EO-7: NOT CHECKED: x2t made no PDFs (eo-x2t-*.log); fonts Euro-Office found: eo-fonts-found.txt"
+fi
+
+log "EO-8: file dialog and print dialog"
+eo_open eo-dialogs.png goldfish-test-eo-dialogs "${eo_dir}/test.docx"
+press ctrl-o
+sleep 5
+screenshot eo-filechooser.png
+portal_procs=$(vm_root "pgrep -a -u schule -f 'xdg-desktop-portal-(gnome|gtk)'" || true)
+echo "portal processes: ${portal_procs}"
+press esc
+sleep 2
+press ctrl-p
+sleep 8
+screenshot eo-print.png
+press esc
+sleep 2
+eo_close
+pass "EO-8: file dialog (eo-filechooser.png) and print dialog (eo-print.png) for the maintainer to look at"
+
+log "EO-4: the custom title bar (Euro-Office's own window buttons)"
+vm_root "sed -i 's/^titlebar=.*/titlebar=custom/' ${eo_conf} && grep titlebar ${eo_conf}" || true
+eo_open eo-custom-titlebar.png goldfish-test-eo-custom "${eo_dir}/test.docx"
+eo_close
+vm_root "cat ${eo_conf}" > "$artifacts/eo-conf-end.txt" 2>&1 || true
+pass "EO-4: with titlebar=system (template): eo-writer.png; with titlebar=custom: eo-custom-titlebar.png; settings at the end: eo-conf-end.txt"

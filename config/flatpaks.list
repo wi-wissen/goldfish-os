@@ -13,6 +13,9 @@
 
 # Office
 org.libreoffice.LibreOffice
+# TRIAL ONLY (branch claude/trial-euro-office): Euro-Office next to LibreOffice.
+# LibreOffice stays the default for office files (mimeapps.list).
+nl.euro_office.desktopeditors
 org.gnome.Papers
 com.github.jeromerobert.pdfarranger
 org.gnome.TextEditor
