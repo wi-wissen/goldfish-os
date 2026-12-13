@@ -80,7 +80,7 @@ goldfish-os/
 
 | File | What a school sets there |
 | --- | --- |
-| `config/school.env` | `OS_NAME` (shown in Settings and Device Info), `LANGUAGES=de,en` (the first entry is the system language), `KEYMAP=de`, `TIMEZONE=Europe/Berlin`, `WALLPAPER=wallpaper.jpg`, `IMAGE=ghcr.io/wi-wissen/goldfish-os`, `UPDATE_INTERVAL=3h` |
+| `config/school.env` | `OS_NAME` (shown in Settings and Device Info), `LANGUAGES=de,en` (the first entry is the system language), `KEYMAP=de`, `TIMEZONE=Europe/Berlin`, `WALLPAPER=wallpaper.jpg`, `IMAGE=ghcr.io/wi-wissen/goldfish-os`, `UPDATE_INTERVAL=3h`, `UPDATE_RANDOM_DELAY=2h`, `APPS_UPDATE_RANDOM_DELAY=2h` |
 | `config/packages.list` | RPM packages, one per line |
 | `config/flatpaks.list` | One app per line: a Flathub app ID, or the URL of a .flatpakref file for an app from another source |
 | `config/firefox/policies.json` | Extensions, start page |
@@ -269,10 +269,12 @@ A new image exists only when the maintainer builds one; devices fetch it after t
 
 The previous version stays on the disk and can be chosen in the boot menu. bootc's own timer, which would restart the machine automatically, is disabled.
 
+*Maintainer's instruction of 12 December 2026:* downloads are spread, so that a school with many devices on one internet line does not download everything at the same moment. The image download (step 2) and the daily app update each wait a random time of up to two hours (`UPDATE_RANDOM_DELAY`, `APPS_UPDATE_RANDOM_DELAY` in `school.env`); the check in step 1 still runs within minutes after boot and only reads the image's manifest. The first installation of the apps is not delayed. Device Info has a button "Check for updates now" ("Jetzt nach Updates suchen") that starts the image update and the app update at once, in both accounts and without a password, and shows the result.
+
 ### Seeing the version
 
 - **Settings → About** shows "Goldfish OS" with the version.
-- **Device Info** (in the start menu, both accounts) shows device name, running version, build date, time of the last update check, and whether an update is waiting for a restart.
+- **Device Info** (in the start menu, both accounts) shows device name, running version, build date, time of the last update check, and whether an update is waiting for a restart; its button "Check for updates now" checks and downloads at once.
 
 To confirm a rollout, compare the version in Device Info with the latest build on GitHub.
 
