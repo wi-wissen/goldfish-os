@@ -143,16 +143,16 @@ def device_info():
 
 # --- "Check for updates now" (Device Info) ------------------------------------
 
-IMAGE_UPDATE_UNIT = "goldfish-update.service"
-APPS_UPDATE_UNIT = "goldfish-apps-update.service"
+CHECK_NOW_UNIT = "goldfish-check-now.service"
+CHECK_NOW_RESULT = "/run/goldfish/check-now.json"
 
 
 def start_unit(unit):
     """Start a system service and wait until it has finished; returns
     (success, error text). A polkit rule (10-goldfish.rules) lets both
-    accounts start exactly the two update services without a password; if
-    that rule were missing, --no-ask-password makes this fail at once instead
-    of asking. A start while the service is running joins that run."""
+    accounts start goldfish-check-now.service without a password; if that
+    rule were missing, --no-ask-password makes this fail at once instead of
+    asking. A start while the service is running joins that run."""
     process = subprocess.run(["systemctl", "start", "--no-ask-password", unit],
                              capture_output=True, text=True)
     return process.returncode == 0, process.stderr.strip()
@@ -170,45 +170,63 @@ def installed_flatpaks():
     return refs
 
 
-def check_image_update():
-    """Run the image update now; returns (state, title, detail) with state
-    "staged", "none" or "failed"."""
-    success, error_text = start_unit(IMAGE_UPDATE_UNIT)
-    info = device_info()
-    if not success:
-        return ("failed",
-                tr("System: the check failed", "System: Die Prüfung ist fehlgeschlagen"),
-                info["last_check_error"] or error_text)
-    if info["update_staged"]:
-        return ("staged",
-                tr("System: update ready – please restart",
-                   "System: Update bereit – bitte neu starten"),
-                tr("Version {} has been downloaded and becomes active at the next restart.",
-                   "Version {} ist heruntergeladen und wird beim nächsten Neustart aktiv.")
-                .format(info["staged_version"]))
-    return ("none",
-            tr("System: no update available", "System: Kein Update verfügbar"),
-            tr("Version {} is the newest.", "Version {} ist die neueste.").format(info["version"]))
-
-
-def check_apps_update():
-    """Run the app update now; returns (state, title, detail) with state
-    "updated", "none" or "failed"."""
+def check_now():
+    """Run "Check for updates now" (goldfish-check-now.service) and wait for
+    it. Returns {"image": (state, title, detail), "apps": (state, title,
+    detail)}; image states: staged, none, failed, cooldown; app states:
+    updated, none, failed, cooldown."""
     before = installed_flatpaks()
-    success, error_text = start_unit(APPS_UPDATE_UNIT)
+    success, error_text = start_unit(CHECK_NOW_UNIT)
     after = installed_flatpaks()
+    try:
+        with open(CHECK_NOW_RESULT, encoding="utf-8") as f:
+            result = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        result = {}
+    info = device_info()
+
+    if result.get("cooldown"):
+        minutes = max(1, (int(result.get("retry_after", 60)) + 59) // 60)
+        wait = tr("Checked a moment ago; you can check again in {} min.",
+                  "Gerade erst geprüft; eine neue Suche ist in {} Min. möglich.").format(minutes)
+        if info["update_staged"]:
+            image = ("cooldown", tr("System: update ready – please restart",
+                                    "System: Update bereit – bitte neu starten"), wait)
+        else:
+            image = ("cooldown", tr("System: checked a moment ago",
+                                    "System: Gerade erst geprüft"), wait)
+        return {"image": image,
+                "apps": ("cooldown", tr("Apps: checked a moment ago", "Apps: Gerade erst geprüft"), wait)}
+
+    if not success and not result.get("image"):
+        # The unit could not be started at all (for example no permission).
+        failed = ("failed", tr("The check could not be started", "Die Suche konnte nicht gestartet werden"),
+                  error_text)
+        return {"image": failed, "apps": failed}
+
+    if result.get("image") != "ok":
+        image = ("failed", tr("System: the check failed", "System: Die Prüfung ist fehlgeschlagen"),
+                 info["last_check_error"] or "journalctl -u goldfish-update")
+    elif info["update_staged"]:
+        image = ("staged", tr("System: update ready – please restart",
+                              "System: Update bereit – bitte neu starten"),
+                 tr("Version {} has been downloaded and becomes active at the next restart.",
+                    "Version {} ist heruntergeladen und wird beim nächsten Neustart aktiv.")
+                 .format(info["staged_version"]))
+    else:
+        image = ("none", tr("System: no update available", "System: Kein Update verfügbar"),
+                 tr("Version {} is the newest.", "Version {} ist die neueste.").format(info["version"]))
+
     changed = sorted(ref for ref, commit in after.items() if before.get(ref) not in (None, commit))
-    if not success:
-        return ("failed",
-                tr("Apps: the update failed", "Apps: Die Aktualisierung ist fehlgeschlagen"),
-                error_text or "journalctl -u goldfish-apps-update")
-    if changed:
-        names = ", ".join(ref.split("/")[1] for ref in changed)
-        return ("updated",
-                tr("Apps: {} updated", "Apps: {} aktualisiert").format(len(changed)),
+    if result.get("apps") != "ok":
+        apps = ("failed", tr("Apps: the update failed", "Apps: Die Aktualisierung ist fehlgeschlagen"),
+                "journalctl -u goldfish-apps-update")
+    elif changed:
+        apps = ("updated", tr("Apps: {} updated", "Apps: {} aktualisiert").format(len(changed)),
                 tr("Open apps use the new version when they are started again. ({})",
                    "Geöffnete Apps nutzen die neue Version, wenn sie neu gestartet werden. ({})")
-                .format(names))
-    return ("none",
-            tr("Apps: all up to date", "Apps: Alle sind aktuell"),
-            tr("No app needed an update.", "Keine App brauchte ein Update."))
+                .format(", ".join(ref.split("/")[1] for ref in changed)))
+    else:
+        apps = ("none", tr("Apps: all up to date", "Apps: Alle sind aktuell"),
+                tr("No app needed an update.", "Keine App brauchte ein Update."))
+    return {"image": image, "apps": apps}

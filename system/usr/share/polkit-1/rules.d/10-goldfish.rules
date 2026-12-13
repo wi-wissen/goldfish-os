@@ -62,17 +62,27 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 
-// "Check for updates now" in Device Info and the admin tool "Update now":
-// both accounts may start exactly the image update and the app update
-// without a password. Only these two units and only "start": stopping,
-// restarting or changing them, and every other unit, stay as before
-// (an admin password for schule's session). Starting is harmless: the
-// services only download and stage, never restart the device, and a start
-// while a run is active joins that run instead of starting a second one.
+// "Update now": members of wheel (the admin account) may start the update
+// service without typing a password. It only downloads; it never restarts.
 polkit.addRule(function(action, subject) {
-    var units = ["goldfish-update.service", "goldfish-apps-update.service"];
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        units.indexOf(action.lookup("unit")) >= 0 &&
+        action.lookup("unit") == "goldfish-update.service" &&
+        action.lookup("verb") == "start" &&
+        subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+
+// "Check for updates now" in Device Info: both accounts may start exactly
+// goldfish-check-now.service without a password, which runs the image update
+// and the app update and allows a new check at most every five minutes. Only
+// "start": stopping, restarting or changing it, the update services
+// themselves (for schule), and every other unit stay as before (an admin
+// password). A start while a check is running joins that run.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "goldfish-check-now.service" &&
         action.lookup("verb") == "start" &&
         (subject.user == "schule" || subject.isInGroup("wheel"))) {
         return polkit.Result.YES;

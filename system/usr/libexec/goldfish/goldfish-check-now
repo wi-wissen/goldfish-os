@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# "Check for updates now" (Device Info): starts the image update
+# (goldfish-update.service) and the app update (goldfish-apps-update.service)
+# at once, waits for both and writes the result to /run/goldfish/check-now.json.
+# Run as root by goldfish-check-now.service, the only unit that the shared
+# account may start without a password (polkit rule in 10-goldfish.rules).
+#
+# Pressing the button again while a check runs joins that run (systemd starts
+# a oneshot service only once). A new check within COOLDOWN seconds after the
+# last one started does nothing and reports the earlier result, so repeated
+# presses cannot cause repeated downloads. The timers and the admin tool
+# "Update now" are not affected by this.
+set -euo pipefail
+
+cooldown=300
+result_file=/run/goldfish/check-now.json
+
+install -d -m 0755 /run/goldfish
+now=$(date +%s)
+if [ -s "$result_file" ]; then
+    last=$(jq -r '.started // 0' "$result_file")
+    if [ $((now - last)) -lt "$cooldown" ]; then
+        echo "The last check started $((now - last)) s ago; not starting another within ${cooldown} s."
+        jq --argjson now "$now" --argjson cooldown "$cooldown" \
+            '. + {cooldown: true, retry_after: (.started + $cooldown - $now)}' "$result_file" > "${result_file}.new"
+        mv "${result_file}.new" "$result_file"
+        exit 0
+    fi
+fi
+jq -n --argjson started "$now" '{started: $started, running: true, cooldown: false}' > "$result_file"
+chmod 0644 "$result_file"
+
+echo "Starting goldfish-update.service and goldfish-apps-update.service"
+image=ok
+apps=ok
+systemctl start goldfish-update.service &
+image_pid=$!
+systemctl start goldfish-apps-update.service &
+apps_pid=$!
+wait "$image_pid" || image=failed
+wait "$apps_pid" || apps=failed
+echo "Image update: ${image}; app update: ${apps}"
+
+jq -n --argjson started "$now" --argjson finished "$(date +%s)" --arg image "$image" --arg apps "$apps" \
+    '{started: $started, finished: $finished, running: false, cooldown: false, image: $image, apps: $apps}' \
+    > "${result_file}.new"
+chmod 0644 "${result_file}.new"
+mv "${result_file}.new" "$result_file"
+[ "$image" = ok ] && [ "$apps" = ok ]

@@ -10,11 +10,12 @@ image update and the app update at once. Available to every account.
     goldfish-device-info --check-updates --text  run the check, print the result
     goldfish-device-info --json                  print it as JSON (used by the VM test)
 
-The check starts goldfish-update.service and goldfish-apps-update.service,
-the same services the timers start, without a password (polkit rule in
-10-goldfish.rules). They download in the background and never restart the
-device. Pressing the button again, or while a timer's run is active, only
-waits for the running services.
+The check starts goldfish-check-now.service, which runs goldfish-update.service
+and goldfish-apps-update.service (the services the timers start), without a
+password (polkit rule in 10-goldfish.rules). They download in the background
+and never restart the device. Pressing the button again while a check runs
+waits for that check; within five minutes after a check, a new one only shows
+the earlier result.
 """
 
 import json
@@ -22,8 +23,7 @@ import sys
 import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
-from goldfish_common import (ICON_NAME, check_apps_update, check_image_update,  # noqa: E402
-                             device_info, format_time, tr)
+from goldfish_common import ICON_NAME, check_now, device_info, format_time, tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceInfo"
 
@@ -99,26 +99,27 @@ def run_gui(check_at_start):
         result_rows = {}
         box.append(result_group)
 
-        running = {"count": 0}
+        running = {"active": False}
 
-        def show_result(key, result):
-            state, title, detail = result
-            row, spinner = result_rows[key]
-            row.set_title(title)
-            row.set_subtitle(detail or "")
-            spinner.set_visible(False)
-            icon = "dialog-warning-symbolic" if state == "failed" else "emblem-ok-symbolic"
-            row.add_prefix(Gtk.Image(icon_name=icon))
-            running["count"] -= 1
-            if running["count"] == 0:
-                check_button.set_sensitive(True)
-                build_content()
+        def show_results(results):
+            for key in ("image", "apps"):
+                state, title, detail = results[key]
+                row, spinner = result_rows[key]
+                row.set_title(title)
+                row.set_subtitle(detail or "")
+                spinner.set_visible(False)
+                icon = "dialog-warning-symbolic" if state == "failed" else "emblem-ok-symbolic"
+                row.add_prefix(Gtk.Image(icon_name=icon))
+            running["active"] = False
+            check_button.set_sensitive(True)
+            build_content()
             return GLib.SOURCE_REMOVE
 
         def start_check(_button=None):
-            # The button stays insensitive until both services have finished.
-            if running["count"]:
+            # The button stays insensitive until the check has finished.
+            if running["active"]:
                 return
+            running["active"] = True
             check_button.set_sensitive(False)
             result_group.set_visible(True)
             texts = {
@@ -126,7 +127,7 @@ def run_gui(check_at_start):
                             "System: Suche nach einer neuen Version …"),
                 "apps": tr("Apps: updating …", "Apps: werden aktualisiert …"),
             }
-            for key, work in (("image", check_image_update), ("apps", check_apps_update)):
+            for key in ("image", "apps"):
                 if key in result_rows:
                     result_group.remove(result_rows[key][0])
                 row = Adw.ActionRow(title=texts[key],
@@ -138,10 +139,8 @@ def run_gui(check_at_start):
                 row.add_suffix(spinner)
                 result_group.add(row)
                 result_rows[key] = (row, spinner)
-                running["count"] += 1
-                threading.Thread(
-                    target=lambda k=key, w=work: GLib.idle_add(show_result, k, w()),
-                    daemon=True).start()
+            threading.Thread(target=lambda: GLib.idle_add(show_results, check_now()),
+                             daemon=True).start()
 
         check_button.connect("clicked", start_check)
         build_content()
@@ -169,14 +168,8 @@ def run_gui(check_at_start):
 
 
 def check_text():
-    """--check-updates --text: both checks at once, like the button."""
-    results = {}
-    threads = [threading.Thread(target=lambda k=k, w=w: results.__setitem__(k, w()))
-               for k, w in (("image", check_image_update), ("apps", check_apps_update))]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+    """--check-updates --text: the same check as the button."""
+    results = check_now()
     for key in ("image", "apps"):
         state, title, detail = results[key]
         print(f"{key}: {state}: {title}: {detail}")
