@@ -63,12 +63,15 @@ log() { logger -t goldfish-installer -- "$*"; echo "$(date '+%H:%M:%S') $*" >> "
 # /etc/vconsole.conf) is loaded. The console keeps what is on the screen as
 # glyph numbers of the font loaded at that moment; text printed with the
 # kernel's built-in table and shown with eurlatgr afterwards has the wrong
-# letters: "ä" becomes "Ä", "─" becomes "ì". At boot, the text console can
-# still be the dummy console when this service starts (systemd-vconsole-setup
-# then says "'/dev/tty1' has no font support, skipping"); the framebuffer
-# console takes over a moment later and systemd-vconsole-setup.service runs
-# again. So: wait for a console that can show a font, let that run finish,
-# then load the font and keymap once more (harmless if they are loaded).
+# letters: "ä" becomes "Ä", "─" becomes "ì". Fedora's kernel defers the
+# takeover of the screen by the framebuffer console until the first
+# character is printed; until then tty1 is the dummy console, which has no
+# font (systemd-vconsole-setup: "'/dev/tty1' has no font support,
+# skipping"). The boot menu sets fbcon=nodefer against that. Should the
+# dummy console still be there, a space starts the takeover; then the
+# installer waits for it, lets the vconsole setup that udev starts for the
+# new console finish, and loads font and keymap itself (harmless if they
+# are loaded already).
 
 # A console other than the dummy console is bound (framebuffer or VGA text).
 console_ready() {
@@ -89,8 +92,10 @@ console_names() {
 
 setup_console() {
     local i waited=0 output
-    # At most 20 seconds; without a usable console nobody sees the screen anyway.
-    while ! console_ready && [ "$waited" -lt 40 ]; do
+    # A space (the same in every font table) makes the framebuffer console
+    # take over. Then wait at most 10 seconds.
+    console_ready || printf ' \r'
+    while ! console_ready && [ "$waited" -lt 20 ]; do
         sleep 0.5
         waited=$((waited + 1))
     done
