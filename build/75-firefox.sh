@@ -255,6 +255,11 @@ if lists is not None:
         elif regional:
             print(f"uBlock Origin: regional filter list for '{lang}': {', '.join(regional)}")
 
+# 3. The versions of the extensions in the template, for the build log.
+for addon in json.load(open(f"{profile}/extensions.json"))["addons"]:
+    if addon.get("location") == "app-profile":
+        print(f"Extension in the template: {addon['id']} {addon['version']}")
+
 if errors:
     sys.exit("\n".join(errors))
 PY
@@ -266,7 +271,8 @@ rm -rf "$home/.cache" \
     "$profile/lock" "$profile/.parentlock" \
     "$profile/sessionstore.jsonlz4" "$profile/sessionstore-backups" "$profile/sessionCheckpoints.json" \
     "$profile/crashes" "$profile/minidumps" "$profile/datareporting" "$profile/saved-telemetry-pings" \
-    "$profile/startupCache" "$profile/cache2" "$profile/thumbnails"
+    "$profile/startupCache" "$profile/cache2" "$profile/thumbnails" "$profile/shader-cache" \
+    "$profile/storage/temporary" "$profile/storage/to-be-removed" "$profile/Telemetry.ShutdownTime.txt"
 find "$profile" \( -name '*-wal' -o -name '*-shm' \) -size 0 -delete
 
 # Into the home template, at the same place below the home directory.

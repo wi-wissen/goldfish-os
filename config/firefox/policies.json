@@ -1,6 +1,9 @@
 {
   "policies": {
     "ExtensionSettings": {
+      "*": {
+        "installation_mode": "blocked"
+      },
       "uBlock0@raymondhill.net": {
         "installation_mode": "force_installed",
         "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",
@@ -17,6 +20,9 @@
         "installation_mode": "force_installed",
         "install_url": "https://github.com/wi-wissen/qrbeam/releases/latest/download/qrbeam-firefox.xpi",
         "updates_disabled": false
+      },
+      "newtab@mozilla.org": {
+        "installation_mode": "allowed"
       }
     },
     "3rdparty": {
@@ -109,6 +115,7 @@
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
     "DontCheckDefaultBrowser": true,
+    "BlockAboutConfig": true,
     "Preferences": {
       "browser.newtabpage.pinned": {
         "Value": "[]",
@@ -140,6 +147,26 @@
       },
       "browser.translations.neverTranslateLanguages": {
         "Value": "en",
+        "Status": "locked"
+      },
+      "browser.sessionstore.resume_from_crash": {
+        "Value": false,
+        "Status": "locked"
+      },
+      "browser.sessionstore.max_resumed_crashes": {
+        "Value": 0,
+        "Status": "locked"
+      },
+      "browser.tabs.warnOnClose": {
+        "Value": false,
+        "Status": "locked"
+      },
+      "browser.warnOnQuit": {
+        "Value": false,
+        "Status": "locked"
+      },
+      "browser.warnOnQuitShortcut": {
+        "Value": false,
         "Status": "locked"
       }
     }
