@@ -44,6 +44,16 @@ eo_open() { # screenshot unit file...
     screenshot "${shot%.png}-max.png"
 }
 
+# Runs a command in schule's user manager, whose environment (XDG_DATA_DIRS
+# with the Flatpak apps) is that of the session, and prints its output in
+# English; a plain runuser shell (as_schule) does not see the Flatpak apps.
+session_output() { # command
+    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect --setenv=LC_ALL=C.UTF-8 \
+        --property=StandardOutput=truncate:/var/tmp/goldfish-test-out --property=StandardError=append:/var/tmp/goldfish-test-out \
+        sh -c $(printf '%q' "$1")" || true
+    vm_root "cat /var/tmp/goldfish-test-out"
+}
+
 log "EO-1: the Euro-Office package"
 vm_ssh "flatpak info --system $eo; flatpak info --system --show-permissions $eo" | tee "$artifacts/eo-flatpak-info.txt"
 vm_ssh "flatpak list --system --app --columns=application,version,size | grep -i -E 'euro|libreoffice'" | tee "$artifacts/eo-sizes.txt"
@@ -51,10 +61,12 @@ grep -q -E '^shared=.*network' "$artifacts/eo-flatpak-info.txt" && echo "Euro-Of
 pass "EO-1: Euro-Office $(sed -n 's/^ *Version: //p' "$artifacts/eo-flatpak-info.txt" | head -n 1) installed (eo-flatpak-info.txt, eo-sizes.txt)"
 
 log "EO-2: which app opens Office files"
-mime=$(as_schule "for t in application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/vnd.openxmlformats-officedocument.presentationml.presentation application/vnd.oasis.opendocument.text application/pdf text/plain text/csv text/markdown application/epub+zip application/vnd.oasis.opendocument.graphics; do gio mime \$t | head -n 1; done" 2>&1)
+mime=$(session_output "for t in application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/vnd.openxmlformats-officedocument.presentationml.presentation application/vnd.oasis.opendocument.text application/pdf text/plain text/csv text/markdown application/epub+zip application/vnd.oasis.opendocument.graphics; do gio mime \$t | head -n 1; done")
 echo "$mime" | tee "$artifacts/eo-mime-defaults.txt"
-grep -q 'wordprocessingml.document: org.libreoffice.LibreOffice.writer.desktop' "$artifacts/eo-mime-defaults.txt" ||
-    fail "LibreOffice is not the default for .docx any more (eo-mime-defaults.txt)"
+grep -q -E 'wordprocessingml\.document.*: org\.libreoffice\.LibreOffice\.writer\.desktop' "$artifacts/eo-mime-defaults.txt" &&
+    grep -q -E 'spreadsheetml\.sheet.*: org\.libreoffice\.LibreOffice\.calc\.desktop' "$artifacts/eo-mime-defaults.txt" &&
+    grep -q -E 'presentationml\.presentation.*: org\.libreoffice\.LibreOffice\.impress\.desktop' "$artifacts/eo-mime-defaults.txt" ||
+    fail "LibreOffice is not the default for .docx/.xlsx/.pptx any more (eo-mime-defaults.txt)"
 pass "EO-2: LibreOffice stays the default for .docx/.xlsx/.pptx (eo-mime-defaults.txt lists every type checked)"
 
 log "EO-3: first start in schule's session"
