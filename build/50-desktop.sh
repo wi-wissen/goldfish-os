@@ -34,7 +34,7 @@ arcmenu_uuid=arcmenu@arcmenu.com
 arcmenu_version_tag=75483 # ArcMenu 70.0 (extensions.gnome.org version 74), GNOME Shell 45-51
 arcmenu_sha256=ef414c90dcb5f2b0c6ccb5f8e59fd9963c584789d3d8d26740ddb731100c4b40
 
-curl --fail --silent --show-error --location --retry 3 --output /tmp/arcmenu.zip \
+curl --fail --silent --show-error --location --proto =https --proto-redir =https --retry 3 --output /tmp/arcmenu.zip \
     "https://extensions.gnome.org/download-extension/${arcmenu_uuid}.shell-extension.zip?version_tag=${arcmenu_version_tag}"
 echo "${arcmenu_sha256}  /tmp/arcmenu.zip" | sha256sum --check --strict -
 arcmenu_dir=/usr/share/gnome-shell/extensions/${arcmenu_uuid}

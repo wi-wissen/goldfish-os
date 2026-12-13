@@ -79,10 +79,28 @@ for entry in "${entries[@]}"; do
     case "$entry" in
         https://*.flatpakref)
             # An app from another source: the .flatpakref names the app, its
-            # branch, the remote's URL and its signing key.
-            ref_file=/tmp/flatpakref-${number}
-            if ! retry curl --fail --silent --show-error --location --max-time 60 --output "$ref_file" "$entry"; then
+            # branch, the remote's URL and its signing key. The devices install
+            # from the copy in config/flatpakrefs/ (same file name), so that
+            # they trust the key in the repository and download nothing but
+            # the app. The build fails if the copy differs from the file at
+            # the URL: then check the new file (a changed GPGKey means a new
+            # signing key) and replace the copy.
+            ref_file=/ctx/config/flatpakrefs/${entry##*/}
+            if [ ! -f "$ref_file" ]; then
+                echo "config/flatpaks.list: ${entry} has no copy config/flatpakrefs/${entry##*/}; download it and check it." >&2
+                errors=1
+                continue
+            fi
+            upstream=/tmp/flatpakref-${number}
+            if ! retry curl --fail --silent --show-error --location --proto =https --proto-redir =https \
+                --max-time 60 --output "$upstream" "$entry"; then
                 echo "config/flatpaks.list: cannot download ${entry}" >&2
+                errors=1
+                continue
+            fi
+            if ! cmp -s "$ref_file" "$upstream"; then
+                echo "config/flatpaks.list: config/flatpakrefs/${entry##*/} differs from ${entry}:" >&2
+                diff "$ref_file" "$upstream" >&2 || true
                 errors=1
                 continue
             fi
@@ -140,6 +158,12 @@ rm -rf "$XDG_DATA_HOME" /tmp/flathub-refs /tmp/flatpakref-* /tmp/refs-*
 echo "All ${#entries[@]} entries of config/flatpaks.list exist at their source."
 
 install -D -m 0644 "$list" /usr/share/goldfish/flatpaks.list
+# The .flatpakref files of the apps from other sources (checked above).
+install -d -m 0755 /usr/share/goldfish/flatpakrefs
+for file in /ctx/config/flatpakrefs/*.flatpakref; do
+    [ -f "$file" ] || continue
+    install -m 0644 "$file" /usr/share/goldfish/flatpakrefs/
+done
 
 # Flatpak overrides, one file per app ID (flatpak-override(1)). goldfish-apps
 # copies them to /var/lib/flatpak/overrides/ on the device, because Flatpak

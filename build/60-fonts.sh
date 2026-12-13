@@ -32,7 +32,7 @@ while read -r _ file; do
         fonts/*) url="https://media.githubusercontent.com/media/muglug/intos/${intos_commit}/${file}" ;;
         *) url="https://raw.githubusercontent.com/muglug/intos/${intos_commit}/${file}" ;;
     esac
-    curl --fail --silent --show-error --location --retry 3 --create-dirs \
+    curl --fail --silent --show-error --location --proto =https --proto-redir =https --retry 3 --create-dirs \
         --output "${download}/${file}" "$url"
 done < /tmp/intos.sha256
 (cd "$download" && sha256sum --check --strict /tmp/intos.sha256)
