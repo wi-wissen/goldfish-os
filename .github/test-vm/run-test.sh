@@ -46,7 +46,9 @@
 #        check 16 goldfish-apps installs every app of config/flatpaks.list at
 #                 the first boot, continues after being killed, notifies
 #                 schule; Flathub, languages, override, daily update timer;
-#                 admin can run the apps
+#                 admin can run the apps; after an update that changed the
+#                 list, an unlisted app is removed although another cannot be
+#                 installed, with one notice and growing pauses
 #        check 17 every app starts in schule's session and shows a window
 #        check 18 Video Player plays H.264 (MP4), H.265 (MKV) and VP9 (WebM)
 #        check 19 Concat cuts and exports a video (through its MCP interface)
@@ -58,8 +60,9 @@
 #                 check after boot runs within minutes; a changed key changes
 #                 the timers, an invalid one fails the build
 #        check 23 "Check for updates now" in Device Info: schule starts the
-#                 image update and the app update without a password (also
-#                 twice at once) and nothing else; the window shows the result
+#                 image update and the app update without a password (twice
+#                 at once runs them once; again right after starts nothing)
+#                 and nothing else; the window shows the result
 #   Screenshots (1920x1080), the serial console and the journals end up in
 #   WORKDIR/artifacts.
 #
@@ -420,7 +423,7 @@ sudo losetup --detach "$loop"
 log "BitLocker test stick (cryptsetup's test images)"
 bitlk_commit=edbbabd0b550d8e09050bd516674684cd0c7317a
 bitlk_sha256=68bf5669f777668112d497234ebe2166b5feaf0e33b206b095b917f82937bd30
-curl --fail --silent --show-error --location --retry 3 --output "$work/bitlk-images.tar.xz" \
+curl --fail --silent --show-error --location --proto =https --proto-redir =https --retry 3 --output "$work/bitlk-images.tar.xz" \
     "https://gitlab.com/cryptsetup/cryptsetup/-/raw/${bitlk_commit}/tests/bitlk-images.tar.xz"
 echo "${bitlk_sha256}  $work/bitlk-images.tar.xz" | sha256sum --check --strict -
 tar -xJf "$work/bitlk-images.tar.xz" -C "$work" bitlk-images/bitlk-togo-aes-xts-128.img
@@ -571,6 +574,18 @@ vm_ssh "flatpak override --system --show app.concat.editor" | tee "$artifacts/co
     fail "Concat has no home folder override"
 vm_ssh "flatpak info --system org.gtk.Gtk3theme.adw-gtk3" > /dev/null || fail "the adw-gtk3 theme for Flatpak apps is missing"
 pass "check 16: every app is installed system-wide; Flathub without a filter, no Fedora remote; languages ${flatpak_langs}; Concat override filesystems=home"
+# Size of the first-boot installation, for the README: what the device
+# received over the network since boot (apps, plus anything else at that time)
+# and what the apps and runtimes take on the disk.
+vm_root "flatpak list --system --app --columns=application,branch,installed-size; echo; flatpak list --system --runtime --columns=application,branch,installed-size" |
+    tee "$artifacts/flatpak-sizes.txt"
+rx_bytes=$(vm_root "cat /sys/class/net/\$(ip -o route get 1.1.1.1 | sed -n 's/.* dev \\([^ ]*\\).*/\\1/p')/statistics/rx_bytes" || echo 0)
+flatpak_disk=$(vm_root "du -sxb /var/lib/flatpak | cut -f1" || echo 0)
+image_runs=$(vm_root "journalctl -b --no-pager -o cat -u goldfish-update.service | grep -c '^Checking '" || true)
+df_root=$(vm_root "df -B1 --output=used,size /sysroot | tail -n 1" || echo "0 0")
+echo "received since boot: ${rx_bytes} bytes (image update runs so far: ${image_runs}); /var/lib/flatpak: ${flatpak_disk} bytes; /sysroot used and size: ${df_root}" |
+    tee "$artifacts/first-boot-size.txt"
+pass "check 16: first boot received $((rx_bytes / 1000000)) MB (image update runs so far: ${image_runs}); apps and runtimes use $((flatpak_disk / 1000000)) MB on the disk; disk used $(awk '{printf "%d MB of %d MB", $1/1e6, $2/1e6}' <<< "$df_root") (first-boot-size.txt, flatpak-sizes.txt)"
 
 [ "$(vm_ssh systemctl is-enabled goldfish-apps-update.timer)" = enabled ] &&
     [ "$(vm_ssh systemctl is-active goldfish-apps-update.timer)" = active ] || fail "goldfish-apps-update.timer is not active"
@@ -891,6 +906,8 @@ mkdir -p "$artifacts/video"
 # extension (H.264 and AAC through FFmpeg in org.freedesktop.Platform.codecs-extra).
 vm_ssh "flatpak info --show-runtime org.gnome.Showtime; flatpak list --runtime --columns=application,branch | grep -i -E 'codecs|ffmpeg'" |
     tee "$artifacts/video/codecs.txt" || true
+grep -q "^org.freedesktop.Platform.codecs-extra" "$artifacts/video/codecs.txt" ||
+    fail "the codecs extension org.freedesktop.Platform.codecs-extra is not installed (video/codecs.txt)"
 for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     put_schule "$work/videos/$file" "Videos/$file"
     # As a double click does: the file is handed over through the document
@@ -1042,8 +1059,12 @@ fi
 vm_ssh "jq -e '.policies | (.PasswordManagerEnabled == false) and (.OfferToSaveLogins == false)
     and (.AutofillCreditCardEnabled == false) and (.AutofillAddressEnabled == false)
     and (.SanitizeOnShutdown | .Cookies and .Sessions and .Cache and .FormData and .History and .Locked)
-    and (.Preferences[\"browser.translations.neverTranslateLanguages\"].Value == \"en\")' /etc/firefox/policies/policies.json" > /dev/null ||
-    fail "the device's Firefox policy lacks the password, autofill, clear-on-close or translation settings"
+    and (.Preferences[\"browser.translations.neverTranslateLanguages\"].Value == \"en\")
+    and (.Preferences[\"browser.sessionstore.resume_from_crash\"] == {\"Value\": false, \"Status\": \"locked\"})
+    and (.Preferences[\"browser.sessionstore.max_resumed_crashes\"] == {\"Value\": 0, \"Status\": \"locked\"})
+    and (.Preferences[\"browser.warnOnQuitShortcut\"].Value == false)
+    and (.BlockAboutConfig == true) and (.ExtensionSettings[\"*\"].installation_mode == \"blocked\")' /etc/firefox/policies/policies.json" > /dev/null ||
+    fail "the device's Firefox policy lacks the password, autofill, clear-on-close, translation, crash recovery or extension settings"
 # Passwords: about:logins is blocked; Settings shows passwords and autofill
 # switched off, and the history settings with clearing on close.
 firefox_tab about:logins firefox-logins.png
@@ -1090,24 +1111,102 @@ test_cookies() { # prints the number of goldfish_test cookies in schule's profil
 cookies_open=$(test_cookies)
 echo "test cookie while Firefox is open: ${cookies_open}"
 [ "$cookies_open" = 1 ] || fail "the test page could not set its cookie, so the clear-on-close check proves nothing"
-# Closed as a person does: Ctrl+Shift+W closes the window, and with it Firefox.
-press ctrl-shift-w
-for _ in $(seq 30); do vm_root "pgrep -u schule -x firefox > /dev/null" || break; sleep 1; done
-vm_root "pkill -TERM -u schule -x firefox" || true
-echo "test cookie after closing Firefox: $(test_cookies)"
+history_count() { # prints the number of history entries of the test pages
+    vm_root "rm -rf /tmp/goldfish-places && mkdir /tmp/goldfish-places && cp ${profile_dir}/places.sqlite* /tmp/goldfish-places/ &&
+        python3 -c 'import sqlite3; print(sqlite3.connect(\"/tmp/goldfish-places/places.sqlite\").execute(\"select count(*) from moz_places where url like ?\", (\"http://127.0.0.1:8099%\",)).fetchone()[0])'"
+}
+firefox_running() { [ "$(vm_root_succeeds "pgrep -u schule -x firefox > /dev/null")" = yes ]; }
+# Waits up to 30 s for Firefox to end; fails if it is still running.
+wait_firefox_closed() { # what-was-done screenshot
+    local _
+    for _ in $(seq 30); do firefox_running || return 0; sleep 1; done
+    screenshot "$2"
+    fail "Firefox did not end within 30 s after $1 ($2)"
+}
+# Firefox for the probe (firefox-probe.py): Marionette on, allowed to read the
+# browser window, and without Marionette's own preferences (which would, for
+# example, switch off restoring tabs after a crash). The file user.js is a
+# test-only change in schule's home; it is gone at the next boot.
+vm_ssh "cat > /tmp/goldfish-firefox-probe.py" < "$here/firefox-probe.py"
+printf 'user_pref("remote.prefs.recommended", false);\n' > "$work/user.js"
+put_schule "$work/user.js" "${profile_dir#/var/home/schule/}/user.js"
+probe() { vm_root "timeout 300 python3 /tmp/goldfish-firefox-probe.py $*"; }
+start_probe_firefox() { # unit
+    wake_screen
+    in_session "$1" env MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 firefox --marionette
+    sleep 15
+}
+# Exactly one tab with the start page, none of the pages opened before.
+check_one_start_tab() { # situation
+    local tabs
+    tabs=$(probe tabs) || fail "the probe could not read Firefox's tabs"
+    echo "tabs after ${1}: ${tabs}"
+    [ "$tabs" = '["about:home"]' ] || fail "after ${1} Firefox opened ${tabs} instead of one tab with the start page"
+}
+
+# Closed as a pupil does, with Ctrl+Q. No dialog may hold Firefox open (no
+# warning on quitting), so it must end by itself, without being killed.
+press ctrl-q
+wait_firefox_closed "Ctrl+Q" firefox-close-failed.png
+cookies_closed=$(test_cookies)
+history_closed=$(history_count)
+echo "after Ctrl+Q, before reopening: test cookie ${cookies_closed}, history entries of the test pages ${history_closed}"
+[ "$cookies_closed" = 0 ] || fail "the cookie is still in the profile after Firefox was closed"
+[ "$history_closed" = 0 ] || fail "the history is still in the profile after Firefox was closed"
+pass "check 20: Ctrl+Q closed Firefox within 30 s without a dialog; before it was opened again, the cookie and the history of the test pages were deleted"
+
 log "check 20: Firefox again, after it deleted cookies and site data on closing"
-wake_screen
-in_session goldfish-test-firefox-again firefox
-sleep 15
+start_probe_firefox goldfish-test-firefox-again
 screenshot firefox-restart.png
 restart_text=$(ocr firefox-restart.png)
-cookies_again=$(test_cookies)
-echo "test cookie after reopening Firefox: ${cookies_again}"
-[ "$cookies_again" = 0 ] || fail "the cookie set before closing Firefox is still there after reopening"
+check_one_start_tab "closing with Ctrl+Q"
 grep -q "LernSax" <<< "$restart_text" || fail "the bookmarks are gone after reopening Firefox (firefox-restart.png)"
+pass "check 20: reopened, Firefox shows one tab with the start page and the bookmarks from the device setup (firefox-restart.png)"
+
+log "check 20: Firefox is killed (as by a crash) with pages open"
+probe open http://127.0.0.1:8099/cookie http://127.0.0.1:8099/kill-test || fail "the probe could not open the test pages"
+# Firefox saves the open tabs for crash recovery every 15 s.
+sleep 20
+[ "$(test_cookies)" = 1 ] || fail "the test page could not set its cookie before the kill"
+vm_root "pkill -KILL -u schule -x firefox" || fail "Firefox was not running"
+wait_firefox_closed "kill -9" firefox-kill-failed.png
+# Firefox cannot delete anything when it is killed; it finishes the deletion
+# when it is started again (a pending sanitization, by design).
+echo "after kill -9, before reopening: test cookie $(test_cookies), history entries of the test pages $(history_count)"
+start_probe_firefox goldfish-test-firefox-after-kill
+screenshot firefox-after-kill.png
+check_one_start_tab "a kill"
+sleep 5
+cookies_after_kill=$(test_cookies)
+history_after_kill=$(history_count)
+echo "after reopening: test cookie ${cookies_after_kill}, history entries of the test pages ${history_after_kill}"
+[ "$cookies_after_kill" = 0 ] || fail "the cookie set before the kill is still there after reopening Firefox"
+[ "$history_after_kill" = 0 ] || fail "the history from before the kill is still there after reopening Firefox"
+pass "check 20: after Firefox was killed with pages open, it reopened with one tab with the start page (no tabs restored, firefox-after-kill.png); cookie and history were deleted when it started again"
+
+log "check 20: translation offers (English never, French still)"
+translations=$(probe translations http://127.0.0.1:8099/en-test http://127.0.0.1:8099/fr) || fail "the probe could not load the translation test pages"
+echo "$translations" | tee "$artifacts/firefox-translations.json"
+jq -e '.en.docLang == "en" and .en.neverTranslateThisLanguage == true and .en.offerOpen == false
+    and .fr.docLang == "fr" and .fr.neverTranslateThisLanguage == false and .fr.supported == true and .fr.buttonShown == true' \
+    <<< "$translations" > /dev/null ||
+    fail "English is not a never-translate language, or French cannot be translated (firefox-translations.json)"
+pass "check 20: English pages get no translation offer (never-translate language, no offer opened); French pages can be translated (button shown); the address bar button on English pages: shown=$(jq .en.buttonShown <<< "$translations") (Firefox 162 shows it for every supported language, see README)"
+
+log "check 20: no further extensions, no about:config"
+blocked=$(probe install-blocked https://addons.mozilla.org/firefox/downloads/latest/darkreader/latest.xpi) ||
+    fail "the probe could not try to install an extension"
+echo "$blocked" | tee "$artifacts/firefox-install-blocked.json"
+jq -e '.active == false and (.installed == false or .appDisabled == true)' <<< "$blocked" > /dev/null ||
+    fail "an extension from addons.mozilla.org could be installed and is active (firefox-install-blocked.json)"
+about_config=$(probe about-config) || fail "the probe could not open about:config"
+echo "$about_config"
+jq -e '.blocked == true' <<< "$about_config" > /dev/null || fail "about:config is not blocked"
+pass "check 20: an extension installed from addons.mozilla.org stays disabled by the policy (firefox-install-blocked.json); about:config is blocked"
+
 vm_root "systemctl stop goldfish-test-web" || true
-vm_root "pkill -TERM -u schule -x firefox" || true
-for _ in $(seq 30); do vm_root "pgrep -u schule -x firefox > /dev/null" || break; sleep 1; done
+press ctrl-q
+wait_firefox_closed "Ctrl+Q" firefox-close-failed-2.png
 # The extensions' own data (moz-extension storage) is not site data and stays.
 vm_root "ls -d ${profile_dir}/storage/default/moz-extension* | wc -l" | tee "$work/extension-storage-count"
 [ "$(cat "$work/extension-storage-count")" -ge 1 ] || fail "the extensions' storage is gone after closing Firefox"
@@ -1166,7 +1265,7 @@ python3 "$here/compare-pdfs.py" different "$pdfs/pdf/control.pdf" "$pdfs/pdf/ref
     fail "the control document has the same page breaks; the comparison proves nothing"
 python3 "$here/compare-pdfs.py" different "$pdfs/pdf-plain/test.pdf" "$pdfs/pdf/reference.pdf" ||
     echo "::warning::a plain LibreOffice profile gives the same page breaks as the reference"
-pass "check 21: test.docx (Aptos, Calibri, Arial) has the page breaks of the reference with Intos, Carlito, Liberation Sans; the control font changes them, so the comparison works"
+pass "check 21: LibreOffice lays out test.docx (Aptos, Calibri, Arial) with the same page breaks as the same text set in Intos, Carlito, Liberation Sans, so the substitute fonts are used; a control font changes the breaks, so the comparison can fail. This does not show that the layout matches Word: that is checked at the school"
 
 sandbox=$(as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'fc-match Calibri; fc-list : family | grep -c Intos; find /usr/share/hunspell /app/share/hunspell /app/share/runtime -name \"de_DE*.dic\" 2> /dev/null; true'")
 echo "$sandbox"
@@ -1372,21 +1471,21 @@ for action in \
 done
 pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Device setup to schule; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
 
-# "Check for updates now": schule may start exactly the two update services
+# "Check for updates now": schule may start exactly goldfish-check-now.service
 # without a password, and nothing else of systemd.
-for unit in goldfish-update.service goldfish-apps-update.service; do
-    answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit "$unit" --detail verb start)
-    echo "manage-units start ${unit}: ${answer}"
-    [ "$answer" = yes ] || fail "polkit does not let schule start ${unit} without a password (${answer})"
-done
+answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit goldfish-check-now.service --detail verb start)
+echo "manage-units start goldfish-check-now.service: ${answer}"
+[ "$answer" = yes ] || fail "polkit does not let schule start goldfish-check-now.service without a password (${answer})"
 while read -r unit verb; do
     answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit "$unit" --detail verb "$verb")
     echo "manage-units ${verb} ${unit}: ${answer}"
     [ "$answer" != yes ] || fail "polkit lets schule ${verb} ${unit} without a password"
 done <<'UNITS'
+goldfish-check-now.service stop
+goldfish-check-now.service restart
+goldfish-update.service start
+goldfish-apps-update.service start
 goldfish-update.service stop
-goldfish-update.service restart
-goldfish-apps-update.service stop
 goldfish-update-check.service start
 goldfish-update.timer stop
 sshd.service start
@@ -1397,7 +1496,7 @@ for action in org.freedesktop.systemd1.manage-unit-files org.freedesktop.systemd
     echo "${action}: ${answer}"
     [ "$answer" != yes ] || fail "polkit allows ${action} to schule without a password"
 done
-pass "check 6: polkit lets schule start goldfish-update.service and goldfish-apps-update.service without a password; stopping or restarting them, starting other units, enabling unit files, reloading systemd and its environment are not allowed without a password"
+pass "check 6: polkit lets schule start goldfish-check-now.service without a password; stopping or restarting it, starting the update services directly or other units, enabling unit files, reloading systemd and its environment are not allowed without a password"
 
 log "check 6b: the Wi-Fi password stays secret"
 [ "$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")" = test-wifi-password ] ||
@@ -1484,29 +1583,41 @@ device_info_screenshot device-info-1.png
 log "check 23: Check for updates now, as schule, without a password"
 # What the button does, from schule's session (its user manager, where the
 # apps of the session run): twice at the same time, as a double press would.
-since=$(vm_ssh date +%s)
-vm_root "for n in 1 2; do
-        ( systemd-run --quiet --user --machine=schule@.host --wait --collect --setenv=LANG=de_DE.UTF-8 \
-            --property=StandardOutput=truncate:/var/tmp/goldfish-test-check-\$n \
-            goldfish-device-info --check-updates --text; echo \"exit=\$?\" ) > /var/tmp/goldfish-test-check-\$n.exit 2>&1 &
-    done; wait" || true
+check_as_schule() { # numbers...
+    # One transient unit that starts the presses at the same time: several
+    # systemd-run --machine calls in parallel fail in the transport.
+    local n cmd=""
+    for n in "$@"; do
+        cmd+="( LANG=de_DE.UTF-8 goldfish-device-info --check-updates --text; echo exit=\$? ) > /var/tmp/goldfish-test-check-${n} 2>&1 & "
+    done
+    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect bash -c '${cmd} wait'" || true
+    for n in "$@"; do
+        vm_root "cat /var/tmp/goldfish-test-check-${n}" | tee "$artifacts/check-updates-${n}.txt"
+    done
+}
+update_runs() { vm_root "journalctl -b --no-pager -o cat -u goldfish-update.service | grep -c '^Checking '" || true; }
+apps_runs() { vm_root "journalctl -b --no-pager -o cat -u goldfish-apps-update.service | grep -c '^+ flatpak update '" || true; }
+update_runs_before=$(update_runs)
+apps_runs_before=$(apps_runs)
+check_as_schule 1 2
 for n in 1 2; do
-    vm_root "cat /var/tmp/goldfish-test-check-${n} /var/tmp/goldfish-test-check-${n}.exit" | tee "$artifacts/check-updates-${n}.txt"
     grep -qx "exit=0" "$artifacts/check-updates-${n}.txt" || fail "Check for updates now (run ${n}) did not succeed"
     grep -q "^image: staged: System: Update bereit – bitte neu starten: Version ${next_version} " "$artifacts/check-updates-${n}.txt" ||
         fail "Check for updates now (run ${n}) does not report the staged update ${next_version}"
     grep -q -E "^apps: (none|updated): Apps: " "$artifacts/check-updates-${n}.txt" ||
         fail "Check for updates now (run ${n}) does not report the app update"
-    ! grep -q -i -E "fail|Interactive authentication|Authentifizierung" "$artifacts/check-updates-${n}.txt" ||
-        fail "Check for updates now (run ${n}) failed or asked for a password"
 done
-for unit in goldfish-update.service goldfish-apps-update.service; do
-    vm_root "journalctl --no-pager -o cat -u ${unit} --since=@${since}" > "$artifacts/check-updates-${unit%.service}.log"
-    grep -q . "$artifacts/check-updates-${unit%.service}.log" || fail "${unit} did not run for Check for updates now"
-    [ "$(vm_ssh systemctl is-failed "$unit" || true)" != failed ] || fail "${unit} failed"
-done
-grep -q "^+ flatpak update --system --noninteractive -y" "$artifacts/check-updates-goldfish-apps-update.log" ||
-    fail "the app update of Check for updates now did not run flatpak update"
+[ "$(update_runs)" = $((update_runs_before + 1)) ] && [ "$(apps_runs)" = $((apps_runs_before + 1)) ] ||
+    fail "two presses at the same time did not run the image update and the app update exactly once"
+pass "check 23: schule pressed Check for updates now twice at the same time without a password: one run of the image update and of the app update, both presses report the staged ${next_version} and the app update (check-updates-1.txt, check-updates-2.txt)"
+# A third press right after: within five minutes nothing is started again.
+check_as_schule 3
+grep -qx "exit=0" "$artifacts/check-updates-3.txt" || fail "Check for updates now (run 3) did not succeed"
+grep -q "^image: cooldown: .*Gerade erst geprüft; eine neue Suche ist in [1-5] Min. möglich." "$artifacts/check-updates-3.txt" ||
+    fail "a press right after a check is not refused with the waiting time"
+[ "$(update_runs)" = $((update_runs_before + 1)) ] && [ "$(apps_runs)" = $((apps_runs_before + 1)) ] ||
+    fail "a press right after a check started the updates again"
+pass "check 23: a press right after a check starts nothing and says when the next check is possible (check-updates-3.txt)"
 # The same mechanism must not start, stop or restart anything else.
 while read -r verb unit; do
     answer=$(vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect \
@@ -1515,15 +1626,19 @@ while read -r verb unit; do
     echo "schule: systemctl ${verb} ${unit}: ${answer//$'\n'/ }"
     [ "$(head -n 1 <<< "$answer")" != 0 ] || fail "schule could ${verb} ${unit}"
 done <<'UNITS'
+start goldfish-update.service
+start goldfish-apps-update.service
 start goldfish-update-check.service
-restart goldfish-update.service
+restart goldfish-check-now.service
 stop goldfish-update.timer
 stop goldfish-apps-update.timer
 UNITS
 [ "$(vm_ssh systemctl is-active goldfish-update.timer goldfish-apps-update.timer | sort -u)" = active ] ||
     fail "an update timer was stopped by schule"
-pass "check 23: schule ran Check for updates now twice at the same time without a password: both runs report the staged ${next_version} and the app update (check-updates-*.txt); schule cannot start, stop or restart other units"
-# The window, in the system language, after pressing the button.
+pass "check 23: schule cannot start the update services directly, restart the check or stop the timers"
+# The window, in the system language, after pressing the button. The result
+# of the earlier presses is removed first, so that this is a full check.
+vm_root "rm -f /run/goldfish/check-now.json"
 wake_screen
 vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-device-info-check goldfish-device-info --check-updates"
 check_text=""
@@ -1540,6 +1655,18 @@ grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the
 grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
 pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"
 
+log "check 16b: a new start of goldfish-apps finds every app installed"
+apps_since=$(vm_ssh date +%s)
+vm_root "systemctl restart goldfish-apps.service"
+deadline=$((SECONDS + 300))
+until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q '^All ${app_count} apps of the list are installed.'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes"
+    sleep 5
+done
+! vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q -e '^Notified' -e '^+ flatpak install'" ||
+    fail "goldfish-apps installed or notified again although every app is installed"
+pass "check 16: started again with every app installed, goldfish-apps had nothing to install and showed no notification"
+
 log "check 14a: a wallpaper from the installer stick (applied with the installer's script)"
 # A plain orange picture stands in for the school's wallpaper.jpg on the stick.
 vm_root "install -d -m 0700 /root/stick &&
@@ -1555,6 +1682,15 @@ vm_root "findmnt -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS /boot; systemctl is-enabled
 if vm_root "findmnt --noheadings --types autofs /boot" | grep -q .; then
     fail "there is an automount on /boot; ostree could not finalize the staged update at the shutdown"
 fi
+# Without the automount bootupd still reaches the EFI system partition: it
+# mounts the partition itself while it works (bootc issue #1673).
+vm_root "bootupctl status" | tee "$artifacts/bootupctl-status.txt" || fail "bootupctl status failed with boot.automount masked"
+vm_root "bootupctl update" | tee "$artifacts/bootupctl-update.txt" || fail "bootupctl update failed with boot.automount masked"
+grep -q -i "efi" "$artifacts/bootupctl-status.txt" || fail "bootupctl status does not show the EFI component"
+esp=$(vm_root "lsblk --noheadings --raw --paths -o NAME,PARTTYPE | awk 'tolower(\$2) == \"c12a7328-f81f-11d2-ba4b-00a0c93ec93b\" { print \$1 }'")
+[ -n "$esp" ] || fail "no EFI system partition found"
+[ -z "$(vm_root "findmnt --noheadings --source ${esp} -o TARGET" || true)" ] || fail "the EFI system partition ${esp} stays mounted after bootupctl"
+pass "check 14: with boot.automount masked, bootupctl status and update work (they mount the EFI system partition while they need it; bootupctl-status.txt, bootupctl-update.txt), and the partition is not mounted afterwards"
 
 reboot_vm
 
@@ -1571,16 +1707,33 @@ log "check 14b: the device's wallpaper is used after the restart"
 vm_root "journalctl -b -u goldfish-wallpaper.service --no-pager"
 pass "check 14: the wallpaper from the installer stick replaces the default (desktop-2.png shows it)"
 
-log "check 16b: after the restart goldfish-apps finds every app installed"
+log "check 16c: the update changed the app list: Text Editor removed, one app that cannot be installed"
 deadline=$((SECONDS + 300))
-until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^All ${app_count} apps of the list are installed.'"; do
-    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes after the restart"
+until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^Error: not installed: org.example.GoldfishTestDoesNotExist'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not try the new list within 5 minutes after the restart"
     sleep 5
 done
-vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service"
-! vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q -e '^Notified' -e '^+ flatpak install'" ||
-    fail "goldfish-apps installed or notified again after the restart"
-pass "check 16: after the restart goldfish-apps had nothing to install and showed no notification"
+vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service" | tee "$artifacts/goldfish-apps-changed-list.log"
+grep -q "^org.gnome.TextEditor is no longer in the list and was uninstalled." "$artifacts/goldfish-apps-changed-list.log" ||
+    fail "goldfish-apps did not uninstall Text Editor, which the update removed from the list"
+[ "$(vm_root_succeeds "flatpak info --system org.gnome.TextEditor > /dev/null 2>&1")" = no ] || fail "Text Editor is still installed"
+# Further attempts follow; the users are told once (as soon as schule's
+# session is there), and a failure after that does not tell them again.
+deadline=$((SECONDS + 900))
+until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^The users were already told today that apps are missing.'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not try again after telling the users"
+    sleep 10
+done
+vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps-changed-list.log"
+[ "$(grep -c '^Notified schule: Apps noch nicht installiert: 1 App(s) konnten noch nicht installiert werden.' "$artifacts/goldfish-apps-changed-list.log")" = 1 ] ||
+    fail "schule was not told exactly once that an app could not be installed"
+[ "$(vm_ssh cat /var/lib/goldfish/apps-failure-shown)" = "$(vm_ssh date +%F)" ] || fail "the day of the failure notice is not recorded"
+[ "$(vm_ssh systemctl show goldfish-apps.service --property=SubState --value)" = auto-restart ] ||
+    fail "goldfish-apps.service does not wait to try again"
+next_restart=$(vm_ssh systemctl show goldfish-apps.service --property=RestartUSecNext --value)
+echo "goldfish-apps.service: next attempt after ${next_restart}"
+[ "$(usec "$next_restart")" -gt "$(usec 1min)" ] || fail "the pause before the next attempt does not grow (${next_restart})"
+pass "check 16: after an update that changed the app list, Text Editor was uninstalled although another app could not be installed; schule was told once; the next attempt waits ${next_restart} (goldfish-apps-changed-list.log)"
 
 log "check 2b: reset"
 vm_root "ls -laZ /var/home/schule; ls -la /var/home/admin"

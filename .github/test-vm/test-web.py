@@ -3,9 +3,10 @@
 
     test-web.py PORT
 
-It listens on 127.0.0.1 only. Every page is an English article. The page
-/cookie also sets a cookie that would last a day (goldfish_test=1), so the
-test can see whether Firefox deletes cookies when it is closed.
+It listens on 127.0.0.1 only. Every page is an English article, except /fr,
+the same article in French (the positive control of the translation check).
+The page /cookie also sets a cookie that would last a day (goldfish_test=1),
+so the test can see whether Firefox deletes cookies when it is closed.
 """
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -29,13 +30,31 @@ again and again.</p>
 </html>
 """
 
+FRENCH = """<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Le cycle de l'eau</title></head>
+<body style="font-family: sans-serif; font-size: 20px; max-width: 50em; margin: 2em auto">
+<h1>Le cycle de l'eau</h1>
+<p>Le cycle de l'eau décrit comment l'eau se déplace à la surface de la Terre, au-dessus
+et en dessous. L'eau s'évapore des océans, des lacs et des rivières quand le soleil la
+réchauffe. La vapeur d'eau monte, se refroidit et se condense en fines gouttelettes qui
+forment les nuages.</p>
+<p>Quand les gouttelettes d'un nuage deviennent assez grosses, elles retombent sur le sol
+sous forme de pluie, de neige ou de grêle. Une partie de cette eau coule vers les rivières
+et retourne à la mer. Une autre partie s'infiltre dans le sol et devient de l'eau
+souterraine, que les plantes absorbent par leurs racines.</p>
+</body>
+</html>
+"""
+
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = ARTICLE.encode()
+        french = self.path.startswith("/fr")
+        body = (FRENCH if french else ARTICLE).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Language", "en")
+        self.send_header("Content-Language", "fr" if french else "en")
         if self.path.startswith("/cookie"):
             self.send_header("Set-Cookie", "goldfish_test=1; Max-Age=86400; Path=/")
         self.send_header("Content-Length", str(len(body)))

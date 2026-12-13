@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Asks a running Firefox about its state, for check 20 of the VM test.
+
+    firefox-probe.py COMMAND [ARGS...]
+
+Firefox must run with --marionette (port 2828 on 127.0.0.1), with
+MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 (needed to read the browser window), and
+with remote.prefs.recommended=false in user.js, so that Marionette does not
+change any preference (by default it would, for example, switch off the
+restoring of tabs after a crash, which is what the test checks). The test
+starts Firefox like that in schule's session; this script runs as root in the
+VM and only talks to it.
+
+Commands (each prints one line of JSON):
+    tabs                 the addresses of the open tabs
+    open URL...          opens each address in a new tab
+    translations EN FR   loads both pages and reports, for each, whether the
+                         translation button in the address bar is shown,
+                         whether the language is a never-translate language,
+                         and whether the translation offer (panel) opened
+    install-blocked URL  installs the add-on from URL (as a click on "Add to
+                         Firefox" on addons.mozilla.org does after the prompt)
+                         and reports whether it is active
+    about-config         loads about:config and reports whether it is blocked
+"""
+
+import json
+import socket
+import sys
+import time
+
+
+class Marionette:
+    def __init__(self):
+        deadline = time.time() + 120
+        while True:
+            try:
+                self.sock = socket.create_connection(("127.0.0.1", 2828), timeout=120)
+                self.stream = self.sock.makefile("rb")
+                self.number = 0
+                self.receive()  # greeting
+                break
+            except (OSError, EOFError):
+                if time.time() > deadline:
+                    raise
+                time.sleep(2)
+        self.command("WebDriver:NewSession", {"capabilities": {}})
+
+    def receive(self):
+        length = b""
+        while (char := self.stream.read(1)) != b":":
+            if not char:
+                raise EOFError("Marionette closed the connection")
+            length += char
+        return json.loads(self.stream.read(int(length)))
+
+    def command(self, name, parameters=None):
+        self.number += 1
+        data = json.dumps([0, self.number, name, parameters or {}]).encode()
+        self.sock.sendall(str(len(data)).encode() + b":" + data)
+        reply = self.receive()
+        if reply[2]:
+            raise RuntimeError(f"{name}: {reply[2].get('message', reply[2])}")
+        return reply[3]
+
+    def chrome(self, script, args=None, asynchronous=False):
+        """Runs JavaScript in the browser window (not in a page)."""
+        self.command("Marionette:SetContext", {"value": "chrome"})
+        try:
+            name = "WebDriver:ExecuteAsyncScript" if asynchronous else "WebDriver:ExecuteScript"
+            return self.command(name, {"script": script, "args": args or [],
+                                       "scriptTimeout": 120000}).get("value")
+        finally:
+            self.command("Marionette:SetContext", {"value": "content"})
+
+
+TABS = "return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);"
+
+TRANSLATION_STATE = """
+const { TranslationsParent } = ChromeUtils.importESModule("resource://gre/actors/TranslationsParent.sys.mjs");
+const button = document.getElementById("translations-button");
+const panel = document.getElementById("full-page-translations-panel");
+let detected = null;
+try {
+    detected = gBrowser.selectedBrowser.browsingContext.currentWindowGlobal
+        .getActor("Translations").languageState.detectedLanguages;
+} catch (e) {}
+return {
+    enabled: Services.prefs.getBoolPref("browser.translations.enable", false),
+    neverTranslate: Services.prefs.getStringPref("browser.translations.neverTranslateLanguages", ""),
+    docLang: detected ? detected.docLangTag : null,
+    userLang: detected ? detected.userLangTag : null,
+    supported: detected ? detected.isDocLangTagSupported : null,
+    neverTranslateThisLanguage: detected ? TranslationsParent.shouldNeverTranslateLanguage(detected.docLangTag) : null,
+    buttonShown: button ? !button.hidden : false,
+    offerOpen: panel ? panel.state == "open" || panel.state == "showing" : false,
+};
+"""
+
+INSTALL = """
+const resolve = arguments[arguments.length - 1];
+const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+const report = async (result, id) => {
+    const addon = id ? await AddonManager.getAddonByID(id) : null;
+    resolve({result, id, installed: !!addon,
+             active: addon ? addon.isActive : false, appDisabled: addon ? addon.appDisabled : null});
+};
+AddonManager.getInstallForURL(arguments[0], {telemetryInfo: {source: "amo"}}).then(install => {
+    install.addListener({
+        onDownloadFailed: i => report("download failed: " + i.error),
+        onInstallFailed: i => report("install failed: " + i.error, i.addon && i.addon.id),
+        onInstallCancelled: i => report("install cancelled: " + i.error, i.addon && i.addon.id),
+        onInstallEnded: (i, addon) => setTimeout(() => report("install ended", addon.id), 2000),
+    });
+    install.install().catch(e => report("install() rejected: " + e));
+}, e => report("no install: " + e));
+"""
+
+
+def wait_for_translation_state(m, lang):
+    """The language detection runs after the page has loaded; wait for it."""
+    state = {}
+    for _ in range(45):
+        time.sleep(1)
+        state = m.chrome(TRANSLATION_STATE)
+        if state["docLang"] and state["docLang"].startswith(lang):
+            # A few more seconds for the button and the offer to appear.
+            time.sleep(5)
+            return m.chrome(TRANSLATION_STATE)
+    return state
+
+
+def main(argv):
+    m = Marionette()
+    command = argv[0]
+    if command == "tabs":
+        result = m.chrome(TABS)
+    elif command == "open":
+        for url in argv[1:]:
+            m.chrome("gBrowser.selectedTab = gBrowser.addTab(arguments[0], "
+                     "{triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal()});", [url])
+            time.sleep(3)
+        result = m.chrome(TABS)
+    elif command == "translations":
+        result = {}
+        for url, lang in ((argv[1], "en"), (argv[2], "fr")):
+            m.command("WebDriver:Navigate", {"url": url})
+            result[lang] = wait_for_translation_state(m, lang)
+    elif command == "install-blocked":
+        result = m.chrome(INSTALL, [argv[1]], asynchronous=True)
+    elif command == "about-config":
+        try:
+            m.command("WebDriver:Navigate", {"url": "about:config"})
+            result = {"blocked": False, "url": m.command("WebDriver:GetCurrentURL")["value"]}
+        except RuntimeError as error:
+            result = {"blocked": "blockedByPolicy" in str(error), "error": str(error)[:200]}
+    else:
+        sys.exit(__doc__)
+    print(json.dumps(result))
+    # Leave the session without closing Firefox.
+    m.command("WebDriver:DeleteSession")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

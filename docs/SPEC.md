@@ -166,6 +166,7 @@ Set through `policies.json`:
 - Clean start page: no sponsored tiles, no recommended stories, no first-run and "what's new" pages.
 - Passwords are not offered for saving; telemetry and the default-browser question are off.
 - Firefox never saves passwords, payment cards or addresses; cookies, site data, history, form data and cache are deleted when Firefox is closed; English pages get no translation offer; the new tab page has no shortcuts and nothing sponsored; the default search engine is DuckDuckGo with centred results, no ads, no reminders and the search terms sent by POST (maintainer's instructions of 12 Dec).
+- After the review of stage 4 (lead decision of 13 Dec): no extensions besides those of the policy can be installed (`ExtensionSettings` `"*"` blocked; Firefox's built-in new tab page is allowed by name), and `about:config` is blocked. A crash or a killed Firefox does not bring back the tabs (session restore after a crash is off); closing the last window quits Firefox without asking.
 - Bookmarks come from BOOKMARKS in goldfish.env on the installer stick and appear in the bookmarks toolbar. Without that entry there are no bookmarks and the toolbar stays hidden.
 
 Unhook's switches come from the Firefox profile in `home-template`:
@@ -269,7 +270,7 @@ A new image exists only when the maintainer builds one; devices fetch it after t
 
 The previous version stays on the disk and can be chosen in the boot menu. bootc's own timer, which would restart the machine automatically, is disabled.
 
-*Maintainer's instruction of 12 December 2026:* downloads are spread, so that a school with many devices on one internet line does not download everything at the same moment. The image download (step 2) and the daily app update each wait a random time of up to two hours (`UPDATE_RANDOM_DELAY`, `APPS_UPDATE_RANDOM_DELAY` in `school.env`); the check in step 1 still runs within minutes after boot and only reads the image's manifest. The first installation of the apps is not delayed. Device Info has a button "Check for updates now" ("Jetzt nach Updates suchen") that starts the image update and the app update at once, in both accounts and without a password, and shows the result.
+*Maintainer's instruction of 12 December 2026:* downloads are spread, so that a school with many devices on one internet line does not download everything at the same moment. The image download (step 2) and the daily app update each wait a random time of up to two hours (`UPDATE_RANDOM_DELAY`, `APPS_UPDATE_RANDOM_DELAY` in `school.env`); the check in step 1 still runs within minutes after boot and only reads the image's manifest. The first installation of the apps is not delayed. Device Info has a button "Check for updates now" ("Jetzt nach Updates suchen") that starts the image update and the app update at once, in both accounts and without a password, and shows the result. A second press within five minutes starts nothing and says when the next check is possible.
 
 ### Seeing the version
 
