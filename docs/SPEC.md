@@ -168,6 +168,7 @@ Set through `policies.json`:
 - Firefox never saves passwords, payment cards or addresses; cookies, site data, history, form data and cache are deleted when Firefox is closed; English pages get no translation offer; the new tab page has no shortcuts and nothing sponsored; the default search engine is DuckDuckGo with centred results, no ads, no reminders and the search terms sent by POST (maintainer's instructions of 12 Dec).
 - After the review of stage 4 (lead decision of 13 Dec): no extensions besides those of the policy can be installed (`ExtensionSettings` `"*"` blocked; Firefox's built-in new tab page is allowed by name), and `about:config` is blocked. A crash or a killed Firefox does not bring back the tabs (session restore after a crash is off); closing the last window quits Firefox without asking.
 - Bookmarks come from BOOKMARKS in goldfish.env on the installer stick and appear in the bookmarks toolbar. Without that entry there are no bookmarks and the toolbar stays hidden.
+- *Maintainer's instruction of 13 Dec:* the bookmarks toolbar is shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`), not on other pages; without bookmarks it stays hidden as before. The account (sign-in/sync) button is removed from the toolbar (`DisableAccounts`; there is no sync on a shared account without password).
 
 Unhook's switches come from the Firefox profile in `home-template`:
 

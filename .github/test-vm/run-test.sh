@@ -1074,8 +1074,9 @@ vm_ssh "jq -e '.policies | (.PasswordManagerEnabled == false) and (.OfferToSaveL
     and (.Preferences[\"browser.sessionstore.resume_from_crash\"] == {\"Value\": false, \"Status\": \"locked\"})
     and (.Preferences[\"browser.sessionstore.max_resumed_crashes\"] == {\"Value\": 0, \"Status\": \"locked\"})
     and (.Preferences[\"browser.warnOnQuitShortcut\"].Value == false)
-    and (.BlockAboutConfig == true) and (.ExtensionSettings[\"*\"].installation_mode == \"blocked\")' /etc/firefox/policies/policies.json" > /dev/null ||
-    fail "the device's Firefox policy lacks the password, autofill, clear-on-close, translation, crash recovery or extension settings"
+    and (.BlockAboutConfig == true) and (.ExtensionSettings[\"*\"].installation_mode == \"blocked\")
+    and (.DisableAccounts == true) and (.DisplayBookmarksToolbar == \"newtab\")' /etc/firefox/policies/policies.json" > /dev/null ||
+    fail "the device's Firefox policy lacks the password, autofill, clear-on-close, translation, crash recovery, extension, account or toolbar settings"
 # Passwords: about:logins is blocked; Settings shows passwords and autofill
 # switched off, and the history settings with clearing on close.
 firefox_tab about:logins firefox-logins.png
@@ -1214,6 +1215,25 @@ about_config=$(probe about-config) || fail "the probe could not open about:confi
 echo "$about_config"
 jq -e '.blocked == true' <<< "$about_config" > /dev/null || fail "about:config is not blocked"
 pass "check 20: an extension installed from addons.mozilla.org stays disabled by the policy (firefox-install-blocked.json); about:config is blocked"
+
+log "check 20: bookmarks toolbar only on the new tab page, no account button (maintainer's instruction of 13 Dec)"
+newtab_ui=$(probe toolbars-newtab) || fail "the probe could not open a new tab"
+echo "$newtab_ui" | tee "$artifacts/firefox-toolbars-newtab.json"
+screenshot firefox-start-page-toolbar.png
+page_ui=$(probe toolbars-page http://127.0.0.1:8099/en-test) || fail "the probe could not load a page"
+echo "$page_ui" | tee "$artifacts/firefox-toolbars-page.json"
+screenshot firefox-normal-page.png
+jq -e '.bookmarksToolbarShown == true and .bookmarkItems == 2' <<< "$newtab_ui" > /dev/null ||
+    fail "the new tab page does not show the bookmarks toolbar with the two bookmarks of the device setup (firefox-toolbars-newtab.json)"
+jq -e '.bookmarksToolbarShown == false' <<< "$page_ui" > /dev/null ||
+    fail "the bookmarks toolbar is shown on a normal page (firefox-toolbars-page.json)"
+jq -e -s 'all(.[]; .accountButtonShown == false and .accountsEnabled == false)' <<< "${newtab_ui}${page_ui}" > /dev/null ||
+    fail "the account button is shown in the toolbar (firefox-toolbars-*.json)"
+policy_errors=$(probe policy-errors) || fail "the probe could not read the policy errors"
+echo "$policy_errors" | tee "$artifacts/firefox-policy-errors.json"
+jq -e '.failures == {} and .messages == []' <<< "$policy_errors" > /dev/null ||
+    fail "about:policies would list errors (firefox-policy-errors.json)"
+pass "check 20: the bookmarks toolbar with the device's two bookmarks is shown on the new tab page (firefox-start-page-toolbar.png) and not on a normal page (firefox-normal-page.png); no account button in the toolbar; about:policies has no errors"
 
 vm_root "systemctl stop goldfish-test-web" || true
 press ctrl-q

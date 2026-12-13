@@ -22,6 +22,10 @@ Commands (each prints one line of JSON):
                          Firefox" on addons.mozilla.org does after the prompt)
                          and reports whether it is active
     about-config         loads about:config and reports whether it is blocked
+    toolbars-newtab      opens a new tab (as Ctrl+T) and reports whether the
+                         bookmarks toolbar and the account button are shown
+    toolbars-page URL    loads URL in the current tab and reports the same
+    policy-errors        what about:policies would list under Errors
 """
 
 import json
@@ -117,6 +121,33 @@ AddonManager.getInstallForURL(arguments[0], {telemetryInfo: {source: "amo"}}).th
 """
 
 
+TOOLBARS = """
+const toolbar = document.getElementById("PersonalToolbar");
+const account = document.getElementById("fxa-toolbar-menu-button");
+return {
+    url: gBrowser.currentURI.spec,
+    bookmarksToolbarShown: !toolbar.collapsed && toolbar.checkVisibility(),
+    bookmarkItems: document.getElementById("PlacesToolbarItems").childElementCount,
+    accountButtonInToolbar: !!account,
+    accountButtonShown: account ? account.checkVisibility() : false,
+    accountsEnabled: Services.prefs.getBoolPref("identity.fxaccounts.enabled"),
+    toolbarVisibility: Services.prefs.getCharPref("browser.toolbars.bookmarks.visibility"),
+};
+"""
+
+# What about:policies lists under Errors (aboutPolicies.js, generateErrors).
+POLICY_ERRORS = """
+const {PolicyFailures} = ChromeUtils.importESModule("resource://gre/modules/PoliciesHelpers.sys.mjs");
+const prefixes = ["Enterprise Policies", "PolicySchemaValidator", "Policies", "WindowsGPOParser",
+    "Enterprise Policies Child", "BookmarksPolicies", "ProxyPolicies", "WebsiteFilter Policy",
+    "macOSPoliciesParser"];
+const storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(Ci.nsIConsoleAPIStorage);
+const messages = storage.getEvents().filter(e => prefixes.includes(e.prefix))
+    .map(e => String(e.arguments[0]));
+return {status: Services.policies.status, failures: PolicyFailures.getAll(), messages};
+"""
+
+
 def wait_for_translation_state(m, lang):
     """The language detection runs after the page has loaded; wait for it."""
     state = {}
@@ -148,6 +179,17 @@ def main(argv):
             result[lang] = wait_for_translation_state(m, lang)
     elif command == "install-blocked":
         result = m.chrome(INSTALL, [argv[1]], asynchronous=True)
+    elif command == "toolbars-newtab":
+        # A new tab as the user opens it (Ctrl+T shows the new tab page).
+        m.chrome("BrowserCommands.openTab();")
+        time.sleep(4)
+        result = m.chrome(TOOLBARS)
+    elif command == "toolbars-page":
+        m.command("WebDriver:Navigate", {"url": argv[1]})
+        time.sleep(3)
+        result = m.chrome(TOOLBARS)
+    elif command == "policy-errors":
+        result = m.chrome(POLICY_ERRORS)
     elif command == "about-config":
         try:
             m.command("WebDriver:Navigate", {"url": "about:config"})
