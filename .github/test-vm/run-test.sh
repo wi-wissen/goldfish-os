@@ -1596,7 +1596,11 @@ pass "check 7: pressing e in the boot menu asks for a user name"
 monitor "sendkey ret"
 wait_serial "Enter password" 1 15 || fail "the boot menu did not ask for a password"
 monitor "sendkey ret"
-wait_serial "denied" 1 30 || fail "the boot menu did not deny access to an empty user name"
+# Fedora's GRUB 2.12 answers "error: Authentication error." here.
+wait_serial "Authentication error" 1 30 || {
+    serial_since "$mark" > "$artifacts/serial-grub.log"
+    fail "the boot menu did not deny access to an empty user name"
+}
 sleep 3
 if serial_since "$mark" | grep -q -F "Press any key"; then
     monitor "sendkey esc"
