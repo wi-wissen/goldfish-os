@@ -23,6 +23,12 @@
 #               goldfish.source=stick, as if someone forced an installation
 #               from the stick: the installer must stop with its message
 #               before asking anything, and leave the disk untouched.
+# MODE bad-env: (network stick) a goldfish.env with an unquoted value
+#               followed by " #" on the GOLDFISH drive: the installer must
+#               stop with its message before asking anything. The console is
+#               80 columns wide here (kernel argument video=efifb:640x480,
+#               test only), the smallest width the installer's texts are
+#               wrapped for.
 #
 # The VM: UEFI with Secure Boot (OVMF with Microsoft's keys), a blank 30 GB
 # NVMe disk (network mode: and a blank 25 GB virtio disk), the stick as a USB
@@ -47,7 +53,14 @@
 # the second disk was not touched; on the network stick, its boot menu has
 # only the network entry. Refuse mode: the installer stops with the network
 # stick's message before any question, and the disk stays untouched.
-# Screenshots and the serial log end up in WORKDIR/artifacts.
+# Bad-env mode: the same for a goldfish.env that cannot be used.
+# Console text (all modes, screen-check.py): the error screens and the
+# summary are read back from the screenshots, cell by cell with the live
+# system's console font taken from the stick, and must show correct umlauts,
+# an unbroken line under the title, long texts wrapped at word boundaries
+# (nothing in the rightmost column) and no raw "STATE failed" log line.
+# Screenshots (with the text read from them, *.png.txt) and the serial log
+# end up in WORKDIR/artifacts.
 set -euo pipefail
 
 mode=$1
@@ -63,6 +76,8 @@ image=$(school_value IMAGE)
 image=${image,,}
 timezone=$(school_value TIMEZONE)
 case "$(school_value LANGUAGES)" in en*) sep=, ;; *) sep=';' ;; esac
+# The installer speaks German if the first entry of LANGUAGES is German.
+case "$(school_value LANGUAGES)" in de*) german=true ;; *) german=false ;; esac
 
 mac=52:54:00:12:34:56
 serial_number=GF-TEST-0001
@@ -81,7 +96,7 @@ fail() {
 case "$mode" in
     stick) expected_name=test-01 room=test number=01 ;;
     network) expected_name=vr1-03 room=vr1 number=03 ;;
-    refuse) ;;
+    refuse | bad-env) ;;
     *) fail "unknown mode ${mode}" ;;
 esac
 
@@ -109,6 +124,15 @@ enter() {
 type_line() {
     type_text "$1"
     enter
+}
+# Reads the console text from a screenshot and checks it (screen-check.py);
+# the arguments after the file name are its checks.
+check_screen() { # file checks...
+    local file=$1
+    shift
+    python3 "$here/screen-check.py" "$console_font" "$artifacts/$file" "$@" ||
+        fail "the console text on ${file} is not right (see ${file}.txt)"
+    pass "the console text on ${file} is right: umlauts, line under the title, wrapped at word boundaries"
 }
 # The serial log from the last mark on (mark: remember its current size).
 since=0
@@ -144,11 +168,34 @@ offset() { # partition name -> byte offset
 goldfish_at="${stick}@@$(offset GOLDFISH)"
 esp_at="${stick}@@$(offset 'EFI system partition')"
 
+# The console font of the live system (FONT= in its /etc/vconsole.conf),
+# from the squashfs on the stick's installer partition, for screen-check.py.
+debugfs -R "dump -p /LiveOS/squashfs.img ${work}/live.squashfs" "${stick}?offset=$(offset 'Goldfish installer')"
+unsquashfs -no-progress -d "$work/live" "$work/live.squashfs" etc/vconsole.conf usr/lib/kbd/consolefonts > /dev/null
+rm "$work/live.squashfs"
+cat "$work/live/etc/vconsole.conf"
+font_name=$(sed -n 's/^FONT=//p' "$work/live/etc/vconsole.conf")
+console_font=""
+for candidate in "$work/live/usr/lib/kbd/consolefonts/${font_name}".psf*; do
+    [ -e "$candidate" ] || [ -L "$candidate" ] || continue
+    console_font=$candidate
+    break
+done
+if [ -L "$console_font" ]; then
+    console_font=$(dirname "$console_font")/$(basename "$(readlink "$console_font")")
+fi
+[ -f "$console_font" ] || fail "the console font ${font_name} was not found on the stick"
+log "console font: ${console_font}"
+
 # Boot menu: serial console (so the test sees the menu), and test arguments.
 test_args="console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"
 test_args+=" goldfish.karg=console=tty0 goldfish.karg=console=ttyS0,115200 goldfish.karg=systemd.journald.forward_to_console=1"
 if [ "$mode" = stick ]; then
     test_args+=" goldfish.room=test goldfish.number=01"
+fi
+if [ "$mode" = bad-env ]; then
+    # A screen of 640x480 pixels: 80 columns of the 8x16 console font.
+    test_args+=" video=efifb:640x480"
 fi
 menu_args=()
 if [ "$mode" = refuse ]; then
@@ -158,8 +205,8 @@ mtype -i "$esp_at" ::EFI/BOOT/grub.cfg > "$work/grub.cfg.orig"
 # The network stick (no oci/ on it) offers only the network entry.
 has_stick_entry=false
 grep -q -- '--id stick' "$work/grub.cfg.orig" && has_stick_entry=true
-if [ "$mode" = refuse ] && $has_stick_entry; then
-    fail "mode refuse needs the network stick (goldfish-netinstaller-*.img)"
+if { [ "$mode" = refuse ] || [ "$mode" = bad-env ]; } && $has_stick_entry; then
+    fail "mode ${mode} needs the network stick (goldfish-netinstaller-*.img)"
 fi
 if [ "$mode" != stick ] && ! $has_stick_entry; then
     grep -c '^menuentry ' "$work/grub.cfg.orig" | grep -q -x 1 || fail "the network stick's boot menu has more than one entry"
@@ -187,6 +234,12 @@ if [ "$mode" = stick ]; then
     wallpaper_sum=$(sha256sum "$work/wallpaper.jpg" | cut -d " " -f 1)
     cmp -s "$work/wallpaper.jpg" "$repo/config/wallpaper.jpg" && fail "the test wallpaper equals the default"
     mcopy -i "$goldfish_at" "$work/wallpaper.jpg" ::wallpaper.jpg
+fi
+if [ "$mode" = bad-env ]; then
+    # Unquoted, the Wi-Fi name ends at " #": the installer must refuse it.
+    printf '%s\r\n' "ADMIN_PASSWORD=${admin_password}" 'WIFI_SSID=Schule # WLAN im Altbau' \
+        'WIFI_PASSWORD=test-wifi-password' > "$work/goldfish.env"
+    mcopy -i "$goldfish_at" "$work/goldfish.env" ::goldfish.env
 fi
 mdir -i "$goldfish_at" ::
 
@@ -245,9 +298,22 @@ pass "the stick boots with Secure Boot on (Fedora's signed shim, GRUB and kernel
 
 if [ "$mode" = refuse ]; then
     wait_for 'STATE no-image-on-stick' 2 "the refusal to install from the network stick"
-    sleep 3
+    sleep 5
     screenshot 02-refused.png
     serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+    grep -a 'console:' "$artifacts/installer.log" || true
+    if $german; then
+        check_screen 02-refused.png --rule --margin --forbid 'STATE failed' --forbid '[a-zß]Ä' \
+            --expect "Die Installation wurde abgebrochen:" \
+            --expect "Er enthält kein Image zum Installieren." --expect "wählen" \
+            --expect "den vollständigen Installationsstick (goldfish-installer) verwenden. Es wurde nichts verändert." \
+            --expect "Letzte Einträge im Protokoll:" --expect "Oder das Gerät ausschalten."
+    else
+        check_screen 02-refused.png --rule --margin --forbid 'STATE failed' \
+            --expect "The installation stopped:" \
+            --expect "or use the full installer stick (goldfish-installer). Nothing was changed." \
+            --expect "Last entries of the log:" --expect "or switch the device off."
+    fi
     # The message in the installer's language (first entry of LANGUAGES).
     grep -a -q -E 'STATE failed: (This is the network stick|Dies ist der Netzwerk-Stick)' "$artifacts/installer.log" ||
         fail "the installer did not stop with the network stick's message"
@@ -255,6 +321,33 @@ if [ "$mode" = refuse ]; then
         fail "the installer went on after the refusal"
     [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
     pass "forced to install from the network stick, the installer stopped with its message before any question; the disk is untouched"
+    echo "All checks passed (${mode})."
+    exit 0
+fi
+
+if [ "$mode" = bad-env ]; then
+    wait_for 'STATE failed: .*goldfish\.env' 2 "the refusal of goldfish.env"
+    sleep 5
+    screenshot 02-bad-env.png
+    serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+    grep -a 'console:' "$artifacts/installer.log" || true
+    grep -a -q 'STATE failed: .*The value of WIFI_SSID contains " #"' "$artifacts/installer.log" ||
+        fail "the installer did not refuse the Wi-Fi name cut at \" #\""
+    grep -a -E 'STATE (questions|summary|installing)' "$artifacts/installer.log" &&
+        fail "the installer went on with a goldfish.env that cannot be used"
+    if $german; then
+        check_screen 02-bad-env.png --columns 80 --rule --margin --forbid 'STATE failed' --forbid '[a-zß]Ä' \
+            --expect "Die goldfish.env auf dem Stick lässt sich so nicht verwenden:" \
+            --expect "Put the value in double quotes, or move the comment to a line of its own." \
+            --expect "Letzte Einträge im Protokoll:" --expect "Oder das Gerät ausschalten."
+    else
+        check_screen 02-bad-env.png --columns 80 --rule --margin --forbid 'STATE failed' \
+            --expect "goldfish.env on the stick cannot be used:" \
+            --expect "Put the value in double quotes, or move the comment to a line of its own." \
+            --expect "Last entries of the log:" --expect "or switch the device off."
+    fi
+    [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
+    pass "with a goldfish.env that cannot be used, the installer stopped with its message before any question; the disk is untouched"
     echo "All checks passed (${mode})."
     exit 0
 fi
@@ -287,6 +380,13 @@ fi
 wait_for 'STATE summary' 3 "the summary"
 sleep 1
 screenshot 04-summary.png
+if $german; then
+    check_screen 04-summary.png --rule --margin --forbid '[a-zß]Ä' \
+        --expect "Gerätename: ${expected_name}" --expect "ALLES AUF DIESER PLATTE WIRD GELÖSCHT."
+else
+    check_screen 04-summary.png --rule --margin \
+        --expect "Device name: ${expected_name}" --expect "EVERYTHING ON THIS DISK WILL BE ERASED."
+fi
 
 if [ "$mode" = network ]; then
     wait_for 'STATE remove-stick-now' 10 "the message to remove the stick"

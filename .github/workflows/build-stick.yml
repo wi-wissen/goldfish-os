@@ -4,9 +4,10 @@
 #                                        unattended installation from the stick
 #   goldfish-netinstaller-<version>.img  network stick (live system only):
 #                                        installation over the network with the
-#                                        stick pulled after the questions, and
-#                                        the refusal of a forced installation
-#                                        from the stick
+#                                        stick pulled after the questions, the
+#                                        refusal of a forced installation from
+#                                        the stick, and the refusal of a
+#                                        goldfish.env that cannot be used
 # The network entry of the full stick is not installed in a VM: it is the
 # same live system, kernel, initramfs and installer script, and its boot menu
 # line is checked to be the network stick's (step "Compare the boot menus").
@@ -240,6 +241,8 @@ jobs:
             artifact: goldfish-netinstaller
           - mode: refuse
             artifact: goldfish-netinstaller
+          - mode: bad-env
+            artifact: goldfish-netinstaller
 
     steps:
       - name: Checkout
@@ -255,7 +258,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-x86 ovmf socat mtools fdisk xz-utils jq skopeo python3-pil
+          sudo apt-get install -y -q qemu-system-x86 ovmf socat mtools fdisk xz-utils jq skopeo python3-pil \
+            squashfs-tools e2fsprogs
           ls -l /dev/kvm
 
       - name: Download stick image

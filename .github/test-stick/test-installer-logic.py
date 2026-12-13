@@ -15,6 +15,9 @@
 - Texts: every text of goldfish-installer exists in English and German (for
   a school with LANGUAGES=en,... the installer speaks English), and the
   boot menu of the stick has English entries.
+- Line wrapping: the installer's wrap() breaks every text at spaces to the
+  console width (80 and 40 columns), keeps all words, and leaves the last
+  column empty; texts printed without wrap() fit into 80 columns.
 
 Prints PASS lines; exits with 1 at the first failure.
 """
@@ -271,6 +274,57 @@ def test_texts():
                 f.write(f"{english}\n    {german}\n")
 
 
+# --- Line wrapping ---------------------------------------------------------------------
+
+def installer_texts(script):
+    """(english, german, wrapped) for every t "..." "..." of the installer;
+    wrapped: printed through say, wrap or fail."""
+    import re
+    pattern = re.compile(r'(?<![\w$-])t "((?:[^"\\]|\\.)*)"[ \t]*(?:\\\n[ \t]*)?"((?:[^"\\]|\\.)*)"')
+    for match in pattern.finditer(script):
+        prefix = script[script.rfind("\n", 0, match.start()) + 1:match.start()]
+        wrapped = re.search(r'(say|fail|wrap \d+) "\$\($', prefix) is not None
+        yield match.group(1), match.group(2), wrapped
+
+
+def test_wrap():
+    import re
+    with open(os.path.join(INSTALLER, "goldfish-installer"), encoding="utf-8") as f:
+        script = f.read()
+    m = re.search(r"^wrap\(\) \{.*?^\}$", script, re.S | re.M)
+    check(m is not None, "wrap: goldfish-installer has a function wrap()")
+    texts = [text.replace('\\"', '"') for english, german, wrapped in installer_texts(script)
+             if wrapped for text in (english, german)]
+    texts.append("Ein " + "x" * 100 + " zu langes Wort, und danach   mehrere   Leerzeichen.")
+    texts.append("Zwei Absätze:\nder zweite beginnt auf einer neuen Zeile.")
+    env = dict(os.environ, LC_ALL="C.UTF-8")
+    for columns in (80, 40):
+        for indent in (0, 2):
+            for text in texts:
+                out = subprocess.run(
+                    ["bash", "-c", m.group(0) + '\ncolumns=$1; wrap "$2" "$3"', "_", str(columns), str(indent), text],
+                    capture_output=True, text=True, check=True, env=env).stdout
+                lines = out.rstrip("\n").split("\n")
+                if any(len(line) > columns - 1 for line in lines):
+                    fail(f"wrap: a line is longer than {columns - 1} characters: {lines}")
+                if any(line and not line.startswith(" " * indent) for line in lines):
+                    fail(f"wrap: a line is not indented by {indent}: {lines}")
+                if "".join(out.split()) != "".join(text.split()):
+                    fail(f"wrap: characters were lost or added: {text!r} -> {out!r}")
+                # No word is split, unless it is longer than a line.
+                words = set(text.split())
+                if all(len(word) < columns - 1 - indent for word in words) and \
+                        any(word not in words for line in lines for word in line.split()):
+                    fail(f"wrap: a word was split: {lines}")
+                if text.count("\n") and len(lines) < text.count("\n") + 1:
+                    fail(f"wrap: a line break of the text was lost: {lines}")
+    print(f"PASS: wrap: {len(texts)} texts wrapped at spaces to 80 and 40 columns, "
+          "nothing lost, last column empty, indentation kept")
+    long_texts = [text for english, german, wrapped in installer_texts(script)
+                  if not wrapped for text in (english, german) if len(text) > 74]
+    check(not long_texts, f"wrap: texts printed without wrap() fit into 80 columns {long_texts}")
+
+
 # --- Boot menu of the network stick ---------------------------------------------------
 
 def test_netstick_menu():
@@ -292,6 +346,7 @@ def test_netstick_menu():
 
 if __name__ == "__main__":
     test_texts()
+    test_wrap()
     test_disks()
     test_env()
     test_inventory()
