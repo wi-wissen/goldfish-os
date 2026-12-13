@@ -41,3 +41,8 @@ if rpm -q firefox > /dev/null 2>&1; then
     echo "The Firefox RPM is in the image; Goldfish OS uses the Flatpak only." >&2
     exit 1
 fi
+
+# Flatpak prefers an extension in the user's own installation over the
+# system's, so schule could start Firefox with a policy of their own; the
+# guard ends such a Firefox (see goldfish-firefox-guard).
+systemctl enable goldfish-firefox-guard.service

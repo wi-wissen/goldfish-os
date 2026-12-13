@@ -4,7 +4,7 @@
 # firefox_policy, firefox_home, ...).
 #
 #   20f  packaging: version and commit, policy file and who can write it,
-#        an override in schule's own Flatpak installation has no effect
+#        a Firefox with a policy from schule's own Flatpak installation is ended
 #   20g  default browser for http, https and HTML; menu entry; admin runs it
 #   20h  language, add-ons and policies of the running Firefox; H.264/AAC
 #        video; file dialog through the portal; download; print dialog
@@ -25,22 +25,38 @@ if awk '$1 != "root:root" || substr($2, length($2) - 1) ~ /[2367]/ { bad = 1 } E
 fi
 [ "$(vm_root_succeeds "runuser -u schule -- sh -c 'echo x > ${firefox_policy}' 2> /dev/null")" = no ] ||
     fail "schule can write the Firefox policy"
-# schule's own Flatpak installation (~/.local/share/flatpak) could carry an
-# extension of the same name; Firefox must still see the system's policy.
-as_schule "mkdir -p ~/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies &&
-    echo '{\"policies\": {\"BlockAboutConfig\": false}}' > ~/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json"
+# schule's own Flatpak installation (~/.local/share/flatpak) can carry an
+# extension of the same name, and Flatpak prefers it to the system's (by
+# design). goldfish-firefox-guard must end a Firefox that sees such a policy.
+user_ext=.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies
+as_schule "mkdir -p ~/${user_ext} && echo '{\"policies\": {\"BlockAboutConfig\": false}}' > ~/${user_ext}/policies.json"
 seen=$(as_schule "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
 system_sum=$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)
-echo "policy seen in schule's sandbox: ${seen}; system policy: ${system_sum}"
+echo "policy seen in schule's sandbox with an extension of schule's own: ${seen}; system policy: ${system_sum}"
+[ "$(vm_ssh systemctl is-active goldfish-firefox-guard.service)" = active ] || fail "goldfish-firefox-guard.service is not running"
+close_app org.mozilla.firefox # a running Firefox would take over the new start
+guard_since=$(vm_ssh date +%s)
+wake_screen
+in_session goldfish-test-firefox-own-policy flatpak run org.mozilla.firefox
+deadline=$((SECONDS + 60))
+until vm_ssh "journalctl --no-pager -o cat -u goldfish-firefox-guard.service --since=@${guard_since} | grep -q '^Ended Firefox'"; do
+    [ $SECONDS -lt $deadline ] || { screenshot firefox-own-policy.png; fail "Firefox with schule's own policy was not ended within 60 s (firefox-own-policy.png)"; }
+    sleep 2
+done
+sleep 3
+firefox_running && fail "Firefox with schule's own policy is still running"
+vm_ssh "journalctl --no-pager -o cat -u goldfish-firefox-guard.service --since=@${guard_since}" | tee "$artifacts/firefox-guard.txt"
 as_schule "rm -rf ~/.local/share/flatpak/extension"
-[ -n "$seen" ] && [ "$seen" = "$system_sum" ] ||
-    fail "Firefox in schule's sandbox does not read the system's policy when schule provides an extension of its own"
+close_app org.mozilla.firefox
+# Without it, Firefox runs and is left alone.
+seen=$(as_schule "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
+[ -n "$seen" ] && [ "$seen" = "$system_sum" ] || fail "Firefox in schule's sandbox does not read the system's policy"
 # A user override cannot replace /app/etc/firefox either.
 as_schule "flatpak override --user --filesystem=/tmp org.mozilla.firefox; flatpak run --command=sh org.mozilla.firefox -c 'touch /app/etc/firefox/policies/policies.json'" 2>&1 |
     tee "$artifacts/firefox-policy-write-attempt.txt" || true
 as_schule "flatpak override --user --reset org.mozilla.firefox" || true
 [ "$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)" = "$system_sum" ] || fail "schule changed the Firefox policy from inside the sandbox"
-pass "check 20f: Firefox $(sed -n 's/^ *Version: //p' "$artifacts/firefox-flatpak-info.txt" | head -n 1) from Flathub, no Firefox RPM; the policy is in the Flatpak's extension point, root:root, not writable by schule; an extension of the same name in schule's own installation and a user override do not change what Firefox reads (firefox-policy-permissions.txt)"
+pass "check 20f: Firefox $(sed -n 's/^ *Version: //p' "$artifacts/firefox-flatpak-info.txt" | head -n 1) from Flathub, no Firefox RPM; the policy is in the Flatpak's extension point, root:root, not writable by schule; a Firefox started with an extension of the same name in schule's own installation (which Flatpak prefers) is ended by goldfish-firefox-guard within seconds (firefox-guard.txt); a user override cannot change the policy file (firefox-policy-permissions.txt)"
 
 # Runs a command in schule's user manager, whose environment (XDG_DATA_DIRS
 # with the Flatpak apps) is that of the session, and prints its output in

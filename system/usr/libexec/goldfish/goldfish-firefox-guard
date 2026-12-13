@@ -1,0 +1,30 @@
+#!/bin/bash
+# Ends every Firefox whose sandbox does not see the device's policy.
+#
+# The Firefox Flatpak reads its policy from the extension point
+# org.mozilla.firefox.systemconfig. Flatpak prefers an extension of that name
+# in the user's own installation (~/.local/share/flatpak/extension, or any
+# directory named by FLATPAK_USER_DIR) over the system's, by design
+# (flatpak_find_unmaintained_extension_dir_if_exists), so schule could start
+# Firefox with a policy of their own. The file Firefox actually reads is
+# visible to root below /proc/<pid>/root; this service compares it with the
+# device's policy every few seconds and kills a Firefox that sees another one.
+set -u
+
+policy=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/$(uname -m)/stable/policies/policies.json
+seen_path=app/etc/firefox/policies/policies.json
+
+sum() { sha256sum < "$1" 2> /dev/null | cut -d ' ' -f 1; }
+
+while sleep 2; do
+    # The Flatpak's main process is /app/lib/firefox/firefox, named firefox-bin.
+    for pid in $(pgrep -x firefox-bin); do
+        [ -e "/proc/${pid}/root/app/lib/firefox" ] || continue # not the Flatpak
+        want=$(sum "$policy")
+        seen=$(sum "/proc/${pid}/root/${seen_path}")
+        [ "$seen" = "$want" ] && continue
+        user=$(ps -o user= -p "$pid" 2> /dev/null)
+        kill -KILL "$pid" 2> /dev/null &&
+            echo "Ended Firefox (process ${pid} of ${user:-?}): its sandbox did not see the device's policy (${seen:-no policy})."
+    done
+done

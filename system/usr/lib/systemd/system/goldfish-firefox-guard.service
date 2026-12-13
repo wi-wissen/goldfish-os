@@ -1,0 +1,14 @@
+# Ends a Firefox (Flatpak) that was started with a policy other than the
+# device's, for example from an extension in schule's own Flatpak
+# installation (see goldfish-firefox-guard).
+[Unit]
+Description=End Firefox started without the device's policy
+After=goldfish-firefox-policy.service
+
+[Service]
+ExecStart=/usr/libexec/goldfish/goldfish-firefox-guard
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
