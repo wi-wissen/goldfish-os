@@ -25,7 +25,7 @@
       "installation_mode": "force_installed",
       "install_url": "https://addons.mozilla.org/firefox/downloads/latest/istilldontcareaboutcookies/latest.xpi",
       "updates_disabled": false,
-      "default_area": "menupanel"
+      "default_area": "navbar"
     },
     "newtab@mozilla.org": {
         "installation_mode": "allowed"

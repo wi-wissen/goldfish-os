@@ -1229,6 +1229,17 @@ jq -e '.bookmarksToolbarShown == false' <<< "$page_ui" > /dev/null ||
     fail "the bookmarks toolbar is shown on a normal page (firefox-toolbars-page.json)"
 jq -e -s 'all(.[]; .accountButtonShown == false and .accountsEnabled == false)' <<< "${newtab_ui}${page_ui}" > /dev/null ||
     fail "the account button is shown in the toolbar (firefox-toolbars-*.json)"
+# The cookie extension's button, pinned so that it can be switched off for a
+# site it breaks: its menu offers that for the page shown (127.0.0.1).
+cookie_button=$(probe click-button idcac-pub_guus_ninja-browser-action) || fail "the probe could not click the cookie extension's button"
+echo "$cookie_button"
+jq -e '.found == true and .shown == true' <<< "$cookie_button" > /dev/null || fail "the cookie extension's button is not shown in the toolbar"
+sleep 3
+screenshot firefox-cookie-extension.png
+grep -q "Deaktiviere die Erweiterung" <<< "$(ocr firefox-cookie-extension.png)" ||
+    fail "the cookie extension's menu does not offer to switch it off for the site (firefox-cookie-extension.png)"
+press esc
+pass "check 20: the button of I still don't care about cookies is in the toolbar; its menu offers to switch it off for the current site (firefox-normal-page.png, firefox-cookie-extension.png)"
 policy_errors=$(probe policy-errors) || fail "the probe could not read the policy errors"
 echo "$policy_errors" | tee "$artifacts/firefox-policy-errors.json"
 jq -e '.failures == {} and .messages == []' <<< "$policy_errors" > /dev/null ||
@@ -1255,10 +1266,10 @@ line = next(l for l in open(sys.argv[1]) if '"browser.uiCustomization.state"' in
 state = json.loads(json.loads(re.search(r'user_pref\("browser.uiCustomization.state", (".*")\);', line).group(1)))
 navbar = state["placements"]["nav-bar"]
 # QR Beam has no toolbar button: its button sits in the address bar of web pages.
-wanted = ["ublock0_raymondhill_net-browser-action", "myallychou_gmail_com-browser-action"]
+wanted = ["ublock0_raymondhill_net-browser-action", "myallychou_gmail_com-browser-action",
+          "idcac-pub_guus_ninja-browser-action"]
 print("toolbar:", navbar)
-# The cookie extension is not pinned, to keep the toolbar short.
-sys.exit(0 if all(w in navbar for w in wanted) and "idcac-pub_guus_ninja-browser-action" not in navbar else 1)
+sys.exit(0 if all(w in navbar for w in wanted) else 1)
 PY
 vm_root "python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute(\"select data from storage_sync_data where ext_id = ?\", (\"myallychou@gmail.com\",)).fetchone()[0])' ${profile_dir}/storage-sync-v2.sqlite" \
     > "$artifacts/unhook-storage.json"
@@ -1271,7 +1282,7 @@ print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
 pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-settings-*.png, firefox-english.png, firefox-restart.png)"
-pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin and Unhook in the toolbar, QR Beam in the address bar, the cookie extension in the extensions menu), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
+pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin, Unhook and the cookie extension in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"

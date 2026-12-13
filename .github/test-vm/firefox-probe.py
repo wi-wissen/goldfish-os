@@ -188,6 +188,11 @@ def main(argv):
         m.command("WebDriver:Navigate", {"url": argv[1]})
         time.sleep(3)
         result = m.chrome(TOOLBARS)
+    elif command == "click-button":
+        result = m.chrome("const b = document.getElementById(arguments[0]);"
+                          "if (!b) return {found: false};"
+                          "const shown = b.checkVisibility(); b.click();"
+                          "return {found: true, shown};", [argv[1]])
     elif command == "policy-errors":
         result = m.chrome(POLICY_ERRORS)
     elif command == "about-config":
