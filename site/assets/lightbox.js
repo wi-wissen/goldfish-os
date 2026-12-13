@@ -179,11 +179,15 @@
           display(large);
         }
       };
-      if (large.decode) {
-        large.decode().then(swap, swap);
-      } else {
-        large.addEventListener("load", swap);
-      }
+      // Wait for the load event first: decode() alone can give up early when
+      // the browser restarts the request, and then the swap would never come.
+      large.addEventListener("load", function () {
+        if (large.decode) {
+          large.decode().then(swap, swap);
+        } else {
+          swap();
+        }
+      });
     }
 
     caption.textContent = captionOf(link);
