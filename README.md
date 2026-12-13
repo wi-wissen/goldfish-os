@@ -318,15 +318,6 @@ Design notes:
 - **Word layout.** The VM test checks that LibreOffice uses the replacement fonts for
   Aptos, Calibri and Arial; whether a document keeps exactly the layout it has in Word
   can only be checked at the school, with real documents.
-- **Warning sign next to "Aptos" in LibreOffice.** In a document that uses Aptos (or
-  Calibri, Cambria), LibreOffice shows the font name in italics with a warning sign:
-  the font is not installed, and the text is shown in the replacement font from the
-  replacement table (Intos, Carlito, Caladea). The sign cannot be switched off by a
-  setting; LibreOffice 25.8 and 26.2 show it for every font that is not installed.
-  LibreOffice's development version shows a milder information sign instead when the
-  replacement table names an installed font, so it will change with a later LibreOffice
-  version without anything to do here. Intos is not installed under the name Aptos
-  (maintainer's decision).
 - **First boot downloads the apps.** Every device downloads its apps and their runtimes
   from Flathub at the first boot: about 2.2 GB, which take about 5.8 GB on the disk
   (VM test of 13 December 2026, `first-boot-size.txt` and `flatpak-sizes.txt` of the
