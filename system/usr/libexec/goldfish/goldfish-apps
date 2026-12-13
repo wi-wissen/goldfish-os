@@ -8,14 +8,20 @@
 
 The app list is config/flatpaks.list, shipped as /usr/share/goldfish/flatpaks.list:
 one Flathub app ID or one URL of a .flatpakref file per line. Apps are installed
-system-wide, so that both accounts have them.
+system-wide, so that both accounts have them. For a .flatpakref URL the
+device uses the copy of that file in the image (config/flatpakrefs/, same
+file name; the build checks it against the URL), so it trusts the signing key
+from the repository and downloads nothing but the app.
 
 At every boot the installed apps are compared with the list. With nothing to
 do, this takes a second and needs no network. Otherwise the missing apps are
 installed one after the other, and a notification shows the logged-in users
 how far it got. If the device is offline or an installation fails, the script
-ends with an error and systemd starts it again a minute later
-(Restart=on-failure), until everything is installed. Switching the device off
+ends with an error and systemd starts it again, a minute later at first and
+then with growing pauses up to an hour (Restart=on-failure, RestartSteps=),
+until everything is installed. The users see a notice about it at most once
+a day. An app that cannot be installed does not keep apps that are no longer
+listed from being removed. Switching the device off
 during an installation is safe: Flatpak installs each app as a whole or not
 at all, and keeps what it downloaded so far for the next attempt.
 
@@ -28,13 +34,13 @@ school.env), the Flatpak overrides from config/flatpak-overrides/, and the
 Flathub remote (enabled, without a filter).
 """
 
+import datetime
 import fcntl
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, "/usr/lib/goldfish")
 from goldfish_common import SCHOOL_ENV, read_env_file  # noqa: E402
@@ -48,11 +54,9 @@ LOCK_FILE = "/run/goldfish/apps.lock"
 # Notification ids of this boot, so that a restarted run updates the same
 # notification instead of showing a new one every minute while offline.
 NOTIFY_FILE = "/run/goldfish/apps-notifications.json"
-FAILURE_SHOWN = "/run/goldfish/apps-failure-shown"
-
-
-class Offline(Exception):
-    pass
+FLATPAKREFS = "/usr/share/goldfish/flatpakrefs"
+# The day on which the users were last told that apps could not be installed.
+FAILURE_SHOWN = "/var/lib/goldfish/apps-failure-shown"
 
 
 # --- Texts (English and German, in the system language) ---------------------
@@ -105,6 +109,8 @@ class Notifier:
         return users
 
     def show(self, title, body, final=False):
+        """Returns the number of users who got the notification."""
+        notified = 0
         for user in self.graphical_users():
             try:
                 uid = int(subprocess.run(["id", "-u", user], capture_output=True,
@@ -128,8 +134,10 @@ class Notifier:
                 with open(NOTIFY_FILE, "w", encoding="utf-8") as f:
                     json.dump(self.ids, f)
                 print(f"Notified {user}: {title}: {body}", flush=True)
+                notified += 1
             else:
                 print(f"Could not notify {user}: {result.stderr.strip()}", file=sys.stderr)
+        return notified
 
     def refresh_start_menu(self):
         """ArcMenu leaves out pinned apps that were not installed when the
@@ -198,24 +206,19 @@ def is_url(entry):
     return "://" in entry
 
 
-def download_flatpakref(url):
-    """Download a .flatpakref to a temporary file; returns (path, app id, title)."""
-    result = subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
-                             "--max-time", "60", url], capture_output=True)
-    if result.returncode != 0:
-        raise Offline(f"cannot download {url}: {result.stderr.decode(errors='replace').strip()}")
-    data = result.stdout
+def read_flatpakref(url):
+    """The copy of the .flatpakref of URL in the image; returns (path, app id, title)."""
+    path = os.path.join(FLATPAKREFS, url.rsplit("/", 1)[-1])
     app_id = title = ""
-    for line in data.decode("utf-8", errors="replace").splitlines():
-        if line.startswith("Name="):
-            app_id = line[len("Name="):].strip()
-        elif line.startswith("Title="):
-            title = line[len("Title="):].strip()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("Name="):
+                app_id = line[len("Name="):].strip()
+            elif line.startswith("Title="):
+                title = line[len("Title="):].strip()
     if not app_id:
-        raise RuntimeError(f"{url} is not a .flatpakref file (no Name=)")
-    fd, path = tempfile.mkstemp(suffix=".flatpakref")
-    with os.fdopen(fd, "wb") as f:
-        f.write(data)
+        raise RuntimeError(f"{path} is not a .flatpakref file (no Name=)")
     return path, app_id, title or app_id
 
 
@@ -256,60 +259,85 @@ def configure():
             print(f"Flatpak override for {name} applied.")
 
 
+def entry_app_id(entry):
+    """The app ID of a line of the list (from the .flatpakref copy for a URL)."""
+    return read_flatpakref(entry)[1] if is_url(entry) else entry
+
+
+def remove_unlisted(state, wanted_ids):
+    """Uninstall the apps that this script installed earlier and that are no
+    longer listed. Runs before the installation, so that an app that cannot
+    be installed does not keep them on the device."""
+    for app_id in [a for a in state["installed"] if a not in wanted_ids]:
+        if is_installed(app_id):
+            flatpak("uninstall", "--system", "--noninteractive", "-y", app_id, check=False)
+        if not is_installed(app_id):
+            state["installed"].remove(app_id)
+            save_state(state)
+            print(f"{app_id} is no longer in the list and was uninstalled.")
+        else:
+            print(f"{app_id} is no longer in the list but could not be uninstalled.", file=sys.stderr)
+
+
+def notify_failure(notifier, count):
+    """Tell the users that apps are missing, at most once a day."""
+    today = datetime.date.today().isoformat()
+    try:
+        with open(FAILURE_SHOWN, encoding="utf-8") as f:
+            shown = f.read().strip()
+    except FileNotFoundError:
+        shown = ""
+    if shown == today:
+        print("The users were already told today that apps are missing.")
+        return
+    if not notifier.show(
+        tr("Apps not installed yet", "Apps noch nicht installiert"),
+        tr(f"{count} app(s) could not be installed yet. Further attempts follow "
+           "in the background; is the device online?",
+           f"{count} App(s) konnten noch nicht installiert werden. Weitere Versuche "
+           "folgen im Hintergrund; ist das Gerät online?"),
+        final=True):
+        # Nobody is logged in yet (for example right after boot): try at
+        # the next failure.
+        return
+    os.makedirs(os.path.dirname(FAILURE_SHOWN), exist_ok=True)
+    with open(FAILURE_SHOWN, "w", encoding="utf-8") as f:
+        f.write(today + "\n")
+
+
 def install(notifier):
     """Install missing apps, remove unlisted ones. Raises on failure."""
     state = load_state()
     entries = read_app_list()
-
-    # Which entries are missing? A .flatpakref entry is known by the app ID
-    # remembered when it was installed; an unknown one counts as missing.
-    missing = []
-    wanted_ids = []
-    for entry in entries:
-        app_id = state["refs"].get(entry) if is_url(entry) else entry
-        if app_id:
-            wanted_ids.append(app_id)
-        if not app_id or not is_installed(app_id):
-            missing.append(entry)
+    wanted_ids = [entry_app_id(entry) for entry in entries]
+    missing = [(entry, app_id) for entry, app_id in zip(entries, wanted_ids) if not is_installed(app_id)]
     unlisted = [app_id for app_id in state["installed"] if app_id not in wanted_ids]
 
     if not missing and not unlisted:
         print(f"All {len(entries)} apps of the list are installed.")
         return
 
+    remove_unlisted(state, wanted_ids)
+
     failed = []
     total = len(missing)
-    for number, entry in enumerate(missing, 1):
-        ref_file = None
-        try:
-            if is_url(entry):
-                ref_file, app_id, name = download_flatpakref(entry)
-            else:
-                app_id = entry
-                # The last part of the ID: org.gnome.Calculator -> Calculator
-                name = entry.rsplit(".", 1)[-1]
-            notifier.show(
-                tr("Installing apps", "Apps werden installiert"),
-                tr(f"{number} of {total}: {name}. You can keep working; "
-                   "new apps appear in the start menu.",
-                   f"{number} von {total}: {name}. Sie können weiterarbeiten; "
-                   "neue Apps erscheinen im Startmenü."))
-            if is_url(entry):
-                if is_installed(app_id):
-                    result = 0
-                else:
-                    result = flatpak("install", "--system", "--noninteractive", "-y",
-                                     "--from", ref_file, check=False).returncode
-            else:
-                result = flatpak("install", "--system", "--noninteractive", "-y",
-                                 "flathub", app_id, check=False).returncode
-        except Offline as error:
-            print(error, file=sys.stderr)
-            failed.append(entry)
-            continue
-        finally:
-            if ref_file:
-                os.remove(ref_file)
+    for number, (entry, app_id) in enumerate(missing, 1):
+        if is_url(entry):
+            ref_file, _, name = read_flatpakref(entry)
+        else:
+            # The last part of the ID: org.gnome.Calculator -> Calculator
+            name = entry.rsplit(".", 1)[-1]
+        notifier.show(
+            tr("Installing apps", "Apps werden installiert"),
+            tr(f"{number} of {total}: {name}. You can keep working; "
+               "new apps appear in the start menu.",
+               f"{number} von {total}: {name}. Sie können weiterarbeiten; "
+               "neue Apps erscheinen im Startmenü."))
+        if is_url(entry):
+            command = ["install", "--system", "--noninteractive", "-y", "--from", ref_file]
+        else:
+            command = ["install", "--system", "--noninteractive", "-y", "flathub", app_id]
+        result = flatpak(*command, check=False).returncode
         if result != 0 or not is_installed(app_id):
             failed.append(entry)
             continue
@@ -319,31 +347,13 @@ def install(notifier):
             state["installed"].append(app_id)
         save_state(state)
 
-    if failed:
-        # A banner once per boot; later attempts only update the entry.
-        first_failure = not os.path.exists(FAILURE_SHOWN)
-        open(FAILURE_SHOWN, "w").close()
-        notifier.show(
-            tr("Apps not installed yet", "Apps noch nicht installiert"),
-            tr(f"{len(failed)} app(s) could not be installed yet. "
-               "Another attempt follows in a minute; is the device online?",
-               f"{len(failed)} App(s) konnten noch nicht installiert werden. "
-               "In einer Minute folgt ein neuer Versuch; ist das Gerät online?"),
-            final=first_failure)
-        raise RuntimeError("not installed: " + ", ".join(failed))
-
-    # Apps that this script installed earlier and that are no longer listed.
-    wanted_ids = [state["refs"].get(e) if is_url(e) else e for e in entries]
-    for app_id in [a for a in state["installed"] if a not in wanted_ids]:
-        if is_installed(app_id):
-            flatpak("uninstall", "--system", "--noninteractive", "-y", app_id, check=False)
-        if not is_installed(app_id):
-            state["installed"].remove(app_id)
-            save_state(state)
-            print(f"{app_id} is no longer in the list and was uninstalled.")
     flatpak("uninstall", "--system", "--noninteractive", "-y", "--unused", check=False)
     state["refs"] = {url: app_id for url, app_id in state["refs"].items() if url in entries}
     save_state(state)
+
+    if failed:
+        notify_failure(notifier, len(failed))
+        raise RuntimeError("not installed: " + ", ".join(failed))
 
     if total:
         notifier.show(tr("Apps installed", "Apps installiert"),
@@ -368,7 +378,7 @@ def main(args):
     configure()
     try:
         install(Notifier())
-    except (RuntimeError, Offline) as error:
+    except (RuntimeError, OSError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     if args == ["update"]:

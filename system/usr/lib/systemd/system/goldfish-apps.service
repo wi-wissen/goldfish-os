@@ -1,8 +1,11 @@
 # Installs the apps from config/flatpaks.list system-wide, at every boot (see
 # goldfish-apps). With everything installed it ends after a second. Otherwise
 # it installs the missing apps as soon as the device is online, shows the
-# progress in a notification, and starts again a minute after a failure
-# (offline, interrupted), until all apps are there.
+# progress in a notification, and starts again after a failure (offline,
+# interrupted, an app that cannot be installed), until all apps are there:
+# a minute after the first failure, then with pauses growing in six steps up
+# to an hour (RestartSteps=, RestartMaxDelaySec=, systemd 254 and later), so
+# that a lasting problem does not retry every minute all day.
 [Unit]
 Description=Install the apps of Goldfish OS
 Documentation=man:flatpak(1)
@@ -17,6 +20,8 @@ Type=exec
 ExecStart=/usr/libexec/goldfish/goldfish-apps install
 Restart=on-failure
 RestartSec=1min
+RestartSteps=6
+RestartMaxDelaySec=1h
 # The apps are downloaded in the background, without slowing down the lessons.
 Nice=10
 IOSchedulingClass=idle
