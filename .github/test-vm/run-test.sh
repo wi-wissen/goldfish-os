@@ -1090,6 +1090,11 @@ wake_screen
 in_session goldfish-test-firefox flatpak run org.mozilla.firefox
 sleep 15
 screenshot firefox-start.png
+# The first page after the reset is German too (it was English while
+# Firefox registered the add-ons of the template profile again at the start).
+start_text=$(ocr firefox-start.png)
+grep -q "Neuer Tab" <<< "$start_text" && grep -q "Suche oder Adresse" <<< "$start_text" ||
+    fail "the first new tab page of Firefox is not German (firefox-start.png)"
 # The Flatpak keeps the profile below ~/.var/app/org.mozilla.firefox.
 firefox_home=/var/home/schule/.var/app/org.mozilla.firefox/config/mozilla/firefox
 firefox_profile=$(vm_root "sed -n 's/^Default=//p' ${firefox_home}/installs.ini | head -n 1")
@@ -1176,7 +1181,8 @@ history_count() { # prints the number of history entries of the test pages
     vm_root "rm -rf /tmp/goldfish-places && mkdir /tmp/goldfish-places && cp ${profile_dir}/places.sqlite* /tmp/goldfish-places/ &&
         python3 -c 'import sqlite3; print(sqlite3.connect(\"/tmp/goldfish-places/places.sqlite\").execute(\"select count(*) from moz_places where url like ?\", (\"http://127.0.0.1:8099%\",)).fetchone()[0])'"
 }
-firefox_running() { [ "$(vm_root_succeeds "pgrep -u schule -x firefox > /dev/null")" = yes ]; }
+# The Flatpak's main process is /app/lib/firefox/firefox, named firefox-bin.
+firefox_running() { [ "$(vm_root_succeeds "pgrep -u schule -x firefox-bin > /dev/null")" = yes ]; }
 # Waits up to 30 s for Firefox to end; fails if it is still running.
 wait_firefox_closed() { # what-was-done screenshot
     local _
@@ -1243,7 +1249,7 @@ fi
 echo "before the kill: ${kill_file_note}"
 sleep 2
 [ "$(test_cookies)" = 1 ] || fail "the test page could not set its cookie before the kill"
-vm_root "pkill -KILL -u schule -x firefox" || fail "Firefox was not running"
+vm_root "pkill -KILL -u schule -x firefox-bin" || fail "Firefox was not running"
 wait_firefox_closed "kill -9" firefox-kill-failed.png
 # Firefox cannot delete anything when it is killed; it finishes the deletion
 # when it is started again (a pending sanitization, by design).
