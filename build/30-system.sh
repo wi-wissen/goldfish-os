@@ -87,6 +87,12 @@ systemctl enable \
     goldfish-update.timer \
     goldfish-check-now.socket
 
+# No saved radio switches are restored at boot (airplane mode,
+# Wi-Fi or Bluetooth switched off by a user): systemd-rfkill would set the
+# next user's radios as the last user left them. Without it every radio
+# starts switched on, as the kernel brings it up.
+systemctl mask systemd-rfkill.service systemd-rfkill.socket
+
 # bootc's own update timer would restart the device after an update, and
 # rpm-ostree's automatic updates would compete with goldfish-update. Neither
 # may ever run.
