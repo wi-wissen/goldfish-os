@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Goldfish OS installieren – Schritt für Schritt</title>
+  <meta name="description" content="So wird Goldfish OS auf einem Schulrechner installiert: Download wählen, USB-Stick schreiben, zwei Fragen beantworten, den Rest erledigt der Installer allein.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/install/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/install/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/install/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/install/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../" aria-label="Goldfish OS – Startseite">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="./" aria-current="page">Installation</a>
+          <a href="../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../install/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Goldfish OS installieren, <em>Schritt für Schritt</em>.</h1>
+      <p class="lead">Vom Download bis zum ersten Start: welcher Stick es sein soll, was darauf gehört, welche Fragen der Installer stellt und was danach passiert.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <main id="main">
+    <section class="page-section" id="choose" aria-labelledby="choose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Vorher</span>
+          <h2 id="choose-title">Zwei Sticks zur Auswahl</h2>
+          <p>Beide enthalten denselben Installer, stellen dieselben Fragen und haben dasselbe Laufwerk GOLDFISH für die eigenen Einstellungen. Sie unterscheiden sich darin, woher das System kommt.</p>
+        </div>
+
+        <div class="choice">
+          <div class="card">
+            <h3>Netzwerk-Stick</h3>
+            <p class="file"><code>goldfish-netinstaller-&lt;version&gt;.img.xz</code></p>
+            <ul class="facts">
+              <li><b>Eine Datei mit 650 MiB</b> zum Herunterladen, 1,3 GiB auf dem Stick</li>
+              <li><b>USB-Stick ab 2 GB</b></li>
+              <li>Installiert <b>über das Netzwerk</b>: per Kabel oder mit dem WLAN aus <code>goldfish.env</code></li>
+              <li>Der Stick darf abgezogen werden, sobald der Installer es sagt, noch bevor das Kopieren beginnt</li>
+            </ul>
+            <p class="use">Schnell heruntergeladen und schnell auf mehrere Sticks geschrieben.</p>
+          </div>
+          <div class="card">
+            <h3>Voller Stick</h3>
+            <p class="file"><code>goldfish-installer-&lt;version&gt;.img.xz.001</code> und <code>.002</code></p>
+            <ul class="facts">
+              <li><b>Zwei Teile, 3,2 GiB</b> zum Herunterladen, 4,1 GiB auf dem Stick</li>
+              <li><b>USB-Stick ab 8 GB</b></li>
+              <li>Installiert <b>vom Stick</b>, ohne Netzwerk; kann auch über das Netzwerk installieren</li>
+              <li>Bleibt stecken, bis das Kopieren fertig ist</li>
+            </ul>
+            <p class="use">Für Rechner, die bei der Installation kein Netzwerk haben, oder bei langsamem Netz.</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <p>Außerdem braucht es einen 64-Bit-PC oder Laptop mit UEFI. Secure Boot kann eingeschaltet bleiben: Die Sticks starten mit dem signierten Bootloader von Fedora. <strong>Die Installation löscht die interne Festplatte vollständig.</strong> Beim ersten Start braucht der Rechner Internet, um seine Apps zu installieren.</p>
+          <p>Goldfish OS ist noch im Aufbau, und der Installer wurde bisher in virtuellen Maschinen getestet. Die Bildschirmfotos auf dieser Seite stammen aus diesem automatischen Test.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="steps" aria-labelledby="steps-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Schritt für Schritt</span>
+          <h2 id="steps-title">Vom Download bis zum ersten Start</h2>
+        </div>
+
+        <ol class="install-steps">
+          <li class="card text-only" id="download">
+            <div>
+              <h3>Herunterladen</h3>
+              <p>Die <a href="https://github.com/wi-wissen/goldfish-os/releases">Release-Seite auf GitHub</a> öffnen und in einen gemeinsamen Ordner entweder den Netzwerk-Stick oder beide Teile des vollen Sticks herunterladen, dazu die Datei <code>SHA256SUMS</code> mit den Prüfsummen aller Dateien. Steht dort noch kein Release, wird das erste gerade vorbereitet.</p>
+            </div>
+          </li>
+
+          <li class="card text-only" id="join">
+            <div>
+              <h3>Teile zusammenfügen und Download prüfen</h3>
+              <p>Der volle Stick kommt in zwei Teilen, weil eine Datei in einem GitHub-Release kleiner als 2 GiB sein muss. Im Download-Ordner werden sie zu einer Datei zusammengefügt (<code>&lt;version&gt;</code> durch die Version aus den Dateinamen ersetzen). Der Netzwerk-Stick ist schon eine einzige Datei.</p>
+              <span class="os-label">Windows (Eingabeaufforderung), oder die Datei <code>.001</code> mit 7-Zip öffnen</span>
+              <pre class="code">copy /b goldfish-installer-&lt;version&gt;.img.xz.001 + goldfish-installer-&lt;version&gt;.img.xz.002 goldfish-installer-&lt;version&gt;.img.xz</pre>
+              <span class="os-label">Linux und macOS</span>
+              <pre class="code">cat goldfish-installer-&lt;version&gt;.img.xz.0* &gt; goldfish-installer-&lt;version&gt;.img.xz</pre>
+              <p>Zum Prüfen unter Linux im Download-Ordner <code>sha256sum -c --ignore-missing SHA256SUMS</code> ausführen. Unter Windows die Ausgabe von <code>certutil -hashfile goldfish-installer-&lt;version&gt;.img.xz SHA256</code> (oder für die Datei des Netzwerk-Sticks) mit ihrer Zeile in <code>SHA256SUMS</code> vergleichen.</p>
+            </div>
+          </li>
+
+          <li class="card text-only" id="flash">
+            <div>
+              <h3>Stick schreiben</h3>
+              <p>Rufus (im DD-Modus), balenaEtcher und Fedora Media Writer schreiben die Datei <code>.img.xz</code> direkt; entpacken ist nicht nötig. Rufus läuft unter Windows, balenaEtcher und Fedora Media Writer unter Windows, macOS und Linux. Alles, was vorher auf dem Stick war, wird überschrieben.</p>
+              <p>Danach erscheint der Stick als Laufwerk mit dem Namen <strong>GOLDFISH</strong>.</p>
+            </div>
+          </li>
+
+          <li class="card text-only" id="settings">
+            <div>
+              <h3>Einstellungen auf den Stick legen <span class="optional">Optional</span></h3>
+              <p>Auf dem Laufwerk GOLDFISH die Datei <code>goldfish.env.example</code> kopieren, die Kopie <code>goldfish.env</code> nennen und mit dem Editor, TextEdit oder einem anderen Texteditor ausfüllen:</p>
+              <pre class="code">ADMIN_PASSWORD="…"
+WIFI_SSID="Schul-WLAN"
+WIFI_PASSWORD="…"
+#WIFI_HIDDEN=yes
+#BOOKMARKS="LernSax|https://www.lernsax.de;Vertretungsplan|https://example.org/plan"</pre>
+              <ul>
+                <li><code>ADMIN_PASSWORD</code>: das Passwort des Kontos <code>admin</code> auf jedem Rechner, der von diesem Stick installiert wird.</li>
+                <li><code>WIFI_SSID</code> und <code>WIFI_PASSWORD</code>: das WLAN, in das sich die Rechner einwählen (WPA2 oder WPA3 Personal, Passwort mit 8 bis 63 Zeichen). Für Rechner nur am Kabel beide weglassen. <code>WIFI_HIDDEN=yes</code> gilt für ein Netz, das seinen Namen nicht anzeigt.</li>
+                <li><code>BOOKMARKS</code>: Lesezeichen für die Firefox-Symbolleiste, als <code>Titel|URL</code>, getrennt durch <code>;</code>.</li>
+                <li>Ein Bild mit dem Namen <code>wallpaper.jpg</code> auf dem Laufwerk ersetzt auf diesen Rechnern das Standard-Hintergrundbild.</li>
+              </ul>
+              <p>Ohne <code>goldfish.env</code> fragt der Installer auf jedem Rechner nach WLAN und Admin-Passwort. Er bricht ab, bevor er etwas löscht, wenn ein Wert nicht funktionieren würde, zum Beispiel das Beispiel-Passwort. Die Passwörter liegen nur auf dem Stick und auf den Rechnern, nie im Repository: Den Stick gut aufbewahren.</p>
+            </div>
+          </li>
+
+          <li class="card" id="boot">
+            <div>
+              <h3>Rechner vom Stick starten</h3>
+              <p>Stick einstecken und den Rechner einschalten. Im Bootmenü der Firmware den Stick wählen; mit welcher Taste es sich öffnet, hängt vom Hersteller ab.</p>
+              <p>Auf dem vollen Stick ist <em>Von diesem Stick installieren</em> vorgewählt und startet nach ein paar Sekunden von selbst; der zweite Eintrag ist <em>Aus dem Netzwerk installieren</em>. Der Netzwerk-Stick hat nur <em>Aus dem Netzwerk installieren</em>. Dieser Eintrag nimmt ein Netzwerkkabel, wenn eines steckt, und sonst das WLAN aus <code>goldfish.env</code>.</p>
+            </div>
+            <div>
+              <figure class="shot">
+                <a class="zoom" href="../../img/install/boot-menu-full-768.webp" data-zoom="install">
+                  <img src="../../img/install/boot-menu-full-768.webp" width="768" height="173" loading="lazy" alt="Bootmenü des vollen Sticks mit zwei Einträgen: Von diesem Stick installieren (ausgewählt) und Aus dem Netzwerk installieren.">
+                </a>
+                <figcaption>Bootmenü des vollen Sticks: „Von diesem Stick installieren“ und „Aus dem Netzwerk installieren“.</figcaption>
+              </figure>
+              <figure class="shot">
+                <a class="zoom" href="../../img/install/boot-menu-network-768.webp" data-zoom="install">
+                  <img src="../../img/install/boot-menu-network-768.webp" width="768" height="173" loading="lazy" alt="Bootmenü des Netzwerk-Sticks mit dem einzigen Eintrag Aus dem Netzwerk installieren.">
+                </a>
+                <figcaption>Bootmenü des Netzwerk-Sticks: nur „Aus dem Netzwerk installieren“.</figcaption>
+              </figure>
+            </div>
+          </li>
+
+          <li class="card" id="questions">
+            <div>
+              <h3>Fragen beantworten</h3>
+              <p>Liegt keine <code>goldfish.env</code> auf dem Stick, fragt der Installer zuerst nach WLAN-Name, WLAN-Passwort und Admin-Passwort. Passwörter werden zweimal eingegeben und nicht angezeigt.</p>
+              <p>Dann kommen die zwei Fragen jeder Installation: <strong>Raum</strong> und <strong>Nummer</strong>, aus Buchstaben und Ziffern, zum Beispiel <code>204</code>, <code>vr1</code> oder <code>laptop</code> und <code>07</code>. Daraus wird der Name des Rechners, hier <code>vr1-03</code>.</p>
+            </div>
+            <div>
+              <figure class="shot">
+                <a class="zoom" href="../../img/install/settings-788.webp" data-zoom="install">
+                  <img src="../../img/install/settings-788.webp" width="788" height="163" loading="lazy" alt="Installer-Bildschirm: Auf dem Stick liegt keine goldfish.env. Bitte die Einstellungen für dieses Gerät eingeben. Darunter die Frage nach dem WLAN-Namen.">
+                </a>
+                <figcaption>Nur ohne <code>goldfish.env</code>: Der Installer fragt nach den Einstellungen des Geräts.</figcaption>
+              </figure>
+              <figure class="shot">
+                <a class="zoom" href="../../img/install/room-number-608.webp" data-zoom="install">
+                  <img src="../../img/install/room-number-608.webp" width="608" height="148" loading="lazy" alt="Installer-Bildschirm mit den Antworten Raum vr1 und Nummer 03.">
+                </a>
+                <figcaption>Raum und Nummer, hier <code>vr1</code> und <code>03</code>.</figcaption>
+              </figure>
+            </div>
+          </li>
+
+          <li class="card" id="disk">
+            <div>
+              <h3>Festplatte wählen <span class="optional">Nur bei mehreren</span></h3>
+              <p>Goldfish OS belegt immer eine ganze eingebaute Festplatte, nie den Stick, eine andere USB-Platte, eine Speicherkarte oder eine Platte unter 20 GB. Bei nur einer eingebauten Festplatte gibt es keine Frage.</p>
+              <p>Bei mehreren listet der Installer sie mit Modell, Größe und Anschluss auf und fragt nach der Nummer der Platte, die gelöscht werden soll. Eine Vorgabe gibt es nicht.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/install/disk-choice-528.webp" data-zoom="install">
+                <img src="../../img/install/disk-choice-528.webp" width="528" height="240" loading="lazy" alt="Installer-Bildschirm: Dieses Gerät hat mehrere eingebaute Festplatten, eine nummerierte Liste mit zwei Platten, der Hinweis, dass die gewählte Platte vollständig gelöscht wird, und die Frage nach der Nummer der Platte.">
+              </a>
+              <figcaption>Eine nummerierte Liste der eingebauten Platten; die gewählte wird vollständig gelöscht.</figcaption>
+            </figure>
+          </li>
+
+          <li class="card" id="summary">
+            <div>
+              <h3>Zusammenfassung prüfen</h3>
+              <p>Der Installer zeigt fünf Sekunden lang Gerätenamen und Zielplatte. Eine beliebige Taste bricht ab, und die Fragen beginnen von vorn. Sonst schreibt er eine Zeile für den Rechner in <code>inventory.csv</code> auf dem Stick und löscht dann die Platte.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/install/summary-648.webp" data-zoom="install">
+                <img src="../../img/install/summary-648.webp" width="648" height="213" loading="lazy" alt="Installer-Bildschirm: Gerätename vr1-03, die Zielplatte, die rote Warnung Alles auf dieser Platte wird gelöscht und ein Countdown: Die Installation beginnt in 4 s. Abbrechen mit einer beliebigen Taste.">
+              </a>
+              <figcaption>Gerätename, Zielplatte und ein Countdown von fünf Sekunden.</figcaption>
+            </figure>
+          </li>
+
+          <li class="card" id="installing">
+            <div>
+              <h3>Warten, bis es installiert ist</h3>
+              <p>Die Installation dauert etwa 10 bis 30 Minuten und braucht niemanden an der Tastatur.</p>
+              <p>Bei <em>Aus dem Netzwerk installieren</em> erscheint „Sie können den Stick jetzt abziehen“, sobald die Verbindung geprüft ist und die Inventarzeile auf dem Stick steht. Erst dann den Stick abziehen, nicht früher; er ist dann frei für den nächsten Rechner. Bei <em>Von diesem Stick installieren</em> bleibt der Stick stecken.</p>
+            </div>
+            <div>
+              <figure class="shot">
+                <a class="zoom" href="../../img/install/remove-stick-now-898.webp" data-zoom="install">
+                  <img src="../../img/install/remove-stick-now-898.webp" width="898" height="148" loading="lazy" alt="Installer-Bildschirm, in Grün: Sie können den Stick jetzt abziehen. Darunter: Goldfish OS wird installiert. Das dauert etwa 10 bis 30 Minuten; das Gerät startet danach von selbst neu.">
+                </a>
+                <figcaption>Aus dem Netzwerk installieren: Der Stick kann jetzt ab.</figcaption>
+              </figure>
+              <figure class="shot">
+                <a class="zoom" href="../../img/install/installing-898.webp" data-zoom="install">
+                  <img src="../../img/install/installing-898.webp" width="898" height="298" loading="lazy" alt="Installer-Bildschirm mit dem Fortschritt der Installation: das Abbild, das installiert wird, und die interne Platte, die gelöscht und neu eingeteilt wird.">
+                </a>
+                <figcaption>Der Installer löscht die Platte und kopiert das System.</figcaption>
+              </figure>
+            </div>
+          </li>
+
+          <li class="card" id="finished">
+            <div>
+              <h3>Stick abziehen</h3>
+              <p>Bei <em>Von diesem Stick installieren</em> meldet der Bildschirm, dass die Installation abgeschlossen ist: Stick abziehen, und der Rechner startet neu (oder Eingabetaste). Bei <em>Aus dem Netzwerk installieren</em> startet er nach zehn Sekunden von selbst neu.</p>
+              <p>Geht etwas schief, steht es auf dem Bildschirm, das Protokoll liegt als <code>goldfish-install.log</code> auf dem Stick, und die Eingabetaste beginnt von vorn.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/install/finished-898.webp" data-zoom="install">
+                <img src="../../img/install/finished-898.webp" width="898" height="148" loading="lazy" alt="Installer-Bildschirm, in Grün: Die Installation ist abgeschlossen. Darunter: Bitte jetzt den Stick abziehen. Das Gerät startet neu, sobald er abgezogen ist (oder Eingabetaste).">
+              </a>
+              <figcaption>Von diesem Stick installieren: fertig, zum Neustart den Stick abziehen.</figcaption>
+            </figure>
+          </li>
+
+          <li class="card" id="first-start">
+            <div>
+              <h3>Der erste Start</h3>
+              <p>Der Rechner startet von seiner eigenen Platte und meldet sich selbst mit dem gemeinsamen Konto an. Er verbindet sich mit dem Netzwerk und installiert die Apps; eine Benachrichtigung zeigt den Fortschritt, und der Desktop lässt sich währenddessen schon benutzen. Ohne Netzwerk versucht er es einfach jede Minute wieder.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/install/first-start-1600.webp" data-zoom="install">
+                <img src="../../img/install/first-start-800.webp" srcset="../../img/install/first-start-800.webp 800w, ../../img/install/first-start-1600.webp 1600w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="Der Desktop beim ersten Start mit der Benachrichtigung: Apps werden installiert, 1 von 14, Sie können weiterarbeiten.">
+              </a>
+              <figcaption>Der erste Start: Die Apps werden im Hintergrund installiert.</figcaption>
+            </figure>
+          </li>
+
+          <li class="card" id="device-info">
+            <div>
+              <h3>Geräteinfo ansehen</h3>
+              <p><strong>Geräteinfo</strong> im Startmenü öffnen. Es zeigt Gerätenamen, laufende Version, Erstellungsdatum, die letzte Update-Prüfung und ob ein Update auf den Neustart wartet. Wer prüfen will, ob ein Update überall angekommen ist, vergleicht die Version mit dem neuesten Build auf GitHub.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../img/install/device-info-520.webp" data-zoom="install">
+                <img src="../../img/install/device-info-520.webp" width="520" height="600" loading="lazy" alt="Das Fenster Geräteinfo mit dem Goldfisch-Logo, Gerätename, Version, Erstellungsdatum, letzter Update-Prüfung und der Angabe, ob ein Update auf den Neustart wartet.">
+              </a>
+              <figcaption>Geräteinfo im Test, mit einem Update, das auf den nächsten Neustart wartet.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="after" aria-labelledby="after-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Danach</span>
+          <h2 id="after-title">Wenn die Rechner installiert sind</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Die Inventarliste</h3>
+            <p><code>inventory.csv</code> auf dem Laufwerk GOLDFISH hat eine Zeile pro installiertem Rechner: Name, Raum, Nummer, MAC-Adressen, Seriennummer, Datum und Version. Excel öffnet sie in Spalten.</p>
+          </div>
+          <div class="card">
+            <h3>Firmware sperren</h3>
+            <p>Wer einen Rechner von einem eigenen USB-Stick startet, umgeht jeden Schutz. Auf jedem Rechner ein Firmware-Passwort (BIOS/UEFI) setzen und das Starten von USB abschalten.</p>
+          </div>
+          <div class="card">
+            <h3>Später etwas ändern</h3>
+            <p>Das Konto <code>admin</code> hat das Werkzeug <em>Geräte-Einrichtung</em>, das dieselben Fragen wie der Installer stellt und die Antworten übernimmt. Updates kommen von selbst.</p>
+          </div>
+        </div>
+        <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#installer-stick" hreflang="en">README auf GitHub</a> (auf Englisch).</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Apache-2.0-Lizenz und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../install/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
