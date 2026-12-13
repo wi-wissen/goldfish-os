@@ -363,6 +363,58 @@ def install(notifier):
     print(f"All {len(entries)} apps of the list are installed.")
 
 
+# Catching up on devices that are switched on only briefly: the daily app
+# update waits a random time of up to APPS_UPDATE_RANDOM_DELAY after boot, so
+# a device that runs for 45 minutes a day would run it on only some days.
+# The boot run counts the boots on which the last completed update is older
+# than a day (at most once per boot); from the CATCHUP_BOOTS-th such boot on
+# it starts the update right away. A completed update sets the count back.
+CATCHUP_BOOTS = 3
+UPDATE_DUE_SECONDS = 24 * 3600
+APPS_UPDATE_UNIT = "goldfish-apps-update.service"
+
+
+def boot_id():
+    with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def now_seconds():
+    return int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+
+
+def catch_up():
+    """After the boot run: count this boot if the app update is due, and
+    start it at once from the CATCHUP_BOOTS-th such boot on."""
+    state = load_state()
+    last = state.get("last_update")
+    if last is None:
+        # First run on this device (or before this was recorded): the apps
+        # have just been installed or checked, so they count as up to date.
+        state["last_update"] = now_seconds()
+        save_state(state)
+        return
+    if now_seconds() - int(last) < UPDATE_DUE_SECONDS:
+        return
+    if state.get("update_pending_boot_id") != boot_id():
+        state["update_pending_boots"] = int(state.get("update_pending_boots", 0)) + 1
+        state["update_pending_boot_id"] = boot_id()
+        save_state(state)
+    pending = int(state.get("update_pending_boots", 0))
+    print(f"The app update is due ({pending} boot(s) without a completed update).")
+    if pending >= CATCHUP_BOOTS:
+        print("Starting the app update now instead of after the random delay.")
+        # It waits for the lock this run holds.
+        subprocess.run(["systemctl", "start", "--no-block", APPS_UPDATE_UNIT], check=False)
+
+
+def update_done():
+    state = load_state()
+    state["last_update"] = now_seconds()
+    state["update_pending_boots"] = 0
+    save_state(state)
+
+
 def main(args):
     if os.geteuid() != 0:
         print("goldfish-apps must run as root.", file=sys.stderr)
@@ -386,7 +438,10 @@ def main(args):
         # they are started again.
         result = flatpak("update", "--system", "--noninteractive", "-y", check=False)
         flatpak("uninstall", "--system", "--noninteractive", "-y", "--unused", check=False)
+        if result.returncode == 0:
+            update_done()
         return result.returncode
+    catch_up()
     return 0
 
 
