@@ -26,6 +26,9 @@ Commands (each prints one line of JSON):
                          bookmarks toolbar and the account button are shown
     toolbars-page URL    loads URL in the current tab and reports the same
     policy-errors        what about:policies would list under Errors
+    state                version, languages, add-ons and packaging of Firefox
+    video URL            opens a video file and reports what was decoded
+    quit                 quits Firefox
 """
 
 import json
@@ -135,6 +138,51 @@ return {
 };
 """
 
+# Version, language and add-ons of the running Firefox, and how it is
+# packaged (Flatpak or not, file dialogs through the portal or its own).
+STATE = """
+const resolve = arguments[arguments.length - 1];
+const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+const pref = (name) => {
+    const type = Services.prefs.getPrefType(name);
+    if (type == Services.prefs.PREF_INT) return Services.prefs.getIntPref(name);
+    if (type == Services.prefs.PREF_BOOL) return Services.prefs.getBoolPref(name);
+    if (type == Services.prefs.PREF_STRING) return Services.prefs.getStringPref(name);
+    return null;
+};
+let sysconfd = null;
+try { sysconfd = Services.dirsvc.get("SysConfD", Ci.nsIFile).path; } catch (e) {}
+AddonManager.getAllAddons().then(all => resolve({
+    version: Services.appinfo.version,
+    buildID: Services.appinfo.appBuildID,
+    appLocales: Services.locale.appLocalesAsBCP47,
+    requestedLocales: Services.locale.requestedLocales,
+    profile: Services.dirsvc.get("ProfD", Ci.nsIFile).path,
+    sysconfd,
+    policiesStatus: Services.policies.status,
+    filePickerPortal: pref("widget.use-xdg-desktop-portal.file-picker"),
+    downloadDir: pref("browser.download.dir"),
+    addons: all.filter(a => !a.isBuiltin && !a.isSystem && a.type != "theme")
+        .map(a => ({id: a.id, version: a.version, active: a.isActive, appDisabled: a.appDisabled,
+                    location: a.location ? a.location.name : null})),
+}));
+"""
+
+# Plays the first <video> of the current page and reports what was decoded.
+VIDEO = """
+const resolve = arguments[arguments.length - 1];
+const v = document.querySelector("video");
+if (!v) { resolve({found: false}); return; }
+v.muted = false;
+v.play().catch(e => {});
+setTimeout(() => {
+    const q = v.getVideoPlaybackQuality();
+    resolve({found: true, currentTime: v.currentTime, paused: v.paused, error: v.error ? v.error.code : null,
+             videoWidth: v.videoWidth, videoHeight: v.videoHeight, hasAudio: v.mozHasAudio,
+             decodedFrames: q.totalVideoFrames, droppedFrames: q.droppedVideoFrames});
+}, 6000);
+"""
+
 # What about:policies lists under Errors (aboutPolicies.js, generateErrors).
 POLICY_ERRORS = """
 const {PolicyFailures} = ChromeUtils.importESModule("resource://gre/modules/PoliciesHelpers.sys.mjs");
@@ -207,6 +255,18 @@ def main(argv):
                           "const t = b.querySelector('.unified-extensions-item-action-button') || b;"
                           "t.click();"
                           "return {found: true, shown, clicked: t.id};", [argv[1]])
+    elif command == "state":
+        result = m.chrome(STATE, asynchronous=True)
+    elif command == "video":
+        # Opens URL (a video file) in the current tab and plays it.
+        m.command("WebDriver:Navigate", {"url": argv[1]})
+        time.sleep(3)
+        result = m.command("WebDriver:ExecuteAsyncScript", {"script": VIDEO, "args": [],
+                                                             "scriptTimeout": 60000}).get("value")
+    elif command == "quit":
+        m.command("Marionette:Quit", {"flags": ["eAttemptQuit"]})
+        print(json.dumps({"quit": True}))
+        return
     elif command == "policy-errors":
         result = m.chrome(POLICY_ERRORS)
     elif command == "about-config":
