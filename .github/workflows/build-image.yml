@@ -59,9 +59,9 @@ jobs:
       packages: write
 
     outputs:
-      pushed: ${{ steps.push.outputs.pushed }}
-      version: ${{ steps.push.outputs.version }}
-      image: ${{ steps.push.outputs.image }}
+      pushed: ${{ steps.push.outputs.pushed || steps.push_trial.outputs.pushed }}
+      version: ${{ steps.push.outputs.version || steps.push_trial.outputs.version }}
+      image: ${{ steps.push.outputs.image || steps.push_trial.outputs.image }}
 
     steps:
       - name: Checkout
@@ -121,6 +121,13 @@ jobs:
           fi
 
           version="${today}.$((last + 1))"
+          # TRIAL BRANCHES ONLY (not for main): a run on a claude/trial branch
+          # gets a version tag of its own, outside the YYYY.MM.DD.N series,
+          # so that it never takes a number of main's builds.
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            slug=$(sed -e 's|^refs/heads/||' -e 's|^claude/||' -e 's|[^A-Za-z0-9_.-]|-|g' <<< "$GITHUB_REF")
+            version="trial-${slug}-${GITHUB_RUN_NUMBER}"
+          fi
           echo "VERSION=${version}" >> "$GITHUB_ENV"
           echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           echo "Version: ${version}"
@@ -165,6 +172,22 @@ jobs:
           check "os-release GOLDFISH_BUILD_DATE" "$(sed -n 's/^GOLDFISH_BUILD_DATE=//p' <<< "$os_release")" "$BUILD_DATE"
           check "os-release GOLDFISH_GIT_COMMIT" "$(sed -n 's/^GOLDFISH_GIT_COMMIT=//p' <<< "$os_release")" "$GITHUB_SHA"
           echo "All version fields are set."
+
+      - name: Push trial image as :trial-<branch>-<run> (trial branches only)
+        id: push_trial
+        # TRIAL BRANCHES ONLY: pushes the image under its trial tag so that
+        # the VM test can pull it. The release job checks the branch itself
+        # and never runs for these images.
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          case "$VERSION" in trial-*) ;; *) echo "::error::not a trial version: ${VERSION}"; exit 1 ;; esac
+          podman push "${IMAGE}:${VERSION}"
+          {
+            echo "pushed=true"
+            echo "version=${VERSION}"
+            echo "image=${IMAGE}:${VERSION}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Push to GHCR as :<version>
         id: push
