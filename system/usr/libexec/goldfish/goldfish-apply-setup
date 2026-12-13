@@ -56,7 +56,12 @@ ADMIN_USER = "admin"
 WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"
 WALLPAPER = "/etc/goldfish/wallpaper.jpg"
 FIREFOX_BASE_POLICY = "/usr/share/goldfish/firefox/policies.json"
-FIREFOX_POLICY = "/etc/firefox/policies/policies.json"
+# The extension point org.mozilla.firefox.systemconfig of the Firefox
+# Flatpak: Flatpak mounts this directory read-only at /app/etc/firefox in the
+# sandbox, where Firefox reads policies/policies.json. Only root can write
+# below /var/lib/flatpak.
+FIREFOX_POLICY = ("/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/"
+                  f"{os.uname().machine}/stable/policies/policies.json")
 # Read by the boot menu (GRUB); see set_boot_menu_password.
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
 # PBKDF2 rounds of the boot menu password hash (grub2-mkpasswd-pbkdf2 uses
@@ -302,10 +307,11 @@ def set_boot_menu_password(password):
 def write_firefox_policy():
     """Combine the policies from the image with this device's bookmarks.
 
-    Firefox reads only one policies.json, and /etc/firefox/policies wins over
-    the copy in the Firefox directory. So the device's file must contain the
-    image's policies as well. goldfish-firefox-policy.service rewrites it at
-    every boot, so changed image policies reach the device with an update.
+    Firefox reads only one policies.json, so the device's file must contain
+    the image's policies as well. It goes to the extension point of the
+    Firefox Flatpak (FIREFOX_POLICY). goldfish-firefox-policy.service rewrites
+    it at every boot, so changed image policies reach the device with an
+    update.
     """
     policy = {"policies": {}}
     if os.path.exists(FIREFOX_BASE_POLICY):

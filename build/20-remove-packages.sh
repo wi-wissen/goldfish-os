@@ -12,6 +12,9 @@
 #   a password of their own and later watch or control the session of the
 #   next user. Nothing else in the image depends on them (checked with
 #   "rpm -e --test"); without them, Settings shows no such switches.
+# - Firefox and its language packs: Goldfish OS uses the Firefox Flatpak from
+#   Flathub (config/flatpaks.list); its profile and policies come from
+#   build/firefox-profile.sh and build/75-firefox.sh.
 set -euo pipefail
 
 dnf5 remove -y \
@@ -21,7 +24,9 @@ dnf5 remove -y \
     gnome-tour \
     gnome-remote-desktop \
     gnome-user-share \
-    rygel
+    rygel \
+    firefox \
+    firefox-langpacks
 
 # dnf leaves runtime and repository state behind that does not belong in an
 # image; bootc container lint warns about it.

@@ -511,7 +511,11 @@ if [ "$mode" = stick ]; then
     else
         echo "SKIP: the installed image does not know WIFI_HIDDEN yet"
     fi
-    sudo grep -q 'lernsax' "$deploy/etc/firefox/policies/policies.json" || fail "the bookmarks are missing"
+    # The Firefox policy: in /etc/firefox (Firefox RPM) or, with the Firefox
+    # Flatpak, at its extension point below /var/lib/flatpak.
+    sudo grep -q 'lernsax' "$deploy/etc/firefox/policies/policies.json" 2> /dev/null ||
+        sudo grep -q 'lernsax' "$var"/lib/flatpak/extension/org.mozilla.firefox.systemconfig/*/stable/policies/policies.json ||
+        fail "the bookmarks are missing"
     pass "Wi-Fi connection and bookmarks from the stick's goldfish.env applied"
 else
     grep -a -q 'disk chosen by number 1: /dev/nvme0n1' "$artifacts/installer.log" ||
