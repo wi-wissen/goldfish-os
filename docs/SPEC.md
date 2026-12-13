@@ -162,6 +162,7 @@ Set through `policies.json`:
 
 - uBlock Origin and Unhook are installed and cannot be removed; uBlock Origin has the German filter list enabled.
 - QR Beam is installed and cannot be removed, like uBlock Origin and Unhook: it shows the address of the current page large and as a QR code, for projectors in the classroom.
+- *Maintainer's instruction of 13 Dec:* "I still don't care about cookies" (`idcac-pub@guus.ninja`, from addons.mozilla.org) is installed and cannot be removed, like the others: cookies are deleted when Firefox closes, so without it every site would ask for cookie consent again each time. Its button is not pinned to the toolbar.
 - German interface, English available.
 - Clean start page: no sponsored tiles, no recommended stories, no first-run and "what's new" pages.
 - Passwords are not offered for saving; telemetry and the default-browser question are off.

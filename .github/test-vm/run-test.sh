@@ -52,7 +52,7 @@
 #        check 17 every app starts in schule's session and shows a window
 #        check 18 Video Player plays H.264 (MP4), H.265 (MKV) and VP9 (WebM)
 #        check 19 Concat cuts and exports a video (through its MCP interface)
-#        check 20 Firefox shows uBlock Origin, Unhook and QR Beam, the Unhook
+#        check 20 Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, the Unhook
 #                 switches are set, the policies are active
 #        check 21 LibreOffice keeps the page breaks of a Word file with Aptos,
 #                 Calibri and Arial; tabbed interface in German
@@ -1055,7 +1055,7 @@ firefox_tab() { # url screenshot
 firefox_tab about:addons firefox-addons.png
 addons_text=$(ocr firefox-addons.png)
 # QR Beam's name in its manifest is "QRbeam"; "Erweiterungen" shows the German UI.
-for name in "uBlock Origin" "Unhook" "QR ?beam" "Erweiterungen"; do
+for name in "uBlock Origin" "Unhook" "QR ?beam" "care about cookies" "Erweiterungen"; do
     grep -q -i -E "$name" <<< "$addons_text" || fail "about:addons does not show '${name}' (firefox-addons.png)"
 done
 unhook_uuid=$(vm_root "grep -o 'myallychou@gmail.com[^,]*' ${profile_dir}/prefs.js | grep -o '[0-9a-f]\{8\}-[0-9a-f-]\{27\}'")
@@ -1243,7 +1243,7 @@ vm_root "ls -d ${profile_dir}/storage/default/moz-extension* | wc -l" | tee "$wo
 [ "$(cat "$work/extension-storage-count")" -ge 1 ] || fail "the extensions' storage is gone after closing Firefox"
 vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version, active, userDisabled}' ${profile_dir}/extensions.json" |
     tee "$artifacts/firefox-extensions.txt"
-for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io; do
+for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io idcac-pub@guus.ninja; do
     grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in schule's Firefox"
 done
 # The buttons of uBlock Origin and Unhook sit in the toolbar ("default_area":
@@ -1257,7 +1257,8 @@ navbar = state["placements"]["nav-bar"]
 # QR Beam has no toolbar button: its button sits in the address bar of web pages.
 wanted = ["ublock0_raymondhill_net-browser-action", "myallychou_gmail_com-browser-action"]
 print("toolbar:", navbar)
-sys.exit(0 if all(w in navbar for w in wanted) else 1)
+# The cookie extension is not pinned, to keep the toolbar short.
+sys.exit(0 if all(w in navbar for w in wanted) and "idcac-pub_guus_ninja-browser-action" not in navbar else 1)
 PY
 vm_root "python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute(\"select data from storage_sync_data where ext_id = ?\", (\"myallychou@gmail.com\",)).fetchone()[0])' ${profile_dir}/storage-sync-v2.sqlite" \
     > "$artifacts/unhook-storage.json"
@@ -1270,7 +1271,7 @@ print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
 pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-settings-*.png, firefox-english.png, firefox-restart.png)"
-pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png; uBlock Origin and Unhook in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
+pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin and Unhook in the toolbar, QR Beam in the address bar, the cookie extension in the extensions menu), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"
