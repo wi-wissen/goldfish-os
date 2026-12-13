@@ -2209,16 +2209,58 @@ printf '%s\n' "$admin_password" 'WALLPAPER=default' |
 [ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /usr/share/goldfish/wallpaper.jpg ] ||
     fail "WALLPAPER=default did not switch to the image's wallpaper"
 pass "Device setup: WALLPAPER=default removes the device's wallpaper and uses the image's at once"
-# For the website: Device setup in front of the image's wallpaper, and Device
-# Info without a notification banner on the screen (banners off for a moment).
-show_as_root goldfish-test-device-setup-2 goldfish-device-setup
-sleep 8
-screenshot device-setup-wallpaper.png
-stop_as_root goldfish-test-device-setup-2
-vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect gsettings set org.gnome.desktop.notifications show-banners false" || true
+log "website screenshots: default wallpaper, no notification, names as at a school"
+# Only pictures for the website (site-*.png), no checks. goldfish-apps keeps
+# trying the app of check 16c that cannot be installed, and its notification
+# would be on every picture: it is stopped and its notifications are closed,
+# and started again afterwards. Room, number, Wi-Fi name, device name and
+# bookmarks are set for the pictures only and put back afterwards.
+vm_root "systemctl stop goldfish-apps.service;
+    for id in \$(jq -r '.[]' /run/goldfish/apps-notifications.json 2> /dev/null); do
+        runuser -u schule -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus gdbus call --session \
+            --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+            --method org.freedesktop.Notifications.CloseNotification \$id > /dev/null;
+    done" || true
+vm_root "cp -a /etc/goldfish/device.env /root/device.env.site && hostname > /root/hostname.site &&
+    sed -i -e '/^ROOM=/d' -e '/^NUMBER=/d' -e '/^WIFI_SSID=/d' -e '/^BOOKMARKS=/d' /etc/goldfish/device.env &&
+    printf '%s\\n' 'ROOM=\"r101\"' 'NUMBER=\"07\"' 'WIFI_SSID=\"Schule\"' \
+        'BOOKMARKS=\"LernSax|https://www.lernsax.de;Stundenplan|https://example.org/plan\"' >> /etc/goldfish/device.env &&
+    hostname r101-07 && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only" || true
 sleep 10
-device_info_screenshot device-info-clean.png
-vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect gsettings reset org.gnome.desktop.notifications show-banners" || true
+wake_screen
+show_as_root goldfish-site-device-setup goldfish-device-setup
+sleep 8
+screenshot site-device-setup.png
+stop_as_root goldfish-site-device-setup
+device_info_screenshot site-device-info.png
+# Concat with a project of the test video under a neutral name.
+if [ -f "$work/videos/concat-h264.mp4" ]; then
+    vm_ssh "cat > /tmp/goldfish-concat-export.py" < "$here/concat-export.py"
+    put_schule "$work/videos/concat-h264.mp4" Videos/wasserkreislauf.mp4
+    as_schule "CONCAT_PROJECT=Wasserkreislauf python3 /tmp/goldfish-concat-export.py /var/home/schule/Videos/wasserkreislauf.mp4 /var/home/schule/Videos/wasserkreislauf-export.mp4" \
+        > "$artifacts/site-concat.log" 2>&1 || true
+    wake_screen
+    in_session goldfish-site-concat flatpak run app.concat.editor
+    sleep 15
+    screenshot site-concat-start.png
+    close_app app.concat.editor
+    in_session goldfish-site-concat-project flatpak run app.concat.editor --project /var/home/schule/Videos/Wasserkreislauf
+    sleep 15
+    screenshot site-concat.png
+    close_app app.concat.editor
+fi
+# Firefox as schule starts it (without Marionette, so without the striped
+# address bar of remote control), on its start page.
+wake_screen
+in_session goldfish-site-firefox flatpak run org.mozilla.firefox
+sleep 15
+screenshot site-firefox.png
+close_app org.mozilla.firefox
+vm_root "cp -a /root/device.env.site /etc/goldfish/device.env && hostname \$(cat /root/hostname.site) &&
+    rm /root/device.env.site /root/hostname.site && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
+    systemctl start --no-block goldfish-apps.service" ||
+    fail "the settings changed for the website screenshots could not be put back"
+[ "$(vm_ssh hostname)" = test-02 ] || fail "the device name was not put back after the website screenshots"
 
 log "Device setup: only a new admin password (the boot menu password follows)"
 new_admin_password=$(openssl rand -hex 16)

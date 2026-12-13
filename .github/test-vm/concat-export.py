@@ -10,6 +10,9 @@ new project in ~/Videos, import the video, put it on the timeline, split it
 at 2 seconds, delete the second part, save, export. The exported file is
 checked on the runner (length about 2 seconds, first colour of the input).
 
+CONCAT_PROJECT names the project (default Concat-Test; the website
+screenshot uses another name).
+
 Concat is started without extra permissions on the command line, so the
 project in the home folder only works if the image's Flatpak override
 (filesystems=home) is in place.
@@ -72,7 +75,8 @@ def main(source, output):
     # (/var/home/schule; /home is a link to /var/home).
     source, output = os.path.realpath(source), os.path.realpath(output)
     videos = os.path.dirname(output)
-    project = os.path.join(videos, "Concat-Test")
+    name = os.environ.get("CONCAT_PROJECT", "Concat-Test")
+    project = os.path.join(videos, name)
     shutil.rmtree(project, ignore_errors=True)
     if os.path.exists(output):
         os.remove(output)
@@ -83,7 +87,7 @@ def main(source, output):
     concat.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     concat.tool("concat_version")
 
-    concat.tool("project_create", location=videos, name="Concat-Test")
+    concat.tool("project_create", location=videos, name=name)
     media = concat.tool("media_import", path=project, file=source)
     timeline = concat.tool("timeline_read", path=project)
     # The last track is the lowest video track, where a dropped clip goes.
