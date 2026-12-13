@@ -45,3 +45,32 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      # GitHub Pages has answered "200 OK" with an empty body for part of the
+      # files after a successful deployment. Compare every published file
+      # with the repository, so that such a deployment fails visibly.
+      - name: Verify the published site
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -u
+          base="${PAGE_URL%/}"
+          for attempt in 1 2 3 4 5; do
+            sleep 20
+            bad=0
+            while IFS= read -r f; do
+              want=$(stat -c %s "site/$f")
+              got=$(curl -s -o /dev/null -w '%{http_code} %{size_download}' \
+                "$base/$f?verify=$GITHUB_RUN_ID-$attempt" || true)
+              if [ "$got" != "200 $want" ]; then
+                bad=$((bad + 1))
+                echo "attempt $attempt: $f answered '$got', expected '200 $want'"
+              fi
+            done < <(git ls-files site | sed 's|^site/||' | grep -v '^CNAME$')
+            if [ "$bad" -eq 0 ]; then
+              echo "All published files match the repository."
+              exit 0
+            fi
+          done
+          echo "::error::$bad published files differ from the repository. Run this workflow again."
+          exit 1
