@@ -3,8 +3,8 @@
 # variables of run-test.sh (vm_root, as_schule, probe, start_probe_firefox,
 # firefox_policy, firefox_home, ...).
 #
-#   20f  packaging: version and commit, policy file and who can write it,
-#        an override in schule's own Flatpak installation has no effect
+#   20f  packaging: version and commit, policy file and who can write it;
+#        Firefox reads it; a user override cannot change it
 #   20g  default browser for http, https and HTML; menu entry; admin runs it
 #   20h  language, add-ons and policies of the running Firefox; H.264/AAC
 #        video; file dialog through the portal; download; print dialog
@@ -25,22 +25,28 @@ if awk '$1 != "root:root" || substr($2, length($2) - 1) ~ /[2367]/ { bad = 1 } E
 fi
 [ "$(vm_root_succeeds "runuser -u schule -- sh -c 'echo x > ${firefox_policy}' 2> /dev/null")" = no ] ||
     fail "schule can write the Firefox policy"
-# schule's own Flatpak installation (~/.local/share/flatpak) could carry an
-# extension of the same name; Firefox must still see the system's policy.
-as_schule "mkdir -p ~/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies &&
-    echo '{\"policies\": {\"BlockAboutConfig\": false}}' > ~/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json"
-seen=$(as_schule "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
+[ "$(vm_root "stat -c '%U:%G %a' ${firefox_policy}")" = "root:root 644" ] ||
+    fail "the Firefox policy file is not root:root 644 (firefox-policy-permissions.txt)"
 system_sum=$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)
-echo "policy seen in schule's sandbox: ${seen}; system policy: ${system_sum}"
+# Known limit, no guard by decision (README "Known limits"): Flatpak prefers an
+# extension of the same name in schule's own installation
+# (~/.local/share/flatpak) to the system's, so schule can run Firefox with a
+# policy of their own until the next reboot. Only recorded here, not a failure.
+user_ext=.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies
+as_schule "mkdir -p ~/${user_ext} && echo '{\"policies\": {}}' > ~/${user_ext}/policies.json"
+seen_own=$(as_schule "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
 as_schule "rm -rf ~/.local/share/flatpak/extension"
-[ -n "$seen" ] && [ "$seen" = "$system_sum" ] ||
-    fail "Firefox in schule's sandbox does not read the system's policy when schule provides an extension of its own"
+if [ "$seen_own" = "$system_sum" ]; then own_ext="does not change"; else own_ext="replaces (known limit)"; fi
+echo "policy seen with an extension in schule's own installation: ${seen_own}; system policy: ${system_sum}; schule's extension ${own_ext} the policy" |
+    tee "$artifacts/firefox-policy-user-extension.txt"
+seen=$(as_schule "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
+[ -n "$seen" ] && [ "$seen" = "$system_sum" ] || fail "Firefox in schule's sandbox does not read the system's policy"
 # A user override cannot replace /app/etc/firefox either.
 as_schule "flatpak override --user --filesystem=/tmp org.mozilla.firefox; flatpak run --command=sh org.mozilla.firefox -c 'touch /app/etc/firefox/policies/policies.json'" 2>&1 |
     tee "$artifacts/firefox-policy-write-attempt.txt" || true
 as_schule "flatpak override --user --reset org.mozilla.firefox" || true
 [ "$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)" = "$system_sum" ] || fail "schule changed the Firefox policy from inside the sandbox"
-pass "check 20f: Firefox $(sed -n 's/^ *Version: //p' "$artifacts/firefox-flatpak-info.txt" | head -n 1) from Flathub, no Firefox RPM; the policy is in the Flatpak's extension point, root:root, not writable by schule; an extension of the same name in schule's own installation and a user override do not change what Firefox reads (firefox-policy-permissions.txt)"
+pass "check 20f: Firefox $(sed -n 's/^ *Version: //p' "$artifacts/firefox-flatpak-info.txt" | head -n 1) from Flathub, no Firefox RPM; the policy is in the Flatpak's extension point, root:root, not writable by schule; Firefox in schule's sandbox reads it, a user override cannot change it (firefox-policy-permissions.txt); an extension of schule's own ${own_ext} it (firefox-policy-user-extension.txt)"
 
 # Runs a command in schule's user manager, whose environment (XDG_DATA_DIRS
 # with the Flatpak apps) is that of the session, and prints its output in
