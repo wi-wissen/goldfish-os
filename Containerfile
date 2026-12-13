@@ -32,6 +32,12 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var/tmp \
     bash /ctx/build/initramfs.sh
 
+# The version, build date and commit in os-release, last: the only layer that
+# differs in every build (and the initramfs above copies os-release, so it
+# gets Fedora's, which does not change from build to build).
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    bash /ctx/build/os-release.sh
+
 LABEL org.opencontainers.image.title="Goldfish OS" \
       org.opencontainers.image.description="Linux image for shared school computers that resets the user session at every boot" \
       org.opencontainers.image.licenses="Apache-2.0" \

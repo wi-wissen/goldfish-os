@@ -2,7 +2,9 @@
 # Builds the initramfs again, with Goldfish's boot screen watermark (from
 # build/80-branding.sh) and this image's keyboard layout (/etc/vconsole.conf
 # from build/40-language.sh). Run from the Containerfile in a layer of its
-# own, after all other build steps.
+# own, after the numbered build steps and before build/os-release.sh (dracut
+# copies os-release into the initramfs, and the version in it changes with
+# every build).
 #
 # The initramfs is about 250 MB and does not change from one build to the
 # next as long as the base image, the packages and config/ stay the same

@@ -111,7 +111,7 @@ PY
 # Settings -> About and the boot screen: see build/80-branding.sh.
 
 # For everything that follows LOGO=goldfish-os in os-release (see
-# build/90-os-release.sh), the icon names GNOME looks for: the mark
+# build/os-release.sh), the icon names GNOME looks for: the mark
 # (goldfish-os, installed by build/30-system.sh), its dark variant and the
 # lockup with the name ("-text").
 icons=/usr/share/icons/hicolor/scalable/apps
