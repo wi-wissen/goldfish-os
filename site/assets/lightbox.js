@@ -1,0 +1,144 @@
+/*
+ * Small picture viewer for the Goldfish OS website. No dependencies.
+ *
+ * Every link with a data-zoom attribute points to a larger picture. Without
+ * JavaScript (or without <dialog> support) the link simply opens the picture.
+ * With JavaScript the picture opens in a modal dialog:
+ * - Escape, the close button or a click next to the picture closes it,
+ * - the arrow keys and the two buttons move through the pictures of the same
+ *   group (links with the same data-zoom value),
+ * - focus returns to the link that opened it.
+ * The caption is taken from the link's <figure>.
+ */
+(function () {
+  "use strict";
+
+  if (typeof window.HTMLDialogElement !== "function") {
+    return; // old browser: the links open the pictures directly
+  }
+
+  var links = Array.prototype.slice.call(document.querySelectorAll("a[data-zoom]"));
+  if (!links.length) {
+    return;
+  }
+
+  var german = (document.documentElement.lang || "").slice(0, 2) === "de";
+  var text = german
+    ? { dialog: "Bild in groß", close: "Schließen", prev: "Vorheriges Bild", next: "Nächstes Bild", of: "von" }
+    : { dialog: "Enlarged picture", close: "Close", prev: "Previous picture", next: "Next picture", of: "of" };
+
+  function el(tag, cls, attrs) {
+    var node = document.createElement(tag);
+    if (cls) {
+      node.className = cls;
+    }
+    for (var key in attrs || {}) {
+      node.setAttribute(key, attrs[key]);
+    }
+    return node;
+  }
+
+  var dialog = el("dialog", "lightbox", { "aria-label": text.dialog });
+  var closeButton = el("button", "lightbox-close", { type: "button", "aria-label": text.close });
+  closeButton.textContent = "×";
+  var prevButton = el("button", "lightbox-prev", { type: "button", "aria-label": text.prev });
+  prevButton.textContent = "‹";
+  var nextButton = el("button", "lightbox-next", { type: "button", "aria-label": text.next });
+  nextButton.textContent = "›";
+  var figure = el("figure", "lightbox-figure");
+  var image = el("img", "", { alt: "" });
+  var caption = el("figcaption", "");
+  var counter = el("span", "lightbox-count");
+
+  figure.appendChild(image);
+  figure.appendChild(caption);
+  dialog.appendChild(closeButton);
+  dialog.appendChild(figure);
+  dialog.appendChild(prevButton);
+  dialog.appendChild(nextButton);
+  document.body.appendChild(dialog);
+
+  var group = [];
+  var index = 0;
+  var opener = null;
+
+  function captionOf(link) {
+    var fig = link.closest("figure");
+    var cap = fig ? fig.querySelector("figcaption") : null;
+    return cap ? cap.textContent.replace(/\s+/g, " ").trim() : "";
+  }
+
+  function show(i) {
+    index = (i + group.length) % group.length;
+    var link = group[index];
+    var thumb = link.querySelector("img");
+    image.src = link.getAttribute("href");
+    image.alt = thumb ? thumb.getAttribute("alt") || "" : "";
+    caption.textContent = captionOf(link);
+    if (group.length > 1) {
+      counter.textContent = " (" + (index + 1) + " " + text.of + " " + group.length + ")";
+      caption.appendChild(counter);
+    }
+  }
+
+  function open(link) {
+    var name = link.getAttribute("data-zoom");
+    group = links.filter(function (l) {
+      return l.getAttribute("data-zoom") === name;
+    });
+    var single = group.length < 2;
+    prevButton.hidden = single;
+    nextButton.hidden = single;
+    opener = link;
+    show(group.indexOf(link));
+    dialog.showModal();
+    closeButton.focus();
+  }
+
+  links.forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+        return; // let the browser open a new tab or window
+      }
+      event.preventDefault();
+      open(link);
+    });
+  });
+
+  closeButton.addEventListener("click", function () {
+    dialog.close();
+  });
+  prevButton.addEventListener("click", function () {
+    show(index - 1);
+  });
+  nextButton.addEventListener("click", function () {
+    show(index + 1);
+  });
+
+  // A click on the backdrop (the dialog itself, not its content) closes it.
+  dialog.addEventListener("click", function (event) {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+
+  dialog.addEventListener("keydown", function (event) {
+    if (group.length < 2) {
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      show(index - 1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      show(index + 1);
+    }
+  });
+
+  dialog.addEventListener("close", function () {
+    image.removeAttribute("src");
+    if (opener) {
+      opener.focus();
+    }
+  });
+})();

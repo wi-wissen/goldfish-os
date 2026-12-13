@@ -1,10 +1,11 @@
 /*
  * Language choice for the Goldfish OS website.
  *
- * - The English page (/) forwards to the German page (de/) when the visitor
+ * - An English page forwards to its German counterpart when the visitor
  *   chose German earlier, or, if no choice was made yet, when the browser's
- *   preferred language is German.
- * - The German page never forwards, so a redirect loop cannot happen.
+ *   preferred language is German. The counterpart is the relative URL in the
+ *   data-de-href attribute of <html>, or "de/" if there is none (/ -> /de/).
+ * - German pages never forward, so a redirect loop cannot happen.
  * - Clicking a link with a data-set-lang attribute stores the choice.
  *
  * All URLs are relative, so the site works under any path, for example
@@ -38,7 +39,8 @@
     var browser = (navigator.languages && navigator.languages[0]) || navigator.language || "";
     var wantsGerman = choice ? choice === "de" : /^de(-|$)/i.test(browser);
     if (wantsGerman) {
-      window.location.replace("de/" + window.location.hash);
+      var target = document.documentElement.getAttribute("data-de-href") || "de/";
+      window.location.replace(target + window.location.hash);
       return;
     }
   }
