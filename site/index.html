@@ -17,6 +17,7 @@
   <meta name="theme-color" content="#1B2B4B">
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/lang.js"></script>
+  <script src="assets/lightbox.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -26,10 +27,16 @@
       <a class="brand" href="./" aria-label="Goldfish OS home">
         <img src="img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
       </a>
-      <nav class="lang-switch" aria-label="Language">
-        <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-        <a href="de/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
-      </nav>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="install/">Installation</a>
+          <a href="#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="de/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
     </header>
 
     <div class="wrap hero">
@@ -59,22 +66,33 @@
     <section class="shots" id="screenshots" aria-labelledby="screenshots-title">
       <div class="wrap">
         <h2 id="screenshots-title" class="visually-hidden">Screenshots of the desktop</h2>
-        <!--
-          Screenshots: put the files into site/img/ and replace the placeholder
-          <div> below with:
-            <img src="img/screenshot-desktop.png" width="1920" height="1080"
-                 alt="The Goldfish OS desktop with the taskbar at the bottom">
-          Further screens (screenshot-startmenu.png, screenshot-office.png) go into
-          their own <figure class="screen"> in the same way.
-        -->
-        <figure class="screen">
-          <div class="placeholder" role="img" aria-label="Placeholder: screenshots of the desktop follow">
-            <img src="img/mark.svg" alt="" width="64" height="64">
-            <strong>Screenshots follow</strong>
-            <span>Pictures of the finished desktop will appear here as soon as the desktop is built.</span>
-          </div>
-          <figcaption>A familiar desktop: taskbar at the bottom, start menu on the Windows key, and windows that minimise, maximise and close the way people expect.</figcaption>
-        </figure>
+        <div class="gallery">
+          <figure class="featured">
+            <a class="zoom" href="img/shots/desktop-1600.webp" data-zoom="desktop">
+              <img src="img/shots/desktop-1600.webp" srcset="img/shots/desktop-800.webp 800w, img/shots/desktop-1600.webp 1600w" sizes="(max-width: 62.5rem) calc(100vw - 2rem), 60rem" width="1600" height="900" alt="The Goldfish OS desktop: a kingfisher on a mossy branch as wallpaper and a dark taskbar at the bottom with the start button, Firefox, Files and LibreOffice Writer, Calc and Impress on the left, and the date, time and system icons on the right.">
+            </a>
+            <figcaption>A familiar desktop: taskbar at the bottom, start menu on the Windows key, and windows that minimise, maximise and close the way people expect.</figcaption>
+          </figure>
+          <figure>
+            <a class="zoom" href="img/shots/startmenu-1600.webp" data-zoom="desktop">
+              <img src="img/shots/startmenu-800.webp" srcset="img/shots/startmenu-800.webp 800w, img/shots/startmenu-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="The start menu, open above the taskbar, with a search field and the pinned apps Firefox, Files, LibreOffice Writer, Calc and Impress, Document Viewer, Image Viewer, Video Player, Concat, Sound Recorder, Text Editor, Calculator, Device Info and Settings, labelled in German.">
+            </a>
+            <figcaption>The start menu opens with the Windows key.</figcaption>
+          </figure>
+          <figure>
+            <a class="zoom" href="img/shots/files-1600.webp" data-zoom="desktop">
+              <img src="img/shots/files-800.webp" srcset="img/shots/files-800.webp 800w, img/shots/files-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="The file manager Files showing the home folder with the folders Pictures, Documents, Downloads, Music, Public, Projects, Desktop, Videos and Templates, labelled in German.">
+            </a>
+            <figcaption>Files, the file manager, also opens USB sticks.</figcaption>
+          </figure>
+          <figure>
+            <a class="zoom" href="img/shots/about-1600.webp" data-zoom="desktop">
+              <img src="img/shots/about-800.webp" srcset="img/shots/about-800.webp 800w, img/shots/about-1600.webp 1600w" sizes="(max-width: 30rem) calc(100vw - 2rem), (max-width: 62.5rem) calc((100vw - 4.5rem) / 3), 19rem" width="800" height="450" loading="lazy" alt="Settings, page About: the orange goldfish logo with the name Goldfish OS above the device name and the operating system's name and version.">
+            </a>
+            <figcaption>Settings → System → About shows the Goldfish logo and the running version.</figcaption>
+          </figure>
+        </div>
+        <p class="shots-note">Screenshots from the automated test in a virtual machine, with the German reference setup. Click a picture to see it large.</p>
 
         <ul class="feature-strip">
           <li><strong>Feels familiar</strong>Taskbar, start menu and window buttons like on Windows.</li>
@@ -100,7 +118,7 @@
           </li>
           <li class="card">
             <h3>Install from the stick</h3>
-            <p>Start the computer from the USB stick and answer two questions: room and number. The rest runs by itself. The Wi-Fi and the admin password come from the stick, not from the internet.</p>
+            <p>Start the computer from the USB stick and answer two questions: room and number. The rest runs by itself. The Wi-Fi and the admin password come from the stick, not from the internet. <a href="install/">See the installation step by step.</a></p>
           </li>
           <li class="card">
             <h3>Restart, and it is clean</h3>
@@ -253,18 +271,24 @@
           <img class="mark" src="img/mark.svg" alt="" width="64" height="64">
           <div>
             <h2 id="download-title">Get Goldfish OS</h2>
-            <p>The installer is a single file, <code>goldfish-installer-&lt;version&gt;.img</code>, attached to each release. Write it to a USB stick with Rufus, balenaEtcher or Fedora Media Writer, then add your Wi-Fi and admin password on the stick's GOLDFISH drive.</p>
+            <p>The installer comes as a USB stick image, in two versions, attached to each release. Write it to a USB stick, then add your Wi-Fi and admin password on the stick's GOLDFISH drive.</p>
+            <ul class="stick-options">
+              <li><strong>Network stick</strong> <code>goldfish-netinstaller-&lt;version&gt;.img.xz</code>: one file of 650 MiB for a stick of 2 GB or more. It installs over the network, by cable or with the Wi-Fi from the stick.</li>
+              <li><strong>Full stick</strong> <code>goldfish-installer-&lt;version&gt;.img.xz.001</code> and <code>.002</code>: 3.2 GiB in two parts, joined before writing, for a stick of 8 GB or more. It installs without a network, straight from the stick, and can also install over the network.</li>
+            </ul>
+            <p><a href="install/">The installation guide</a> shows every step, from the download to the first start.</p>
             <h3 class="visually-hidden">Requirements</h3>
             <ul class="requirements">
               <li>64-bit PC or laptop with UEFI</li>
-              <li>USB stick</li>
+              <li>USB stick of 2 GB or 8 GB</li>
               <li>Internet connection</li>
             </ul>
             <div class="actions">
-              <a class="button button-primary" href="https://github.com/wi-wissen/goldfish-os/releases/latest">
+              <a class="button button-primary" href="https://github.com/wi-wissen/goldfish-os/releases">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
                 Download the installer
               </a>
+              <a class="button button-ghost" href="install/">Installation guide</a>
               <a class="button button-ghost" href="https://github.com/wi-wissen/goldfish-os">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/></svg>
                 Source code on GitHub
@@ -294,6 +318,7 @@
         <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
         <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
         <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="install/">Installation</a></li>
         <li><a href="de/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
       </ul>
     </div>
