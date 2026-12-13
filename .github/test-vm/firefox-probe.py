@@ -172,6 +172,16 @@ def main(argv):
                      "{triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal()});", [url])
             time.sleep(3)
         result = m.chrome(TABS)
+    elif command == "save-session":
+        # Writes the session (sessionstore-backups/recovery.jsonlz4) now, as
+        # Firefox does every 15 s while the user is active. Without input
+        # (as in the VM) Firefox counts the user as idle after 3 minutes and
+        # then saves only once an hour.
+        result = m.chrome("const resolve = arguments[arguments.length - 1];"
+                          "const { SessionSaver } = ChromeUtils.importESModule("
+                          "'resource:///modules/sessionstore/SessionSaver.sys.mjs');"
+                          "SessionSaver.run().then(() => resolve({saved: true}), e => resolve({saved: false, error: String(e)}));",
+                          asynchronous=True)
     elif command == "translations":
         result = {}
         for url, lang in ((argv[1], "en"), (argv[2], "fr")):

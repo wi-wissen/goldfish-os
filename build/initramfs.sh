@@ -4,7 +4,7 @@
 # from build/40-language.sh). Run from the Containerfile in a layer of its
 # own, after the numbered build steps and before build/os-release.sh (dracut
 # copies os-release into the initramfs, and the version in it changes with
-# every build).
+# every build; this step puts only the name there).
 #
 # The initramfs is about 250 MB and does not change from one build to the
 # next as long as the base image, the packages and config/ stay the same
@@ -21,6 +21,19 @@ kernel=$(ls /usr/lib/modules)
     exit 1
 }
 modules=/usr/lib/modules/${kernel}
+
+# The boot screen and the messages of the initramfs (systemd's "Welcome to
+# ...") use the name from os-release, which dracut copies into the
+# initramfs (and writes initrd-release from). Put the system's name
+# (OS_NAME from config/school.env) there now, without the version: the
+# version changes with every build and would change this layer too. The
+# last build step (build/os-release.sh) writes the same name again, with the
+# version.
+os_name=$(bash /ctx/system/usr/libexec/goldfish/env-value /ctx/config/school.env OS_NAME)
+: "${os_name:?OS_NAME is not set in config/school.env}"
+os_release=$(readlink -f /usr/lib/os-release)
+sed -i -E '/^(NAME|PRETTY_NAME)=/d' "$os_release"
+printf 'NAME="%s"\nPRETTY_NAME="%s"\n' "$os_name" "$os_name" >> "$os_release"
 
 # dracut needs the directory that /root points to in the image; it is empty
 # and removed again.
@@ -53,6 +66,12 @@ chmod 0644 "${modules}/initramfs.img"
 # Check that the boot screen in the initramfs got the new picture.
 lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png "${modules}/initramfs.img" |
     cmp - /usr/share/plymouth/themes/spinner/watermark.png
+# ... and the system's name.
+lsinitrd -f usr/lib/initrd-release "${modules}/initramfs.img" | grep -qx "NAME=\"${os_name}\"" || {
+    echo "The initramfs does not carry NAME=\"${os_name}\" in initrd-release:" >&2
+    lsinitrd -f usr/lib/initrd-release "${modules}/initramfs.img" >&2 || true
+    exit 1
+}
 echo "initramfs of ${kernel} rebuilt with the Goldfish watermark: $(sha256sum < "${modules}/initramfs.img" | cut -d' ' -f1)"
 
 # Fixed file times for everything this step changed, and for all directories

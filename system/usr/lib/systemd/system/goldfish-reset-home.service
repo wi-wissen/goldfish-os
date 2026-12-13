@@ -11,6 +11,7 @@ Description=Reset the home directory of the shared account
 After=local-fs.target systemd-sysusers.service
 Before=systemd-logind.service systemd-user-sessions.service display-manager.service
 Before=NetworkManager.service bluetooth.service colord.service
+Before=tuned.service tuned-ppd.service power-profiles-daemon.service cups.service
 OnFailure=goldfish-boot-failure@%N.service
 
 [Service]

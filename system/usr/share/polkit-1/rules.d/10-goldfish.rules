@@ -83,18 +83,8 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 
-// "Check for updates now" in Device Info: both accounts may start exactly
-// goldfish-check-now.service without a password, which runs the image update
-// and the app update and allows a new check at most every five minutes. Only
-// "start": stopping, restarting or changing it, the update services
-// themselves (for schule), and every other unit stay as before (an admin
-// password). A start while a check is running joins that run.
-polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        action.lookup("unit") == "goldfish-check-now.service" &&
-        action.lookup("verb") == "start" &&
-        (subject.user == "schule" || subject.isInGroup("wheel"))) {
-        return polkit.Result.YES;
-    }
-    return polkit.Result.NOT_HANDLED;
-});
+// "Check for updates now" in Device Info needs no rule here: the accounts
+// connect to goldfish-check-now.socket, and systemd starts the check. No
+// account may start goldfish-check-now@.service (or any other unit) itself:
+// a start through polkit would also let the caller choose the job mode,
+// which polkit does not see (see goldfish-check-now.socket).

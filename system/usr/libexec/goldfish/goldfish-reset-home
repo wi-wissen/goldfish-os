@@ -5,10 +5,10 @@
 #
 # Called by goldfish-reset-home.service at every boot. The service runs
 # before systemd-logind, so no session and no user manager of the account
-# can run yet, and before NetworkManager, bluetoothd and colord, whose files
-# it cleans up. If this script fails, the login screen does not start (see
-# gdm.service.d/goldfish.conf) and goldfish-boot-failure@.service shows a
-# message on the screen.
+# can run yet, and before NetworkManager, bluetoothd, colord, tuned and
+# cupsd, whose files it cleans up. If this script fails, the login screen
+# does not start (see gdm.service.d/goldfish.conf) and
+# goldfish-boot-failure@.service shows a message on the screen.
 set -euo pipefail
 
 user=schule
@@ -208,7 +208,36 @@ echo "Removed ${removed} network connection(s) of ${user}."
 # unless NetworkManager's state file is removed; without it, all are on.
 rm -f /var/lib/NetworkManager/NetworkManager.state
 # Bluetooth devices paired by a user (one directory per device address in
-# the adapter's directory). The adapter's own settings are kept.
-rm -rf /var/lib/bluetooth/*/[0-9A-F][0-9A-F]:*:* /var/lib/bluetooth/*/cache
+# the adapter's directory), and the adapter's settings: its name (Alias) and
+# whether it is visible to others (Discoverable) can be changed by any
+# account over D-Bus. bluetoothd starts after this service and uses its
+# defaults without the file.
+rm -rf /var/lib/bluetooth/*/[0-9A-F][0-9A-F]:*:* /var/lib/bluetooth/*/cache /var/lib/bluetooth/*/settings
+
+# 8. The power mode (Settings -> Power: balanced, power saver, performance).
+#    The account may switch it (polkit allows the active session), and
+#    tuned-ppd keeps it in /etc/tuned/ppd_base_profile, and tuned the matching
+#    profile in /etc/tuned/active_profile and profile_mode. They are set
+#    back to the image's files (/usr/etc is the image's /etc), or removed if
+#    the image has none. tuned and tuned-ppd start after this service.
+for file in ppd_base_profile active_profile profile_mode; do
+    if [ -e "/usr/etc/tuned/${file}" ]; then
+        cp -a "/usr/etc/tuned/${file}" "/etc/tuned/${file}" || warn "could not restore /etc/tuned/${file}."
+    else
+        rm -f "/etc/tuned/${file}"
+    fi
+done
+
+# 9. Print jobs still waiting in the queue: the next user would see their
+#    titles, and the printer would print them. CUPS keeps a waiting job as
+#    a control file (c<number>) and its document (d<number>-<n>) in
+#    /var/spool/cups, owned by root and the group lp. cupsd starts after
+#    this service.
+count=$(find /var/spool/cups -maxdepth 1 -type f \( -name 'c[0-9]*' -o -name 'd[0-9]*' \) -printf . 2> /dev/null | wc -c) || true
+if [ "$count" -gt 0 ]; then
+    echo "Removing ${count} file(s) of waiting print jobs."
+    find /var/spool/cups -maxdepth 1 -type f \( -name 'c[0-9]*' -o -name 'd[0-9]*' \) -delete ||
+        warn "could not remove the waiting print jobs."
+fi
 
 echo "Done."

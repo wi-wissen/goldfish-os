@@ -1177,9 +1177,47 @@ pass "check 20: reopened, Firefox shows one tab with the start page and the book
 
 log "check 20: Firefox is killed (as by a crash) with pages open"
 probe open http://127.0.0.1:8099/cookie http://127.0.0.1:8099/kill-test || fail "the probe could not open the test pages"
-# Firefox saves the open tabs for crash recovery every 15 s.
-sleep 20
+# Firefox saves the open tabs for crash recovery every 15 s while the user
+# is active; the VM has no input, so Firefox counts the user as idle and
+# would save only once an hour. The probe makes it save now.
+saved=$(probe save-session) || fail "the probe could not make Firefox save the session"
+echo "save-session: ${saved}"
+jq -e '.saved == true' <<< "$saved" > /dev/null || fail "Firefox did not save the session (${saved})"
+sleep 5
 [ "$(test_cookies)" = 1 ] || fail "the test page could not set its cookie before the kill"
+# The test means something only if Firefox had saved the open pages, so
+# that it could restore them: its crash recovery file names the test page.
+vm_root "base64 -w0 ${profile_dir}/sessionstore-backups/recovery.jsonlz4" | base64 -d > "$work/recovery.jsonlz4" ||
+    fail "Firefox has no crash recovery file before the kill"
+python3 - "$work/recovery.jsonlz4" <<'PY' || fail "Firefox's crash recovery file does not contain the test page before the kill"
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+assert data[:8] == b"mozLz40\0", "not a mozlz4 file"
+size = struct.unpack("<I", data[8:12])[0]
+src, out, i = data[12:], bytearray(), 0
+while i < len(src):  # LZ4 block format
+    token = src[i]; i += 1
+    n = token >> 4
+    if n == 15:
+        while True:
+            b = src[i]; i += 1; n += b
+            if b != 255: break
+    out += src[i:i + n]; i += n
+    if i >= len(src): break
+    offset = src[i] | src[i + 1] << 8; i += 2
+    n = token & 15
+    if n == 15:
+        while True:
+            b = src[i]; i += 1; n += b
+            if b != 255: break
+    n += 4
+    for _ in range(n):
+        out.append(out[-offset])
+assert len(out) == size, f"decoded {len(out)} bytes, expected {size}"
+found = b"127.0.0.1:8099/kill-test" in out
+print(f"recovery.jsonlz4: {size} bytes, test page {'found' if found else 'missing'}")
+sys.exit(0 if found else 1)
+PY
 vm_root "pkill -KILL -u schule -x firefox" || fail "Firefox was not running"
 wait_firefox_closed "kill -9" firefox-kill-failed.png
 # Firefox cannot delete anything when it is killed; it finishes the deletion
@@ -1194,7 +1232,7 @@ history_after_kill=$(history_count)
 echo "after reopening: test cookie ${cookies_after_kill}, history entries of the test pages ${history_after_kill}"
 [ "$cookies_after_kill" = 0 ] || fail "the cookie set before the kill is still there after reopening Firefox"
 [ "$history_after_kill" = 0 ] || fail "the history from before the kill is still there after reopening Firefox"
-pass "check 20: after Firefox was killed with pages open, it reopened with one tab with the start page (no tabs restored, firefox-after-kill.png); cookie and history were deleted when it started again"
+pass "check 20: after Firefox was killed with pages open (its crash recovery file named the test page), it reopened with one tab with the start page (no tabs restored, firefox-after-kill.png); cookie and history were deleted when it started again"
 
 log "check 20: translation offers (English never, French still)"
 translations=$(probe translations http://127.0.0.1:8099/en-test http://127.0.0.1:8099/fr) || fail "the probe could not load the translation test pages"
@@ -1260,6 +1298,16 @@ vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version,
 for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io idcac-pub@guus.ninja; do
     grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in schule's Firefox"
 done
+# I still don't care about cookies is pinned to one reviewed version
+# (README, "Firefox"): the installed version is the one of the policy's
+# install_url, and its updates are switched off.
+idcac_policy=$(vm_root "jq -c '.policies.ExtensionSettings[\"idcac-pub@guus.ninja\"]' /etc/firefox/policies/policies.json")
+echo "idcac policy: ${idcac_policy}"
+idcac_wanted=$(jq -r '.install_url' <<< "$idcac_policy" | sed -n -E 's/.*-([0-9][0-9.]*)\.xpi$/\1/p')
+idcac_installed=$(grep '"id":"idcac-pub@guus.ninja"' "$artifacts/firefox-extensions.txt" | jq -r .version)
+[ -n "$idcac_wanted" ] && [ "$idcac_installed" = "$idcac_wanted" ] ||
+    fail "I still don't care about cookies is version ${idcac_installed}, the policy pins ${idcac_wanted}"
+[ "$(jq -r .updates_disabled <<< "$idcac_policy")" = true ] || fail "the updates of I still don't care about cookies are not switched off"
 # The buttons of uBlock Origin and Unhook sit in the toolbar ("default_area":
 # "navbar" in the policy), not only in the extensions menu.
 vm_root "cat ${profile_dir}/prefs.js" > "$work/firefox-prefs.js"
@@ -1285,7 +1333,7 @@ print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
 pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-settings-*.png, firefox-english.png, firefox-restart.png)"
-pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin, Unhook and the cookie extension in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
+pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin, Unhook and the cookie extension in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration; I still don't care about cookies is the pinned version ${idcac_installed} without updates"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"
@@ -1539,18 +1587,20 @@ for action in \
 done
 pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Device setup to schule; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
 
-# "Check for updates now": schule may start exactly goldfish-check-now.service
-# without a password, and nothing else of systemd.
-answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit goldfish-check-now.service --detail verb start)
-echo "manage-units start goldfish-check-now.service: ${answer}"
-[ "$answer" = yes ] || fail "polkit does not let schule start goldfish-check-now.service without a password (${answer})"
+# "Check for updates now" goes through goldfish-check-now.socket, so polkit
+# allows schule nothing of systemd's units: a start through polkit would let
+# the caller choose the job mode, which polkit does not see.
+vm_root "test -s /usr/share/polkit-1/rules.d/10-goldfish.rules" || fail "the polkit rules of Goldfish OS are missing"
+! vm_root "grep -v '^ *//' /usr/share/polkit-1/rules.d/10-goldfish.rules | grep -q goldfish-check-now" ||
+    fail "the polkit rules still mention goldfish-check-now"
 while read -r unit verb; do
     answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit "$unit" --detail verb "$verb")
     echo "manage-units ${verb} ${unit}: ${answer}"
     [ "$answer" != yes ] || fail "polkit lets schule ${verb} ${unit} without a password"
 done <<'UNITS'
-goldfish-check-now.service stop
-goldfish-check-now.service restart
+goldfish-check-now@1.service start
+goldfish-check-now.service start
+goldfish-check-now.socket stop
 goldfish-update.service start
 goldfish-apps-update.service start
 goldfish-update.service stop
@@ -1564,7 +1614,7 @@ for action in org.freedesktop.systemd1.manage-unit-files org.freedesktop.systemd
     echo "${action}: ${answer}"
     [ "$answer" != yes ] || fail "polkit allows ${action} to schule without a password"
 done
-pass "check 6: polkit lets schule start goldfish-check-now.service without a password; stopping or restarting it, starting the update services directly or other units, enabling unit files, reloading systemd and its environment are not allowed without a password"
+pass "check 6: polkit lets schule start, stop or restart no unit without a password (not the check, the update services, its socket or other units), and not enable unit files, reload systemd or change its environment; the polkit rules have no rule for the check"
 
 log "check 6b: the Wi-Fi password stays secret"
 [ "$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")" = test-wifi-password ] ||
@@ -1635,13 +1685,45 @@ vm_root "install -o schule -g schule -m 0644 /dev/null /var/lib/goldfish-test-of
     touch /var/lib/bluetooth/00:11:22:33:44:55/settings /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB/info"
 [ "$(vm_ssh nmcli radio wifi)" = disabled ] || fail "Wi-Fi could not be switched off for the test"
 
-log "check 3b: a newer image appears in the registry; Update now starts goldfish-update"
+log "check 3b: a newer image appears in the registry"
 sudo podman push --tls-verify=false "${registry_host}/${repo}:next" "docker://${registry_host}/${repo}:latest"
+
+log "check 24: a device that is on only briefly downloads a found update from its third boot on"
+# The check counts the boots on which it found an update that was not
+# downloaded (once per boot). A count from earlier boots is planted.
+plant_pending() { # count
+    vm_root "jq '.pending_boots = $1 | .pending_boot_id = \"an-earlier-boot\"' /var/lib/goldfish/update-state.json > /tmp/goldfish-state &&
+        cat /tmp/goldfish-state > /var/lib/goldfish/update-state.json"
+}
+plant_pending 1
+catchup_since=$(vm_ssh date +%s)
+vm_root "systemctl start goldfish-update-check.service && systemctl start goldfish-update-check.service" ||
+    fail "goldfish-update-check.service failed"
+[ "$(vm_ssh "jq -r .pending_boots /var/lib/goldfish/update-state.json")" = 2 ] ||
+    fail "two checks in the same boot did not count this boot exactly once"
+! vm_ssh "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since} | grep -q 'downloading it now'" ||
+    fail "the update was downloaded at once on the second boot"
+[ "$(vm_ssh "jq -r .update_staged /var/lib/goldfish/update-state.json")" = false ] || fail "an update was staged on the second boot"
+plant_pending 2
+catchup_since=$(vm_ssh date +%s)
+vm_root "systemctl start goldfish-update-check.service" || fail "goldfish-update-check.service failed"
+vm_ssh "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since}" | tee "$artifacts/catch-up-image.log"
+grep -q "^The update was found on 3 boots without a download; downloading it now instead of after the random delay." "$artifacts/catch-up-image.log" ||
+    fail "the check did not start the download on the third boot"
+deadline=$((SECONDS + 900))
+until vm_ssh "journalctl --no-pager -o cat -u goldfish-update.service --since=@${catchup_since} | grep -q '^Notified schule'"; do
+    [ $SECONDS -lt $deadline ] || fail "the download started by the check did not stage the update within 15 minutes"
+    sleep 1
+done
+screenshot update-notification.png
+[ "$(vm_ssh "jq -r '[.update_staged, .pending_boots] | @tsv' /var/lib/goldfish/update-state.json")" = "$(printf 'true\t0')" ] ||
+    fail "the staged update did not set the count of boots back to 0"
+pass "check 24: the check counts a boot once (two checks: count 2, nothing downloaded); on the third boot it downloads the update at once and the staged update sets the count back to 0 (catch-up-image.log)"
+
+log "check 3b: Update now starts goldfish-update"
 # As admin, without sudo: the polkit rule lets wheel start the service (this
 # is what the "Update now" tool does).
 vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
-sleep 3
-screenshot update-notification.png
 state=$(vm_ssh cat /var/lib/goldfish/update-state.json)
 echo "$state"
 [ "$(json_value .update_staged "$state")" = true ] || fail "no update staged"
@@ -1652,7 +1734,7 @@ bootc_status=$(vm_root "bootc status --format json")
 vm_root "bootc status"
 vm_root "journalctl -b -u goldfish-update.service --no-pager" | tee "$artifacts/goldfish-update.log"
 grep -q "Notified schule" "$artifacts/goldfish-update.log" || fail "schule was not notified"
-pass "check 3: goldfish-update staged ${next_version} with bootc upgrade and notified schule; no restart"
+pass "check 3: goldfish-update staged ${next_version} with bootc upgrade and notified schule (update-notification.png); Update now as admin works; no restart"
 # A second check finds the same staged version and does not notify again.
 vm_ssh systemctl start goldfish-update.service || fail "the second run of goldfish-update.service failed"
 vm_root "journalctl -b -u goldfish-update.service --no-pager" > "$artifacts/goldfish-update.log"
@@ -1716,13 +1798,29 @@ done <<'UNITS'
 start goldfish-update.service
 start goldfish-apps-update.service
 start goldfish-update-check.service
-restart goldfish-check-now.service
+start goldfish-check-now@1.service
+start --job-mode=replace-irreversibly goldfish-check-now@1.service
+start --job-mode=replace-irreversibly goldfish-update.service
+start --job-mode=flush goldfish-update.service
+start --job-mode=isolate goldfish-update.service
+stop goldfish-check-now.socket
 stop goldfish-update.timer
 stop goldfish-apps-update.timer
 UNITS
-[ "$(vm_ssh systemctl is-active goldfish-update.timer goldfish-apps-update.timer | sort -u)" = active ] ||
-    fail "an update timer was stopped by schule"
-pass "check 23: schule cannot start the update services directly, restart the check or stop the timers"
+[ "$(vm_ssh systemctl is-active goldfish-update.timer goldfish-apps-update.timer goldfish-check-now.socket | sort -u)" = active ] ||
+    fail "an update timer or the socket of the check was stopped by schule"
+# Not even root can start the check's service directly (RefuseManualStart):
+# it runs only for a connection to the socket.
+[ "$(vm_root_succeeds "systemctl start goldfish-check-now@1.service 2> /dev/null")" = no ] ||
+    fail "goldfish-check-now@1.service could be started directly"
+# The service answers only root, schule and members of wheel.
+refused=$(vm_root "runuser -u nobody -- python3 -c 'import socket; s = socket.socket(socket.AF_UNIX); s.connect(\"/run/goldfish/check-now.sock\"); print(s.makefile().read().strip().splitlines()[-1])'")
+echo "nobody: ${refused}"
+[ "$(json_value .refused "$refused")" = true ] || fail "the check did not refuse the account nobody"
+# The waiting time counts from the end of the last check, on the clock since boot.
+[ "$(vm_ssh "jq -r '.finished_uptime >= .started_uptime and .finished_uptime > 0' /run/goldfish/check-now.json")" = true ] ||
+    fail "the result of the check has no end time on the clock since boot"
+pass "check 23: schule cannot start the update services or the check's service directly (in any job mode: replace-irreversibly, flush, isolate) or stop its socket and the timers; root cannot start the check's service directly; the account nobody is refused; the waiting time counts from the end of the last check"
 # The window, in the system language, after pressing the button. The result
 # of the earlier presses is removed first, so that this is a full check.
 vm_root "rm -f /run/goldfish/check-now.json"
@@ -1741,6 +1839,46 @@ grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" 
 grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the staged update after the check (device-info-check.png)"
 grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
 pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"
+
+log "check 24: the app update catches up from the third boot on which it is due"
+# The update of check 23 completed: the count is 0 and the time is recent.
+[ "$(vm_ssh "jq -r '(.update_pending_boots // 0 | tostring) + \" \" + ((now - .last_update) < 3600 | tostring)' /var/lib/goldfish/apps-state.json")" = "0 true" ] ||
+    fail "the completed app update did not record its time and set the count to 0 ($(vm_ssh cat /var/lib/goldfish/apps-state.json))"
+plant_apps_pending() { # count
+    vm_root "jq '.last_update = (now - 2 * 86400 | floor) | .update_pending_boots = $1 | .update_pending_boot_id = \"an-earlier-boot\"' /var/lib/goldfish/apps-state.json > /tmp/goldfish-state &&
+        cat /tmp/goldfish-state > /var/lib/goldfish/apps-state.json"
+}
+wait_apps_run() { # since
+    local deadline=$((SECONDS + 300))
+    until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@$1 | grep -q '^All ${app_count} apps of the list are installed.'"; do
+        [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes"
+        sleep 5
+    done
+    sleep 3
+}
+plant_apps_pending 1
+apps_since=$(vm_ssh date +%s)
+vm_root "systemctl restart goldfish-apps.service"
+wait_apps_run "$apps_since"
+vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-2.log"
+grep -q "^The app update is due (2 boot(s) without a completed update)." "$artifacts/catch-up-apps-2.log" ||
+    fail "goldfish-apps did not count the second boot with a due app update"
+! grep -q "^Starting the app update now" "$artifacts/catch-up-apps-2.log" || fail "the app update was started at once on the second boot"
+plant_apps_pending 2
+apps_since=$(vm_ssh date +%s)
+vm_root "systemctl restart goldfish-apps.service"
+wait_apps_run "$apps_since"
+vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-3.log"
+grep -q "^Starting the app update now instead of after the random delay." "$artifacts/catch-up-apps-3.log" ||
+    fail "goldfish-apps did not start the app update on the third boot with a due update"
+deadline=$((SECONDS + 900))
+until [ "$(vm_ssh "jq -r '.update_pending_boots // 0' /var/lib/goldfish/apps-state.json")" = 0 ]; do
+    [ $SECONDS -lt $deadline ] || fail "the app update started by goldfish-apps did not complete within 15 minutes"
+    sleep 5
+done
+[ "$(vm_ssh "jq -r '(now - .last_update) < 3600' /var/lib/goldfish/apps-state.json")" = true ] ||
+    fail "the app update did not record its time"
+pass "check 24: the app update, due for two days, is counted once per boot (count 2: not started); on the third boot goldfish-apps starts it at once, and the completed update sets the count to 0 (catch-up-apps-*.log)"
 
 log "check 16b: a new start of goldfish-apps finds every app installed"
 apps_since=$(vm_ssh date +%s)
@@ -1783,7 +1921,61 @@ pass "check 14: with boot.automount masked, bootupctl status and update work (th
 # must put it back as sysusers defines it.
 vm_root "usermod --password goldfish-planted-hash --append --groups audio --shell /bin/sh schule && getent shadow schule | cut -d: -f1,2 && id schule"
 
+log "check 6e: a power mode, waiting print jobs and switched-off radios, for the reset"
+# The power mode as Settings switches it (tuned-ppd's D-Bus interface).
+power_profile() { # [new profile]
+    local name answer
+    for name in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+        if [ $# -eq 0 ]; then
+            # busctl answers: s "balanced"
+            answer=$(vm_root "busctl get-property ${name} /${name//.//} ${name} ActiveProfile 2> /dev/null" || true)
+            if [[ $answer =~ ^s\ \"(.+)\"$ ]]; then
+                echo "${BASH_REMATCH[1]}"
+                return 0
+            fi
+        else
+            vm_root "busctl set-property ${name} /${name//.//} ${name} ActiveProfile s $1 2> /dev/null" && return 0
+        fi
+    done
+    return 1
+}
+power_before=$(power_profile) || fail "the power mode could not be read"
+[ -n "$power_before" ] || fail "the power mode could not be read"
+power_planted=power-saver
+[ "$power_before" != power-saver ] || power_planted=balanced
+power_profile "$power_planted" || fail "the power mode could not be switched to ${power_planted}"
+sleep 2
+[ "$(power_profile)" = "$power_planted" ] || fail "the power mode did not change to ${power_planted}"
+vm_root "grep -H . /etc/tuned/ppd_base_profile /etc/tuned/active_profile /etc/tuned/profile_mode || true" | tee "$artifacts/power-profile-planted.txt"
+echo "power mode: ${power_before}, switched to ${power_planted}"
+# A print job waiting in the queue, as CUPS keeps it.
+vm_root "install -o root -g lp -m 0600 /dev/null /var/spool/cups/c09999 &&
+    printf 'goldfish test' > /var/spool/cups/d09999-001 && chown root:lp /var/spool/cups/d09999-001 && chmod 0640 /var/spool/cups/d09999-001"
+# systemd-rfkill would switch radios off again that someone switched off.
+[ "$(vm_ssh systemctl is-enabled systemd-rfkill.service systemd-rfkill.socket 2> /dev/null | sort -u)" = masked ] ||
+    fail "systemd-rfkill.service and .socket are not masked"
+
+log "check 23b: the device restarts while a check runs"
+# The app update of the check is held for 15 minutes (a drop-in in /run,
+# gone after the restart), and schule presses the button.
+vm_root "mkdir -p /run/systemd/system/goldfish-apps-update.service.d &&
+    printf '[Service]\nExecStartPre=/usr/bin/sleep 900\n' > /run/systemd/system/goldfish-apps-update.service.d/goldfish-test-slow.conf &&
+    systemctl daemon-reload && rm -f /run/goldfish/check-now.json"
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-check-busy goldfish-device-info --check-updates --text"
+deadline=$((SECONDS + 300))
+until vm_ssh "systemctl list-units --no-legend --state=active 'goldfish-check-now@*' | grep -q . &&
+    [ \"\$(systemctl show goldfish-apps-update.service --property=ActiveState --value)\" = activating ]"; do
+    [ $SECONDS -lt $deadline ] || fail "the check did not start the (held) app update within 5 minutes"
+    sleep 3
+done
+vm_ssh "systemctl list-units --no-legend 'goldfish-check-now@*' goldfish-apps-update.service"
+restart_started=$SECONDS
+
 reboot_vm
+restart_seconds=$((SECONDS - restart_started))
+echo "the restart took ${restart_seconds} s"
+[ "$restart_seconds" -lt 400 ] || fail "the restart while a check ran took ${restart_seconds} s"
+pass "check 23b: the device restarted in ${restart_seconds} s while a check ran (its app update held), so a running check does not block a restart"
 
 log "after the restart"
 wait_for_desktop
@@ -1854,8 +2046,16 @@ for path in /var/lib/systemd/linger/schule /var/home/schule/.config/systemd/user
     /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB; do
     [ "$(vm_root_succeeds "test -e $path")" = no ] || fail "${path} survived the restart"
 done
-[ "$(vm_root_succeeds "test -e /var/lib/bluetooth/00:11:22:33:44:55/settings")" = yes ] ||
-    fail "the settings of the Bluetooth adapter were removed"
+[ "$(vm_root_succeeds "test -e /var/lib/bluetooth/00:11:22:33:44:55/settings")" = no ] ||
+    fail "the settings of the Bluetooth adapter (name, visibility) survived the restart"
+[ "$(vm_root_succeeds "test -e /var/spool/cups/c09999 || test -e /var/spool/cups/d09999-001")" = no ] ||
+    fail "the waiting print job survived the restart"
+[ "$(vm_root_succeeds "test -d /var/spool/cups")" = yes ] || fail "the print spool directory is gone"
+deadline=$((SECONDS + 60))
+until [ "$(power_profile || true)" = "$power_before" ]; do
+    [ $SECONDS -lt $deadline ] || fail "the power mode is $(power_profile || true) after the restart, not ${power_before}"
+    sleep 5
+done
 [ "$(vm_root_succeeds "test -e /etc/NetworkManager/system-connections/admin-test.nmconnection && test -e /var/tmp/goldfish-test-of-root")" = yes ] ||
     fail "the network connection made by root or root's file in /var/tmp was removed"
 vm_root "nmcli --get-values connection.id connection show goldfish-wifi" > /dev/null || fail "the device's Wi-Fi connection was removed"
@@ -1866,7 +2066,7 @@ vm_root "nmcli --get-values connection.id connection show goldfish-wifi" > /dev/
     fail "the user manager of schule started before the reset had finished"
 [ "$(vm_root_succeeds "ls /var/log/journal/*/user-1000*.journal")" = no ] || fail "schule has its own journal file"
 vm_root "systemd-analyze cat-config systemd/journald.conf" | grep -q '^SplitMode=none' || fail "journald does not keep schule's messages in the system journal"
-pass "check 6: after the restart lingering, schule's user service, its files in /var and /etc, a /var/tmp directory of a user namespace ID, the crash dump, its network connection (made with nmcli in its session), the paired Bluetooth device and the changed real name are gone; root's connection, goldfish-wifi and root's /var/tmp file stay; Wi-Fi is on; schule has no readable journal file"
+pass "check 6: after the restart lingering, schule's user service, its files in /var and /etc, a /var/tmp directory of a user namespace ID, the crash dump, its network connection (made with nmcli in its session), the paired Bluetooth device and the adapter's settings, the waiting print job and the changed real name are gone; the power mode is ${power_before} again; root's connection, goldfish-wifi and root's /var/tmp file stay; Wi-Fi is on (systemd-rfkill masked); schule has no readable journal file"
 
 log "check 3c / 4b: the new version is active"
 bootc_status=$(vm_root "bootc status --format json")
@@ -1903,7 +2103,13 @@ vm_ssh "rpm -q generic-logos" || fail "generic-logos is not installed"
 [ "$(vm_root_succeeds "rpm -q --quiet fedora-logos")" = no ] || fail "fedora-logos is installed"
 vm_root "lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png /usr/lib/modules/*/initramfs.img | cmp - /usr/share/plymouth/themes/spinner/watermark.png" ||
     fail "the boot screen in the initramfs does not have the Goldfish watermark"
-pass "check 15: generic-logos instead of fedora-logos; the initramfs's boot screen has the Goldfish watermark (settings-about.png shows the logo)"
+# The initramfs's os-release (initrd-release, shown by systemd while it
+# starts) names Goldfish OS, not Fedora.
+initrd_name=$(vm_root "lsinitrd -f usr/lib/initrd-release /usr/lib/modules/*/initramfs.img | sed -n 's/^NAME=//p'")
+echo "initramfs: NAME=${initrd_name}"
+[ "$initrd_name" = "\"$(vm_ssh ". /usr/lib/os-release && echo \"\$NAME\"")\"" ] ||
+    fail "the initramfs's os-release names ${initrd_name}, not the system's NAME"
+pass "check 15: generic-logos instead of fedora-logos; the initramfs's boot screen has the Goldfish watermark and its os-release names ${initrd_name} (settings-about.png shows the logo)"
 
 log "Goldfish's own texts in the system language (no LANG set by the test)"
 vm_ssh "goldfish-device-info --text"

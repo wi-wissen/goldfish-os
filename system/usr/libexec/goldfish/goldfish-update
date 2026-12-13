@@ -60,6 +60,18 @@ error_message=""
 check_found=false
 check_version=""
 
+# Catching up on devices that are switched on only briefly: the download
+# waits a random time of up to UPDATE_RANDOM_DELAY after boot, so a device
+# that runs for 45 minutes a day would start it on only some days. The check
+# after boot counts the boots on which it found an update that was still
+# not downloaded (pending_boots, at most once per boot); from the
+# CATCHUP_BOOTS-th such boot on it starts the download right away instead
+# of waiting for the timer. A staged update sets the count back to 0.
+catchup_boots=3
+boot_id=$(cat /proc/sys/kernel/random/boot_id)
+pending_boots=$(jq -r '.pending_boots // 0' "$state_file" 2> /dev/null || echo 0)
+pending_boot_id=$(jq -r '.pending_boot_id // ""' "$state_file" 2> /dev/null || echo "")
+
 write_state() {
     local status staged_version
     status=$(bootc status --format json 2> /dev/null || echo '{}')
@@ -80,11 +92,14 @@ write_state() {
         --argjson staged "$(jq '.status.staged != null' <<< "$status")" \
         --argjson check_found "$check_found" \
         --arg check_version "$check_version" \
+        --argjson pending_boots "$pending_boots" \
+        --arg pending_boot_id "$pending_boot_id" \
         '{last_check: $last_check, mode: $mode, result: $result, error: $error, image: $image,
           boot_id: $boot_id, booted_version: $booted_version,
           update_staged: $staged, staged_version: $staged_version,
           update_available: ($staged or $check_found),
-          available_version: (if $staged then $staged_version else $check_version end)}' \
+          available_version: (if $staged then $staged_version else $check_version end),
+          pending_boots: (if $staged then 0 else $pending_boots end), pending_boot_id: $pending_boot_id}' \
         > "${state_file}.new"
     chmod 0644 "${state_file}.new"
     mv "${state_file}.new" "$state_file"
@@ -150,8 +165,24 @@ if [ "$mode" = check ]; then
             check_version=$(sed -n 's/^ *Version: *//p' <<< "$output" | head -n 1)
         fi
     fi
+    if $check_found; then
+        # A newer image that is not downloaded yet: count this boot once.
+        if [ "$pending_boot_id" != "$boot_id" ]; then
+            pending_boots=$((pending_boots + 1))
+            pending_boot_id=$boot_id
+        fi
+    else
+        pending_boots=0
+    fi
     write_state
     echo "Check only: update available: $(jq -r .update_available "$state_file")$(jq -r '.available_version | if . != "" then " (" + . + ")" else "" end' "$state_file")."
+    pending_boots=$(jq -r .pending_boots "$state_file")
+    if $check_found && [ "$pending_boots" -ge "$catchup_boots" ]; then
+        echo "The update was found on ${pending_boots} boots without a download; downloading it now instead of after the random delay."
+        # The download takes the lock this run holds; it starts when this
+        # run has ended.
+        systemctl start --no-block goldfish-update.service
+    fi
     exit 0
 fi
 if [ "$followed_ref" = "$target" ] && [ "$followed_transport" = registry ]; then

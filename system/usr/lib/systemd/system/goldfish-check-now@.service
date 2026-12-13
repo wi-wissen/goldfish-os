@@ -1,0 +1,18 @@
+# One request of "Check for updates now", started by goldfish-check-now.socket
+# for each connection (see goldfish-check-now). The connection is stdin and
+# stdout: the result goes back to Device Info as one line of JSON; the log
+# goes to the journal.
+[Unit]
+Description=Check for updates now (image and apps)
+# Only the socket may start it: "systemctl start" by anyone is refused.
+RefuseManualStart=yes
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/libexec/goldfish/goldfish-check-now
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# The two update services each give up after two hours.
+RuntimeMaxSec=150min
