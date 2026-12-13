@@ -27,7 +27,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   lower minimum has not been measured.
 - A USB stick: 2 GB or more for the network stick, 8 GB or more for the full stick.
 - Internet access for every device at its first start (apps from Flathub, about
-  2.25 GB) and afterwards for updates (`ghcr.io`, Flathub). A network cable or a WPA2/WPA3
+  2.5 GB) and afterwards for updates (`ghcr.io`, Flathub). A network cable or a WPA2/WPA3
   personal Wi-Fi network with a password (or an open one); enterprise Wi-Fi (802.1X) is
   not supported.
 
@@ -101,8 +101,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
    restarts into Goldfish OS (the full stick: once the stick is pulled, or on Enter).
 7. **First start.** The shared account logs in by itself, and Goldfish OS installs the
    apps in the background, with a progress notification. **This downloads about
-   2.25 GB from Flathub for every device.** With many devices on one internet line,
-   switch them on for the first time in batches (30 devices at once load about 68 GB
+   2.5 GB from Flathub for every device.** With many devices on one internet line,
+   switch them on for the first time in batches (30 devices at once load about 75 GB
    through the school's line). Without a network the device tries again after a
    minute, then with growing pauses of up to an hour.
 
@@ -540,7 +540,8 @@ Design notes:
     making a profile with it and updating (VM test 20i).
   - *Before the apps are installed* at the first boot a device has no browser: the
     taskbar and start menu show no Firefox, and a link cannot be opened (VM test 20e).
-  - *Size* (measured in the VM test against main of the same day): the image is only
+  - *Size* (measured in the trial's VM test against main of the same day; the full VM
+    test of the switch measured 2,495 MB downloaded and 6,276 MB on the disk): the image is only
     19 MB smaller in the registry (3.105 instead of 3.124 GB compressed), because
     Fedora's base layers still contain the RPM (366 MB uncompressed) and the build can
     only delete it in its own layer; on the disk the system takes about 44 MB less
@@ -598,15 +599,15 @@ Design notes:
   depends on the laptop; otherwise GNOME blanks it after the idle time. The VM has no
   lid, so this is checked on a real laptop (test plan, "At school").
 - **First boot downloads the apps.** Every device downloads its apps and their runtimes
-  from Flathub at the first boot: about 2.25 GB, which take about 5.8 GB on the disk
-  (VM test of 13 December 2026, `first-boot-size.txt` and `flatpak-sizes.txt` of the
-  run). A class of 30 devices switched on for the first time at once loads about 68 GB
+  from Flathub at the first boot: about 2.5 GB, which take about 6.3 GB on the disk
+  (VM test of 13 December 2026 with Firefox from Flathub, `first-boot-size.txt` and `flatpak-sizes.txt` of the
+  run). A class of 30 devices switched on for the first time at once loads about 75 GB
   through the school's line. The runtimes are chosen by the apps' developers, so fewer
   are not possible without changing the app list: the list needs GNOME 50 and 51, so
   both GNOME runtimes, both Freedesktop runtimes (25.08 and 26.08), their graphics
   drivers (each also in the `-extra` variant that the codecs extension needs, about
   1.9 GB on the disk together) and both codecs extensions. After the first boot the
-  disk of the VM (32 GB) had 13.4 GB in use; the installer's minimum of 20 GB leaves
+  disk of the VM (32 GB) had 13.8 GB in use; the installer's minimum of 20 GB leaves
   room for one more image version (updates) and the shared account's files.
 
 ## Repository layout
