@@ -1052,8 +1052,10 @@ test_cookies() { # prints the number of goldfish_test cookies in schule's profil
 cookies_open=$(test_cookies)
 echo "test cookie while Firefox is open: ${cookies_open}"
 [ "$cookies_open" = 1 ] || fail "the test page could not set its cookie, so the clear-on-close check proves nothing"
-vm_root "pkill -TERM -u schule -x firefox" || true
+# Closed as a person does: Ctrl+Shift+W closes the window, and with it Firefox.
+press ctrl-shift-w
 for _ in $(seq 30); do vm_root "pgrep -u schule -x firefox > /dev/null" || break; sleep 1; done
+vm_root "pkill -TERM -u schule -x firefox" || true
 echo "test cookie after closing Firefox: $(test_cookies)"
 log "check 20: Firefox again, after it deleted cookies and site data on closing"
 wake_screen
@@ -1161,7 +1163,7 @@ open_writer() { # screenshot
 open_writer lo-writer.png
 cp "$artifacts/lo-writer.png" "$artifacts/screenshot-office.png"
 writer_text=$(ocr lo-writer.png)
-shows_words "$writer_text" "Einf.gen" Start Referenzen ||
+shows_words "$writer_text" "Einf.gen" Start Layout ||
     fail "Writer does not show the tabbed interface in German (lo-writer.png)"
 ! grep -q -i -E "Tipp des Tages|Neuigkeiten" <<< "$writer_text" || fail "Writer shows a first-start dialog (lo-writer.png)"
 close_writer
