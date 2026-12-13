@@ -1159,9 +1159,13 @@ open_writer() { # screenshot
         /var/home/schule/Documents/lo-test/test.docx
     sleep 20
     screenshot "$1"
+    # Maximised (Super+Up) for the pictures on the website.
+    press meta_l-up
+    sleep 3
+    screenshot "${1%.png}-max.png"
 }
 open_writer lo-writer.png
-cp "$artifacts/lo-writer.png" "$artifacts/screenshot-office.png"
+cp "$artifacts/lo-writer-max.png" "$artifacts/screenshot-office.png"
 writer_text=$(ocr lo-writer.png)
 shows_words "$writer_text" "Einf.gen" Start Layout ||
     fail "Writer does not show the tabbed interface in German (lo-writer.png)"
@@ -1172,6 +1176,9 @@ for app in calc impress; do
     in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice --norestore "--${app}"
     sleep 20
     screenshot "lo-${app}.png"
+    press meta_l-up
+    sleep 3
+    screenshot "lo-${app}-max.png"
     app_text=$(ocr "lo-${app}.png")
     shows_words "$app_text" "Einf.gen" Start ||
         fail "LibreOffice ${app} does not show the tabbed interface in German (lo-${app}.png)"
@@ -1181,6 +1188,7 @@ pass "check 21: Writer, Calc and Impress start with the tabbed interface in Germ
 
 log "LibreOffice icon themes for the maintainer to choose from"
 cp "$artifacts/lo-writer.png" "$artifacts/lo-icons-colibre.png"
+cp "$artifacts/lo-writer-max.png" "$artifacts/lo-icons-colibre-max.png"
 for theme in elementary sukapura; do
     set_icon_theme "$theme"
     open_writer "lo-icons-${theme}.png"
