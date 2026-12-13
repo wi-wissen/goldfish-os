@@ -66,6 +66,9 @@ jobs:
           ls -l /dev/kvm
 
       - name: Run VM test
+        # TRIAL ONLY (branch claude/trial-euro-office): only the office checks.
+        env:
+          GOLDFISH_TEST_ONLY: office
         run: .github/test-vm/run-test.sh "$IMAGE" "$RUNNER_TEMP/vm"
 
       - name: Upload screenshots and logs
