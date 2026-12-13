@@ -272,9 +272,16 @@ Design notes:
   Aptos, Calibri and Arial; whether a document keeps exactly the layout it has in Word
   can only be checked at the school, with real documents.
 - **First boot downloads the apps.** Every device downloads its apps and their runtimes
-  from Flathub at the first boot (measured in the VM test: see `first-boot-size.txt` of
-  the run). The runtimes are chosen by the apps' developers: two apps on different
-  runtime versions bring both versions, and both codecs extensions.
+  from Flathub at the first boot: about 2.2 GB, which take about 5.8 GB on the disk
+  (VM test of 13 December 2026, `first-boot-size.txt` and `flatpak-sizes.txt` of the
+  run). A class of 30 devices switched on for the first time at once loads about 66 GB
+  through the school's line. The runtimes are chosen by the apps' developers, so fewer
+  are not possible without changing the app list: the list needs GNOME 50 and 51, so
+  both GNOME runtimes, both Freedesktop runtimes (25.08 and 26.08), their graphics
+  drivers (each also in the `-extra` variant that the codecs extension needs, about
+  1.9 GB on the disk together) and both codecs extensions. After the first boot the
+  disk of the VM (32 GB) had 13.4 GB in use; the installer's minimum of 20 GB leaves
+  room for one more image version (updates) and the shared account's files.
 
 ## Repository layout
 
