@@ -11,7 +11,7 @@ The website with a step-by-step guide and screenshots is
 <https://goldfish-os.wi7.net/> ([German](https://goldfish-os.wi7.net/de/)). The full
 specification is [docs/SPEC.md](docs/SPEC.md).
 
-> **Status: release candidate.** [v1.0-rc1](https://github.com/wi-wissen/goldfish-os/releases/tag/v1.0-rc1)
+> **Status: release candidate.** [v1.0-rc2](https://github.com/wi-wissen/goldfish-os/releases/tag/v1.0-rc2)
 > is marked "Pre-release" on GitHub: it has been tested in virtual machines only (see
 > [Tested and not tested](#tested-and-not-tested)). Version 1.0 follows once the open
 > checks on real computers have passed. Try a release candidate on a few devices before
