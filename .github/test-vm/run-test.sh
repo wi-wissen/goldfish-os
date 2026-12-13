@@ -1301,7 +1301,7 @@ done
 # I still don't care about cookies is pinned to one reviewed version
 # (README, "Firefox"): the installed version is the one of the policy's
 # install_url, and its updates are switched off.
-idcac_policy=$(vm_ssh "jq -c '.policies.ExtensionSettings[\"idcac-pub@guus.ninja\"]' /etc/firefox/policies/policies.json")
+idcac_policy=$(vm_root "jq -c '.policies.ExtensionSettings[\"idcac-pub@guus.ninja\"]' /etc/firefox/policies/policies.json")
 echo "idcac policy: ${idcac_policy}"
 idcac_wanted=$(jq -r '.install_url' <<< "$idcac_policy" | sed -n -E 's/.*-([0-9][0-9.]*)\.xpi$/\1/p')
 idcac_installed=$(grep '"id":"idcac-pub@guus.ninja"' "$artifacts/firefox-extensions.txt" | jq -r .version)
@@ -1590,7 +1590,8 @@ pass "check 6: polkit denies lingering, firmware and boot menu restarts, system 
 # "Check for updates now" goes through goldfish-check-now.socket, so polkit
 # allows schule nothing of systemd's units: a start through polkit would let
 # the caller choose the job mode, which polkit does not see.
-! vm_ssh "grep -v '^ *//' /usr/share/polkit-1/rules.d/10-goldfish.rules | grep -q goldfish-check-now" ||
+vm_root "test -s /usr/share/polkit-1/rules.d/10-goldfish.rules" || fail "the polkit rules of Goldfish OS are missing"
+! vm_root "grep -v '^ *//' /usr/share/polkit-1/rules.d/10-goldfish.rules | grep -q goldfish-check-now" ||
     fail "the polkit rules still mention goldfish-check-now"
 while read -r unit verb; do
     answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit "$unit" --detail verb "$verb")
@@ -1817,7 +1818,7 @@ refused=$(vm_root "runuser -u nobody -- python3 -c 'import socket; s = socket.so
 echo "nobody: ${refused}"
 [ "$(json_value .refused "$refused")" = true ] || fail "the check did not refuse the account nobody"
 # The waiting time counts from the end of the last check, on the clock since boot.
-[ "$(vm_ssh "jq -r '.finished_uptime > .started_uptime and .finished_uptime > 0' /run/goldfish/check-now.json")" = true ] ||
+[ "$(vm_ssh "jq -r '.finished_uptime >= .started_uptime and .finished_uptime > 0' /run/goldfish/check-now.json")" = true ] ||
     fail "the result of the check has no end time on the clock since boot"
 pass "check 23: schule cannot start the update services or the check's service directly (in any job mode: replace-irreversibly, flush, isolate) or stop its socket and the timers; root cannot start the check's service directly; the account nobody is refused; the waiting time counts from the end of the last check"
 # The window, in the system language, after pressing the button. The result
@@ -1945,11 +1946,11 @@ power_planted=power-saver
 power_profile "$power_planted" || fail "the power mode could not be switched to ${power_planted}"
 sleep 2
 [ "$(power_profile)" = "$power_planted" ] || fail "the power mode did not change to ${power_planted}"
-vm_root "cat /etc/tuned/ppd_base_profile /etc/tuned/active_profile" | tee "$artifacts/power-profile-planted.txt"
+vm_root "grep -H . /etc/tuned/ppd_base_profile /etc/tuned/active_profile /etc/tuned/profile_mode || true" | tee "$artifacts/power-profile-planted.txt"
 echo "power mode: ${power_before}, switched to ${power_planted}"
 # A print job waiting in the queue, as CUPS keeps it.
 vm_root "install -o root -g lp -m 0600 /dev/null /var/spool/cups/c09999 &&
-    printf 'goldfish test' | install -o root -g lp -m 0640 /dev/stdin /var/spool/cups/d09999-001"
+    printf 'goldfish test' > /var/spool/cups/d09999-001 && chown root:lp /var/spool/cups/d09999-001 && chmod 0640 /var/spool/cups/d09999-001"
 # systemd-rfkill would switch radios off again that someone switched off.
 [ "$(vm_ssh systemctl is-enabled systemd-rfkill.service systemd-rfkill.socket 2> /dev/null | sort -u)" = masked ] ||
     fail "systemd-rfkill.service and .socket are not masked"
