@@ -114,6 +114,7 @@
     },
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
+    "DisableAccounts": true,
     "DontCheckDefaultBrowser": true,
     "BlockAboutConfig": true,
     "Preferences": {

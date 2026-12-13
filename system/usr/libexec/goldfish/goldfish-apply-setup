@@ -318,7 +318,7 @@ def write_firefox_policy():
             {"Title": title, "URL": url, "Placement": "toolbar"}
             for title, url in bookmarks
         ]
-        policies["DisplayBookmarksToolbar"] = "always"
+        policies["DisplayBookmarksToolbar"] = "newtab"
     else:
         policies.pop("Bookmarks", None)
         policies["DisplayBookmarksToolbar"] = "never"
