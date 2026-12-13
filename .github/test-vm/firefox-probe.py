@@ -83,7 +83,7 @@ class Marionette:
 
 TABS = "return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);"
 
-# Makes Firefox write its session file now and returns the tabs it knows
+# Makes Firefox collect the tabs' state and write its session file now and returns the tabs it knows
 # (in memory) and the tabs in the file it wrote. SessionSaver and
 # SessionStore moved from resource:///modules/sessionstore/ to moz-src:///.
 SAVE_SESSION = """
@@ -99,13 +99,17 @@ const urls = state => (state.windows || []).flatMap(w => (w.tabs || []).map(
     t => (t.entries || []).map(e => e.url).join(" ")));
 (async () => {
     const saver = load("SessionSaver"), store = load("SessionStore");
+    // Collects the tabs' history from their pages first, as Firefox does
+    // before it closes a window.
+    await load("TabStateFlusher").flushWindow(window);
     const path = PathUtils.join(PathUtils.profileDir, "sessionstore-backups", "recovery.jsonlz4");
     const started = Date.now();
     await saver.run();
     const info = await IOUtils.stat(path);
     const file = await IOUtils.readJSON(path, {decompress: true});
     return {saved: true, writtenAfterRequest: info.lastModified >= started - 1000,
-            memoryTabs: urls(JSON.parse(store.getBrowserState())), fileTabs: urls(file)};
+            memoryTabs: urls(JSON.parse(store.getBrowserState())), fileTabs: urls(file),
+            historyCounts: gBrowser.tabs.map(t => t.linkedBrowser.browsingContext?.sessionHistory?.count ?? null)};
 })().then(resolve, e => resolve({saved: false, error: String(e)}));
 """
 
