@@ -130,27 +130,84 @@ rm -rf "$home"
 install -d -m 0700 "$home"
 install -d "$appdata/config" "$appdata/cache/tmp" "$appdata/data" "$appdata/.local/state" "$appdata/.mozilla"
 
-echo "Starting Firefox once to set up the profile"
 # Without a window. Firefox's process sandboxes need kernel features that a
-# container build does not offer; they are off for this one run only.
+# container build does not offer; they are off for these runs only.
 # /app/bin/firefox is the Flatpak's start script (it sets TMPDIR).
-HOME=$home LANG=C.UTF-8 MOZ_HEADLESS=1 \
-    XDG_CONFIG_HOME=$appdata/config XDG_CACHE_HOME=$appdata/cache \
-    XDG_DATA_HOME=$appdata/data XDG_STATE_HOME=$appdata/.local/state \
-    MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_GMP_SANDBOX=1 MOZ_DISABLE_RDD_SANDBOX=1 \
-    MOZ_DISABLE_SOCKET_PROCESS_SANDBOX=1 MOZ_DISABLE_UTILITY_SANDBOX=1 \
-    MOZ_CRASHREPORTER_DISABLE=1 \
-    /app/bin/firefox --headless --marionette --no-remote about:blank > /tmp/firefox-build.log 2>&1 &
-firefox_pid=$!
+start_firefox() {
+    HOME=$home LANG=C.UTF-8 MOZ_HEADLESS=1 \
+        XDG_CONFIG_HOME=$appdata/config XDG_CACHE_HOME=$appdata/cache \
+        XDG_DATA_HOME=$appdata/data XDG_STATE_HOME=$appdata/.local/state \
+        MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_GMP_SANDBOX=1 MOZ_DISABLE_RDD_SANDBOX=1 \
+        MOZ_DISABLE_SOCKET_PROCESS_SANDBOX=1 MOZ_DISABLE_UTILITY_SANDBOX=1 \
+        MOZ_CRASHREPORTER_DISABLE=1 \
+        /app/bin/firefox --headless --marionette --no-remote about:blank >> /tmp/firefox-build.log 2>&1 &
+    firefox_pid=$!
+}
+
+# Quits Firefox cleanly through its remote protocol (Marionette), so that the
+# profile is complete on disk, and waits for it to end.
+cat > /tmp/firefox-quit.py <<'PY'
+import json, socket, sys, time
+pid = int(sys.argv[1])
+
+
+def alive():
+    try:
+        return open(f"/proc/{pid}/stat").read().split()[2] != "Z"
+    except OSError:
+        return False
+
+
+deadline = time.time() + 120
+while True:
+    try:
+        sock = socket.create_connection(("127.0.0.1", 2828), timeout=60)
+        break
+    except OSError:
+        if not alive() or time.time() > deadline:
+            sys.exit("Firefox's remote protocol did not answer.")
+        time.sleep(1)
+stream = sock.makefile("rb")
+
+
+def receive():
+    length = b""
+    while (char := stream.read(1)) != b":":
+        if not char:
+            raise EOFError("Marionette closed the connection")
+        length += char
+    return json.loads(stream.read(int(length)))
+
+
+def command(number, name, parameters):
+    data = json.dumps([0, number, name, parameters]).encode()
+    sock.sendall(str(len(data)).encode() + b":" + data)
+    reply = receive()
+    if reply[2]:
+        raise RuntimeError(f"{name}: {reply[2]}")
+    return reply[3]
+
+
+receive()  # greeting
+command(1, "WebDriver:NewSession", {"capabilities": {}})
+command(2, "Marionette:Quit", {"flags": ["eAttemptQuit"]})
+deadline = time.time() + 120
+while alive():
+    if time.time() > deadline:
+        sys.exit("Firefox did not quit within 2 minutes.")
+    time.sleep(1)
+print("Firefox quit.")
+PY
+
+echo "Starting Firefox once to set up the profile"
+start_firefox
 
 python3 - "$home" /etc/firefox/policies/policies.json "$settings_source" "$firefox_pid" "$languages" <<'PY' || { cat /tmp/firefox-build.log >&2; kill "$firefox_pid" 2> /dev/null || true; exit 1; }
 """Waits until Firefox has installed the extensions and language packs and
-the extensions have stored their settings, then quits Firefox cleanly
-through its remote protocol (Marionette), so that the profile is complete."""
+the extensions have stored their settings."""
 import glob
 import json
 import os
-import socket
 import sqlite3
 import sys
 import time
@@ -209,40 +266,8 @@ print(f"Extensions and language packs installed: {', '.join(wanted)}")
 # Give uBlock Origin time to download and compile its filter lists.
 time.sleep(60)
 
-
-def marionette_quit():
-    sock = socket.create_connection(("127.0.0.1", 2828), timeout=60)
-    stream = sock.makefile("rb")
-
-    def receive():
-        length = b""
-        while (char := stream.read(1)) != b":":
-            if not char:
-                raise EOFError("Marionette closed the connection")
-            length += char
-        return json.loads(stream.read(int(length)))
-
-    def command(number, name, parameters):
-        data = json.dumps([0, number, name, parameters]).encode()
-        sock.sendall(str(len(data)).encode() + b":" + data)
-        reply = receive()
-        if reply[2]:
-            raise RuntimeError(f"{name}: {reply[2]}")
-        return reply[3]
-
-    receive()  # greeting
-    command(1, "WebDriver:NewSession", {"capabilities": {}})
-    command(2, "Marionette:Quit", {"flags": ["eAttemptQuit"]})
-
-
-marionette_quit()
-deadline = time.time() + 120
-while alive():
-    if time.time() > deadline:
-        sys.exit("Firefox did not quit within 2 minutes.")
-    time.sleep(1)
-print("Firefox quit.")
 PY
+python3 /tmp/firefox-quit.py "$firefox_pid" || { cat /tmp/firefox-build.log >&2; exit 1; }
 wait "$firefox_pid" || true
 
 # The profile Firefox chose for this installation (installs.ini).
@@ -321,6 +346,32 @@ if errors:
     sys.exit("\n".join(errors))
 PY
 
+# The image stores files without their modification time (OSTree sets it to
+# 0, also in the home template and so in the profile copied from it).
+# Firefox then sees that the add-on files changed since it recorded them and
+# registers all add-ons again at the start, too late for the first page: the
+# first new tab after every boot was in English (VM test). So set the times
+# to 0 here and start Firefox once more, so that it records the add-ons as
+# they will be on the devices.
+find "$firefox_dir" -exec touch -h -d @0 {} +
+echo "Starting Firefox again to record the add-ons as the image stores them"
+start_firefox
+sleep 30
+python3 /tmp/firefox-quit.py "$firefox_pid" || { cat /tmp/firefox-build.log >&2; exit 1; }
+wait "$firefox_pid" || true
+python3 - "$profile" "$settings_source" <<'PY'
+"""Checks that the extension settings written above survived the second start."""
+import json, sqlite3, sys
+profile, settings_file = sys.argv[1:]
+db = sqlite3.connect(f"file:{profile}/storage-sync-v2.sqlite?mode=ro", uri=True)
+for ext_id, values in json.load(open(settings_file)).items():
+    data = json.loads(db.execute("SELECT data FROM storage_sync_data WHERE ext_id = ?", (ext_id,)).fetchone()[0])
+    changed = [key for key, value in values.items() if data.get(key) != value]
+    if changed:
+        sys.exit(f"{ext_id} changed its settings {changed} at the second start.")
+print("Extension settings unchanged after the second start.")
+PY
+
 # Files that only describe the build run (session, crash and telemetry data,
 # lock files, caches). The rest is the profile as Firefox left it.
 rm -rf "$appdata/cache" "$appdata/.local" \
@@ -338,4 +389,4 @@ relative=${firefox_dir#"$home"/}
 install -d "$out/home/$(dirname "$relative")"
 cp -a "$firefox_dir" "$out/home/$relative"
 du -sh "$out/home/$relative"
-rm -rf "$home" /app /etc/firefox "$FLATPAK_USER_DIR" /tmp/firefox-build.log
+rm -rf "$home" /app /etc/firefox "$FLATPAK_USER_DIR" /tmp/firefox-build.log /tmp/firefox-quit.py
