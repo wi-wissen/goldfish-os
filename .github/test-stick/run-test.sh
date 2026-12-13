@@ -106,6 +106,8 @@ monitor() { echo "$1" | socat - "UNIX-CONNECT:${work}/monitor.sock"; }
 screenshot() {
     monitor "screendump ${artifacts}/$1 -f png" > /dev/null
     sleep 1
+    # QEMU runs as root.
+    sudo chown "$(id -u)" "${artifacts}/$1"
     log "screenshot $1"
 }
 # Types text on the VM's keyboard (letters and digits only).
