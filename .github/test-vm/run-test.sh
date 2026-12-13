@@ -1436,7 +1436,11 @@ pass "check 6: after the restart lingering, schule's user service, its files in 
 log "check 3c / 4b: the new version is active"
 bootc_status=$(vm_root "bootc status --format json")
 vm_root "bootc status"
-[ "$(json_value .status.booted.image.version "$bootc_status")" = "$next_version" ] || fail "the booted version is not ${next_version}"
+if [ "$(json_value .status.booted.image.version "$bootc_status")" != "$next_version" ]; then
+    # What happened to the staged deployment at the shutdown before.
+    vm_root "journalctl -b -1 --no-pager -o short-monotonic -u ostree-finalize-staged.service -u ostree-finalize-staged-hold.service -u goldfish-update.service | tail -n 60; ls -l /boot/loader/entries; df -h /boot" || true
+    fail "the booted version is not ${next_version}"
+fi
 [ "$(json_value .status.rollback.image.version "$bootc_status")" = "$version" ] || fail "the previous version is not kept for rollback"
 pass "check 3: ${next_version} is active after the restart; ${version} is kept as rollback"
 [ "$(vm_root "grep '^GRUB2_PASSWORD=' /boot/grub2/user.cfg")" = "$grub_hash_1" ] ||
