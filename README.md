@@ -27,7 +27,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   lower minimum has not been measured.
 - A USB stick: 2 GB or more for the network stick, 8 GB or more for the full stick.
 - Internet access for every device at its first start (apps from Flathub, about
-  2.25 GB) and afterwards for updates (`ghcr.io`, Flathub). A network cable or a WPA2/WPA3
+  2.5 GB) and afterwards for updates (`ghcr.io`, Flathub). A network cable or a WPA2/WPA3
   personal Wi-Fi network with a password (or an open one); enterprise Wi-Fi (802.1X) is
   not supported.
 
@@ -101,8 +101,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
    restarts into Goldfish OS (the full stick: once the stick is pulled, or on Enter).
 7. **First start.** The shared account logs in by itself, and Goldfish OS installs the
    apps in the background, with a progress notification. **This downloads about
-   2.25 GB from Flathub for every device.** With many devices on one internet line,
-   switch them on for the first time in batches (30 devices at once load about 68 GB
+   2.5 GB from Flathub for every device.** With many devices on one internet line,
+   switch them on for the first time in batches (30 devices at once load about 75 GB
    through the school's line). Without a network the device tries again after a
    minute, then with growing pauses of up to an hour.
 
@@ -294,6 +294,7 @@ The version, the build date and the Git commit are recorded
 | Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec). Extension updates: uBlock Origin and Unhook are installed from addons.mozilla.org's `latest` address and update themselves, because both are in Mozilla's Recommended Extensions programme (each version is reviewed by Mozilla before it is published), and uBlock Origin's filter lists update independently of the extension; I still don't care about cookies is not in that programme, so it is pinned to one version (`install_url` of that file, `updates_disabled`), and a new version is taken by changing the URL in `config/firefox/policies.json`; QR Beam comes from this project. uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox comes from Flathub (`org.mozilla.firefox`, installed with the other apps at the first boot); the language packs of `LANGUAGES` come with it (`org.mozilla.firefox.Locale`) and are allowed by name in the policy during the build | `config/firefox/policies.json`, on the device in the Flatpak's extension point `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json` (root only; Firefox reads it as `/app/etc/firefox/policies/policies.json`); the device's bookmarks are merged in by `goldfish-apply-setup` |
 | Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Flathub's Firefox build once (in a build stage, at `~/.var/app/org.mozilla.firefox/config/mozilla/firefox`, the place the Flatpak uses), then part of the home template. Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/firefox-profile.sh` (build stage) and `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of Firefox and of the extensions in the template |
 | Login keyring of `schule` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
+| Concat starts in German: its language does not follow the system language (`LANG`), so the home template sets `"locale": "de"` in its settings file (the file Concat 0.2.14 writes, with all other values at their defaults; Concat keeps the value when it rewrites the file) | `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json` |
 | Parabolic (Video Downloader) starts without its copyright notice: Parabolic imports this `config.json` into its own database at the first start and deletes it | `config/home-template/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic/config.json` |
 | LibreOffice: tabbed interface (neutral background instead of the blue/green/orange module colour), German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
 
@@ -540,7 +541,8 @@ Design notes:
     making a profile with it and updating (VM test 20i).
   - *Before the apps are installed* at the first boot a device has no browser: the
     taskbar and start menu show no Firefox, and a link cannot be opened (VM test 20e).
-  - *Size* (measured in the VM test against main of the same day): the image is only
+  - *Size* (measured in the trial's VM test against main of the same day; the full VM
+    test of the switch measured 2,495 MB downloaded and 6,276 MB on the disk): the image is only
     19 MB smaller in the registry (3.105 instead of 3.124 GB compressed), because
     Fedora's base layers still contain the RPM (366 MB uncompressed) and the build can
     only delete it in its own layer; on the disk the system takes about 44 MB less
@@ -598,15 +600,15 @@ Design notes:
   depends on the laptop; otherwise GNOME blanks it after the idle time. The VM has no
   lid, so this is checked on a real laptop (test plan, "At school").
 - **First boot downloads the apps.** Every device downloads its apps and their runtimes
-  from Flathub at the first boot: about 2.25 GB, which take about 5.8 GB on the disk
-  (VM test of 13 December 2026, `first-boot-size.txt` and `flatpak-sizes.txt` of the
-  run). A class of 30 devices switched on for the first time at once loads about 68 GB
+  from Flathub at the first boot: about 2.5 GB, which take about 6.3 GB on the disk
+  (VM test of 13 December 2026 with Firefox from Flathub, `first-boot-size.txt` and `flatpak-sizes.txt` of the
+  run). A class of 30 devices switched on for the first time at once loads about 75 GB
   through the school's line. The runtimes are chosen by the apps' developers, so fewer
   are not possible without changing the app list: the list needs GNOME 50 and 51, so
   both GNOME runtimes, both Freedesktop runtimes (25.08 and 26.08), their graphics
   drivers (each also in the `-extra` variant that the codecs extension needs, about
   1.9 GB on the disk together) and both codecs extensions. After the first boot the
-  disk of the VM (32 GB) had 13.4 GB in use; the installer's minimum of 20 GB leaves
+  disk of the VM (32 GB) had 13.8 GB in use; the installer's minimum of 20 GB leaves
   room for one more image version (updates) and the shared account's files.
 
 ## Repository layout
@@ -640,6 +642,9 @@ See also [For a forking school](#for-a-forking-school).
   (for example the icon theme, `SymbolStyle`, or the background of the tabbed bar,
   `NotebookbarColorTransparency`: 255 neutral, 150 LibreOffice's coloured default). Its UI and spelling language follow the
   system language.
+- Concat: its language is `"locale"` in
+  `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json`
+  (`de`; it does not follow `LANGUAGES`).
 
 ## Building locally
 

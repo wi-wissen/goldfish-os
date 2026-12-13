@@ -16,6 +16,10 @@
     image-tool.py enlarge-inverted IN.png OUT.png
         The same in grey with dark and light swapped, for light text on a
         coloured button, which tesseract misses otherwise.
+    image-tool.py enlarge-box IN.png OUT.png LEFT TOP RIGHT BOTTOM
+        The same for a part of the picture only (pixels), so that text beside
+        it (for example a web page behind a menu) does not run into the text
+        that is to be read.
     image-tool.py module-tint APP SCREENSHOT.png
         Prints how many pixels have the colour LibreOffice (26.8) paints
         behind the tabbed interface of APP (writer, calc or impress): the
@@ -94,6 +98,9 @@ def main(args):
         print(name_of(rgb), *rgb)
     elif len(args) == 3 and args[0] == "enlarge":
         image = Image.open(args[1]).convert("RGB")
+        image.resize((image.size[0] * 2, image.size[1] * 2), Image.LANCZOS).save(args[2])
+    elif len(args) == 7 and args[0] == "enlarge-box":
+        image = Image.open(args[1]).convert("RGB").crop(tuple(int(v) for v in args[3:7]))
         image.resize((image.size[0] * 2, image.size[1] * 2), Image.LANCZOS).save(args[2])
     elif len(args) == 3 and args[0] == "enlarge-inverted":
         image = ImageOps.invert(Image.open(args[1]).convert("L"))

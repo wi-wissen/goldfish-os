@@ -1073,34 +1073,20 @@ in_session goldfish-test-concat flatpak run app.concat.editor --project /var/hom
 sleep 15
 screenshot concat-project.png
 close_app app.concat.editor
-# Where Concat keeps its settings (its language does not follow LANG):
-# recorded for the maintainer, not checked. Concat 0.2.14 reads a JSON file
-# settings.json with a key "locale" in a directory app.concat.editor (seen in
-# its binary); which base directory the Flatpak uses is not known yet.
-concat_dirs="/var/home/schule/.var/app/app.concat.editor /var/home/schule/.local/share/app.concat.editor /var/home/schule/.local/share/org.standalones.concat /var/home/schule/.config/app.concat.editor"
-vm_root "for d in ${concat_dirs}; do [ -d \"\$d\" ] || continue; echo \"=== \$d\"; find \"\$d\" -maxdepth 6 -printf '%y %8s %p\\n' | head -n 100; done;
-    echo '--- settings.json files:';
-    for f in \$(find ${concat_dirs} -name settings.json 2> /dev/null); do echo \"== \$f\"; head -c 3000 \"\$f\"; echo; done" \
-    > "$artifacts/concat-settings.txt" 2>&1 || true
-cat "$artifacts/concat-settings.txt"
-# Experiment (not a check): set "locale" to "de" in the settings.json Concat
-# wrote, or in the likely places if it wrote none, and look at the window.
-vm_root "files=\$(find ${concat_dirs} -name settings.json 2> /dev/null)
-    [ -n \"\$files\" ] || files='/var/home/schule/.var/app/app.concat.editor/data/app.concat.editor/settings.json /var/home/schule/.var/app/app.concat.editor/config/app.concat.editor/settings.json /var/home/schule/.local/share/app.concat.editor/settings.json'
-    for f in \$files; do
-        runuser -u schule -- mkdir -p \"\$(dirname \"\$f\")\"
-        if [ -s \"\$f\" ]; then jq '.locale = \"de\"' \"\$f\" > /tmp/concat-settings.json; else echo '{\"locale\": \"de\"}' > /tmp/concat-settings.json; fi
-        install -o schule -g schule -m 0644 /tmp/concat-settings.json \"\$f\" && echo \"locale de written to \$f\"
-    done" >> "$artifacts/concat-settings.txt" 2>&1 || true
+# Concat's language does not follow LANG: the home template sets "locale"
+# in its settings.json (Concat keeps the value when it rewrites the file).
+concat_settings=/var/home/schule/.var/app/app.concat.editor/config/app.concat.editor/settings.json
+vm_root "cat ${concat_settings}" > "$artifacts/concat-settings.json" || true
+[ "$(jq -r .locale "$artifacts/concat-settings.json" 2> /dev/null)" = de ] ||
+    fail "Concat's settings.json does not have the locale de of the home template (concat-settings.json)"
 wake_screen
 in_session goldfish-test-concat-de flatpak run app.concat.editor
 sleep 15
-screenshot concat-locale-de.png
+screenshot concat-start.png
+concat_text=$(ocr concat-start.png)
 close_app app.concat.editor
-echo "--- OCR of concat-locale-de.png:" >> "$artifacts/concat-settings.txt"
-ocr concat-locale-de.png >> "$artifacts/concat-settings.txt" || true
-vm_root "for f in \$(find ${concat_dirs} -name settings.json 2> /dev/null); do echo \"== after: \$f\"; head -c 3000 \"\$f\"; echo; done" >> "$artifacts/concat-settings.txt" 2>&1 || true
-tail -n 40 "$artifacts/concat-settings.txt"
+grep -q -E "Willkommen|Projekt ?.?ffnen|Tastenk" <<< "$concat_text" || fail "Concat does not start in German (concat-start.png)"
+pass "check 19: Concat starts in German (locale de from the home template, concat-start.png)"
 pass "check 19: Concat imported the test video, split it at 2 s, deleted the rest and exported 2 s of H.264 (concat-export.log; its window with the project: concat-project.png)"
 
 log "Files with the home folder of schule (for the website)"
@@ -1335,7 +1321,11 @@ sleep 3
 screenshot firefox-cookie-extension.png
 # "Deaktiviere die Erweiterung für 127.0.0.1"; tesseract misreads the small
 # menu text now and then (run 49086772275: "Deakivire"), so the verb may vary.
-cookie_menu_text="$(ocr firefox-cookie-extension.png; ocr_inverted firefox-cookie-extension.png)"
+# The menu's text also runs together with the page's lines beside it
+# (run 49144146331), so the part of the screen with the menu is read too.
+image_tool enlarge-box "$artifacts/firefox-cookie-extension.png" "$work/ocr-menu.png" 1150 100 1650 450
+cookie_menu_text="$(ocr firefox-cookie-extension.png; ocr_inverted firefox-cookie-extension.png;
+    tesseract "$work/ocr-menu.png" - -l deu+eng 2> /dev/null | tee "$artifacts/firefox-cookie-extension-menu.txt")"
 grep -q -E "De[a-z]+ die Erweiterung f" <<< "$cookie_menu_text" ||
     fail "the cookie extension's menu does not offer to switch it off for the site (firefox-cookie-extension.png)"
 press esc

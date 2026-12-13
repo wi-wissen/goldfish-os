@@ -1,0 +1,92 @@
+{
+  "accent": null,
+  "captionLanguage": null,
+  "captionLook": null,
+  "clickMovesPlayhead": null,
+  "dark": null,
+  "downloadBase": null,
+  "downloadSource": null,
+  "drawInSoftware": false,
+  "exportFolders": {},
+  "favourites": [],
+  "keybinds": {},
+  "lastProjectLocation": null,
+  "layout": {
+    "compact": {
+      "split": {
+        "columns": false,
+        "first": {
+          "pane": "preview"
+        },
+        "ratio": 0.5,
+        "second": {
+          "pane": "timeline"
+        }
+      }
+    },
+    "height": 900.0,
+    "maximized": false,
+    "wide": {
+      "split": {
+        "columns": true,
+        "first": {
+          "split": {
+            "columns": false,
+            "first": {
+              "split": {
+                "columns": true,
+                "first": {
+                  "pane": "media"
+                },
+                "ratio": 0.3199999928474426,
+                "second": {
+                  "pane": "preview"
+                }
+              }
+            },
+            "ratio": 0.6000000238418579,
+            "second": {
+              "pane": "timeline"
+            }
+          }
+        },
+        "ratio": 0.7799999713897705,
+        "second": {
+          "pane": "inspector"
+        }
+      }
+    },
+    "width": 1400.0
+  },
+  "locale": "de",
+  "logLevel": null,
+  "magnetic": false,
+  "playhead": null,
+  "playheadSnap": null,
+  "playheadStep": null,
+  "playheadStopsAtEnd": false,
+  "previewAxis": false,
+  "previewAxisAudio": false,
+  "rememberLayout": null,
+  "scrubCopies": null,
+  "server": {
+    "enabled": false,
+    "listen": "127.0.0.1:7420",
+    "token": ""
+  },
+  "softwareAfterCrash": null,
+  "titleLook": null,
+  "transcriberModel": null,
+  "trimFollow": false,
+  "ttsModel": null,
+  "ttsVoice": null,
+  "uiScale": null,
+  "voiceover": {
+    "countdown": true,
+    "device": null,
+    "gainDb": 0.0,
+    "mute": true,
+    "promptSpeed": 1
+  },
+  "vuMeters": null
+}
