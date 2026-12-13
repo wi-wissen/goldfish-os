@@ -1373,9 +1373,13 @@ vm_root "install -d -m 0700 /root/stick &&
     /usr/libexec/goldfish/goldfish-apply-setup /root/stick/goldfish.env &&
     rm -rf /root/stick"
 vm_ssh "test -s /etc/goldfish/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/wallpaper.jpg"
-# The mounts the staged update is finalized with at the shutdown.
-vm_root "findmnt -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS,FS-OPTIONS /boot; findmnt -o TARGET,FSTYPE,VFS-OPTIONS /sysroot;
-    grep -E ' /boot | /sysroot ' /proc/self/mountinfo; systemctl --no-pager is-active ostree-finalize-staged.service ostree-finalize-staged-hold.service boot.automount; ls -l /run/ostree/" || true
+# The staged update is written to /boot at the shutdown. An automount on /boot
+# (systemd-gpt-auto-generator) would take the bind mount of /boot away first.
+vm_root "findmnt -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS /boot; systemctl is-enabled boot.automount || true;
+    unshare --mount --propagation private -- mount -o remount,rw /boot && echo 'remounting /boot read-write works'" || true
+if vm_root "findmnt --noheadings --types autofs /boot" | grep -q .; then
+    fail "there is an automount on /boot; ostree could not finalize the staged update at the shutdown"
+fi
 
 reboot_vm
 

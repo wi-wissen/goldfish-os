@@ -105,6 +105,16 @@ systemctl enable \
 # may ever run.
 systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer
 
+# The installed system has no fstab and no /boot partition: /boot is the
+# directory of the root partition that ostree binds to /boot at boot. Then
+# systemd-gpt-auto-generator puts an automount for the EFI system partition
+# on /boot, under that bind mount. At the shutdown systemd stops the
+# automount, which detaches the bind mount too, before ostree-finalize-staged
+# writes the staged update to /boot ("Remounting /boot read-write: Invalid
+# argument"), so the update would never be booted. Without the automount the
+# EFI system partition stays unmounted; bootupd mounts it when it needs it.
+systemctl mask boot.automount
+
 # The SSH server is part of the base image but must stay off: Goldfish OS is
 # not administered over the network.
 if [ "$(systemctl is-enabled sshd.service || true)" != disabled ]; then
