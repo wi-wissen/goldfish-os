@@ -1002,15 +1002,11 @@ vm_ssh "jq -e '.policies | (.PasswordManagerEnabled == false) and (.OfferToSaveL
     and (.SanitizeOnShutdown | .Cookies and .Sessions and .Cache and .FormData and .History and .Locked)
     and (.Preferences[\"browser.translations.neverTranslateLanguages\"].Value == \"en\")' /etc/firefox/policies/policies.json" > /dev/null ||
     fail "the device's Firefox policy lacks the password, autofill, clear-on-close or translation settings"
-# Passwords: about:logins is blocked; Settings -> Privacy shows passwords and
-# autofill switched off (several pictures, the page is long).
+# Passwords: about:logins is blocked; Settings shows passwords and autofill
+# switched off, and the history settings with clearing on close.
 firefox_tab about:logins firefox-logins.png
-firefox_tab about:preferences#privacy firefox-privacy-1.png
-for page in 2 3 4; do
-    press pgdn pgdn
-    sleep 2
-    screenshot "firefox-privacy-${page}.png"
-done
+firefox_tab about:preferences#passwordsAutofill firefox-settings-passwords.png
+firefox_tab about:preferences#history firefox-settings-history.png
 # An English page (from a small web server in the VM) gets no translation
 # offer; it also sets a cookie that would last a day.
 vm_ssh "cat > /tmp/goldfish-test-web.py" < "$here/test-web.py"
@@ -1101,7 +1097,7 @@ wrong = {k: stored.get(k) for k, v in wanted.items() if stored.get(k) != v}
 print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
-pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-privacy-*.png, firefox-english.png, firefox-restart.png)"
+pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-settings-*.png, firefox-english.png, firefox-restart.png)"
 pass "check 20: Firefox shows uBlock Origin, Unhook and QR Beam (German about:addons, firefox-addons.png; uBlock Origin and Unhook in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration"
 
 log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
