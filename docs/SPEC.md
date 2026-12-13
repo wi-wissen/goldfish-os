@@ -168,7 +168,7 @@ Set through `policies.json`:
 - Clean start page: no sponsored tiles, no recommended stories, no first-run and "what's new" pages.
 - Passwords are not offered for saving; telemetry and the default-browser question are off.
 - Firefox never saves passwords, payment cards or addresses; cookies, site data, history, form data and cache are deleted when Firefox is closed; English pages get no translation offer; the new tab page has no shortcuts and nothing sponsored; the default search engine is DuckDuckGo with centred results, no ads, no reminders and the search terms sent by POST (maintainer's instructions of 12 Dec).
-- After the review of stage 4 (lead decision of 13 Dec): no extensions besides those of the policy can be installed (`ExtensionSettings` `"*"` blocked; Firefox's built-in new tab page is allowed by name), and `about:config` is blocked. A crash or a killed Firefox does not bring back the tabs (session restore after a crash is off); closing the last window quits Firefox without asking.
+- After the review of stage 4 (decision of 13 Dec during implementation, recorded for the maintainer's confirmation): no extensions besides those of the policy can be installed (`ExtensionSettings` `"*"` blocked; Firefox's built-in new tab page is allowed by name), and `about:config` is blocked. A crash or a killed Firefox does not bring back the tabs (session restore after a crash is off); closing the last window quits Firefox without asking.
 - Bookmarks come from BOOKMARKS in goldfish.env on the installer stick and appear in the bookmarks toolbar. Without that entry there are no bookmarks and the toolbar stays hidden.
 - *Maintainer's instruction of 13 Dec:* the bookmarks toolbar is shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`), not on other pages; without bookmarks it stays hidden as before. The account (sign-in/sync) button is removed from the toolbar (`DisableAccounts`; there is no sync on a shared account without password).
 
@@ -198,7 +198,7 @@ A device has two accounts, and only one of them keeps anything.
 
 The root account is locked.
 
-- *Security fix of 13 Dec:* `schule` cannot give itself a password or change accounts (polkit denies AccountsService's password, user administration and login option actions), and the reset at boot restores its account: a password hash is locked again, extra groups are removed, home directory and shell are reset. SSH is not enabled.
+- *Security fix of 13 Dec (decision during implementation, recorded for the maintainer's confirmation):* `schule` cannot give itself a password or change accounts (polkit denies AccountsService's password, user administration and login option actions), and the reset at boot restores its account: a password hash is locked again, extra groups are removed, home directory and shell are reset. SSH is not enabled.
 
 **Reset.** A systemd service runs before the login screen starts. It deletes `/var/home/schule` and copies `/usr/share/goldfish/home-template` in its place. The home directory lives on the disk, so large downloads do not fill the memory. The template is part of the image, so a changed Firefox or LibreOffice setting reaches every device with the next update.
 
