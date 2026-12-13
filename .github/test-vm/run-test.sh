@@ -277,6 +277,13 @@ ocr() { # screenshot
     cat "$artifacts/${1%.png}.txt"
 }
 
+# The same for light text on a coloured background (a suggested button).
+ocr_inverted() { # screenshot
+    image_tool enlarge-inverted "$artifacts/$1" "$work/ocr.png"
+    tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/${1%.png}-inverted.txt" || true
+    cat "$artifacts/${1%.png}-inverted.txt"
+}
+
 # Closes a Flatpak app of schule.
 close_app() { # app-id
     as_schule "flatpak kill $1" 2> /dev/null || true
@@ -1654,7 +1661,7 @@ for _ in $(seq 24); do
         ! grep -q "werden aktualisiert" <<< "$check_text" && break
 done
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
-grep -q "Jetzt nach Updates suchen" <<< "$check_text" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
+grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
 grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the staged update after the check (device-info-check.png)"
 grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
 pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"

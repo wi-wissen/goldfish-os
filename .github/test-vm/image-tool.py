@@ -13,11 +13,14 @@
     image-tool.py enlarge IN.png OUT.png
         Writes the picture at twice its size, which helps text recognition
         (tesseract) with the small letters of a screenshot.
+    image-tool.py enlarge-inverted IN.png OUT.png
+        The same in grey with dark and light swapped, for light text on a
+        coloured button, which tesseract misses otherwise.
 """
 
 import sys
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
 COLOURS = {
     "red": (255, 0, 0),
@@ -68,6 +71,9 @@ def main(args):
         print(name_of(rgb), *rgb)
     elif len(args) == 3 and args[0] == "enlarge":
         image = Image.open(args[1]).convert("RGB")
+        image.resize((image.size[0] * 2, image.size[1] * 2), Image.LANCZOS).save(args[2])
+    elif len(args) == 3 and args[0] == "enlarge-inverted":
+        image = ImageOps.invert(Image.open(args[1]).convert("L"))
         image.resize((image.size[0] * 2, image.size[1] * 2), Image.LANCZOS).save(args[2])
     else:
         print(__doc__, file=sys.stderr)

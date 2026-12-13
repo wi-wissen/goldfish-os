@@ -108,7 +108,7 @@ def run_gui(check_at_start):
                 row.set_title(title)
                 row.set_subtitle(detail or "")
                 spinner.set_visible(False)
-                icon = "dialog-warning-symbolic" if state == "failed" else "emblem-ok-symbolic"
+                icon = "dialog-warning-symbolic" if state == "failed" else "object-select-symbolic"
                 row.add_prefix(Gtk.Image(icon_name=icon))
             running["active"] = False
             check_button.set_sensitive(True)
