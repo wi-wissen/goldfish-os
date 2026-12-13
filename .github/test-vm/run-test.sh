@@ -1373,6 +1373,9 @@ vm_root "install -d -m 0700 /root/stick &&
     /usr/libexec/goldfish/goldfish-apply-setup /root/stick/goldfish.env &&
     rm -rf /root/stick"
 vm_ssh "test -s /etc/goldfish/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/wallpaper.jpg"
+# The mounts the staged update is finalized with at the shutdown.
+vm_root "findmnt -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS,FS-OPTIONS /boot; findmnt -o TARGET,FSTYPE,VFS-OPTIONS /sysroot;
+    grep -E ' /boot | /sysroot ' /proc/self/mountinfo; systemctl --no-pager is-active ostree-finalize-staged.service ostree-finalize-staged-hold.service boot.automount; ls -l /run/ostree/" || true
 
 reboot_vm
 
