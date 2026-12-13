@@ -210,9 +210,10 @@ jobs:
 
   release:
     name: Release as latest
-    # Runs only if the image was pushed and the VM test passed.
+    # Runs only on main, and only if the image was pushed and the VM test
+    # passed. A run on any other branch never moves :latest.
     needs: [build_push, test]
-    if: needs.build_push.outputs.pushed == 'true'
+    if: github.ref == 'refs/heads/main' && needs.build_push.outputs.pushed == 'true'
     runs-on: ubuntu-26.04
 
     permissions:
