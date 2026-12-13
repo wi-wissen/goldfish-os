@@ -633,6 +633,7 @@ section[id] {
   max-height: calc(100dvh - 9rem);
   width: auto;
   height: auto;
+  object-fit: contain; /* lightbox.js sets the size; never distort */
   margin-inline: auto;
   border-radius: var(--radius-s);
   background: #000;

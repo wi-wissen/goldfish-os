@@ -11,7 +11,9 @@
  * - on closing, focus goes to the link of the picture shown last.
  * The caption is taken from the link's <figure>. A data-srcset attribute on
  * the link offers the picture in several sizes; the large pictures load only
- * when the dialog shows them (and their neighbours, once it is open).
+ * when the dialog shows them (and their neighbours, once it is open). Until a
+ * large picture has arrived, its thumbnail stands in at the final size, so
+ * the picture always belongs to the caption shown below it.
  */
 (function () {
   "use strict";
@@ -107,12 +109,83 @@
     return cap ? cap.textContent.replace(/\s+/g, " ").trim() : "";
   }
 
+  // Sizes a picture to the space in the dialog, keeping its aspect ratio.
+  // The placeholder and the large picture get the same size, so the swap
+  // from one to the other does not move anything.
+  function fit(img) {
+    var style = window.getComputedStyle(dialog);
+    var rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+    var width = Math.min(
+      dialog.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      100 * rem,
+      img.maxWidth,
+      Math.max(dialog.clientHeight - 9 * rem, 6 * rem) * img.ratio
+    );
+    img.style.width = Math.round(width) + "px";
+    img.style.height = Math.round(width / img.ratio) + "px";
+  }
+
+  function display(img) {
+    fit(img);
+    figure.replaceChild(img, image);
+    image = img;
+  }
+
+  // Each step gets a number; a large picture that finishes loading after the
+  // viewer has moved on (or was closed) is dropped.
+  var step = 0;
+
   function show(i) {
+    var current = ++step;
     index = (i + group.length) % group.length;
     var link = group[index];
     var thumb = link.querySelector("img");
-    setSource(image, link);
-    image.alt = thumb ? thumb.getAttribute("alt") || "" : "";
+    var alt = thumb ? thumb.getAttribute("alt") || "" : "";
+    var ratio = 16 / 9;
+    if (thumb && thumb.naturalWidth) {
+      ratio = thumb.naturalWidth / thumb.naturalHeight;
+    } else if (thumb && thumb.width && thumb.height) {
+      ratio = thumb.width / thumb.height;
+    }
+    // With a srcset the large picture is drawn as wide as there is room;
+    // without one, at most at its own width.
+    var maxWidth = Infinity;
+    var thumbSrc = thumb ? thumb.currentSrc || thumb.src : "";
+    if (!link.getAttribute("data-srcset") && thumbSrc === link.href && thumb.naturalWidth) {
+      maxWidth = thumb.naturalWidth;
+    }
+
+    // The large picture, from the cache if a neighbour preload fetched it.
+    var large = new Image();
+    large.alt = alt;
+    large.ratio = ratio;
+    large.maxWidth = maxWidth;
+    setSource(large, link);
+
+    if (large.complete && large.naturalWidth) {
+      display(large);
+    } else {
+      // Until it has arrived, the thumbnail of the same picture stands in,
+      // scaled to the final size: picture and caption always match.
+      var placeholder = el("img", "", { alt: alt });
+      placeholder.ratio = ratio;
+      placeholder.maxWidth = maxWidth;
+      if (thumbSrc) {
+        placeholder.src = thumbSrc;
+      }
+      display(placeholder);
+      var swap = function () {
+        if (current === step && large.naturalWidth) {
+          display(large);
+        }
+      };
+      if (large.decode) {
+        large.decode().then(swap, swap);
+      } else {
+        large.addEventListener("load", swap);
+      }
+    }
+
     caption.textContent = captionOf(link);
     if (group.length > 1) {
       counter.textContent = " (" + (index + 1) + " " + text.of + " " + group.length + ")";
@@ -130,8 +203,8 @@
     var single = group.length < 2;
     prevButton.hidden = single;
     nextButton.hidden = single;
+    dialog.showModal(); // first, so that show() can measure the dialog
     show(group.indexOf(link));
-    dialog.showModal();
     closeButton.focus();
   }
 
@@ -200,7 +273,14 @@
     }
   }, { passive: true });
 
+  window.addEventListener("resize", function () {
+    if (dialog.open) {
+      fit(image);
+    }
+  });
+
   dialog.addEventListener("close", function () {
+    step++; // drops a large picture that is still loading
     image.removeAttribute("srcset");
     image.removeAttribute("src");
     if (group[index]) {
