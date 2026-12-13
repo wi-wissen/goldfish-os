@@ -22,12 +22,12 @@
         "updates_disabled": false
       },
       "idcac-pub@guus.ninja": {
-      "installation_mode": "force_installed",
-      "install_url": "https://addons.mozilla.org/firefox/downloads/latest/istilldontcareaboutcookies/latest.xpi",
-      "updates_disabled": false,
-      "default_area": "navbar"
-    },
-    "newtab@mozilla.org": {
+        "installation_mode": "force_installed",
+        "install_url": "https://addons.mozilla.org/firefox/downloads/file/4637154/istilldontcareaboutcookies-1.1.9.xpi",
+        "updates_disabled": true,
+        "default_area": "navbar"
+      },
+      "newtab@mozilla.org": {
         "installation_mode": "allowed"
       }
     },
