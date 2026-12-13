@@ -198,6 +198,8 @@ A device has two accounts, and only one of them keeps anything.
 
 The root account is locked.
 
+- *Security fix of 13 Dec:* `schule` cannot give itself a password or change accounts (polkit denies AccountsService's password, user administration and login option actions), and the reset at boot restores its account: a password hash is locked again, extra groups are removed, home directory and shell are reset. SSH is not enabled.
+
 **Reset.** A systemd service runs before the login screen starts. It deletes `/var/home/schule` and copies `/usr/share/goldfish/home-template` in its place. The home directory lives on the disk, so large downloads do not fill the memory. The template is part of the image, so a changed Firefox or LibreOffice setting reaches every device with the next update.
 
 **What a restart removes:** downloads, documents, browser history and logins, app settings, anything a user installed for themselves.
