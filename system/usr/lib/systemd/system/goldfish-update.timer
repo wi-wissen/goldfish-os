@@ -1,11 +1,25 @@
-# Starts goldfish-update.service two minutes after boot and then again after
-# every UPDATE_INTERVAL from config/school.env. The build writes that interval
-# into goldfish-update.timer.d/10-interval.conf (see build/30-system.sh).
+# Starts goldfish-update.service, which downloads and stages a newer image:
+# two minutes after boot and then again after every UPDATE_INTERVAL, each
+# time after a random delay of up to UPDATE_RANDOM_DELAY (both from
+# config/school.env; the build writes them into goldfish-update.timer.d/
+# with build/update-timers.sh). Whether an update exists is already checked
+# a few minutes after boot by goldfish-update-check.timer, without the
+# download.
+#
+# Why these settings (systemd.timer(5), systemd 262 in Fedora 45):
+# - RandomizedDelaySec= spreads the downloads: the devices of a classroom are
+#   switched on in the same minute and share one internet line. It applies
+#   to every elapse, also to OnBootSec=, and counts from the boot.
+# - No FixedRandomDelay=: a stable delay per device would let a device whose
+#   delay is longer than its usual time switched on (a laptop used for one
+#   lesson) never update. A new delay at every boot reaches it sooner or later.
+# - No Persistent=: it applies only to OnCalendar= timers.
+# - AccuracySec=10s: systemd's default of one minute would only add to the delay.
 #
 # This replaces bootc's own bootc-fetch-apply-updates.timer, which is masked
 # because it would restart the device after an update.
 [Unit]
-Description=Check for a newer Goldfish OS image regularly
+Description=Download a newer Goldfish OS image regularly
 
 [Timer]
 OnBootSec=2min

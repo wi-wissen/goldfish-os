@@ -6,13 +6,6 @@ set -euo pipefail
 
 school_env=/ctx/config/school.env
 
-# Reads KEY from school.env, without running the file as shell code. The
-# same helper is used by the workflows and on the device; it documents the
-# rules for quotes and comments.
-school_value() {
-    bash /ctx/system/usr/libexec/goldfish/env-value "$school_env" "$1"
-}
-
 # Copies the directory tree $1 to $2 with fixed modes, independent of the
 # modes in the Git checkout and of the umask: directories 0755, files 0644,
 # and 0755 for the programs in usr/bin/ and usr/libexec/. Directories that
@@ -66,18 +59,10 @@ sed 's/currentColor/#ffffff/g' /ctx/branding/mark-mono.svg > /usr/share/icons/hi
 grep -q '#ffffff' /usr/share/icons/hicolor/scalable/apps/goldfish-os-start.svg
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
-# How often devices check for updates, from UPDATE_INTERVAL in school.env.
-interval=$(school_value UPDATE_INTERVAL)
-if ! systemd-analyze timespan "$interval" > /dev/null; then
-    echo "UPDATE_INTERVAL='${interval}' in config/school.env is not a valid time span (example: 3h)." >&2
-    exit 1
-fi
-install -d -m 0755 /usr/lib/systemd/system/goldfish-update.timer.d
-cat > /usr/lib/systemd/system/goldfish-update.timer.d/10-interval.conf <<CONF
-# Written by build/30-system.sh from UPDATE_INTERVAL in config/school.env.
-[Timer]
-OnUnitActiveSec=${interval}
-CONF
+# How often devices look for a new image, and the random delays that spread
+# the downloads of many devices (UPDATE_INTERVAL, UPDATE_RANDOM_DELAY,
+# APPS_UPDATE_RANDOM_DELAY in school.env). Fails on a missing or invalid value.
+bash /ctx/build/update-timers.sh "$school_env" /
 
 # The admin tools can only be run by members of wheel (the admin account);
 # their menu entries use TryExec, so the shared account does not see them.
@@ -98,6 +83,7 @@ systemctl enable \
     goldfish-firstboot-setup.service \
     goldfish-firefox-policy.service \
     goldfish-wallpaper.service \
+    goldfish-update-check.timer \
     goldfish-update.timer
 
 # bootc's own update timer would restart the device after an update, and

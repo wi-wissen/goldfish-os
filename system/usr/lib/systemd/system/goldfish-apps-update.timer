@@ -1,13 +1,24 @@
-# Updates the apps once a day. School devices are switched off at night, so
-# "Persistent" runs a missed update after the next boot (within the random
-# delay, so that not every device downloads at the same moment).
+# Updates the apps once a day, after a random delay of up to
+# APPS_UPDATE_RANDOM_DELAY from config/school.env (the build writes it into
+# goldfish-apps-update.timer.d/ with build/update-timers.sh).
+#
+# Why these settings (systemd.timer(5), systemd 262 in Fedora 45):
+# - School devices are switched off at night, so Persistent=true runs a
+#   missed update after the next boot. That run, too, waits for the random
+#   delay (RandomizedDelaySec= counts from the boot), so that the devices of
+#   a classroom switched on together do not all download at once.
+# - No FixedRandomDelay= and no RandomizedOffsetSec=: a stable delay per
+#   device would let a device whose delay is longer than its usual time
+#   switched on never update; a new delay every time reaches it sooner or
+#   later. The image download (goldfish-update.timer) draws its own delay,
+#   so the two downloads of a device do not systematically coincide.
+# The first installation of the apps (goldfish-apps.service) is not delayed.
 [Unit]
 Description=Update the apps of Goldfish OS daily
 
 [Timer]
 OnCalendar=daily
 Persistent=true
-RandomizedDelaySec=30min
 
 [Install]
 WantedBy=timers.target
