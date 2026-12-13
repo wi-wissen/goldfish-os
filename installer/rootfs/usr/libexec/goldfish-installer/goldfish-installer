@@ -48,13 +48,112 @@ payload_mnt=$work/payload  # the stick's installer partition (image in oci/)
 logfile=$work/install.log
 min_disk_gib=20
 
+# Characters, not bytes: ${#text} counts "ä" as one when wrapping lines.
+export LC_ALL=C.UTF-8
+
 mkdir -p "$work"
 install -d -m 0700 "$setup"
-# Keyboard layout and console font (with umlauts) from /etc/vconsole.conf.
-# systemd sets them up as well, but possibly only after this service started.
-/usr/lib/systemd/systemd-vconsole-setup /dev/tty1 2> /dev/null || true
+: > "$logfile"
+
+log() { logger -t goldfish-installer -- "$*"; echo "$(date '+%H:%M:%S') $*" >> "$logfile"; }
+
+# --- Console -------------------------------------------------------------------
+#
+# Nothing may be printed before the console font (eurlatgr, from
+# /etc/vconsole.conf) is loaded. The console keeps what is on the screen as
+# glyph numbers of the font loaded at that moment; text printed with the
+# kernel's built-in table and shown with eurlatgr afterwards has the wrong
+# letters: "ä" becomes "Ä", "─" becomes "ì". At boot, the text console can
+# still be the dummy console when this service starts (systemd-vconsole-setup
+# then says "'/dev/tty1' has no font support, skipping"); the framebuffer
+# console takes over a moment later and systemd-vconsole-setup.service runs
+# again. So: wait for a console that can show a font, let that run finish,
+# then load the font and keymap once more (harmless if they are loaded).
+
+# A console other than the dummy console is bound (framebuffer or VGA text).
+console_ready() {
+    local vtcon
+    for vtcon in /sys/class/vtconsole/vtcon*; do
+        [ "$(cat "$vtcon/bind" 2> /dev/null)" = 1 ] || continue
+        grep -q 'dummy device' "$vtcon/name" 2> /dev/null || return 0
+    done
+    return 1
+}
+
+console_names() {
+    local vtcon
+    for vtcon in /sys/class/vtconsole/vtcon*; do
+        printf '%s[bind %s] ' "$(cat "$vtcon/name" 2> /dev/null)" "$(cat "$vtcon/bind" 2> /dev/null)"
+    done
+}
+
+setup_console() {
+    local i waited=0 output
+    # At most 20 seconds; without a usable console nobody sees the screen anyway.
+    while ! console_ready && [ "$waited" -lt 40 ]; do
+        sleep 0.5
+        waited=$((waited + 1))
+    done
+    if [ "$waited" -gt 0 ]; then
+        # The console was taken over just now: udev starts
+        # systemd-vconsole-setup.service for it. Let that finish first.
+        udevadm settle --timeout=10
+        sleep 1
+        for i in $(seq 20); do
+            [ -z "$(systemctl list-jobs --no-legend systemd-vconsole-setup.service 2> /dev/null)" ] && break
+            sleep 0.5
+        done
+    fi
+    output=$(/usr/lib/systemd/systemd-vconsole-setup /dev/tty1 2>&1)
+    log "console: $(console_names)waited $((waited / 2)) s; systemd-vconsole-setup: ${output:-font and keymap loaded}"
+}
+
+# The width of the console in characters (80 if unknown).
+console_columns() {
+    local size
+    size=$(stty size < /dev/tty 2> /dev/null)
+    size=${size#* }
+    if [[ "$size" =~ ^[0-9]+$ ]] && [ "$size" -ge 40 ]; then echo "$size"; else echo 80; fi
+}
+
+# Prints TEXT wrapped at spaces to the width of the console, every line
+# indented by INDENT spaces. Line breaks in TEXT are kept. The last column
+# stays empty, so the console never wraps a line by itself. A word longer
+# than a line is cut.
+wrap() { # indent text
+    local pad width paragraph word line words=()
+    printf -v pad '%*s' "$1" ''
+    width=$((columns - 1 - $1))
+    while IFS= read -r paragraph; do
+        read -r -a words <<< "$paragraph"
+        line=""
+        for word in "${words[@]}"; do
+            while [ "${#word}" -gt "$width" ]; do
+                [ -n "$line" ] && printf '%s%s\n' "$pad" "$line"
+                line=""
+                printf '%s%s\n' "$pad" "${word:0:width}"
+                word=${word:width}
+            done
+            if [ -z "$line" ]; then
+                line=$word
+            elif [ $((${#line} + 1 + ${#word})) -le "$width" ]; then
+                line+=" $word"
+            else
+                printf '%s%s\n' "$pad" "$line"
+                line=$word
+            fi
+        done
+        printf '%s%s\n' "$pad" "$line"
+    done <<< "$2"
+}
+
+# Prints a text (several arguments are joined with spaces), wrapped.
+say() { wrap 0 "$*"; }
+
 # Wait until the stick and the disks are known to the system.
 udevadm settle --timeout=30
+setup_console
+columns=$(console_columns)
 
 # --- Small helpers -----------------------------------------------------------
 
@@ -85,15 +184,16 @@ image=${image,,}
 # Empty means the default; decided once the stick has been looked at.
 source_kind=$(karg goldfish.source)
 
-log() { logger -t goldfish-installer -- "$*"; echo "$(date '+%H:%M:%S') $*" >> "$logfile"; }
-
 bold=$'\e[1m' red=$'\e[1;31m' green=$'\e[1;32m' normal=$'\e[0m'
 
 header() {
+    local rule
     printf '\e[H\e[2J\e[3J\n' # clear the screen
-    printf '%s%s – %s%s\n' "$bold" "$os_name" \
-        "$(if [ "$source_kind" = network ]; then t "installation over the network" "Installation aus dem Netzwerk"; else t "installation from the stick" "Installation vom Stick"; fi)" "$normal"
-    printf '%s\n\n' "────────────────────────────────────────────────────────────"
+    printf '%s' "$bold"
+    say "${os_name} – $(if [ "$source_kind" = network ]; then t "installation over the network" "Installation aus dem Netzwerk"; else t "installation from the stick" "Installation vom Stick"; fi)"
+    printf '%s' "$normal"
+    rule=$(printf '%*s' $((columns > 61 ? 60 : columns - 1)) '')
+    printf '%s\n\n' "${rule// /─}"
 }
 
 # Discards keys pressed earlier, so that they do not answer the next question.
@@ -108,17 +208,24 @@ press_enter() {
 # Shows an error, saves the log on the stick if it is still there, and ends;
 # systemd starts the installer again from the beginning.
 fail() {
+    local line
     log "STATE failed: $*"
     echo
     printf '%s%s%s\n' "$red" "$(t "The installation stopped:" "Die Installation wurde abgebrochen:")" "$normal"
-    printf '  %s\n\n' "$*"
-    # The end of the log, for whoever looks into the problem.
-    tail -n 8 "$logfile" | cut -c 1-150
+    wrap 2 "$*"
+    echo
+    # The last lines of the log for whoever looks into the problem, one
+    # screen line each (the full log goes to the stick), without the
+    # message just shown.
+    say "$(t "Last entries of the log:" "Letzte Einträge im Protokoll:")"
+    grep -v ' STATE failed: ' "$logfile" | tail -n 6 | while IFS= read -r line; do
+        if [ "${#line}" -gt $((columns - 3)) ]; then line="${line:0:columns - 4}…"; fi
+        printf '  %s\n' "$line"
+    done
     echo
     if save_log_on_stick; then
-        t "The log was saved on the stick as goldfish-install.log." \
-            "Das Protokoll liegt auf dem Stick als goldfish-install.log."
-        echo
+        say "$(t "The log was saved on the stick as goldfish-install.log." \
+            "Das Protokoll liegt auf dem Stick als goldfish-install.log.")"
     fi
     t "Press Enter to start again, or switch the device off." \
         "Eingabetaste: von vorn beginnen. Oder das Gerät ausschalten."
@@ -213,7 +320,7 @@ ask_secret() { # prompt allow_empty
         # IFS= keeps spaces at the start and the end of the password.
         IFS= read -r -s -p "$1: " first < /dev/tty; echo > /dev/tty
         if [ -z "$first" ] && [ "$2" != yes ]; then
-            t "Please enter a password." "Bitte ein Passwort eingeben." > /dev/tty; echo > /dev/tty
+            say "$(t "Please enter a password." "Bitte ein Passwort eingeben.")" > /dev/tty
             continue
         fi
         IFS= read -r -s -p "$(t "Repeat" "Wiederholen"): " second < /dev/tty; echo > /dev/tty
@@ -221,8 +328,7 @@ ask_secret() { # prompt allow_empty
             printf '%s' "$first"
             return
         fi
-        t "The two entries differ. Once more, please." "Die Eingaben stimmen nicht überein. Bitte noch einmal." > /dev/tty
-        echo > /dev/tty
+        say "$(t "The two entries differ. Once more, please." "Die Eingaben stimmen nicht überein. Bitte noch einmal.")" > /dev/tty
     done
 }
 
@@ -230,20 +336,20 @@ ask_secret() { # prompt allow_empty
 ask_device_secrets() {
     local ssid password admin
     header
-    t "There is no goldfish.env on the stick. Please enter the settings for this device." \
-        "Auf dem Stick liegt keine goldfish.env. Bitte die Einstellungen für dieses Gerät eingeben."
-    printf '\n\n'
+    say "$(t "There is no goldfish.env on the stick. Please enter the settings for this device." \
+        "Auf dem Stick liegt keine goldfish.env. Bitte die Einstellungen für dieses Gerät eingeben.")"
+    echo
     while true; do
         # IFS= keeps spaces at the start and the end of the name.
         IFS= read -r -p "$(t "Wi-Fi name (SSID), empty for none" "WLAN-Name (SSID), leer für keines"): " ssid
         [ "${#ssid}" -le 32 ] && break
-        t "At most 32 characters." "Höchstens 32 Zeichen."; echo
+        say "$(t "At most 32 characters." "Höchstens 32 Zeichen.")"
     done
     if [ -n "$ssid" ]; then
         while true; do
             password=$(ask_secret "$(t "Wi-Fi password (empty for an open network)" "WLAN-Passwort (leer für ein offenes Netz)")" yes)
             [ -z "$password" ] || { [ "${#password}" -ge 8 ] && [ "${#password}" -le 63 ]; } && break
-            t "A Wi-Fi password has 8 to 63 characters." "Ein WLAN-Passwort hat 8 bis 63 Zeichen."; echo
+            say "$(t "A Wi-Fi password has 8 to 63 characters." "Ein WLAN-Passwort hat 8 bis 63 Zeichen.")"
         done
     fi
     admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
@@ -265,12 +371,12 @@ ask_room_and_number() {
     while true; do
         read -r -p "$(t "Room (letters and digits, for example 204, vr1 or laptop)" "Raum (Buchstaben und Ziffern, zum Beispiel 204, vr1 oder laptop)"): " room
         valid_name_part "$room" && break
-        t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern."; echo
+        say "$(t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern.")"
     done
     while true; do
         read -r -p "$(t "Number (for example 07)" "Nummer (zum Beispiel 07)"): " number
         valid_name_part "$number" && [ $((${#room} + ${#number})) -le 62 ] && break
-        t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern."; echo
+        say "$(t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern.")"
     done
 }
 
@@ -303,21 +409,22 @@ choose_disk() {
     fi
     header
     log "STATE disk-question: ${disks[*]}"
-    t "This device has more than one internal disk:" "Dieses Gerät hat mehrere eingebaute Festplatten:"
-    printf '\n\n'
+    say "$(t "This device has more than one internal disk:" "Dieses Gerät hat mehrere eingebaute Festplatten:")"
+    echo
     for i in "${!disks[@]}"; do
-        printf '  %s%d%s  %s  (%s)\n' "$bold" $((i + 1)) "$normal" "${disks[i]}" "${disk_texts[i]}"
+        printf '  %s%d%s  ' "$bold" $((i + 1)) "$normal"
+        wrap 5 "${disks[i]}  (${disk_texts[i]})" | sed '1s/^     //'
     done
     echo
-    t "The disk you choose is erased completely." "Die gewählte Platte wird vollständig gelöscht."
-    printf '\n\n'
+    say "$(t "The disk you choose is erased completely." "Die gewählte Platte wird vollständig gelöscht.")"
+    echo
     flush_keys
     while true; do
         read -r -p "$(t "Number of the disk for ${os_name} (1-${#disks[@]})" "Nummer der Platte für ${os_name} (1-${#disks[@]})"): " answer
         if [[ "$answer" =~ ^[0-9]+$ ]] && [ "$answer" -ge 1 ] && [ "$answer" -le "${#disks[@]}" ]; then
             break
         fi
-        t "Please type one of the numbers shown." "Bitte eine der angezeigten Nummern eingeben."; echo
+        say "$(t "Please type one of the numbers shown." "Bitte eine der angezeigten Nummern eingeben.")"
     done
     target_disk=${disks[answer - 1]} target_text=${disk_texts[answer - 1]}
     log "disk chosen by number ${answer}: ${target_disk}"
@@ -366,7 +473,7 @@ connect_and_resolve() {
     local ssid password hidden i answer
     local wifi_args=()
     clock_problem=false
-    printf '%s\n' "$(t "Connecting to the network ..." "Verbindung mit dem Netzwerk ...")"
+    say "$(t "Connecting to the network ..." "Verbindung mit dem Netzwerk ...")"
     for i in $(seq 10); do wired_link && break; sleep 1; done
     if wired_link; then
         log "network: cable"
@@ -380,7 +487,7 @@ connect_and_resolve() {
             return 1
         fi
         log "network: Wi-Fi '${ssid}'"
-        printf '%s\n' "$(t "Wi-Fi: ${ssid}" "WLAN: ${ssid}")"
+        say "$(t "Wi-Fi: ${ssid}" "WLAN: ${ssid}")"
         # Wi-Fi cards need a moment for their firmware.
         for i in $(seq 20); do
             nmcli -t -f TYPE device 2> /dev/null | grep -qx wifi && break
@@ -521,7 +628,6 @@ secure_boot_state() {
 
 # --- Main --------------------------------------------------------------------------
 
-: > "$logfile"
 # The full stick holds the image (oci/ on its installer partition), the
 # network stick does not.
 stick_has_image=false
@@ -555,7 +661,7 @@ if [ ! -f "$setup/goldfish.env" ]; then
     ask_device_secrets
 fi
 if ! problem=$("$here/goldfish-env" check "$setup/goldfish.env"); then
-    fail "goldfish.env: ${problem}"
+    fail "$(t "goldfish.env on the stick cannot be used:" "Die goldfish.env auf dem Stick lässt sich so nicht verwenden:") ${problem}"
 fi
 # Rules for the answers are those of goldfish-apply-setup: letters and digits.
 for setting in ROOM NUMBER; do
@@ -581,7 +687,8 @@ while true; do
 
     header
     printf '%s  %s%s%s\n' "$(t "Device name:" "Gerätename: ")" "$bold" "$device_name" "$normal"
-    printf '%s  %s  (%s)\n' "$(t "Target disk:" "Zielplatte: ")" "$target_disk" "$target_text"
+    printf '%s  ' "$(t "Target disk:" "Zielplatte: ")"
+    wrap 14 "${target_disk}  (${target_text})" | sed '1s/^ *//'
     echo
     printf '%s%s%s\n\n' "$red" "$(t "EVERYTHING ON THIS DISK WILL BE ERASED." "ALLES AUF DIESER PLATTE WIRD GELÖSCHT.")" "$normal"
     log "STATE summary: ${device_name} on ${target_disk}"
@@ -604,27 +711,26 @@ done
 if [ "$source_kind" = network ]; then
     until connect_and_resolve; do
         log "STATE no-network"
-        printf '\n%s%s%s\n' "$red" "$(t "No connection to ${image}." "Keine Verbindung zu ${image}.")" "$normal"
+        printf '\n%s' "$red"
+        say "$(t "No connection to ${image}." "Keine Verbindung zu ${image}.")"
+        printf '%s' "$normal"
         if $clock_problem; then
             log "STATE clock-wrong: $(date -u '+%Y-%m-%d %H:%M') UTC"
-            t "The registry's certificate was refused because the clock of this device is wrong: $(date '+%Y-%m-%d %H:%M')." \
-                "Das Zertifikat der Registry wurde abgelehnt, weil die Uhr dieses Geräts falsch geht: $(date '+%d.%m.%Y %H:%M')."
-            echo
-            t "Set the date and time in the firmware (BIOS/UEFI) settings, or allow NTP (UDP port 123) in the network." \
-                "Datum und Uhrzeit in den Firmware-Einstellungen (BIOS/UEFI) richtig stellen oder NTP (UDP-Port 123) im Netzwerk erlauben."
+            say "$(t "The registry's certificate was refused because the clock of this device is wrong: $(date '+%Y-%m-%d %H:%M')." \
+                "Das Zertifikat der Registry wurde abgelehnt, weil die Uhr dieses Geräts falsch geht: $(date '+%d.%m.%Y %H:%M').")"
+            say "$(t "Set the date and time in the firmware (BIOS/UEFI) settings, or allow NTP (UDP port 123) in the network." \
+                "Datum und Uhrzeit in den Firmware-Einstellungen (BIOS/UEFI) richtig stellen oder NTP (UDP-Port 123) im Netzwerk erlauben.")"
         else
-            t "Plug in a network cable or check WIFI_SSID, WIFI_PASSWORD and WIFI_HIDDEN in goldfish.env." \
-                "Netzwerkkabel einstecken oder WIFI_SSID, WIFI_PASSWORD und WIFI_HIDDEN in goldfish.env prüfen."
+            say "$(t "Plug in a network cable or check WIFI_SSID, WIFI_PASSWORD and WIFI_HIDDEN in goldfish.env." \
+                "Netzwerkkabel einstecken oder WIFI_SSID, WIFI_PASSWORD und WIFI_HIDDEN in goldfish.env prüfen.")"
         fi
-        echo
         if $stick_has_image; then
-            t "Otherwise restart and choose \"Install from this stick\"." \
-                "Sonst neu starten und \"Von diesem Stick installieren\" wählen."
+            say "$(t "Otherwise restart and choose \"Install from this stick\"." \
+                "Sonst neu starten und \"Von diesem Stick installieren\" wählen.")"
         else
-            t "Otherwise use the full installer stick (goldfish-installer), which needs no network." \
-                "Sonst den vollständigen Installationsstick (goldfish-installer) verwenden, der kein Netzwerk braucht."
+            say "$(t "Otherwise use the full installer stick (goldfish-installer), which needs no network." \
+                "Sonst den vollständigen Installationsstick (goldfish-installer) verwenden, der kein Netzwerk braucht.")"
         fi
-        echo
         press_enter
     done
 fi
@@ -641,14 +747,16 @@ write_inventory
 if [ "$source_kind" = network ]; then
     # Everything needed from the stick is in memory now.
     echo
-    printf '%s%s%s\n' "$green" "$(t "You can remove the stick now." "Sie können den Stick jetzt abziehen.")" "$normal"
+    printf '%s' "$green"
+    say "$(t "You can remove the stick now." "Sie können den Stick jetzt abziehen.")"
+    printf '%s' "$normal"
     log "STATE remove-stick-now"
 fi
 
 echo
-t "Installing ${os_name}. This takes about 10 to 30 minutes; the device restarts by itself." \
-    "${os_name} wird installiert. Das dauert etwa 10 bis 30 Minuten; das Gerät startet danach von selbst neu."
-printf '\n\n'
+say "$(t "Installing ${os_name}. This takes about 10 to 30 minutes; the device restarts by itself." \
+    "${os_name} wird installiert. Das dauert etwa 10 bis 30 Minuten; das Gerät startet danach von selbst neu.")"
+echo
 if ! run_bootc_install; then
     fail "$(t "bootc install failed. The disk may be empty now; start the installation again." \
         "bootc install ist fehlgeschlagen. Die Platte ist jetzt möglicherweise leer; bitte erneut installieren.")"
@@ -660,17 +768,15 @@ log "STATE installed: ${device_name}"
 echo
 printf '%s%s%s\n' "$green" "$(t "The installation is finished." "Die Installation ist abgeschlossen.")" "$normal"
 if [ "$source_kind" != network ] && [ -b "$stick_disk" ]; then
-    t "Remove the stick now. The device restarts as soon as the stick is removed (or press Enter)." \
-        "Bitte jetzt den Stick abziehen. Das Gerät startet neu, sobald er abgezogen ist (oder Eingabetaste)."
-    echo
+    say "$(t "Remove the stick now. The device restarts as soon as the stick is removed (or press Enter)." \
+        "Bitte jetzt den Stick abziehen. Das Gerät startet neu, sobald er abgezogen ist (oder Eingabetaste).")"
     log "STATE remove-stick-to-restart"
     flush_keys
     while [ -b "$stick_disk" ]; do
         read -r -s -n 1 -t 1 && break
     done
 else
-    t "The device restarts in 10 seconds." "Das Gerät startet in 10 Sekunden neu."
-    echo
+    say "$(t "The device restarts in 10 seconds." "Das Gerät startet in 10 Sekunden neu.")"
     sleep 10
 fi
 log "STATE restart"
