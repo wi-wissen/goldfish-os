@@ -191,8 +191,12 @@ def main(argv):
     elif command == "click-button":
         result = m.chrome("const b = document.getElementById(arguments[0]);"
                           "if (!b) return {found: false};"
-                          "const shown = b.checkVisibility(); b.click();"
-                          "return {found: true, shown};", [argv[1]])
+                          "const shown = b.checkVisibility();"
+                          # An extension's toolbar item reacts only to a click
+                          # on its inner button.
+                          "const t = b.querySelector('.unified-extensions-item-action-button') || b;"
+                          "t.click();"
+                          "return {found: true, shown, clicked: t.id};", [argv[1]])
     elif command == "policy-errors":
         result = m.chrome(POLICY_ERRORS)
     elif command == "about-config":
