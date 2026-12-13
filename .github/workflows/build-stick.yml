@@ -526,9 +526,17 @@ jobs:
               echo "::error::${name}: GitHub reports ${digest}, expected sha256:${sum}"
               exit 1
             fi
-            downloaded=$(curl --fail --silent --show-error --location \
-                -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/octet-stream" \
-                "${GITHUB_API_URL}/${api}/assets/$(jq -r .id <<< "$asset")" | sha256sum | cut -d ' ' -f 1)
+            # A download can break off half way; try again before calling
+            # the upload wrong.
+            downloaded=
+            for attempt in 1 2 3 4; do
+              downloaded=$(curl --fail --silent --show-error --location \
+                  -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/octet-stream" \
+                  "${GITHUB_API_URL}/${api}/assets/$(jq -r .id <<< "$asset")" | sha256sum | cut -d ' ' -f 1) || downloaded=
+              [ "$downloaded" = "$sum" ] && break
+              echo "${name}: download attempt ${attempt} gave '${downloaded}'"
+              sleep 15
+            done
             if [ "$downloaded" != "$sum" ]; then
               echo "::error::${name}: the downloaded file has the checksum ${downloaded}, expected ${sum}"
               exit 1
