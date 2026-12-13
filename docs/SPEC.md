@@ -141,6 +141,7 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 - Wallpaper from `config/wallpaper.jpg`, set as default and locked; a wallpaper.jpg on the installer stick replaces it on the devices installed from that stick.
 - No lock screen, no password prompt after screen blanking, hot corner off.
 - Laptops: tap-to-click on, natural defaults for lid and battery.
+- *Maintainer's instruction of 13 Dec:* closing the lid on external power does not suspend the laptop (`HandleLidSwitchExternalPower=ignore`, in `config/lid-switch.conf`), so that laptops put away closed on the charger overnight still download updates; on battery a closed lid suspends as before.
 - Printers are found automatically in the network (CUPS with DNS-SD); a printer added by the admin stays.
 - BitLocker USB sticks open in Files after the password prompt.
 
@@ -338,6 +339,7 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 - [ ] HDMI output to a screen or projector works; try Network Displays with one of the new projectors.
 - [ ] Sound Recorder records from the laptop microphone; Concat cuts and exports a short video on a laptop.
 - [ ] A BitLocker USB stick opens after the password prompt.
+- [ ] A laptop on the charger stays on with the lid closed (the panel goes dark) and suspends with the lid closed on battery.
 - [ ] A Word file from a Windows machine opens in LibreOffice with the same page breaks.
 - [ ] Roll out to the remaining devices and file `inventory.csv`.
 

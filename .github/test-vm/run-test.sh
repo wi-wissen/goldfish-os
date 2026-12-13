@@ -1448,6 +1448,15 @@ fi
     fail "the first download of goldfish-update.timer ($((first / 1000000)) s after boot) is not between 2min and 2min + ${update_delay}"
 pass "check 22: goldfish-update.timer has RandomizedDelaySec=${update_delay} (first download $((first / 1000000)) s after boot), goldfish-apps-update.timer ${apps_delay} (Persistent), the check after boot 2min + up to 3min; no fixed delays"
 
+log "lid switch (maintainer's instruction of 13 Dec)"
+vm_root "systemd-analyze cat-config systemd/logind.conf | grep -E '^(# /|HandleLidSwitch)'" | tee "$artifacts/logind-lid.txt"
+for key in HandleLidSwitch=suspend HandleLidSwitchExternalPower=ignore HandleLidSwitchDocked=ignore; do
+    value=$(vm_ssh "busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ${key%%=*}")
+    echo "${key%%=*}: ${value}"
+    [ "$value" = "s \"${key#*=}\"" ] || fail "logind has ${key%%=*} ${value}, expected ${key#*=}"
+done
+pass "lid switch: logind suspends on battery and ignores a closed lid on external power (HandleLidSwitchExternalPower=ignore, logind-lid.txt); QEMU has no lid, so the behaviour itself is a check on a real laptop"
+
 log "check 3a: the check without download two to five minutes after boot"
 deadline=$((SECONDS + 300))
 until vm_ssh test -s /var/lib/goldfish/update-state.json; do

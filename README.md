@@ -60,7 +60,7 @@ The version, the build date and the Git commit are recorded
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 2h, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
 | Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. A polkit rule allows `schule` and the members of `wheel` exactly `start` of `goldfish-check-now.service`, which starts both update services and waits for them; a press while a check runs waits for that check, and within five minutes after a check nothing is started again (the window says when the next check is possible), so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.service`, `goldfish-check-now`, `10-goldfish.rules` |
-| Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme; no suspend on mains power; defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home` |
+| Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home` |
 | Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/wallpaper.jpg` from the installer stick (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default) | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
@@ -318,6 +318,11 @@ Design notes:
 - **Word layout.** The VM test checks that LibreOffice uses the replacement fonts for
   Aptos, Calibri and Arial; whether a document keeps exactly the layout it has in Word
   can only be checked at the school, with real documents.
+- **Closed laptops.** A laptop closed on battery sleeps and does not download updates.
+  A laptop closed on the charger stays on (and warm, as with the school's current
+  setup): GNOME and logind do not suspend it. Whether its panel switches off at once
+  depends on the laptop; otherwise GNOME blanks it after the idle time. The VM has no
+  lid, so this is checked on a real laptop (test plan, "At school").
 - **First boot downloads the apps.** Every device downloads its apps and their runtimes
   from Flathub at the first boot: about 2.2 GB, which take about 5.8 GB on the disk
   (VM test of 13 December 2026, `first-boot-size.txt` and `flatpak-sizes.txt` of the
@@ -336,7 +341,7 @@ Design notes:
 | --- | --- |
 | `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
-| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, `flatpakrefs/`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps), `home-template/`, `printer-discovery.conf` |
+| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, `flatpakrefs/`, `lid-switch.conf`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps), `home-template/`, `printer-discovery.conf` |
 | `system/` | Systemd units, scripts and tools shipped in the image |
 | `branding/` | Logo files |
 | `docs/SPEC.md` | Specification |

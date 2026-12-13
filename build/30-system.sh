@@ -105,6 +105,26 @@ systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer
 # mounts the ESP to /efi only when an XBOOTLDR partition uses /boot.
 systemctl mask boot.automount
 
+# Lid switch from config/lid-switch.conf (only the lid keys and the values
+# listed there, so that a typo fails the build instead of being ignored by
+# logind).
+python3 - /ctx/config/lid-switch.conf <<'PY'
+import re, sys
+allowed_keys = {"HandleLidSwitch", "HandleLidSwitchExternalPower", "HandleLidSwitchDocked"}
+allowed_values = {"ignore", "suspend", "hibernate", "hybrid-sleep", "suspend-then-hibernate", "poweroff", "lock"}
+errors = []
+for number, line in enumerate(open(sys.argv[1]), 1):
+    line = line.strip()
+    if not line or line.startswith("#") or line == "[Login]":
+        continue
+    match = re.fullmatch(r"([A-Za-z]+)=(\S+)", line)
+    if not match or match[1] not in allowed_keys or match[2] not in allowed_values:
+        errors.append(f"config/lid-switch.conf line {number}: '{line}' is not one of the allowed lid settings.")
+if errors:
+    sys.exit("\n".join(errors))
+PY
+install -D -m 0644 /ctx/config/lid-switch.conf /usr/lib/systemd/logind.conf.d/50-goldfish-lid.conf
+
 # The SSH server is part of the base image but must stay off: Goldfish OS is
 # not administered over the network.
 if [ "$(systemctl is-enabled sshd.service || true)" != disabled ]; then
