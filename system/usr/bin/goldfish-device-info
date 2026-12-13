@@ -1,17 +1,29 @@
 #!/usr/bin/python3
 """Device Info: shows the device name, the running Goldfish OS version and
-the update state. Available to every account.
+the update state, and has a button "Check for updates now" that runs the
+image update and the app update at once. Available to every account.
 
-    goldfish-device-info          open the window
-    goldfish-device-info --text   print the same information
-    goldfish-device-info --json   print it as JSON (used by the VM test)
+    goldfish-device-info                         open the window
+    goldfish-device-info --check-updates         open the window and start
+                                                 the check at once (menu action)
+    goldfish-device-info --text                  print the information
+    goldfish-device-info --check-updates --text  run the check, print the result
+    goldfish-device-info --json                  print it as JSON (used by the VM test)
+
+The check starts goldfish-update.service and goldfish-apps-update.service,
+the same services the timers start, without a password (polkit rule in
+10-goldfish.rules). They download in the background and never restart the
+device. Pressing the button again, or while a timer's run is active, only
+waits for the running services.
 """
 
 import json
 import sys
+import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
-from goldfish_common import ICON_NAME, device_info, format_time, tr  # noqa: E402
+from goldfish_common import (ICON_NAME, check_apps_update, check_image_update,  # noqa: E402
+                             device_info, format_time, tr)
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceInfo"
 
@@ -29,6 +41,10 @@ def rows(info):
         staged = tr("Yes, version {} – becomes active at the next restart",
                     "Ja, Version {} – wird beim nächsten Neustart aktiv").format(
             info["staged_version"])
+    elif info["update_available"]:
+        staged = tr("Not yet – version {} is downloaded in the background soon",
+                    "Noch nicht – Version {} wird bald im Hintergrund heruntergeladen").format(
+            info["available_version"] or "?")
     else:
         staged = tr("No", "Nein")
     return [
@@ -40,45 +56,131 @@ def rows(info):
     ]
 
 
-def run_gui():
+def run_gui(check_at_start):
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gtk
-
-    def build_content(page):
-        info = device_info()
-        group = Adw.PreferencesGroup()
-        for label, value in rows(info):
-            row = Adw.ActionRow(title=label, subtitle=value or "–")
-            row.add_css_class("property")
-            row.set_subtitle_selectable(True)
-            group.add(row)
-        page.set_title(info["os_name"])
-        page.set_child(group)
+    from gi.repository import Adw, GLib, Gtk
 
     def on_activate(app):
         window = Adw.ApplicationWindow(application=app,
                                        title=tr("Device Info", "Geräteinfo"),
-                                       default_width=520, default_height=600)
+                                       default_width=560, default_height=860)
         page = Adw.StatusPage(icon_name=ICON_NAME)
-        build_content(page)
+        # A smaller logo, so that the result of the check fits below the rows.
+        page.add_css_class("compact")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        info_group = Adw.PreferencesGroup()
+        info_rows = []
+        box.append(info_group)
+
+        def build_content():
+            info = device_info()
+            for row in info_rows:
+                info_group.remove(row)
+            info_rows.clear()
+            for label, value in rows(info):
+                row = Adw.ActionRow(title=label, subtitle=value or "–")
+                row.add_css_class("property")
+                row.set_subtitle_selectable(True)
+                info_group.add(row)
+                info_rows.append(row)
+            page.set_title(info["os_name"])
+
+        check_button = Gtk.Button(label=tr("Check for updates now", "Jetzt nach Updates suchen"),
+                                  halign=Gtk.Align.CENTER)
+        check_button.add_css_class("pill")
+        check_button.add_css_class("suggested-action")
+        box.append(check_button)
+
+        # The progress and the result of the check: one row for the system
+        # image, one for the apps.
+        result_group = Adw.PreferencesGroup(visible=False)
+        result_rows = {}
+        box.append(result_group)
+
+        running = {"count": 0}
+
+        def show_result(key, result):
+            state, title, detail = result
+            row, spinner = result_rows[key]
+            row.set_title(title)
+            row.set_subtitle(detail or "")
+            spinner.set_visible(False)
+            icon = "dialog-warning-symbolic" if state == "failed" else "emblem-ok-symbolic"
+            row.add_prefix(Gtk.Image(icon_name=icon))
+            running["count"] -= 1
+            if running["count"] == 0:
+                check_button.set_sensitive(True)
+                build_content()
+            return GLib.SOURCE_REMOVE
+
+        def start_check(_button=None):
+            # The button stays insensitive until both services have finished.
+            if running["count"]:
+                return
+            check_button.set_sensitive(False)
+            result_group.set_visible(True)
+            texts = {
+                "image": tr("System: searching for a new version …",
+                            "System: Suche nach einer neuen Version …"),
+                "apps": tr("Apps: updating …", "Apps: werden aktualisiert …"),
+            }
+            for key, work in (("image", check_image_update), ("apps", check_apps_update)):
+                if key in result_rows:
+                    result_group.remove(result_rows[key][0])
+                row = Adw.ActionRow(title=texts[key],
+                                    subtitle=tr("This may take a while; you can keep working.",
+                                                "Das kann etwas dauern; Sie können weiterarbeiten."))
+                row.set_subtitle_selectable(True)
+                row.set_subtitle_lines(4)
+                spinner = Adw.Spinner()
+                row.add_suffix(spinner)
+                result_group.add(row)
+                result_rows[key] = (row, spinner)
+                running["count"] += 1
+                threading.Thread(
+                    target=lambda k=key, w=work: GLib.idle_add(show_result, k, w()),
+                    daemon=True).start()
+
+        check_button.connect("clicked", start_check)
+        build_content()
+        page.set_child(box)
 
         refresh = Gtk.Button(icon_name="view-refresh-symbolic",
                              tooltip_text=tr("Refresh", "Aktualisieren"))
-        refresh.connect("clicked", lambda _button: build_content(page))
+        refresh.connect("clicked", lambda _button: build_content())
         header = Adw.HeaderBar()
         header.pack_start(refresh)
 
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
-        toolbar.set_content(page)
+        scrolled = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scrolled.set_child(page)
+        toolbar.set_content(scrolled)
         window.set_content(toolbar)
         window.present()
+        if check_at_start:
+            start_check()
 
     app = Adw.Application(application_id=APP_ID)
     app.connect("activate", on_activate)
     return app.run([sys.argv[0]])
+
+
+def check_text():
+    """--check-updates --text: both checks at once, like the button."""
+    results = {}
+    threads = [threading.Thread(target=lambda k=k, w=w: results.__setitem__(k, w()))
+               for k, w in (("image", check_image_update), ("apps", check_apps_update))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    for key in ("image", "apps"):
+        state, title, detail = results[key]
+        print(f"{key}: {state}: {title}: {detail}")
+    return 1 if any(results[k][0] == "failed" for k in results) else 0
 
 
 def main():
@@ -86,12 +188,14 @@ def main():
         print(json.dumps(device_info(), indent=2, ensure_ascii=False))
         return 0
     if "--text" in sys.argv:
+        if "--check-updates" in sys.argv:
+            return check_text()
         info = device_info()
         print(info["os_name"])
         for label, value in rows(info):
             print(f"{label}: {value}")
         return 0
-    return run_gui()
+    return run_gui("--check-updates" in sys.argv)
 
 
 if __name__ == "__main__":

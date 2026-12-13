@@ -9,6 +9,7 @@ import json
 import os
 import re
 import socket
+import subprocess
 from datetime import datetime
 
 ICON_NAME = "goldfish-os"
@@ -133,4 +134,81 @@ def device_info():
         "last_check_error": state.get("error", ""),
         "update_staged": bool(state.get("update_staged", False)),
         "staged_version": state.get("staged_version", ""),
+        # A newer image exists but is not downloaded yet (found by the check
+        # after boot; the download follows after a random delay).
+        "update_available": bool(state.get("update_available", False)),
+        "available_version": state.get("available_version", ""),
     }
+
+
+# --- "Check for updates now" (Device Info) ------------------------------------
+
+IMAGE_UPDATE_UNIT = "goldfish-update.service"
+APPS_UPDATE_UNIT = "goldfish-apps-update.service"
+
+
+def start_unit(unit):
+    """Start a system service and wait until it has finished; returns
+    (success, error text). A polkit rule (10-goldfish.rules) lets both
+    accounts start exactly the two update services without a password; if
+    that rule were missing, --no-ask-password makes this fail at once instead
+    of asking. A start while the service is running joins that run."""
+    process = subprocess.run(["systemctl", "start", "--no-ask-password", unit],
+                             capture_output=True, text=True)
+    return process.returncode == 0, process.stderr.strip()
+
+
+def installed_flatpaks():
+    """{ref: commit} of the system-wide Flatpak apps and runtimes."""
+    process = subprocess.run(["flatpak", "list", "--system", "--columns=ref,active"],
+                             capture_output=True, text=True)
+    refs = {}
+    for line in process.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            refs[parts[0]] = parts[1]
+    return refs
+
+
+def check_image_update():
+    """Run the image update now; returns (state, title, detail) with state
+    "staged", "none" or "failed"."""
+    success, error_text = start_unit(IMAGE_UPDATE_UNIT)
+    info = device_info()
+    if not success:
+        return ("failed",
+                tr("System: the check failed", "System: Die Prüfung ist fehlgeschlagen"),
+                info["last_check_error"] or error_text)
+    if info["update_staged"]:
+        return ("staged",
+                tr("System: update ready – please restart",
+                   "System: Update bereit – bitte neu starten"),
+                tr("Version {} has been downloaded and becomes active at the next restart.",
+                   "Version {} ist heruntergeladen und wird beim nächsten Neustart aktiv.")
+                .format(info["staged_version"]))
+    return ("none",
+            tr("System: no update available", "System: Kein Update verfügbar"),
+            tr("Version {} is the newest.", "Version {} ist die neueste.").format(info["version"]))
+
+
+def check_apps_update():
+    """Run the app update now; returns (state, title, detail) with state
+    "updated", "none" or "failed"."""
+    before = installed_flatpaks()
+    success, error_text = start_unit(APPS_UPDATE_UNIT)
+    after = installed_flatpaks()
+    changed = sorted(ref for ref, commit in after.items() if before.get(ref) not in (None, commit))
+    if not success:
+        return ("failed",
+                tr("Apps: the update failed", "Apps: Die Aktualisierung ist fehlgeschlagen"),
+                error_text or "journalctl -u goldfish-apps-update")
+    if changed:
+        names = ", ".join(ref.split("/")[1] for ref in changed)
+        return ("updated",
+                tr("Apps: {} updated", "Apps: {} aktualisiert").format(len(changed)),
+                tr("Open apps use the new version when they are started again. ({})",
+                   "Geöffnete Apps nutzen die neue Version, wenn sie neu gestartet werden. ({})")
+                .format(names))
+    return ("none",
+            tr("Apps: all up to date", "Apps: Alle sind aktuell"),
+            tr("No app needed an update.", "Keine App brauchte ein Update."))

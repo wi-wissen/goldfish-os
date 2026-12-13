@@ -9,3 +9,9 @@ Icon=goldfish-os
 Categories=System;
 Keywords=version;update;hostname;
 Keywords[de]=Version;Update;Gerätename;
+Actions=check-updates;
+
+[Desktop Action check-updates]
+Name=Check for updates now
+Name[de]=Jetzt nach Updates suchen
+Exec=goldfish-device-info --check-updates
