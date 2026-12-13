@@ -25,12 +25,24 @@
 # into parts below 2 GiB) and "goldfish-netinstaller" (the network stick,
 # one compressed file), each with the same SHA256SUMS covering all files
 # (see "Compress, split and report sizes").
+#
+# Releases: pushing a tag v* (git tag v1.0 && git push origin v1.0), or a
+# manual run on main with "Release tag" filled in, builds both sticks from
+# the image :latest points to at that moment (by digest), runs all the
+# tests above and only then publishes a GitHub release (job "release") with
+# the files of both artifacts and release notes from
+# installer/release-notes.md. A tag containing "-rc" (v1.0-rc1) becomes a
+# pre-release. A manual run can be a dry run: the release is made as a
+# draft, checked and deleted again, and no tag is created.
 name: Build installer stick
 
 on:
   push:
     branches:
       - main
+    # Path filters apply to the branch only: a pushed tag always runs.
+    tags:
+      - "v*"
     paths:
       - "installer/**"
       - ".github/test-stick/**"
@@ -38,13 +50,26 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Image version to put on the stick (empty for the version of :latest)
+        description: Image version to put on the stick (empty for the version of :latest; must be empty for a release)
         type: string
         required: false
+      release_tag:
+        description: Release tag, for example v1.0 (empty for no release; the tag is created on publishing if it does not exist)
+        type: string
+        required: false
+      dry_run:
+        description: With a release tag, make the release as a draft, check it and delete it again
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: true
+
+# The tag of the release this run makes: the pushed tag, or the input of a
+# manual run; empty for no release.
+env:
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || '' }}
 
 jobs:
   checks:
@@ -60,6 +85,26 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Check the release tag
+        if: env.RELEASE_TAG != ''
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ $RELEASE_TAG =~ ^v[0-9][0-9A-Za-z.-]*$ ]]; then
+            echo "::error::Release tag '${RELEASE_TAG}' does not have the form v1.0, v1.0.1 or v1.0-rc1."
+            exit 1
+          fi
+          if [ -n "$INPUT_VERSION" ]; then
+            echo "::error::A release is built from the image :latest points to; leave the image version empty."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" != tag ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Start a release from main (or push the tag)."
+            exit 1
+          fi
+          echo "Release ${RELEASE_TAG}"
 
       - name: Syntax and shellcheck
         run: |
@@ -91,6 +136,8 @@ jobs:
 
     outputs:
       version: ${{ steps.build.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
+      image: ${{ steps.build.outputs.image }}
 
     steps:
       - name: Checkout
@@ -115,12 +162,18 @@ jobs:
           set -euo pipefail
           image=$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE)
           image=${image,,}
-          version="$INPUT_VERSION"
-          if [ -z "$version" ]; then
-            version=$(skopeo inspect "docker://${image}:latest" | jq -r '.Labels["org.opencontainers.image.version"]')
+          if [ -n "$INPUT_VERSION" ]; then
+            ref="${image}:${INPUT_VERSION}"
+          else
+            # The image :latest points to now, by digest, so that the stick
+            # holds exactly that image even if :latest moves during the build.
+            inspect=$(skopeo inspect "docker://${image}:latest")
+            ref="${image}@$(jq -r '.Digest' <<< "$inspect")"
+            echo ":latest is $(jq -r '.Labels["org.opencontainers.image.version"]' <<< "$inspect"), ${ref}"
           fi
-          echo "IMAGE_REF=${image}:${version}" >> "$GITHUB_ENV"
-          echo "Stick with ${image}:${version}"
+          echo "IMAGE=${image}" >> "$GITHUB_ENV"
+          echo "IMAGE_REF=${ref}" >> "$GITHUB_ENV"
+          echo "Stick with ${ref}"
 
       - name: Build stick image
         id: build
@@ -129,7 +182,17 @@ jobs:
           installer/build-stick.sh "$IMAGE_REF" "$RUNNER_TEMP/stick"
           # shellcheck disable=SC1091
           . "$RUNNER_TEMP/stick/stick.env"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=${version}"
+            echo "digest=${digest}"
+            echo "image=${IMAGE}"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image on the sticks"
+            echo
+            echo "- \`${IMAGE}:${version}\`, digest \`${digest}\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compare the boot menus
         # The network entry of the full stick is the network stick's only
@@ -302,3 +365,212 @@ jobs:
           name: stick-test-${{ matrix.mode }}
           path: ${{ runner.temp }}/vm/artifacts/
           if-no-files-found: warn
+
+  release:
+    name: Publish release ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+    # Only for a release tag, and only after every stick test has passed.
+    needs: [build, test]
+    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    permissions:
+      contents: write
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+      IMAGE: ${{ needs.build.outputs.image }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download full stick image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: goldfish-installer
+          path: ${{ runner.temp }}/release/full
+
+      - name: Download network stick image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: goldfish-netinstaller
+          path: ${{ runner.temp }}/release/network
+
+      - name: Check the files
+        # The release files: every part of the full stick, the network stick
+        # and SHA256SUMS. Each must be below 2 GiB (GitHub's limit for a file
+        # in a release) and match its line in SHA256SUMS; the joined parts
+        # must match the line of the joined file.
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          cmp full/SHA256SUMS network/SHA256SUMS
+          for dir in full network; do
+            grep -qx "version=${VERSION}" "$dir/stick.env"
+            grep -qx "digest=${DIGEST}" "$dir/stick.env"
+            (cd "$dir" && sha256sum --check --ignore-missing --strict SHA256SUMS)
+          done
+          img="goldfish-installer-${VERSION}.img"
+          netimg="goldfish-netinstaller-${VERSION}.img"
+          joined=$(cat full/"$img".xz.[0-9]* | sha256sum | cut -d ' ' -f 1)
+          grep -qx "${joined}  ${img}.xz" full/SHA256SUMS
+          mkdir files
+          mv full/"$img".xz.[0-9]* "network/${netimg}.xz" full/SHA256SUMS files/
+          limit=$((2 * 1024 * 1024 * 1024))
+          for file in files/*; do
+            size=$(stat -c %s "$file")
+            if [ "$size" -ge "$limit" ]; then
+              echo "::error::${file#files/} has ${size} bytes, 2 GiB or more"
+              exit 1
+            fi
+            if [ "${file#files/}" != SHA256SUMS ]; then
+              grep -qx "$(sha256sum "$file" | cut -d ' ' -f 1)  ${file#files/}" files/SHA256SUMS
+            fi
+          done
+          ls -l files
+
+      - name: Write the release notes
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          {
+            echo "| File | Size |"
+            echo "| --- | --- |"
+            for file in files/*; do
+              bytes=$(stat -c %s "$file")
+              echo "| \`${file#files/}\` | $((bytes / 1024 / 1024)) MiB (${bytes} bytes) |"
+            done
+          } > files.md
+          {
+            if [[ $RELEASE_TAG == *-rc* ]]; then
+              echo "> **Release candidate.** This version has been tested in virtual machines only."
+              echo "> The final release follows after the checks on real hardware listed below."
+              echo
+            fi
+            sed -e "s|@IMAGE@|${IMAGE}|g" -e "s|@VERSION@|${VERSION}|g" -e "s|@DIGEST@|${DIGEST}|g" \
+              -e "s|@REPO_URL@|${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}|g" \
+              "$GITHUB_WORKSPACE/installer/release-notes.md" |
+              awk -v table=files.md '$0 == "@FILES@" { while ((getline line < table) > 0) print line; next } { print }'
+          } > notes.md
+          if grep -n '@[A-Z_]*@' notes.md; then
+            echo "::error::A placeholder in installer/release-notes.md was not filled in."
+            exit 1
+          fi
+          cat notes.md
+
+      - name: Create a draft release and upload the files
+        id: draft
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          api="repos/${GITHUB_REPOSITORY}/releases"
+          # A published release of this tag is never replaced.
+          if gh api "${api}/tags/${RELEASE_TAG}" > /dev/null 2>&1; then
+            echo "::error::A release ${RELEASE_TAG} exists already. Delete it on GitHub to make it again."
+            exit 1
+          fi
+          # Drafts of this tag left by an earlier failed run are not public.
+          for old in $(gh api --paginate "${api}?per_page=100" \
+              --jq ".[] | select(.draft and .tag_name == \"${RELEASE_TAG}\") | .id"); do
+            echo "Deleting the old draft ${old}"
+            gh api -X DELETE "${api}/${old}"
+          done
+          id=$(jq -n --arg tag "$RELEASE_TAG" --arg sha "$GITHUB_SHA" --rawfile body notes.md \
+              --arg name "Goldfish OS ${RELEASE_TAG}" \
+              '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body, draft: true}' |
+            gh api -X POST "$api" --input - --jq .id)
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+          echo "Draft release ${id}"
+          for file in files/*; do
+            name=${file#files/}
+            echo "Uploading ${name}"
+            # -T streams the file instead of reading it into memory.
+            curl --fail-with-body --silent --show-error -X POST -T "$file" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/octet-stream" \
+              "https://uploads.github.com/${api}/${id}/assets?name=${name}" | jq -r '"\(.name): \(.size) bytes, \(.state)"'
+          done
+
+      - name: Compare the uploaded files with SHA256SUMS
+        # From GitHub's side: every expected file and nothing else, completely
+        # uploaded, with the local size and the digest from SHA256SUMS
+        # (GitHub's own sha256 digest of the asset), and each file downloaded
+        # again and hashed here.
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          api="repos/${GITHUB_REPOSITORY}/releases"
+          gh api --paginate "${api}/${RELEASE_ID}/assets?per_page=100" > assets.json
+          jq -r '.[] | "\(.name)  \(.size)  \(.state)  \(.digest)"' assets.json
+          diff <(cd files && printf '%s\n' * | sort) <(jq -r '.[].name' assets.json | sort)
+          for file in files/*; do
+            name=${file#files/}
+            asset=$(jq -c --arg n "$name" '.[] | select(.name == $n)' assets.json)
+            [ "$(jq -r .state <<< "$asset")" = uploaded ]
+            [ "$(jq -r .size <<< "$asset")" = "$(stat -c %s "$file")" ]
+            sum=$(sha256sum "$file" | cut -d ' ' -f 1)
+            if [ "$name" != SHA256SUMS ]; then
+              grep -qx "${sum}  ${name}" files/SHA256SUMS
+            fi
+            digest=$(jq -r .digest <<< "$asset")
+            if [ "$digest" != null ] && [ "$digest" != "sha256:${sum}" ]; then
+              echo "::error::${name}: GitHub reports ${digest}, expected sha256:${sum}"
+              exit 1
+            fi
+            downloaded=$(curl --fail --silent --show-error --location \
+                -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/octet-stream" \
+                "${GITHUB_API_URL}/${api}/assets/$(jq -r .id <<< "$asset")" | sha256sum | cut -d ' ' -f 1)
+            if [ "$downloaded" != "$sum" ]; then
+              echo "::error::${name}: the downloaded file has the checksum ${downloaded}, expected ${sum}"
+              exit 1
+            fi
+            echo "OK ${name}: ${sum} (digest ${digest})"
+          done
+
+      - name: Publish the release
+        if: env.DRY_RUN != 'true'
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          api="repos/${GITHUB_REPOSITORY}/releases"
+          if [[ $RELEASE_TAG == *-rc* ]]; then
+            prerelease=true latest=false
+          else
+            prerelease=false latest=true
+          fi
+          gh api -X PATCH "${api}/${RELEASE_ID}" -F draft=false -F prerelease="$prerelease" \
+            -f make_latest="$latest" > /dev/null
+          release=$(gh api "${api}/tags/${RELEASE_TAG}")
+          jq '{html_url, tag_name, draft, prerelease, assets: [.assets[] | {name, size}]}' <<< "$release"
+          [ "$(jq -r .id <<< "$release")" = "$RELEASE_ID" ]
+          [ "$(jq -r .draft <<< "$release")" = false ]
+          [ "$(jq -r .prerelease <<< "$release")" = "$prerelease" ]
+          {
+            echo "### Released"
+            echo
+            echo "- $(jq -r .html_url <<< "$release") (pre-release: ${prerelease})"
+            echo "- Sticks with \`${IMAGE}:${VERSION}\`, digest \`${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the draft
+        # After a dry run, and after a failure before publishing.
+        if: always() && steps.draft.outputs.id != '' && (env.DRY_RUN == 'true' || failure())
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          api="repos/${GITHUB_REPOSITORY}/releases"
+          if [ "$(gh api "${api}/${RELEASE_ID}" --jq .draft)" = true ]; then
+            gh api -X DELETE "${api}/${RELEASE_ID}"
+            echo "Draft ${RELEASE_ID} deleted."
+          fi

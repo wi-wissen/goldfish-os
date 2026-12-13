@@ -12,7 +12,8 @@
 #   installer/build-stick.sh IMAGE_REF OUTDIR
 #
 #   IMAGE_REF  the Goldfish OS image to put on the stick, with its version
-#              tag, for example ghcr.io/wi-wissen/goldfish-os:2026.12.12.10
+#              tag or digest, for example ghcr.io/wi-wissen/goldfish-os:2026.12.12.10
+#              or ghcr.io/wi-wissen/goldfish-os@sha256:...
 #   OUTDIR     where the .img files end up (and a work directory, OUTDIR/work)
 #
 # Needs podman, skopeo, mksquashfs (squashfs-tools 4.6 or newer), mkfs.vfat
@@ -235,6 +236,7 @@ assemble network "$work/payload-network" "$netimg"
 
 {
     echo "version=${version}"
+    echo "digest=${digest}"
     echo "image=${img}"
     echo "netimage=${netimg}"
 } > "$out/stick.env"
