@@ -54,6 +54,12 @@
 #                 switches are set, the policies are active
 #        check 21 LibreOffice keeps the page breaks of a Word file with Aptos,
 #                 Calibri and Arial; tabbed interface in German
+#        check 22 the update timers have the random delays of school.env, the
+#                 check after boot runs within minutes; a changed key changes
+#                 the timers, an invalid one fails the build
+#        check 23 "Check for updates now" in Device Info: schule starts the
+#                 image update and the app update without a password (also
+#                 twice at once) and nothing else; the window shows the result
 #   Screenshots (1920x1080), the serial console and the journals end up in
 #   WORKDIR/artifacts.
 #
@@ -217,16 +223,18 @@ serial_mark() { sudo stat -c %s "$artifacts/serial.log"; }
 serial_since() { sudo tail -c "+$(($1 + 1))" "$artifacts/serial.log" | tr -d '\r'; }
 
 # Asks polkit whether schule's graphical session may do something
-# (prints yes, no or auth for "needs a password").
-polkit_check() { # action
-    local result
-    result=$(vm_root "pkcheck --action-id $1 --process \$(pgrep -u schule -x gnome-shell | head -n 1) > /dev/null 2>&1; echo \$?") ||
+# (prints yes, no or auth for "needs a password"). Further arguments are
+# details of the request, as pkcheck takes them ("--detail unit x.service").
+polkit_check() { # action [pkcheck-detail-arguments...]
+    local result action=$1
+    shift
+    result=$(vm_root "pkcheck --action-id ${action} $* --process \$(pgrep -u schule -x gnome-shell | head -n 1) > /dev/null 2>&1; echo \$?") ||
         fail "pkcheck could not be run"
     case "$result" in
         0) echo yes ;;
         1) echo no ;;
         2) echo auth ;;
-        *) fail "pkcheck for $1 ended with ${result}" ;;
+        *) fail "pkcheck for ${action} $* ended with ${result}" ;;
     esac
 }
 
@@ -315,6 +323,40 @@ log "building the newer image ${next_version}"
 sudo podman build --file "$here/Containerfile.next" \
     --build-arg BASE="$installed_image" --build-arg NEXT_VERSION="$next_version" \
     --tag "${registry_host}/${repo}:next" "$here"
+
+log "check 22: the random delays of the update timers follow config/school.env"
+# The build writes the timers' settings with build/update-timers.sh. Run it
+# in a container of the image under test with a changed school.env: changed
+# keys must change the drop-ins, an invalid value must fail with a message.
+sed -e 's/^UPDATE_RANDOM_DELAY=.*/UPDATE_RANDOM_DELAY=45min/' \
+    -e 's/^APPS_UPDATE_RANDOM_DELAY=.*/APPS_UPDATE_RANDOM_DELAY="1h 30min"/' \
+    "$here/../../config/school.env" > "$work/school-changed.env"
+sed -e 's/^UPDATE_RANDOM_DELAY=.*/UPDATE_RANDOM_DELAY="two hours"/' \
+    "$here/../../config/school.env" > "$work/school-invalid.env"
+grep -v '^APPS_UPDATE_RANDOM_DELAY=' "$here/../../config/school.env" > "$work/school-missing.env"
+# shellcheck disable=SC2016 # expanded in the container
+timer_script='set -e
+d=/tmp/root/usr/lib/systemd/system
+bash /repo/build/update-timers.sh /work/school-changed.env /tmp/root
+cat $d/goldfish-update.timer.d/10-school.conf $d/goldfish-apps-update.timer.d/10-school.conf
+for f in invalid missing; do
+    if bash /repo/build/update-timers.sh /work/school-$f.env /tmp/root-$f 2> /tmp/err; then
+        echo "school-$f.env: accepted"
+    else
+        echo "school-$f.env: refused: $(cat /tmp/err)"
+    fi
+done'
+sudo podman run --rm -v "$(cd "$here/../.." && pwd):/repo:ro" -v "$work:/work:ro" "$installed_image" \
+    bash -c "$timer_script" | tee "$artifacts/update-timers-changed.txt"
+grep -qx "RandomizedDelaySec=45min" "$artifacts/update-timers-changed.txt" ||
+    fail "a changed UPDATE_RANDOM_DELAY does not change goldfish-update.timer"
+grep -qx "RandomizedDelaySec=1h 30min" "$artifacts/update-timers-changed.txt" ||
+    fail "a changed APPS_UPDATE_RANDOM_DELAY does not change goldfish-apps-update.timer"
+grep -q "school-invalid.env: refused: UPDATE_RANDOM_DELAY='two hours' in config/school.env is not a valid time span" "$artifacts/update-timers-changed.txt" ||
+    fail "an invalid UPDATE_RANDOM_DELAY does not fail the build"
+grep -q "school-missing.env: refused: APPS_UPDATE_RANDOM_DELAY is not set" "$artifacts/update-timers-changed.txt" ||
+    fail "a missing APPS_UPDATE_RANDOM_DELAY does not fail the build"
+pass "check 22: changed keys give RandomizedDelaySec=45min and 1h 30min in the timers' drop-ins; an invalid or missing value fails the build with a message (update-timers-changed.txt)"
 
 log "installing into a disk image with bootc install to-disk"
 truncate -s 30G "$work/disk.raw"
@@ -1225,7 +1267,46 @@ grep -q "OnBootUSec=2min" <<< "$timers" || fail "goldfish-update.timer does not 
 grep -q "OnUnitActiveUSec=3h" <<< "$timers" || fail "goldfish-update.timer does not repeat every 3h (UPDATE_INTERVAL)"
 pass "check 5: bootc-fetch-apply-updates.timer masked and inactive, goldfish-update.timer active (2min after boot, then every 3h)"
 
-log "check 3a: the timer's first check two minutes after boot"
+log "check 22: random delays of the update timers"
+# A time span in microseconds, as systemd reads it (so that 2h and 120min compare equal).
+# (systemd writes "μs" in a UTF-8 locale, "us" otherwise.)
+usec() { vm_ssh "systemd-analyze timespan '$1'" | sed -n -E 's/^ *(μ|u)s: *//p'; }
+timer_props() { # timer
+    vm_ssh "systemctl show $1 --property=RandomizedDelayUSec,FixedRandomDelay,Persistent,TimersMonotonic,TimersCalendar,LastTriggerUSecMonotonic,NextElapseUSecMonotonic"
+}
+update_delay=$(school_value UPDATE_RANDOM_DELAY)
+apps_delay=$(school_value APPS_UPDATE_RANDOM_DELAY)
+for timer in goldfish-update.timer goldfish-update-check.timer goldfish-apps-update.timer; do
+    [ "$(vm_ssh systemctl is-active "$timer")" = active ] || fail "${timer} is not active"
+    timer_props "$timer" | tee "$artifacts/${timer}.txt"
+    [ "$(sed -n 's/^FixedRandomDelay=//p' "$artifacts/${timer}.txt")" = no ] || fail "${timer} has a fixed random delay"
+done
+delay_of() { usec "$(sed -n 's/^RandomizedDelayUSec=//p' "$artifacts/$1.txt")"; }
+[ "$(delay_of goldfish-update.timer)" = "$(usec "$update_delay")" ] ||
+    fail "goldfish-update.timer does not have the random delay UPDATE_RANDOM_DELAY=${update_delay}"
+[ "$(delay_of goldfish-apps-update.timer)" = "$(usec "$apps_delay")" ] ||
+    fail "goldfish-apps-update.timer does not have the random delay APPS_UPDATE_RANDOM_DELAY=${apps_delay}"
+[ "$(delay_of goldfish-update-check.timer)" = "$(usec 3min)" ] || fail "goldfish-update-check.timer does not have a random delay of 3min"
+grep -q "OnBootUSec=2min" "$artifacts/goldfish-update-check.timer.txt" || fail "goldfish-update-check.timer does not run 2 minutes after boot"
+grep -qx "Persistent=yes" "$artifacts/goldfish-apps-update.timer.txt" || fail "goldfish-apps-update.timer does not catch up a missed run"
+# The first download of this boot: two minutes after boot plus the random
+# delay, so between 2min and 2min + UPDATE_RANDOM_DELAY (+ AccuracySec).
+first_low=$(usec 2min)
+first_high=$(( $(usec 2min) + $(usec "$update_delay") + $(usec 10s) ))
+last=$(sed -n 's/^LastTriggerUSecMonotonic=//p' "$artifacts/goldfish-update.timer.txt")
+next=$(sed -n 's/^NextElapseUSecMonotonic=//p' "$artifacts/goldfish-update.timer.txt")
+if [ -z "$last" ] || [ "$last" = 0 ]; then
+    first=$(usec "$next")
+    echo "goldfish-update.timer has not run yet in this boot; its first run is ${next} after boot"
+else
+    first=$(usec "$last")
+    echo "goldfish-update.timer first ran ${last} after boot"
+fi
+[ "$first" -ge "$first_low" ] && [ "$first" -le "$first_high" ] ||
+    fail "the first download of goldfish-update.timer ($((first / 1000000)) s after boot) is not between 2min and 2min + ${update_delay}"
+pass "check 22: goldfish-update.timer has RandomizedDelaySec=${update_delay} (first download $((first / 1000000)) s after boot), goldfish-apps-update.timer ${apps_delay} (Persistent), the check after boot 2min + up to 3min; no fixed delays"
+
+log "check 3a: the check without download two to five minutes after boot"
 deadline=$((SECONDS + 300))
 until vm_ssh test -s /var/lib/goldfish/update-state.json; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-update did not run within 5 minutes after boot"
@@ -1235,7 +1316,15 @@ state=$(vm_ssh cat /var/lib/goldfish/update-state.json)
 echo "$state"
 [ "$(json_value .result "$state")" = ok ] || fail "the first update check failed"
 [ "$(json_value .update_staged "$state")" = false ] || fail "an update was staged although none exists"
-pass "check 3: the timer ran goldfish-update after boot; no update available yet"
+[ "$(json_value .update_available "$state")" = false ] || fail "an update is reported as available although none exists"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-update-check.service" | tee "$artifacts/goldfish-update-check.log"
+grep -q "^Check only: update available: false." "$artifacts/goldfish-update-check.log" ||
+    fail "goldfish-update-check.service did not check after boot"
+check_started=$(vm_ssh systemctl show goldfish-update-check.service --property=ExecMainStartTimestampMonotonic --value)
+echo "goldfish-update-check.service started $((check_started / 1000000)) s after boot"
+[ "$check_started" -ge 120000000 ] && [ "$check_started" -le 330000000 ] ||
+    fail "the check after boot did not start between 2 and 5 minutes after boot"
+pass "check 3: goldfish-update-check ran $((check_started / 1000000)) s after boot (bootc upgrade --check, no download); no update available yet"
 
 log "check 4a: Device Info before the update"
 info=$(vm_ssh goldfish-device-info --json)
@@ -1282,6 +1371,33 @@ for action in \
     [ "$answer" = yes ] || fail "polkit does not allow ${action} to schule (${answer})"
 done
 pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Device setup to schule; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
+
+# "Check for updates now": schule may start exactly the two update services
+# without a password, and nothing else of systemd.
+for unit in goldfish-update.service goldfish-apps-update.service; do
+    answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit "$unit" --detail verb start)
+    echo "manage-units start ${unit}: ${answer}"
+    [ "$answer" = yes ] || fail "polkit does not let schule start ${unit} without a password (${answer})"
+done
+while read -r unit verb; do
+    answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit "$unit" --detail verb "$verb")
+    echo "manage-units ${verb} ${unit}: ${answer}"
+    [ "$answer" != yes ] || fail "polkit lets schule ${verb} ${unit} without a password"
+done <<'UNITS'
+goldfish-update.service stop
+goldfish-update.service restart
+goldfish-apps-update.service stop
+goldfish-update-check.service start
+goldfish-update.timer stop
+sshd.service start
+gdm.service restart
+UNITS
+for action in org.freedesktop.systemd1.manage-unit-files org.freedesktop.systemd1.reload-daemon org.freedesktop.systemd1.set-environment; do
+    answer=$(polkit_check "$action")
+    echo "${action}: ${answer}"
+    [ "$answer" != yes ] || fail "polkit allows ${action} to schule without a password"
+done
+pass "check 6: polkit lets schule start goldfish-update.service and goldfish-apps-update.service without a password; stopping or restarting them, starting other units, enabling unit files, reloading systemd and its environment are not allowed without a password"
 
 log "check 6b: the Wi-Fi password stays secret"
 [ "$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")" = test-wifi-password ] ||
@@ -1364,6 +1480,65 @@ echo "$info"
     fail "Device Info does not show the staged update"
 pass "check 4: Device Info shows that ${next_version} waits for a restart"
 device_info_screenshot device-info-1.png
+
+log "check 23: Check for updates now, as schule, without a password"
+# What the button does, from schule's session (its user manager, where the
+# apps of the session run): twice at the same time, as a double press would.
+since=$(vm_ssh date +%s)
+vm_root "for n in 1 2; do
+        ( systemd-run --quiet --user --machine=schule@.host --wait --collect --setenv=LANG=de_DE.UTF-8 \
+            --property=StandardOutput=truncate:/var/tmp/goldfish-test-check-\$n \
+            goldfish-device-info --check-updates --text; echo \"exit=\$?\" ) > /var/tmp/goldfish-test-check-\$n.exit 2>&1 &
+    done; wait" || true
+for n in 1 2; do
+    vm_root "cat /var/tmp/goldfish-test-check-${n} /var/tmp/goldfish-test-check-${n}.exit" | tee "$artifacts/check-updates-${n}.txt"
+    grep -qx "exit=0" "$artifacts/check-updates-${n}.txt" || fail "Check for updates now (run ${n}) did not succeed"
+    grep -q "^image: staged: System: Update bereit – bitte neu starten: Version ${next_version} " "$artifacts/check-updates-${n}.txt" ||
+        fail "Check for updates now (run ${n}) does not report the staged update ${next_version}"
+    grep -q -E "^apps: (none|updated): Apps: " "$artifacts/check-updates-${n}.txt" ||
+        fail "Check for updates now (run ${n}) does not report the app update"
+    ! grep -q -i -E "fail|Interactive authentication|Authentifizierung" "$artifacts/check-updates-${n}.txt" ||
+        fail "Check for updates now (run ${n}) failed or asked for a password"
+done
+for unit in goldfish-update.service goldfish-apps-update.service; do
+    vm_root "journalctl --no-pager -o cat -u ${unit} --since=@${since}" > "$artifacts/check-updates-${unit%.service}.log"
+    grep -q . "$artifacts/check-updates-${unit%.service}.log" || fail "${unit} did not run for Check for updates now"
+    [ "$(vm_ssh systemctl is-failed "$unit" || true)" != failed ] || fail "${unit} failed"
+done
+grep -q "^+ flatpak update --system --noninteractive -y" "$artifacts/check-updates-goldfish-apps-update.log" ||
+    fail "the app update of Check for updates now did not run flatpak update"
+# The same mechanism must not start, stop or restart anything else.
+while read -r verb unit; do
+    answer=$(vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect \
+        --property=StandardOutput=truncate:/var/tmp/goldfish-test-deny --property=StandardError=truncate:/var/tmp/goldfish-test-deny \
+        systemctl ${verb} --no-ask-password ${unit} > /dev/null 2>&1; echo \$?; cat /var/tmp/goldfish-test-deny")
+    echo "schule: systemctl ${verb} ${unit}: ${answer//$'\n'/ }"
+    [ "$(head -n 1 <<< "$answer")" != 0 ] || fail "schule could ${verb} ${unit}"
+done <<'UNITS'
+start goldfish-update-check.service
+restart goldfish-update.service
+stop goldfish-update.timer
+stop goldfish-apps-update.timer
+UNITS
+[ "$(vm_ssh systemctl is-active goldfish-update.timer goldfish-apps-update.timer | sort -u)" = active ] ||
+    fail "an update timer was stopped by schule"
+pass "check 23: schule ran Check for updates now twice at the same time without a password: both runs report the staged ${next_version} and the app update (check-updates-*.txt); schule cannot start, stop or restart other units"
+# The window, in the system language, after pressing the button.
+wake_screen
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-device-info-check goldfish-device-info --check-updates"
+check_text=""
+for _ in $(seq 24); do
+    sleep 5
+    screenshot device-info-check.png
+    check_text=$(ocr device-info-check.png)
+    grep -q "Update bereit" <<< "$check_text" && grep -q -E "aktuell|aktualisiert" <<< "$check_text" &&
+        ! grep -q "werden aktualisiert" <<< "$check_text" && break
+done
+vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
+grep -q "Jetzt nach Updates suchen" <<< "$check_text" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
+grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the staged update after the check (device-info-check.png)"
+grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
+pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"
 
 log "check 14a: a wallpaper from the installer stick (applied with the installer's script)"
 # A plain orange picture stands in for the school's wallpaper.jpg on the stick.
