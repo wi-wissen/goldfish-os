@@ -296,7 +296,7 @@ The version, the build date and the Git commit are recorded
 | Login keyring of `schule` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
 | Concat starts in German: its language does not follow the system language (`LANG`), so the home template sets `"locale": "de"` in its settings file (the file Concat 0.2.14 writes, with all other values at their defaults; Concat keeps the value when it rewrites the file) | `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json` |
 | Parabolic (Video Downloader) starts without its copyright notice: Parabolic imports this `config.json` into its own database at the first start and deletes it | `config/home-template/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic/config.json` |
-| LibreOffice: tabbed interface (neutral background instead of the blue/green/orange module colour), German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
+| LibreOffice: tabbed interface (neutral background instead of the blue/green/orange module colour; in Impress without the classic Drawing and Text Formatting toolbars below it), German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
@@ -641,7 +641,12 @@ See also [For a forking school](#for-a-forking-school).
   `config/home-template/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu`
   (for example the icon theme, `SymbolStyle`, or the background of the tabbed bar,
   `NotebookbarColorTransparency`: 255 neutral, 150 LibreOffice's coloured default). Its UI and spelling language follow the
-  system language.
+  system language. The tabbed interface is preset there rather than chosen under
+  View > User Interface, which would also hide the classic toolbars; so the profile
+  hides Impress's Drawing (`toolbar`) and Text Formatting (`textobjectbar`) toolbars
+  itself (`ImpressWindowState`, `Visible` false). Their tools are in the tabs Einfügen,
+  Start, Layout and the tabs that appear for a selected object (Zeichnen, Bild, 3D),
+  the rest in the sidebar; a person can show them again under ☰ > Symbolleisten.
 - Concat: its language is `"locale"` in
   `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json`
   (`de`; it does not follow `LANGUAGES`).
