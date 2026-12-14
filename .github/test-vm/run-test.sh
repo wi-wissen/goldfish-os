@@ -55,7 +55,8 @@
 #        check 20 Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, the Unhook
 #                 switches are set, the policies are active
 #        check 21 LibreOffice keeps the page breaks of a Word file with Aptos,
-#                 Calibri and Arial; tabbed interface in German
+#                 Calibri and Arial; tabbed interface in German; Impress shows
+#                 no classic toolbar below it, a shape goes in through it
 #        check 22 the update timers have the random delays of school.env, the
 #                 check after boot runs within minutes; a changed key changes
 #                 the timers, an invalid one fails the build
@@ -1469,9 +1470,25 @@ tinted() { # app screenshot
 tinted writer lo-writer.png
 tinted writer lo-writer-max.png
 close_writer
+# Impress listens for lo-impress-probe.py (UNO), which reads the visible
+# toolbars and inserts a shape.
+put_schule "$here/lo-impress-probe.py" "Documents/lo-test/lo-impress-probe.py"
+lo_accept="'--accept=socket,host=127.0.0.1,port=2002;urp;'"
+impress_probe() { # command
+    as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'URE_BOOTSTRAP=vnd.sun.star.pathname:/app/libreoffice/program/fundamentalrc PYTHONPATH=/app/libreoffice/program timeout 120 python3 /var/home/schule/Documents/lo-test/lo-impress-probe.py $1'"
+}
+# Fails unless every open Impress window shows no classic toolbar.
+impress_no_toolbars() { # situation
+    local state
+    state=$(impress_probe state) || fail "lo-impress-probe.py could not read Impress ($1)"
+    echo "$state"
+    grep -q "toolbars=" <<< "$state" || fail "lo-impress-probe.py found no Impress window ($1)"
+    ! grep -v "toolbars=none" <<< "$state" || fail "Impress shows a classic toolbar below the tabbed interface ($1)"
+}
 for app in calc impress; do
     wake_screen
-    in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice --norestore "--${app}"
+    in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice --norestore "--${app}" \
+        "$([ "$app" = impress ] && echo "$lo_accept")"
     sleep 20
     screenshot "lo-${app}.png"
     press meta_l-up
@@ -1482,8 +1499,34 @@ for app in calc impress; do
         fail "LibreOffice ${app} does not show the tabbed interface in German (lo-${app}.png)"
     tinted "$app" "lo-${app}.png"
     tinted "$app" "lo-${app}-max.png"
+    if [ "$app" = impress ]; then
+        # No classic toolbar (the profile hides the Drawing toolbar): at the
+        # first start, with a shape selected, in a new presentation.
+        impress_no_toolbars "first start"
+        impress_probe insert-rectangle || fail "no rectangle could be inserted with the button of the tab Einfügen"
+        sleep 3
+        screenshot lo-impress-shape.png
+        impress_no_toolbars "rectangle selected"
+        shows_words "$(ocr lo-impress-shape.png)" Zeichnen Position ||
+            fail "Impress does not show the tab Zeichnen for the selected rectangle (lo-impress-shape.png)"
+        impress_probe new || fail "Impress could not open a new presentation"
+        impress_no_toolbars "new presentation"
+        # Quit without the question whether to save the rectangle.
+        impress_probe discard || fail "lo-impress-probe.py could not mark the presentations as unchanged"
+    fi
     close_writer
 done
+vm_root "grep -q 'toolbar/toolbar.].><prop oor:name=.Visible. oor:op=.fuse.><value>false<' ${lo_profile}" ||
+    fail "LibreOffice did not keep the hidden Drawing toolbar of Impress in schule's profile"
+wake_screen
+in_session goldfish-test-impress-again flatpak run org.libreoffice.LibreOffice --norestore --impress "$lo_accept"
+sleep 20
+press meta_l-up
+sleep 3
+screenshot lo-impress-reopen.png
+impress_no_toolbars "reopened"
+close_writer
+pass "check 21: Impress shows no classic toolbar below the tabbed interface, at the first start, with a selected shape, in a new presentation and after closing and reopening; a rectangle is inserted with the command of the button in the tab Einfügen and shows the tab Zeichnen (lo-impress-max.png, lo-impress-shape.png, lo-impress-reopen.png)"
 pass "check 21: Writer, Calc and Impress start with the tabbed interface in German, without first-start dialogs (lo-writer.png, lo-calc.png, lo-impress.png)"
 pass "check 21: the tabbed interface of Writer, Calc and Impress has a neutral background, without the blue, green or orange module colour (lo-writer.png, lo-calc.png, lo-impress.png)"
 

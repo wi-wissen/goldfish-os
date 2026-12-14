@@ -15,6 +15,14 @@
 <item oor:path="/org.openoffice.Office.UI.ToolbarMode"><prop oor:name="ActiveWriter" oor:op="fuse"><value>notebookbar.ui</value></prop></item>
 <item oor:path="/org.openoffice.Office.UI.ToolbarMode"><prop oor:name="ActiveCalc" oor:op="fuse"><value>notebookbar.ui</value></prop></item>
 <item oor:path="/org.openoffice.Office.UI.ToolbarMode"><prop oor:name="ActiveImpress" oor:op="fuse"><value>notebookbar.ui</value></prop></item>
+<!-- No classic toolbars below the tabbed interface in Impress. Switching under
+     View > User Interface hides them, presetting the mode here does not: Impress
+     would show its Drawing toolbar ("toolbar") and, while text is edited, the
+     Text Formatting toolbar ("textobjectbar"). Their tools are in the tabs
+     Einfügen, Start, Layout and the tabs of a selected object (Zeichnen, Bild,
+     3D), the rest in the sidebar; Writer and Calc hide theirs themselves. -->
+<item oor:path="/org.openoffice.Office.UI.ImpressWindowState/UIElements/States/org.openoffice.Office.UI.WindowState:WindowStateType['private:resource/toolbar/toolbar']"><prop oor:name="Visible" oor:op="fuse"><value>false</value></prop></item>
+<item oor:path="/org.openoffice.Office.UI.ImpressWindowState/UIElements/States/org.openoffice.Office.UI.WindowState:WindowStateType['private:resource/toolbar/textobjectbar']"><prop oor:name="Visible" oor:op="fuse"><value>false</value></prop></item>
 
 <!-- Icon theme (Tools > Options > View). "auto" lets LibreOffice choose; others: colibre, elementary, sifr, breeze, sukapura, karasa_jaga. -->
 <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="SymbolStyle" oor:op="fuse"><value>colibre</value></prop></item>
