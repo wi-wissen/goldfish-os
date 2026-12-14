@@ -1495,7 +1495,8 @@ for app in calc impress; do
     sleep 3
     screenshot "lo-${app}-max.png"
     app_text=$(ocr "lo-${app}.png")
-    shows_words "$app_text" "Einf.gen" Start ||
+    # Tesseract reads the "ü" of "Einfügen" as one or two letters.
+    shows_words "$app_text" 'Einf.\{1,2\}gen' Start ||
         fail "LibreOffice ${app} does not show the tabbed interface in German (lo-${app}.png)"
     tinted "$app" "lo-${app}.png"
     tinted "$app" "lo-${app}-max.png"
