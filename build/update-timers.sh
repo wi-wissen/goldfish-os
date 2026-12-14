@@ -36,8 +36,8 @@ timespan() { # key example
 }
 
 interval=$(timespan UPDATE_INTERVAL 3h)
-update_delay=$(timespan UPDATE_RANDOM_DELAY 2h)
-apps_delay=$(timespan APPS_UPDATE_RANDOM_DELAY 2h)
+update_delay=$(timespan UPDATE_RANDOM_DELAY 30min)
+apps_delay=$(timespan APPS_UPDATE_RANDOM_DELAY 30min)
 
 install -d -m 0755 "${root}/usr/lib/systemd/system/goldfish-update.timer.d" \
     "${root}/usr/lib/systemd/system/goldfish-apps-update.timer.d"
