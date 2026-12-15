@@ -311,6 +311,39 @@ reboot_vm() {
     wait_for_ssh "$old"
 }
 
+# Asks gnome-session in schule's session to restart or power off, with the
+# D-Bus call that GNOME Shell's system menu and ArcMenu's power buttons make
+# (both call systemActions.js, which calls org.gnome.SessionManager.Reboot
+# or .Shutdown without arguments). The call is answered only when the
+# session has ended, so it runs in the background and SSH returns at once,
+# before the shutdown ends the connection. Prints the VM's clock (seconds
+# since 1970) at the request.
+session_end_request() { # Reboot|Shutdown
+    local requested
+    requested=$(as_schule "date +%s.%N; setsid -f timeout 10 gdbus call --session --dest org.gnome.SessionManager \
+        --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.$1 > /dev/null 2>&1 < /dev/null" | tail -n 1) || true
+    [[ $requested =~ ^[0-9]+\.[0-9]+$ ]] || fail "the request $1 could not be sent in schule's session" >&2
+    echo "$requested"
+}
+
+# Succeeds if a screenshot shows GNOME's end-session dialog with its
+# countdown ("... automatisch in 60 Sekunden ...").
+shows_countdown() { # screenshot
+    grep -q -i automatisch <<< "$(ocr "$1"; ocr_inverted "$1")"
+}
+
+# Seconds from such a request (VM clock) to the moment logind started the
+# shutdown or restart, read from the journal of the previous boot after the
+# VM is up again. Without the confirmation dialog this is a few seconds;
+# with it, at least the 60 seconds of its countdown.
+end_request_delay() { # request-time log-file
+    local started
+    vm_root "journalctl -b -1 --no-pager -o short-unix -u systemd-logind.service; journalctl -b -1 --no-pager -o short-unix _UID=1000 | grep -i -E 'gnome-session|endSession|end session' | tail -n 30" > "$artifacts/$2" || true
+    started=$(grep -i -E 'System is (powering down|rebooting)|will (power off|reboot) now' "$artifacts/$2" | head -n 1 | awk '{print $1}')
+    [ -n "$started" ] || fail "logind did not log the start of the shutdown or restart (see $2)" >&2
+    echo "$started - $1" | bc
+}
+
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
 # separated: timers, system, desktop, apps, firefox, office); all by
 # default. The device setup, the first boot, check 1 and the installation
@@ -490,19 +523,23 @@ fi # section desktop
 log "starting the VM (UEFI, 1920x1080)"
 ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars.fd"
-sudo qemu-system-x86_64 \
-    -name goldfish-test -machine q35,accel=kvm -cpu host -smp 4 -m 6144 \
-    -drive if=pflash,format=raw,readonly=on,file="$ovmf_code" \
-    -drive if=pflash,format=raw,file="$work/vars.fd" \
-    -drive file="$work/disk.raw",format=raw,if=virtio,cache=unsafe \
-    -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
-    -device virtio-net-pci,netdev=net0 \
-    -device virtio-vga,xres=1920,yres=1080 -display none \
-    -device qemu-xhci,id=xhci \
-    -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
-    -serial file:"$artifacts/serial.log" \
-    -monitor unix:"$work/monitor.sock",server,nowait \
-    -pidfile "$work/qemu.pid" -daemonize
+# Also used to switch the VM on again after it powered itself off (check 25).
+start_vm() {
+    sudo qemu-system-x86_64 \
+        -name goldfish-test -machine q35,accel=kvm -cpu host -smp 4 -m 6144 \
+        -drive if=pflash,format=raw,readonly=on,file="$ovmf_code" \
+        -drive if=pflash,format=raw,file="$work/vars.fd" \
+        -drive file="$work/disk.raw",format=raw,if=virtio,cache=unsafe \
+        -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
+        -device virtio-net-pci,netdev=net0 \
+        -device virtio-vga,xres=1920,yres=1080 -display none \
+        -device qemu-xhci,id=xhci \
+        -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
+        -serial file:"$artifacts/serial.log" \
+        -monitor unix:"$work/monitor.sock",server,nowait \
+        -pidfile "$work/qemu.pid" -daemonize
+}
+start_vm
 wait_for_ssh
 
 log "first boot: the installer's settings"
@@ -2118,6 +2155,7 @@ vm_root "install -o root -g lp -m 0600 /dev/null /var/spool/cups/c09999 &&
     fail "systemd-rfkill.service and .socket are not masked"
 
 log "check 23b: the device restarts while a check runs"
+old_boot_23b=$(boot_id)
 # The app update of the check is held for 15 minutes (a drop-in in /run,
 # gone after the restart), and schule presses the button.
 vm_root "mkdir -p /run/systemd/system/goldfish-apps-update.service.d &&
@@ -2131,12 +2169,58 @@ until vm_ssh "systemctl list-units --no-legend --state=active 'goldfish-check-no
     sleep 3
 done
 vm_ssh "systemctl list-units --no-legend 'goldfish-check-now@*' goldfish-apps-update.service"
-restart_started=$SECONDS
 
-reboot_vm
+log "check 25a: Restart in schule's session acts at once, without the countdown dialog"
+wake_screen
+[ "$(as_schule "gsettings get org.gnome.SessionManager logout-prompt")" = false ] ||
+    fail "logout-prompt is not false in schule's session"
+# Ctrl+Alt+Del would now log out at once; it does nothing.
+shell_pid=$(vm_ssh pgrep -u schule -x gnome-shell)
+monitor "sendkey ctrl-alt-delete"
+sleep 5
+screenshot ctrl-alt-delete.png
+if shows_countdown ctrl-alt-delete.png; then
+    press esc
+    fail "Ctrl+Alt+Del brought up the log out dialog (ctrl-alt-delete.png)"
+fi
+[ "$(vm_ssh pgrep -u schule -x gnome-shell || true)" = "$shell_pid" ] || fail "Ctrl+Alt+Del ended schule's session"
+pass "check 25a: Ctrl+Alt+Del does nothing in schule's session (ctrl-alt-delete.png)"
+# Control: with GNOME's default (logout-prompt true) the same request brings
+# up the dialog that restarts after a countdown; Escape cancels it. This
+# shows that the screenshot below would show the dialog if it came.
+as_schule "gsettings set org.gnome.SessionManager logout-prompt true"
+session_end_request Reboot > /dev/null
+sleep 5
+screenshot restart-dialog-default.png
+dialog_shown=no
+if shows_countdown restart-dialog-default.png; then dialog_shown=yes; fi
+press esc
+sleep 3
+as_schule "gsettings reset org.gnome.SessionManager logout-prompt"
+[ "$dialog_shown" = yes ] ||
+    fail "control: with logout-prompt true the countdown dialog was not found on restart-dialog-default.png"
+[ "$(as_schule "gsettings get org.gnome.SessionManager logout-prompt")" = false ] ||
+    fail "logout-prompt is not false again after the control"
+[ "$(boot_id)" = "$old_boot_23b" ] || fail "the VM restarted although the dialog was cancelled"
+pass "check 25a control: with GNOME's default the restart request shows the countdown dialog (restart-dialog-default.png); Escape cancels it"
+
+restart_started=$SECONDS
+restart_requested=$(session_end_request Reboot)
+sleep 3
+# The VM may already have switched the display off or restarted; then there
+# is nothing to read.
+if screenshot restart-no-dialog.png && shows_countdown restart-no-dialog.png; then
+    fail "the countdown dialog is shown after Restart (restart-no-dialog.png)"
+fi
+sleep 10
+wait_for_ssh "$old_boot_23b"
 restart_seconds=$((SECONDS - restart_started))
 echo "the restart took ${restart_seconds} s"
 [ "$restart_seconds" -lt 400 ] || fail "the restart while a check ran took ${restart_seconds} s"
+restart_delay=$(end_request_delay "$restart_requested" restart-request.log)
+echo "logind started the restart ${restart_delay} s after the request"
+[ "$(echo "$restart_delay < 15" | bc)" = 1 ] || fail "the restart started ${restart_delay} s after the request (the countdown dialog takes 60 s)"
+pass "check 25a: Restart from schule's session (the call of the system menu and the start menu) started the restart after ${restart_delay} s, without a dialog (restart-no-dialog.png, restart-request.log)"
 pass "check 23b: the device restarted in ${restart_seconds} s while a check ran (its app update held), so a running check does not block a restart"
 
 log "after the restart"
@@ -2425,6 +2509,37 @@ bootc_status=$(vm_root "bootc status --format json")
     fail "bootc does not follow ${registry_guest}/${repo}:original from the registry"
 [ "$(json_value .status.staged.image.version "$bootc_status")" = "$version" ] || fail "${version} is not staged after the switch"
 pass "check 8: goldfish-update used bootc switch for another image; ${version} from :original is staged"
+
+log "check 25b: Power Off in schule's session acts at once, without the countdown dialog"
+wait_for_desktop
+wake_screen
+qemu_pid=$(sudo cat "$work/qemu.pid")
+poweroff_started=$SECONDS
+poweroff_requested=$(session_end_request Shutdown)
+sleep 3
+if screenshot poweroff-no-dialog.png && shows_countdown poweroff-no-dialog.png; then
+    fail "the countdown dialog is shown after Power Off (poweroff-no-dialog.png)"
+fi
+until ! sudo kill -0 "$qemu_pid" 2> /dev/null; do
+    [ $((SECONDS - poweroff_started)) -lt 300 ] || fail "the VM did not power off within 5 minutes after Power Off"
+    sleep 1
+done
+poweroff_seconds=$((SECONDS - poweroff_started))
+echo "the VM was off ${poweroff_seconds} s after the request"
+# Switch it on again, as a person would; the serial log of the boots so far
+# is kept.
+sudo cp "$artifacts/serial.log" "$artifacts/serial-before-poweroff.log"
+start_vm
+wait_for_ssh
+poweroff_delay=$(end_request_delay "$poweroff_requested" poweroff-request.log)
+echo "logind started the power off ${poweroff_delay} s after the request"
+[ "$(echo "$poweroff_delay < 15" | bc)" = 1 ] || fail "the power off started ${poweroff_delay} s after the request (the countdown dialog takes 60 s)"
+# The update staged by check 8 was written to the boot loader during the
+# power off and is running now.
+booted=$(json_value .status.booted.image.version "$(vm_root "bootc status --format json")")
+[ "$booted" = "$version" ] || fail "after Power Off and switching on, ${booted} runs instead of the staged ${version}"
+wait_for_desktop
+pass "check 25b: Power Off from schule's session (the call of the system menu and the start menu) started the power off after ${poweroff_delay} s, without a dialog; the VM was off after ${poweroff_seconds} s, and the staged update ${version} runs after switching on (poweroff-no-dialog.png, poweroff-request.log)"
 
 # --- 3. Failures at boot and the boot menu (last restart) ------------------
 
