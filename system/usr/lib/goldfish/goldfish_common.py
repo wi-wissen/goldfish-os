@@ -117,12 +117,105 @@ def read_update_state():
     return state
 
 
+# --- Sources and apps that could not be reached or installed -----------------
+#
+# goldfish-apps, Device Info and the installer describe a problem the same
+# way. A problem is a dict, stored by goldfish-apps in apps-state.json
+# ("failed"):
+#   {"kind": "source", "source": name, "role": "image" or "apps",
+#    "host": the host that failed, "result": "certificate", "dns",
+#    "unreachable" or "http", "status": HTTP status, "hosts": all hosts of
+#    the source, "apps": [{"C": name, "de": name}, ...] the apps it affects}
+#   {"kind": "app", "id": app ID, "title": {"C": name, ...},
+#    "reason": "not-found", "disk" or "error", "error": text}
+#   {"kind": "offline", "apps": [...]}
+# The source is named by the build (build/required-hosts.py) from config/:
+# Flathub, the image registry, or the host of a .flatpakref.
+
+APPS_STATE = "/var/lib/goldfish/apps-state.json"
+
+
+def missing_apps():
+    """The problems of goldfish-apps' last attempt (see above); [] if all
+    apps are installed."""
+    try:
+        with open(APPS_STATE, encoding="utf-8") as f:
+            failed = json.load(f).get("failed", [])
+    except (FileNotFoundError, json.JSONDecodeError, AttributeError):
+        return []
+    return [p for p in failed if isinstance(p, dict)] if isinstance(failed, list) else []
+
+
+def title_text(titles, german_text, fallback="?"):
+    """The name of an app in German or in the default language."""
+    titles = titles or {}
+    return (german_text and titles.get("de")) or titles.get("C") or fallback
+
+
+def host_problem_text(result, host, status, german_text):
+    """What went wrong with one host."""
+    texts = {
+        "certificate": (f"the certificate of {host} was rejected (probably a web filter inspects "
+                        "the encrypted connections)",
+                        f"das Zertifikat von {host} wurde abgelehnt (vermutlich prüft ein Webfilter "
+                        "die verschlüsselten Verbindungen)"),
+        "dns": (f"{host} was not found (DNS)", f"{host} wurde nicht gefunden (DNS)"),
+        "unreachable": (f"no connection to {host}", f"keine Verbindung zu {host}"),
+        "http": (f"{host} answers with error {status or '?'} (perhaps a block page of a web filter)",
+                 f"{host} antwortet mit Fehler {status or '?'} (vielleicht eine Sperrseite eines Webfilters)"),
+    }
+    english, german_version = texts.get(result, (f"{host}: {result}", f"{host}: {result}"))
+    return german_version if german_text else english
+
+
+def problem_text(problem, german_text):
+    """One sentence group per problem, the same in the installer, the
+    notification and Device Info."""
+    if problem.get("kind") == "source":
+        what = host_problem_text(problem.get("result"), problem.get("host", "?"),
+                                 problem.get("status"), german_text)
+        hosts = ", ".join(problem.get("hosts") or [problem.get("host", "?")])
+        names = [title_text(t, german_text) for t in problem.get("apps") or []]
+        apps = ", ".join(names)
+        if len(names) > 5:
+            more = len(names) - 4
+            apps = ", ".join(names[:4]) + (f" und {more} weitere" if german_text else f" and {more} more")
+        source = problem.get("source", "?")
+        if problem.get("role") == "image":
+            return (f"Die Quelle {source} für System-Updates ist nicht erreichbar: {what}. "
+                    f"Der Webfilter der Schule muss {hosts} durchlassen."
+                    if german_text else
+                    f"The source {source} of system updates cannot be reached: {what}. "
+                    f"The school's web filter must let {hosts} through.")
+        return (f"Die Quelle {source} ist nicht erreichbar: {what}. Betroffene Apps: {apps}. "
+                f"Der Webfilter der Schule muss {hosts} durchlassen."
+                if german_text else
+                f"The source {source} cannot be reached: {what}. Affected apps: {apps}. "
+                f"The school's web filter must let {hosts} through.")
+    if problem.get("kind") == "offline":
+        apps = ", ".join(title_text(t, german_text) for t in problem.get("apps") or [])
+        return (f"Das Gerät ist offline. Diese Apps folgen, sobald es online ist: {apps}."
+                if german_text else
+                f"The device is offline. These apps follow as soon as it is online: {apps}.")
+    name = title_text(problem.get("title"), german_text, problem.get("id", "?").rsplit(".", 1)[-1])
+    english, german_version = {
+        "not-found": ("was not found at its source.", "wurde an ihrer Quelle nicht gefunden."),
+        "disk": ("could not be installed: the disk is full.",
+                 "konnte nicht installiert werden: Die Festplatte ist voll."),
+        "offline": ("could not be installed: the device is offline.",
+                    "konnte nicht installiert werden: Das Gerät ist offline."),
+    }.get(problem.get("reason"), ("could not be installed (details: journalctl -u goldfish-apps).",
+                                  "konnte nicht installiert werden (Details: journalctl -u goldfish-apps)."))
+    return f"{name} {german_version if german_text else english}"
+
+
 def device_info():
     """Everything Device Info shows, as a dict (also printed by --json)."""
     os_release = read_env_file("/usr/lib/os-release")
     school = read_env_file(SCHOOL_ENV)
     state = read_update_state()
     return {
+        "missing_apps": missing_apps(),
         "device_name": socket.gethostname(),
         "os_name": school.get("OS_NAME", os_release.get("NAME", "")),
         "version": os_release.get("GOLDFISH_VERSION", ""),

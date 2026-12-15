@@ -72,6 +72,20 @@ warn_eol() { # remote ref
     fi
 }
 
+# Appends the URLs an app downloads at installation (Flatpak's "extra data",
+# uri= and uriN= in its metadata) to /tmp/extra-data.tsv, for the list of
+# hosts a device needs (build/required-hosts.py).
+: > /tmp/extra-data.tsv
+extra_data() { # remote ref
+    local metadata
+    metadata=$(retry check_flatpak remote-info --show-metadata "$1" "$2") ||
+        fail "could not read the metadata of $2 from $1."
+    awk -F= -v id="$(cut -d / -f 2 <<< "$2")" '
+        /^\[/ { group = $0; next }
+        group ~ /^\[Extra Data/ && $1 ~ /^uri[0-9]*$/ { sub(/^[^=]*=/, ""); print id "\t" $0 }
+    ' <<< "$metadata" >> /tmp/extra-data.tsv
+}
+
 errors=0
 number=0
 for entry in "${entries[@]}"; do
@@ -129,6 +143,7 @@ for entry in "${entries[@]}"; do
                 continue
             fi
             warn_eol "$remote" "$ref"
+            extra_data "$remote" "$ref"
             echo "OK ${entry}: ${ref} at ${url}"
             ;;
         *://*)
@@ -149,13 +164,67 @@ for entry in "${entries[@]}"; do
                 continue
             fi
             warn_eol flathub "$ref"
+            extra_data flathub "$ref"
             echo "OK ${entry}: ${ref} on Flathub"
             ;;
     esac
 done
-rm -rf "$XDG_DATA_HOME" /tmp/flathub-refs /tmp/flatpakref-* /tmp/refs-*
 [ "$errors" -eq 0 ] || exit 1
 echo "All ${#entries[@]} entries of config/flatpaks.list exist at their source."
+
+# The names of the apps, for goldfish-apps' notice and Device Info when an app
+# could not be installed ("Concat: ..." rather than "app.concat.editor"):
+# Flathub's AppStream data in the default language and the languages of
+# LANGUAGES, the Title= of a .flatpakref. An app without a name there is shown
+# by the last part of its ID.
+retry check_flatpak update --appstream flathub ||
+    fail "could not read the app names from Flathub (network problem?). Run the build again."
+languages=$(bash /ctx/system/usr/libexec/goldfish/env-value /ctx/config/school.env LANGUAGES)
+python3 - "$XDG_DATA_HOME/flatpak/appstream/flathub/$arch/active/appstream.xml.gz" "$languages" \
+    /ctx/config/flatpakrefs "${entries[@]}" > /tmp/app-titles.json <<'PY'
+import gzip
+import json
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+appstream, languages, refs_dir, entries = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+wanted_languages = [lang.strip().split("_")[0] for lang in languages.split(",") if lang.strip()]
+LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+ids, titles = [], {}
+for entry in entries:
+    if "://" in entry:
+        values = {}
+        with open(os.path.join(refs_dir, entry.rsplit("/", 1)[-1]), encoding="utf-8") as f:
+            for line in f:
+                key, _, value = line.strip().partition("=")
+                values.setdefault(key, value)
+        if values.get("Title"):
+            titles[values["Name"]] = {"C": values["Title"]}
+    else:
+        ids.append(entry)
+for _, element in ET.iterparse(gzip.open(appstream)):
+    if element.tag != "component":
+        continue
+    app_id = (element.findtext("id") or "").removesuffix(".desktop")
+    if app_id in ids:
+        names = {name.get(LANG, "C"): name.text for name in element.findall("name") if name.text}
+        titles[app_id] = {lang: names[lang] for lang in ["C"] + wanted_languages if lang in names}
+    element.clear()
+json.dump(titles, sys.stdout, ensure_ascii=False, indent=2, sort_keys=True)
+PY
+echo "App names: $(python3 -c 'import json, sys; print(", ".join(v["C"] for v in json.load(open(sys.argv[1])).values()))' /tmp/app-titles.json)"
+install -D -m 0644 /tmp/app-titles.json /usr/share/goldfish/app-titles.json
+
+# The sources a device needs on the internet and their hosts (image registry,
+# Flathub, the other sources of the list, the hosts of extra data), checked
+# by the installer and by goldfish-apps (goldfish_hosts.py).
+echo "Extra data: $(cut -f 2 /tmp/extra-data.tsv | tr '\n' ' ')"
+python3 -B /ctx/build/required-hosts.py /ctx/config/school.env "$flathub_repo" /ctx/config/flatpakrefs \
+    /tmp/extra-data.tsv "${entries[@]}" > /tmp/required-hosts.json
+install -D -m 0644 /tmp/required-hosts.json /usr/share/goldfish/required-hosts.json
+rm -rf "$XDG_DATA_HOME" /tmp/flathub-refs /tmp/flatpakref-* /tmp/refs-* /tmp/app-titles.json \
+    /tmp/extra-data.tsv /tmp/required-hosts.json
 
 install -D -m 0644 "$list" /usr/share/goldfish/flatpaks.list
 # The .flatpakref files of the apps from other sources (checked above).

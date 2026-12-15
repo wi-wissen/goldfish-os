@@ -20,7 +20,9 @@ how far it got. If the device is offline or an installation fails, the script
 ends with an error and systemd starts it again, a minute later at first and
 then with growing pauses up to an hour (Restart=on-failure, RestartSteps=),
 until everything is installed. The users see a notice about it at most once
-a day. An app that cannot be installed does not keep apps that are no longer
+a day; it names each source that cannot be reached (with the reason, its
+affected apps and the hosts a school's web filter must let through) and each
+app that failed for another reason. Device Info shows the same. An app that cannot be installed does not keep apps that are no longer
 listed from being removed. Switching the device off
 during an installation is safe: Flatpak installs each app as a whole or not
 at all, and keeps what it downloaded so far for the next attempt.
@@ -38,12 +40,15 @@ import datetime
 import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 
 sys.path.insert(0, "/usr/lib/goldfish")
-from goldfish_common import SCHOOL_ENV, read_env_file  # noqa: E402
+import goldfish_hosts  # noqa: E402
+from goldfish_common import SCHOOL_ENV, problem_text, read_env_file, title_text  # noqa: E402
 
 APP_LIST = "/usr/share/goldfish/flatpaks.list"
 OVERRIDES_SOURCE = "/usr/share/goldfish/flatpak-overrides"
@@ -57,6 +62,10 @@ NOTIFY_FILE = "/run/goldfish/apps-notifications.json"
 FLATPAKREFS = "/usr/share/goldfish/flatpakrefs"
 # The day on which the users were last told that apps could not be installed.
 FAILURE_SHOWN = "/var/lib/goldfish/apps-failure-shown"
+# The names of the apps of the list, from Flathub's AppStream data and the
+# .flatpakref files, written by the build (build/70-apps.sh):
+# {app id: {"C": name, language: name}}.
+APP_TITLES = "/usr/share/goldfish/app-titles.json"
 
 
 # --- Texts (English and German, in the system language) ---------------------
@@ -65,8 +74,12 @@ def system_language():
     return read_env_file("/etc/locale.conf").get("LANG") or os.environ.get("LANG", "")
 
 
+def system_german():
+    return system_language().startswith("de")
+
+
 def tr(english, german):
-    return german if system_language().startswith("de") else english
+    return german if system_german() else english
 
 
 def os_name():
@@ -133,7 +146,7 @@ class Notifier:
                 self.ids[user] = result.stdout.strip()
                 with open(NOTIFY_FILE, "w", encoding="utf-8") as f:
                     json.dump(self.ids, f)
-                print(f"Notified {user}: {title}: {body}", flush=True)
+                print(f"Notified {user}: {title}: " + body.replace("\n", " | "), flush=True)
                 notified += 1
             else:
                 print(f"Could not notify {user}: {result.stderr.strip()}", file=sys.stderr)
@@ -187,6 +200,143 @@ def flatpak(*args, check=True):
     return subprocess.run(["flatpak", *args], check=check)
 
 
+def flatpak_logged(*args):
+    """Runs flatpak, passes its output on to the journal line by line, and
+    returns (exit code, output)."""
+    print("+ flatpak " + " ".join(args), flush=True)
+    process = subprocess.Popen(["flatpak", *args], stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors="replace")
+    lines = []
+    for line in process.stdout:
+        print(line, end="", flush=True)
+        lines.append(line)
+    return process.wait(), "".join(lines)
+
+
+# --- Why an installation failed -----------------------------------------------
+#
+# Flatpak's own message is not always the real cause: installing from a
+# .flatpakref whose remote cannot be read (for example because a web filter
+# answers for its host with a certificate of its own) only says "No such ref
+# ... in remote ...". So after a failure:
+#   1. for a .flatpakref, the remote is read once more with remote-ls; its
+#      error (in the journal) names the URL and the libcurl error;
+#   2. every host of the sources the failed apps need is asked
+#      (goldfish_hosts.py, with the list the build derived from config/:
+#      Flathub, the host of each .flatpakref, the hosts of extra data);
+#      a source with a failing host is reported with its affected apps;
+#   3. an app that no such source explains gets a reason from Flatpak's
+#      output: a libcurl error for a host not in the list, the app not
+#      found at its source, a full disk, or the device offline.
+# The problems (format: goldfish_common.problem_text) go to the journal, the
+# notification and apps-state.json, which Device Info shows.
+
+# libcurl's error numbers (curl(1), "EXIT CODES"), as Flatpak reports them.
+CURL_CERTIFICATE = {51, 53, 54, 58, 59, 60, 64, 66, 77, 80, 82, 83, 90, 91}
+CURL_DNS = {5, 6}
+CURL_UNREACHABLE = {7, 28, 35, 52, 55, 56, 92, 95}
+
+
+def result_of_curl_code(code):
+    if code in CURL_CERTIFICATE:
+        return "certificate"
+    if code in CURL_DNS:
+        return "dns"
+    if code in CURL_UNREACHABLE:
+        return "unreachable"
+    return ""
+
+
+def remote_of_url(url):
+    """The name of the system remote with this URL (a .flatpakref's Url)."""
+    result = subprocess.run(["flatpak", "remotes", "--system", "--columns=name,url"],
+                            capture_output=True, text=True)
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].rstrip("/") == url.rstrip("/"):
+            return parts[0]
+    return ""
+
+
+def is_online():
+    """False only if NetworkManager is sure there is no connection."""
+    try:
+        result = subprocess.run(["nmcli", "networking", "connectivity"], capture_output=True, text=True)
+    except OSError:
+        return True
+    return not (result.returncode == 0 and result.stdout.strip() == "none")
+
+
+def remote_errors(entry):
+    """For a .flatpakref: the remote's own error (remote-ls), logged; "" if
+    the remote can be read."""
+    url = flatpakref_value(entry, "Url")
+    remote = remote_of_url(url) or flatpakref_value(entry, "SuggestRemoteName")
+    print("Diagnosis: the system's remotes:", flush=True)
+    subprocess.run(["flatpak", "remotes", "--system", "--show-details"], check=False)
+    if not remote:
+        return ""
+    code, listing = flatpak_logged("remote-ls", "--system", "--columns=ref", remote)
+    return listing if code != 0 else ""
+
+
+def explain(failures):
+    """The problems behind the failed installations. FAILURES: dicts with
+    "entry", "id", "title" and "output" (flatpak's output, and remote-ls'
+    error for a .flatpakref)."""
+    if not is_online():
+        return [{"kind": "offline", "apps": [f["title"] for f in failures]}]
+    failed_ids = [f["id"] for f in failures]
+    problems, explained = [], set()
+    sources = goldfish_hosts.load_sources()
+    if sources:
+        source_problems, count, lines = goldfish_hosts.check_sources(sources, app_ids=failed_ids)
+        print(f"Diagnosis: asked {count} hosts of the sources of the missing apps:", flush=True)
+        for line in lines:
+            print("  " + line, flush=True)
+        for problem in source_problems:
+            source = next(s for s in sources if s["name"] == problem["source"])
+            affected = [f for f in failures if f["id"] in source.get("apps", [])]
+            problem["apps"] = [f["title"] for f in affected]
+            explained.update(f["id"] for f in affected)
+            problems.append(problem)
+    else:
+        print(f"Diagnosis: {goldfish_hosts.HOSTS_FILE} is missing; no hosts asked.", flush=True)
+    for failure in failures:
+        if failure["id"] in explained:
+            continue
+        text = failure["output"]
+        error = last_error(text)
+        urls = re.findall(r"While (?:fetching|downloading) (https?://\S+?):(?:\s|$)", text)
+        codes = re.findall(r"\[(\d+)\]", text)
+        result = result_of_curl_code(int(codes[-1])) if codes else ""
+        http = re.findall(r"status (\d{3})", text)
+        if urls and (result or http):
+            # A host that is not in the list of sources (for example a new
+            # redirect): named as a source of its own.
+            host = urllib.parse.urlsplit(urls[-1]).hostname or "?"
+            problems.append({"kind": "source", "source": host, "role": "apps", "host": host,
+                             "result": result or "http", "status": int(http[-1]) if http else 0,
+                             "hosts": [host], "apps": [failure["title"]], "error": error})
+        elif re.search(r"No space left|not enough (disk )?space|ENOSPC", text, re.IGNORECASE):
+            problems.append({"kind": "app", "id": failure["id"], "title": failure["title"],
+                             "reason": "disk", "error": error})
+        elif re.search(r"Nothing matches|No such ref|No remote refs found", text):
+            problems.append({"kind": "app", "id": failure["id"], "title": failure["title"],
+                             "reason": "not-found", "error": error})
+        else:
+            problems.append({"kind": "app", "id": failure["id"], "title": failure["title"],
+                             "reason": "error", "error": error})
+    return problems
+
+
+def last_error(text):
+    """The last line of flatpak's output that reports an error."""
+    lines = [line.strip() for line in text.splitlines()
+             if re.match(r"\s*(error|fehler|warning|warnung)\b", line, re.IGNORECASE)]
+    return lines[-1] if lines else (text.strip().splitlines() or [""])[-1]
+
+
 def is_installed(app_id):
     return subprocess.run(["flatpak", "info", "--system", app_id],
                           capture_output=True).returncode == 0
@@ -220,6 +370,33 @@ def read_flatpakref(url):
     if not app_id:
         raise RuntimeError(f"{path} is not a .flatpakref file (no Name=)")
     return path, app_id, title or app_id
+
+
+def flatpakref_value(url, key):
+    """A value of the copy of the .flatpakref of URL in the image."""
+    path = os.path.join(FLATPAKREFS, url.rsplit("/", 1)[-1])
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith(key + "="):
+                    return line[len(key) + 1:].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def titles_of(entry, app_id):
+    """{"C": name, language: name} of an app of the list."""
+    try:
+        with open(APP_TITLES, encoding="utf-8") as f:
+            titles = json.load(f).get(app_id) or {}
+    except (OSError, json.JSONDecodeError, AttributeError):
+        titles = {}
+    if not titles.get("C"):
+        # The .flatpakref's Title, else the last part of the ID:
+        # org.gnome.Calculator -> Calculator
+        titles["C"] = (flatpakref_value(entry, "Title") if is_url(entry) else "") or app_id.rsplit(".", 1)[-1]
+    return titles
 
 
 def configure():
@@ -279,8 +456,17 @@ def remove_unlisted(state, wanted_ids):
             print(f"{app_id} is no longer in the list but could not be uninstalled.", file=sys.stderr)
 
 
-def notify_failure(notifier, count):
-    """Tell the users that apps are missing, at most once a day."""
+def failure_lines(problems, german):
+    """One line per problem (at most three)."""
+    lines = [problem_text(p, german) for p in problems[:3]]
+    if len(problems) > 3:
+        more = len(problems) - 3
+        lines.append(f"… und {more} weitere" if german else f"… and {more} more")
+    return lines
+
+
+def notify_failure(notifier, failures):
+    """Tell the users that apps are missing and why, at most once a day."""
     today = datetime.date.today().isoformat()
     try:
         with open(FAILURE_SHOWN, encoding="utf-8") as f:
@@ -290,13 +476,12 @@ def notify_failure(notifier, count):
     if shown == today:
         print("The users were already told today that apps are missing.")
         return
+    german = system_german()
+    body = "\n".join(failure_lines(failures, german) + [tr(
+        "Further attempts follow in the background.",
+        "Weitere Versuche folgen im Hintergrund.")])
     if not notifier.show(
-        tr("Apps not installed yet", "Apps noch nicht installiert"),
-        tr(f"{count} app(s) could not be installed yet. Further attempts follow "
-           "in the background; is the device online?",
-           f"{count} App(s) konnten noch nicht installiert werden. Weitere Versuche "
-           "folgen im Hintergrund; ist das Gerät online?"),
-        final=True):
+        tr("Apps not installed yet", "Apps noch nicht installiert"), body, final=True):
         # Nobody is logged in yet (for example right after boot): try at
         # the next failure.
         return
@@ -314,6 +499,9 @@ def install(notifier):
     unlisted = [app_id for app_id in state["installed"] if app_id not in wanted_ids]
 
     if not missing and not unlisted:
+        if state.get("failed"):
+            state["failed"] = []
+            save_state(state)
         print(f"All {len(entries)} apps of the list are installed.")
         return
 
@@ -323,10 +511,9 @@ def install(notifier):
     total = len(missing)
     for number, (entry, app_id) in enumerate(missing, 1):
         if is_url(entry):
-            ref_file, _, name = read_flatpakref(entry)
-        else:
-            # The last part of the ID: org.gnome.Calculator -> Calculator
-            name = entry.rsplit(".", 1)[-1]
+            ref_file = read_flatpakref(entry)[0]
+        titles = titles_of(entry, app_id)
+        name = title_text(titles, system_german())
         notifier.show(
             tr("Installing apps", "Apps werden installiert"),
             tr(f"{number} of {total}: {name}. You can keep working; "
@@ -337,9 +524,12 @@ def install(notifier):
             command = ["install", "--system", "--noninteractive", "-y", "--from", ref_file]
         else:
             command = ["install", "--system", "--noninteractive", "-y", "flathub", app_id]
-        result = flatpak(*command, check=False).returncode
+        result, output = flatpak_logged(*command)
         if result != 0 or not is_installed(app_id):
-            failed.append(entry)
+            if is_url(entry):
+                output += remote_errors(entry)
+            print(f"Not installed: {app_id} ({titles['C']}): {last_error(output)}", flush=True)
+            failed.append({"entry": entry, "id": app_id, "title": titles, "output": output})
             continue
         if is_url(entry):
             state["refs"][entry] = app_id
@@ -351,9 +541,15 @@ def install(notifier):
     state["refs"] = {url: app_id for url, app_id in state["refs"].items() if url in entries}
     save_state(state)
 
+    # Device Info shows what is missing and why.
+    problems = explain(failed) if failed else []
+    for problem in problems:
+        print("Problem: " + problem_text(problem, False), flush=True)
+    state["failed"] = problems
+    save_state(state)
     if failed:
-        notify_failure(notifier, len(failed))
-        raise RuntimeError("not installed: " + ", ".join(failed))
+        notify_failure(notifier, problems)
+        raise RuntimeError("not installed: " + ", ".join(f["entry"] for f in failed))
 
     if total:
         notifier.show(tr("Apps installed", "Apps installiert"),

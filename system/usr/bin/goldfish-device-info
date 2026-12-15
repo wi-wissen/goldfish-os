@@ -24,7 +24,8 @@ import sys
 import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
-from goldfish_common import ICON_NAME, check_now, device_info, format_time, tr  # noqa: E402
+from goldfish_common import (ICON_NAME, check_now, device_info, format_time, german,  # noqa: E402
+                             problem_text, tr)
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceInfo"
 
@@ -48,13 +49,19 @@ def rows(info):
             info["available_version"] or "?")
     else:
         staged = tr("No", "Nein")
-    return [
+    result = [
         (tr("Device name", "Gerätename"), info["device_name"]),
         (tr("Version", "Version"), info["version"]),
         (tr("Build date", "Erstellt am"), format_time(info["build_date"])),
         (tr("Last update check", "Letzte Update-Prüfung"), last_check),
         (tr("Update waiting for restart", "Update wartet auf Neustart"), staged),
     ]
+    # Why goldfish-apps could not install apps of the list (the same text as
+    # its notification); the row is there only while apps are missing.
+    if info["missing_apps"]:
+        result.append((tr("Apps not installed yet", "Noch nicht installierte Apps"), "\n".join(
+            problem_text(p, german()) for p in info["missing_apps"])))
+    return result
 
 
 def run_gui(check_at_start):
