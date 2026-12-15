@@ -823,6 +823,42 @@ true
     fail "the wallpaper is not the default from the image"
 pass "check 11: window buttons, adw-gtk3, no hot corner, no lock screen, tap-to-click, wallpaper from the image, keyboard ${gnome_source}, no suspend on mains power"
 
+log "check 11b: pointer speeds from school.env (TOUCHPAD_SPEED, MOUSE_SPEED)"
+# The state of the mouse and touchpad settings in schule's session, for
+# the record (which are set, which are locked).
+# shellcheck disable=SC2016 # expanded in the VM
+as_schule 'for schema in org.gnome.desktop.peripherals.touchpad org.gnome.desktop.peripherals.mouse; do
+    for key in $(gsettings list-keys $schema); do
+        echo "$schema $key $(gsettings get $schema $key) writable=$(gsettings writable $schema $key)"
+    done
+done' | sort > "$artifacts/pointer-settings.txt"
+cat "$artifacts/pointer-settings.txt"
+# The build writes the speeds with build/pointer-speed.sh. Run it on the
+# device with a school.env that sets them: schule's running session must
+# get them; then the device's own state is put back.
+vm_ssh "cat > /tmp/goldfish-pointer-speed.sh" < "$here/../../build/pointer-speed.sh"
+printf '%s\n' 'TOUCHPAD_SPEED=0.4' 'MOUSE_SPEED="-0.5"' | vm_ssh "cat > /tmp/goldfish-pointer.env"
+printf '%s\n' 'TOUCHPAD_SPEED=1.5' | vm_ssh "cat > /tmp/goldfish-pointer-invalid.env"
+vm_root "bash /tmp/goldfish-pointer-speed.sh /tmp/goldfish-pointer.env / && dconf update"
+sleep 2
+speeds=$(as_schule "gsettings get org.gnome.desktop.peripherals.touchpad speed; gsettings get org.gnome.desktop.peripherals.mouse speed")
+echo "$speeds"
+pointer_invalid=$(vm_root "bash /tmp/goldfish-pointer-speed.sh /tmp/goldfish-pointer-invalid.env /tmp/goldfish-pointer-root 2>&1 && echo accepted || echo refused")
+echo "$pointer_invalid"
+vm_root "rm -rf /etc/dconf/db/schule.d/50-goldfish-pointer /tmp/goldfish-pointer* && dconf update"
+sleep 2
+speeds_after=$(as_schule "gsettings get org.gnome.desktop.peripherals.touchpad speed; gsettings get org.gnome.desktop.peripherals.mouse speed")
+[ "$speeds" = "0.40000000000000002
+-0.5" ] || [ "$speeds" = "0.4
+-0.5" ] || fail "the pointer speeds from school.env did not arrive in schule's session (${speeds//$'\n'/ })"
+if ! grep -q "TOUCHPAD_SPEED='1.5' in config/school.env is not a number from -1.0 to 1.0" <<< "$pointer_invalid" ||
+    ! grep -q refused <<< "$pointer_invalid"; then
+    fail "an invalid TOUCHPAD_SPEED does not fail the build"
+fi
+[ "$speeds_after" = "0.0
+0.0" ] || fail "the pointer speeds are not GNOME's defaults without TOUCHPAD_SPEED and MOUSE_SPEED (${speeds_after//$'\n'/ })"
+pass "check 11b: TOUCHPAD_SPEED=0.4 and MOUSE_SPEED=-0.5 arrive in schule's session, 1.5 fails the build, without them GNOME's default 0 (pointer-settings.txt)"
+
 screenshot desktop-start.png
 cp "$artifacts/desktop-start.png" "$artifacts/screenshot-desktop.png"
 
@@ -2153,9 +2189,10 @@ grep -q 'While fetching https://untrusted.goldfish.test:8443/summary.idx: \[60\]
     fail "the journal does not contain Flatpak's own error about the certificate"
 # Device Info shows the same, in both accounts' languages.
 as_schule "goldfish-device-info --text" | tee "$artifacts/device-info-missing-apps.txt"
-grep -q '^Noch nicht installierte Apps: ' "$artifacts/device-info-missing-apps.txt" &&
-    grep -q 'Die Quelle untrusted.goldfish.test ist nicht erreichbar: das Zertifikat von untrusted.goldfish.test wurde abgelehnt' "$artifacts/device-info-missing-apps.txt" ||
+if ! grep -q '^Noch nicht installierte Apps: ' "$artifacts/device-info-missing-apps.txt" ||
+    ! grep -q 'Die Quelle untrusted.goldfish.test ist nicht erreichbar: das Zertifikat von untrusted.goldfish.test wurde abgelehnt' "$artifacts/device-info-missing-apps.txt"; then
     fail "Device Info does not show the source that cannot be reached and why"
+fi
 vm_ssh "LANG=en_US.UTF-8 goldfish-device-info --text" | tee -a "$artifacts/device-info-missing-apps.txt" |
     grep -q 'The source untrusted.goldfish.test cannot be reached: the certificate of untrusted.goldfish.test was rejected' ||
     fail "Device Info in English does not show the source that cannot be reached and why"

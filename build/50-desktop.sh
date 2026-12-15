@@ -209,6 +209,10 @@ cat > /etc/dconf/db/local.d/90-goldfish-generated <<EOF
 extension-version=${d2p_version}
 EOF
 
+# Pointer speeds of the shared account (TOUCHPAD_SPEED, MOUSE_SPEED in
+# config/school.env, optional); checked with the rest below.
+bash /ctx/build/pointer-speed.sh "$school_env" /
+
 # Check every key and lock against the installed schemas, so that a typo in
 # config/dconf/ fails the build instead of being ignored on the devices.
 python3 - "${dconf_dirs[@]}" <<'PY'
