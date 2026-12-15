@@ -193,7 +193,7 @@ old_lp=$(jq -r '.addons[] | select(.id == "langpack-de@firefox.mozilla.org") | .
 echo "before: Firefox ${old_version}, language pack ${old_lp}; after the update: Firefox ${new_version}, language pack ${new_lp}"
 [ "$(jq -r .version <<< "$old_state")" != "$new_version" ] || echo "::warning::the older commit has the same Firefox version ${new_version}; the update only changed the build"
 jq -e '.appLocales[0] == "de" and ([.addons[] | select(.id == "langpack-de@firefox.mozilla.org" and .active) | .version | startswith($v + ".")] | any)' \
-    --arg v "$new_version" <<< "$new_state" > /dev/null ||
+    --arg v "$(cut -d. -f1,2 <<< "$new_version")" <<< "$new_state" > /dev/null ||
     fail "after the update to ${new_version} Firefox is not German or its language pack (${new_lp}) is not the new one (firefox-state-updated.json)"
 grep -q "Erweiterungen" <<< "$updated_text" || fail "about:addons is not German after the update (firefox-addons-updated.png)"
 jq -e '.failures == {}' <<< "$policy_errors_updated" > /dev/null || fail "about:policies has errors after the update (firefox-policy-errors-updated.json)"
