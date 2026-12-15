@@ -332,7 +332,8 @@ shows_countdown() { # screenshot
     # The dialog is in the middle of the 1920x1080 screen; read on the whole
     # screenshot, its light text on the dimmed desktop is not recognised.
     image_tool enlarge-box "$artifacts/$1" "$work/ocr.png" 660 380 1260 700
-    tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null | tee "$artifacts/${1%.png}-dialog.txt" | grep -q -i automatisch
+    tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/${1%.png}-dialog.txt" || true
+    grep -q -i automatisch "$artifacts/${1%.png}-dialog.txt"
 }
 
 # Seconds from such a request (VM clock) to the moment logind started the
