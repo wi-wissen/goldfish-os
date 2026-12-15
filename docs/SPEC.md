@@ -142,6 +142,7 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 - No lock screen, no password prompt after screen blanking, hot corner off.
 - Laptops: tap-to-click on, natural defaults for lid and battery.
 - *Maintainer's instruction of 13 Dec:* closing the lid on external power does not suspend the laptop (`HandleLidSwitchExternalPower=ignore`, in `config/lid-switch.conf`), so that laptops put away closed on the charger overnight still download updates; on battery a closed lid suspends as before.
+- *Maintainer's instruction of 15 Dec:* restart and power off (system menu, start menu) act at once, without GNOME's confirmation dialog that counts down 60 seconds (`logout-prompt=false`, for every account); log out too. Ctrl+Alt+Del, which would then log out at once, does nothing.
 - Printers are found automatically in the network (CUPS with DNS-SD); a printer added by the admin stays.
 - BitLocker USB sticks open in Files after the password prompt.
 

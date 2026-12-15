@@ -52,6 +52,20 @@ picture-uri='file:///run/goldfish/wallpaper.jpg'
 # defaults stay.
 sleep-inactive-ac-type='nothing'
 
+[org/gnome/gnome-session]
+# Restart, power off and log out (system menu, start menu) act at once,
+# without GNOME's confirmation dialog that counts down 60 seconds
+# (maintainer's instruction of 15 Dec). An app that asks to delay the end
+# of the session (for example for an unsaved document) still brings up the
+# dialog, with its name.
+logout-prompt=false
+
+[org/gnome/settings-daemon/plugins/media-keys]
+# Without the confirmation dialog, Ctrl+Alt+Del (GNOME's shortcut for
+# "log out") would end the session at once; pressed out of habit from
+# Windows, that would lose the open work. The shortcut does nothing.
+logout=@as []
+
 [org/gnome/desktop/peripherals/touchpad]
 # Laptops: a tap on the touchpad is a click.
 tap-to-click=true
