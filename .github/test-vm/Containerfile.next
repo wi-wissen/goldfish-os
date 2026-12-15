@@ -3,10 +3,14 @@
 # from the original, so bootc sees it as an update.
 #
 # Its app list is changed as a school would change config/flatpaks.list:
-# Text Editor is removed, and an app that does not exist is added. After the
-# restart into this version, goldfish-apps must uninstall Text Editor even
-# though the other app cannot be installed, tell the users once, and retry
-# with growing pauses (check 16c).
+# Text Editor is removed, an app that does not exist is added, and an app
+# from a second source (goldfish-test-untrusted.flatpakref), whose host
+# untrusted.goldfish.test is the runner with a certificate the VM does not
+# trust, as when a school's web filter inspects encrypted connections. The
+# build would add that source to required-hosts.json; here it is added by
+# hand. After the restart into this version, goldfish-apps must uninstall
+# Text Editor even though the other apps cannot be installed, tell the users
+# once which source failed and why, and retry with growing pauses (check 16c).
 ARG BASE
 FROM ${BASE}
 ARG NEXT_VERSION
@@ -16,5 +20,11 @@ RUN sed -i -E \
         "$(readlink -f /usr/lib/os-release)" && \
     grep -qx org.gnome.TextEditor /usr/share/goldfish/flatpaks.list && \
     sed -i -e '/^org\.gnome\.TextEditor$/d' /usr/share/goldfish/flatpaks.list && \
-    echo org.example.GoldfishTestDoesNotExist >> /usr/share/goldfish/flatpaks.list
+    echo org.example.GoldfishTestDoesNotExist >> /usr/share/goldfish/flatpaks.list && \
+    echo https://untrusted.goldfish.test:8443/goldfish-test-untrusted.flatpakref >> /usr/share/goldfish/flatpaks.list && \
+    python3 -c 'import json; p = "/usr/share/goldfish/required-hosts.json"; d = json.load(open(p)); \
+d["sources"].append({"name": "untrusted.goldfish.test", "role": "apps", "apps": ["org.example.GoldfishTestUntrusted"], \
+"hosts": [{"host": "untrusted.goldfish.test", "url": "https://untrusted.goldfish.test:8443/config", "expect": 200}]}); \
+json.dump(d, open(p, "w"), indent=2)'
+COPY goldfish-test-untrusted.flatpakref /usr/share/goldfish/flatpakrefs/
 LABEL org.opencontainers.image.version="${NEXT_VERSION}"

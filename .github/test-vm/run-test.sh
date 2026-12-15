@@ -379,6 +379,31 @@ grep -q "school-missing.env: refused: APPS_UPDATE_RANDOM_DELAY is not set" "$art
 pass "check 22: changed keys give RandomizedDelaySec=45min and 1h 30min in the timers' drop-ins; an invalid or missing value fails the build with a message (update-timers-changed.txt)"
 
 fi # section timers
+if section system; then
+# For check 16c: an app source whose HTTPS certificate is not trusted, as
+# when a school's web filter inspects encrypted connections and answers
+# with a certificate of its own (seen on a real device for dl.flatpark.org).
+# The newer image (Containerfile.next) lists a .flatpakref with this URL;
+# the VM finds the host at the runner (/etc/hosts below, test only).
+log "HTTPS server with an untrusted certificate (untrusted.goldfish.test:8443)"
+mkdir -p "$work/untrusted/www"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=untrusted.goldfish.test" \
+    -addext "subjectAltName=DNS:untrusted.goldfish.test" \
+    -keyout "$work/untrusted/key.pem" -out "$work/untrusted/cert.pem" 2> /dev/null
+python3 - "$work/untrusted" > "$artifacts/untrusted-https-server.log" 2>&1 <<'PY' &
+import http.server, os, ssl, sys
+d = sys.argv[1]
+handler = lambda *a: http.server.SimpleHTTPRequestHandler(*a, directory=os.path.join(d, "www"))
+server = http.server.ThreadingHTTPServer(("0.0.0.0", 8443), handler)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain(os.path.join(d, "cert.pem"), os.path.join(d, "key.pem"))
+server.socket = context.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+PY
+sleep 1
+curl -s -o /dev/null --cacert "$work/untrusted/cert.pem" --resolve untrusted.goldfish.test:8443:127.0.0.1 \
+    https://untrusted.goldfish.test:8443/ || fail "the HTTPS server with the untrusted certificate does not answer"
+fi # section system
 log "installing into a disk image with bootc install to-disk"
 truncate -s 30G "$work/disk.raw"
 sudo podman run --rm --privileged --pid=host \
@@ -435,6 +460,8 @@ insecure = true
 "
 put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${repo}:latest
 "
+# The host of the untrusted app source of check 16c is the runner.
+echo "${registry_guest%:*} untrusted.goldfish.test" | sudo tee -a "$deploy_etc/hosts" > /dev/null
 if section firefox; then
     # For the picture of a device before its apps are installed (as without
     # network at the first boot): goldfish-apps waits until the test starts it.
@@ -2089,7 +2116,7 @@ log "check 14b: the device's wallpaper is used after the restart"
 vm_root "journalctl -b -u goldfish-wallpaper.service --no-pager"
 pass "check 14: the wallpaper from the installer stick replaces the default (desktop-2.png shows it)"
 
-log "check 16c: the update changed the app list: Text Editor removed, one app that cannot be installed"
+log "check 16c: the update changed the app list: Text Editor removed, two apps that cannot be installed"
 deadline=$((SECONDS + 300))
 until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^Error: not installed: org.example.GoldfishTestDoesNotExist'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not try the new list within 5 minutes after the restart"
@@ -2107,15 +2134,38 @@ until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q
     sleep 10
 done
 vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps-changed-list.log"
-[ "$(grep -c '^Notified schule: Apps noch nicht installiert: 1 App(s) konnten noch nicht installiert werden.' "$artifacts/goldfish-apps-changed-list.log")" = 1 ] ||
-    fail "schule was not told exactly once that an app could not be installed"
+[ "$(grep -c '^Notified schule: Apps noch nicht installiert: ' "$artifacts/goldfish-apps-changed-list.log")" = 1 ] ||
+    fail "schule was not told exactly once that apps could not be installed"
+# The notice names each source that cannot be reached, why, and its apps;
+# and each app that failed for another reason. For the source with the
+# untrusted certificate Flatpak itself only says "No such ref", so
+# goldfish-apps must find the real cause (remote-ls, the host check of
+# required-hosts.json) and log it.
+notice=$(grep '^Notified schule: Apps noch nicht installiert: ' "$artifacts/goldfish-apps-changed-list.log")
+echo "$notice"
+grep -q 'Die Quelle untrusted.goldfish.test ist nicht erreichbar: das Zertifikat von untrusted.goldfish.test wurde abgelehnt (vermutlich prüft ein Webfilter die verschlüsselten Verbindungen). Betroffene Apps: Goldfish Test. Der Webfilter der Schule muss untrusted.goldfish.test durchlassen.' <<< "$notice" ||
+    fail "the notice does not say that the certificate of the source untrusted.goldfish.test was rejected"
+grep -q 'GoldfishTestDoesNotExist wurde an ihrer Quelle nicht gefunden.' <<< "$notice" ||
+    fail "the notice does not say that the app that does not exist was not found"
+grep -q '^Problem: The source untrusted.goldfish.test cannot be reached: the certificate of untrusted.goldfish.test was rejected' "$artifacts/goldfish-apps-changed-list.log" ||
+    fail "the journal does not name the source, the reason and the host"
+grep -q 'While fetching https://untrusted.goldfish.test:8443/summary.idx: \[60\]' "$artifacts/goldfish-apps-changed-list.log" ||
+    fail "the journal does not contain Flatpak's own error about the certificate"
+# Device Info shows the same, in both accounts' languages.
+as_schule "goldfish-device-info --text" | tee "$artifacts/device-info-missing-apps.txt"
+grep -q '^Noch nicht installierte Apps: ' "$artifacts/device-info-missing-apps.txt" &&
+    grep -q 'Die Quelle untrusted.goldfish.test ist nicht erreichbar: das Zertifikat von untrusted.goldfish.test wurde abgelehnt' "$artifacts/device-info-missing-apps.txt" ||
+    fail "Device Info does not show the source that cannot be reached and why"
+vm_ssh "LANG=en_US.UTF-8 goldfish-device-info --text" | tee -a "$artifacts/device-info-missing-apps.txt" |
+    grep -q 'The source untrusted.goldfish.test cannot be reached: the certificate of untrusted.goldfish.test was rejected' ||
+    fail "Device Info in English does not show the source that cannot be reached and why"
 [ "$(vm_ssh cat /var/lib/goldfish/apps-failure-shown)" = "$(vm_ssh date +%F)" ] || fail "the day of the failure notice is not recorded"
 [ "$(vm_ssh systemctl show goldfish-apps.service --property=SubState --value)" = auto-restart ] ||
     fail "goldfish-apps.service does not wait to try again"
 next_restart=$(vm_ssh systemctl show goldfish-apps.service --property=RestartUSecNext --value)
 echo "goldfish-apps.service: next attempt after ${next_restart}"
 [ "$(usec "$next_restart")" -gt "$(usec 1min)" ] || fail "the pause before the next attempt does not grow (${next_restart})"
-pass "check 16: after an update that changed the app list, Text Editor was uninstalled although another app could not be installed; schule was told once; the next attempt waits ${next_restart} (goldfish-apps-changed-list.log)"
+pass "check 16: after an update that changed the app list, Text Editor was uninstalled although two other apps could not be installed; schule was told once which source cannot be reached and why (the rejected certificate of untrusted.goldfish.test, with its app) and which app was not found, and Device Info shows the same (device-info-missing-apps.txt); the next attempt waits ${next_restart} (goldfish-apps-changed-list.log)"
 
 log "check 2b: reset"
 vm_root "ls -laZ /var/home/schule; ls -la /var/home/admin"

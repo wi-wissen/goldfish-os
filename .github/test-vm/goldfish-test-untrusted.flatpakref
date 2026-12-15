@@ -1,0 +1,8 @@
+[Flatpak Ref]
+Name=org.example.GoldfishTestUntrusted
+Branch=stable
+Title=Goldfish Test
+Url=https://untrusted.goldfish.test:8443/
+SuggestRemoteName=goldfish-test-untrusted
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+IsRuntime=false
