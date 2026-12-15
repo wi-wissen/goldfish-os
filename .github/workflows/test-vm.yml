@@ -60,7 +60,9 @@ jobs:
         # screenshots; poppler-utils: checking the PDFs of LibreOffice.
         run: |
           set -euo pipefail
-          sudo apt-get update -q
+          # A third-party source on the runner (packages.microsoft.com) sometimes
+          # answers 403; the Ubuntu indexes are fetched all the same.
+          sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr \
             ffmpeg python3-docx python3-pil poppler-utils tesseract-ocr tesseract-ocr-deu
           ls -l /dev/kvm

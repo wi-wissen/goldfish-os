@@ -517,7 +517,10 @@ if [ "$mode" = network ]; then
     # bootc's own download progress (it runs in a pseudo-terminal), and no
     # kernel messages in the middle of the screen. No --margin: bootc's
     # progress lines fill the whole width.
-    check_screen 05b-installing.png --expect "Fetching layers" --forbid 'EXT4-fs'
+    # The download may already be over after 90 seconds ("Fetched layers"),
+    # so the screen is checked for a line bootc prints before it; the
+    # progress lines themselves are counted in bootc.log below.
+    check_screen 05b-installing.png --expect "layers needed" --forbid 'EXT4-fs'
     wait_for 'STATE installed' 45 "the end of the installation (from the registry)"
     sleep 1
     screenshot 05c-installed-restarting.png

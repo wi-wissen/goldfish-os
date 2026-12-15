@@ -154,7 +154,9 @@ jobs:
       - name: Install tools
         run: |
           set -euo pipefail
-          sudo apt-get update -q
+          # A third-party source on the runner (packages.microsoft.com) sometimes
+          # answers 403; the Ubuntu indexes are fetched all the same.
+          sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q squashfs-tools mtools dosfstools e2fsprogs fdisk xz-utils jq skopeo
 
       - name: Choose image version
@@ -324,7 +326,9 @@ jobs:
       - name: Install QEMU and tools
         run: |
           set -euo pipefail
-          sudo apt-get update -q
+          # A third-party source on the runner (packages.microsoft.com) sometimes
+          # answers 403; the Ubuntu indexes are fetched all the same.
+          sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf socat mtools fdisk xz-utils jq skopeo python3-pil \
             squashfs-tools e2fsprogs
           ls -l /dev/kvm
