@@ -182,10 +182,10 @@ def problem_text(problem, german_text):
             apps = ", ".join(names[:4]) + (f" und {more} weitere" if german_text else f" and {more} more")
         source = problem.get("source", "?")
         if problem.get("role") == "image":
-            return (f"Die Quelle {source} für System-Updates ist nicht erreichbar: {what}. "
+            return (f"Die Quelle {source} des Systems (Installation und Updates) ist nicht erreichbar: {what}. "
                     f"Der Webfilter der Schule muss {hosts} durchlassen."
                     if german_text else
-                    f"The source {source} of system updates cannot be reached: {what}. "
+                    f"The source {source} of the system (installation and updates) cannot be reached: {what}. "
                     f"The school's web filter must let {hosts} through.")
         return (f"Die Quelle {source} ist nicht erreichbar: {what}. Betroffene Apps: {apps}. "
                 f"Der Webfilter der Schule muss {hosts} durchlassen."
