@@ -540,7 +540,9 @@ serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' >
 grep -a -E 'clock' "$artifacts/installer.log" || true
 # The host check: every host's result is in the log.
 grep -a -E 'hosts \(' "$artifacts/installer.log" || true
-if [ "$mode" = network ]; then
+if [ "$mode" = network ] && [ ! -f "$hosts_json" ]; then
+    echo "::warning::the stick's live system has no required-hosts.json (older image): no host check"
+elif [ "$mode" = network ]; then
     grep -a -q -E 'hosts \(image\): .*: ok' "$artifacts/installer.log" || fail "the installer did not check the registry's hosts"
     grep -a -q -E 'hosts \(apps\): .*: ok' "$artifacts/installer.log" || fail "the installer did not check the app sources"
     grep -a -q -E 'hosts \((image|apps)\): .*: (certificate|dns|unreachable|http)' "$artifacts/installer.log" &&
