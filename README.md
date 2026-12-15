@@ -160,7 +160,8 @@ Everything a school changes is in `config/`; the rest stays generic.
 1. Fork the repository on GitHub and enable Actions in the fork.
 2. In `config/school.env` set `IMAGE` to `ghcr.io/<your-account>/<your-repository>` in
    lower case (the workflows push there and the devices follow it), and `OS_NAME`,
-   `LANGUAGES`, `KEYMAP`, `TIMEZONE`, the update settings and the wallpaper as needed.
+   `LANGUAGES`, `KEYMAP`, `TIMEZONE`, the update settings, the pointer speeds and the
+   wallpaper as needed.
    Each key is explained in the file.
 3. Change apps, desktop, Firefox and home template in `config/` (details in
    [Changing config/](#changing-config)).
@@ -203,8 +204,71 @@ it has passed the VM test; a new stick is needed only for new installations.
   apps are installed as soon as the network is there; *Device Info* shows the last
   update check.
 - **Apps missing after the first start.** They are still downloading (see the
-  notification), or Flathub was not reachable: the device keeps trying, and the users
-  are told at most once a day that apps are missing.
+  notification), or a source could not be reached or an app could not be installed.
+  The device keeps trying, and the users are told at most once a day; the notice and
+  *Device Info* ("Apps not installed yet") name each source that cannot be reached,
+  the reason, the affected apps and the hosts the school's web filter must let
+  through, for example: "The source dl.flatpark.org cannot be reached: the
+  certificate of dl.flatpark.org was rejected (probably a web filter inspects the
+  encrypted connections). Affected apps: Concat. The school's web filter must let
+  dl.flatpark.org, github.com, release-assets.githubusercontent.com through." The
+  details, with Flatpak's own error, are in `journalctl -u goldfish-apps` (as
+  `admin`). See [School web filter](#school-web-filter).
+
+### School web filter
+
+A device needs a few hosts on the internet: the registry for the installation and
+the system updates, Flathub and the other sources of the apps in
+`config/flatpaks.list`, and the hosts some apps download extra files from. A web
+filter must let them through **without inspecting the encrypted connection**: a
+filter that answers with a certificate of its own (TLS inspection) is rejected by
+the devices, which check every certificate, and the source then counts as not
+reachable. Flatpak itself only reports "No such ref" in that case. There is no
+setting that turns the certificate checks off.
+
+The build derives the list from `config/` (`build/required-hosts.py`: the registry
+of `IMAGE` and the host its layers are downloaded from, Flathub, the host of each
+`.flatpakref`, and the hosts of the apps' extra data with their redirects) and ships
+it in the image as `/usr/share/goldfish/required-hosts.json`. For this repository's
+`config/` it is (checked on 15 December 2026):
+
+| Source | Hosts (HTTPS, port 443) | Needed for |
+| --- | --- | --- |
+| ghcr.io (`IMAGE`) | `ghcr.io`, `pkg-containers.githubusercontent.com` | installation over the network, system updates |
+| Flathub | `dl.flathub.org` | most apps, and the runtimes of all apps |
+| dl.flatpark.org (`config/flatpakrefs/app.concat.editor.flatpakref`) | `dl.flatpark.org`, `github.com`, `release-assets.githubusercontent.com` | Concat (the app, its fonts and the Concat package it downloads from GitHub) |
+
+*Install over the network* also sets the clock by NTP (UDP port 123,
+`2.fedora.pool.ntp.org`); without it the firmware's clock is used.
+
+The installer checks these hosts before it erases the disk, with one plain HTTPS
+request per host (all at once, at most a few seconds): *Install over the network*
+always, *Install from this stick* only if a cable is plugged in and the network comes
+up (it never waits for a network). Each host's result is in the installer's log
+(`goldfish-install.log`): reachable, certificate rejected, not found (DNS), no
+connection, or another HTTP status (for example a block page). If the registry
+cannot be reached, a network installation stops and erases nothing:
+
+    Keine Verbindung zu ghcr.io/wi-wissen/goldfish-os.
+    Die Quelle ghcr.io des Systems (Installation und Updates) ist nicht erreichbar: das
+    Zertifikat von ghcr.io wurde abgelehnt (vermutlich prüft ein Webfilter die
+    verschlüsselten Verbindungen). Der Webfilter der Schule muss ghcr.io,
+    pkg-containers.githubusercontent.com durchlassen.
+    Es wurde nichts gelöscht.
+
+If an app source cannot be reached, the installer warns, waits 15 seconds (or a key)
+and installs; the apps follow as soon as the device reaches their source:
+
+    Warnung: Nicht alle Quellen der Apps sind erreichbar.
+      Die Quelle dl.flatpark.org ist nicht erreichbar: das Zertifikat von
+      dl.flatpark.org wurde abgelehnt (vermutlich prüft ein Webfilter die
+      verschlüsselten Verbindungen). Betroffene Apps: Concat. Der Webfilter der
+      Schule muss dl.flatpark.org, github.com, release-assets.githubusercontent.com
+      durchlassen.
+
+All reachable is one line ("Internetquellen der Apps: alle 4 Adressen erreichbar.").
+An installed device runs the same check when an app cannot be installed; the
+result is in the notice, in *Device Info* and in `journalctl -u goldfish-apps`.
 
 ## Tested and not tested
 
@@ -214,8 +278,11 @@ updates and their catch-up, *Check for updates now*, apps, desktop, Firefox,
 LibreOffice, the boot menu password, a failed reset); every stick release builds both
 sticks and tests an unattended installation from the full stick, an installation over
 the network with the stick pulled after the questions, the refusal of a forced
-installation from the network stick, and the refusal of a `goldfish.env` that cannot be
-used. The VM test logs in as `admin` over SSH; the admin login on the desktop has not
+installation from the network stick, the refusal of a `goldfish.env` that cannot be
+used, and a web filter that answers for a host with its own certificate (a blocked
+registry stops a network installation before anything is erased; a blocked app source
+is a warning during the installation from the stick, and on the installed system its
+notice and *Device Info* name the source). The VM test logs in as `admin` over SSH; the admin login on the desktop has not
 been tested.
 
 Not tested yet, on real computers (the checks before version 1.0):
@@ -285,11 +352,12 @@ The version, the build date and the Git commit are recorded
 | Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home` |
 | Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/wallpaper.jpg` from the installer stick (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default) | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
+| Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
 | Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot | `build/50-desktop.sh` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
-| Apps: installed system-wide from `config/flatpaks.list` at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most; daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
+| Apps: installed system-wide from `config/flatpaks.list` at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most, which names each source that cannot be reached (checked against `required-hosts.json`, see [School web filter](#school-web-filter)), the reason and the affected apps, and each app that failed for another reason (*Device Info* shows the same); daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
 | Default apps for PDFs, pictures, videos, office files | `config/mimeapps.list` (installed as `/etc/xdg/mimeapps.list`) |
 | Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec). Extension updates: uBlock Origin and Unhook are installed from addons.mozilla.org's `latest` address and update themselves, because both are in Mozilla's Recommended Extensions programme (each version is reviewed by Mozilla before it is published), and uBlock Origin's filter lists update independently of the extension; I still don't care about cookies is not in that programme, so it is pinned to one version (`install_url` of that file, `updates_disabled`), and a new version is taken by changing the URL in `config/firefox/policies.json`; QR Beam comes from this project. uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox comes from Flathub (`org.mozilla.firefox`, installed with the other apps at the first boot); the language packs of `LANGUAGES` come with it (`org.mozilla.firefox.Locale`) and are allowed by name in the policy during the build | `config/firefox/policies.json`, on the device in the Flatpak's extension point `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json` (root only; Firefox reads it as `/app/etc/firefox/policies/policies.json`); the device's bookmarks are merged in by `goldfish-apply-setup` |
 | Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Flathub's Firefox build once (in a build stage, at `~/.var/app/org.mozilla.firefox/config/mozilla/firefox`, the place the Flatpak uses), then part of the home template. Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/firefox-profile.sh` (build stage) and `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of Firefox and of the extensions in the template |
@@ -339,8 +407,9 @@ and with the same `GOLDFISH` drive and questions:
 
 `SHA256SUMS` covers all files of both downloads. The workflow tests the sticks in
 virtual machines: the full stick installs from the stick, unattended; the network stick
-installs over the network with the stick pulled after the questions, and it refuses a
-forced installation from the stick. It runs when started by hand (optionally with an
+installs over the network with the stick pulled after the questions, it refuses a
+forced installation from the stick, and it stops before erasing anything when the
+registry's host answers with an untrusted certificate (mode `blocked`). It runs when started by hand (optionally with an
 image version; empty means the version of `:latest`) and when the installer changes,
 not after every image build: installed devices update themselves.
 
@@ -399,7 +468,11 @@ installs with `bootc install to-disk`:
    Wi-Fi from `goldfish.env`, sets the clock from the internet (`chronyd -q`, at most
    about 20 seconds; NTP blocked in the network only means the firmware's clock is
    used), and asks the registry which version `IMAGE:latest` is. If the registry's
-   certificate is refused because the clock is wrong, the screen says so.
+   certificate is refused because the clock is wrong, the screen says so. Then it
+   checks the registry's hosts and, also on *Install from this stick* if a cable is
+   plugged in, the hosts of the app sources (see [School web filter](#school-web-filter)):
+   a blocked registry stops the installation before anything is erased, a blocked app
+   source is a warning.
 5. It appends a line to `inventory.csv` on the stick: `name`, `room`, `number`,
    `mac_wired`, `mac_wireless` (permanent addresses of the built-in cards, USB adapters
    left out), `serial` (from the firmware), `date`, `image_version`. The first line is
