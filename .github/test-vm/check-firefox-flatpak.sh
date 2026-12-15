@@ -92,7 +92,9 @@ jq -e '.appLocales[0] == "de" and .sysconfd == "/app/etc/firefox" and .policiesS
         "myallychou@gmail.com", "qrbeam@wi-wissen.github.io", "idcac-pub@guus.ninja"]))' <<< "$ff_state" > /dev/null ||
     fail "Firefox does not run in German with its policies and all add-ons (firefox-state.json)"
 lp_version=$(jq -r '.addons[] | select(.id == "langpack-de@firefox.mozilla.org") | .version' <<< "$ff_state")
-[[ "$lp_version" == "$(jq -r .version <<< "$ff_state")".* ]] || fail "the German language pack ${lp_version} does not belong to Firefox $(jq -r .version <<< "$ff_state")"
+# A language pack is versioned <major>.<minor>.<build date>; a point release
+# of Firefox (162.0.1) keeps the language pack line of its minor (162.0.*).
+[[ "$lp_version" == "$(jq -r .version <<< "$ff_state" | cut -d. -f1,2)".* ]] || fail "the German language pack ${lp_version} does not belong to Firefox $(jq -r .version <<< "$ff_state")"
 video=$(probe video http://127.0.0.1:8098/test-h264.mp4) || fail "the probe could not play the H.264 video"
 echo "$video" | tee "$artifacts/firefox-video-h264.json"
 screenshot firefox-video-h264.png
