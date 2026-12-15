@@ -195,16 +195,23 @@ def save_state(state):
 
 # --- Flatpak -----------------------------------------------------------------
 
+# Flatpak's messages in English, whatever the system language: explain()
+# reads them ("Nothing matches", "No space left"), and the journal is for
+# whoever looks into a problem.
+FLATPAK_ENV = {**{k: v for k, v in os.environ.items() if k not in ("LC_ALL", "LANGUAGE")},
+               "LC_MESSAGES": "C"}
+
+
 def flatpak(*args, check=True):
     print("+ flatpak " + " ".join(args), flush=True)
-    return subprocess.run(["flatpak", *args], check=check)
+    return subprocess.run(["flatpak", *args], check=check, env=FLATPAK_ENV)
 
 
 def flatpak_logged(*args):
     """Runs flatpak, passes its output on to the journal line by line, and
     returns (exit code, output)."""
     print("+ flatpak " + " ".join(args), flush=True)
-    process = subprocess.Popen(["flatpak", *args], stdout=subprocess.PIPE,
+    process = subprocess.Popen(["flatpak", *args], stdout=subprocess.PIPE, env=FLATPAK_ENV,
                                stderr=subprocess.STDOUT, text=True, errors="replace")
     lines = []
     for line in process.stdout:
@@ -273,7 +280,7 @@ def remote_errors(entry):
     url = flatpakref_value(entry, "Url")
     remote = remote_of_url(url) or flatpakref_value(entry, "SuggestRemoteName")
     print("Diagnosis: the system's remotes:", flush=True)
-    subprocess.run(["flatpak", "remotes", "--system", "--show-details"], check=False)
+    subprocess.run(["flatpak", "remotes", "--system", "--show-details"], check=False, env=FLATPAK_ENV)
     if not remote:
         return ""
     code, listing = flatpak_logged("remote-ls", "--system", "--columns=ref", remote)
