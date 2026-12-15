@@ -26,6 +26,8 @@ xfsprogs
 dosfstools
 e2fsprogs
 util-linux
+# script: runs bootc in a pseudo-terminal, so that it shows its download progress.
+util-linux-script
 attr
 
 # Text console: keyboard layouts and fonts.

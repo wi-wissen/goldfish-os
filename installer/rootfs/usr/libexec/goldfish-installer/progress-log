@@ -1,0 +1,90 @@
+#!/usr/bin/python3
+"""Passes the output of a command that draws progress bars (bootc install,
+run in a pseudo-terminal) to the console unchanged, and writes a readable
+copy to the installer's log file and the journal: without escape sequences,
+and a line that is only redrawn with new numbers at most once a minute.
+
+    command | progress-log LOGFILE TAG
+"""
+
+import os
+import re
+import subprocess
+import sys
+import time
+
+# Terminal control: escape sequences, carriage returns and line ends all end
+# a piece of text.
+SEPARATOR = re.compile(rb"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]|[\r\n]")
+# The characters of the bars (block elements), left out of the copy.
+BAR = re.compile("[▀-▟]+")
+# What changes while a line is redrawn: the numbers.
+VARIABLE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+INTERVAL = 60  # seconds between two copies of a redrawn line
+
+
+def main():
+    logfile, tag = sys.argv[1], sys.argv[2]
+    log = open(logfile, "a", encoding="utf-8")
+    try:
+        journal = subprocess.Popen(["systemd-cat", "-t", tag], stdin=subprocess.PIPE, text=True)
+    except OSError:
+        journal = None
+    last_text = ""
+    last_time = {}  # line pattern -> time it was last written
+    pending = ""  # the newest line that was not written because of INTERVAL
+
+    def write(text):
+        log.write(f"{time.strftime('%H:%M:%S')} {text}\n")
+        log.flush()
+        if journal:
+            try:
+                journal.stdin.write(text + "\n")
+                journal.stdin.flush()
+            except OSError:
+                pass  # the copy in the log file is enough
+
+    def piece(raw):
+        nonlocal last_text, pending
+        text = " ".join(BAR.sub(" ", raw.decode("utf-8", errors="replace")).split())
+        if not text or text == last_text:
+            return
+        pattern = " ".join(VARIABLE.sub("#", text).split())
+        now = time.monotonic()
+        if pattern in last_time and now - last_time[pattern] < INTERVAL:
+            pending = text
+            return
+        last_time[pattern] = now
+        last_text = text
+        pending = ""
+        write(text)
+
+    rest = b""
+    while True:
+        try:
+            chunk = os.read(0, 65536)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            break
+        try:
+            os.write(1, chunk)
+        except OSError:
+            pass
+        parts = SEPARATOR.split(rest + chunk)
+        rest = parts.pop()
+        for part in parts:
+            piece(part)
+    piece(rest)
+    if pending and pending != last_text:
+        write(pending)
+    if journal:
+        try:
+            journal.stdin.close()
+        except OSError:
+            pass
+        journal.wait()
+
+
+if __name__ == "__main__":
+    main()

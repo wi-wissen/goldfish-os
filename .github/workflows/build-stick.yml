@@ -6,8 +6,10 @@
 #                                        installation over the network with the
 #                                        stick pulled after the questions, the
 #                                        refusal of a forced installation from
-#                                        the stick, and the refusal of a
-#                                        goldfish.env that cannot be used
+#                                        the stick, the refusal of a
+#                                        goldfish.env that cannot be used, and
+#                                        the stop before erasing anything when
+#                                        a web filter blocks the registry
 # The network entry of the full stick is not installed in a VM: it is the
 # same live system, kernel, initramfs and installer script, and its boot menu
 # line is checked to be the network stick's (step "Compare the boot menus").
@@ -117,7 +119,7 @@ jobs:
           for script in "${scripts[@]}"; do bash -n "$script"; done
           shellcheck --version | head -n 2
           shellcheck "${scripts[@]}"
-          for script in installer/rootfs/usr/libexec/goldfish-installer/goldfish-{env,disks} \
+          for script in installer/rootfs/usr/libexec/goldfish-installer/{goldfish-env,goldfish-disks,progress-log} \
             .github/test-stick/*.py; do
             python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$script"
           done
@@ -305,6 +307,8 @@ jobs:
           - mode: refuse
             artifact: goldfish-netinstaller
           - mode: bad-env
+            artifact: goldfish-netinstaller
+          - mode: blocked
             artifact: goldfish-netinstaller
 
     steps:

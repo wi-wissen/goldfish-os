@@ -33,12 +33,17 @@ COPY installer/rootfs/ /
 # The reader for goldfish.env that the installed system uses as well, so that
 # the installer understands the file exactly as the device will.
 COPY system/usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish-installer/goldfish_common.py
+# The device's check of the hosts it needs on the internet (the list,
+# required-hosts.json, comes from the image, see below), so that the
+# installer reports a blocked host with the same words as the device.
+COPY system/usr/lib/goldfish/goldfish_hosts.py /usr/lib/goldfish-installer/goldfish_hosts.py
 # The device's own checks of goldfish.env (goldfish-apply-setup), which
 # goldfish-env calls, so that the installer refuses exactly what the device
 # would refuse on its first boot.
 COPY system/usr/libexec/goldfish/goldfish-apply-setup /usr/lib/goldfish-installer/goldfish-apply-setup
 # Settings of the Goldfish OS image that "bootc install" reads from the system
-# it runs on (ostree/prepare-root.conf, bootc/install/), taken from the image
+# it runs on (ostree/prepare-root.conf, bootc/install/), and the image's
+# required-hosts.json and app-titles.json (/usr/share/goldfish/), taken from the image
 # by build-stick.sh (podman build --build-context goldfish-image=DIR).
 COPY --from=goldfish-image / /
 # The school's settings: language of the installer texts, keyboard, time zone

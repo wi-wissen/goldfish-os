@@ -12,8 +12,12 @@
 #      Shows the device name and the target disk for five seconds; any key
 #      cancels.
 #   4. Network install only: connects (cable, otherwise the Wi-Fi from
-#      goldfish.env), sets the clock (NTP) and asks the registry which
-#      version :latest is.
+#      goldfish.env), sets the clock (NTP), asks the registry which
+#      version :latest is and checks the registry's hosts (HTTPS with
+#      certificate checks); if one fails, it stops before erasing anything.
+#      Then, and on an installation from the stick if a cable is plugged in
+#      and the network comes up, it checks the hosts of the app sources; a
+#      failing source is a warning, the installation goes on.
 #   5. Appends a line to inventory.csv on the stick. Network install: the
 #      stick can be removed now.
 #   6. Erases the internal disk and installs the image with
@@ -528,9 +532,78 @@ connect_and_resolve() {
             clock_problem=true
             break
         fi
+        # Another certificate problem (for example a web filter that answers
+        # with a certificate of its own) does not go away by asking again.
+        if tail -n 20 "$logfile" | grep -q 'x509: '; then
+            break
+        fi
         sleep 5
     done
     return 1
+}
+
+# Asks every host of the sources of ROLE (image: the registry; apps: Flathub
+# and the other app sources) with one plain HTTPS GET, with certificate
+# checks, as the device will (goldfish_hosts.py with the image's
+# required-hosts.json). Sets host_problems to one line per source that
+# cannot be reached, in the installer's language, and host_count to the
+# number of hosts asked. Returns 1 if there is a problem; 0 if all are
+# reachable or the image has no list (older images).
+host_check() { # image|apps
+    local output status line
+    host_problems='' host_count=0
+    if [ ! -f /usr/share/goldfish/required-hosts.json ]; then
+        log "hosts (${1}): the image has no required-hosts.json; not checked"
+        return 0
+    fi
+    output=$(python3 -B /usr/lib/goldfish-installer/goldfish_hosts.py --role "$1" \
+        --lang "$(if $german; then echo de; else echo en; fi)" 2> "$work/hosts.log")
+    status=$?
+    while IFS= read -r line; do log "hosts (${1}): ${line}"; done < "$work/hosts.log"
+    case "$status" in
+        0) host_count=${output#ok: }; host_count=${host_count%% *}; return 0 ;;
+        1) host_problems=$output; log "hosts (${1}): ${output//$'\n'/ | }"; return 1 ;;
+        *) log "hosts (${1}): check failed (${status})"; return 0 ;;
+    esac
+}
+
+# Network install: the registry was not reached, or one of its hosts fails
+# the check. Is there a network at all? Then the host check says why.
+online() { [ -n "$(ip route show default 2> /dev/null)" ]; }
+
+# Checks the app sources if the device is online (network install: always;
+# stick install: only if a cable is plugged in and the network comes up; the
+# installation from the stick never waits for a network). A problem is shown
+# as a warning: the installation goes on, the apps follow once the school's
+# web filter lets their sources through.
+check_app_sources() {
+    local i
+    if [ "$source_kind" != network ]; then
+        for i in 1 2 3; do wired_link && break; sleep 1; done
+        if ! wired_link || ! nm-online -q -t 15 || ! online; then
+            log "hosts (apps): no network; not checked"
+            return 0
+        fi
+    fi
+    if host_check apps; then
+        [ "$host_count" -gt 0 ] 2> /dev/null &&
+            say "$(t "Internet sources of the apps: all ${host_count} hosts reachable." \
+                "Internetquellen der Apps: alle ${host_count} Adressen erreichbar.")"
+        return 0
+    fi
+    log "STATE app-sources-unreachable"
+    echo
+    printf '%s%s%s\n' "$red" "$(t "Warning: not every source of the apps can be reached." \
+        "Warnung: Nicht alle Quellen der Apps sind erreichbar.")" "$normal"
+    while IFS= read -r line; do wrap 2 "$line"; done <<< "$host_problems"
+    say "$(t "The installation goes on; the affected apps are installed as soon as the device can reach their source." \
+        "Die Installation geht weiter; die betroffenen Apps werden installiert, sobald das Gerät ihre Quelle erreicht.")"
+    flush_keys
+    for i in 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1; do
+        printf '\r%s ' "$(t "Continuing in ${i} s (or press any key)." "Weiter in ${i} s (oder eine beliebige Taste).")"
+        read -r -s -n 1 -t 1 && break
+    done
+    echo
 }
 
 # --- Inventory --------------------------------------------------------------------
@@ -604,7 +677,18 @@ run_bootc_install() {
         args+=(--source-imgref "oci:$(payload_dir)/oci:goldfish" --skip-fetch-check)
     fi
     log "STATE installing: bootc ${args[*]} ${target_disk}"
-    bootc "${args[@]}" "$target_disk" 2>&1 | tee -a "$logfile" | tee >(systemd-cat -t goldfish-bootc)
+    # Kernel messages (for example ext4's "shut down requested" when bootc
+    # unmounts the new file systems) would appear in the middle of the
+    # installer's screen: from now on only emergencies go to the console.
+    # The journal keeps all of them; the installer's own messages are not
+    # kernel messages and still appear.
+    dmesg --console-level emerg 2> /dev/null || true
+    # bootc draws its download progress only on a terminal, so it runs in a
+    # pseudo-terminal (script) whose output goes to the console unchanged;
+    # progress-log writes a readable copy without the redrawn bars (at most
+    # one copy of a progress line a minute) to the log and the journal.
+    TERM=${TERM:-linux} script --quiet --return --command "$(printf '%q ' bootc "${args[@]}" "$target_disk")" /dev/null 2>&1 |
+        "$here/progress-log" "$logfile" goldfish-bootc
     return "${PIPESTATUS[0]}"
 }
 
@@ -714,12 +798,25 @@ while true; do
 done
 
 if [ "$source_kind" = network ]; then
-    until connect_and_resolve; do
+    # The registry must be reachable, also by the host check, before
+    # anything is erased: the same message for both.
+    while true; do
+        if connect_and_resolve; then
+            host_check image && break
+        elif ! $clock_problem && online; then
+            host_check image
+        else
+            host_problems=''
+        fi
         log "STATE no-network"
         printf '\n%s' "$red"
         say "$(t "No connection to ${image}." "Keine Verbindung zu ${image}.")"
         printf '%s' "$normal"
-        if $clock_problem; then
+        if [ -n "$host_problems" ]; then
+            log "STATE image-source-unreachable"
+            while IFS= read -r line; do say "$line"; done <<< "$host_problems"
+            say "$(t "Nothing was erased." "Es wurde nichts gelöscht.")"
+        elif $clock_problem; then
             log "STATE clock-wrong: $(date -u '+%Y-%m-%d %H:%M') UTC"
             say "$(t "The registry's certificate was refused because the clock of this device is wrong: $(date '+%Y-%m-%d %H:%M')." \
                 "Das Zertifikat der Registry wurde abgelehnt, weil die Uhr dieses Geräts falsch geht: $(date '+%d.%m.%Y %H:%M').")"
@@ -739,6 +836,8 @@ if [ "$source_kind" = network ]; then
         press_enter
     done
 fi
+
+check_app_sources
 
 add_setting ROOM "$room"
 add_setting NUMBER "$number"

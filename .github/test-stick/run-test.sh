@@ -23,6 +23,12 @@
 #               goldfish.source=stick, as if someone forced an installation
 #               from the stick: the installer must stop with its message
 #               before asking anything, and leave the disk untouched.
+# MODE blocked: (network stick) the image registry's host (from IMAGE in
+#               config/school.env) answers with a certificate the live system
+#               does not trust, as behind a school's web filter that inspects
+#               encrypted connections: after the summary the installer must
+#               say that the source cannot be reached, why and which hosts
+#               the web filter must let through, and erase nothing.
 # MODE bad-env: (network stick) a goldfish.env with an unquoted value
 #               followed by " #" on the GOLDFISH drive: the installer must
 #               stop with its message before asking anything. The console is
@@ -34,6 +40,15 @@
 # NVMe disk (network mode: and a blank 25 GB virtio disk), the stick as a USB
 # mass-storage device, a wired network card with a fixed MAC address and the
 # serial number GF-TEST-0001.
+#
+# Untrusted host (modes stick and blocked): a host of the stick's
+# required-hosts.json (stick: the first host of the last app source, that is
+# a .flatpakref's source if the list has one; blocked: the registry) is
+# pointed at the runner, where an HTTPS server answers with a self-signed
+# certificate. The live system's /etc/hosts gets the line through the
+# kernel argument systemd.set_credential_binary=tmpfiles.extra:... (test
+# only). Stick mode: the installer must warn that this app source cannot be
+# reached, with the source, the reason and the affected apps, and install.
 #
 # Test-only changes: the boot menu on the stick gets a serial console, a
 # longer timeout and the kernel argument goldfish.karg=..., with which the
@@ -96,6 +111,7 @@ fail() {
 case "$mode" in
     stick) expected_name=test-01 room=test number=01 ;;
     network) expected_name=vr1-03 room=vr1 number=03 ;;
+    blocked) expected_name=test-02 room=test number=02 ;;
     refuse | bad-env) ;;
     *) fail "unknown mode ${mode}" ;;
 esac
@@ -173,8 +189,11 @@ esp_at="${stick}@@$(offset 'EFI system partition')"
 # The console font of the live system (FONT= in its /etc/vconsole.conf),
 # from the squashfs on the stick's installer partition, for screen-check.py.
 debugfs -R "dump -p /LiveOS/squashfs.img ${work}/live.squashfs" "${stick}?offset=$(offset 'Goldfish installer')"
-unsquashfs -no-progress -d "$work/live" "$work/live.squashfs" etc/vconsole.conf usr/lib/kbd/consolefonts > /dev/null
+unsquashfs -no-progress -d "$work/live" "$work/live.squashfs" etc/vconsole.conf usr/lib/kbd/consolefonts \
+    usr/share/goldfish > /dev/null
 rm "$work/live.squashfs"
+# The sources the installer checks (from the image; older images have none).
+hosts_json=$work/live/usr/share/goldfish/required-hosts.json
 cat "$work/live/etc/vconsole.conf"
 font_name=$(sed -n 's/^FONT=//p' "$work/live/etc/vconsole.conf")
 console_font=""
@@ -199,6 +218,47 @@ if [ "$mode" = bad-env ]; then
     # A screen of 640x480 pixels: 80 columns of the 8x16 console font.
     test_args+=" video=efifb:640x480"
 fi
+if [ "$mode" = blocked ]; then
+    test_args+=" goldfish.room=test goldfish.number=02"
+fi
+# The untrusted host (see the top of this file).
+untrusted_host='' untrusted_source=''
+if [ "$mode" = stick ] || [ "$mode" = blocked ]; then
+    if [ -f "$hosts_json" ]; then
+        role=apps
+        [ "$mode" = blocked ] && role=image
+        read -r untrusted_source untrusted_host < <(jq -r --arg role "$role" \
+            '[.sources[] | select(.role == $role)] | last | "\(.name) \(.hosts[0].host)"' "$hosts_json")
+        if [ "$mode" = blocked ]; then
+            [ "$untrusted_host" = "${image%%/*}" ] || fail "the registry in required-hosts.json (${untrusted_host}) is not the host of IMAGE (${image})"
+        fi
+        log "untrusted host: ${untrusted_host} (source ${untrusted_source})"
+        jq -r --arg source "$untrusted_source" '.sources[] | select(.name == $source) | .apps[]' "$hosts_json" \
+            > "$work/untrusted-apps.txt"
+        openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=${untrusted_host}" \
+            -addext "subjectAltName=DNS:${untrusted_host}" \
+            -keyout "$work/untrusted-key.pem" -out "$work/untrusted-cert.pem" 2> /dev/null
+        # Port 443 on the runner is 10.0.2.2:443 in the VM (QEMU user network).
+        # shellcheck disable=SC2024 # the log belongs to the runner's user
+        sudo python3 - "$work/untrusted-cert.pem" "$work/untrusted-key.pem" \
+            > "$artifacts/untrusted-https-server.log" 2>&1 <<'PY' &
+import http.server, ssl, sys
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), http.server.SimpleHTTPRequestHandler)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain(sys.argv[1], sys.argv[2])
+server.socket = context.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+PY
+        sleep 2
+        curl -s -o /dev/null --cacert "$work/untrusted-cert.pem" --resolve "${untrusted_host}:443:127.0.0.1" \
+            "https://${untrusted_host}/" || fail "the HTTPS server with the untrusted certificate does not answer"
+        test_args+=" systemd.set_credential_binary=tmpfiles.extra:$(printf 'w+ /etc/hosts - - - - 10.0.2.2 %s\n' "$untrusted_host" | base64 -w 0)"
+    elif [ "$mode" = blocked ]; then
+        fail "the stick's live system has no required-hosts.json: the image is too old for this test"
+    else
+        echo "::warning::the stick's live system has no required-hosts.json (older image): no host check"
+    fi
+fi
 menu_args=()
 if [ "$mode" = refuse ]; then
     menu_args=(-e "s/goldfish\.source=network$/goldfish.source=stick/")
@@ -207,7 +267,7 @@ mtype -i "$esp_at" ::EFI/BOOT/grub.cfg > "$work/grub.cfg.orig"
 # The network stick (no oci/ on it) offers only the network entry.
 has_stick_entry=false
 grep -q -- '--id stick' "$work/grub.cfg.orig" && has_stick_entry=true
-if { [ "$mode" = refuse ] || [ "$mode" = bad-env ]; } && $has_stick_entry; then
+if { [ "$mode" = refuse ] || [ "$mode" = bad-env ] || [ "$mode" = blocked ]; } && $has_stick_entry; then
     fail "mode ${mode} needs the network stick (goldfish-netinstaller-*.img)"
 fi
 if [ "$mode" != stick ] && ! $has_stick_entry; then
@@ -216,7 +276,7 @@ if [ "$mode" != stick ] && ! $has_stick_entry; then
     pass "the network stick's boot menu has only the entry \"Install over the network\""
 fi
 sed "${menu_args[@]}" -e "s/^set timeout=.*/set timeout=20/" \
-    -e "s/goldfish\.source=\([a-z]*\)$/goldfish.source=\1 ${test_args}/" \
+    -e "s/goldfish\.source=\([a-z]*\)$/goldfish.source=\1 ${test_args//\//\\/}/" \
     -e "1i serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial" \
     "$work/grub.cfg.orig" > "$work/grub.cfg"
 mcopy -o -i "$esp_at" "$work/grub.cfg" ::EFI/BOOT/grub.cfg
@@ -236,6 +296,10 @@ if [ "$mode" = stick ]; then
     wallpaper_sum=$(sha256sum "$work/wallpaper.jpg" | cut -d " " -f 1)
     cmp -s "$work/wallpaper.jpg" "$repo/config/wallpaper.jpg" && fail "the test wallpaper equals the default"
     mcopy -i "$goldfish_at" "$work/wallpaper.jpg" ::wallpaper.jpg
+fi
+if [ "$mode" = blocked ]; then
+    printf '%s\r\n' "ADMIN_PASSWORD=${admin_password}" > "$work/goldfish.env"
+    mcopy -i "$goldfish_at" "$work/goldfish.env" ::goldfish.env
 fi
 if [ "$mode" = bad-env ]; then
     # Unquoted, the Wi-Fi name ends at " #": the installer must refuse it.
@@ -390,6 +454,54 @@ else
         --expect "Device name: ${expected_name}" --expect "EVERYTHING ON THIS DISK WILL BE ERASED."
 fi
 
+if [ "$mode" = blocked ]; then
+    wait_for 'STATE image-source-unreachable' 5 "the message that the registry cannot be reached"
+    sleep 3
+    screenshot 05-image-source-unreachable.png
+    serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+    grep -a 'hosts (image)' "$artifacts/installer.log" || true
+    grep -a -q "hosts (image): ${untrusted_source}: ${untrusted_host} (.*): certificate" "$artifacts/installer.log" ||
+        fail "the installer's log does not say that the certificate of ${untrusted_host} was rejected"
+    if $german; then
+        check_screen 05-image-source-unreachable.png --rule --margin --forbid 'STATE failed' --forbid '[a-zß]Ä' \
+            --expect "Keine Verbindung zu ${image}." \
+            --expect "Die Quelle ${untrusted_source} des Systems (Installation und Updates) ist nicht erreichbar: das Zertifikat von ${untrusted_host} wurde abgelehnt" \
+            --expect "Der Webfilter der Schule muss ${untrusted_host}" --expect "Es wurde nichts gelöscht." \
+            --expect "Weiter mit der Eingabetaste."
+    else
+        check_screen 05-image-source-unreachable.png --rule --margin --forbid 'STATE failed' \
+            --expect "No connection to ${image}." \
+            --expect "The source ${untrusted_source} of the system (installation and updates) cannot be reached: the certificate of ${untrusted_host} was rejected" \
+            --expect "The school's web filter must let ${untrusted_host}" --expect "Nothing was erased." \
+            --expect "Press Enter to continue."
+    fi
+    grep -a -E 'STATE (remove-stick-now|installing)' "$artifacts/installer.log" &&
+        fail "the installer went on although the registry cannot be reached"
+    [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
+    pass "with a certificate of ${untrusted_host} that the live system does not trust, the network installation stopped after the summary with the source, the reason and the hosts to let through; the disk is untouched"
+    echo "All checks passed (${mode})."
+    exit 0
+fi
+
+if [ "$mode" = stick ] && [ -n "$untrusted_host" ]; then
+    wait_for 'STATE app-sources-unreachable' 3 "the warning about the app source that cannot be reached"
+    sleep 2
+    screenshot 04b-app-sources-warning.png
+    if $german; then
+        check_screen 04b-app-sources-warning.png --rule --margin --forbid '[a-zß]Ä' \
+            --expect "Warnung: Nicht alle Quellen der Apps sind erreichbar." \
+            --expect "Die Quelle ${untrusted_source} ist nicht erreichbar: das Zertifikat von ${untrusted_host} wurde abgelehnt" \
+            --expect "Betroffene Apps:" --expect "Der Webfilter der Schule muss ${untrusted_host}" \
+            --expect "Die Installation geht weiter"
+    else
+        check_screen 04b-app-sources-warning.png --rule --margin \
+            --expect "Warning: not every source of the apps can be reached." \
+            --expect "The source ${untrusted_source} cannot be reached: the certificate of ${untrusted_host} was rejected" \
+            --expect "Affected apps:" --expect "The school's web filter must let ${untrusted_host}" \
+            --expect "The installation goes on"
+    fi
+fi
+
 if [ "$mode" = network ]; then
     wait_for 'STATE remove-stick-now' 10 "the message to remove the stick"
     sleep 1
@@ -402,13 +514,22 @@ if [ "$mode" = network ]; then
     # (it stays for 10 seconds).
     sleep 90
     screenshot 05b-installing.png
+    # bootc's own download progress (it runs in a pseudo-terminal), and no
+    # kernel messages in the middle of the screen. No --margin: bootc's
+    # progress lines fill the whole width.
+    check_screen 05b-installing.png --expect "Fetching layers" --forbid 'EXT4-fs'
     wait_for 'STATE installed' 45 "the end of the installation (from the registry)"
     sleep 1
     screenshot 05c-installed-restarting.png
+    check_screen 05c-installed-restarting.png --forbid 'EXT4-fs'
 else
+    wait_for 'STATE installing' 5 "the start of the installation (from the stick)"
+    sleep 30
+    screenshot 04c-installing.png
     wait_for 'STATE remove-stick-to-restart' 45 "the end of the installation (from the stick)"
     sleep 1
     screenshot 05-installed-remove-stick.png
+    check_screen 05-installed-remove-stick.png --forbid 'EXT4-fs'
     log "pulling the stick"
     monitor "device_del stick"
 fi
@@ -417,6 +538,31 @@ serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' >
 # Information only: whether NTP was reachable from the runner (the
 # installation goes on with the firmware's clock if not).
 grep -a -E 'clock' "$artifacts/installer.log" || true
+# The host check: every host's result is in the log.
+grep -a -E 'hosts \(' "$artifacts/installer.log" || true
+if [ "$mode" = network ]; then
+    grep -a -q -E 'hosts \(image\): .*: ok' "$artifacts/installer.log" || fail "the installer did not check the registry's hosts"
+    grep -a -q -E 'hosts \(apps\): .*: ok' "$artifacts/installer.log" || fail "the installer did not check the app sources"
+    grep -a -q -E 'hosts \((image|apps)\): .*: (certificate|dns|unreachable|http)' "$artifacts/installer.log" &&
+        fail "a host the devices need cannot be reached from the runner"
+    pass "network installation: the installer checked the registry's and the app sources' hosts; all reachable"
+fi
+if [ "$mode" = stick ] && [ -n "$untrusted_host" ]; then
+    grep -a -q "hosts (apps): ${untrusted_source}: ${untrusted_host} (.*): certificate" "$artifacts/installer.log" ||
+        fail "the installer's log does not say that the certificate of ${untrusted_host} was rejected"
+    pass "installation from the stick with a cable: the installer warned that the source ${untrusted_source} cannot be reached (certificate of ${untrusted_host} rejected, 04b-app-sources-warning.png) and installed"
+fi
+# bootc's progress in the journal (progress-log): readable lines, at most
+# one copy of a redrawn line a minute, not every redraw.
+serial | grep -a -E 'goldfish-bootc\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/bootc.log"
+progress_lines=$(grep -a -c 'Fetching layers' "$artifacts/bootc.log" || true)
+echo "bootc: ${progress_lines} progress lines in the journal"
+if [ "$mode" = network ]; then
+    [ "$progress_lines" -gt 0 ] || fail "bootc's download progress is not in the journal"
+    [ "$progress_lines" -lt 500 ] || fail "bootc's progress fills the journal (${progress_lines} lines)"
+    grep -a -q $'\e' "$artifacts/bootc.log" && fail "bootc's lines in the journal contain escape sequences"
+    pass "bootc's download progress is on the screen (05b-installing.png) and in the journal as ${progress_lines} readable lines"
+fi
 
 # --- 3. First boot from the disk ------------------------------------------------------
 

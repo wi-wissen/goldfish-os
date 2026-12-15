@@ -66,13 +66,22 @@ log "version ${version}, digest ${digest}"
 
 # bootc reads some settings of the image it installs from the system it runs
 # on (for example whether the image uses composefs). The live system gets the
-# image's copies of these files.
+# image's copies of these files, and the list of the sources a device needs
+# on the internet with the apps' names, which the installer checks before it
+# erases the disk (missing in images built before the list existed: then
+# the installer skips the check).
 log "settings of the image for bootc install"
 mkdir -p "$work/from-image"
 podman pull --quiet "$image_ref" > /dev/null
 podman run --rm --network none "$image_ref" \
-    tar -C / -c usr/lib/ostree/prepare-root.conf usr/lib/bootc/install |
+    sh -c 'cd / && tar -c usr/lib/ostree/prepare-root.conf usr/lib/bootc/install \
+        $(ls usr/share/goldfish/required-hosts.json usr/share/goldfish/app-titles.json 2> /dev/null)' |
     tar -C "$work/from-image" -x
+if [ -f "$work/from-image/usr/share/goldfish/required-hosts.json" ]; then
+    log "sources to check: $(jq -r '[.sources[].hosts[].host] | join(" ")' "$work/from-image/usr/share/goldfish/required-hosts.json")"
+else
+    log "the image has no required-hosts.json; the installer will not check the hosts"
+fi
 podman rmi "$image_ref" > /dev/null || true
 
 fedora_release=$(sed -n 's|^FROM quay.io/fedora/fedora-silverblue:\([0-9]*\).*|\1|p' "$repo/Containerfile" | head -n 1)
