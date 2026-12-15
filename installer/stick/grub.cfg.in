@@ -21,11 +21,11 @@ set timeout=@TIMEOUT@
 search --no-floppy --set=root --fs-uuid @ESP_UUID@
 
 menuentry '@ENTRY_STICK@' --id stick {
-    linux /goldfish/vmlinuz root=live:UUID=@LIVE_UUID@ rd.live.image rd.live.ram=1 rd.live.overlay.overlayfs=1 selinux=0 nomodeset fbcon=nodefer quiet loglevel=3 systemd.show_status=false goldfish.source=stick
+    linux /goldfish/vmlinuz root=live:UUID=@LIVE_UUID@ rd.live.image rd.live.ram=1 rd.overlay=1 selinux=0 nomodeset fbcon=nodefer quiet loglevel=3 systemd.show_status=false goldfish.source=stick
     initrd /goldfish/initrd.img
 }
 
 menuentry '@ENTRY_NETWORK@' --id network {
-    linux /goldfish/vmlinuz root=live:UUID=@LIVE_UUID@ rd.live.image rd.live.ram=1 rd.live.overlay.overlayfs=1 selinux=0 nomodeset fbcon=nodefer quiet loglevel=3 systemd.show_status=false goldfish.source=network
+    linux /goldfish/vmlinuz root=live:UUID=@LIVE_UUID@ rd.live.image rd.live.ram=1 rd.overlay=1 selinux=0 nomodeset fbcon=nodefer quiet loglevel=3 systemd.show_status=false goldfish.source=network
     initrd /goldfish/initrd.img
 }
