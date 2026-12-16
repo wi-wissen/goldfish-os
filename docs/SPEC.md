@@ -213,6 +213,19 @@ The root account is locked.
 - *Device setup*: asks the same questions as the installer (room, number, Wi-Fi, admin password, bookmarks) and applies them.
 - *Update now*: checks for a new image and downloads it immediately.
 
+## Optional feature: My files (network drives)
+
+*Scope addition approved by the maintainer on 16 Dec 2026; optional, off without its configuration file.*
+
+In the shared account a pupil or teacher signs in once to get their network drives: the home and exchange shares of the school server (SMB) or a WebDAV cloud (LernSax, Nextcloud).
+
+- **Configuration:** `/etc/goldfish/config/netdrives.json`, a JSON array of services: `name`, optional `domain` (SMB only; without it a user may type `DOMAIN\name`), `drives` with `name` and `url` (`smb://`, `dav://`, `davs://`; `{user}` is replaced by the typed username). If the file is missing, empty or invalid, nothing starts or shows: no window, no indicator, no menu entry; an invalid file gives one line in the journal.
+- **Sign-in window** at the start of the session of `schule` (not `admin`): username, password, the service (buttons for two or three, a list from four), *Anmelden* and *Ohne Anmeldung weiter*. A failure keeps the window open and says why (wrong username or password, server not reachable, untrusted certificate). All drives of the service are mounted with the one username and password; if one of several fails, the others stay and a notification names it.
+- **Mounting** with GIO/gvfs, as in Files: the drives appear in Files and in the file dialogs (also of the LibreOffice Flatpak), each with a bookmark under its name. The password is never saved (no keyring entry), logged or passed on a command line. Certificate checks are never skipped.
+- **Indicator** next to the clock: green dot and username when signed in, a click shows the drives, *Dateien öffnen* and *Abmelden* (unmounts all drives of the tool; with a file still open it says so and offers to disconnect anyway); grey dot and *Gast* otherwise, a click opens the window again. A small GNOME Shell extension shipped in the image draws it from what the tool reports over D-Bus, so it shows nothing while the tool does not run.
+- **Self-contained** in `netdrives/`, installed by `build/85-netdrives.sh`; an image without it drops that directory, the step and one `COPY` line.
+- Not part of this step: automatic sign-out when idle or when the screen blanks; a forgotten sign-out lasts until *Abmelden* or the next restart.
+
 ## Installer stick
 
 One USB stick installs every device: boot from it, answer two questions, and the rest runs unattended. GitHub Actions builds the stick as a single file, `goldfish-installer-<version>.img`, which is written to a USB stick with Rufus, balenaEtcher or Fedora Media Writer.
