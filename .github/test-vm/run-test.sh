@@ -326,19 +326,23 @@ localsend_alias_check() { # expected-name screenshot
     sleep 5
     wake_screen
     screenshot "$shot"
+    # Only the names of the settings and the two values that matter: the
+    # settings hold LocalSend's private key.
+    vm_root "cat ${prefs}" | jq '{keys: keys, alias: .["flutter.ls_alias"], whats_new: .["flutter.ls_whats_new"]}' \
+        > "$artifacts/${shot%.png}-settings.json" || fail "LocalSend's settings file ${prefs} cannot be read"
+    cat "$artifacts/${shot%.png}-settings.json"
     for _ in $(seq 24); do
         announced=$(vm_root "cat /run/goldfish-test-announcement.json")
         [ -n "$announced" ] && break
         vm_root "pgrep -f 'goldfish-localsend-probe.py announcemen[t]'" > /dev/null || break
         sleep 5
     done
-    echo "LocalSend's announcement (multicast 224.0.0.167:53317): ${announced}"
-    [ -n "$announced" ] || fail "no LocalSend announcement was seen: $(vm_root "cat /run/goldfish-test-announcement.err")"
-    # Only the names of the settings and the two values that matter: the
-    # settings hold LocalSend's private key.
-    vm_root "cat ${prefs}" | jq '{keys: keys, alias: .["flutter.ls_alias"], whats_new: .["flutter.ls_whats_new"]}' \
-        > "$artifacts/${shot%.png}-settings.json" || fail "LocalSend's settings file ${prefs} cannot be read"
-    cat "$artifacts/${shot%.png}-settings.json"
+    echo "LocalSend's announcement (multicast, port 53317): ${announced}"
+    if [ -z "$announced" ]; then
+        vm_root "ip -br addr; ip maddr; journalctl -b --no-pager -o cat _UID=1000 | grep -i -E 'discovery|multicast' | tail -n 20" \
+            > "$artifacts/${shot%.png}-network.txt" 2>&1 || true
+        fail "no LocalSend announcement was seen: $(vm_root "cat /run/goldfish-test-announcement.err") (${shot%.png}-network.txt)"
+    fi
     alias=$(json_value .alias "$info")
     [ "$alias" = "$expected" ] || fail "LocalSend's API gives the alias '${alias}', not the device name ${expected}"
     alias=$(json_value .alias "$announced")

@@ -4,7 +4,8 @@
     localsend-probe.py announcement SECONDS
         Run as root before LocalSend starts. LocalSend announces itself to
         other devices with a UDP datagram to the multicast group
-        224.0.0.167, port 53317, holding JSON with its alias. The datagram
+        224.0.0.167 (and an IPv6 group), port 53317, holding JSON with its
+        alias. The datagram
         is read from a packet socket, which sees what leaves the network
         interfaces without binding the port LocalSend itself uses. Prints
         the JSON of the first announcement, or exits 1 if none was seen.
@@ -29,16 +30,27 @@ import urllib.request
 
 GROUP = socket.inet_aton("224.0.0.167")
 PORT = 53317
+ETH_P_ALL = 0x0003
 ETH_P_IP = 0x0800
+ETH_P_IPV6 = 0x86DD
 
 
-def announcement(packet):
-    """The JSON of a LocalSend announcement in an IPv4 packet, or None."""
-    if len(packet) < 20 or packet[0] >> 4 != 4 or packet[9] != socket.IPPROTO_UDP:
+def announcement(packet, protocol):
+    """The JSON of a LocalSend announcement in an IP packet, or None: a UDP
+    datagram to port 53317 of a multicast group (IPv4 224.0.0.167; IPv6, in
+    LocalSend 1.19 ff12::fd3a:e420) holding JSON with an alias."""
+    if protocol == ETH_P_IP and len(packet) >= 20 and packet[0] >> 4 == 4:
+        if packet[9] != socket.IPPROTO_UDP or packet[16:20] != GROUP:
+            return None
+        header = (packet[0] & 0x0F) * 4
+    elif protocol == ETH_P_IPV6 and len(packet) >= 40 and packet[0] >> 4 == 6:
+        # Next header UDP (LocalSend's datagrams carry no extension
+        # headers), destination a multicast address (ff00::/8).
+        if packet[6] != socket.IPPROTO_UDP or packet[24] != 0xFF:
+            return None
+        header = 40
+    else:
         return None
-    if packet[16:20] != GROUP:
-        return None
-    header = (packet[0] & 0x0F) * 4
     if len(packet) < header + 8:
         return None
     _, dst_port, length, _ = struct.unpack("!HHHH", packet[header:header + 8])
@@ -53,15 +65,17 @@ def announcement(packet):
 
 def wait_for_announcement(seconds):
     deadline = time.monotonic() + seconds
-    # SOCK_DGRAM: the link layer header is removed, each packet starts with
-    # its IP header.
-    sock = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(ETH_P_IP))
+    # ETH_P_ALL: a packet socket for a single protocol (ETH_P_IP) only gets
+    # incoming packets, not the ones this device sends. SOCK_DGRAM: the link
+    # layer header is removed, each packet starts with its IP header.
+    sock = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(ETH_P_ALL))
     while (left := deadline - time.monotonic()) > 0:
         sock.settimeout(left)
         try:
-            message = announcement(sock.recv(65535))
+            packet, (_, protocol, *_) = sock.recvfrom(65535)
         except socket.timeout:
             break
+        message = announcement(packet, protocol)
         if message is not None:
             print(json.dumps(message), flush=True)
             return 0
