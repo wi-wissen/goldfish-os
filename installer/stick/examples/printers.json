@@ -15,7 +15,7 @@
     }
   ],
   "rooms": {
-    "204": ["Room-204", "Staff-Room"],
+    "r204": ["Room-204", "Staff-Room"],
     "default": ["Staff-Room"]
   }
 }

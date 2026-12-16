@@ -307,6 +307,8 @@ save_log_on_stick() {
 # (goldfish-config copy: every file is checked first, as the device checks
 # it; a file saved on Windows with a byte order mark or CRLF is fine). Stops
 # with the problems (file, line, reason) if a file cannot be used.
+# The files of the configuration package on the stick, for the summary.
+stick_files=''
 read_stick() {
     local output status
     if ! mount_goldfish; then
@@ -316,10 +318,11 @@ read_stick() {
     status=$?
     umount_goldfish
     case "$status" in
-        0) log "configuration package read from the stick: ${output:-no files}" ;;
-        3) log "STATE config-invalid"
+        0) stick_files=${output// /, }
+           log "configuration package read from the stick: ${output:-no files}" ;;
+        3) log "STATE config-invalid: ${output}"
            fail "$(t "The settings on the stick cannot be used:" "Die Einstellungen auf dem Stick lassen sich so nicht verwenden:") ${output}" ;;
-        *) log "STATE config-invalid"
+        *) log "STATE config-invalid: ${output//$'\n'/ | }"
            fail "$(t "The configuration files on the stick cannot be used:" "Die Konfigurationsdateien auf dem Stick lassen sich so nicht verwenden:")"$'\n'"${output}"$'\n'"$(t "Nothing was changed." "Es wurde nichts verändert.")" ;;
     esac
 }
@@ -786,6 +789,8 @@ while true; do
     printf '%s  %s%s%s\n' "$(t "Device name:" "Gerätename: ")" "$bold" "$device_name" "$normal"
     printf '%s  ' "$(t "Target disk:" "Zielplatte: ")"
     wrap 14 "${target_disk}  (${target_text})" | sed '1s/^ *//'
+    printf '%s  ' "$(t "From stick: " "Vom Stick:  ")"
+    wrap 14 "${stick_files:-$(t "no files" "keine Dateien")}" | sed '1s/^ *//'
     echo
     printf '%s%s%s\n\n' "$red" "$(t "EVERYTHING ON THIS DISK WILL BE ERASED." "ALLES AUF DIESER PLATTE WIRD GELÖSCHT.")" "$normal"
     log "STATE summary: ${device_name} on ${target_disk}"
