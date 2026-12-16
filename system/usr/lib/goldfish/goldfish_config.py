@@ -172,6 +172,29 @@ def decode(file, raw):
                       raw[:error.start].count(b"\n") + 1)
 
 
+# The messages of Python's JSON parser, in words for a teacher with Notepad.
+JSON_ERRORS = (
+    ("Illegal trailing comma", "a comma too many before } or ]",
+     "ein Komma zu viel vor } oder ]"),
+    ("Expecting property name", "expected a name in quotation marks (a comma too many?)",
+     "hier fehlt ein Name in Anführungszeichen (ein Komma zu viel?)"),
+    ("Expecting value", "expected a value (a comma too many, or a value missing?)",
+     "hier fehlt ein Wert (ein Komma zu viel oder ein fehlender Wert?)"),
+    ("Expecting ',' delimiter", "expected a comma (a comma or a quotation mark missing?)",
+     "hier fehlt ein Komma (ein fehlendes Komma oder Anführungszeichen?)"),
+    ("Expecting ':' delimiter", "expected a colon after the name",
+     "hier fehlt ein Doppelpunkt nach dem Namen"),
+    ("Unterminated string", "a text without closing quotation mark",
+     "ein Text ohne schließendes Anführungszeichen"),
+    ("Invalid control character", "a line break or tab inside a text",
+     "ein Zeilenumbruch oder Tabulator innerhalb eines Textes"),
+    ("Invalid \\escape", "a backslash \\ inside a text (write \\\\)",
+     "ein Backslash \\ innerhalb eines Textes (\\\\ schreiben)"),
+    ("Extra data", "more text after the end of the JSON (a { or [ too many?)",
+     "weiterer Text nach dem Ende des JSON (ein { oder [ zu viel?)"),
+)
+
+
 def parse(file, raw):
     """A Document from the bytes of FILE; raises ConfigError for a syntax
     error, with its line."""
@@ -181,15 +204,13 @@ def parse(file, raw):
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
-        hint_en = hint_de = ""
-        if error.msg.startswith(("Expecting property name", "Expecting value", "Illegal trailing comma")):
-            hint_en = " (a comma too many, or a missing value?)"
-            hint_de = " (ein Komma zu viel oder ein fehlender Wert?)"
-        elif error.msg.startswith("Expecting ',' delimiter"):
-            hint_en = " (a missing comma or quotation mark?)"
-            hint_de = " (ein fehlendes Komma oder Anführungszeichen?)"
-        raise problem(file, f"the JSON is not valid: {error.msg} in column {error.colno}{hint_en}.",
-                      f"das JSON ist ungültig: {error.msg} in Spalte {error.colno}{hint_de}.",
+        english, german = error.msg, error.msg
+        for start, en, de in JSON_ERRORS:
+            if error.msg.startswith(start):
+                english, german = en, de
+                break
+        raise problem(file, f"the JSON is not valid in column {error.colno}: {english}.",
+                      f"das JSON ist in Spalte {error.colno} ungültig: {german}.",
                       error.lineno)
     return Document(file, data, _lines_of_values(text))
 
