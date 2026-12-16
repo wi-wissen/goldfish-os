@@ -252,7 +252,9 @@ def set_wifi(wifi, secrets):
             password = keyfile_value(secrets["wifi_password"]) if secrets["wifi_password"] else None
         else:
             password = saved_wifi_value("[wifi-security]", "psk")
-        lines = ["[connection]", "id=goldfish-wifi", f"uuid={uuid.uuid4()}", "type=wifi",
+        # The same UUID as before: NetworkManager sees the same connection.
+        connection_uuid = saved_wifi_value("[connection]", "uuid") or str(uuid.uuid4())
+        lines = ["[connection]", "id=goldfish-wifi", f"uuid={connection_uuid}", "type=wifi",
                  "autoconnect=true", "", "[wifi]", "mode=infrastructure",
                  f"ssid={keyfile_value(wifi['ssid'])}"]
         if wifi.get("hidden"):
