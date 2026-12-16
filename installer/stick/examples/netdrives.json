@@ -6,5 +6,11 @@
       { "name": "My files", "url": "smb://server.school.example/{user}$" },
       { "name": "Shared", "url": "smb://server.school.example/shared" }
     ]
+  },
+  {
+    "name": "School cloud",
+    "drives": [
+      { "name": "Cloud", "url": "davs://cloud.school.example/remote.php/dav/files/{user}/" }
+    ]
   }
 ]
