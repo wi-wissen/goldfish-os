@@ -115,7 +115,7 @@ The image is Fedora Silverblue 45 (GNOME, Wayland) plus the items below. Desktop
 | Secrets | Flathub `org.gnome.World.Secrets` | Password manager for KeePass databases (`.kdbx`), opened from a USB stick or the cloud |
 | Resources | Flathub `net.nokyan.Resources` | Task manager: running apps, CPU, memory |
 | Impression | Flathub `io.gitlab.adhami3310.Impression` | Writing image files to USB sticks, for example the installer |
-| LocalSend | Flathub `org.localsend.localsend_app` | Sending files between nearby devices and phones; the firewall opens port 53317 for it |
+| LocalSend | Flathub `org.localsend.localsend_app` | Sending files between nearby devices and phones; the firewall opens port 53317 for it; shows other devices the device name instead of a random alias |
 | Network Displays | Flathub `org.gnome.NetworkDisplays` | Sending the screen to Miracast and Chromecast projectors |
 | Device Info | own tool in the image | Device name, running version, update state |
 
