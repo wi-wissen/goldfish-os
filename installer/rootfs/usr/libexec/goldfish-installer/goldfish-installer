@@ -530,10 +530,16 @@ connect_and_resolve() {
         nm-online -q -t 30 || log "network: Wi-Fi did not connect"
     fi
     sync_clock
+    # TRIAL BRANCHES ONLY (not for main): a stick built from a trial image
+    # installs that image over the network instead of :latest.
+    local tag=latest trial
+    trial=$(env_get "$(payload_dir)/image.env" VERSION 2> /dev/null || true)
+    umount "$payload_mnt" 2> /dev/null || true
+    case "$trial" in trial-*) tag=$trial; log "TRIAL: network installation of ${image}:${tag}" ;; esac
     for i in $(seq 5); do
         if answer=$(skopeo inspect --retry-times 2 \
             --format '{{.Digest}} {{index .Labels "org.opencontainers.image.version"}}' \
-            "docker://${image}:latest" 2>> "$logfile"); then
+            "docker://${image}:${tag}" 2>> "$logfile"); then
             read -r image_digest image_version <<< "$answer"
             log "registry: ${image}:latest is ${image_version} (${image_digest})"
             return 0

@@ -754,6 +754,9 @@ if [ "$mode" = stick ]; then
 else
     # The version :latest pointed to (the installer pins its digest).
     expected_version=$(skopeo inspect "docker://${image}:latest" | jq -r '.Labels["org.opencontainers.image.version"]')
+    # TRIAL BRANCHES ONLY: a trial stick installs its own trial image.
+    stick_version=$(sed -n 's/^version=//p' "$(dirname "$stick_src")/stick.env")
+    case "$stick_version" in trial-*) expected_version=$stick_version ;; esac
 fi
 expected="${expected_name}${sep}${room}${sep}${number}${sep}${mac}${sep}${sep}${serial_number}${sep}$(TZ=$timezone date +%Y-%m-%d)${sep}${expected_version}"
 head -n 1 "$artifacts/inventory.csv" | grep -q "^name${sep}room${sep}number${sep}mac_wired${sep}mac_wireless${sep}serial${sep}date${sep}image_version"$'\r'"$" ||
