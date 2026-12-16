@@ -13,6 +13,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
+import Shell from 'gi://Shell';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -22,6 +23,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 const BUS_NAME = 'io.github.wi_wissen.GoldfishOS.NetDrives';
 const OBJECT_PATH = '/io/github/wi_wissen/GoldfishOS/NetDrives';
 const INTERFACE = 'io.github.wi_wissen.GoldfishOS.NetDrives1';
+const DESKTOP_FILE = `${BUS_NAME}.desktop`;
 
 // Not signed in, a click opens the sign-in window instead of the menu.
 class NetDrivesMenu extends PopupMenu.PopupMenu {
@@ -38,7 +40,7 @@ class GoldfishNetDrivesIndicator extends PanelMenu.Button {
     _init() {
         super._init(0.5, 'Goldfish netdrives');
         this.setMenu(new NetDrivesMenu(this, 0.5, St.Side.TOP));
-        this.menu.onGuestClick = () => this._call('ShowSignIn', null);
+        this.menu.onGuestClick = () => this._showSignIn();
 
         const box = new St.BoxLayout({style_class: 'goldfish-netdrives-box'});
         this._dot = new St.Widget({
@@ -49,6 +51,17 @@ class GoldfishNetDrivesIndicator extends PanelMenu.Button {
         box.add_child(this._dot);
         box.add_child(this._label);
         this.add_child(box);
+    }
+
+    // Opened the way the start menu opens an app, so that the window gets
+    // the keyboard focus (GNOME passes it an activation token); the running
+    // goldfish-netdrives receives it as "activate" and shows its window.
+    _showSignIn() {
+        const app = Shell.AppSystem.get_default().lookup_app(DESKTOP_FILE);
+        if (app)
+            app.activate();
+        else
+            this._call('ShowSignIn', null);
     }
 
     _call(method, parameters) {
