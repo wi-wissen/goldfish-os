@@ -30,6 +30,7 @@
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
           <a href="./" aria-current="page">Installation</a>
+          <a href="../config/">Configuration</a>
           <a href="../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
@@ -63,7 +64,7 @@
             <ul class="facts">
               <li><b>One file of 650 MiB</b> to download, 1.3 GiB on the stick</li>
               <li><b>USB stick of 2 GB</b> or more</li>
-              <li>Installs <b>over the network</b>: by cable, or with the Wi-Fi from <code>goldfish.env</code></li>
+              <li>Installs <b>over the network</b>: by cable, or with the Wi-Fi from <code>network.json</code></li>
               <li>The stick can be pulled as soon as the installer says so, before the copy starts</li>
             </ul>
             <p class="use">Quick to download and to write onto several sticks.</p>
@@ -126,19 +127,9 @@
           <li class="card text-only" id="settings">
             <div>
               <h3>Put your settings on the stick <span class="optional">Optional</span></h3>
-              <p>On the GOLDFISH drive, copy <code>goldfish.env.example</code>, name the copy <code>goldfish.env</code> and fill it in with Notepad, TextEdit or any other text editor:</p>
-              <pre class="code">ADMIN_PASSWORD="…"
-WIFI_SSID="School Wi-Fi"
-WIFI_PASSWORD="…"
-#WIFI_HIDDEN=yes
-#BOOKMARKS="LernSax|https://www.lernsax.de;Timetable|https://example.org/plan"</pre>
-              <ul>
-                <li><code>ADMIN_PASSWORD</code>: the password of the account <code>admin</code> on every device installed from this stick.</li>
-                <li><code>WIFI_SSID</code> and <code>WIFI_PASSWORD</code>: the Wi-Fi the devices join (WPA2 or WPA3 personal, a password of 8 to 63 characters). Leave both out for devices on a cable only. <code>WIFI_HIDDEN=yes</code> is for a network that does not show its name.</li>
-                <li><code>BOOKMARKS</code>: bookmarks for the Firefox toolbar, as <code>Title|URL</code>, separated by <code>;</code>.</li>
-                <li>A picture named <code>wallpaper.jpg</code> on the drive replaces the default desktop background on these devices.</li>
-              </ul>
-              <p>Without <code>goldfish.env</code>, the installer asks for the Wi-Fi and the admin password on every device. It stops before erasing anything if a value would not work, for example the example password. These passwords live only on the stick and on the devices, never in the repository: keep the stick in a safe place.</p>
+              <p>The settings for the devices are small text files on the GOLDFISH drive, one per topic: <code>secrets.json</code> for the admin and Wi-Fi passwords, <code>network.json</code> for the Wi-Fi, <code>desktop.json</code> for bookmarks and wallpaper, <code>printers.json</code> for printers per room and a few more. The folder <code>examples</code> on the drive has one example of each: copy the ones you need to the top of the drive and fill them in with Notepad, TextEdit or any other text editor.</p>
+              <p>Every file is optional. Without <code>secrets.json</code>, the installer asks for the admin password on every device; without <code>network.json</code>, the devices use a cable only. The installer checks every file before it erases anything and names the file, the line and the problem. The passwords live only on the stick and on the devices, never in the repository: keep the stick in a safe place.</p>
+              <p><a href="../config/">All files, keys and examples: the configuration files</a></p>
             </div>
           </li>
 
@@ -146,7 +137,7 @@ WIFI_PASSWORD="…"
             <div>
               <h3>Start the computer from the stick</h3>
               <p>Plug in the stick and switch the computer on. Choose the stick in the firmware's boot menu; the key that opens it depends on the manufacturer.</p>
-              <p>On the full stick, <em>Install from this stick</em> is preselected and starts by itself after a few seconds; the second entry is <em>Install over the network</em>. The network stick has only <em>Install over the network</em>, which uses a network cable if there is one and otherwise the Wi-Fi from <code>goldfish.env</code>.</p>
+              <p>On the full stick, <em>Install from this stick</em> is preselected and starts by itself after a few seconds; the second entry is <em>Install over the network</em>. The network stick has only <em>Install over the network</em>, which uses a network cable if there is one and otherwise the Wi-Fi from <code>network.json</code>.</p>
             </div>
             <div>
               <figure class="shot">
@@ -167,16 +158,10 @@ WIFI_PASSWORD="…"
           <li class="card" id="questions">
             <div>
               <h3>Answer the questions</h3>
-              <p>If there is no <code>goldfish.env</code> on the stick, the installer first asks for the Wi-Fi name, the Wi-Fi password and the admin password. Passwords are typed twice and not shown.</p>
-              <p>Then come the two questions every installation asks: <strong>room</strong> and <strong>number</strong>, in letters and digits, for example <code>204</code>, <code>vr1</code> or <code>laptop</code> and <code>07</code>. The device is named after them, here <code>vr1-03</code>.</p>
+              <p>If there is no <code>secrets.json</code> on the stick, the installer first asks for the admin password, and for the Wi-Fi password if <code>network.json</code> names a Wi-Fi. Passwords are typed twice and not shown.</p>
+              <p>Then come the two questions for <strong>room</strong> and <strong>number</strong>, unless a <code>device.json</code> on the stick answers them, in letters and digits, for example <code>204</code>, <code>vr1</code> or <code>laptop</code> and <code>07</code>. The device is named after them, here <code>vr1-03</code>.</p>
             </div>
             <div>
-              <figure class="shot">
-                <a class="zoom" href="../img/install/settings-788.webp" data-zoom="install">
-                  <img src="../img/install/settings-788.webp" width="788" height="163" loading="lazy" alt="Installer screen in German: there is no goldfish.env on the stick, please enter the settings for this device. Below it the question for the Wi-Fi name.">
-                </a>
-                <figcaption>Only without <code>goldfish.env</code>: the installer asks for the settings of the device.</figcaption>
-              </figure>
               <figure class="shot">
                 <a class="zoom" href="../img/install/room-number-608.webp" data-zoom="install">
                   <img src="../img/install/room-number-608.webp" width="608" height="148" loading="lazy" alt="Installer screen in German with the answers room vr1 and number 03.">
@@ -203,7 +188,7 @@ WIFI_PASSWORD="…"
           <li class="card" id="summary">
             <div>
               <h3>Check the summary</h3>
-              <p>The installer shows the device name and the target disk for five seconds. Any key cancels, and the questions start again. Otherwise it writes a line for the device into <code>inventory.csv</code> on the stick and then erases the disk.</p>
+              <p>The installer shows the device name, the target disk and the configuration files it found on the stick for five seconds. Any key cancels, and the questions start again. Otherwise it writes a line for the device into <code>inventory.csv</code> on the stick and then erases the disk.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/install/summary-648.webp" data-zoom="install">
@@ -296,7 +281,7 @@ WIFI_PASSWORD="…"
           </div>
           <div class="card">
             <h3>Change settings later</h3>
-            <p>The <code>admin</code> account has the tool <em>Device setup</em>, which asks the same questions as the installer and applies the answers. Updates arrive by themselves.</p>
+            <p>The <code>admin</code> account has the tool <em>Device setup</em>. It shows the configuration of the device, one page per topic, changes room, number, Wi-Fi, bookmarks, wallpaper and pointer speed, and with <em>Read from stick</em> applies the configuration files of a stick. Updates arrive by themselves. <a href="../config/#later">More on changing settings later</a></p>
           </div>
         </div>
         <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#installer-stick">README on GitHub</a>.</p>

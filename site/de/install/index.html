@@ -30,6 +30,7 @@
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
           <a href="./" aria-current="page">Installation</a>
+          <a href="../config/">Konfiguration</a>
           <a href="../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
@@ -63,7 +64,7 @@
             <ul class="facts">
               <li><b>Eine Datei mit 650 MiB</b> zum Herunterladen, 1,3 GiB auf dem Stick</li>
               <li><b>USB-Stick ab 2 GB</b></li>
-              <li>Installiert <b>über das Netzwerk</b>: per Kabel oder mit dem WLAN aus <code>goldfish.env</code></li>
+              <li>Installiert <b>über das Netzwerk</b>: per Kabel oder mit dem WLAN aus <code>network.json</code></li>
               <li>Der Stick darf abgezogen werden, sobald der Installer es sagt, noch bevor das Kopieren beginnt</li>
             </ul>
             <p class="use">Schnell heruntergeladen und schnell auf mehrere Sticks geschrieben.</p>
@@ -126,19 +127,9 @@
           <li class="card text-only" id="settings">
             <div>
               <h3>Einstellungen auf den Stick legen <span class="optional">Optional</span></h3>
-              <p>Auf dem Laufwerk GOLDFISH die Datei <code>goldfish.env.example</code> kopieren, die Kopie <code>goldfish.env</code> nennen und mit dem Editor, TextEdit oder einem anderen Texteditor ausfüllen:</p>
-              <pre class="code">ADMIN_PASSWORD="…"
-WIFI_SSID="Schul-WLAN"
-WIFI_PASSWORD="…"
-#WIFI_HIDDEN=yes
-#BOOKMARKS="LernSax|https://www.lernsax.de;Vertretungsplan|https://example.org/plan"</pre>
-              <ul>
-                <li><code>ADMIN_PASSWORD</code>: das Passwort des Kontos <code>admin</code> auf jedem Rechner, der von diesem Stick installiert wird.</li>
-                <li><code>WIFI_SSID</code> und <code>WIFI_PASSWORD</code>: das WLAN, in das sich die Rechner einwählen (WPA2 oder WPA3 Personal, Passwort mit 8 bis 63 Zeichen). Für Rechner nur am Kabel beide weglassen. <code>WIFI_HIDDEN=yes</code> gilt für ein Netz, das seinen Namen nicht anzeigt.</li>
-                <li><code>BOOKMARKS</code>: Lesezeichen für die Firefox-Symbolleiste, als <code>Titel|URL</code>, getrennt durch <code>;</code>.</li>
-                <li>Ein Bild mit dem Namen <code>wallpaper.jpg</code> auf dem Laufwerk ersetzt auf diesen Rechnern das Standard-Hintergrundbild.</li>
-              </ul>
-              <p>Ohne <code>goldfish.env</code> fragt der Installer auf jedem Rechner nach WLAN und Admin-Passwort. Er bricht ab, bevor er etwas löscht, wenn ein Wert nicht funktionieren würde, zum Beispiel das Beispiel-Passwort. Die Passwörter liegen nur auf dem Stick und auf den Rechnern, nie im Repository: Den Stick gut aufbewahren.</p>
+              <p>Die Einstellungen für die Rechner sind kleine Textdateien auf dem Laufwerk GOLDFISH, eine pro Thema: <code>secrets.json</code> für Admin- und WLAN-Passwort, <code>network.json</code> für das WLAN, <code>desktop.json</code> für Lesezeichen und Hintergrundbild, <code>printers.json</code> für Drucker pro Raum und ein paar weitere. Im Ordner <code>examples</code> auf dem Laufwerk liegt zu jeder ein Beispiel: Die benötigten Dateien nach oben auf das Laufwerk kopieren und mit dem Editor, TextEdit oder einem anderen Texteditor ausfüllen.</p>
+              <p>Jede Datei ist freiwillig. Ohne <code>secrets.json</code> fragt der Installer auf jedem Rechner nach dem Admin-Passwort, ohne <code>network.json</code> nutzen die Rechner nur das Kabel. Der Installer prüft jede Datei, bevor er etwas löscht, und nennt Datei, Zeile und Problem. Die Passwörter liegen nur auf dem Stick und auf den Rechnern, nie im Repository: Den Stick gut aufbewahren.</p>
+              <p><a href="../config/">Alle Dateien, Schlüssel und Beispiele: die Konfigurationsdateien</a></p>
             </div>
           </li>
 
@@ -146,7 +137,7 @@ WIFI_PASSWORD="…"
             <div>
               <h3>Rechner vom Stick starten</h3>
               <p>Stick einstecken und den Rechner einschalten. Im Bootmenü der Firmware den Stick wählen; mit welcher Taste es sich öffnet, hängt vom Hersteller ab.</p>
-              <p>Auf dem vollen Stick ist <em>Von diesem Stick installieren</em> vorgewählt und startet nach ein paar Sekunden von selbst; der zweite Eintrag ist <em>Aus dem Netzwerk installieren</em>. Der Netzwerk-Stick hat nur <em>Aus dem Netzwerk installieren</em>. Dieser Eintrag nimmt ein Netzwerkkabel, wenn eines steckt, und sonst das WLAN aus <code>goldfish.env</code>.</p>
+              <p>Auf dem vollen Stick ist <em>Von diesem Stick installieren</em> vorgewählt und startet nach ein paar Sekunden von selbst; der zweite Eintrag ist <em>Aus dem Netzwerk installieren</em>. Der Netzwerk-Stick hat nur <em>Aus dem Netzwerk installieren</em>. Dieser Eintrag nimmt ein Netzwerkkabel, wenn eines steckt, und sonst das WLAN aus <code>network.json</code>.</p>
             </div>
             <div>
               <figure class="shot">
@@ -167,16 +158,10 @@ WIFI_PASSWORD="…"
           <li class="card" id="questions">
             <div>
               <h3>Fragen beantworten</h3>
-              <p>Liegt keine <code>goldfish.env</code> auf dem Stick, fragt der Installer zuerst nach WLAN-Name, WLAN-Passwort und Admin-Passwort. Passwörter werden zweimal eingegeben und nicht angezeigt.</p>
-              <p>Dann kommen die zwei Fragen jeder Installation: <strong>Raum</strong> und <strong>Nummer</strong>, aus Buchstaben und Ziffern, zum Beispiel <code>204</code>, <code>vr1</code> oder <code>laptop</code> und <code>07</code>. Daraus wird der Name des Rechners, hier <code>vr1-03</code>.</p>
+              <p>Liegt keine <code>secrets.json</code> auf dem Stick, fragt der Installer zuerst nach dem Admin-Passwort und, wenn <code>network.json</code> ein WLAN nennt, nach dem WLAN-Passwort. Passwörter werden zweimal eingegeben und nicht angezeigt.</p>
+              <p>Dann kommen die zwei Fragen nach <strong>Raum</strong> und <strong>Nummer</strong>, außer eine <code>device.json</code> auf dem Stick beantwortet sie, aus Buchstaben und Ziffern, zum Beispiel <code>204</code>, <code>vr1</code> oder <code>laptop</code> und <code>07</code>. Daraus wird der Name des Rechners, hier <code>vr1-03</code>.</p>
             </div>
             <div>
-              <figure class="shot">
-                <a class="zoom" href="../../img/install/settings-788.webp" data-zoom="install">
-                  <img src="../../img/install/settings-788.webp" width="788" height="163" loading="lazy" alt="Installer-Bildschirm: Auf dem Stick liegt keine goldfish.env. Bitte die Einstellungen für dieses Gerät eingeben. Darunter die Frage nach dem WLAN-Namen.">
-                </a>
-                <figcaption>Nur ohne <code>goldfish.env</code>: Der Installer fragt nach den Einstellungen des Geräts.</figcaption>
-              </figure>
               <figure class="shot">
                 <a class="zoom" href="../../img/install/room-number-608.webp" data-zoom="install">
                   <img src="../../img/install/room-number-608.webp" width="608" height="148" loading="lazy" alt="Installer-Bildschirm mit den Antworten Raum vr1 und Nummer 03.">
@@ -203,7 +188,7 @@ WIFI_PASSWORD="…"
           <li class="card" id="summary">
             <div>
               <h3>Zusammenfassung prüfen</h3>
-              <p>Der Installer zeigt fünf Sekunden lang Gerätenamen und Zielplatte. Eine beliebige Taste bricht ab, und die Fragen beginnen von vorn. Sonst schreibt er eine Zeile für den Rechner in <code>inventory.csv</code> auf dem Stick und löscht dann die Platte.</p>
+              <p>Der Installer zeigt fünf Sekunden lang Gerätenamen, Zielplatte und die Konfigurationsdateien, die er auf dem Stick gefunden hat. Eine beliebige Taste bricht ab, und die Fragen beginnen von vorn. Sonst schreibt er eine Zeile für den Rechner in <code>inventory.csv</code> auf dem Stick und löscht dann die Platte.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/install/summary-648.webp" data-zoom="install">
@@ -296,7 +281,7 @@ WIFI_PASSWORD="…"
           </div>
           <div class="card">
             <h3>Später etwas ändern</h3>
-            <p>Das Konto <code>admin</code> hat das Werkzeug <em>Geräte-Einrichtung</em>, das dieselben Fragen wie der Installer stellt und die Antworten übernimmt. Updates kommen von selbst.</p>
+            <p>Das Konto <code>admin</code> hat das Werkzeug <em>Geräte-Einrichtung</em>. Es zeigt die Konfiguration des Rechners, eine Seite pro Thema, ändert Raum, Nummer, WLAN, Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit und übernimmt mit <em>Vom Stick einlesen</em> die Konfigurationsdateien eines Sticks. Updates kommen von selbst. <a href="../config/#later">Mehr zum späteren Ändern</a></p>
           </div>
         </div>
         <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#installer-stick" hreflang="en">README auf GitHub</a> (auf Englisch).</p>
