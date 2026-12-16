@@ -341,7 +341,7 @@ log "check 27c: no keyring entry, the password nowhere"
 as_schule "secret-tool search --all --unlock server schulserver 2>&1; secret-tool search --all --unlock protocol smb 2>&1" \
     > "$artifacts/netdrives-keyring.txt" || true
 cat "$artifacts/netdrives-keyring.txt"
-grep -q -i "secret\|attribute" "$artifacts/netdrives-keyring.txt" && fail "the keyring has an entry for the server (netdrives-keyring.txt)"
+grep -q -E "^(secret|attribute\.)" "$artifacts/netdrives-keyring.txt" && fail "the keyring has an entry for the server (netdrives-keyring.txt)"
 nd_password_nowhere "signed in"
 pass "check 27c: no keyring entry for the server; the password is in no file of schule, in /etc, the journal or a command line"
 
@@ -365,7 +365,7 @@ grep -q "Tauschlaufwerk" <<< "$text" || fail "Files does not show the drive Taus
 grep -q "Lesetagebuch" <<< "$text" || fail "Files does not show the content of Eigene Dateien (netdrives-files.png)"
 as_schule "cat ~/.config/gtk-3.0/bookmarks" | tee "$artifacts/netdrives-bookmarks.txt"
 grep -q " Eigene Dateien$" "$artifacts/netdrives-bookmarks.txt" || fail "no bookmark 'Eigene Dateien'"
-as_schule "gapplication action org.gnome.Nautilus app.quit 2> /dev/null || pkill -u schule -x nautilus" || true
+as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
 sleep 2
 pass "check 27c: a click on the indicator opens its menu with the drives, 'Dateien öffnen' and 'Abmelden' (netdrives-menu.png); 'Dateien öffnen' shows Eigene Dateien in Files, with both drives as bookmarks in the sidebar (netdrives-files.png)"
 
@@ -455,7 +455,7 @@ grep -q "read back: Gespeichert in der Schulcloud" "$artifacts/netdrives-lo-dav.
 wake_screen
 screenshot netdrives-dav.png
 nd_password_nowhere "WebDAV"
-as_schule "secret-tool search --all --unlock server schulserver 2>&1" | grep -q -i secret && fail "the keyring has an entry for the WebDAV server"
+as_schule "secret-tool search --all --unlock server schulserver 2>&1" | grep -q -E "^(secret|attribute\.)" && fail "the keyring has an entry for the WebDAV server"
 pass "check 27e: a click on 'Gast' opened the window; signed in to Schulcloud (WebDAV): mounted, a file and a LibreOffice document arrived on the server, no keyring entry, the password nowhere (netdrives-dav.png, netdrives-lo-dav.txt)"
 
 # --- 27f: after a restart -------------------------------------------------
