@@ -64,6 +64,9 @@
 #                 image update and the app update without a password (twice
 #                 at once runs them once; again right after starts nothing)
 #                 and nothing else; the window shows the result
+#        check 26 LocalSend tells other devices the device name as its alias
+#                 (multicast announcement and HTTP API), also after the
+#                 device was renamed and restarted
 #   Screenshots (1920x1080), the serial console and the journals end up in
 #   WORKDIR/artifacts.
 #
@@ -289,6 +292,60 @@ ocr_inverted() { # screenshot
 close_app() { # app-id
     as_schule "flatpak kill $1" 2> /dev/null || true
     sleep 2
+}
+
+# Starts LocalSend in schule's session and checks that it tells other
+# devices the device name as its alias, both in its multicast announcement
+# and in the answer of its HTTP API (localsend-probe.py), and that its
+# settings still hold that alias afterwards. Screenshot of its window.
+localsend_alias_check() { # expected-name screenshot
+    local expected=$1 shot=$2 info="" announced="" alias
+    local prefs=/var/home/schule/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json
+    [ "$(vm_ssh hostname)" = "$expected" ] || fail "the device name is $(vm_ssh hostname), not ${expected}"
+    close_app org.localsend.localsend_app
+    vm_ssh "cat > /tmp/goldfish-localsend-probe.py" < "$here/localsend-probe.py"
+    # Listens (as root, in the background) before LocalSend starts and announces itself.
+    vm_root "rm -f /run/goldfish-test-announcement.json; setsid -f python3 -I /tmp/goldfish-localsend-probe.py announcement 120 \
+        > /run/goldfish-test-announcement.json 2> /run/goldfish-test-announcement.err < /dev/null"
+    sleep 2
+    in_session goldfish-test-localsend-${shot%.png} flatpak run org.localsend.localsend_app
+    for _ in $(seq 24); do
+        sleep 5
+        info=$(vm_ssh "python3 -I /tmp/goldfish-localsend-probe.py info" 2> /dev/null) && break
+        info=""
+    done
+    echo "LocalSend's API (/api/localsend/v2/info): ${info}"
+    [ -n "$info" ] || fail "LocalSend's API did not answer on port 53317"
+    sleep 5
+    wake_screen
+    screenshot "$shot"
+    for _ in $(seq 24); do
+        announced=$(vm_root "cat /run/goldfish-test-announcement.json")
+        [ -n "$announced" ] && break
+        vm_root "pgrep -f 'goldfish-localsend-probe.py announcemen[t]'" > /dev/null || break
+        sleep 5
+    done
+    echo "LocalSend's announcement (multicast 224.0.0.167:53317): ${announced}"
+    [ -n "$announced" ] || fail "no LocalSend announcement was seen: $(vm_root "cat /run/goldfish-test-announcement.err")"
+    # Only the names of the settings and the two values that matter: the
+    # settings hold LocalSend's private key.
+    vm_root "cat ${prefs}" | jq '{keys: keys, alias: .["flutter.ls_alias"], whats_new: .["flutter.ls_whats_new"]}' \
+        > "$artifacts/${shot%.png}-settings.json" || fail "LocalSend's settings file ${prefs} cannot be read"
+    cat "$artifacts/${shot%.png}-settings.json"
+    alias=$(json_value .alias "$info")
+    [ "$alias" = "$expected" ] || fail "LocalSend's API gives the alias '${alias}', not the device name ${expected}"
+    alias=$(json_value .alias "$announced")
+    [ "$alias" = "$expected" ] || fail "LocalSend announces the alias '${alias}', not the device name ${expected}"
+    alias=$(jq -r .alias "$artifacts/${shot%.png}-settings.json")
+    [ "$alias" = "$expected" ] || fail "LocalSend's settings hold the alias '${alias}' after the start, not ${expected}"
+    # The window shows the alias in the middle; only noted, the checks above decide.
+    if grep -q -F "$expected" <<< "$(ocr "$shot")"; then
+        echo "the LocalSend window shows ${expected} (${shot})"
+    else
+        echo "note: OCR did not find ${expected} on ${shot}; see the screenshot"
+    fi
+    close_app org.localsend.localsend_app
+    vm_root "pkill -f 'goldfish-localsend-probe.py announcemen[t]'; rm -f /run/goldfish-test-announcement.*" || true
 }
 
 # At the end, also after a failure: save the journals of the Goldfish units
@@ -1049,6 +1106,13 @@ if grep -q -i -E "Copyright|Ich verstehe|I understand|Disclaimer" <<< "$paraboli
     fail "Parabolic shows its copyright notice (app-org.nickvision.tubeconverter.png)"
 fi
 pass "check 17b: Parabolic imported the setting from the home template and showed no copyright notice (app-org.nickvision.tubeconverter.png)"
+
+log "check 26a: LocalSend tells other devices the device name (test-01) as its alias"
+# The reset wrote the alias into LocalSend's settings at this (the first)
+# boot, before LocalSend was installed; LocalSend has run once since (check
+# 17) and must have kept it.
+localsend_alias_check test-01 localsend-alias-1.png
+pass "check 26a: LocalSend announces test-01 (multicast and HTTP API) and keeps it in its settings after its first start (localsend-alias-1.png, localsend-alias-1-settings.json)"
 
 log "check 18: Video Player plays H.264, H.265 and VP9 (the default app for videos)"
 "$here/make-test-videos.sh" "$work/videos"
@@ -2544,6 +2608,14 @@ booted=$(json_value .status.booted.image.version "$(vm_root "bootc status --form
 [ "$booted" = "$version" ] || fail "after Power Off and switching on, ${booted} runs instead of the staged ${version}"
 wait_for_desktop
 pass "check 25b: Power Off from schule's session (the call of the system menu and the start menu) started the power off after ${poweroff_delay} s, without a dialog; the VM was off after ${poweroff_seconds} s, and the staged update ${version} runs after switching on (poweroff-no-dialog.png, poweroff-request.log)"
+
+log "check 26b: after the device was renamed (test-02) and restarted, LocalSend uses the new name"
+localsend_alias_check test-02 localsend-alias-2.png
+jq -e '.whats_new != null' "$artifacts/localsend-alias-2-settings.json" > /dev/null ||
+    fail "the reset did not write LocalSend's installed version (flutter.ls_whats_new)"
+vm_root "journalctl -b -u goldfish-reset-home.service --no-pager -o cat" | grep "LocalSend alias" ||
+    fail "the reset did not log LocalSend's alias"
+pass "check 26b: after Device setup renamed the device and a restart, LocalSend announces test-02 (multicast and HTTP API) in schule's fresh home (localsend-alias-2.png, localsend-alias-2-settings.json)"
 
 # --- 3. Failures at boot and the boot menu (last restart) ------------------
 
