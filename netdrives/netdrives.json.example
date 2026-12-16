@@ -1,0 +1,16 @@
+[
+  {
+    "name": "Schulserver",
+    "domain": "SCHULE",
+    "drives": [
+      {"name": "Eigene Dateien", "url": "smb://server.schule.local/{user}$"},
+      {"name": "Tauschlaufwerk", "url": "smb://server.schule.local/tausch"}
+    ]
+  },
+  {
+    "name": "LernSax",
+    "drives": [
+      {"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}
+    ]
+  }
+]

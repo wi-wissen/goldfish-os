@@ -1,0 +1,12 @@
+# The window's name and icon in the taskbar. Not in the start menu
+# (NoDisplay): the program starts with the session (goldfish-netdrives.service)
+# and the panel indicator opens its window again.
+[Desktop Entry]
+Type=Application
+Name=My files
+Name[de]=Meine Dateien
+Comment=Sign in to get your network drives
+Comment[de]=Anmelden, um die Netzlaufwerke zu holen
+Exec=/usr/libexec/goldfish-netdrives/goldfish-netdrives
+Icon=folder-remote
+NoDisplay=true

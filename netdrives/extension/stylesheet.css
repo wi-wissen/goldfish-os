@@ -1,0 +1,14 @@
+.goldfish-netdrives-box {
+  spacing: 6px;
+}
+
+.goldfish-netdrives-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background-color: #2ec27e;
+}
+
+.goldfish-netdrives-dot.guest {
+  background-color: #9a9996;
+}
