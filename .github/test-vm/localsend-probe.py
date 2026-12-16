@@ -9,12 +9,14 @@
         interfaces without binding the port LocalSend itself uses. Prints
         the JSON of the first announcement, or exits 1 if none was seen.
 
-    localsend-probe.py info
+    localsend-probe.py info CERT KEY
         Prints the answer of LocalSend's HTTP API to GET
         /api/localsend/v2/info on port 53317 (what other devices ask when
         they find this one), over HTTPS (LocalSend's default, with its own
-        self-signed certificate) or else plain HTTP. Exits 1 if neither
-        answers.
+        self-signed certificate) or else plain HTTP. Over HTTPS LocalSend
+        only talks to clients that present a certificate, as other LocalSend
+        devices do; any valid self-signed one (CERT, KEY in PEM) will do.
+        Exits 1 if neither answers.
 """
 
 import json
@@ -67,10 +69,11 @@ def wait_for_announcement(seconds):
     return 1
 
 
-def info():
+def info(cert, key):
     # LocalSend's certificate is self-signed and not checked by other
     # devices either (they compare its fingerprint).
     context = ssl._create_unverified_context()
+    context.load_cert_chain(cert, key)
     for scheme in ("https", "http"):
         url = f"{scheme}://127.0.0.1:{PORT}/api/localsend/v2/info"
         try:
@@ -85,6 +88,6 @@ def info():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["announcement"]:
         sys.exit(wait_for_announcement(float(sys.argv[2])))
-    if sys.argv[1:2] == ["info"]:
-        sys.exit(info())
+    if sys.argv[1:2] == ["info"] and len(sys.argv) == 4:
+        sys.exit(info(sys.argv[2], sys.argv[3]))
     sys.exit(__doc__)

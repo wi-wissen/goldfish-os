@@ -304,6 +304,12 @@ localsend_alias_check() { # expected-name screenshot
     [ "$(vm_ssh hostname)" = "$expected" ] || fail "the device name is $(vm_ssh hostname), not ${expected}"
     close_app org.localsend.localsend_app
     vm_ssh "cat > /tmp/goldfish-localsend-probe.py" < "$here/localsend-probe.py"
+    # The client certificate the probe presents, as another LocalSend device would.
+    [ -f "$work/localsend-client.pem" ] ||
+        openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 7 -subj /CN=goldfish-test \
+            -keyout "$work/localsend-client.key" -out "$work/localsend-client.pem" 2> /dev/null
+    vm_ssh "cat > /tmp/goldfish-localsend-client.pem" < "$work/localsend-client.pem"
+    vm_ssh "umask 077; cat > /tmp/goldfish-localsend-client.key" < "$work/localsend-client.key"
     # Listens (as root, in the background) before LocalSend starts and announces itself.
     vm_root "rm -f /run/goldfish-test-announcement.json; setsid -f python3 -I /tmp/goldfish-localsend-probe.py announcement 120 \
         > /run/goldfish-test-announcement.json 2> /run/goldfish-test-announcement.err < /dev/null"
@@ -311,7 +317,8 @@ localsend_alias_check() { # expected-name screenshot
     in_session goldfish-test-localsend-${shot%.png} flatpak run org.localsend.localsend_app
     for _ in $(seq 24); do
         sleep 5
-        info=$(vm_ssh "python3 -I /tmp/goldfish-localsend-probe.py info" 2> /dev/null) && break
+        info=$(vm_ssh "python3 -I /tmp/goldfish-localsend-probe.py info /tmp/goldfish-localsend-client.pem /tmp/goldfish-localsend-client.key" \
+            2>> "$artifacts/${shot%.png}-api.log") && break
         info=""
     done
     echo "LocalSend's API (/api/localsend/v2/info): ${info}"
