@@ -1261,6 +1261,119 @@ pre.code {
   margin-bottom: 0;
 }
 
+/* Configuration page */
+
+.config-overview {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+
+.config-overview .card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.config-overview a {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.config-overview .without {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.callout h3 {
+  font-size: 1.1rem;
+}
+
+.callout ul,
+.prose ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.callout li + li,
+.prose li + li {
+  margin-top: 0.4rem;
+}
+
+.prose p:last-child {
+  margin-bottom: 0;
+}
+
+.config-files {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.config-files h3 code {
+  font-size: 1em;
+  background: none;
+  padding: 0;
+}
+
+.config-files h4 {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+.keys {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.keys > div {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+
+.keys dt {
+  font-weight: 700;
+}
+
+.keys dt code {
+  background: var(--surface);
+}
+
+.keys .type {
+  display: block;
+  font-weight: 400;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.keys dd {
+  margin: 0;
+}
+
+.keys .default {
+  display: block;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.config-files pre.code {
+  margin-bottom: 0;
+}
+
+@media (max-width: 48rem) {
+  .keys > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Footer */
 
 .site-footer {
@@ -1367,11 +1480,20 @@ pre.code {
   .site-header {
     flex-wrap: wrap;
   }
+  /* Brand and language switch share the first row, the page links get the second. */
   .header-links {
+    display: contents;
+  }
+  .site-header {
+    row-gap: 0.75rem;
+  }
+  .lang-switch {
+    order: 1;
+  }
+  .site-nav {
+    order: 2;
     width: 100%;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    gap: 0.5rem;
+    margin-left: -0.5rem;
   }
   .site-nav a {
     padding: 0.3rem 0.5rem;
@@ -1384,9 +1506,6 @@ pre.code {
 
 /* Very narrow phones (360 px): the header links must fit in one row. */
 @media (max-width: 23.5rem) {
-  .header-links {
-    gap: 0.25rem;
-  }
   .site-nav,
   .lang-switch {
     gap: 0;
