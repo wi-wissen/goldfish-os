@@ -203,7 +203,7 @@ vm_ssh "test -f /usr/share/gnome-shell/extensions/goldfish-netdrives@wi-wissen.g
 condition=$(vm_root "systemctl --user --machine=schule@.host show goldfish-netdrives.service --property=ConditionResult,ActiveState,ExecMainPID")
 echo "$condition"
 grep -qx "ConditionResult=no" <<< "$condition" || fail "goldfish-netdrives.service was not skipped for want of the file"
-vm_root "pgrep -f /usr/libexec/goldfish-netdrives/" && fail "goldfish-netdrives runs without a configuration file"
+vm_root "pgrep -f '/usr/libexec/goldfish-netdrives/goldfish-netdrive[s]'" && fail "goldfish-netdrives runs without a configuration file"
 [ -z "$(nd_state)" ] || fail "goldfish-netdrives answers on D-Bus without a configuration file"
 as_schule "gdbus call --session --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions --method org.gnome.Shell.Extensions.GetExtensionInfo goldfish-netdrives@wi-wissen.github.io" \
     > "$artifacts/netdrives-extension-info.txt" 2>&1 || true
@@ -226,7 +226,7 @@ since=$(vm_ssh date +%s)
 vm_root "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
 sleep 5
 vm_root "systemctl --user --machine=schule@.host show goldfish-netdrives.service --property=ActiveState,Result,ExecMainStatus"
-vm_root "pgrep -f /usr/libexec/goldfish-netdrives/" && fail "goldfish-netdrives keeps running with an invalid file"
+vm_root "pgrep -f '/usr/libexec/goldfish-netdrives/goldfish-netdrive[s]'" && fail "goldfish-netdrives keeps running with an invalid file"
 journal=$(vm_root "journalctl --no-pager -o cat --since=@${since} _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true)
 echo "$journal"
 [ "$(grep -c . <<< "$journal")" = 1 ] || fail "an invalid netdrives.json did not give exactly one journal line"
@@ -476,5 +476,5 @@ vm_root "rm -f /etc/goldfish/config/netdrives.json && sed -i '/ schulserver\$/d'
 as_schule "gsettings reset org.gnome.desktop.peripherals.mouse accel-profile; gsettings reset org.gnome.desktop.peripherals.mouse speed"
 sudo systemctl stop smbd apache2 || true
 sleep 3
-vm_root "pgrep -f /usr/libexec/goldfish-netdrives/" && fail "goldfish-netdrives still runs after its unit was stopped"
+vm_root "pgrep -f '/usr/libexec/goldfish-netdrives/goldfish-netdrive[s]'" && fail "goldfish-netdrives still runs after its unit was stopped"
 true
