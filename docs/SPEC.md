@@ -224,6 +224,7 @@ In the shared account a pupil or teacher signs in once to get their network driv
 - **Mounting** with GIO/gvfs, as in Files: the drives appear in Files and in the file dialogs (also of the LibreOffice Flatpak), each with a bookmark under its name. The password is never saved (no keyring entry), logged or passed on a command line. Certificate checks are never skipped.
 - **Indicator** next to the clock: green dot and username when signed in, a click shows the drives, *Dateien öffnen* and *Abmelden* (unmounts all drives of the tool; with a file still open it says so and offers to disconnect anyway); grey dot and *Gast* otherwise, a click opens the window again. A small GNOME Shell extension shipped in the image draws it from what the tool reports over D-Bus, so it shows nothing while the tool does not run.
 - **Self-contained** in `netdrives/`, installed by `build/85-netdrives.sh`; an image without it drops that directory, the step and one `COPY` line.
+- **LocalSend** announces itself as "username (device name)" while someone is signed in, and as the device name again after *Abmelden*; a running LocalSend is restarted for it (it reads its name only at start).
 - Not part of this step: automatic sign-out when idle or when the screen blanks; a forgotten sign-out lasts until *Abmelden* or the next restart.
 
 ## Installer stick

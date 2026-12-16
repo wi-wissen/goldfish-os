@@ -194,6 +194,9 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   (`sudo journalctl _SYSTEMD_USER_UNIT=goldfish-netdrives.service`). The
   admin can place the file by hand:
   `sudo install -D -m 0644 netdrives.json /etc/goldfish/config/netdrives.json`.
+- **LocalSend.** While someone is signed in, LocalSend shows other devices
+  "username (device name)" instead of the device name; *Abmelden* sets it back. LocalSend
+  reads the name only when it starts, so a running LocalSend is restarted for it.
 - **LernSax.** Server `davs://www.lernsax.de/webdav.php`, username is the LernSax e-mail
   address. By LernSax's [WebDAV help](https://www.lernsax.de/wws/900194.php), deleting
   files and folders over WebDAV is off by default (it can be allowed in the settings of

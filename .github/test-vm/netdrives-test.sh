@@ -13,7 +13,8 @@
 #             written through the mount and a document saved from the
 #             LibreOffice Flatpak arrive on the server; the drives are in
 #             Files and in the file dialog; no keyring entry, the password
-#             is in no file, journal or command line
+#             is in no file, journal or command line; LocalSend announces
+#             "<username> (<device name>)" while signed in
 #   check 27d "Sign out" with a file still open says so and keeps the drive;
 #             afterwards it unmounts everything and the panel shows "Gast";
 #             a click on "Gast" opens the window again
@@ -191,6 +192,24 @@ nd_password_nowhere() { # where
     [ "$found" = "$(printf '0\n0')" ] || fail "the password was found ($1): ${found}"
 }
 
+# LocalSend's alias as its HTTP API answers it (localsend-probe.py, as in
+# check 26); empty if LocalSend does not answer within two minutes.
+nd_localsend_alias() {
+    local info=""
+    [ -f "$work/localsend-client.pem" ] ||
+        openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 7 -subj /CN=goldfish-test \
+            -keyout "$work/localsend-client.key" -out "$work/localsend-client.pem" 2> /dev/null
+    vm_ssh "cat > /tmp/goldfish-localsend-probe.py" < "$here/localsend-probe.py"
+    vm_ssh "cat > /tmp/goldfish-localsend-client.pem" < "$work/localsend-client.pem"
+    vm_ssh "umask 077; cat > /tmp/goldfish-localsend-client.key" < "$work/localsend-client.key"
+    for _ in $(seq 24); do
+        info=$(vm_ssh "python3 -I /tmp/goldfish-localsend-probe.py info /tmp/goldfish-localsend-client.pem /tmp/goldfish-localsend-client.key" 2> /dev/null) && break
+        info=""
+        sleep 5
+    done
+    [ -n "$info" ] && jq -r .alias <<< "$info"
+}
+
 # --- 27a: without the configuration file --------------------------------
 
 log "check 27a: without netdrives.json nothing of My files runs or shows"
@@ -286,6 +305,16 @@ pass "check 27b: a wrong password shows 'Benutzername oder Passwort ist falsch.'
 
 # --- 27c: signed in to the Samba service ----------------------------------
 
+log "check 27c: LocalSend runs before signing in"
+device=$(vm_ssh hostname)
+# Without its window (--hidden, as LocalSend's own autostart), so that the
+# sign-in window keeps the keyboard focus.
+in_session goldfish-test-nd-localsend flatpak run org.localsend.localsend_app --hidden
+alias=$(nd_localsend_alias)
+echo "LocalSend's alias before signing in: ${alias}"
+[ "$alias" = "$device" ] || fail "LocalSend's alias before signing in is '${alias}', not ${device}"
+screenshot netdrives-localsend-started.png
+
 log "check 27c: the right password"
 # After the refusal the password field has the focus again, empty.
 nd_type "$nd_password"
@@ -310,6 +339,16 @@ python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-signed-in.png" green
     fail "the taskbar does not show the green dot (netdrives-signed-in.png)"
 nd_shows Melde netdrives-signed-in.png && fail "the window is still open after signing in"
 pass "check 27c: signed in as ${nd_user}: Eigene Dateien and Tauschlaufwerk are mounted, the window closed, the taskbar shows the green dot and the name (netdrives-signed-in.png)"
+alias=""
+for _ in $(seq 12); do
+    alias=$(nd_localsend_alias)
+    [ "$alias" = "${nd_user} (${device})" ] && break
+    sleep 5
+done
+echo "LocalSend's alias after signing in: ${alias}"
+[ "$alias" = "${nd_user} (${device})" ] || fail "LocalSend's alias after signing in is '${alias}', not '${nd_user} (${device})'"
+close_app org.localsend.localsend_app
+pass "check 27c: LocalSend, running at the sign-in, was restarted and announces '${alias}'"
 
 log "check 27c: a file written through the mount arrives on the server"
 home_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$/")
@@ -411,6 +450,14 @@ screenshot netdrives-guest.png
 cp "$artifacts/netdrives-guest.png" "$artifacts/site-shots/indicator-guest.png"
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-guest.png" grey || fail "the taskbar does not show the grey dot after signing out (netdrives-guest.png)"
 nd_shows Gast netdrives-guest.png 1100 1032 1920 1080 || echo "note: OCR did not read 'Gast' on netdrives-guest.png"
+prefs=/var/home/schule/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json
+for _ in $(seq 10); do
+    alias=$(vm_root "jq -r '.[\"flutter.ls_alias\"]' ${prefs}")
+    [ "$alias" = "$device" ] && break
+    sleep 2
+done
+[ "$alias" = "$device" ] || fail "LocalSend's alias is '${alias}' after signing out, not ${device}"
+pass "check 27d: after signing out LocalSend's alias is the device name ${device} again"
 pass "check 27d: 'Abmelden' unmounted both drives, removed their bookmarks, and the taskbar shows the grey dot and 'Gast' (netdrives-guest.png)"
 
 # --- 27e: WebDAV --------------------------------------------------------------
