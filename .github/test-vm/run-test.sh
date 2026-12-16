@@ -8,8 +8,9 @@
 # What it does:
 #   1. Copies IMAGE into a local registry and installs it with
 #      "bootc install to-disk" into a disk image, the way the installer will.
-#      Like the installer, it leaves goldfish.env (room, number, admin password,
-#      Wi-Fi, bookmarks) in /var/lib/goldfish/setup/ for the first boot.
+#      Like the installer, it leaves a configuration package (device.json,
+#      network.json, secrets.json, desktop.json with bookmarks and a pointer
+#      speed, netdrives.json) in /var/lib/goldfish/setup/ for the first boot.
 #   2. Boots the disk in QEMU and checks, over SSH as admin:
 #        check 1  schule is logged in automatically into a graphical session
 #        check 2  a file created as schule is gone after a restart, a file of
@@ -67,6 +68,17 @@
 #        check 26 LocalSend tells other devices the device name as its alias
 #                 (multicast announcement and HTTP API), also after the
 #                 device was renamed and restarted
+#        check 27 printers.json: only the printers of the device's room (two
+#                 ippeveprinter instances on the runner, rules per room and
+#                 "default") are set up with driverless IPP, automatic
+#                 discovery is off; without printers.json it is on again
+#        check 28 apps.json removes an app of the image's list, and without
+#                 it the app comes back
+#        check 29 the configuration package: stored in /etc/goldfish/config
+#                 without secrets, "Read from stick" (--package), broken
+#                 files are refused with file and line and change nothing
+#   The update of a device installed with the previous image (the one-time
+#   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
 #   WORKDIR/artifacts.
 #
@@ -223,6 +235,23 @@ vm_root_succeeds() {
         *no) echo no ;;
         *) fail "unexpected answer: ${answer}" ;;
     esac
+}
+
+# Device setup's changes: a partial configuration package as JSON on the
+# stdin of goldfish-apply-setup (the interface the tool uses).
+apply_json() { # json
+    printf '%s\n%s\n' "$admin_password" "$1" | vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+}
+
+# A stick's GOLDFISH drive in /root/stick for "Read from stick": the files
+# the device has now (without device.json, which --package never applies),
+# so that a test changes only what it adds or removes afterwards.
+stick_from_config() {
+    vm_root "rm -rf /root/stick && install -d -m 0700 /root/stick && cp /etc/goldfish/config/*.json /root/stick/ &&
+        rm -f /root/stick/device.json && if [ -f /etc/goldfish/config/wallpaper.jpg ]; then cp /etc/goldfish/config/wallpaper.jpg /root/stick/; fi"
+}
+read_stick() { # log-file
+    vm_root "/usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1" | tee "$artifacts/$1"
 }
 
 # Size of the serial log now, and the part of it written after such a mark.
@@ -541,13 +570,17 @@ put_file() { # path mode label content
 
 # What the installer will leave for the first boot (see goldfish-apply-setup),
 # in a directory only root can read (mode 0700), as the installer must do.
-put_file "$stateroot_var/lib/goldfish/setup/goldfish.env" 0600 var_lib_t "ROOM=Test
-NUMBER=01
-ADMIN_PASSWORD=${admin_password}
-WIFI_SSID=\"Goldfish Test\"
-WIFI_PASSWORD=test-wifi-password
-BOOKMARKS=\"LernSax|https://www.lernsax.de;Example|https://example.org\"
-"
+setup_dir=$stateroot_var/lib/goldfish/setup
+put_file "$setup_dir/device.json" 0600 var_lib_t '{"version": 1, "room": "test", "number": "01"}'
+put_file "$setup_dir/secrets.json" 0600 var_lib_t "{\"version\": 1, \"admin_password\": \"${admin_password}\", \"wifi_password\": \"test-wifi-password\"}"
+put_file "$setup_dir/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid": "Goldfish Test"}}'
+# The touchpad speed of desktop.json overrides TOUCHPAD_SPEED of school.env
+# (check 11b); the mouse speed stays the school's.
+put_file "$setup_dir/desktop.json" 0600 var_lib_t '{"version": 1,
+  "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}, {"title": "Example", "url": "https://example.org"}],
+  "pointer": {"touchpad_speed": -0.3}}'
+put_file "$setup_dir/netdrives.json" 0600 var_lib_t '[{"name": "Schulserver", "domain": "LOPSGY", "drives": [
+  {"name": "Eigene Dateien", "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example.org/tausch"}]}]'
 sudo chmod 0700 "$stateroot_var/lib/goldfish/setup"
 sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$stateroot_var/lib/goldfish"
 # SSH for the test only: enable sshd the way "systemctl enable" would.
@@ -625,7 +658,25 @@ vm_root "nmcli --get-values connection.id,802-11-wireless.ssid connection show g
 firefox_policy=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
 vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null ||
     fail "the Firefox bookmarks policy is missing"
-pass "device setup from the installer's goldfish.env applied (name test-01, admin in wheel, Wi-Fi, 2 bookmarks)"
+pass "device setup from the installer's package applied (name test-01, admin in wheel, Wi-Fi, 2 bookmarks)"
+
+log "check 29a: the applied package in /etc/goldfish/config"
+vm_root "ls -la /etc/goldfish/config; ls -la /etc/goldfish" | tee "$artifacts/etc-goldfish-config.txt"
+for file in device network desktop netdrives; do
+    vm_ssh "jq -e .version /etc/goldfish/config/${file}.json" > /dev/null 2>&1 ||
+        vm_ssh "jq -e '.[0].drives' /etc/goldfish/config/${file}.json" > /dev/null ||
+        fail "/etc/goldfish/config/${file}.json is missing or not JSON"
+done
+[ "$(vm_ssh "jq -r '.room + \"-\" + .number' /etc/goldfish/config/device.json")" = test-01 ] || fail "device.json does not name test-01"
+[ "$(vm_root_succeeds "test -e /etc/goldfish/config/secrets.json")" = no ] || fail "secrets.json was stored"
+[ "$(vm_root_succeeds "grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish /var/lib/goldfish")" = no ] ||
+    fail "a password of secrets.json is stored in /etc/goldfish or /var/lib/goldfish"
+[ "$(vm_root_succeeds "test -e /etc/goldfish/device.env")" = no ] || fail "/etc/goldfish/device.env (version 1) was written"
+# The network drive tool runs in the users' sessions: schule must read it.
+[ "$(vm_ssh stat -c %a /etc/goldfish/config/netdrives.json)" = 644 ] || fail "netdrives.json is not mode 644"
+[ "$(as_schule "jq -r '.[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
+    fail "schule cannot read netdrives.json"
+pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; no secrets.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
 
 if section system; then
 log "check 7a: boot menu password from ADMIN_PASSWORD"
@@ -932,7 +983,7 @@ true
     fail "the wallpaper is not the default from the image"
 pass "check 11: window buttons, adw-gtk3, no hot corner, no lock screen, tap-to-click, wallpaper from the image, keyboard ${gnome_source}, no suspend on mains power"
 
-log "check 11b: pointer speeds from school.env (TOUCHPAD_SPEED, MOUSE_SPEED)"
+log "check 11b: pointer speeds from school.env (TOUCHPAD_SPEED, MOUSE_SPEED) and desktop.json"
 # The state of the mouse and touchpad settings in schule's session, for
 # the record (which are set, which are locked).
 # shellcheck disable=SC2016 # expanded in the VM
@@ -957,16 +1008,19 @@ echo "$pointer_invalid"
 vm_root "rm -rf /etc/dconf/db/schule.d/50-goldfish-pointer /tmp/goldfish-pointer* && dconf update"
 sleep 2
 speeds_after=$(as_schule "gsettings get org.gnome.desktop.peripherals.touchpad speed; gsettings get org.gnome.desktop.peripherals.mouse speed")
-[ "$speeds" = "0.40000000000000002
--0.5" ] || [ "$speeds" = "0.4
--0.5" ] || fail "the pointer speeds from school.env did not arrive in schule's session (${speeds//$'\n'/ })"
+# The touchpad speed of the device's desktop.json (-0.3) wins over
+# TOUCHPAD_SPEED; the mouse speed is the school's.
+[ "$speeds" = "-0.29999999999999999
+-0.5" ] || [ "$speeds" = "-0.3
+-0.5" ] || fail "the pointer speeds of desktop.json and school.env did not arrive in schule's session (${speeds//$'\n'/ })"
 if ! grep -q "TOUCHPAD_SPEED='1.5' in config/school.env is not a number from -1.0 to 1.0" <<< "$pointer_invalid" ||
     ! grep -q refused <<< "$pointer_invalid"; then
     fail "an invalid TOUCHPAD_SPEED does not fail the build"
 fi
-[ "$speeds_after" = "0.0
-0.0" ] || fail "the pointer speeds are not GNOME's defaults without TOUCHPAD_SPEED and MOUSE_SPEED (${speeds_after//$'\n'/ })"
-pass "check 11b: TOUCHPAD_SPEED=0.4 and MOUSE_SPEED=-0.5 arrive in schule's session, 1.5 fails the build, without them GNOME's default 0 (pointer-settings.txt)"
+[ "$speeds_after" = "-0.29999999999999999
+0.0" ] || [ "$speeds_after" = "-0.3
+0.0" ] || fail "without TOUCHPAD_SPEED and MOUSE_SPEED the speeds are not desktop.json's touchpad speed and GNOME's default (${speeds_after//$'\n'/ })"
+pass "check 11b: MOUSE_SPEED=-0.5 arrives in schule's session, the touchpad speed -0.3 of desktop.json wins over TOUCHPAD_SPEED=0.4, 1.5 fails the build, without them desktop.json's speed and GNOME's default 0 (pointer-settings.txt)"
 
 screenshot desktop-start.png
 cp "$artifacts/desktop-start.png" "$artifacts/screenshot-desktop.png"
@@ -2170,14 +2224,19 @@ done
     fail "goldfish-apps installed or notified again although every app is installed"
 pass "check 16: started again with every app installed, goldfish-apps had nothing to install and showed no notification"
 
-log "check 14a: a wallpaper from the installer stick (applied with the installer's script)"
-# A plain orange picture stands in for the school's wallpaper.jpg on the stick.
-vm_root "install -d -m 0700 /root/stick &&
-    echo '# only a wallpaper' > /root/stick/goldfish.env &&
-    python3 -c 'import gi; gi.require_version(\"GdkPixbuf\", \"2.0\"); from gi.repository import GdkPixbuf; p = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 1920, 1080); p.fill(0xF5821FFF); p.savev(\"/root/stick/wallpaper.jpg\", \"jpeg\", [], [])' &&
-    /usr/libexec/goldfish/goldfish-apply-setup /root/stick/goldfish.env &&
-    rm -rf /root/stick"
-vm_ssh "test -s /etc/goldfish/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/wallpaper.jpg"
+log "check 14a: a wallpaper from the installer stick (Read from stick)"
+# A plain orange picture stands in for the school's wallpaper.jpg on the
+# stick; desktop.json names it and keeps the bookmarks.
+stick_from_config
+vm_root "python3 -c 'import gi; gi.require_version(\"GdkPixbuf\", \"2.0\"); from gi.repository import GdkPixbuf; p = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 1920, 1080); p.fill(0xF5821FFF); p.savev(\"/root/stick/wallpaper.jpg\", \"jpeg\", [], [])' &&
+    jq '.wallpaper = \"wallpaper.jpg\"' /etc/goldfish/config/desktop.json > /root/stick/desktop.json"
+read_stick read-stick-wallpaper.txt || fail "Read from stick with a wallpaper failed"
+vm_root "rm -rf /root/stick"
+vm_ssh "test -s /etc/goldfish/config/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/config/wallpaper.jpg"
+[ "$(vm_ssh "jq -r .wallpaper /etc/goldfish/config/desktop.json")" = wallpaper.jpg ] || fail "desktop.json does not name the wallpaper"
+vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null || fail "Read from stick lost the bookmarks"
+[ "$(vm_ssh "jq -r '.[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "Read from stick lost netdrives.json"
+[ "$(vm_ssh hostname)" = test-01 ] || fail "Read from stick changed the device name"
 # The staged update is written to /boot at the shutdown. An automount on /boot
 # (systemd-gpt-auto-generator) would take the bind mount of /boot away first.
 vm_root "findmnt -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS /boot; systemctl is-enabled boot.automount || true;
@@ -2308,7 +2367,7 @@ sleep 20
 screenshot desktop-2.png
 
 log "check 14b: the device's wallpaper is used after the restart"
-[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/wallpaper.jpg ] ||
+[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/config/wallpaper.jpg ] ||
     fail "the wallpaper of this device is not used"
 [ "$(as_schule "gsettings get org.gnome.desktop.background picture-uri")" = "'file:///run/goldfish/wallpaper.jpg'" ] ||
     fail "the wallpaper setting changed"
@@ -2472,60 +2531,230 @@ show_as_root goldfish-test-update-now goldfish-update-now
 sleep 25
 screenshot update-now.png
 stop_as_root goldfish-test-update-now
-show_as_root goldfish-test-device-setup goldfish-device-setup
-sleep 8
-screenshot device-setup.png
-stop_as_root goldfish-test-device-setup
+# Device setup: one screenshot per page (the tool's --page option).
+for page in device network apps desktop printers netdrives; do
+    show_as_root "goldfish-test-device-setup-${page}" "goldfish-device-setup --page ${page}"
+    sleep 8
+    screenshot "device-setup-${page}.png"
+    stop_as_root "goldfish-test-device-setup-${page}"
+done
+# Secrets are never shown: not even the Wi-Fi password's length.
+ocr device-setup-network.png > /dev/null
+grep -q -F test-wifi-password "$artifacts/device-setup-network.txt" && fail "Device setup shows the Wi-Fi password"
+grep -q "Goldfish Test" "$artifacts/device-setup-network.txt" || echo "note: OCR did not find the Wi-Fi name on device-setup-network.png"
 
 log "Device setup applies new answers (same script and stdin interface as the tool)"
-printf '%s\n' "$admin_password" 'ROOM=Test' 'NUMBER=02' 'BOOKMARKS=""' |
-    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+apply_json '{"device": {"version": 1, "room": "test", "number": "02"},
+    "desktop": {"version": 1, "wallpaper": "wallpaper.jpg", "pointer": {"touchpad_speed": -0.3}}}'
 [ "$(vm_ssh hostname)" = test-02 ] || fail "Device setup did not rename the device to test-02"
 vm_ssh "jq -e '(.policies.Bookmarks == null) and .policies.DisplayBookmarksToolbar == \"never\"' ${firefox_policy}" > /dev/null ||
     fail "Device setup did not remove the bookmarks"
-vm_ssh cat /etc/goldfish/device.env
-pass "Device setup: device renamed to test-02, bookmarks removed, toolbar hidden"
+vm_ssh "cat /etc/goldfish/config/device.json /etc/goldfish/config/desktop.json"
+[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/config/wallpaper.jpg ] ||
+    fail "removing the bookmarks also removed the device's wallpaper"
+pass "Device setup: device renamed to test-02, bookmarks removed, toolbar hidden, wallpaper kept"
 
-log "Device setup: a wallpaper.jpg that is no picture is ignored with a warning"
-vm_root "install -d -m 0700 /root/stick && echo '# only a wallpaper' > /root/stick/goldfish.env &&
-    echo 'not a picture' > /root/stick/wallpaper.jpg &&
-    /usr/libexec/goldfish/goldfish-apply-setup /root/stick/goldfish.env 2>&1; rm -rf /root/stick" |
-    tee "$artifacts/wallpaper-invalid.txt"
-grep -q "^Warning: wallpaper.jpg is not a JPEG or PNG picture" "$artifacts/wallpaper-invalid.txt" ||
-    fail "an invalid wallpaper gave no warning"
-[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/wallpaper.jpg ] ||
-    fail "an invalid wallpaper replaced the device's wallpaper"
-pass "Device setup: an invalid wallpaper.jpg is ignored with a warning; the device's wallpaper stays"
+log "check 29b: broken files on the stick are refused, with file and line, and nothing changes"
+stick_from_config
+vm_root "printf '{\n  \"version\": 1,\n  \"apps\": [\"org.mozilla.firefox\",]\n}\n' > /root/stick/apps.json &&
+    echo 'not a picture' > /root/stick/wallpaper.jpg && cp -a /etc/goldfish/config /root/config.before"
+if read_stick read-stick-broken.txt; then
+    fail "Read from stick accepted a broken apps.json and a wallpaper that is no picture"
+fi
+grep -q 'apps.json, line [34]: ' "$artifacts/read-stick-broken.txt" || fail "the broken apps.json was not named with its line"
+grep -q 'desktop.json, line [0-9]*: .*wallpaper.jpg' "$artifacts/read-stick-broken.txt" || fail "the wallpaper that is no picture was not named"
+vm_root "diff -r /root/config.before /etc/goldfish/config" || fail "the refused package changed /etc/goldfish/config"
+vm_root "rm -rf /root/stick /root/config.before"
+[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/config/wallpaper.jpg ] ||
+    fail "a refused package replaced the device's wallpaper"
+# Device setup's interface refuses the same.
+if apply_json '{"device": {"version": 1, "room": "R 2.04", "number": "02"}}' 2> "$artifacts/apply-invalid-room.txt"; then
+    fail "goldfish-apply-setup accepted the room \"R 2.04\""
+fi
+cat "$artifacts/apply-invalid-room.txt"
+[ "$(vm_ssh hostname)" = test-02 ] || fail "an invalid room changed the device name"
+pass "check 29: a package with a broken apps.json and a wallpaper that is no picture is refused with file and line (read-stick-broken.txt) and changes nothing; an invalid room from Device setup is refused"
+
 log "Device setup: back to the image's wallpaper"
-printf '%s\n' "$admin_password" 'WALLPAPER=default' |
-    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
-[ "$(vm_root_succeeds "test -e /etc/goldfish/wallpaper.jpg")" = no ] || fail "WALLPAPER=default did not remove the device's wallpaper"
+apply_json '{"desktop": {"version": 1, "pointer": {"touchpad_speed": -0.3}}}'
+[ "$(vm_root_succeeds "test -e /etc/goldfish/config/wallpaper.jpg")" = no ] || fail "removing the wallpaper from desktop.json did not remove the device's wallpaper"
 [ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /usr/share/goldfish/wallpaper.jpg ] ||
-    fail "WALLPAPER=default did not switch to the image's wallpaper"
-pass "Device setup: WALLPAPER=default removes the device's wallpaper and uses the image's at once"
+    fail "removing the wallpaper did not switch to the image's wallpaper"
+pass "Device setup: without a wallpaper in desktop.json the device's wallpaper is removed and the image's used at once"
+
+if section system; then
+log "check 27: printers.json sets up the printers of the device's room"
+# Two IPP Everywhere printers on the runner (ippeveprinter of CUPS, without
+# DNS-SD), which the VM reaches at 10.0.2.2. The rules: room "test" gets
+# Goldfish-A, every other room ("default") Goldfish-B.
+mkdir -p "$work/ipp-a" "$work/ipp-b"
+ippeveprinter -p 8631 -r off -k -d "$work/ipp-a" "Goldfish A" > "$artifacts/ippeveprinter-a.log" 2>&1 &
+ippeveprinter -p 8632 -r off -k -d "$work/ipp-b" "Goldfish B" > "$artifacts/ippeveprinter-b.log" 2>&1 &
+sleep 2
+for port in 8631 8632; do
+    timeout 5 bash -c "exec 3<> /dev/tcp/127.0.0.1/${port}" || fail "ippeveprinter does not listen on port ${port} (ippeveprinter-*.log)"
+done
+printers_json='{"version": 1,
+  "printers": [
+    {"name": "Goldfish-A", "uri": "ipp://10.0.2.2:8631/ipp/print", "description": "Printer A", "location": "Room test"},
+    {"name": "Goldfish-B", "uri": "ipp://10.0.2.2:8632/ipp/print", "description": "Printer B"}
+  ],
+  "rooms": {"test": ["Goldfish-A"], "default": ["Goldfish-B"]}}'
+# Waits until goldfish-printers.service has run since a moment and prints the queues.
+wait_printers() { # since what
+    local deadline=$((SECONDS + 180))
+    until vm_ssh "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No printers.json'"; do
+        [ $SECONDS -lt $deadline ] || {
+            vm_root "journalctl -b --no-pager -u goldfish-printers.service" > "$artifacts/goldfish-printers.log" 2>&1 || true
+            fail "goldfish-printers.service did not finish within 3 minutes ($2; goldfish-printers.log)"
+        }
+        sleep 3
+    done
+    vm_root "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1"
+}
+lp_queues() { vm_ssh "LC_ALL=C lpstat -v 2> /dev/null | sed -n 's/^device for \([^:]*\): .*/\1/p' | sort | tr '\n' ' '"; }
+since=$(vm_ssh date +%s)
+stick_from_config
+printf '%s\n' "$printers_json" | vm_ssh "cat > /tmp/goldfish-printers.json"
+vm_root "mv /tmp/goldfish-printers.json /root/stick/printers.json"
+read_stick read-stick-printers.txt || fail "Read from stick with printers.json failed"
+wait_printers "$since" "printers.json for room test" | tee "$artifacts/printers-room-test.log"
+queues=$(lp_queues)
+vm_ssh "LC_ALL=C lpstat -v; LC_ALL=C lpstat -d; LC_ALL=C lpoptions -p Goldfish-A" | tee "$artifacts/printers-room-test.txt" || true
+[ "$queues" = "Goldfish-A " ] || fail "the queues are '${queues}', expected only Goldfish-A (printers-room-test.txt)"
+vm_ssh "LC_ALL=C lpstat -v Goldfish-A" | grep -q 'ipp://10.0.2.2:8631/ipp/print' || fail "Goldfish-A does not print to ipp://10.0.2.2:8631/ipp/print"
+vm_ssh "LC_ALL=C lpstat -d" | grep -q 'Goldfish-A' || fail "Goldfish-A is not the default printer"
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed still runs although printers.json lists the printers"
+vm_root "systemctl start cups-browsed.service" || true
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed can be started although printers.json exists"
+# A print job reaches the printer (information: the queue's setup decides).
+vm_ssh "lp -d Goldfish-A -t goldfish-test /usr/share/cups/data/testprint" || true
+for _ in $(seq 20); do [ -n "$(ls -A "$work/ipp-a")" ] && break; sleep 3; done
+find "$work/ipp-a" -type f | tee "$artifacts/ippeveprinter-a-jobs.txt"
+if [ -n "$(ls -A "$work/ipp-a")" ]; then echo "the test page reached ippeveprinter A"; else echo "note: no job file at ippeveprinter A"; fi
+pass "check 27: printers.json for room test set up exactly Goldfish-A (ipp://10.0.2.2:8631/ipp/print, driverless, default printer); cups-browsed is off and does not start (printers-room-test.txt)"
+
+log "check 27: another room gets the printers of \"default\""
+since=$(vm_ssh date +%s)
+apply_json '{"device": {"version": 1, "room": "lab", "number": "02"}}'
+wait_printers "$since" "room lab" > "$artifacts/printers-room-lab.log"
+queues=$(lp_queues)
+[ "$queues" = "Goldfish-B " ] || fail "in room lab the queues are '${queues}', expected only Goldfish-B"
+since=$(vm_ssh date +%s)
+apply_json '{"device": {"version": 1, "room": "test", "number": "02"}}'
+wait_printers "$since" "back in room test" > /dev/null
+[ "$(lp_queues)" = "Goldfish-A " ] || fail "back in room test the queues are '$(lp_queues)', expected only Goldfish-A"
+pass "check 27: renamed into room lab the device has only Goldfish-B (rule default), back in room test only Goldfish-A"
+
+log "check 27: without printers.json, automatic discovery again"
+since=$(vm_ssh date +%s)
+stick_from_config
+vm_root "rm /root/stick/printers.json"
+read_stick read-stick-no-printers.txt || fail "Read from stick without printers.json failed"
+wait_printers "$since" "without printers.json" > "$artifacts/printers-none.log"
+[ -z "$(lp_queues)" ] || fail "without printers.json the queues '$(lp_queues)' are left"
+sleep 5
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run again without printers.json"
+vm_root "rm -rf /root/stick"
+kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
+pass "check 27: Read from stick without printers.json removed Goldfish-A and started cups-browsed again"
+
+log "check 28: apps.json removes an app of the image's list"
+since=$(vm_ssh date +%s)
+stick_from_config
+vm_root "echo '{\"version\": 1, \"remove\": [\"org.gnome.Calculator\"]}' > /root/stick/apps.json"
+read_stick read-stick-apps.txt || fail "Read from stick with apps.json failed"
+vm_root "systemctl restart --no-block goldfish-apps.service"
+deadline=$((SECONDS + 600))
+until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since} | grep -q '^org.gnome.Calculator is no longer in the list and was uninstalled.'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not uninstall Calculator within 10 minutes after apps.json removed it"
+    sleep 5
+done
+vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" | tee "$artifacts/apps-json-remove.log" |
+    grep -q '^App list: .*(apps.json+image)' || fail "goldfish-apps did not use apps.json with the image's list"
+[ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/null 2>&1")" = no ] || fail "Calculator is still installed"
+since=$(vm_ssh date +%s)
+stick_from_config
+vm_root "rm /root/stick/apps.json"
+read_stick read-stick-no-apps.txt || fail "Read from stick without apps.json failed"
+vm_root "systemctl restart --no-block goldfish-apps.service"
+deadline=$((SECONDS + 900))
+until [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/null 2>&1")" = yes ]; do
+    [ $SECONDS -lt $deadline ] || fail "Calculator was not installed again within 15 minutes after apps.json was removed"
+    sleep 10
+done
+vm_root "rm -rf /root/stick"
+vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" > "$artifacts/apps-json-restore.log"
+grep -q '^App list: .*(image)' "$artifacts/apps-json-restore.log" || fail "without apps.json goldfish-apps did not use the image's list"
+pass "check 28: apps.json with \"remove\" uninstalled Calculator (apps-json-remove.log); without apps.json it was installed again from the image's list (apps-json-restore.log)"
+
+fi # section system
 log "website screenshots: default wallpaper, no notification, names as at a school"
 # Only pictures for the website (site-*.png), no checks. goldfish-apps keeps
 # trying the app of check 16c that cannot be installed, and its notification
 # would be on every picture: it is stopped and its notifications are closed,
-# and started again afterwards. Room, number, Wi-Fi name, device name and
-# bookmarks are set for the pictures only and put back afterwards.
+# and started again afterwards. The device's configuration package and name
+# are replaced by those of a device r204-07 for the pictures only and put
+# back afterwards (written directly, without applying them: no printer is
+# set up, no app changes).
 vm_root "systemctl stop goldfish-apps.service;
     for id in \$(jq -r '.[]' /run/goldfish/apps-notifications.json 2> /dev/null); do
         runuser -u schule -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus gdbus call --session \
             --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
             --method org.freedesktop.Notifications.CloseNotification \$id > /dev/null;
     done" || true
-vm_root "cp -a /etc/goldfish/device.env /root/device.env.site && hostname > /root/hostname.site &&
-    sed -i -e '/^ROOM=/d' -e '/^NUMBER=/d' -e '/^WIFI_SSID=/d' -e '/^BOOKMARKS=/d' /etc/goldfish/device.env &&
-    printf '%s\\n' 'ROOM=\"r101\"' 'NUMBER=\"07\"' 'WIFI_SSID=\"Schule\"' \
-        'BOOKMARKS=\"LernSax|https://www.lernsax.de;Stundenplan|https://example.org/plan\"' >> /etc/goldfish/device.env &&
-    hostname r101-07 && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only" || true
+# The apps of config/flatpaks.list that this device has (the update of
+# check 16c removed Text Editor and added two test apps).
+site_apps=$(grep -v -e '^#' -e '^$' -e '^org.gnome.TextEditor$' -e '^org.gtk.Gtk3theme' "$here/../../config/flatpaks.list" | jq -R . | jq -s -c .)
+mkdir -p "$work/site-config"
+echo '{"version": 1, "room": "r204", "number": "07"}' > "$work/site-config/device.json"
+echo '{"version": 1, "wifi": {"ssid": "Schule", "hidden": false}}' > "$work/site-config/network.json"
+echo "{\"version\": 1, \"apps\": ${site_apps}}" > "$work/site-config/apps.json"
+cat > "$work/site-config/desktop.json" <<'JSON'
+{"version": 1,
+ "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}, {"title": "Stundenplan", "url": "https://example.org/plan"}],
+ "pointer": {"touchpad_speed": 0.3}}
+JSON
+cat > "$work/site-config/printers.json" <<'JSON'
+{"version": 1,
+ "printers": [
+   {"name": "Raum-204", "uri": "ipp://192.168.10.25/ipp/print", "description": "Drucker Raum 204", "location": "Raum 204"},
+   {"name": "Lehrerzimmer", "uri": "ipps://drucker-lz.schule.example/ipp/print", "description": "Drucker Lehrerzimmer", "location": "Lehrerzimmer"}
+ ],
+ "rooms": {"r204": ["Raum-204", "Lehrerzimmer"], "default": ["Lehrerzimmer"]}}
+JSON
+cat > "$work/site-config/netdrives.json" <<'JSON'
+[{"name": "Schulserver", "domain": "SCHULE", "drives": [
+  {"name": "Eigene Dateien", "url": "smb://schulserver/{user}$"},
+  {"name": "Tauschordner", "url": "smb://schulserver/tausch"}]}]
+JSON
+tar -C "$work/site-config" -cf - . | vm_ssh "rm -rf /tmp/site-config && mkdir /tmp/site-config && tar -C /tmp/site-config -xf -"
+vm_root "cp -a /etc/goldfish/config /root/config.site && hostname > /root/hostname.site &&
+    install -m 0644 /tmp/site-config/*.json /etc/goldfish/config/ && rm -f /etc/goldfish/config/wallpaper.jpg &&
+    hostname r204-07 && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
+    install -d -m 0700 /root/stick-site && cp /tmp/site-config/*.json /root/stick-site/ && rm /root/stick-site/device.json &&
+    echo '{\"version\": 1, \"admin_password\": \"placeholder-not-shown\", \"wifi_password\": \"placeholder-not-shown\"}' > /root/stick-site/secrets.json &&
+    rm -rf /tmp/site-config" || true
 sleep 10
 wake_screen
-show_as_root goldfish-site-device-setup goldfish-device-setup
-sleep 8
-screenshot site-device-setup.png
-stop_as_root goldfish-site-device-setup
+for page in device network apps desktop printers netdrives; do
+    show_as_root "goldfish-site-device-setup-${page}" "goldfish-device-setup --page ${page}"
+    sleep 8
+    screenshot "site-device-setup-${page}.png"
+    stop_as_root "goldfish-site-device-setup-${page}"
+done
+cp "$artifacts/site-device-setup-device.png" "$artifacts/site-device-setup.png"
+# "Read from stick": the confirmation, and the message for a broken file.
+show_as_root goldfish-site-read-stick "goldfish-device-setup --read-stick /root/stick-site"
+sleep 10
+screenshot site-device-setup-read-stick.png
+stop_as_root goldfish-site-read-stick
+vm_root "printf '{\n  \"version\": 1,\n  \"printers\": [\n    {\"name\": \"Raum-204\", \"uri\": \"ipp://192.168.10.25/ipp/print\",}\n  ]\n}\n' > /root/stick-site/printers.json"
+show_as_root goldfish-site-read-stick-error "goldfish-device-setup --read-stick /root/stick-site"
+sleep 10
+screenshot site-device-setup-read-stick-error.png
+stop_as_root goldfish-site-read-stick-error
+vm_root "rm -rf /root/stick-site"
 device_info_screenshot site-device-info.png
 # Concat with a project of the test video under a neutral name.
 if [ -f "$work/videos/concat-h264.mp4" ]; then
@@ -2550,8 +2779,8 @@ in_session goldfish-site-firefox flatpak run org.mozilla.firefox
 sleep 15
 screenshot site-firefox.png
 close_app org.mozilla.firefox
-vm_root "cp -a /root/device.env.site /etc/goldfish/device.env && hostname \$(cat /root/hostname.site) &&
-    rm /root/device.env.site /root/hostname.site && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
+vm_root "rm -rf /etc/goldfish/config && mv /root/config.site /etc/goldfish/config && hostname \$(cat /root/hostname.site) &&
+    rm /root/hostname.site && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
     systemctl start --no-block goldfish-apps.service" ||
     fail "the settings changed for the website screenshots could not be put back"
 [ "$(vm_ssh hostname)" = test-02 ] || fail "the device name was not put back after the website screenshots"
@@ -2559,8 +2788,7 @@ vm_root "cp -a /root/device.env.site /etc/goldfish/device.env && hostname \$(cat
 log "Device setup: only a new admin password (the boot menu password follows)"
 new_admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${new_admin_password}"
-printf '%s\n' "$admin_password" "ADMIN_PASSWORD=${new_admin_password}" |
-    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+apply_json "{\"secrets\": {\"version\": 1, \"admin_password\": \"${new_admin_password}\"}}"
 admin_password=$new_admin_password
 [ "$(vm_ssh hostname)" = test-02 ] || fail "changing only the password changed the device name"
 grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work for sudo, or user.cfg is gone"
@@ -2568,8 +2796,7 @@ grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg")
 pass "Device setup: only the admin password changed; sudo works with the new one, and the boot menu password changed with it"
 
 log "Device setup: a new Wi-Fi name without a password keeps the saved password"
-printf '%s\n' "$admin_password" 'WIFI_SSID="Goldfish Other"' |
-    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+apply_json '{"network": {"version": 1, "wifi": {"ssid": "Goldfish Other"}}}'
 wifi_ssid=$(vm_root "nmcli -g 802-11-wireless.ssid connection show goldfish-wifi")
 wifi_psk=$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")
 [ "$wifi_ssid" = "Goldfish Other" ] || fail "the Wi-Fi name is '${wifi_ssid}', not 'Goldfish Other'"
@@ -2634,7 +2861,7 @@ log "check 9a: preparing a failing reset and a failing first-boot setup"
 # A file in schule's home that cannot be deleted makes the reset fail.
 vm_root "touch /var/home/schule/goldfish-test-undeletable && chattr +i /var/home/schule/goldfish-test-undeletable"
 # Installer settings with an invalid room make the first-boot setup fail.
-vm_root "install -d -m 0700 /var/lib/goldfish/setup && printf 'ROOM=no-good!\nNUMBER=01\n' > /var/lib/goldfish/setup/goldfish.env"
+vm_root "install -d -m 0700 /var/lib/goldfish/setup && printf '{\"version\": 1, \"room\": \"no-good!\", \"number\": \"01\"}' > /var/lib/goldfish/setup/device.json"
 
 log "check 7b: preparing the boot menu for the test (serial console, shown for 60 s once)"
 vm_root "unshare --mount --propagation private -- sh -c 'mount -o remount,rw /boot &&
@@ -2728,7 +2955,7 @@ vm_root "cat /etc/issue.d/50-goldfish-goldfish-reset-home.issue /etc/issue.d/50-
 grep -q "could not be reset" "$artifacts/boot-failure-messages.txt" || fail "no message about the failed reset"
 grep -q "konnte nicht zurückgesetzt werden" "$artifacts/boot-failure-messages.txt" || fail "no German message about the failed reset"
 grep -q "could not be applied" "$artifacts/boot-failure-messages.txt" || fail "no message about the failed setup"
-grep -q "Room and number" "$artifacts/boot-failure-messages.txt" || fail "the setup message does not show the error"
+grep -q 'device.json, line 1: "room"' "$artifacts/boot-failure-messages.txt" || fail "the setup message does not show the error with file and line"
 screenshot boot-failure.png
 pass "check 9: with a failed reset and setup, schule is not logged in, the login screen does not start, and tty1 shows the messages in English and German"
 
