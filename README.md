@@ -209,6 +209,9 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   offers its own *Connect to Server* dialog, whose "remember password" choice would
   store the password in the shared account's keyring until the next restart; use
   *Meine Dateien* instead. Only the shared account starts it; `admin` does not.
+  WebDAV passwords with characters outside ASCII (for example umlauts) failed against an
+  Apache test server that does not announce UTF-8 for its password prompt (gvfs then
+  sends them in another encoding); SMB passwords with umlauts work.
 - **Leaving it out of the image.** Everything is in `netdrives/`; delete that directory,
   `build/85-netdrives.sh` and the line `COPY netdrives /netdrives` in the `Containerfile`.
 
