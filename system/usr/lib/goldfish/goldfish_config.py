@@ -1,0 +1,636 @@
+"""The device configuration package of Goldfish OS (version 2).
+
+A package is a directory of JSON files, one per topic. Every file is
+optional; a missing file means the default (or the feature is off). Files
+with other names are ignored, so that a newer package (or a later control
+server) can carry topics an older image does not know yet.
+
+    device.json     room and number of this device (name <room>-<number>)
+    network.json    the Wi-Fi network (name, hidden)
+    secrets.json    admin password, Wi-Fi password (never stored as a file
+                    on the device)
+    apps.json       the Flatpak apps (instead of, or changing, the image's list)
+    desktop.json    Firefox bookmarks, wallpaper, pointer speeds
+    printers.json   the printers to set up, by room (absent: automatic
+                    discovery in the network)
+    netdrives.json  network drives (stored for the tool that connects them)
+
+Where packages come from: the GOLDFISH drive of the installer stick (the
+installer checks every file before it erases the disk), the first-boot
+directory the installer leaves (/var/lib/goldfish/setup/), and "Read from
+stick" in Device setup. The applied files, without secrets.json, are kept in
+/etc/goldfish/config/ in the same format.
+
+The files are often edited on Windows: a byte order mark and CRLF line ends
+are accepted; UTF-16 ("Unicode" in Notepad) is refused with a message. Every
+problem names the file, the line and the reason, in English and German.
+
+Each file that is an object has "version": 1. netdrives.json is an array
+(its format is shared with the network drive tool) and has no version.
+The schemas are described in README.md ("The configuration package").
+"""
+
+import json
+import json.decoder
+import os
+import re
+import urllib.parse
+
+CONFIG_DIR = "/etc/goldfish/config"
+SETUP_DIR = "/var/lib/goldfish/setup"
+IMAGE_APP_LIST = "/usr/share/goldfish/flatpaks.list"
+VERSION = 1
+WALLPAPER_MAX_BYTES = 20 * 1024 * 1024
+
+TOPICS = ("device", "network", "secrets", "apps", "desktop", "printers", "netdrives")
+# Topics written to CONFIG_DIR (secrets never are).
+STORED_TOPICS = ("device", "network", "apps", "desktop", "printers", "netdrives")
+# The placeholder of the example secrets.json that must not reach a device.
+EXAMPLE_ADMIN_PASSWORD = "change-me"
+
+NAME_PART = re.compile(r"^[a-z0-9]+$")
+APP_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$")
+QUEUE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+DOMAIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+# --- Problems --------------------------------------------------------------------
+
+class Problem:
+    """One problem in one file, with the line it was found on (0: the file
+    as a whole) and the reason in English and German."""
+
+    def __init__(self, file, line, english, german):
+        self.file, self.line, self.english, self.german = file, line, english, german
+
+    def text(self, german=False):
+        reason = self.german if german else self.english
+        if self.line:
+            return f"{self.file}, {'Zeile' if german else 'line'} {self.line}: {reason}"
+        return f"{self.file}: {reason}"
+
+    def __str__(self):
+        return self.text(False)
+
+
+class ConfigError(Exception):
+    """Raised with a list of problems."""
+
+    def __init__(self, problems):
+        super().__init__("; ".join(str(p) for p in problems))
+        self.problems = problems
+
+    def text(self, german=False):
+        return "\n".join(p.text(german) for p in self.problems)
+
+
+def problem(file, english, german, line=0):
+    return ConfigError([Problem(file, line, english, german)])
+
+
+# --- Reading JSON with line numbers ------------------------------------------------
+
+_NUMBER = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?")
+_WS = re.compile(r"[ \t\n\r]*")
+
+
+def _lines_of_values(text):
+    """{path: line} for every value of a valid JSON text; a path is a tuple
+    of keys and indexes, () is the whole document. Only called after
+    json.loads succeeded, so the text is valid JSON."""
+    lines = {}
+
+    def skip(pos):
+        return _WS.match(text, pos).end()
+
+    def value(pos, path):
+        pos = skip(pos)
+        lines[path] = text.count("\n", 0, pos) + 1
+        char = text[pos]
+        if char == "{":
+            pos = skip(pos + 1)
+            if text[pos] == "}":
+                return pos + 1
+            while True:
+                pos = skip(pos)
+                key, pos = json.decoder.scanstring(text, pos + 1)
+                pos = skip(pos)  # at ":"
+                pos = skip(value(pos + 1, path + (key,)))
+                if text[pos] == "}":
+                    return pos + 1
+                pos += 1  # ","
+        if char == "[":
+            pos = skip(pos + 1)
+            if text[pos] == "]":
+                return pos + 1
+            index = 0
+            while True:
+                pos = skip(value(pos, path + (index,)))
+                index += 1
+                if text[pos] == "]":
+                    return pos + 1
+                pos += 1
+        if char == '"':
+            return json.decoder.scanstring(text, pos + 1)[1]
+        for word in ("true", "false", "null"):
+            if text.startswith(word, pos):
+                return pos + len(word)
+        return _NUMBER.match(text, pos).end()
+
+    value(0, ())
+    return lines
+
+
+class Document:
+    """A parsed file: its data and the line of every value."""
+
+    def __init__(self, file, data, lines):
+        self.file, self.data, self.lines = file, data, lines
+
+    def line(self, path):
+        """The line of PATH, or of its nearest parent that exists."""
+        path = tuple(path)
+        while path and path not in self.lines:
+            path = path[:-1]
+        return self.lines.get(path, 0)
+
+
+def decode(file, raw):
+    """The text of a file's bytes: UTF-8 with or without byte order mark.
+    Raises ConfigError for UTF-16 and other encodings."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw:
+        raise problem(file,
+                      "the file is saved as UTF-16 (\"Unicode\"). Open it in an editor and save it "
+                      "again with the encoding UTF-8.",
+                      "die Datei ist als UTF-16 (\"Unicode\") gespeichert. Bitte im Editor öffnen und "
+                      "mit der Codierung UTF-8 neu speichern.")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise problem(file, "the file is not saved as UTF-8. Save it again with the encoding UTF-8.",
+                      "die Datei ist nicht als UTF-8 gespeichert. Bitte mit der Codierung UTF-8 neu speichern.",
+                      raw[:error.start].count(b"\n") + 1)
+
+
+def parse(file, raw):
+    """A Document from the bytes of FILE; raises ConfigError for a syntax
+    error, with its line."""
+    text = decode(file, raw).replace("\r\n", "\n")
+    if not text.strip():
+        raise problem(file, "the file is empty.", "die Datei ist leer.")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        hint_en = hint_de = ""
+        if error.msg.startswith(("Expecting property name", "Expecting value", "Illegal trailing comma")):
+            hint_en = " (a comma too many, or a missing value?)"
+            hint_de = " (ein Komma zu viel oder ein fehlender Wert?)"
+        elif error.msg.startswith("Expecting ',' delimiter"):
+            hint_en = " (a missing comma or quotation mark?)"
+            hint_de = " (ein fehlendes Komma oder Anführungszeichen?)"
+        raise problem(file, f"the JSON is not valid: {error.msg} in column {error.colno}{hint_en}.",
+                      f"das JSON ist ungültig: {error.msg} in Spalte {error.colno}{hint_de}.",
+                      error.lineno)
+    return Document(file, data, _lines_of_values(text))
+
+
+# --- Checks per topic ---------------------------------------------------------------
+
+TYPE_NAMES = {
+    str: ("a text in quotation marks", "ein Text in Anführungszeichen"),
+    bool: ("true or false", "true oder false"),
+    list: ("a list [ ... ]", "eine Liste [ ... ]"),
+    dict: ("an object { ... }", "ein Objekt { ... }"),
+    float: ("a number", "eine Zahl"),
+}
+
+
+class Checker:
+    """Collects the problems of one document."""
+
+    def __init__(self, doc):
+        self.doc = doc
+        self.problems = []
+
+    def add(self, path, english, german):
+        self.problems.append(Problem(self.doc.file, self.doc.line(path), english, german))
+
+    def is_type(self, path, value, kind):
+        if kind is float:
+            ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        else:
+            ok = isinstance(value, kind)
+        if not ok:
+            name = f"\"{path[-1]}\"" if path else "the file"
+            name_de = f"\"{path[-1]}\"" if path else "die Datei"
+            self.add(path, f"{name} must be {TYPE_NAMES[kind][0]}.", f"{name_de} muss {TYPE_NAMES[kind][1]} sein.")
+        return ok
+
+    def keys(self, path, obj, allowed, required=()):
+        for key in obj:
+            if allowed is not None and key not in allowed:
+                self.add(path + (key,), f"unknown key \"{key}\" (allowed: {', '.join(allowed)}).",
+                         f"unbekannter Schlüssel \"{key}\" (erlaubt: {', '.join(allowed)}).")
+        for key in required:
+            if key not in obj:
+                self.add(path, f"\"{key}\" is missing.", f"\"{key}\" fehlt.")
+
+    def text(self, path, obj, key, empty=False):
+        """The text value of KEY in OBJ (None if missing or wrong)."""
+        if key not in obj:
+            return None
+        value = obj[key]
+        if not self.is_type(path + (key,), value, str):
+            return None
+        if not empty and not value.strip():
+            self.add(path + (key,), f"\"{key}\" is empty.", f"\"{key}\" ist leer.")
+            return None
+        return value
+
+    def version(self, obj):
+        if "version" not in obj:
+            self.add((), "\"version\": 1 is missing.", "\"version\": 1 fehlt.")
+        elif obj["version"] != VERSION:
+            self.add(("version",),
+                     f"version {obj['version']!r} is not known to this system (it knows version {VERSION}).",
+                     f"Version {obj['version']!r} kennt dieses System nicht (es kennt Version {VERSION}).")
+
+
+def check_device(c, obj):
+    c.keys((), obj, ("version", "room", "number"), ("room", "number"))
+    for key in ("room", "number"):
+        value = c.text((), obj, key)
+        if value is not None and not NAME_PART.match(value.strip().lower()):
+            c.add((key,), f"\"{key}\" may only contain letters a-z and digits.",
+                  f"\"{key}\" darf nur Buchstaben a-z und Ziffern enthalten.")
+    room, number = obj.get("room"), obj.get("number")
+    if isinstance(room, str) and isinstance(number, str) and len(room.strip()) + len(number.strip()) > 62:
+        c.add((), "the device name <room>-<number> is longer than 63 characters.",
+              "der Gerätename <Raum>-<Nummer> ist länger als 63 Zeichen.")
+
+
+def check_network(c, obj):
+    c.keys((), obj, ("version", "wifi"))
+    if "wifi" not in obj or not c.is_type(("wifi",), obj["wifi"], dict):
+        return
+    wifi = obj["wifi"]
+    c.keys(("wifi",), wifi, ("ssid", "hidden"), ("ssid",))
+    ssid = c.text(("wifi",), wifi, "ssid")
+    if ssid is not None and len(ssid.encode()) > 32:
+        c.add(("wifi", "ssid"), "the Wi-Fi name is longer than 32 bytes.", "der WLAN-Name ist länger als 32 Byte.")
+    if "hidden" in wifi:
+        c.is_type(("wifi", "hidden"), wifi["hidden"], bool)
+
+
+def check_secrets(c, obj):
+    c.keys((), obj, ("version", "admin_password", "wifi_password"))
+    admin = c.text((), obj, "admin_password")
+    if admin == EXAMPLE_ADMIN_PASSWORD:
+        c.add(("admin_password",), "\"admin_password\" is still the example value \"change-me\".",
+              "\"admin_password\" ist noch der Beispielwert \"change-me\".")
+    wifi = c.text((), obj, "wifi_password", empty=True)
+    if wifi and not 8 <= len(wifi) <= 63:
+        c.add(("wifi_password",), "a WPA Wi-Fi password has 8 to 63 characters (\"\" for an open network).",
+              "ein WPA-WLAN-Passwort hat 8 bis 63 Zeichen (\"\" für ein offenes Netz).")
+
+
+def check_app_entry(c, path, entry):
+    if not c.is_type(path, entry, str):
+        return
+    if "://" in entry:
+        parts = urllib.parse.urlsplit(entry)
+        if parts.scheme != "https" or not parts.hostname or not parts.path.endswith(".flatpakref"):
+            c.add(path, f"\"{entry}\" is not an https:// address of a .flatpakref file.",
+                  f"\"{entry}\" ist keine https://-Adresse einer .flatpakref-Datei.")
+    elif not APP_ID.match(entry):
+        c.add(path, f"\"{entry}\" is not a Flatpak app ID (for example org.gnome.Calculator).",
+              f"\"{entry}\" ist keine Flatpak-App-ID (zum Beispiel org.gnome.Calculator).")
+
+
+def check_apps(c, obj):
+    c.keys((), obj, ("version", "apps", "add", "remove"))
+    if "apps" in obj and ("add" in obj or "remove" in obj):
+        c.add(("apps",), "\"apps\" replaces the whole list: use either \"apps\" or \"add\" and \"remove\".",
+              "\"apps\" ersetzt die ganze Liste: entweder \"apps\" oder \"add\" und \"remove\" verwenden.")
+    for key in ("apps", "add", "remove"):
+        if key in obj and c.is_type((key,), obj[key], list):
+            for index, entry in enumerate(obj[key]):
+                check_app_entry(c, (key, index), entry)
+
+
+def check_wallpaper_file(c, name, package_dir):
+    path = os.path.join(package_dir, name)
+    if not os.path.isfile(path):
+        c.add(("wallpaper",), f"the picture \"{name}\" is not next to desktop.json.",
+              f"das Bild \"{name}\" liegt nicht neben desktop.json.")
+    elif os.path.getsize(path) > WALLPAPER_MAX_BYTES:
+        c.add(("wallpaper",), f"the picture \"{name}\" is larger than 20 MB.",
+              f"das Bild \"{name}\" ist größer als 20 MB.")
+    else:
+        with open(path, "rb") as f:
+            head = f.read(8)
+        if not (head.startswith(b"\xff\xd8\xff") or head.startswith(b"\x89PNG\r\n\x1a\n")):
+            c.add(("wallpaper",), f"\"{name}\" is not a JPEG or PNG picture.",
+                  f"\"{name}\" ist kein JPEG- oder PNG-Bild.")
+
+
+def check_desktop(c, obj, package_dir=None):
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer"))
+    if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
+        for index, mark in enumerate(obj["bookmarks"]):
+            path = ("bookmarks", index)
+            if not c.is_type(path, mark, dict):
+                continue
+            c.keys(path, mark, ("title", "url"), ("title", "url"))
+            c.text(path, mark, "title")
+            url = c.text(path, mark, "url")
+            if url is not None and not re.match(r"^https?://\S+$", url):
+                c.add(path + ("url",), f"\"{url}\" is not an http:// or https:// address.",
+                      f"\"{url}\" ist keine http://- oder https://-Adresse.")
+    name = c.text((), obj, "wallpaper")
+    if name is not None:
+        if "/" in name or "\\" in name or name.startswith("."):
+            c.add(("wallpaper",), "\"wallpaper\" is the file name of a picture next to desktop.json, without a folder.",
+                  "\"wallpaper\" ist der Dateiname eines Bildes neben desktop.json, ohne Ordner.")
+        elif package_dir is not None:
+            check_wallpaper_file(c, name, package_dir)
+    if "pointer" in obj and c.is_type(("pointer",), obj["pointer"], dict):
+        pointer = obj["pointer"]
+        c.keys(("pointer",), pointer, ("touchpad_speed", "mouse_speed"))
+        for key in ("touchpad_speed", "mouse_speed"):
+            if key in pointer and c.is_type(("pointer", key), pointer[key], float):
+                if not -1 <= pointer[key] <= 1:
+                    c.add(("pointer", key), f"\"{key}\" is a number from -1.0 to 1.0.",
+                          f"\"{key}\" ist eine Zahl von -1.0 bis 1.0.")
+
+
+def check_printers(c, obj):
+    c.keys((), obj, ("version", "printers", "rooms"), ("printers",))
+    names = []
+    if "printers" in obj and c.is_type(("printers",), obj["printers"], list):
+        for index, printer in enumerate(obj["printers"]):
+            path = ("printers", index)
+            if not c.is_type(path, printer, dict):
+                continue
+            c.keys(path, printer, ("name", "uri", "description", "location"), ("name", "uri"))
+            name = c.text(path, printer, "name")
+            if name is not None:
+                if not QUEUE_NAME.match(name):
+                    c.add(path + ("name",),
+                          "\"name\" may only contain letters, digits, \"-\", \"_\" and \".\" (no spaces).",
+                          "\"name\" darf nur Buchstaben, Ziffern, \"-\", \"_\" und \".\" enthalten (keine Leerzeichen).")
+                elif name.lower() in names:
+                    c.add(path + ("name",), f"the printer \"{name}\" is listed twice.",
+                          f"der Drucker \"{name}\" steht doppelt in der Liste.")
+                names.append(name.lower())
+            uri = c.text(path, printer, "uri")
+            if uri is not None:
+                parts = urllib.parse.urlsplit(uri)
+                if parts.scheme not in ("ipp", "ipps") or not parts.hostname:
+                    c.add(path + ("uri",),
+                          f"\"{uri}\" is not an ipp:// or ipps:// address (driverless printing, "
+                          "for example ipp://192.168.10.25/ipp/print).",
+                          f"\"{uri}\" ist keine ipp://- oder ipps://-Adresse (treiberloses Drucken, "
+                          "zum Beispiel ipp://192.168.10.25/ipp/print).")
+            for key in ("description", "location"):
+                c.text(path, printer, key, empty=True)
+    if "rooms" in obj and c.is_type(("rooms",), obj["rooms"], dict):
+        for room, chosen in obj["rooms"].items():
+            path = ("rooms", room)
+            if room != "default" and not NAME_PART.match(room.lower()):
+                c.add(path, f"\"{room}\" is neither a room (letters a-z and digits) nor \"default\".",
+                      f"\"{room}\" ist weder ein Raum (Buchstaben a-z und Ziffern) noch \"default\".")
+            if not c.is_type(path, chosen, list):
+                continue
+            for index, name in enumerate(chosen):
+                if c.is_type(path + (index,), name, str) and name.lower() not in names:
+                    c.add(path + (index,), f"there is no printer \"{name}\" in \"printers\".",
+                          f"in \"printers\" gibt es keinen Drucker \"{name}\".")
+
+
+def check_netdrives(c, data):
+    """The format shared with the network drive tool: a list of services
+    [{"name", "domain" (optional), "drives": [{"name", "url"}]}]. Further
+    keys belong to that tool and are not refused here."""
+    if not c.is_type((), data, list):
+        return
+    for index, service in enumerate(data):
+        path = (index,)
+        if not c.is_type(path, service, dict):
+            continue
+        c.keys(path, service, None, ("name", "drives"))
+        c.text(path, service, "name")
+        domain = c.text(path, service, "domain")
+        if domain is not None and not DOMAIN.match(domain):
+            c.add(path + ("domain",), f"\"{domain}\" is not a domain name (letters, digits, \".\", \"-\").",
+                  f"\"{domain}\" ist kein Domänenname (Buchstaben, Ziffern, \".\", \"-\").")
+        if "drives" not in service or not c.is_type(path + ("drives",), service["drives"], list):
+            continue
+        if not service["drives"]:
+            c.add(path + ("drives",), "\"drives\" is empty.", "\"drives\" ist leer.")
+        for number, drive in enumerate(service["drives"]):
+            dpath = path + ("drives", number)
+            if not c.is_type(dpath, drive, dict):
+                continue
+            c.keys(dpath, drive, None, ("name", "url"))
+            c.text(dpath, drive, "name")
+            url = c.text(dpath, drive, "url")
+            if url is None:
+                continue
+            parts = urllib.parse.urlsplit(url.replace("{user}", "user"))
+            if parts.scheme not in ("smb", "dav", "davs") or not parts.hostname:
+                c.add(dpath + ("url",), f"\"{url}\" is not an smb://, dav:// or davs:// address.",
+                      f"\"{url}\" ist keine smb://-, dav://- oder davs://-Adresse.")
+            elif set(re.findall(r"\{[^}]*\}", url)) - {"{user}"}:
+                c.add(dpath + ("url",), f"\"{url}\": only the placeholder {{user}} is allowed.",
+                      f"\"{url}\": nur der Platzhalter {{user}} ist erlaubt.")
+
+
+CHECKS = {"device": check_device, "network": check_network, "secrets": check_secrets,
+          "apps": check_apps, "printers": check_printers}
+
+
+def check_document(topic, doc, package_dir=None):
+    """The problems of one parsed file."""
+    c = Checker(doc)
+    if topic == "netdrives":
+        check_netdrives(c, doc.data)
+    elif c.is_type((), doc.data, dict):
+        c.version(doc.data)
+        if topic == "desktop":
+            check_desktop(c, doc.data, package_dir)
+        else:
+            CHECKS[topic](c, doc.data)
+    return c.problems
+
+
+# --- Packages -------------------------------------------------------------------------
+
+def package_file(directory, topic):
+    """The path of TOPIC's file in DIRECTORY, or None. Windows hides known
+    extensions, so a file a user named "device.json" may really be
+    "device.json.txt"; that is accepted too. Upper and lower case do not
+    matter (FAT does not tell them apart either)."""
+    wanted = (f"{topic}.json", f"{topic}.json.txt")
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return None
+    for want in wanted:
+        for name in names:
+            if name.lower() == want and os.path.isfile(os.path.join(directory, name)):
+                return os.path.join(directory, name)
+    return None
+
+
+def read_package(directory, topics=TOPICS):
+    """{topic: data} of the files in DIRECTORY, checked. Raises ConfigError
+    with every problem of every file."""
+    package, problems = {}, []
+    for topic in topics:
+        path = package_file(directory, topic)
+        if path is None:
+            continue
+        try:
+            with open(path, "rb") as f:
+                doc = parse(os.path.basename(path), f.read())
+        except ConfigError as error:
+            problems += error.problems
+            continue
+        found = check_document(topic, doc, directory)
+        if found:
+            problems += found
+        else:
+            package[topic] = doc.data
+    if problems:
+        raise ConfigError(problems)
+    return package
+
+
+def check_data(topic, data, package_dir=None):
+    """Checks data that did not come from a file (Device setup). Raises
+    ConfigError."""
+    doc = Document(f"{topic}.json", data, _lines_of_values(json.dumps(data, indent=2)))
+    problems = check_document(topic, doc, package_dir)
+    if problems:
+        raise ConfigError(problems)
+
+
+def dumps(data):
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
+def write_file(path, data, mode=0o644):
+    """Write DATA as JSON with MODE, atomically."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(dumps(data))
+    os.chmod(path + ".new", mode)
+    os.replace(path + ".new", path)
+
+
+# --- The applied configuration on the device ------------------------------------------
+
+def load_applied(topic, config_dir=CONFIG_DIR):
+    """The applied file of TOPIC as data, or None (missing or unreadable)."""
+    try:
+        with open(os.path.join(config_dir, f"{topic}.json"), "rb") as f:
+            return parse(f"{topic}.json", f.read()).data
+    except (OSError, ConfigError):
+        return None
+
+
+def device_room(config_dir=CONFIG_DIR):
+    device = load_applied("device", config_dir) or {}
+    return str(device.get("room", "")).strip().lower()
+
+
+def image_app_entries(path=IMAGE_APP_LIST):
+    """The image's app list (config/flatpaks.list)."""
+    entries = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.split("#", 1)[0].strip()
+                if line and line not in entries:
+                    entries.append(line)
+    except FileNotFoundError:
+        pass
+    return entries
+
+
+def effective_app_entries(apps=None, image_list=IMAGE_APP_LIST):
+    """(the app list a device installs, where it comes from: "image",
+    "apps.json" or "apps.json+image"). APPS: the data of apps.json, or None
+    for the image's list."""
+    default = image_app_entries(image_list)
+    if not apps:
+        return default, "image"
+    if "apps" in apps:
+        return list(dict.fromkeys(apps["apps"])), "apps.json"
+    remove = set(apps.get("remove", []))
+    entries = [e for e in default if e not in remove]
+    for entry in apps.get("add", []):
+        if entry not in entries:
+            entries.append(entry)
+    return entries, "apps.json+image"
+
+
+def printers_for_room(printers, room):
+    """The printers (dicts) of printers.json for ROOM, in order: the first
+    one becomes the default printer. Without "rooms" every device gets every
+    printer; a room that "rooms" does not name gets those of "default"
+    (none if there is no "default")."""
+    if not printers:
+        return []
+    by_name = {p["name"].lower(): p for p in printers.get("printers", [])}
+    rooms = printers.get("rooms")
+    if rooms is None:
+        return list(printers.get("printers", []))
+    rooms = {key.lower(): value for key, value in rooms.items()}
+    chosen = rooms.get(room.lower(), rooms.get("default", []))
+    return [by_name[name.lower()] for name in chosen if name.lower() in by_name]
+
+
+# --- Version 1 settings (goldfish.env) ---------------------------------------------------
+
+def package_from_env(settings, wallpaper=None):
+    """{topic: data} from the KEY=value settings of version 1: goldfish.env
+    of an older installer stick, or /etc/goldfish/device.env of a device
+    installed before version 2 (one-time migration). WALLPAPER: the file
+    name of the device's own wallpaper, if it has one. WIFI_SSID="" (remove
+    the Wi-Fi) gives a network.json without "wifi". The result is checked
+    like any package by the caller."""
+    package = {}
+    if "ROOM" in settings or "NUMBER" in settings:
+        package["device"] = {"version": VERSION, "room": settings.get("ROOM", "").strip().lower(),
+                             "number": settings.get("NUMBER", "").strip().lower()}
+    if "WIFI_SSID" in settings:
+        network = {"version": VERSION}
+        if settings["WIFI_SSID"]:
+            network["wifi"] = {"ssid": settings["WIFI_SSID"]}
+            hidden = settings.get("WIFI_HIDDEN", "").strip().lower()
+            if hidden in ("yes", "no"):
+                network["wifi"]["hidden"] = hidden == "yes"
+        package["network"] = network
+    secrets = {}
+    if settings.get("ADMIN_PASSWORD"):
+        secrets["admin_password"] = settings["ADMIN_PASSWORD"]
+    if "WIFI_PASSWORD" in settings:
+        secrets["wifi_password"] = settings["WIFI_PASSWORD"]
+    if secrets:
+        package["secrets"] = {"version": VERSION, **secrets}
+    desktop = {"version": VERSION}
+    if settings.get("BOOKMARKS"):
+        marks = []
+        for entry in settings["BOOKMARKS"].split(";"):
+            if entry.strip():
+                title, _, url = (part.strip() for part in entry.strip().partition("|"))
+                marks.append({"title": title, "url": url})
+        desktop["bookmarks"] = marks
+    if wallpaper:
+        desktop["wallpaper"] = wallpaper
+    if len(desktop) > 1:
+        package["desktop"] = desktop
+    return package
