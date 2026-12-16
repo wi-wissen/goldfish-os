@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "bookmarks": [
+    { "title": "LernSax", "url": "https://www.lernsax.de" },
+    { "title": "Timetable", "url": "https://example.org/plan" }
+  ],
+  "wallpaper": "wallpaper.jpg",
+  "pointer": {
+    "touchpad_speed": 0.3,
+    "mouse_speed": 0.0
+  }
+}

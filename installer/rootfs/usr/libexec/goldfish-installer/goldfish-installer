@@ -3,16 +3,21 @@
 # that boots from the installer stick (goldfish-installer.service).
 #
 # What it does, in this order:
-#   1. Copies goldfish.env and wallpaper.jpg from the stick's GOLDFISH drive
-#      into memory. If goldfish.env is missing, it asks for the Wi-Fi and the
-#      admin password instead.
+#   1. Checks the configuration package on the stick's GOLDFISH drive (the
+#      JSON files device.json, network.json, secrets.json, apps.json,
+#      desktop.json, printers.json, netdrives.json, all optional, see
+#      goldfish_config.py) and copies it, with the wallpaper desktop.json
+#      names, into memory. A file that cannot be used stops the installation
+#      here, with the file, the line and the reason. Without the admin
+#      password in secrets.json it asks for it, and for the Wi-Fi password if
+#      network.json names a Wi-Fi but secrets.json has no password for it.
 #   2. Asks for room and number (skipped if the kernel arguments
-#      goldfish.room= and goldfish.number= are given).
+#      goldfish.room= and goldfish.number= are given, or device.json).
 #   3. Chooses the internal disk; if there is more than one, asks which.
 #      Shows the device name and the target disk for five seconds; any key
 #      cancels.
 #   4. Network install only: connects (cable, otherwise the Wi-Fi from
-#      goldfish.env), sets the clock (NTP), asks the registry which
+#      network.json), sets the clock (NTP), asks the registry which
 #      version :latest is and checks the registry's hosts (HTTPS with
 #      certificate checks); if one fails, it stops before erasing anything.
 #      Then, and on an installation from the stick if a cable is plugged in
@@ -26,9 +31,9 @@
 #      network stick (goldfish-netinstaller-*.img) holds no image and only
 #      installs from the registry; forced to install from the stick, it stops
 #      with a message before anything is changed.
-#   7. Leaves goldfish.env (with ROOM and NUMBER) and wallpaper.jpg in
-#      /var/lib/goldfish/setup/ on the new system; its first boot applies them
-#      (goldfish-firstboot-setup.service).
+#   7. Leaves the package (device.json with the room and number, secrets.json
+#      with the passwords) in /var/lib/goldfish/setup/ on the new system; its
+#      first boot applies it (goldfish-firstboot-setup.service).
 #   8. Restarts: install from the stick as soon as the stick is removed,
 #      network install right away.
 #
@@ -166,8 +171,14 @@ columns=$(console_columns)
 
 # --- Small helpers -----------------------------------------------------------
 
-env_get() { "$here/goldfish-env" get "$@"; }
+# A value of a KEY=value file (school.env, image.env), read with the device's
+# reader (goldfish_common.py).
+env_get() { python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/goldfish-installer")
+from goldfish_common import read_env_file; print(read_env_file(sys.argv[1]).get(sys.argv[2], ""))' "$1" "$2"; }
 school_value() { env_get "$school_env" "$1"; }
+# The configuration package (goldfish-config): get TOPIC KEY, has TOPIC
+# [KEY], set TOPIC KEY (value on stdin), all on the copy in memory.
+cfg() { "$here/goldfish-config" "$1" "$setup" "${@:2}"; }
 
 # The kernel argument NAME=value from the boot menu, or nothing.
 karg() {
@@ -185,6 +196,9 @@ case "$(school_value LANGUAGES)" in
     *) german=false ;;
 esac
 t() { if $german; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+# goldfish-config writes its messages in the installer's language.
+lang_arg=()
+$german && lang_arg=(--german)
 
 os_name=$(school_value OS_NAME)
 os_name=${os_name:-Goldfish OS}
@@ -289,37 +303,33 @@ save_log_on_stick() {
     return $status
 }
 
-# Copies goldfish.env and wallpaper.jpg from the stick into memory.
+# Checks the configuration package on the stick and copies it into memory
+# (goldfish-config copy: every file is checked first, as the device checks
+# it; a file saved on Windows with a byte order mark or CRLF is fine). Stops
+# with the problems (file, line, reason) if a file cannot be used.
 read_stick() {
+    local output status
     if ! mount_goldfish; then
         fail "$(t "The GOLDFISH drive of the stick was not found." "Das Laufwerk GOLDFISH auf dem Stick wurde nicht gefunden.")"
     fi
-    local env_file=""
-    if [ -f "$stick_mnt/goldfish.env" ]; then
-        env_file=$stick_mnt/goldfish.env
-    elif [ -f "$stick_mnt/goldfish.env.txt" ]; then
-        # Windows hides known file extensions; a new text document renamed
-        # to "goldfish.env" is really goldfish.env.txt.
-        env_file=$stick_mnt/goldfish.env.txt
-    fi
-    if [ -n "$env_file" ]; then
-        # Copied byte for byte; the new system reads it with the same rules.
-        install -m 0600 "$env_file" "$setup/goldfish.env"
-        log "goldfish.env read from the stick (${env_file##*/})"
-    fi
-    if [ -f "$stick_mnt/wallpaper.jpg" ]; then
-        install -m 0600 "$stick_mnt/wallpaper.jpg" "$setup/wallpaper.jpg"
-        log "wallpaper.jpg read from the stick"
-    fi
+    output=$("$here/goldfish-config" copy "$stick_mnt" "$setup" "${lang_arg[@]}" 2>> "$logfile")
+    status=$?
     umount_goldfish
+    case "$status" in
+        0) log "configuration package read from the stick: ${output:-no files}" ;;
+        3) log "STATE config-invalid"
+           fail "$(t "The settings on the stick cannot be used:" "Die Einstellungen auf dem Stick lassen sich so nicht verwenden:") ${output}" ;;
+        *) log "STATE config-invalid"
+           fail "$(t "The configuration files on the stick cannot be used:" "Die Konfigurationsdateien auf dem Stick lassen sich so nicht verwenden:")"$'\n'"${output}"$'\n'"$(t "Nothing was changed." "Es wurde nichts verändert.")" ;;
+    esac
 }
 
 # --- Questions -----------------------------------------------------------------
 
-# Appends KEY="value" to the settings for the new system. Quoted values keep
-# every character (see the rules in goldfish_common.py / env-value).
-add_setting() {
-    printf '\n%s="%s"\n' "$1" "$2" >> "$setup/goldfish.env"
+# Sets KEY of TOPIC in the package for the new system (the value goes on
+# stdin, never on a command line).
+add_setting() { # topic key value
+    printf '%s' "$3" | cfg set "$1" "$2"
 }
 
 # Reads a secret twice without showing it. Prints it on stdout.
@@ -341,35 +351,32 @@ ask_secret() { # prompt allow_empty
     done
 }
 
-# goldfish.env is missing on the stick: ask for its values on the screen.
-ask_device_secrets() {
+# secrets.json is missing on the stick, or lacks a password: ask for the
+# admin password, and for the Wi-Fi password if network.json names a Wi-Fi.
+ask_missing_secrets() {
     local ssid password admin
+    ssid=$(cfg get network wifi.ssid)
+    if cfg has secrets admin_password && { [ -z "$ssid" ] || cfg has secrets wifi_password; }; then
+        return
+    fi
     header
-    say "$(t "There is no goldfish.env on the stick. Please enter the settings for this device." \
-        "Auf dem Stick liegt keine goldfish.env. Bitte die Einstellungen für dieses Gerät eingeben.")"
+    say "$(t "The stick has no secrets.json with the passwords. Please enter them for this device." \
+        "Auf dem Stick liegt keine secrets.json mit den Passwörtern. Bitte für dieses Gerät eingeben.")"
     echo
-    while true; do
-        # IFS= keeps spaces at the start and the end of the name.
-        IFS= read -r -p "$(t "Wi-Fi name (SSID), empty for none" "WLAN-Name (SSID), leer für keines"): " ssid
-        [ "${#ssid}" -le 32 ] && break
-        say "$(t "At most 32 characters." "Höchstens 32 Zeichen.")"
-    done
-    if [ -n "$ssid" ]; then
+    if [ -n "$ssid" ] && ! cfg has secrets wifi_password; then
+        say "$(t "Wi-Fi: ${ssid}" "WLAN: ${ssid}")"
         while true; do
             password=$(ask_secret "$(t "Wi-Fi password (empty for an open network)" "WLAN-Passwort (leer für ein offenes Netz)")" yes)
             [ -z "$password" ] || { [ "${#password}" -ge 8 ] && [ "${#password}" -le 63 ]; } && break
             say "$(t "A Wi-Fi password has 8 to 63 characters." "Ein WLAN-Passwort hat 8 bis 63 Zeichen.")"
         done
+        add_setting secrets wifi_password "$password"
     fi
-    admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
-    : > "$setup/goldfish.env"
-    chmod 0600 "$setup/goldfish.env"
-    add_setting ADMIN_PASSWORD "$admin"
-    if [ -n "$ssid" ]; then
-        add_setting WIFI_SSID "$ssid"
-        add_setting WIFI_PASSWORD "$password"
+    if ! cfg has secrets admin_password; then
+        admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
+        add_setting secrets admin_password "$admin"
     fi
-    log "settings entered on the screen (goldfish.env was missing)"
+    log "passwords entered on the screen (not in secrets.json)"
 }
 
 valid_name_part() { [[ "$1" =~ ^[A-Za-z0-9]+$ ]]; }
@@ -475,7 +482,7 @@ sync_clock() {
 }
 
 # Connects: by cable if one is plugged in, otherwise with the Wi-Fi from
-# goldfish.env. Then sets the clock and asks the registry for the digest and
+# network.json (password from secrets.json). Then sets the clock and asks the registry for the digest and
 # version of :latest. Sets clock_problem=true if the registry's certificate
 # was refused because of the date.
 connect_and_resolve() {
@@ -488,11 +495,11 @@ connect_and_resolve() {
         log "network: cable"
         nm-online -q -t 60 || log "network: no connection by cable within 60 s"
     else
-        ssid=$(env_get "$setup/goldfish.env" WIFI_SSID)
-        password=$(env_get "$setup/goldfish.env" WIFI_PASSWORD)
-        hidden=$(env_get "$setup/goldfish.env" WIFI_HIDDEN)
+        ssid=$(cfg get network wifi.ssid)
+        password=$(cfg get secrets wifi_password)
+        hidden=$(cfg get network wifi.hidden)
         if [ -z "$ssid" ]; then
-            log "network: no cable and no WIFI_SSID"
+            log "network: no cable and no Wi-Fi in network.json"
             return 1
         fi
         log "network: Wi-Fi '${ssid}'"
@@ -504,7 +511,7 @@ connect_and_resolve() {
         done
         nmcli connection delete goldfish-wifi > /dev/null 2>&1
         # A hidden network does not announce its name: probe for it.
-        if [ "${hidden,,}" = yes ]; then
+        if [ "$hidden" = true ]; then
             wifi_args+=(wifi.hidden yes)
         fi
         # key-mgmt wpa-psk: NetworkManager also uses WPA3 (SAE) with it when
@@ -556,7 +563,10 @@ host_check() { # image|apps
         log "hosts (${1}): the image has no required-hosts.json; not checked"
         return 0
     fi
-    output=$(python3 -B /usr/lib/goldfish-installer/goldfish_hosts.py --role "$1" \
+    local apps_json=()
+    # An apps.json on the stick changes the app list, and with it the sources.
+    [ -f "$setup/apps.json" ] && apps_json=(--apps-json "$setup/apps.json")
+    output=$(python3 -B /usr/lib/goldfish-installer/goldfish_hosts.py --role "$1" "${apps_json[@]}" \
         --lang "$(if $german; then echo de; else echo en; fi)" 2> "$work/hosts.log")
     status=$?
     while IFS= read -r line; do log "hosts (${1}): ${line}"; done < "$work/hosts.log"
@@ -746,22 +756,20 @@ if [ "$source_kind" != network ]; then
 fi
 
 read_stick
-if [ ! -f "$setup/goldfish.env" ]; then
-    ask_device_secrets
-fi
-if ! problem=$("$here/goldfish-env" check "$setup/goldfish.env"); then
-    fail "$(t "goldfish.env on the stick cannot be used:" "Die goldfish.env auf dem Stick lässt sich so nicht verwenden:") ${problem}"
-fi
-# Rules for the answers are those of goldfish-apply-setup: letters and digits.
-for setting in ROOM NUMBER; do
-    "$here/goldfish-env" has "$setup/goldfish.env" "$setting" &&
-        log "goldfish.env sets ${setting}; the installer's answer replaces it"
-done
+ask_missing_secrets
 
 find_disks
 
+# The name: from the kernel arguments, else from device.json on the stick,
+# else the questions. Rules for the answers are those of the device:
+# letters and digits.
 room=$(karg goldfish.room)
 number=$(karg goldfish.number)
+if ! valid_name_part "$room" || ! valid_name_part "$number"; then
+    room=$(cfg get device room)
+    number=$(cfg get device number)
+    [ -n "$room" ] && log "device.json on the stick names the device ${room}-${number}"
+fi
 unattended=false
 if valid_name_part "$room" && valid_name_part "$number"; then
     unattended=true
@@ -823,8 +831,8 @@ if [ "$source_kind" = network ]; then
             say "$(t "Set the date and time in the firmware (BIOS/UEFI) settings, or allow NTP (UDP port 123) in the network." \
                 "Datum und Uhrzeit in den Firmware-Einstellungen (BIOS/UEFI) richtig stellen oder NTP (UDP-Port 123) im Netzwerk erlauben.")"
         else
-            say "$(t "Plug in a network cable or check WIFI_SSID, WIFI_PASSWORD and WIFI_HIDDEN in goldfish.env." \
-                "Netzwerkkabel einstecken oder WIFI_SSID, WIFI_PASSWORD und WIFI_HIDDEN in goldfish.env prüfen.")"
+            say "$(t "Plug in a network cable or check the Wi-Fi in network.json and secrets.json." \
+                "Netzwerkkabel einstecken oder das WLAN in network.json und secrets.json prüfen.")"
         fi
         if $stick_has_image; then
             say "$(t "Otherwise restart and choose \"Install from this stick\"." \
@@ -839,12 +847,12 @@ fi
 
 check_app_sources
 
-add_setting ROOM "$room"
-add_setting NUMBER "$number"
-# The file exactly as the new system will read it, checked by the device's
+add_setting device room "$room"
+add_setting device number "$number"
+# The package exactly as the new system will read it, checked by the device's
 # own rules once more before anything is written or erased.
-if ! problem=$("$here/goldfish-env" check-final "$setup/goldfish.env"); then
-    fail "goldfish.env: ${problem}"
+if ! problem=$("$here/goldfish-config" check-final "$setup" "${lang_arg[@]}"); then
+    fail "${problem}"
 fi
 write_inventory
 

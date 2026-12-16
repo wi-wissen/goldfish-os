@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "printers": [
+    {
+      "name": "Room-204",
+      "uri": "ipp://192.168.10.25/ipp/print",
+      "description": "Printer in room 204",
+      "location": "Room 204"
+    },
+    {
+      "name": "Staff-Room",
+      "uri": "ipps://printer-staff.school.example/ipp/print",
+      "description": "Printer in the staff room",
+      "location": "Staff room"
+    }
+  ],
+  "rooms": {
+    "204": ["Room-204", "Staff-Room"],
+    "default": ["Staff-Room"]
+  }
+}

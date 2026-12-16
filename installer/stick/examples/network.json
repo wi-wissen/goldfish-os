@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "wifi": {
+    "ssid": "School Wi-Fi",
+    "hidden": false
+  }
+}

@@ -30,20 +30,18 @@ RUN grep -v -E '^\s*(#|$)' /tmp/packages.list | xargs dnf -y install --setopt=in
 
 # The installer, its systemd unit and its settings.
 COPY installer/rootfs/ /
-# The reader for goldfish.env that the installed system uses as well, so that
-# the installer understands the file exactly as the device will.
+# The reader of KEY=value files (school.env, image.env) and the reader and
+# checks of the configuration package that the installed system uses as
+# well, so that the installer refuses exactly what the device would refuse.
 COPY system/usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish-installer/goldfish_common.py
+COPY system/usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish-installer/goldfish_config.py
 # The device's check of the hosts it needs on the internet (the list,
 # required-hosts.json, comes from the image, see below), so that the
 # installer reports a blocked host with the same words as the device.
 COPY system/usr/lib/goldfish/goldfish_hosts.py /usr/lib/goldfish-installer/goldfish_hosts.py
-# The device's own checks of goldfish.env (goldfish-apply-setup), which
-# goldfish-env calls, so that the installer refuses exactly what the device
-# would refuse on its first boot.
-COPY system/usr/libexec/goldfish/goldfish-apply-setup /usr/lib/goldfish-installer/goldfish-apply-setup
 # Settings of the Goldfish OS image that "bootc install" reads from the system
 # it runs on (ostree/prepare-root.conf, bootc/install/), and the image's
-# required-hosts.json and app-titles.json (/usr/share/goldfish/), taken from the image
+# required-hosts.json, app-titles.json and flatpaks.list (/usr/share/goldfish/), taken from the image
 # by build-stick.sh (podman build --build-context goldfish-image=DIR).
 COPY --from=goldfish-image / /
 # The school's settings: language of the installer texts, keyboard, time zone

@@ -1,131 +1,134 @@
 #!/usr/bin/python3 -I
-"""Reads and checks goldfish.env for the installer, with the same reader as
-the installed system (goldfish_common.py from the image), so that a file
-saved on Windows (byte order mark, CRLF, cp1252) is understood the same way.
+"""Reads and checks the configuration package on the installer stick, with
+the same code as the installed system (goldfish_config.py from the image),
+so that the installer refuses exactly what the device would refuse.
 
-    goldfish-env get FILE KEY     print the value of KEY (empty if missing)
-    goldfish-env has FILE KEY     exit status 0 if KEY is in the file
-    goldfish-env check FILE       exit status 1 and a message if a value
-                                  would make the first boot fail; ROOM and
-                                  NUMBER are left out (the installer's
-                                  answers replace them)
-    goldfish-env check-final FILE the same with ROOM and NUMBER, for the file
-                                  as it goes to the new system
-
-The checks are those of the device itself: the check() function of
-goldfish-apply-setup, copied from the image into the live system at stick
-build time (installer/Containerfile), called as on a freshly installed
-device (no admin account, no saved Wi-Fi password). The installer adds a few
-checks of its own (see installer_problem).
+    goldfish-config copy STICK DIR [--german]
+        checks every JSON file of the package on the stick's GOLDFISH drive
+        (STICK) and copies them to DIR (in memory, mode 0600), with the
+        wallpaper desktop.json names. Exit status 1 and one line per problem
+        (file, line, reason) if a file cannot be used; nothing is copied
+        then. Exit status 3 if the stick has a goldfish.env of version 1 and
+        no JSON file.
+    goldfish-config check DIR [--german]
+        only checks the files in DIR (the stick build checks its examples)
+    goldfish-config get DIR TOPIC KEY[.KEY]
+        prints a value of TOPIC's file in DIR (empty if missing; true or
+        false for a flag)
+    goldfish-config has DIR TOPIC [KEY]
+        exit status 0 if the file (and KEY) is there
+    goldfish-config set DIR TOPIC KEY
+        sets KEY of TOPIC's file in DIR to the text on stdin (a password, a
+        room), creating the file with "version": 1
+    goldfish-config check-final DIR [--german]
+        the package as it goes to the new system: device.json and the admin
+        password must be there, and every file must pass the checks
 
 For the tests, GOLDFISH_INSTALLER_LIB names the directory that holds
-goldfish_common.py and goldfish-apply-setup (default
-/usr/lib/goldfish-installer).
+goldfish_config.py (default /usr/lib/goldfish-installer).
 """
 
-import importlib.machinery
-import importlib.util
 import os
-import re
+import shutil
 import sys
 
 LIB = os.environ.get("GOLDFISH_INSTALLER_LIB", "/usr/lib/goldfish-installer")
 sys.path.insert(0, LIB)
-from goldfish_common import parse_env_text, read_text_file  # noqa: E402
-
-LINE_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(.*)$", re.DOTALL)
+import goldfish_config as config  # noqa: E402
 
 
-def device_setup_module():
-    """goldfish-apply-setup from the image, loaded as a module."""
-    path = os.path.join(LIB, "goldfish-apply-setup")
-    loader = importlib.machinery.SourceFileLoader("goldfish_apply_setup", path)
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    # A freshly installed device: no admin account, no saved Wi-Fi.
-    module.user_exists = lambda name: False
-    module.saved_wifi_psk = lambda: None
-    return module
+def stick_topics(stick):
+    return [t for t in config.TOPICS if config.package_file(stick, t)]
 
 
-def text_problem(data):
-    """Problems the reader would hide: a file saved as UTF-16, and unquoted
-    values cut at " #" (the rest of the line counts as a comment)."""
-    if data[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in data:
-        return ("goldfish.env is saved as UTF-16 (\"Unicode\"). Open it in an editor "
-                "and save it again with the encoding UTF-8.")
-    text = read_text_file_bytes(data)
-    if text.startswith("﻿"):
-        text = text[1:]
-    text = text.replace(" ", " ")
-    for line in text.split("\n"):
-        line = line.rstrip("\r").strip(" \t")
-        match = LINE_KEY.match(line)
-        if not match:
-            continue
-        key, raw = match.group(1), match.group(2).lstrip(" \t")
-        quote, rest = raw[:1], raw[1:]
-        if quote in ("\"", "'") and quote in rest:
-            continue  # quoted: every character counts
-        if re.search(r"[ \t]#", raw):
-            return (f"The value of {key} contains \" #\", and everything from there on "
-                    "counts as a comment. Put the value in double quotes, or move the "
-                    "comment to a line of its own.")
-    return None
-
-
-def read_text_file_bytes(data):
-    # The decoding of goldfish_common.read_text_file, for bytes in memory.
+def copy(stick, target, german):
+    topics = stick_topics(stick)
+    if not topics and os.path.exists(os.path.join(stick, "goldfish.env")):
+        print("goldfish.env is the settings file of version 1. Since version 2 the settings are "
+              "JSON files (examples in the folder examples on the stick)." if not german else
+              "goldfish.env ist die Einstellungsdatei der Version 1. Seit Version 2 sind die "
+              "Einstellungen JSON-Dateien (Beispiele im Ordner examples auf dem Stick).")
+        return 3
     try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return data.decode("cp1252", errors="ignore")
+        package = config.read_package(stick)
+    except config.ConfigError as error:
+        print(error.text(german))
+        return 1
+    os.makedirs(target, mode=0o700, exist_ok=True)
+    for topic, data in package.items():
+        config.write_file(os.path.join(target, f"{topic}.json"), data, 0o600)
+    wallpaper = package.get("desktop", {}).get("wallpaper")
+    if wallpaper:
+        shutil.copyfile(os.path.join(stick, wallpaper), os.path.join(target, wallpaper))
+        os.chmod(os.path.join(target, wallpaper), 0o600)
+    print(" ".join(f"{t}.json" for t in package) + (f" {wallpaper}" if wallpaper else ""))
+    return 0
 
 
-def installer_problem(settings):
-    """Checks only the installer makes (the device cannot know these)."""
-    if settings.get("ADMIN_PASSWORD") == "change-me":
-        return "ADMIN_PASSWORD is still the example value from goldfish.env.example."
-    return None
-
-
-def check(path, with_name):
+def load(directory, topic):
+    path = os.path.join(directory, f"{topic}.json")
+    if not os.path.exists(path):
+        return None
     with open(path, "rb") as f:
-        problem = text_problem(f.read())
-    if problem:
-        return problem
-    settings = parse_env_text(read_text_file(path))
-    if not with_name:
-        settings.pop("ROOM", None)
-        settings.pop("NUMBER", None)
-    problem = installer_problem(settings)
-    if problem:
-        return problem
-    device = device_setup_module()
+        return config.parse(f"{topic}.json", f.read()).data
+
+
+def lookup(data, key):
+    for part in key.split("."):
+        if not isinstance(data, dict) or part not in data:
+            return None
+        data = data[part]
+    return data
+
+
+def check_final(directory, german):
+    problems = []
     try:
-        device.check(settings)
-    except device.SetupError as error:
-        return str(error)
-    return None
+        config.read_package(directory)
+    except config.ConfigError as error:
+        problems.append(error.text(german))
+    if load(directory, "device") is None:
+        problems.append("device.json fehlt." if german else "device.json is missing.")
+    if not lookup(load(directory, "secrets") or {}, "admin_password"):
+        problems.append("secrets.json: \"admin_password\" fehlt." if german
+                        else "secrets.json: \"admin_password\" is missing.")
+    for line in problems:
+        print(line)
+    return 1 if problems else 0
 
 
 def main(args):
-    commands = {"get": 3, "has": 3, "check": 2, "check-final": 2}
-    if not args or commands.get(args[0]) != len(args):
-        print(__doc__, file=sys.stderr)
-        return 2
-    if args[0] in ("check", "check-final"):
-        problem = check(args[1], args[0] == "check-final")
-        if problem:
-            print(problem)
+    german = "--german" in args
+    args = [a for a in args if a != "--german"]
+    if args[:1] == ["copy"] and len(args) == 3:
+        return copy(args[1], args[2], german)
+    if args[:1] == ["check"] and len(args) == 2:
+        try:
+            config.read_package(args[1])
+        except config.ConfigError as error:
+            print(error.text(german))
             return 1
         return 0
-    settings = parse_env_text(read_text_file(args[1]))
-    if args[0] == "get":
-        print(settings.get(args[2], ""))
+    if args[:1] == ["check-final"] and len(args) == 2:
+        return check_final(args[1], german)
+    if args[:1] == ["get"] and len(args) == 4:
+        value = lookup(load(args[1], args[2]) or {}, args[3])
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        print("" if value is None else value)
         return 0
-    return 0 if args[2] in settings else 1
+    if args[:1] == ["has"] and len(args) in (3, 4):
+        data = load(args[1], args[2])
+        if data is None:
+            return 1
+        return 0 if len(args) == 3 or lookup(data, args[3]) is not None else 1
+    if args[:1] == ["set"] and len(args) == 4:
+        data = load(args[1], args[2]) or {"version": config.VERSION}
+        data[args[3]] = sys.stdin.read()
+        config.write_file(os.path.join(args[1], f"{args[2]}.json"), data, 0o600)
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

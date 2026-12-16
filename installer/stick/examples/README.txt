@@ -1,0 +1,35 @@
+Goldfish OS - settings for the devices installed from this stick
+Deutsch: siehe unten.
+
+Copy the files you need from this folder to the top level of this drive
+(GOLDFISH), next to inventory.csv, and edit them with any text editor
+(Notepad, TextEdit). Only the files at the top level count; every file is
+optional. Without a file the default applies:
+
+  device.json     room and number of ONE device (without it the installer
+                  asks for them; do not use it for several devices)
+  network.json    the Wi-Fi network (without it: network cable only)
+  secrets.json    admin password, Wi-Fi password (without it the installer
+                  asks for them). The installer refuses "change-me".
+  apps.json       "add"/"remove" change the system's app list, or "apps"
+                  replaces it (without it: the system's app list)
+  desktop.json    Firefox bookmarks, wallpaper (a JPEG or PNG picture next
+                  to the file, at most 20 MB), pointer speeds (-1.0 to 1.0)
+  printers.json   the printers, by room; "default" for every other room
+                  (without it: printers are found in the network)
+  netdrives.json  network drives
+
+The installer checks every file before it erases anything and names the
+file, the line and the reason of a problem. Write true/false and numbers
+without quotes, texts in double quotes, and no comma after the last entry.
+Save as UTF-8 (the default of Notepad). On Windows, check that the name does
+not end in ".txt". secrets.json holds passwords: keep the stick in a safe
+place. Details: https://github.com/wi-wissen/goldfish-os#the-configuration-package
+
+Deutsch: Die benötigten Dateien aus diesem Ordner auf die oberste Ebene des
+Laufwerks GOLDFISH kopieren (neben inventory.csv) und mit einem Texteditor
+anpassen. Nur Dateien auf der obersten Ebene zählen, jede ist optional.
+device.json nur für EIN Gerät verwenden (ohne die Datei fragt der Installer
+nach Raum und Nummer). secrets.json enthält Passwörter: den Stick sicher
+aufbewahren. Der Installer prüft alle Dateien, bevor er etwas löscht, und
+nennt bei einem Fehler Datei, Zeile und Grund.

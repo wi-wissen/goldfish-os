@@ -24,8 +24,9 @@
 # boot menu differ:
 #
 #   1  GOLDFISH      FAT32, "Microsoft basic data", 512 MiB. The drive that
-#                    Windows, macOS and Linux show: goldfish.env.example,
-#                    goldfish.env, wallpaper.jpg, inventory.csv.
+#                    Windows, macOS and Linux show: the folder examples
+#                    (example files of the configuration package), the
+#                    school's JSON files, a wallpaper, inventory.csv.
 #   2  EFI system    FAT32, boot loader (Fedora's signed shim and GRUB at the
 #                    removable-media path EFI/BOOT/BOOTX64.EFI), the boot menu,
 #                    kernel and initramfs. Windows gives it no drive letter.
@@ -75,7 +76,8 @@ mkdir -p "$work/from-image"
 podman pull --quiet "$image_ref" > /dev/null
 podman run --rm --network none "$image_ref" \
     sh -c 'cd / && tar -c usr/lib/ostree/prepare-root.conf usr/lib/bootc/install \
-        $(ls usr/share/goldfish/required-hosts.json usr/share/goldfish/app-titles.json 2> /dev/null)' |
+        $(ls usr/share/goldfish/required-hosts.json usr/share/goldfish/app-titles.json \
+            usr/share/goldfish/flatpaks.list 2> /dev/null)' |
     tar -C "$work/from-image" -x
 if [ -f "$work/from-image/usr/share/goldfish/required-hosts.json" ]; then
     log "sources to check: $(jq -r '[.sources[].hosts[].host] | join(" ")' "$work/from-image/usr/share/goldfish/required-hosts.json")"
@@ -190,8 +192,22 @@ fi
 
 # --- The GOLDFISH drive -----------------------------------------------------------
 
-# CRLF line ends, so that every Windows editor shows the lines.
-sed 's/$/\r/' "$repo/installer/stick/goldfish.env.example" > "$work/goldfish/goldfish.env.example"
+# The example files of the configuration package, in the folder examples
+# (the installer reads only the top level), with CRLF line ends so that
+# every Windows editor shows the lines. Each must pass the installer's own
+# checks (secrets.json only with its placeholder password replaced, and
+# desktop.json with a picture next to it).
+mkdir -p "$work/goldfish/examples"
+for file in "$repo"/installer/stick/examples/*; do
+    sed 's/$/\r/' "$file" > "$work/goldfish/examples/${file##*/}"
+done
+mkdir -p "$work/example-check"
+cp "$work/goldfish/examples/"*.json "$work/example-check/"
+sed -i 's/"change-me"/"example-password"/' "$work/example-check/secrets.json"
+cp "$repo/config/wallpaper.jpg" "$work/example-check/wallpaper.jpg"
+GOLDFISH_INSTALLER_LIB="$repo/system/usr/lib/goldfish" python3 -I \
+    "$repo/installer/rootfs/usr/libexec/goldfish-installer/goldfish-config" check "$work/example-check" ||
+    { echo "The example files in installer/stick/examples/ do not pass the checks." >&2; exit 1; }
 
 # --- Partition images and the stick images ---------------------------------------------
 
@@ -209,7 +225,7 @@ p3=$((p2 + esp_mib))
 # the partition's start, as Windows writes it.
 truncate -s "${goldfish_mib}M" "$work/goldfish.part"
 mkfs.vfat -F 32 -s 8 -S 512 -h $((p1 * 2048)) -n GOLDFISH "$work/goldfish.part" > /dev/null
-mcopy -i "$work/goldfish.part" "$work/goldfish/goldfish.env.example" ::
+mcopy -s -i "$work/goldfish.part" "$work/goldfish/examples" ::
 
 # assemble VARIANT PAYLOAD_DIR IMG: one stick image. Only the boot menu and
 # the installer partition differ between the variants.

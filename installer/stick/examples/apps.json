@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "add": [
+    "org.gnome.Characters"
+  ],
+  "remove": [
+    "org.nickvision.tubeconverter"
+  ]
+}

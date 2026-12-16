@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Leaves the settings for the first boot in /var/lib/goldfish/setup/ of the
 # system that bootc just installed (see goldfish-firstboot-setup.service in
-# the image): goldfish.env and, if there is one, wallpaper.jpg.
+# the image): the JSON files of the configuration package (with device.json
+# and secrets.json) and the wallpaper desktop.json names, if any.
 #
 #   write-first-boot-settings ROOT_PARTITION SETUP_DIR
 #
@@ -39,15 +40,15 @@ label() { setfattr -h -n security.selinux -v "system_u:object_r:$1:s0" "$2"; }
 
 install -d -m 0755 "$var/lib/goldfish"
 label var_lib_t "$var/lib/goldfish"
-# Only root may read this directory: goldfish.env holds passwords.
+# Only root may read this directory: secrets.json holds passwords.
 install -d -m 0700 "$var/lib/goldfish/setup"
 label var_lib_t "$var/lib/goldfish/setup"
-install -m 0600 "$setup/goldfish.env" "$var/lib/goldfish/setup/goldfish.env"
-label var_lib_t "$var/lib/goldfish/setup/goldfish.env"
-if [ -f "$setup/wallpaper.jpg" ]; then
-    install -m 0600 "$setup/wallpaper.jpg" "$var/lib/goldfish/setup/wallpaper.jpg"
-    label var_lib_t "$var/lib/goldfish/setup/wallpaper.jpg"
-fi
+for file in "$setup"/*; do
+    [ -f "$file" ] || continue
+    install -m 0600 "$file" "$var/lib/goldfish/setup/${file##*/}"
+    label var_lib_t "$var/lib/goldfish/setup/${file##*/}"
+done
+test -f "$var/lib/goldfish/setup/device.json"
 ls -la "$var/lib/goldfish/setup"
 sync
 umount "$mnt"
