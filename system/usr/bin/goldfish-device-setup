@@ -1,14 +1,34 @@
 #!/usr/bin/python3
-"""Device setup (admin account only): asks the same questions as the
-installer (room, number, Wi-Fi, admin password, bookmarks) and applies them.
+"""Device setup (admin account only): shows the configuration package this
+device uses (/etc/goldfish/config/, see goldfish_config.py), one page per
+topic, and changes it.
 
-The answers are handed to /usr/libexec/goldfish/goldfish-apply-setup, the same
-script that applies the installer's settings on the first boot. It runs as
-root through pkexec, which asks for the admin password. Passwords travel on
-stdin and are never written to a file.
+    Device         room and number (device name), admin password   editable
+    Network        Wi-Fi name, hidden, password (never shown)      editable
+    Apps           the app list and where it comes from            read-only
+    Desktop        bookmarks, wallpaper, pointer speeds            bookmarks and
+                                                                   wallpaper editable
+    Printers       the printers of this room, or automatic search  read-only
+    Network drives the services and drives of netdrives.json       read-only
+
+The read-only topics are changed with the files of the configuration package:
+"Read from stick" applies the JSON files of an installer stick's GOLDFISH
+drive (every file except device.json: the device keeps its name; see
+goldfish-apply-setup --package).
+
+Changes are handed to /usr/libexec/goldfish/goldfish-apply-setup, the same
+script that applies the installer's package on the first boot, as a partial
+package on stdin. It runs as root through pkexec, which asks for the admin
+password. Passwords travel on stdin and are never written to a file.
+
+    goldfish-device-setup [--page device|network|apps|desktop|printers|netdrives]
+                          [--read-stick DIR]
+
+--page opens a page; --read-stick starts "Read from stick" with DIR as the
+stick's drive (for the VM test's screenshots).
 """
 
-import os
+import json
 import socket
 import subprocess
 import sys
@@ -17,169 +37,447 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
-from goldfish_common import DEVICE_ENV, read_env_file, tr  # noqa: E402
+import goldfish_config as config  # noqa: E402
+from goldfish_common import tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceSetup"
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
-# This device's own wallpaper (see goldfish-apply-setup).
-DEVICE_WALLPAPER = "/etc/goldfish/wallpaper.jpg"
+APP_TITLES = "/usr/share/goldfish/app-titles.json"
+PAGES = ("device", "network", "apps", "desktop", "printers", "netdrives")
+STICK_HINT = (
+    "Changed with the file {} on the installer stick: plug the stick in and press \"Read from stick\".",
+    "Wird über die Datei {} auf dem Installations-Stick geändert: Stick einstecken und "
+    "\"Vom Stick einlesen\" drücken.")
 
 
-def quote(value):
-    """Write a value for the KEY="value" file format."""
-    return '"' + value.replace("\n", " ") + '"'
+def german_ui():
+    return tr("en", "de") == "de"
+
+
+def bookmarks_text(bookmarks):
+    return "; ".join(f"{b['title']}|{b['url']}" for b in bookmarks or [])
+
+
+def parse_bookmarks(text):
+    """'Title|URL; Title|URL' -> [{"title", "url"}] (checked by goldfish_config)."""
+    marks = []
+    for entry in text.split(";"):
+        if entry.strip():
+            title, _, url = (part.strip() for part in entry.partition("|"))
+            marks.append({"title": title, "url": url})
+    return marks
+
+
+def installed_apps():
+    result = subprocess.run(["flatpak", "list", "--system", "--app", "--columns=application"],
+                            capture_output=True, text=True)
+    return set(result.stdout.split())
+
+
+def app_title(entry, titles):
+    app_id = entry
+    if "://" in entry:
+        name = entry.rsplit("/", 1)[-1].removesuffix(".flatpakref")
+        return name, name, entry
+    names = titles.get(app_id) or {}
+    return (names.get("de") if german_ui() else None) or names.get("C") or app_id.rsplit(".", 1)[-1], app_id, app_id
+
+
+def find_stick():
+    """The mount point of a GOLDFISH drive (an installer stick), mounted
+    with udisks if it is not mounted yet; None if there is none."""
+    result = subprocess.run(["lsblk", "--json", "--paths", "-o", "PATH,LABEL,FSTYPE,MOUNTPOINTS"],
+                            capture_output=True, text=True)
+    try:
+        devices = json.loads(result.stdout).get("blockdevices", [])
+    except ValueError:
+        return None
+    flat = []
+    while devices:
+        device = devices.pop()
+        flat.append(device)
+        devices += device.get("children") or []
+    for device in flat:
+        if device.get("label") != "GOLDFISH" or device.get("fstype") != "vfat":
+            continue
+        mounts = [m for m in device.get("mountpoints") or [] if m]
+        if mounts:
+            return mounts[0]
+        mounted = subprocess.run(["udisksctl", "mount", "--no-user-interaction", "-b", device["path"]],
+                                 capture_output=True, text=True)
+        if mounted.returncode == 0 and " at " in mounted.stdout:
+            return mounted.stdout.strip().split(" at ", 1)[1].rstrip(".")
+    return None
+
+
+def group(title, description=""):
+    """A group of rows; its description is plain text (not markup)."""
+    return Adw.PreferencesGroup(title=GLib.markup_escape_text(title),
+                                description=GLib.markup_escape_text(description))
 
 
 class SetupWindow(Adw.ApplicationWindow):
-    def __init__(self, app):
+    def __init__(self, app, page=None, stick=None):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
-                         default_width=560, default_height=720)
-        current = read_env_file(DEVICE_ENV)
-        if "ROOM" not in current and "-" in socket.gethostname():
+                         default_width=1080, default_height=820)
+        self.toasts = Adw.ToastOverlay()
+        self.stack = None
+        self.start_page = page
+        self.build()
+        if stick:
+            GLib.timeout_add(500, lambda: self.read_stick(stick) and False)
+
+    # --- Pages -------------------------------------------------------------------
+
+    def load(self):
+        self.device = config.load_applied("device") or {}
+        if "room" not in self.device and "-" in socket.gethostname():
             room, number = socket.gethostname().rsplit("-", 1)
-            current.update(ROOM=room, NUMBER=number)
-        self.current = current
+            self.device = {"room": room, "number": number}
+        self.network = config.load_applied("network") or {}
+        self.desktop = config.load_applied("desktop") or {}
+        self.apps = config.load_applied("apps")
+        self.printers = config.load_applied("printers")
+        self.netdrives = config.load_applied("netdrives")
 
+    def build(self):
+        self.load()
+        self.stack = Adw.ViewStack()
+        for name, title, icon, page in (
+            ("device", tr("Device", "Gerät"), "computer-symbolic", self.device_page()),
+            ("network", tr("Network", "Netzwerk"), "network-wireless-symbolic", self.network_page()),
+            ("apps", tr("Apps", "Apps"), "view-app-grid-symbolic", self.apps_page()),
+            ("desktop", tr("Desktop", "Desktop"), "preferences-desktop-wallpaper-symbolic", self.desktop_page()),
+            ("printers", tr("Printers", "Drucker"), "printer-symbolic", self.printers_page()),
+            ("netdrives", tr("Network drives", "Netzlaufwerke"), "folder-remote-symbolic", self.netdrives_page()),
+        ):
+            self.stack.add_titled_with_icon(page, name, title, icon)
+        if self.start_page in PAGES:
+            self.stack.set_visible_child_name(self.start_page)
+
+        # The page switcher fills the header bar; the two actions sit in a bar at
+        # the bottom so that all six page titles stay readable.
+        header = Adw.HeaderBar()
+        header.set_title_widget(Adw.ViewSwitcher(stack=self.stack,
+                                                 policy=Adw.ViewSwitcherPolicy.WIDE))
+        actions = Gtk.ActionBar()
+        stick_button = Gtk.Button(label=tr("Read from stick", "Vom Stick einlesen"),
+                                  tooltip_text=tr("Apply the configuration files of an installer stick",
+                                                  "Die Konfigurationsdateien eines Installations-Sticks übernehmen"))
+        stick_button.connect("clicked", lambda _b: self.read_stick())
+        actions.pack_start(stick_button)
+        apply_button = Gtk.Button(label=tr("Apply", "Übernehmen"))
+        apply_button.add_css_class("suggested-action")
+        apply_button.connect("clicked", self.on_apply)
+        actions.pack_end(apply_button)
+
+        self.toasts.set_child(self.stack)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.add_bottom_bar(actions)
+        toolbar.set_content(self.toasts)
+        self.set_content(toolbar)
+
+    @staticmethod
+    def info_row(title, subtitle="", suffix=None):
+        row = Adw.ActionRow(title=title, subtitle=subtitle or "", use_markup=False)
+        row.set_subtitle_selectable(True)
+        if suffix:
+            label = Gtk.Label(label=suffix)
+            label.add_css_class("dim-label")
+            row.add_suffix(label)
+        return row
+
+    def hint(self, file):
+        return tr(STICK_HINT[0], STICK_HINT[1]).format(file)
+
+    def device_page(self):
         page = Adw.PreferencesPage()
-
-        device = Adw.PreferencesGroup(
+        device = group(
             title=tr("Device name", "Gerätename"),
-            description=tr("The device is called <room>-<number>, for example vr1-03.",
-                           "Das Gerät heißt <Raum>-<Nummer>, zum Beispiel vr1-03."))
-        self.room = Adw.EntryRow(title=tr("Room", "Raum"), text=current.get("ROOM", ""))
-        self.number = Adw.EntryRow(title=tr("Number", "Nummer"), text=current.get("NUMBER", ""))
+            description=tr("The device is called <room>-<number>, for example r204-07. Now: {}",
+                           "Das Gerät heißt <Raum>-<Nummer>, zum Beispiel r204-07. Jetzt: {}")
+            .format(socket.gethostname()))
+        self.room = Adw.EntryRow(title=tr("Room", "Raum"), text=self.device.get("room", ""))
+        self.number = Adw.EntryRow(title=tr("Number", "Nummer"), text=self.device.get("number", ""))
         device.add(self.room)
         device.add(self.number)
         page.add(device)
-
-        wifi = Adw.PreferencesGroup(
-            title=tr("Wi-Fi", "WLAN"),
-            description=tr("Leave the password empty to keep the saved one. "
-                           "An empty network name removes the Wi-Fi connection.",
-                           "Passwort leer lassen, um das gespeicherte zu behalten. "
-                           "Ein leerer Netzwerkname entfernt die WLAN-Verbindung."))
-        self.ssid = Adw.EntryRow(title=tr("Network name (SSID)", "Netzwerkname (SSID)"),
-                                 text=current.get("WIFI_SSID", ""))
-        self.wifi_password = Adw.PasswordEntryRow(title=tr("Password", "Passwort"))
-        self.wifi_open = Adw.SwitchRow(title=tr("Open network without password",
-                                                "Offenes Netzwerk ohne Passwort"))
-        wifi.add(self.ssid)
-        wifi.add(self.wifi_password)
-        wifi.add(self.wifi_open)
-        page.add(wifi)
-
-        admin = Adw.PreferencesGroup(
+        admin = group(
             title=tr("Admin password", "Admin-Passwort"),
-            description=tr("Leave empty to keep the current password.",
-                           "Leer lassen, um das aktuelle Passwort zu behalten."))
+            description=tr("Also the password of the boot menu (user root). Leave empty to keep the current password.",
+                           "Auch das Passwort des Bootmenüs (Benutzer root). Leer lassen, um das aktuelle "
+                           "Passwort zu behalten."))
         self.admin_password = Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort"))
         self.admin_repeat = Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen"))
         admin.add(self.admin_password)
         admin.add(self.admin_repeat)
         page.add(admin)
+        return page
 
-        bookmarks = Adw.PreferencesGroup(
+    def network_page(self):
+        page = Adw.PreferencesPage()
+        wifi = self.network.get("wifi") or {}
+        box = group(
+            title=tr("Wi-Fi", "WLAN"),
+            description=tr("Leave the password empty to keep the saved one. An empty network name removes "
+                           "the Wi-Fi connection (network cable only).",
+                           "Passwort leer lassen, um das gespeicherte zu behalten. Ein leerer Netzwerkname "
+                           "entfernt die WLAN-Verbindung (nur Netzwerkkabel)."))
+        self.ssid = Adw.EntryRow(title=tr("Network name (SSID)", "Netzwerkname (SSID)"), text=wifi.get("ssid", ""))
+        self.hidden = Adw.SwitchRow(title=tr("Hidden network", "Verstecktes Netzwerk"),
+                                    subtitle=tr("The network does not show its name.",
+                                                "Das Netzwerk zeigt seinen Namen nicht an."),
+                                    active=bool(wifi.get("hidden")))
+        self.wifi_password = Adw.PasswordEntryRow(title=tr("Password", "Passwort"))
+        self.wifi_open = Adw.SwitchRow(title=tr("Open network without password", "Offenes Netzwerk ohne Passwort"))
+        for row in (self.ssid, self.hidden, self.wifi_password, self.wifi_open):
+            box.add(row)
+        page.add(box)
+        return page
+
+    def apps_page(self):
+        page = Adw.PreferencesPage()
+        entries, origin = config.effective_app_entries(self.apps)
+        try:
+            with open(APP_TITLES, encoding="utf-8") as f:
+                titles = json.load(f)
+        except (OSError, ValueError):
+            titles = {}
+        installed = installed_apps()
+        source = {
+            "image": tr("The system's app list (no apps.json).", "Die App-Liste des Systems (keine apps.json)."),
+            "apps.json": tr("The list of apps.json, instead of the system's list.",
+                            "Die Liste aus apps.json, anstelle der Liste des Systems."),
+            "apps.json+image": tr("The system's app list, changed by apps.json (add, remove).",
+                                  "Die App-Liste des Systems, geändert durch apps.json (hinzufügen, entfernen)."),
+        }[origin]
+        box = group(title=tr("Apps of this device ({})", "Apps dieses Geräts ({})").format(len(entries)),
+                                     description=source + " " + self.hint("apps.json"))
+        for entry in entries:
+            name, app_id, detail = app_title(entry, titles)
+            state = (tr("installed", "installiert") if app_id in installed
+                     else tr("not installed yet", "noch nicht installiert"))
+            box.add(self.info_row(name, detail, state))
+        page.add(box)
+        return page
+
+    def desktop_page(self):
+        page = Adw.PreferencesPage()
+        marks = group(
             title=tr("Firefox bookmarks", "Firefox-Lesezeichen"),
             description=tr("Title|URL, separated by semicolons. Empty: no bookmarks.",
                            "Titel|URL, getrennt durch Semikolons. Leer: keine Lesezeichen."))
         self.bookmarks = Adw.EntryRow(title=tr("Bookmarks", "Lesezeichen"),
-                                      text=current.get("BOOKMARKS", ""))
-        bookmarks.add(self.bookmarks)
-        page.add(bookmarks)
+                                      text=bookmarks_text(self.desktop.get("bookmarks")))
+        marks.add(self.bookmarks)
+        page.add(marks)
 
-        # Only shown if this device has its own wallpaper (from the
-        # installer stick); switching it on removes it.
+        wallpaper = group(title=tr("Wallpaper", "Hintergrundbild"))
         self.wallpaper_default = Adw.SwitchRow(
-            title=tr("Use the default wallpaper of the system",
-                     "Standard-Hintergrundbild des Systems verwenden"))
-        if os.path.exists(DEVICE_WALLPAPER):
-            wallpaper = Adw.PreferencesGroup(
-                title=tr("Wallpaper", "Hintergrundbild"),
-                description=tr("This device has its own wallpaper from the installer stick.",
-                               "Dieses Gerät hat ein eigenes Hintergrundbild vom Installations-Stick."))
+            title=tr("Use the default wallpaper of the system", "Standard-Hintergrundbild des Systems verwenden"))
+        if self.desktop.get("wallpaper"):
+            wallpaper.set_description(GLib.markup_escape_text(tr("This device has its own wallpaper from the configuration package.",
+                                         "Dieses Gerät hat ein eigenes Hintergrundbild aus dem Konfigurationspaket.")))
             wallpaper.add(self.wallpaper_default)
-            page.add(wallpaper)
+        else:
+            wallpaper.add(self.info_row(tr("The default wallpaper of the system", "Das Standard-Hintergrundbild des Systems"),
+                                        self.hint("desktop.json")))
+        page.add(wallpaper)
 
-        apply_button = Gtk.Button(label=tr("Apply", "Übernehmen"))
-        apply_button.add_css_class("suggested-action")
-        apply_button.connect("clicked", self.on_apply)
-        header = Adw.HeaderBar()
-        header.pack_end(apply_button)
+        pointer = self.desktop.get("pointer") or {}
+        speeds = group(title=tr("Pointer speed of the shared account", "Zeigergeschwindigkeit des gemeinsamen Kontos"),
+                                      description=tr("From -1.0 (slow) to 1.0 (fast). ", "Von -1,0 (langsam) bis 1,0 (schnell). ")
+                                      + self.hint("desktop.json"))
+        for key, label in (("touchpad_speed", tr("Touchpad", "Touchpad")), ("mouse_speed", tr("Mouse", "Maus"))):
+            value = (f"{pointer[key]:.1f}".replace(".", "," if german_ui() else ".") if key in pointer
+                     else tr("default of the system", "Standard des Systems"))
+            speeds.add(self.info_row(label, "", value))
+        page.add(speeds)
+        return page
 
-        self.toasts = Adw.ToastOverlay(child=page)
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(header)
-        toolbar.set_content(self.toasts)
-        self.set_content(toolbar)
+    def printers_page(self):
+        page = Adw.PreferencesPage()
+        room = config.device_room()
+        if self.printers is None:
+            box = group(
+                title=tr("Automatic search", "Automatische Suche"),
+                description=tr("Printers in the network are found automatically (no printers.json). ",
+                               "Drucker im Netzwerk werden automatisch gefunden (keine printers.json). ")
+                + self.hint("printers.json"))
+            box.add(self.info_row(tr("Printers found in the network", "Im Netzwerk gefundene Drucker"),
+                                    tr("Shown in the print dialog of every app.", "Erscheinen im Druckdialog jeder App.")))
+            page.add(box)
+            return page
+        chosen = config.printers_for_room(self.printers, room)
+        box = group(
+            title=tr("Printers for room {}", "Drucker für Raum {}").format(room or "?"),
+            description=tr("Only these printers are set up; automatic search is off. ",
+                           "Nur diese Drucker werden eingerichtet; die automatische Suche ist aus. ")
+            + self.hint("printers.json"))
+        for index, printer in enumerate(chosen):
+            box.add(self.info_row(printer.get("description") or printer["name"],
+                                    f"{printer['name']} · {printer['uri']}",
+                                    tr("default", "Standard") if index == 0 else None))
+        if not chosen:
+            box.add(self.info_row(tr("No printer for this room", "Kein Drucker für diesen Raum")))
+        page.add(box)
+        return page
 
-    def settings_text(self):
-        """The answers in goldfish.env format. Only what was changed is sent,
-        so that the admin can, for example, change only the password; a
-        missing key leaves that setting as it is (see goldfish-apply-setup)."""
-        lines = []
-        room = self.room.get_text().strip()
-        number = self.number.get_text().strip()
-        if (room, number) != (self.current.get("ROOM", ""), self.current.get("NUMBER", "")):
-            lines += [f"ROOM={quote(room)}", f"NUMBER={quote(number)}"]
-        bookmarks = self.bookmarks.get_text().strip()
-        if bookmarks != self.current.get("BOOKMARKS", ""):
-            lines.append(f"BOOKMARKS={quote(bookmarks)}")
-        ssid = self.ssid.get_text().strip()
-        wifi_password = self.wifi_password.get_text()
-        if self.wifi_open.get_active():
-            lines += [f"WIFI_SSID={quote(ssid)}", 'WIFI_PASSWORD=""']
-        elif wifi_password:
-            lines += [f"WIFI_SSID={quote(ssid)}", f"WIFI_PASSWORD={quote(wifi_password)}"]
-        elif ssid != self.current.get("WIFI_SSID", ""):
-            # No WIFI_PASSWORD: the saved password is kept.
-            lines.append(f"WIFI_SSID={quote(ssid)}")
+    def netdrives_page(self):
+        page = Adw.PreferencesPage()
+        if not self.netdrives:
+            box = group(title=tr("Network drives", "Netzlaufwerke"),
+                                         description=self.hint("netdrives.json"))
+            box.add(self.info_row(tr("Not configured", "Nicht eingerichtet")))
+            page.add(box)
+            return page
+        for service in self.netdrives:
+            description = (tr("Domain {}", "Domäne {}").format(service["domain"]) + ". " if service.get("domain") else "")
+            box = group(title=service.get("name", "?"),
+                                         description=description + self.hint("netdrives.json"))
+            for drive in service.get("drives", []):
+                box.add(self.info_row(drive.get("name", "?"), drive.get("url", "")))
+            page.add(box)
+        return page
+
+    # --- Changes -------------------------------------------------------------------
+
+    def changes(self):
+        """The changed topics as a partial package (see goldfish-apply-setup -).
+        Only what was changed is sent, so that the admin can, for example,
+        change only the password."""
+        package = {}
+        room, number = self.room.get_text().strip(), self.number.get_text().strip()
+        if (room, number) != (self.device.get("room", ""), self.device.get("number", "")):
+            package["device"] = {"version": 1, "room": room, "number": number}
+        secrets = {}
         if self.admin_password.get_text():
-            lines.append(f"ADMIN_PASSWORD={quote(self.admin_password.get_text())}")
-        if self.wallpaper_default.get_active():
-            lines.append("WALLPAPER=default")
-        return "\n".join(lines) + "\n"
+            secrets["admin_password"] = self.admin_password.get_text()
+        wifi = self.network.get("wifi") or {}
+        ssid = self.ssid.get_text().strip()
+        if self.wifi_open.get_active():
+            secrets["wifi_password"] = ""
+        elif self.wifi_password.get_text():
+            secrets["wifi_password"] = self.wifi_password.get_text()
+        if ("wifi_password" in secrets or ssid != wifi.get("ssid", "")
+                or self.hidden.get_active() != bool(wifi.get("hidden"))):
+            package["network"] = {"version": 1}
+            if ssid:
+                package["network"]["wifi"] = {"ssid": ssid, "hidden": self.hidden.get_active()}
+        if secrets:
+            package["secrets"] = {"version": 1, **secrets}
+        desktop = dict(self.desktop) or {"version": 1}
+        marks = parse_bookmarks(self.bookmarks.get_text())
+        if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active():
+            if marks:
+                desktop["bookmarks"] = marks
+            else:
+                desktop.pop("bookmarks", None)
+            if self.wallpaper_default.get_active():
+                desktop.pop("wallpaper", None)
+            package["desktop"] = desktop
+        return package
 
     def on_apply(self, _button):
         if self.admin_password.get_text() != self.admin_repeat.get_text():
-            self.show_message(tr("The two admin passwords differ.",
-                                 "Die beiden Admin-Passwörter sind verschieden."))
+            self.show_message(tr("The two admin passwords differ.", "Die beiden Admin-Passwörter sind verschieden."))
             return
         if self.wifi_open.get_active() and self.wifi_password.get_text():
-            self.show_message(tr("An open network has no password.",
-                                 "Ein offenes Netzwerk hat kein Passwort."))
+            self.show_message(tr("An open network has no password.", "Ein offenes Netzwerk hat kein Passwort."))
             return
-        if not self.settings_text().strip():
+        package = self.changes()
+        if not package:
             self.show_message(tr("Nothing was changed.", "Es wurde nichts geändert."))
             return
-        process = subprocess.run(["pkexec", APPLY, "-"], input=self.settings_text(),
-                                 capture_output=True, text=True)
+        for topic, data in package.items():
+            try:
+                config.check_data(topic, data, config.CONFIG_DIR)
+            except config.ConfigError as error:
+                self.show_message(error.text(german_ui()))
+                return
+        self.run_apply(["-"], json.dumps(package))
+
+    def run_apply(self, args, stdin=None):
+        process = subprocess.run(["pkexec", APPLY, *args], input=stdin, capture_output=True, text=True)
         if process.returncode == 0:
             # Steps that only warn (boot menu password, wallpaper).
             warnings = [line for line in process.stderr.splitlines() if line.startswith("Warning:")]
-            self.show_message("\n".join(warnings) if warnings else
-                              tr("Settings applied.", "Einstellungen übernommen."))
-            self.wallpaper_default.set_active(False)
-            self.current = read_env_file(DEVICE_ENV)
-            self.wifi_password.set_text("")
-            self.wifi_open.set_active(False)
-            self.admin_password.set_text("")
-            self.admin_repeat.set_text("")
+            notes = [line for line in process.stdout.splitlines() if line.startswith("device.json on the stick")]
+            message = "\n".join(warnings) or tr("Settings applied.", "Einstellungen übernommen.")
+            if notes:
+                message += " " + tr("The device keeps its name.", "Das Gerät behält seinen Namen.")
+            page = self.stack.get_visible_child_name()
+            self.start_page = page
+            self.build()
+            self.show_message(message)
         elif process.returncode in (126, 127):
             self.show_message(tr("Not authorised.", "Nicht berechtigt."))
         else:
             self.show_message(process.stderr.strip() or tr("Failed.", "Fehlgeschlagen."))
 
+    # --- Read from stick ------------------------------------------------------------
+
+    def read_stick(self, directory=None):
+        directory = directory or find_stick()
+        if not directory:
+            self.alert(tr("No installer stick found", "Kein Installations-Stick gefunden"),
+                       tr("Plug in an installer stick with its drive GOLDFISH and try again.",
+                          "Einen Installations-Stick mit dem Laufwerk GOLDFISH einstecken und noch einmal versuchen."))
+            return
+        try:
+            package = config.read_package(directory)
+        except config.ConfigError as error:
+            self.alert(tr("The files on the stick cannot be used", "Die Dateien auf dem Stick lassen sich so nicht verwenden"),
+                       error.text(german_ui()) + "\n\n" + tr("Nothing was changed.", "Es wurde nichts verändert."))
+            return
+        names = {"network": tr("Wi-Fi (network.json)", "WLAN (network.json)"),
+                 "secrets": tr("passwords (secrets.json)", "Passwörter (secrets.json)"),
+                 "apps": tr("apps (apps.json)", "Apps (apps.json)"),
+                 "desktop": tr("desktop (desktop.json)", "Desktop (desktop.json)"),
+                 "printers": tr("printers (printers.json)", "Drucker (printers.json)"),
+                 "netdrives": tr("network drives (netdrives.json)", "Netzlaufwerke (netdrives.json)")}
+        applied = [names[t] for t in names if t in package]
+        reset = [names[t] for t in ("apps", "desktop", "printers", "netdrives") if t not in package]
+        lines = [tr("From the stick: ", "Vom Stick: ") + (", ".join(applied) or tr("nothing", "nichts")) + "."]
+        if reset:
+            lines.append(tr("Not on the stick, back to the default: ", "Nicht auf dem Stick, zurück auf Standard: ")
+                         + ", ".join(reset) + ".")
+        lines.append(tr("Kept: the device name", "Bleibt: der Gerätename")
+                     + ("" if "network" in package else tr(" and the Wi-Fi", " und das WLAN"))
+                     + ("" if "secrets" in package else tr(" and the passwords", " und die Passwörter")) + ".")
+        dialog = Adw.AlertDialog(heading=tr("Apply the files from the stick?", "Dateien vom Stick übernehmen?"),
+                                 body="\n".join(lines))
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("apply", tr("Apply", "Übernehmen"))
+        dialog.set_response_appearance("apply", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("apply")
+        dialog.connect("response", lambda _d, response: response == "apply"
+                       and self.run_apply(["--package", directory]))
+        dialog.present(self)
+
+    def alert(self, heading, body):
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response("close", tr("Close", "Schließen"))
+        dialog.present(self)
+
     def show_message(self, text):
-        self.toasts.add_toast(Adw.Toast(title=text, timeout=6))
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=8))
 
 
 def main():
+    page = stick = None
+    args = sys.argv[1:]
+    if "--page" in args:
+        page = args[args.index("--page") + 1]
+    if "--read-stick" in args:
+        stick = args[args.index("--read-stick") + 1]
     app = Adw.Application(application_id=APP_ID)
-    app.connect("activate", lambda app: SetupWindow(app).present())
-    return app.run(sys.argv)
+    app.connect("activate", lambda app: SetupWindow(app, page, stick).present())
+    return app.run([sys.argv[0]])
 
 
 if __name__ == "__main__":
