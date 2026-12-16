@@ -65,8 +65,10 @@ for path in sorted(glob.glob("/etc/dconf/db/local.d/*")):
         continue
     keyfile = GLib.KeyFile()
     keyfile.load_from_file(path, GLib.KeyFileFlags.NONE)
-    if keyfile.has_group("org/gnome/shell") and keyfile.has_key("org/gnome/shell", "enabled-extensions"):
+    try:
         value = keyfile.get_value("org/gnome/shell", "enabled-extensions")
+    except GLib.Error:  # not in this file
+        pass
 if value is None:
     sys.exit("no enabled-extensions in /etc/dconf/db/local.d/")
 extensions = GLib.Variant.parse(GLib.VariantType("as"), value, None, None).unpack()
