@@ -421,9 +421,9 @@ count (also when Windows saved them as `name.json.txt`; the letter case does not
 matter); other files are ignored. The folder `examples` on every stick holds the files
 below. The website has the same reference for schools
 ([site/config/](site/config/index.html), in English and German); this section is its
-source, and `build/check-config-docs.py` (run by the stick workflow) checks that both
-name every key and carry exactly the example files of `installer/stick/examples/`, and
-that every example passes the device's checks.
+source. `build/check-config-docs.py` (run by the stick workflow and before every site
+deployment) checks that both document the same keys, carry exactly the example files of
+`installer/stick/examples/`, and that every example passes the device's checks.
 
 Rules for every file: UTF-8 with or without byte order mark (Notepad's default; a file
 saved as "Unicode", UTF-16, is refused), CRLF or LF line ends, standard JSON (texts in
@@ -645,6 +645,12 @@ Further keys are left to the network drive tool and not refused.
     "drives": [
       { "name": "My files", "url": "smb://server.school.example/{user}$" },
       { "name": "Shared", "url": "smb://server.school.example/shared" }
+    ]
+  },
+  {
+    "name": "School cloud",
+    "drives": [
+      { "name": "Cloud", "url": "davs://cloud.school.example/remote.php/dav/files/{user}/" }
     ]
   }
 ]

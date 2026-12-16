@@ -8,6 +8,9 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "README.md"
+      - "installer/stick/examples/**"
+      - "build/check-config-docs.py"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
 
@@ -33,6 +36,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The configuration page repeats the example files and the README's key
+      # lists; do not publish it when they disagree.
+      - name: Check the configuration page
+        run: python3 -B build/check-config-docs.py
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
