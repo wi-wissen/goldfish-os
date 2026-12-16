@@ -38,7 +38,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
    `SHA256SUMS`:
    - `goldfish-netinstaller-<version>.img.xz`, the **network stick** (about 650 MiB):
      the installer only. The device downloads Goldfish OS during the installation, by
-     cable or over the Wi-Fi from `goldfish.env`. Quick to download and to write onto
+     cable or over the Wi-Fi from `network.json`. Quick to download and to write onto
      several sticks.
    - `goldfish-installer-<version>.img.xz.001` and `.002`, the **full stick** in two
      parts (about 3.2 GiB together): the installer and Goldfish OS. Installs without a
@@ -65,23 +65,26 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 
    Afterwards, unplug the stick and plug it in again. The computer shows a drive
    called `GOLDFISH` (the stick's other partitions are hidden).
-4. **Fill in `goldfish.env`.** On the `GOLDFISH` drive, copy `goldfish.env.example`,
-   name the copy `goldfish.env` (on Windows check that it does not end in `.txt`) and
-   edit it with any text editor. One `KEY=value` per line; values with spaces or `#`
-   belong in double quotes; save as UTF-8 (Notepad's default), not as "Unicode".
+4. **Add the configuration files.** The `GOLDFISH` drive has a folder `examples` with
+   one JSON file per topic. Copy the files you need to the top level of the drive and
+   edit them with any text editor; every file is optional:
 
-   | Key | Required | Meaning |
-   | --- | --- | --- |
-   | `ADMIN_PASSWORD` | yes | Password of the account `admin` on every device installed from this stick, and of the boot menu (user `root`). The installer refuses the example value `change-me`. |
-   | `WIFI_SSID` | no | Name of the Wi-Fi network the devices join. Leave out (or comment out) both Wi-Fi lines for devices on a cable only. |
-   | `WIFI_PASSWORD` | with `WIFI_SSID` | Its password, 8 to 63 characters (WPA2, WPA2/WPA3 or WPA3 personal); `""` for an open network. |
-   | `WIFI_HIDDEN` | no | `yes` if the network does not show its name in the list of networks (it is found a little more slowly). |
-   | `BOOKMARKS` | no | Firefox bookmarks as `Title\|URL`, separated by `;`, for example `"LernSax\|https://www.lernsax.de;Timetable\|https://example.org/plan"`. Without it there are no bookmarks and the bookmarks toolbar stays hidden. |
+   | File | Without it |
+   | --- | --- |
+   | `secrets.json`: the admin password (account `admin` and boot menu) and the Wi-Fi password | the installer asks for them on every device |
+   | `network.json`: the Wi-Fi network | network cable only |
+   | `desktop.json`: Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds | no bookmarks, the default wallpaper, the speeds of `config/school.env` |
+   | `apps.json`: add apps to or remove apps from the system's app list, or replace it | the system's app list |
+   | `printers.json`: the printers, by room | printers are found in the network automatically |
+   | `netdrives.json`: network drives for the sign-in window "Meine Dateien" | none |
+   | `device.json`: room and number of **one** device | the installer asks for them |
 
-   Optionally put a picture named `wallpaper.jpg` (JPEG or PNG, at most 20 MB) on the
-   drive: it replaces the default desktop background on the devices installed from
-   this stick. Without `goldfish.env` the installer asks every device for the Wi-Fi and
-   the admin password. **The file holds passwords: keep the stick in a safe place.**
+   Every key, a complete example and the rules are in
+   [The configuration package](#the-configuration-package) and on the website's
+   [configuration page](https://goldfish-os.wi7.net/config/). The installer
+   checks every file before it erases anything and names the file, the line and the
+   reason of a problem. **`secrets.json` holds passwords: keep the stick in a safe
+   place.**
 5. **Boot the computer from the stick.** Plug it in, switch the computer on and open
    the firmware's boot menu (often F12, F11, F9, F8 or Esc, depending on the maker), then
    choose the USB stick. The stick's menu offers *Install from this stick* (full stick,
@@ -132,15 +135,21 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 
 ## Admin tasks
 
-- **The admin account.** `admin` has the password `ADMIN_PASSWORD` from `goldfish.env`.
+- **The admin account.** `admin` has the password `admin_password` from `secrets.json`
+  (or the one typed in during the installation).
   To use it on the desktop, log out of the shared account (system menu at the right end
   of the taskbar) and choose `admin` on the login screen. After the next restart the
   shared account logs in by itself again. `admin` keeps its files and its lock screen,
   and may use `sudo`.
-- **Device setup** (*Geräte-Einrichtung*, start menu, admin only) changes the device
-  name, the Wi-Fi, the admin password and the bookmarks of one device, with the same
-  questions as the installer, and can switch its wallpaper back to the default. *Update now* (*Jetzt aktualisieren*) starts
-  the system update at once.
+- **Device setup** (*Geräte-Einrichtung*, start menu, admin only) shows the device's
+  whole configuration package, one page per topic (device, network, apps, desktop,
+  printers, network drives; passwords are never shown). It changes the device name, the
+  Wi-Fi, the admin password and the bookmarks of one device, and can switch its
+  wallpaper back to the default. Apps, printers and network drives are changed with
+  the files on a stick: plug in an installer stick with the new files and press *Read
+  from stick* (*Vom Stick einlesen*); it applies every file of the stick except
+  `device.json`, after asking. *Update now* (*Jetzt aktualisieren*) starts the system
+  update at once.
 - **Boot menu password.** Editing a boot menu entry or opening the GRUB command line
   asks for a user name and password: the user name is `root`, the password is the admin
   password. Starting an entry, also the previous version, needs no password. In the boot
@@ -185,21 +194,22 @@ it has passed the VM test; a new stick is needed only for new installations.
   boot failed, so the shared account is not logged in (it must never see an old home
   folder). Restart the device. If the message comes back, log in as `admin` on that text
   screen and run `journalctl -b -u goldfish-reset-home.service`. A similar message
-  about "device settings from the installation" means that `goldfish.env` could not be
-  applied: correct it on the stick and install the device again.
+  about "device settings from the installation" means that the configuration files
+  could not be applied: correct them on the stick and install the device again.
 - **The installation failed.** The screen says why, and the installer saves its log as
   `goldfish-install.log` on the stick's `GOLDFISH` drive (if the stick is still
-  plugged in). Enter starts again. It stops before erasing anything if `goldfish.env`
-  has a value that would not work, and if no suitable internal disk is found.
+  plugged in). Enter starts again. It stops before erasing anything if a configuration
+  file cannot be used (the screen names the file, the line and the reason), and if no
+  suitable internal disk is found.
 - **"The clock of this device is wrong".** *Install over the network* sets the clock
   from the internet (NTP) and needs the right date to reach the registry. If NTP
   (UDP port 123) is blocked, set the date and time in the firmware settings, allow
   NTP, or use the full stick. An installed device with a wrong clock cannot download
   updates either.
-- **No network during the installation.** Plug in a cable, or check `WIFI_SSID`,
-  `WIFI_PASSWORD` and `WIFI_HIDDEN` in `goldfish.env` (an enterprise network with user
-  names does not work). Otherwise use the full stick.
-- **No network after the installation.** The device joins the Wi-Fi from `goldfish.env`
+- **No network during the installation.** Plug in a cable, or check `network.json`
+  (`ssid`, `hidden`) and `wifi_password` in `secrets.json` (an enterprise network with
+  user names does not work). Otherwise use the full stick.
+- **No network after the installation.** The device joins the Wi-Fi from `network.json`
   and any cable. To change the Wi-Fi of one device, use *Device setup* as `admin`. The
   apps are installed as soon as the network is there; *Device Info* shows the last
   update check.
@@ -278,18 +288,23 @@ updates and their catch-up, *Check for updates now*, apps, desktop, Firefox,
 LibreOffice, the boot menu password, a failed reset); every stick release builds both
 sticks and tests an unattended installation from the full stick, an installation over
 the network with the stick pulled after the questions, the refusal of a forced
-installation from the network stick, the refusal of a `goldfish.env` that cannot be
-used, and a web filter that answers for a host with its own certificate (a blocked
+installation from the network stick, the refusal of configuration files that cannot
+be used (broken JSON, named with file and line), and a web filter that answers for a host with its own certificate (a blocked
 registry stops a network installation before anything is erased; a blocked app source
 is a warning during the installation from the stick, and on the installed system its
 notice and *Device Info* name the source). The VM test logs in as `admin` over SSH; the admin login on the desktop has not
-been tested.
+been tested. The VM test also updates a device of v1.0-rc6 to the image under test
+(the one-time conversion of its settings), sets up printers of `printers.json` against
+two IPP Everywhere test printers (`ippeveprinter`) and changes the apps with
+`apps.json`.
 
 Not tested yet, on real computers (the checks before version 1.0):
 
 - writing the sticks on Windows with Rufus and balenaEtcher;
-- the `GOLDFISH` drive appearing on Windows after writing, and editing `goldfish.env`
-  there;
+- the `GOLDFISH` drive appearing on Windows after writing, and editing the
+  configuration files there;
+- printers of `printers.json` on real printers, and GTK's print dialog with automatic
+  discovery off (it may still list printers it finds itself in the network);
 - an installation over real Wi-Fi;
 - Secure Boot on real firmware;
 - installing to an eMMC disk;
@@ -345,19 +360,19 @@ The version, the build date and the Git commit are recorded
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, Device setup, setting a password or changing accounts in *Settings → Users*) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
 | Account of `schule` restored at every boot: a password set some other way is locked again (`!*`), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
-| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks | `goldfish-apply-setup`, run once at the first boot with the installer's `goldfish.env`, and by the admin tool *Device setup* |
+| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without secrets in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also *Read from stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
 | Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `schule` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
 | Taskbar (Dash to Panel, Fedora RPM) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home` |
-| Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/wallpaper.jpg` from the installer stick (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default) | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
+| Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/config/wallpaper.jpg`, the picture `desktop.json` names (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default) | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
-| Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
+| Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
-| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot | `build/50-desktop.sh` |
+| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `printers.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and cups-browsed does not run | `build/50-desktop.sh`; `goldfish-printers.service`, `cups-browsed.service.d/50-goldfish.conf` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
-| Apps: installed system-wide from `config/flatpaks.list` at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most, which names each source that cannot be reached (checked against `required-hosts.json`, see [School web filter](#school-web-filter)), the reason and the affected apps, and each app that failed for another reason (*Device Info* shows the same); daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
+| Apps: installed system-wide from `config/flatpaks.list` (changed or replaced by a device's `apps.json`) at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most, which names each source that cannot be reached (checked against `required-hosts.json`, see [School web filter](#school-web-filter)), the reason and the affected apps, and each app that failed for another reason (*Device Info* shows the same); daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
 | Default apps for PDFs, pictures, videos, office files | `config/mimeapps.list` (installed as `/etc/xdg/mimeapps.list`) |
 | Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec). Extension updates: uBlock Origin and Unhook are installed from addons.mozilla.org's `latest` address and update themselves, because both are in Mozilla's Recommended Extensions programme (each version is reviewed by Mozilla before it is published), and uBlock Origin's filter lists update independently of the extension; I still don't care about cookies is not in that programme, so it is pinned to one version (`install_url` of that file, `updates_disabled`), and a new version is taken by changing the URL in `config/firefox/policies.json`; QR Beam comes from this project. uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox comes from Flathub (`org.mozilla.firefox`, installed with the other apps at the first boot); the language packs of `LANGUAGES` come with it (`org.mozilla.firefox.Locale`) and are allowed by name in the policy during the build | `config/firefox/policies.json`, on the device in the Flatpak's extension point `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json` (root only; Firefox reads it as `/app/etc/firefox/policies/policies.json`); the device's bookmarks are merged in by `goldfish-apply-setup` |
 | Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Flathub's Firefox build once (in a build stage, at `~/.var/app/org.mozilla.firefox/config/mozilla/firefox`, the place the Flatpak uses), then part of the home template. Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/firefox-profile.sh` (build stage) and `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of Firefox and of the extensions in the template |
@@ -370,7 +385,8 @@ The version, the build date and the Git commit are recorded
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
 survives updates: `/etc/hostname`, the admin account, the NetworkManager connection
-`goldfish-wifi`, `/etc/goldfish/device.env` (non-secret settings),
+`goldfish-wifi`, `/etc/goldfish/config/` (the configuration package without
+`secrets.json`), `/var/lib/goldfish/printers-state.json` (the printer queues it set up),
 the Firefox policy in `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/`, `/var/lib/goldfish/update-state.json`, the
 Flatpak apps in `/var/lib/flatpak` (with `/var/lib/goldfish/apps-state.json`) and the
 boot menu password in `/boot/grub2/user.cfg`.
@@ -381,19 +397,259 @@ for example `ghcr.io/wi-wissen/goldfish-os:2026.12.12.3`, and `goldfish-update` 
 the device to it (with `bootc switch`) at the next check. The VM test uses it to point the
 device to a local registry. Delete the file to return to `:latest`.
 
-The installer leaves its settings for the first boot in `/var/lib/goldfish/setup/`
-(`goldfish.env`, optionally `wallpaper.jpg`). It must create this directory with mode
-`0700`, owned by root, because `goldfish.env` holds passwords; the first-boot setup
+The installer leaves the configuration package for the first boot in
+`/var/lib/goldfish/setup/` (the JSON files and the wallpaper `desktop.json` names). It
+must create this directory with mode `0700`, owned by root, because `secrets.json` holds
+passwords; the first-boot setup
 overwrites its files (`shred`) and deletes it after it has applied the settings. The
 overwrite is best effort: on an SSD the old blocks may survive until the disk reuses them.
 
-`school.env` and `goldfish.env` are read as text, never run as shell code. Values with
+`school.env` is read as text, never run as shell code. Values with
 spaces or ` #` belong in quotes; without quotes, ` #` starts a comment. The full rules
 are in [`env-value`](system/usr/libexec/goldfish/env-value), the shell helper that the
 build, the workflows and the device use; the Python tools follow the same rules.
 
 The workflow [`test-vm`](.github/workflows/test-vm.yml) installs every pushed image in a
 virtual machine and checks this behaviour; its screenshots are attached to the run.
+
+## The configuration package
+
+The settings of the devices installed from a stick are a package of JSON files on the
+stick's `GOLDFISH` drive, one file per topic. **Every file is optional**: without a file
+the default applies, or the feature is off. Only files at the top level of the drive
+count (also when Windows saved them as `name.json.txt`; the letter case does not
+matter); other files are ignored. The folder `examples` on every stick holds the files
+below. The website has the same reference for schools
+([site/config/](site/config/index.html), in English and German); this section is its
+source, and `build/check-config-docs.py` (run by the stick workflow) checks that both
+name every key and carry exactly the example files of `installer/stick/examples/`, and
+that every example passes the device's checks.
+
+Rules for every file: UTF-8 with or without byte order mark (Notepad's default; a file
+saved as "Unicode", UTF-16, is refused), CRLF or LF line ends, standard JSON (texts in
+double quotes, `true`/`false` and numbers without quotes, no comma after the last entry,
+no comments). Every file except `netdrives.json` is an object with `"version": 1`.
+Unknown keys are refused, so that a typing error does not go unnoticed. The installer
+checks all files before it erases anything, *Read from stick* before it changes
+anything, and both name each problem with file, line and reason, in the installer's
+language. The checks are in
+[`goldfish_config.py`](system/usr/lib/goldfish/goldfish_config.py), the same code on
+the installer and on the device.
+
+What happens to the files:
+
+- **Installation**: the installer copies the package into memory and leaves it for the
+  first boot in `/var/lib/goldfish/setup/` (mode 0700), with `device.json` from the
+  kernel arguments, the file or the questions. The first boot applies it and deletes
+  the directory (overwritten first). The non-secret files are kept in
+  `/etc/goldfish/config/` in the same format (mode 0644; `netdrives.json` must be
+  readable for the network drive tool in the users' sessions); `secrets.json` is never
+  stored, its passwords only set the accounts and the Wi-Fi connection.
+- **Later, on one device**: *Device setup* (admin) shows the applied package and changes
+  name, Wi-Fi, admin password, bookmarks and wallpaper. *Read from stick* applies the
+  files of an installer stick: every file except `device.json` (a stick names one
+  device); `apps.json`, `desktop.json`, `printers.json` and `netdrives.json` that are
+  not on the stick go back to the default, `network.json` and `secrets.json` that are
+  not on the stick leave the device's Wi-Fi and passwords as they are.
+- **Devices installed before this format** (with `/etc/goldfish/device.env`) convert
+  their settings once at the first boot of the new image, without changing what they
+  do: `device.json`, `network.json` and `desktop.json` are written, the wallpaper moves
+  to `/etc/goldfish/config/wallpaper.jpg`, and `device.env` stays as
+  `device.env.migrated`. An installer stick of the earlier format (`goldfish.env`)
+  still installs the new image; the new installer refuses a `goldfish.env` and points
+  to the examples.
+
+### device.json
+
+Room and number of **one** device; the device is named `<room>-<number>`. Without it
+the installer asks (or takes the kernel arguments `goldfish.room=` and
+`goldfish.number=`, which win over the file). Use it only on a stick for one device.
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `room` | text | letters a-z and digits (upper case is turned into lower case) | required |
+| `number` | text | letters a-z and digits; room and number together at most 62 characters | required |
+
+<!-- example: device.json -->
+```json
+{
+  "version": 1,
+  "room": "r204",
+  "number": "07"
+}
+```
+
+### network.json
+
+The Wi-Fi network the devices join (WPA2/WPA3 personal or open; enterprise Wi-Fi with
+user names is not supported). Without the file, or without `wifi`: network cable
+only.
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `wifi.ssid` | text | the network's name, at most 32 bytes | required in `wifi` |
+| `wifi.hidden` | `true`/`false` | `true` if the network does not show its name | `false` |
+
+<!-- example: network.json -->
+```json
+{
+  "version": 1,
+  "wifi": {
+    "ssid": "School Wi-Fi",
+    "hidden": false
+  }
+}
+```
+
+### secrets.json
+
+Passwords. Without the file the installer asks for the admin password on every
+device, and for the Wi-Fi password if `network.json` names a network. **Never stored on
+the device and never shown or logged; keep the stick in a safe place.**
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `admin_password` | text | the password of the account `admin` and of the boot menu (user `root`); not the example value `change-me` | asked |
+| `wifi_password` | text | 8 to 63 characters, or `""` for an open network | asked (only with a Wi-Fi network) |
+
+<!-- example: secrets.json -->
+```json
+{
+  "version": 1,
+  "admin_password": "change-me",
+  "wifi_password": "wifi-password"
+}
+```
+
+### apps.json
+
+Changes the app list of the image (`config/flatpaks.list`) for the devices of this
+stick. Without it: the image's list. Either `add` and `remove`, or `apps`, which
+replaces the whole list. An entry is a Flatpak app ID from Flathub or the `https://`
+address of a `.flatpakref` file, which the device downloads with certificate checks and
+whose source it trusts. Apps no longer in the list are uninstalled at the next run of
+`goldfish-apps`. The installer's host check also covers the sources of these apps.
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `add` | list of texts | app IDs or `.flatpakref` addresses added to the image's list | none |
+| `remove` | list of texts | entries removed from the image's list | none |
+| `apps` | list of texts | the whole list, instead of the image's (not with `add`/`remove`) | the image's list |
+
+<!-- example: apps.json -->
+```json
+{
+  "version": 1,
+  "add": [
+    "org.gnome.Characters"
+  ],
+  "remove": [
+    "org.nickvision.tubeconverter"
+  ]
+}
+```
+
+### desktop.json
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `bookmarks` | list of `{"title", "url"}` | Firefox bookmarks in the bookmarks toolbar; `url` with `http://` or `https://` | no bookmarks, toolbar hidden |
+| `wallpaper` | text | file name of a JPEG or PNG picture next to `desktop.json`, at most 20 MB | the image's wallpaper |
+| `pointer.touchpad_speed` | number | -1.0 (slow) to 1.0 (fast) | `TOUCHPAD_SPEED` of `config/school.env` |
+| `pointer.mouse_speed` | number | -1.0 to 1.0 | `MOUSE_SPEED` of `config/school.env` |
+
+The pointer speeds apply to the shared account from its next login.
+
+<!-- example: desktop.json -->
+```json
+{
+  "version": 1,
+  "bookmarks": [
+    { "title": "LernSax", "url": "https://www.lernsax.de" },
+    { "title": "Timetable", "url": "https://example.org/plan" }
+  ],
+  "wallpaper": "wallpaper.jpg",
+  "pointer": {
+    "touchpad_speed": 0.3,
+    "mouse_speed": 0.0
+  }
+}
+```
+
+### printers.json
+
+Without it, printers are found in the network automatically (cups-browsed, driverless
+IPP). With it, only the listed printers for the device's room are set up, and automatic
+discovery is off. Each printer must support driverless printing (IPP Everywhere,
+AirPrint, Mopria; nearly every network printer since about 2015): it is set up with
+`lpadmin -m everywhere`, which asks the printer for its capabilities, so it must be
+reachable; the device retries an unreachable printer with growing pauses.
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `printers[].name` | text | queue name: letters, digits, `-`, `_`, `.`; unique | required |
+| `printers[].uri` | text | `ipp://` or `ipps://` address of the printer | required |
+| `printers[].description` | text | name shown in print dialogs | the queue name |
+| `printers[].location` | text | location shown in print dialogs | empty |
+| `rooms` | object: room → list of printer names | the printers of a room (the room as in `device.json`), the first is the default printer; `"default"` for every room not listed | without `rooms` every device gets every printer |
+
+A room that is neither listed nor covered by `"default"` gets no printer.
+
+<!-- example: printers.json -->
+```json
+{
+  "version": 1,
+  "printers": [
+    {
+      "name": "Room-204",
+      "uri": "ipp://192.168.10.25/ipp/print",
+      "description": "Printer in room 204",
+      "location": "Room 204"
+    },
+    {
+      "name": "Staff-Room",
+      "uri": "ipps://printer-staff.school.example/ipp/print",
+      "description": "Printer in the staff room",
+      "location": "Staff room"
+    }
+  ],
+  "rooms": {
+    "r204": ["Room-204", "Staff-Room"],
+    "default": ["Staff-Room"]
+  }
+}
+```
+
+### netdrives.json
+
+Network drives for the sign-in window "Meine Dateien" (a separate tool, not part of
+this image). The device only checks and stores the file (`/etc/goldfish/config/netdrives.json`,
+readable for everyone). A list of servers, each with drives; no `"version"`. Without it:
+no network drives.
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `[].name` | text | the server's name in the window | required |
+| `[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
+| `[].drives[].name` | text | the drive's name | required |
+| `[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
+
+Further keys are left to the network drive tool and not refused.
+
+<!-- example: netdrives.json -->
+```json
+[
+  {
+    "name": "School server",
+    "domain": "SCHOOL",
+    "drives": [
+      { "name": "My files", "url": "smb://server.school.example/{user}$" },
+      { "name": "Shared", "url": "smb://server.school.example/shared" }
+    ]
+  }
+]
+```
+
 
 ## Installer stick
 
@@ -404,7 +660,7 @@ and with the same `GOLDFISH` drive and questions:
 | Download | Content | Boot menu | Use it when |
 | --- | --- | --- | --- |
 | `goldfish-installer-<version>.img.xz.001`, `.002` (full stick: 3.2 GiB to download, 4.1 GiB on the stick, USB stick of 8 GB or more) | the installer and the Goldfish OS image | *Install from this stick* (default), *Install over the network* | the device has no network during the installation, or the network is slow |
-| `goldfish-netinstaller-<version>.img.xz` (network stick: one file of 650 MiB, 1.3 GiB on the stick, USB stick of 2 GB or more) | the installer only | *Install over the network* | the device has a cable or the Wi-Fi from `goldfish.env` during the installation; quick to download and to write onto several sticks |
+| `goldfish-netinstaller-<version>.img.xz` (network stick: one file of 650 MiB, 1.3 GiB on the stick, USB stick of 2 GB or more) | the installer only | *Install over the network* | the device has a cable or the Wi-Fi from `network.json` during the installation; quick to download and to write onto several sticks |
 
 `SHA256SUMS` covers all files of both downloads. The workflow tests the sticks in
 virtual machines: the full stick installs from the stick, unattended; the network stick
@@ -433,7 +689,7 @@ Both sticks have a GPT partition table and boot on x86-64 UEFI, also with Secure
 
 | Partition | Content |
 | --- | --- |
-| 1 `GOLDFISH`, FAT32, type "Microsoft basic data", 512 MiB | The drive Windows, macOS and Linux show: `goldfish.env.example`, the school's `goldfish.env`, optional `wallpaper.jpg`, `inventory.csv` |
+| 1 `GOLDFISH`, FAT32, type "Microsoft basic data", 512 MiB | The drive Windows, macOS and Linux show: the folder `examples` (example configuration files and a `README.txt`), the school's configuration files and wallpaper, `inventory.csv` |
 | 2 EFI system partition, FAT32 | Boot loader at `EFI/BOOT/BOOTX64.EFI`, boot menu (`EFI/BOOT/grub.cfg`), kernel and initramfs of the installer |
 | 3 `GOLDFISH-SYS`, ext4, type "Linux filesystem", sized to its content | The installer's live system (`LiveOS/squashfs.img`), `image.env` and, on the full stick only, the Goldfish OS image as an OCI directory (`oci/`, layers and digests exactly as in the registry) |
 
@@ -449,14 +705,17 @@ not Goldfish OS itself. It runs from memory, asks on the text console in the lan
 of the first entry of `LANGUAGES` (German or English) with the keyboard `KEYMAP`, and
 installs with `bootc install to-disk`:
 
-1. It copies `goldfish.env` (also `goldfish.env.txt`) and `wallpaper.jpg` from the
-   stick into memory. Without `goldfish.env` it asks for the Wi-Fi and the admin
-   password. It stops before erasing anything if a value would make the first boot fail:
-   it runs the device's own checks (`check()` of `goldfish-apply-setup`, copied into the
-   live system when the stick is built), and it also stops for the example password,
-   a file saved as UTF-16 and an unquoted value that a ` #` cuts short.
-2. It asks for room and number (letters and digits), unless the kernel arguments
-   `goldfish.room=` and `goldfish.number=` give them.
+1. It checks every configuration file on the stick's top level (also `*.json.txt`, in
+   any letter case) and copies them, with the wallpaper `desktop.json` names, into
+   memory. It stops before asking or erasing anything if a file cannot be used, with
+   one line per problem (file, line, reason): it runs the device's own checks
+   (`goldfish_config.py`, copied into the live system when the stick is built), so it
+   refuses exactly what the device would refuse. A stick with only the `goldfish.env`
+   of version 1 gets a message pointing to the examples. Without `secrets.json` it asks
+   for the admin password, and for the Wi-Fi password if `network.json` names a
+   network.
+2. It takes room and number from the kernel arguments `goldfish.room=` and
+   `goldfish.number=`, else from `device.json`, else it asks (letters and digits).
 3. It chooses the target, always a whole internal disk: never the stick, a USB,
    removable or hot-pluggable disk (Thunderbolt and USB4 enclosures, if the firmware
    marks their ports as external, as the kernel expects), a read-only disk, a memory
@@ -466,7 +725,7 @@ installs with `bootc install to-disk`:
    default, also not in an unattended installation. Then it shows the device name and
    the target disk for five seconds; any key cancels.
 4. *Install over the network* only: it connects by cable, or without a cable with the
-   Wi-Fi from `goldfish.env`, sets the clock from the internet (`chronyd -q`, at most
+   Wi-Fi from `network.json`, sets the clock from the internet (`chronyd -q`, at most
    about 20 seconds; NTP blocked in the network only means the firmware's clock is
    used), and asks the registry which version `IMAGE:latest` is. If the registry's
    certificate is refused because the clock is wrong, the screen says so. Then it
@@ -490,8 +749,8 @@ installs with `bootc install to-disk`:
    `goldfish.source=stick`, it stops at the start with a message and changes nothing. Either way the device follows
    `IMAGE:latest` from the registry afterwards, and the first update check downloads
    nothing if that is still the installed version.
-7. It leaves `goldfish.env` (byte for byte, plus `ROOM` and `NUMBER`) and
-   `wallpaper.jpg` in `/var/lib/goldfish/setup/` for the first boot.
+7. It leaves the configuration package (with `device.json` from the answers and the
+   secrets typed in) in `/var/lib/goldfish/setup/` for the first boot.
 8. *Install from this stick* restarts as soon as the stick is pulled (or on Enter);
    *Install over the network* restarts by itself.
 
@@ -516,12 +775,9 @@ and the joined file once it exists). On Windows, compare the output of
 the network stick's file) with its line in `SHA256SUMS`.
 Rufus (in DD mode), balenaEtcher and Fedora Media Writer write the `.img.xz` directly.
 
-`goldfish.env` on the stick holds `ADMIN_PASSWORD`, `WIFI_SSID`, `WIFI_PASSWORD`,
-optionally `WIFI_HIDDEN=yes` for a network that does not announce its name, and
-`BOOKMARKS` (see [`goldfish.env.example`](installer/stick/goldfish.env.example)). The
-Wi-Fi connection uses WPA personal (`key-mgmt=wpa-psk`), with which NetworkManager also
-uses WPA3 (SAE) when the Wi-Fi card supports it, so WPA2, mixed WPA2/WPA3 and WPA3-only
-networks work; the password has 8 to 63 characters in every case.
+The Wi-Fi connection uses WPA personal (`key-mgmt=wpa-psk`), with which NetworkManager
+also uses WPA3 (SAE) when the Wi-Fi card supports it, so WPA2, mixed WPA2/WPA3 and
+WPA3-only networks work; the password has 8 to 63 characters in every case.
 
 Where the installer stick differs from the specification:
 
@@ -536,7 +792,10 @@ Where the installer stick differs from the specification:
   the installed system; the VM test uses it for a serial console.
 - With more than one internal disk the installer asks which one to erase (the
   specification assumes one internal disk).
-- `goldfish.env` may also hold `WIFI_HIDDEN`.
+- The settings are a package of JSON files, one per topic, instead of one
+  `goldfish.env` (version 2 of the configuration, maintainer's decision of
+  16 December 2026); a hidden Wi-Fi, apps, pointer speeds, printers and network drives
+  can be set per stick.
 
 Design notes:
 

@@ -35,7 +35,7 @@ kbd
 kbd-misc
 kbd-legacy
 
-# The installer script reads goldfish.env with the Python reader of the image.
+# The installer checks the configuration package with goldfish_config.py of the image.
 python3
 
 # Network: wired (DHCP) and Wi-Fi.

@@ -24,7 +24,7 @@ file, the line and the reason of a problem. Write true/false and numbers
 without quotes, texts in double quotes, and no comma after the last entry.
 Save as UTF-8 (the default of Notepad); a name that Windows saved as
 ".json.txt" is fine. secrets.json holds passwords: keep the stick in a safe
-place. Details: https://github.com/wi-wissen/goldfish-os#the-configuration-package
+place. Details: https://goldfish-os.wi7.net/config/
 
 Deutsch: Die benötigten Dateien aus diesem Ordner auf die oberste Ebene des
 Laufwerks GOLDFISH kopieren (neben inventory.csv) und mit einem Texteditor

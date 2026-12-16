@@ -2,7 +2,7 @@
 """Checks that the two readers of KEY=value files agree on the same examples:
 the shell helper env-value (used by the build, the workflows and
 goldfish-update) and parse_env_text in goldfish_common.py (used by the Python
-tools and for goldfish.env from the installer stick). Run by
+tools, the one-time conversion of device.env and goldfish.env of version 1). Run by
 build/30-system.sh; the build fails if a reader gives an unexpected value.
 
     check-env-parsers.py ENV_VALUE_SCRIPT GOLDFISH_LIB_DIR

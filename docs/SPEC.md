@@ -170,7 +170,7 @@ Set through `policies.json`:
 - Passwords are not offered for saving; telemetry and the default-browser question are off.
 - Firefox never saves passwords, payment cards or addresses; cookies, site data, history, form data and cache are deleted when Firefox is closed; English pages get no translation offer; the new tab page has no shortcuts and nothing sponsored; the default search engine is DuckDuckGo with centred results, no ads, no reminders and the search terms sent by POST (maintainer's instructions of 12 Dec).
 - After the review of stage 4 (decision of 13 Dec during implementation, recorded for the maintainer's confirmation): no extensions besides those of the policy can be installed (`ExtensionSettings` `"*"` blocked; Firefox's built-in new tab page is allowed by name), and `about:config` is blocked. A crash or a killed Firefox does not bring back the tabs (session restore after a crash is off); closing the last window quits Firefox without asking.
-- Bookmarks come from BOOKMARKS in goldfish.env on the installer stick and appear in the bookmarks toolbar. Without that entry there are no bookmarks and the toolbar stays hidden.
+- Bookmarks come from `desktop.json` of the configuration package on the installer stick (see "The GOLDFISH partition") and appear in the bookmarks toolbar. Without bookmarks the toolbar stays hidden.
 - *Maintainer's instruction of 13 Dec:* the bookmarks toolbar is shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`), not on other pages; without bookmarks it stays hidden as before. The account (sign-in/sync) button is removed from the toolbar (`DisableAccounts`; there is no sync on a shared account without password).
 
 Unhook's switches come from the Firefox profile in `home-template`:
@@ -210,7 +210,7 @@ The root account is locked.
 
 **Admin tools** in the `admin` account:
 
-- *Device setup*: asks the same questions as the installer (room, number, Wi-Fi, admin password, bookmarks) and applies them.
+- *Device setup*: shows the device's whole configuration package, one page per topic (device, network, apps, desktop, printers, network drives; secrets are never shown). Room, number, Wi-Fi, admin password, bookmarks and wallpaper can be changed; apps, printers and network drives are shown read-only and change with the files on a stick: *Read from stick* applies the configuration files of an installer stick (all but `device.json`) after the admin password.
 - *Update now*: checks for a new image and downloads it immediately.
 
 ## Installer stick
@@ -221,17 +221,22 @@ One USB stick installs every device: boot from it, answer two questions, and the
 
 ### The GOLDFISH partition
 
-The stick carries a small FAT32 partition named `GOLDFISH` that Windows, macOS and Linux show as a normal drive. It holds the school's secrets and collects the inventory:
+The stick carries a small FAT32 partition named `GOLDFISH` that Windows, macOS and Linux show as a normal drive. It holds the school's configuration and collects the inventory.
 
-| File | Content |
-| --- | --- |
-| `goldfish.env` | `WIFI_SSID`, `WIFI_PASSWORD`, `ADMIN_PASSWORD` |
-| `wallpaper.jpg` (optional) | a background picture for this school; the installer copies it to the device, where it replaces the default from the image |
-| `inventory.csv` | one line per installed device: name, room, number, MAC addresses (wired, wireless), serial number, date, image version |
+*Changed on 16 December 2026 (configuration version 2, maintainer's decision):* the settings are no longer one `goldfish.env` but a **configuration package**: one JSON file per topic, all optional (a missing file means the default, or the feature is off), plain files at the top level of the drive, unknown files ignored, each object file with `"version": 1`. Earlier sticks with `goldfish.env` are not read by the new installer; devices installed with them convert their settings once, automatically, at the first boot of the new image, without any change in behaviour.
 
-The partition ships with `goldfish.env.example`. If `goldfish.env` is missing, the installer asks for these values on screen.
+| File | Content | Without it |
+| --- | --- | --- |
+| `device.json` | room and number of one device | the installer asks |
+| `network.json` | Wi-Fi name, hidden or not | network cable only |
+| `secrets.json` | admin password, Wi-Fi password; never stored on the device beyond the accounts and the Wi-Fi connection, never shown or logged | the installer asks |
+| `apps.json` | Flatpak IDs and `.flatpakref` sources added to or removed from the image's app list, or a list replacing it | the image's list (`config/flatpaks.list`) |
+| `desktop.json` | Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds (override `TOUCHPAD_SPEED`/`MOUSE_SPEED` of `school.env`) | no bookmarks, the image's wallpaper, the school's speeds |
+| `printers.json` | printers (driverless IPP), rules per room with a default | automatic discovery |
+| `netdrives.json` | network drives for the sign-in window "Meine Dateien" (only checked and stored on the device) | none |
+| `inventory.csv` | one line per installed device: name, room, number, MAC addresses (wired, wireless), serial number, date, image version | |
 
-`goldfish.env` can also carry `BOOKMARKS`: Firefox bookmarks as `Title|URL` entries separated by semicolons, for example `BOOKMARKS="LernSax|https://www.lernsax.de;Timetable|https://example.org/plan"`. The installer writes them to the device as a Firefox policy.
+The partition ships with a folder `examples` holding one example of each file. The installer checks every file before it erases anything and names file, line and reason of each problem. The non-secret files are kept on the device in `/etc/goldfish/config/` in the same format. The full schema is in the README ("The configuration package") and on the website's configuration page.
 
 ### Boot menu
 
@@ -240,7 +245,7 @@ The partition ships with `goldfish.env.example`. If `goldfish.env` is missing, t
 | Install from this stick (default) | the stick | stays plugged in until the copy has finished |
 | Install over the network | the container registry | can be removed as soon as the questions are answered |
 
-The network entry loads the installer into memory. It uses a wired connection when there is one and otherwise joins the Wi-Fi from `goldfish.env`.
+The network entry loads the installer into memory. It uses a wired connection when there is one and otherwise joins the Wi-Fi from `network.json`.
 
 ### Questions and device name
 
@@ -307,8 +312,8 @@ The work runs in eight stages; each ends with a check that must pass before the 
 | 2. System behaviour | Accounts, reset service, update timer, Device Info, Update now, Device setup | In a VM booted from the image: a file created as `schule` is gone after a restart; a newer image is staged and active after the next restart; Device Info shows the right version |
 | 3. Desktop and language | Dash to Panel, ArcMenu on Super, window buttons, theme, wallpaper, German with English, fonts | Screenshots from the VM show the German desktop; `fc-match Aptos` returns Intos, `fc-match Calibri` returns Carlito |
 | 4. Apps | First-boot app installation, Firefox policies and profile, LibreOffice profile | All apps from the list start; Video Player plays an MP4 (H.264), an MKV (H.265) and a WebM test file; Concat opens a test video and exports it; Firefox shows both extensions with the Unhook switches set; a test document with Aptos, Calibri and Arial keeps its page breaks in LibreOffice; two or three LibreOffice icon-theme screenshots are ready for the maintainer to choose from |
-| 5. Installer stick, offline | Stick image with GOLDFISH partition, questions, inventory, install from the stick | The automated VM test installs unattended and boots into the desktop; on Windows 11 the GOLDFISH drive appears after flashing and `goldfish.env` is editable |
-| 6. Installer stick, network | Second boot entry, installer in memory, Wi-Fi from `goldfish.env` | The VM installs from the registry with the stick image detached after the questions; a real laptop installs over Wi-Fi |
+| 5. Installer stick, offline | Stick image with GOLDFISH partition, questions, inventory, install from the stick | The automated VM test installs unattended and boots into the desktop; on Windows 11 the GOLDFISH drive appears after flashing and the configuration files are editable |
+| 6. Installer stick, network | Second boot entry, installer in memory, Wi-Fi from `network.json` | The VM installs from the registry with the stick image detached after the questions; a real laptop installs over Wi-Fi |
 | 7. Website and logo | `site/` in English and German, logo files in `branding/` | The page is live on GitHub Pages; a German browser lands on `/de/`; the logo shows in Settings → About |
 | 8. Release 1.0 | README with install guide, tagged release with the installer image attached | A person who has not seen the project installs a device by following the README |
 
@@ -326,7 +331,7 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 
 ### At home
 
-- [ ] Flash the installer image on Windows; the GOLDFISH drive appears; fill in `goldfish.env`.
+- [ ] Flash the installer image on Windows; the GOLDFISH drive appears; add the configuration files.
 - [ ] Install in a virtual machine or on a spare PC from the stick; the two questions appear; the device name is correct.
 - [ ] `inventory.csv` on the stick has a line for the device.
 - [ ] Desktop is German; taskbar, start menu on the Super key and wallpaper are right.
