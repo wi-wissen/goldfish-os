@@ -6,10 +6,12 @@
 
 - goldfish-disks: which disks the installer offers, with fake lsblk output
   (several disks, the stick, USB, Thunderbolt, memory cards, small disks).
-- goldfish-env: the same bad goldfish.env files are refused by the
-  installer (goldfish-env check) and by the device (check() of
-  goldfish-apply-setup); good files pass both. Also UTF-16 files and
-  unquoted values cut at " #".
+- goldfish-config: the installer copies a good configuration package from
+  the stick (BOM, CRLF, .json.txt names) and refuses broken files with
+  file, line and reason in English and German, before anything else; a
+  stick with only the goldfish.env of version 1 gets its own message.
+  The device checks with the same goldfish_config.py. Also the conversion
+  of version 1 settings (migration) and the printer choice per room.
 - inventory-add: header line, CRLF, the line of a failed earlier attempt is
   replaced, other lines stay.
 - Texts: every text of goldfish-installer exists in English and German (for
@@ -22,10 +24,9 @@
 Prints PASS lines; exits with 1 at the first failure.
 """
 
-import importlib.machinery
-import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,7 +34,6 @@ import tempfile
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 INSTALLER = os.path.join(REPO, "installer/rootfs/usr/libexec/goldfish-installer")
 DEVICE_LIB = os.path.join(REPO, "system/usr/lib/goldfish")
-APPLY_SETUP = os.path.join(REPO, "system/usr/libexec/goldfish/goldfish-apply-setup")
 GIB = 1024 ** 3
 
 
@@ -124,102 +124,167 @@ def test_disks():
           "disks: a disk without a block device in /dev is left out")
 
 
-# --- goldfish-env and the device's check -----------------------------------------
+# --- goldfish-config (installer) and goldfish_config (device) ------------------------
 
-def device_check_module():
-    sys.path.insert(0, DEVICE_LIB)
-    loader = importlib.machinery.SourceFileLoader("goldfish_apply_setup_test", APPLY_SETUP)
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    module.user_exists = lambda name: False  # a freshly installed device
-    module.saved_wifi_psk = lambda: None
-    return module
-
-
-def installer_check(path, final=False):
+def run_config(*args, stdin=None):
     with tempfile.TemporaryDirectory() as lib:
-        os.symlink(os.path.join(DEVICE_LIB, "goldfish_common.py"), os.path.join(lib, "goldfish_common.py"))
-        os.symlink(APPLY_SETUP, os.path.join(lib, "goldfish-apply-setup"))
+        os.symlink(os.path.join(DEVICE_LIB, "goldfish_config.py"), os.path.join(lib, "goldfish_config.py"))
         result = subprocess.run(
-            [sys.executable, "-I", os.path.join(INSTALLER, "goldfish-env"),
-             "check-final" if final else "check", path],
-            capture_output=True, text=True, env=dict(os.environ, GOLDFISH_INSTALLER_LIB=lib))
-    if result.returncode not in (0, 1):
-        fail(f"goldfish-env check crashed: {result.stderr}")
-    return result.returncode == 0, result.stdout.strip()
+            [sys.executable, "-I", os.path.join(INSTALLER, "goldfish-config"), *args],
+            capture_output=True, text=True, input=stdin, env=dict(os.environ, GOLDFISH_INSTALLER_LIB=lib))
+    if result.returncode not in (0, 1, 3):
+        fail(f"goldfish-config {args[0]} crashed: {result.stderr}")
+    return result.returncode, result.stdout.strip()
 
 
-def device_accepts(device, path):
-    from goldfish_common import parse_env_text, read_text_file
-    try:
-        device.check(parse_env_text(read_text_file(path)))
-        return True, ""
-    except device.SetupError as error:
-        return False, str(error)
+def write_stick(directory, files):
+    for name in os.listdir(directory):
+        os.remove(os.path.join(directory, name))
+    for name, content in files.items():
+        with open(os.path.join(directory, name), "wb") as f:
+            f.write(content if isinstance(content, bytes) else content.encode())
 
 
-GOOD = 'ADMIN_PASSWORD="Geheim 123"\r\nWIFI_SSID="Schul WLAN"\r\nWIFI_PASSWORD="pass #word"\r\n'
-BAD_FOR_BOTH = {
-    "WALLPAPER=wallpaper.jpg": GOOD + "WALLPAPER=wallpaper.jpg\r\n",
-    "WIFI_PASSWORD too short": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID=Schule\nWIFI_PASSWORD=kurz\n',
-    "WIFI_PASSWORD missing": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID=Schule\n',
-    "ADMIN_PASSWORD missing": 'WIFI_SSID=Schule\nWIFI_PASSWORD=""\n',
-    "SSID longer than 32 bytes": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID="' + "ü" * 17 + '"\nWIFI_PASSWORD=""\n',
-    "bookmark without URL": 'ADMIN_PASSWORD=Geheim123\nBOOKMARKS="LernSax"\n',
-    "bookmark with ftp URL": 'ADMIN_PASSWORD=Geheim123\nBOOKMARKS="Files|ftp://example.org"\n',
-    "WIFI_HIDDEN=maybe": GOOD + "WIFI_HIDDEN=maybe\r\n",
-}
-GOOD_FOR_BOTH = {
-    "quoted values with spaces and #": GOOD,
-    "open network, hidden": 'ADMIN_PASSWORD=Geheim123\nWIFI_SSID=Schule\nWIFI_PASSWORD=""\nWIFI_HIDDEN=yes\n',
-    "WALLPAPER=default and bookmarks": 'ADMIN_PASSWORD=Geheim123\nWALLPAPER=default\n'
-                                       'BOOKMARKS="LernSax|https://www.lernsax.de;Plan|http://example.org/plan"\n',
-    "cable only": "﻿ADMIN_PASSWORD=Geheim123\r\n",
+# Notepad style: BOM and CRLF.
+GOOD_STICK = {
+    "device.json": '\ufeff{\r\n  "version": 1,\r\n  "room": "204",\r\n  "number": "07"\r\n}\r\n',
+    "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "hidden": true}}',
+    "secrets.json": '{"version": 1, "admin_password": "Geheim 123", "wifi_password": "pass #word"}',
+    "apps.json.txt": '{"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}',
+    "Desktop.JSON": '{"version": 1, "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}],'
+                    ' "wallpaper": "wallpaper.jpg", "pointer": {"touchpad_speed": 0.3}}',
+    "wallpaper.jpg": b"\xff\xd8\xff\xe0" + b"\0" * 100,
+    "printers.json": '{"version": 1, "printers": [{"name": "Room-204", "uri": "ipp://192.168.10.25/ipp/print"},'
+                     ' {"name": "Staff", "uri": "ipps://printer.school.example/ipp/print"}],'
+                     ' "rooms": {"204": ["Room-204", "Staff"], "default": ["Staff"]}}',
+    "netdrives.json": '[{"name": "Schulserver", "domain": "LOPSGY", "drives": [{"name": "Eigene Dateien",'
+                      ' "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example/tausch"}]}]',
+    "notes.txt": "unknown files are ignored",
 }
 
+# file contents -> (file, line, part of the English message). The trailing
+# comma: Python 3.13 reports the comma's line, older versions the next one.
+BAD_FILES = {
+    "trailing comma": ({"device.json": '{\n  "version": 1,\n  "room": "204",\n}\n'}, "device.json", (3, 4), "comma"),
+    "missing comma": ({"network.json": '{\n  "version": 1\n  "wifi": {"ssid": "x"}\n}'}, "network.json", 3, "comma"),
+    "bad room": ({"device.json": '{"version": 1,\n "room": "R 2.04", "number": "07"}'}, "device.json", 2, "room"),
+    "hidden as text": ({"network.json": '{"version": 1, "wifi": {\n"ssid": "Schule",\n"hidden": "yes"}}'},
+                       "network.json", 3, "hidden"),
+    "Wi-Fi password too short": ({"secrets.json": '{"version": 1,\n"wifi_password": "kurz"}'}, "secrets.json", 2, ""),
+    "the example password": ({"secrets.json": '{"version": 1, "admin_password": "change-me"}'},
+                             "secrets.json", 1, "example"),
+    "SSID longer than 32 bytes": ({"network.json": '{"version": 1, "wifi": {"ssid": "' + "ü" * 17 + '"}}'},
+                                  "network.json", 1, "32"),
+    "ftp bookmark": ({"desktop.json": '{"version": 1, "bookmarks": [\n{"title": "F", "url": "ftp://x.org"}]}'},
+                     "desktop.json", 2, ""),
+    "wallpaper missing": ({"desktop.json": '{"version": 1,\n"wallpaper": "wallpaper.jpg"}'}, "desktop.json", 2, ""),
+    "pointer speed 2": ({"desktop.json": '{"version": 1, "pointer": {\n"mouse_speed": 2}}'}, "desktop.json", 2, ""),
+    "unknown key": ({"apps.json": '{"version": 1,\n"appz": []}'}, "apps.json", 2, "appz"),
+    "bad Flatpak ID": ({"apps.json": '{"version": 1, "add": [\n"firefox"]}'}, "apps.json", 2, ""),
+    "http flatpakref": ({"apps.json": '{"version": 1, "add": [\n"http://x.org/a.flatpakref"]}'}, "apps.json", 2, ""),
+    "printer with http URI": ({"printers.json": '{"version": 1, "printers": [{"name": "A",\n'
+                                                '"uri": "http://10.0.0.5/"}]}'}, "printers.json", 2, ""),
+    "room rule with unknown printer": ({"printers.json": '{"version": 1, "printers": [{"name": "A", "uri": '
+                                                         '"ipp://p/ipp/print"}],\n"rooms": {"204": ["B"]}}'},
+                                       "printers.json", 2, "B"),
+    "netdrive with ftp": ({"netdrives.json": '[{"name": "S", "drives": [\n{"name": "D", "url": "ftp://s/x"}]}]'},
+                          "netdrives.json", 2, ""),
+    "netdrive with unknown placeholder": ({"netdrives.json": '[{"name": "S", "drives": [\n'
+                                                             '{"name": "D", "url": "smb://s/{name}"}]}]'},
+                                          "netdrives.json", 2, ""),
+    "version 2": ({"device.json": '{"version": 2, "room": "204", "number": "07"}'}, "device.json", 1, "version"),
+    "empty file": ({"network.json": ""}, "network.json", 0, "empty"),
+    "UTF-16": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'.encode("utf-16")},
+               "device.json", 0, "UTF-16"),
+}
 
-def test_env():
-    device = device_check_module()
+
+def test_config():
+    sys.path.insert(0, DEVICE_LIB)
+    import goldfish_config as config
     with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "goldfish.env")
-        for name, text in BAD_FOR_BOTH.items():
-            with open(path, "w", encoding="utf-8", newline="") as f:
-                f.write(text)
-            installer_ok, message = installer_check(path)
-            device_ok, _ = device_accepts(device, path)
-            check(not installer_ok and not device_ok,
-                  f"env: installer and device both refuse {name} (installer: {message})")
-        for name, text in GOOD_FOR_BOTH.items():
-            with open(path, "w", encoding="utf-8", newline="") as f:
-                f.write(text)
-            installer_ok, message = installer_check(path)
-            device_ok, device_message = device_accepts(device, path)
-            check(installer_ok and device_ok,
-                  f"env: installer and device both accept {name} {message}{device_message}")
+        stick, target = os.path.join(tmp, "stick"), os.path.join(tmp, "setup")
+        os.makedirs(stick)
+        write_stick(stick, GOOD_STICK)
+        code, out = run_config("copy", stick, target)
+        files = sorted(os.listdir(target)) if os.path.isdir(target) else []
+        check(code == 0 and files == ["apps.json", "desktop.json", "device.json", "netdrives.json",
+                                      "network.json", "printers.json", "secrets.json", "wallpaper.jpg"],
+              f"config: a package with BOM, CRLF, .json.txt and upper case names is copied ({out})")
+        check(all(os.stat(os.path.join(target, f)).st_mode & 0o777 == 0o600 for f in files),
+              "config: the copies in memory have mode 0600")
+        check(run_config("get", target, "network", "wifi.hidden")[1] == "true" and
+              run_config("get", target, "secrets", "wifi_password")[1] == "pass #word",
+              "config: get reads a flag and a password with # and spaces")
+        check(run_config("check-final", target)[0] == 0, "config: check-final accepts the complete package")
+        os.remove(os.path.join(target, "device.json"))
+        code, out = run_config("check-final", target)
+        check(code == 1 and "device.json" in out, "config: check-final refuses a package without device.json")
+        run_config("set", target, "device", "room", stdin="vr1")
+        run_config("set", target, "device", "number", stdin="03")
+        check(run_config("check-final", target)[0] == 0, "config: the installer's answers make device.json")
+        run_config("set", target, "device", "number", stdin="0-3")
+        check(run_config("check-final", target)[0] == 1, "config: check-final refuses a bad number")
 
-        # Only the installer: the example password, UTF-16, values cut at " #".
-        cases = {
-            "the example password change-me": ('ADMIN_PASSWORD="change-me"\n'.encode(), "example value"),
-            "a file saved as UTF-16": ("ADMIN_PASSWORD=Geheim123\r\n".encode("utf-16"), "UTF-16"),
-            "an unquoted value cut at \" #\"": (b"ADMIN_PASSWORD=abc #123\n", "ADMIN_PASSWORD contains"),
-        }
-        for name, (data, expected) in cases.items():
-            with open(path, "wb") as f:
-                f.write(data)
-            installer_ok, message = installer_check(path)
-            check(not installer_ok and expected in message, f"env: the installer refuses {name} ({message})")
+        for name, (files, file, line, part) in BAD_FILES.items():
+            write_stick(stick, files)
+            shutil.rmtree(target, ignore_errors=True)
+            code, english = run_config("copy", stick, target)
+            _, german = run_config("copy", stick, target, "--german")
+            lines = line if isinstance(line, tuple) else (line,)
+            where = [f"{file}, line {n}:" if n else f"{file}:" for n in lines]
+            wo = [f"{file}, Zeile {n}:" if n else f"{file}:" for n in lines]
+            check(code == 1 and not os.path.exists(target) and any(w in english for w in where)
+                  and any(w in german for w in wo) and part.lower() in english.lower(),
+                  f"config: refuses {name} -> {english!r} / {german!r}")
 
-        # ROOM and NUMBER: the installer's answers replace those in the file.
-        with open(path, "w", encoding="utf-8") as f:
-            f.write('ADMIN_PASSWORD=Geheim123\nROOM="R 2.04"\n')
-        check(installer_check(path)[0], "env: check ignores a bad ROOM in the stick's file")
-        with open(path, "a", encoding="utf-8") as f:
-            f.write('\nROOM="vr1"\nNUMBER="03"\n')
-        check(installer_check(path, final=True)[0], "env: check-final accepts the installer's ROOM and NUMBER")
-        with open(path, "a", encoding="utf-8") as f:
-            f.write('\nNUMBER="0-3"\n')
-        check(not installer_check(path, final=True)[0], "env: check-final refuses a bad NUMBER")
+        # All problems of all files at once.
+        write_stick(stick, {"device.json": BAD_FILES["bad room"][0]["device.json"],
+                            "printers.json": BAD_FILES["printer with http URI"][0]["printers.json"]})
+        code, out = run_config("copy", stick, target)
+        check(code == 1 and "device.json" in out and "printers.json" in out,
+              "config: problems of several files are listed together")
+
+        write_stick(stick, {"goldfish.env": "ADMIN_PASSWORD=Geheim123\n"})
+        code, out = run_config("copy", stick, target, "--german")
+        check(code == 3 and "examples" in out, f"config: a stick with only goldfish.env of version 1 gets its own message ({out})")
+
+        write_stick(stick, {})
+        shutil.rmtree(target, ignore_errors=True)
+        code, out = run_config("copy", stick, target)
+        check(code == 0, "config: a stick without any file is fine (the installer asks)")
+
+    # Version 1 settings (old stick, device.env of an installed device).
+    package = config.package_from_env({"ROOM": "r101", "NUMBER": "07", "WIFI_SSID": "Schule", "WIFI_HIDDEN": "yes",
+                                       "ADMIN_PASSWORD": "Geheim123", "WIFI_PASSWORD": "",
+                                       "BOOKMARKS": "LernSax|https://www.lernsax.de; Plan|https://example.org/plan"},
+                                      "wallpaper.jpg")
+    check(package["device"] == {"version": 1, "room": "r101", "number": "07"} and
+          package["network"]["wifi"] == {"ssid": "Schule", "hidden": True} and
+          package["secrets"]["wifi_password"] == "" and
+          [b["title"] for b in package["desktop"]["bookmarks"]] == ["LernSax", "Plan"] and
+          package["desktop"]["wallpaper"] == "wallpaper.jpg",
+          "config: version 1 settings convert to device, network, secrets and desktop")
+    for topic in ("device", "network", "secrets"):
+        config.check_data(topic, package[topic])
+    check(config.package_from_env({"WIFI_SSID": ""})["network"] == {"version": 1},
+          "config: WIFI_SSID=\"\" converts to network.json without Wi-Fi")
+
+    printers = json.loads(GOOD_STICK["printers.json"])
+    check([p["name"] for p in config.printers_for_room(printers, "204")] == ["Room-204", "Staff"] and
+          [p["name"] for p in config.printers_for_room(printers, "101")] == ["Staff"] and
+          [p["name"] for p in config.printers_for_room({"printers": printers["printers"]}, "101")]
+          == ["Room-204", "Staff"],
+          "config: printers per room, the default rule, and all printers without rules")
+    apps = {"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}
+    with tempfile.NamedTemporaryFile("w", suffix=".list") as image_list:
+        image_list.write("# image\norg.mozilla.firefox\norg.gnome.Calculator\n")
+        image_list.flush()
+        entries, origin = config.effective_app_entries(apps, image_list.name)
+        check(entries == ["org.mozilla.firefox", "org.gnome.Characters"] and origin == "apps.json+image",
+              f"config: apps.json add/remove change the image's list ({entries}, {origin})")
+        entries, origin = config.effective_app_entries(None, image_list.name)
+        check(origin == "image" and "org.gnome.Calculator" in entries, "config: without apps.json the image's list")
 
 
 # --- inventory-add ---------------------------------------------------------------
@@ -348,7 +413,7 @@ if __name__ == "__main__":
     test_texts()
     test_wrap()
     test_disks()
-    test_env()
+    test_config()
     test_inventory()
     test_netstick_menu()
     print("All installer logic tests passed.")

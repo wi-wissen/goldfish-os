@@ -6,8 +6,9 @@
 #                                        installation over the network with the
 #                                        stick pulled after the questions, the
 #                                        refusal of a forced installation from
-#                                        the stick, the refusal of a
-#                                        goldfish.env that cannot be used, and
+#                                        the stick, the refusal of
+#                                        configuration files that cannot be
+#                                        used (broken JSON), and
 #                                        the stop before erasing anything when
 #                                        a web filter blocks the registry
 # The network entry of the full stick is not installed in a VM: it is the
@@ -119,12 +120,12 @@ jobs:
           for script in "${scripts[@]}"; do bash -n "$script"; done
           shellcheck --version | head -n 2
           shellcheck "${scripts[@]}"
-          for script in installer/rootfs/usr/libexec/goldfish-installer/{goldfish-env,goldfish-disks,progress-log} \
+          for script in installer/rootfs/usr/libexec/goldfish-installer/{goldfish-config,goldfish-disks,progress-log} \
             .github/test-stick/*.py; do
             python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$script"
           done
 
-      - name: Disk choice, goldfish.env checks and inventory
+      - name: Disk choice, configuration package checks and inventory
         run: python3 -B .github/test-stick/test-installer-logic.py
 
   build:
@@ -308,7 +309,7 @@ jobs:
             artifact: goldfish-netinstaller
           - mode: refuse
             artifact: goldfish-netinstaller
-          - mode: bad-env
+          - mode: bad-config
             artifact: goldfish-netinstaller
           - mode: blocked
             artifact: goldfish-netinstaller

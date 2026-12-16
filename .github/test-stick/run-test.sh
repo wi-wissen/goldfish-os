@@ -5,16 +5,19 @@
 #   run-test.sh MODE STICK_IMG WORKDIR
 #
 # MODE stick:   (full stick) boot menu entry "Install from this stick", unattended: the
-#               kernel arguments goldfish.room=test goldfish.number=01 answer
-#               the questions; goldfish.env (generated passwords, hidden
-#               Wi-Fi, bookmarks) and wallpaper.jpg (plain magenta, unlike
-#               any default wallpaper) are on the GOLDFISH drive. The stick
-#               is pulled (QEMU monitor) when the installer asks for it.
+#               kernel arguments goldfish.room=r204 goldfish.number=07 answer
+#               the questions; the configuration package is on the GOLDFISH
+#               drive as Notepad saves it (BOM, CRLF): secrets.json
+#               (generated passwords), network.json (hidden Wi-Fi),
+#               desktop.json (bookmarks, wallpaper.jpg: plain magenta, unlike
+#               any default wallpaper), netdrives.json, and the examples
+#               folder the stick ships with (ignored). The stick is pulled
+#               (QEMU monitor) when the installer asks for it.
 # MODE network: boot menu entry "Install over the network" (on the network
 #               stick its only entry; on the full stick chosen with the arrow
-#               key); no goldfish.env on the stick, so the test types the
-#               admin password, an empty Wi-Fi name, room vr1 and number 03 on
-#               the VM's keyboard. The VM has a second internal disk, so the
+#               key); no configuration files on the stick, so the test types
+#               the admin password, room vr1 and number 03 on the VM's
+#               keyboard (without network.json there is no Wi-Fi question). The VM has a second internal disk, so the
 #               installer asks which disk to use; the test types 1 (the NVMe
 #               disk). The stick is pulled as soon as the installer says so;
 #               the image then comes from the registry (QEMU user network, by
@@ -29,9 +32,10 @@
 #               encrypted connections: after the summary the installer must
 #               say that the source cannot be reached, why and which hosts
 #               the web filter must let through, and erase nothing.
-# MODE bad-env: (network stick) a goldfish.env with an unquoted value
-#               followed by " #" on the GOLDFISH drive: the installer must
-#               stop with its message before asking anything. The console is
+# MODE bad-config: (network stick) a device.json with a comma too many and
+#               a printers.json with a printer address that is not ipp:// on
+#               the GOLDFISH drive: the installer must stop with its message
+#               (file, line, reason for both) before asking anything. The console is
 #               80 columns wide here (kernel argument video=efifb:640x480,
 #               test only), the smallest width the installer's texts are
 #               wrapped for.
@@ -62,13 +66,16 @@
 # hostname; schule logged in graphically; admin exists in wheel; first-boot
 # setup applied and removed its directory; the bootc image reference is
 # registry IMAGE:latest; goldfish-update did not have to switch. Stick mode:
-# the installed wallpaper is the stick's file (checksum) and the desktop
-# shows it (colour in the screenshot); the Wi-Fi connection is hidden.
+# the summary lists the stick's files; the installed wallpaper is the
+# stick's file (checksum) and the desktop shows it (colour in the
+# screenshot); the Wi-Fi connection is hidden; the non-secret files are in
+# /etc/goldfish/config (netdrives.json readable by everyone), secrets.json
+# is not kept anywhere.
 # Network mode: the disk question appeared, the NVMe disk was installed and
 # the second disk was not touched; on the network stick, its boot menu has
 # only the network entry. Refuse mode: the installer stops with the network
 # stick's message before any question, and the disk stays untouched.
-# Bad-env mode: the same for a goldfish.env that cannot be used.
+# Bad-config mode: the same for configuration files that cannot be used.
 # Console text (all modes, screen-check.py): the error screens and the
 # summary are read back from the screenshots, cell by cell with the live
 # system's console font taken from the stick, and must show correct umlauts,
@@ -109,10 +116,10 @@ fail() {
 }
 
 case "$mode" in
-    stick) expected_name=test-01 room=test number=01 ;;
+    stick) expected_name=r204-07 room=r204 number=07 ;;
     network) expected_name=vr1-03 room=vr1 number=03 ;;
     blocked) expected_name=test-02 room=test number=02 ;;
-    refuse | bad-env) ;;
+    refuse | bad-config) ;;
     *) fail "unknown mode ${mode}" ;;
 esac
 
@@ -212,9 +219,9 @@ log "console font: ${console_font}"
 test_args="console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"
 test_args+=" goldfish.karg=console=tty0 goldfish.karg=console=ttyS0,115200 goldfish.karg=systemd.journald.forward_to_console=1"
 if [ "$mode" = stick ]; then
-    test_args+=" goldfish.room=test goldfish.number=01"
+    test_args+=" goldfish.room=r204 goldfish.number=07"
 fi
-if [ "$mode" = bad-env ]; then
+if [ "$mode" = bad-config ]; then
     # A screen of 640x480 pixels: 80 columns of the 8x16 console font.
     test_args+=" video=efifb:640x480"
 fi
@@ -267,7 +274,7 @@ mtype -i "$esp_at" ::EFI/BOOT/grub.cfg > "$work/grub.cfg.orig"
 # The network stick (no oci/ on it) offers only the network entry.
 has_stick_entry=false
 grep -q -- '--id stick' "$work/grub.cfg.orig" && has_stick_entry=true
-if { [ "$mode" = refuse ] || [ "$mode" = bad-env ] || [ "$mode" = blocked ]; } && $has_stick_entry; then
+if { [ "$mode" = refuse ] || [ "$mode" = bad-config ] || [ "$mode" = blocked ]; } && $has_stick_entry; then
     fail "mode ${mode} needs the network stick (goldfish-netinstaller-*.img)"
 fi
 if [ "$mode" != stick ] && ! $has_stick_entry; then
@@ -282,13 +289,41 @@ sed "${menu_args[@]}" -e "s/^set timeout=.*/set timeout=20/" \
 mcopy -o -i "$esp_at" "$work/grub.cfg" ::EFI/BOOT/grub.cfg
 cat "$work/grub.cfg"
 
+# A file of the configuration package as Windows Notepad saves it: byte
+# order mark and CRLF line ends.
+put_config() { # name json
+    printf '\xef\xbb\xbf%s' "${2//$'\n'/$'\r\n'}" > "$work/$1"
+    mcopy -o -i "$goldfish_at" "$work/$1" "::$1"
+}
 if [ "$mode" = stick ]; then
-    # goldfish.env as Windows Notepad saves it: CRLF line ends.
-    printf '%s\r\n' "# Test settings" "ADMIN_PASSWORD=${admin_password}" 'WIFI_SSID="Goldfish Test"' \
-        'WIFI_PASSWORD=test-wifi-password' 'WIFI_HIDDEN=yes' \
-        'BOOKMARKS="LernSax|https://www.lernsax.de;Example|https://example.org"' \
-        > "$work/goldfish.env"
-    mcopy -i "$goldfish_at" "$work/goldfish.env" ::goldfish.env
+    mdir -i "$goldfish_at" ::examples > /dev/null || fail "the stick has no folder examples"
+    put_config secrets.json "{
+  \"version\": 1,
+  \"admin_password\": \"${admin_password}\",
+  \"wifi_password\": \"test-wifi-password\"
+}"
+    put_config network.json '{
+  "version": 1,
+  "wifi": { "ssid": "Goldfish Test", "hidden": true }
+}'
+    put_config desktop.json '{
+  "version": 1,
+  "bookmarks": [
+    { "title": "LernSax", "url": "https://www.lernsax.de" },
+    { "title": "Example", "url": "https://example.org" }
+  ],
+  "wallpaper": "wallpaper.jpg"
+}'
+    put_config netdrives.json '[
+  {
+    "name": "Schulserver",
+    "domain": "LOPSGY",
+    "drives": [
+      { "name": "Eigene Dateien", "url": "smb://server/{user}$" },
+      { "name": "Tausch", "url": "smb://server/tausch" }
+    ]
+  }
+]'
     # A wallpaper that cannot be mistaken for the image's default: plain
     # magenta. Its checksum is compared with the installed copy, and the
     # desktop screenshot must show its colour.
@@ -298,14 +333,25 @@ if [ "$mode" = stick ]; then
     mcopy -i "$goldfish_at" "$work/wallpaper.jpg" ::wallpaper.jpg
 fi
 if [ "$mode" = blocked ]; then
-    printf '%s\r\n' "ADMIN_PASSWORD=${admin_password}" > "$work/goldfish.env"
-    mcopy -i "$goldfish_at" "$work/goldfish.env" ::goldfish.env
+    put_config secrets.json "{\"version\": 1, \"admin_password\": \"${admin_password}\"}"
 fi
-if [ "$mode" = bad-env ]; then
-    # Unquoted, the Wi-Fi name ends at " #": the installer must refuse it.
-    printf '%s\r\n' "ADMIN_PASSWORD=${admin_password}" 'WIFI_SSID=Schule # WLAN im Altbau' \
-        'WIFI_PASSWORD=test-wifi-password' > "$work/goldfish.env"
-    mcopy -i "$goldfish_at" "$work/goldfish.env" ::goldfish.env
+if [ "$mode" = bad-config ]; then
+    # A comma too many after the last value (line 4), and a printer address
+    # with http:// (line 6): both must be named.
+    put_config device.json '{
+  "version": 1,
+  "room": "r204",
+  "number": "07",
+}'
+    put_config printers.json '{
+  "version": 1,
+  "printers": [
+    {
+      "name": "Room-204",
+      "uri": "http://192.168.10.25/"
+    }
+  ]
+}'
 fi
 mdir -i "$goldfish_at" ::
 
@@ -391,38 +437,43 @@ if [ "$mode" = refuse ]; then
     exit 0
 fi
 
-if [ "$mode" = bad-env ]; then
-    wait_for 'STATE failed: .*goldfish\.env' 2 "the refusal of goldfish.env"
+if [ "$mode" = bad-config ]; then
+    wait_for 'STATE failed: .*(configuration files|Konfigurationsdateien)' 2 "the refusal of the configuration files"
     sleep 5
-    screenshot 02-bad-env.png
+    screenshot 02-bad-config.png
     serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
-    grep -a 'console:' "$artifacts/installer.log" || true
-    grep -a -q 'STATE failed: .*The value of WIFI_SSID contains " #"' "$artifacts/installer.log" ||
-        fail "the installer did not refuse the Wi-Fi name cut at \" #\""
+    grep -a 'config-invalid' "$artifacts/installer.log" || true
+    # Python 3.13 and later name the line of the comma (4), older ones the
+    # line after it (5).
+    grep -a -q -E 'STATE config-invalid: .*device\.json, (line|Zeile) [45]: ' "$artifacts/installer.log" ||
+        fail "the installer did not name the comma too many in device.json"
+    grep -a -q -E 'STATE config-invalid: .*printers\.json, (line|Zeile) 6: .*http://192\.168\.10\.25/' "$artifacts/installer.log" ||
+        fail "the installer did not name the printer address in printers.json"
     grep -a -E 'STATE (questions|summary|installing)' "$artifacts/installer.log" &&
-        fail "the installer went on with a goldfish.env that cannot be used"
+        fail "the installer went on with configuration files that cannot be used"
     if $german; then
-        check_screen 02-bad-env.png --columns 80 --rule --margin --forbid 'STATE failed' --forbid '[a-zß]Ä' \
-            --expect "Die goldfish.env auf dem Stick lässt sich so nicht verwenden:" \
-            --expect "Put the value in double quotes, or move the comment to a line of its own." \
+        check_screen 02-bad-config.png --columns 80 --rule --margin --forbid 'STATE failed' --forbid '[a-zß]Ä' \
+            --expect "Die Konfigurationsdateien auf dem Stick lassen sich so nicht verwenden:" \
+            --expect "device.json, Zeile" --expect "ein Komma zu viel" \
+            --expect "printers.json, Zeile 6:" --expect "Es wurde nichts verändert." \
             --expect "Letzte Einträge im Protokoll:" --expect "Oder das Gerät ausschalten."
     else
-        check_screen 02-bad-env.png --columns 80 --rule --margin --forbid 'STATE failed' \
-            --expect "goldfish.env on the stick cannot be used:" \
-            --expect "Put the value in double quotes, or move the comment to a line of its own." \
+        check_screen 02-bad-config.png --columns 80 --rule --margin --forbid 'STATE failed' \
+            --expect "The configuration files on the stick cannot be used:" \
+            --expect "device.json, line" --expect "a comma too many" \
+            --expect "printers.json, line 6:" --expect "Nothing was changed." \
             --expect "Last entries of the log:" --expect "or switch the device off."
     fi
     [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
-    pass "with a goldfish.env that cannot be used, the installer stopped with its message before any question; the disk is untouched"
+    pass "with broken configuration files, the installer stopped before any question with file, line and reason for each; the disk is untouched"
     echo "All checks passed (${mode})."
     exit 0
 fi
 
 if [ "$mode" = network ]; then
-    # No goldfish.env: Wi-Fi name (empty), admin password twice.
+    # No configuration files: the admin password twice.
     sleep 8
     screenshot 02-settings-questions.png
-    type_line ""
     type_line "$admin_password"
     type_line "$admin_password"
     wait_for 'STATE questions' 2 "the questions"
@@ -452,6 +503,10 @@ if $german; then
 else
     check_screen 04-summary.png --rule --margin \
         --expect "Device name: ${expected_name}" --expect "EVERYTHING ON THIS DISK WILL BE ERASED."
+fi
+if [ "$mode" = stick ]; then
+    check_screen 04-summary.png --rule --margin \
+        --expect "network.json, secrets.json, desktop.json, netdrives.json, wallpaper.jpg"
 fi
 
 if [ "$mode" = blocked ]; then
@@ -645,29 +700,43 @@ grep -q "^container-image-reference=ostree-unverified-registry:${image}:latest$"
 pass "bootc image reference: registry ${image}:latest"
 
 if [ "$mode" = stick ]; then
-    sudo test -f "$deploy/etc/goldfish/wallpaper.jpg" || fail "the wallpaper from the stick was not applied"
-    installed_sum=$(sudo sha256sum "$deploy/etc/goldfish/wallpaper.jpg" | cut -d " " -f 1)
+    config_dir=$deploy/etc/goldfish/config
+    sudo ls -l "$config_dir" | tee "$artifacts/etc-goldfish-config.txt"
+    sudo test -f "$config_dir/wallpaper.jpg" || fail "the wallpaper from the stick was not applied"
+    installed_sum=$(sudo sha256sum "$config_dir/wallpaper.jpg" | cut -d " " -f 1)
     [ "$installed_sum" = "$wallpaper_sum" ] ||
-        fail "/etc/goldfish/wallpaper.jpg (${installed_sum}) is not the stick's wallpaper (${wallpaper_sum})"
-    pass "/etc/goldfish/wallpaper.jpg is the stick's magenta wallpaper (sha256 ${installed_sum})"
+        fail "/etc/goldfish/config/wallpaper.jpg (${installed_sum}) is not the stick's wallpaper (${wallpaper_sum})"
+    pass "/etc/goldfish/config/wallpaper.jpg is the stick's magenta wallpaper (sha256 ${installed_sum})"
+    for file in device network desktop netdrives; do
+        sudo python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$config_dir/$file.json" ||
+            fail "/etc/goldfish/config/$file.json is missing or not JSON"
+    done
+    [ "$(sudo jq -r '.room + "-" + .number' "$config_dir/device.json")" = "$expected_name" ] ||
+        fail "device.json does not name the device ${expected_name}"
+    [ "$(sudo jq -r '.wifi.hidden' "$config_dir/network.json")" = true ] || fail "network.json lost \"hidden\""
+    [ "$(sudo stat -c %a "$config_dir/netdrives.json")" = 644 ] || fail "netdrives.json is not readable by everyone"
+    [ "$(sudo jq -r '.[0].drives[0].url' "$config_dir/netdrives.json")" = 'smb://server/{user}$' ] ||
+        fail "netdrives.json is not the stick's"
+    if sudo grep -r -l -F -e "$admin_password" -e test-wifi-password "$config_dir"; then
+        fail "a password from secrets.json is stored in /etc/goldfish/config"
+    fi
+    sudo test ! -e "$config_dir/secrets.json" || fail "secrets.json was stored"
+    pass "/etc/goldfish/config holds device, network, desktop and netdrives.json (0644) from the stick; no secrets.json, no password"
     share=$(python3 "$here/wallpaper-colour.py" "$artifacts/07-desktop-later.png")
     awk -v s="$share" 'BEGIN { exit !(s >= 0.6) }' ||
         fail "the desktop does not show the stick's wallpaper (magenta share ${share})"
     pass "the desktop shows the stick's wallpaper (share of magenta pixels above the taskbar: ${share})"
     connection=$deploy/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
-    sudo test -f "$connection" || fail "the Wi-Fi connection from goldfish.env is missing"
-    if sudo grep -q WIFI_HIDDEN "$deploy/usr/libexec/goldfish/goldfish-apply-setup"; then
-        sudo grep -q -x 'hidden=true' "$connection" || fail "the Wi-Fi connection is not marked hidden (WIFI_HIDDEN=yes)"
-        pass "the Wi-Fi connection is marked hidden (WIFI_HIDDEN=yes)"
-    else
-        echo "SKIP: the installed image does not know WIFI_HIDDEN yet"
-    fi
+    sudo test -f "$connection" || fail "the Wi-Fi connection from network.json is missing"
+    sudo grep -q -x 'hidden=true' "$connection" || fail "the Wi-Fi connection is not marked hidden (\"hidden\": true)"
+    sudo grep -q -x 'psk=test-wifi-password' "$connection" || fail "the Wi-Fi password from secrets.json is not in the connection"
+    pass "the Wi-Fi connection is marked hidden and has the password of secrets.json"
     # The Firefox policy: in /etc/firefox (Firefox RPM) or, with the Firefox
     # Flatpak, at its extension point below /var/lib/flatpak.
     sudo grep -q 'lernsax' "$deploy/etc/firefox/policies/policies.json" 2> /dev/null ||
         sudo grep -q 'lernsax' "$var"/lib/flatpak/extension/org.mozilla.firefox.systemconfig/*/stable/policies/policies.json ||
         fail "the bookmarks are missing"
-    pass "Wi-Fi connection and bookmarks from the stick's goldfish.env applied"
+    pass "Wi-Fi connection and bookmarks from the stick's configuration package applied"
 else
     grep -a -q 'disk chosen by number 1: /dev/nvme0n1' "$artifacts/installer.log" ||
         fail "the installer did not log the choice of /dev/nvme0n1"
