@@ -2,12 +2,15 @@
 # is the account's own settings; the system databases follow, the first one
 # wins. "schule" comes from config/dconf/schule.d/ (no lock screen, locked
 # settings), the others are those of Fedora's profile "user", which every
-# other account (admin) uses.
+# other account (admin) uses. "goldfish-device" holds this device's pointer
+# speeds from /etc/goldfish/config/desktop.json (written at every boot by
+# goldfish-apply-setup --boot); they win over the image's defaults.
 #
 # goldfish-reset-home links /run/dconf/user/<uid of schule> to this file at
 # every boot. dconf reads that file before DCONF_PROFILE or anything else a
 # user could set.
 user-db:user
+system-db:goldfish-device
 system-db:schule
 system-db:local
 system-db:site

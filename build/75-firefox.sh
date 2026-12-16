@@ -5,7 +5,7 @@
 # "firefox-profile" by build/firefox-profile.sh and mounted at /firefox-profile:
 #
 # - the policies, installed as /usr/share/goldfish/firefox/policies.json.
-#   goldfish-firefox-policy.service adds the device's bookmarks at every boot
+#   goldfish-device-config.service adds the device's bookmarks at every boot
 #   and writes the result to the extension point of the Flatpak,
 #   /var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/<arch>/stable/policies/policies.json
 #   (mounted read-only at /app/etc/firefox in the sandbox, writable by root

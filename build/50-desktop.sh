@@ -72,8 +72,8 @@ done
 # --- Wallpaper ---------------------------------------------------------------
 
 # The image carries the school's default; a device may replace it with
-# /etc/goldfish/wallpaper.jpg (from the installer stick, written by
-# goldfish-apply-setup). goldfish-wallpaper.service points
+# /etc/goldfish/config/wallpaper.jpg (from the configuration package, written
+# by goldfish-apply-setup). goldfish-wallpaper.service points
 # /run/goldfish/wallpaper.jpg, which the dconf default names, to the right one
 # at every boot.
 wallpaper=$(school_value WALLPAPER)

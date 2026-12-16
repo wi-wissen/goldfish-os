@@ -1,12 +1,17 @@
-# Applies the device settings the installer left behind, once, on the first
-# boot after an installation: device name, admin account (and with it the
-# boot menu password), Wi-Fi, bookmarks and an optional wallpaper.
+# Applies the configuration package the installer left behind, once, on the
+# first boot after an installation: device name, admin account (and with it
+# the boot menu password), Wi-Fi, apps, desktop, printers, network drives
+# (see goldfish-apply-setup).
 #
-# The installer copies goldfish.env (with ROOM and NUMBER added) and, if
-# present, wallpaper.jpg to /var/lib/goldfish/setup/. That directory must be
-# created with mode 0700 and owned by root, because goldfish.env holds
-# passwords. After a successful run the directory is deleted; its files are
-# overwritten first (shred), so that the passwords do not stay readable in
+# The installer writes the package's JSON files (device.json with the room
+# and number it asked for, secrets.json with the passwords) and the
+# wallpaper, if desktop.json names one, to /var/lib/goldfish/setup/. An
+# installer stick of version 1 writes goldfish.env instead, which is
+# converted. That directory must be created with mode 0700 and owned by
+# root, because secrets.json holds passwords.
+#
+# After a successful run the directory is deleted; its files are overwritten
+# first (shred), so that the passwords do not stay readable in
 # free blocks of the disk. That is best effort: on an SSD, and with XFS
 # reflinks, an overwrite may land in other blocks than the original data.
 # A failing overwrite ("-") does not stop the removal.
@@ -17,15 +22,15 @@
 # the screen.
 [Unit]
 Description=Apply the device settings from the installation
-ConditionPathExists=/var/lib/goldfish/setup/goldfish.env
+ConditionPathExists=/var/lib/goldfish/setup
 After=local-fs.target systemd-sysusers.service
-Before=NetworkManager.service systemd-user-sessions.service display-manager.service goldfish-firefox-policy.service
+Before=NetworkManager.service systemd-user-sessions.service display-manager.service goldfish-device-config.service
 OnFailure=goldfish-boot-failure@%N.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/goldfish/goldfish-apply-setup /var/lib/goldfish/setup/goldfish.env
+ExecStart=/usr/libexec/goldfish/goldfish-apply-setup --setup /var/lib/goldfish/setup
 ExecStartPost=-/usr/bin/find /var/lib/goldfish/setup -type f -exec /usr/bin/shred --remove {} +
 ExecStartPost=/usr/bin/rm -rf /var/lib/goldfish/setup
 

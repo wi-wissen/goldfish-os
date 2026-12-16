@@ -14,6 +14,8 @@ from datetime import datetime
 
 ICON_NAME = "goldfish-os"
 SCHOOL_ENV = "/usr/share/goldfish/school.env"
+# Version 1 of the device settings; converted once by goldfish-apply-setup
+# --boot to /etc/goldfish/config/ (goldfish_config.py).
 DEVICE_ENV = "/etc/goldfish/device.env"
 UPDATE_STATE = "/var/lib/goldfish/update-state.json"
 

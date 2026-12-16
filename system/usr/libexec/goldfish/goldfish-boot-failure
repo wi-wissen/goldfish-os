@@ -35,11 +35,11 @@ wieder, als admin anmelden und nachsehen:
         ;;
     goldfish-firstboot-setup)
         message="Goldfish OS: The device settings from the installation could not be applied.
-Correct goldfish.env on the installer stick and install the device again.
+Correct the configuration files on the installer stick and install the device again.
 
 Goldfish OS: Die Geräteeinstellungen aus der Installation konnten nicht
-übernommen werden. Bitte goldfish.env auf dem Installations-Stick korrigieren
-und das Gerät neu installieren."
+übernommen werden. Bitte die Konfigurationsdateien auf dem Installations-Stick
+korrigieren und das Gerät neu installieren."
         ;;
     *)
         message="Goldfish OS: ${unit}.service failed. / ${unit}.service ist fehlgeschlagen."

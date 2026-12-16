@@ -1,60 +1,81 @@
 #!/usr/bin/python3
-"""Applies the device settings of Goldfish OS: device name, admin account,
-Wi-Fi and Firefox bookmarks. Run as root.
+"""Applies the configuration package of Goldfish OS (see goldfish_config.py
+and README.md, "The configuration package"). Run as root.
 
-Used by the admin tool "Device setup" and, on the first boot after an
-installation, by goldfish-firstboot-setup.service with the file the installer
-left in /var/lib/goldfish/setup/.
+    goldfish-apply-setup --setup DIR     the first boot after an installation:
+                                         the package the installer left in DIR
+                                         (goldfish-firstboot-setup.service)
+    goldfish-apply-setup --package DIR   "Read from stick" in Device setup: the
+                                         package on the stick's GOLDFISH drive
+    goldfish-apply-setup -               Device setup's changes: a partial
+                                         package as one JSON object on stdin,
+                                         {"device": {...}, "network": {...},
+                                         "secrets": {...}, "desktop": {...}}
+    goldfish-apply-setup --check DIR [--german]
+                                         only check DIR's files; prints the
+                                         problems
+    goldfish-apply-setup --boot          at every boot (goldfish-device-config
+                                         .service): the one-time migration of
+                                         a device installed before version 2,
+                                         the Firefox policy and the pointer
+                                         speeds of the shared account
+    goldfish-apply-setup --printers      sets up the printers of printers.json
+                                         for this device's room
+                                         (goldfish-printers.service)
+    goldfish-apply-setup --firefox-policy-only
 
-    goldfish-apply-setup FILE                   apply the settings in FILE
-    goldfish-apply-setup -                      read the settings from stdin
-    goldfish-apply-setup --firefox-policy-only  only rewrite the Firefox policy
+What a topic does when it is in the package, and when it is not:
 
-FILE has the format of goldfish.env on the installer stick: KEY=value lines,
-values optionally in quotes. It is parsed, never run as shell code.
+    device.json     device name <room>-<number>. --package never applies it:
+                    a stick names one device, "Read from stick" is for many.
+    secrets.json    admin password (account admin, created if missing, and the
+                    boot menu password), Wi-Fi password. Never stored; a
+                    missing file or key keeps what the device has.
+    network.json    the Wi-Fi connection goldfish-wifi; without "wifi": none
+                    (cable only). Not in the package: --setup sets up no
+                    Wi-Fi, --package keeps the device's Wi-Fi (a laptop must
+                    not lose its network by a stick made for desktop PCs).
+    apps.json       stored; goldfish-apps installs the list from it. Not in
+                    the package: the image's list (--package removes the
+                    device's apps.json).
+    desktop.json    bookmarks (Firefox policy), the wallpaper (a picture next
+                    to the file, copied to /etc/goldfish/config/wallpaper.jpg),
+                    pointer speeds. Not in the package: the image's defaults.
+    printers.json   stored; goldfish-printers.service sets the printers up and
+                    automatic discovery (cups-browsed) stays off. Not in the
+                    package: automatic discovery.
+    netdrives.json  stored world-readable for the network drive tool. Not in
+                    the package: none.
 
-    ROOM=204                 room, letters and digits     } device name
-    NUMBER=07                device number in the room    } <room>-<number>
-    ADMIN_PASSWORD=...       password of the account admin (created if missing);
-                             also protects the boot menu (see set_boot_menu_password)
-    WIFI_SSID=...            Wi-Fi network; empty value: remove the Wi-Fi connection
-    WIFI_PASSWORD=...        WPA password, 8-63 characters; empty value: open
-                             network; missing: keep the saved password
-    WIFI_HIDDEN=yes          the network does not announce its name (hidden
-                             SSID); "no" or empty: it does; missing: keep
-    BOOKMARKS="Title|URL;Title|URL"   Firefox bookmarks (http or https); empty value: none
-    WALLPAPER=default        remove this device's own wallpaper (the image's
-                             default is used again from the next restart)
+With --setup, DIR may also hold goldfish.env (and wallpaper.jpg) from an
+installer stick of version 1; it is converted to a package first.
 
-A key that is missing leaves that setting unchanged. If a file wallpaper.jpg
-lies next to FILE (as on the stick), it becomes this device's wallpaper: a
-JPEG or PNG picture of at most 20 MB.
-The rules for quotes and comments are those of /usr/libexec/goldfish/env-value.
-
-All values are checked before anything is changed. Secrets are never printed.
-Non-secret values are kept in /etc/goldfish/device.env.
-
-Two steps only warn instead of failing, so that a problem with them never
-keeps the device from starting after the installation: the boot menu
-password (see set_boot_menu_password) and the wallpaper. Their warnings start
-with "Warning:" and end up in the journal (journalctl -b -u
-goldfish-firstboot-setup.service) or, in Device setup, on the screen.
+Every file is checked before anything is changed. Secrets are never printed
+or logged. Two steps only warn instead of failing, so that a problem with
+them never keeps the device from starting after the installation: the boot
+menu password and the wallpaper. Their warnings start with "Warning:" and
+end up in the journal or, in Device setup, on the screen.
 """
 
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import uuid
 
 sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
 from goldfish_common import DEVICE_ENV, parse_env_text, read_env_file, read_text_file  # noqa: E402
 
 ADMIN_USER = "admin"
+CONFIG_DIR = config.CONFIG_DIR
 WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"
-WALLPAPER = "/etc/goldfish/wallpaper.jpg"
+WALLPAPER = os.path.join(CONFIG_DIR, "wallpaper.jpg")
+OLD_WALLPAPER = "/etc/goldfish/wallpaper.jpg"   # version 1
 FIREFOX_BASE_POLICY = "/usr/share/goldfish/firefox/policies.json"
 # The extension point org.mozilla.firefox.systemconfig of the Firefox
 # Flatpak: Flatpak mounts this directory read-only at /app/etc/firefox in the
@@ -62,14 +83,16 @@ FIREFOX_BASE_POLICY = "/usr/share/goldfish/firefox/policies.json"
 # below /var/lib/flatpak.
 FIREFOX_POLICY = ("/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/"
                   f"{os.uname().machine}/stable/policies/policies.json")
+# The dconf database with the pointer speeds of desktop.json; the profile of
+# schule (/etc/dconf/profile/schule) reads it before the image's databases.
+POINTER_DB = "/etc/dconf/db/goldfish-device"
 # Read by the boot menu (GRUB); see set_boot_menu_password.
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
 # PBKDF2 rounds of the boot menu password hash (grub2-mkpasswd-pbkdf2 uses
 # 10000 by default). More rounds make guessing the password from the hash
 # slower; GRUB needs about two seconds to check it on a slow computer.
 GRUB_PBKDF2_ROUNDS = 200000
-WALLPAPER_MAX_BYTES = 20 * 1024 * 1024
-NAME_PART = re.compile(r"^[a-z0-9]+$")
+PRINTERS_STATE = "/var/lib/goldfish/printers-state.json"
 
 
 class SetupError(Exception):
@@ -81,61 +104,6 @@ def warn(message):
     print(f"Warning: {message}", file=sys.stderr)
 
 
-# --- Reading and checking -------------------------------------------------
-
-def parse_bookmarks(text):
-    """'Title|URL;Title|URL' -> [(title, url), ...]"""
-    bookmarks = []
-    for entry in text.split(";"):
-        entry = entry.strip()
-        if not entry:
-            continue
-        if "|" not in entry:
-            raise SetupError(f"Bookmark '{entry}' is not in the form Title|URL.")
-        title, url = (part.strip() for part in entry.split("|", 1))
-        if not title or not re.match(r"^https?://", url):
-            raise SetupError(f"Bookmark '{entry}' needs a title and an http:// or https:// URL.")
-        bookmarks.append((title, url))
-    return bookmarks
-
-
-def check(settings):
-    """Raise SetupError if a value is not usable. Returns the device name."""
-    hostname = None
-    if "ROOM" in settings or "NUMBER" in settings:
-        room = settings.get("ROOM", "").strip().lower()
-        number = settings.get("NUMBER", "").strip().lower()
-        if not NAME_PART.match(room) or not NAME_PART.match(number):
-            raise SetupError("Room and number must both be given and may only "
-                             "contain letters a-z and digits.")
-        hostname = f"{room}-{number}"
-        if len(hostname) > 63:
-            raise SetupError("The device name is longer than 63 characters.")
-
-    if not settings.get("ADMIN_PASSWORD") and not user_exists(ADMIN_USER):
-        raise SetupError("ADMIN_PASSWORD is needed to create the admin account.")
-
-    ssid = settings.get("WIFI_SSID", "")
-    wifi_password = settings.get("WIFI_PASSWORD", "")
-    if len(ssid.encode()) > 32:
-        raise SetupError("The Wi-Fi name is longer than 32 bytes.")
-    if ssid and wifi_password and not 8 <= len(wifi_password) <= 63:
-        raise SetupError("A WPA Wi-Fi password has 8 to 63 characters.")
-    if settings.get("WIFI_HIDDEN", "").strip().lower() not in ("", "yes", "no"):
-        raise SetupError("WIFI_HIDDEN can only be \"yes\" or \"no\".")
-    if ssid and "WIFI_PASSWORD" not in settings and saved_wifi_psk() is None:
-        raise SetupError("WIFI_PASSWORD is missing and no Wi-Fi password is saved. "
-                         "Give the password, or WIFI_PASSWORD=\"\" for an open network.")
-
-    if "BOOKMARKS" in settings:
-        parse_bookmarks(settings["BOOKMARKS"])
-    if settings.get("WALLPAPER", "default") != "default":
-        raise SetupError("WALLPAPER can only be \"default\" (the image's wallpaper).")
-    return hostname
-
-
-# --- Applying --------------------------------------------------------------
-
 def run(*command, stdin=None):
     subprocess.run(command, input=stdin, text=True, check=True)
 
@@ -143,6 +111,22 @@ def run(*command, stdin=None):
 def user_exists(name):
     return subprocess.run(["id", name], capture_output=True).returncode == 0
 
+
+# --- Checking ---------------------------------------------------------------------
+
+def check_state(package):
+    """Checks that need the device's state (a package is checked file by
+    file when it is read). Raises SetupError."""
+    secrets = package.get("secrets", {})
+    if not secrets.get("admin_password") and not user_exists(ADMIN_USER):
+        raise SetupError("secrets.json: \"admin_password\" is needed to create the admin account.")
+    wifi = package.get("network", {}).get("wifi")
+    if wifi and "wifi_password" not in secrets and not os.path.exists(WIFI_CONNECTION):
+        raise SetupError("secrets.json: \"wifi_password\" is missing and no Wi-Fi connection is saved. "
+                         "Give the password, or \"wifi_password\": \"\" for an open network.")
+
+
+# --- Device name, admin, boot menu ---------------------------------------------------
 
 def set_hostname(hostname):
     try:
@@ -154,101 +138,23 @@ def set_hostname(hostname):
     print(f"Device name: {hostname}")
 
 
+def apply_device(device):
+    device = {"version": config.VERSION, "room": device["room"].strip().lower(),
+              "number": device["number"].strip().lower()}
+    set_hostname(f"{device['room']}-{device['number']}")
+    config.write_file(os.path.join(CONFIG_DIR, "device.json"), device)
+
+
 def set_admin(password):
     if not user_exists(ADMIN_USER):
         # Home under /var/home (Fedora's useradd default); wheel gives sudo.
-        run("useradd", "--create-home", "--groups", "wheel",
-            "--comment", "Administrator", ADMIN_USER)
+        run("useradd", "--create-home", "--groups", "wheel", "--comment", "Administrator", ADMIN_USER)
         print(f"Account {ADMIN_USER} created.")
     else:
         run("usermod", "--append", "--groups", "wheel", ADMIN_USER)
     if password:
         run("chpasswd", stdin=f"{ADMIN_USER}:{password}\n")
         print(f"Password of {ADMIN_USER} set.")
-
-
-def keyfile_value(text):
-    """Escape a value for a NetworkManager keyfile (GKeyFile rules)."""
-    text = (text.replace("\\", "\\\\").replace("\n", "\\n")
-            .replace("\t", "\\t").replace("\r", "\\r"))
-    if text.startswith(" "):
-        text = "\\s" + text[1:]
-    return text
-
-
-def saved_wifi_value(section_name, key):
-    """A value of the saved Wi-Fi connection, as written in the file
-    (already escaped), or None if there is no connection or no such key."""
-    try:
-        with open(WIFI_CONNECTION, encoding="utf-8") as f:
-            lines = f.read().splitlines()
-    except FileNotFoundError:
-        return None
-    section = ""
-    for line in lines:
-        if line.startswith("["):
-            section = line.strip()
-        elif section == section_name and line.startswith(key + "="):
-            return line[len(key) + 1:]
-    return None
-
-
-def saved_wifi_psk():
-    """The saved Wi-Fi password (escaped), or None (no connection, or open)."""
-    return saved_wifi_value("[wifi-security]", "psk")
-
-
-def set_wifi(ssid, password, keep_password=False, hidden=None):
-    """Write the Wi-Fi connection. keep_password: use the saved password.
-    hidden: True for a network that does not announce its name; None keeps
-    the saved setting.
-
-    key-mgmt=wpa-psk covers WPA2, WPA2/WPA3 and WPA3-only (SAE) networks:
-    NetworkManager also offers SAE for wpa-psk connections when the Wi-Fi
-    card supports SAE and protected management frames
-    (src/core/supplicant/nm-supplicant-config.c)."""
-    escaped_password = keyfile_value(password) if password else None
-    if keep_password:
-        escaped_password = saved_wifi_psk()
-    if hidden is None:
-        hidden = saved_wifi_value("[wifi]", "hidden") == "true"
-    if not ssid:
-        if os.path.exists(WIFI_CONNECTION):
-            os.remove(WIFI_CONNECTION)
-            print("Wi-Fi connection removed.")
-    else:
-        lines = [
-            "[connection]",
-            "id=goldfish-wifi",
-            f"uuid={uuid.uuid4()}",
-            "type=wifi",
-            "autoconnect=true",
-            "",
-            "[wifi]",
-            "mode=infrastructure",
-            f"ssid={keyfile_value(ssid)}",
-        ]
-        if hidden:
-            # NetworkManager probes for the name instead of waiting to see it.
-            lines.append("hidden=true")
-        lines.append("")
-        if escaped_password:
-            lines += [
-                "[wifi-security]",
-                "key-mgmt=wpa-psk",
-                f"psk={escaped_password}",
-                "",
-            ]
-        lines += ["[ipv4]", "method=auto", "", "[ipv6]", "method=auto", ""]
-        os.makedirs(os.path.dirname(WIFI_CONNECTION), exist_ok=True)
-        # NetworkManager ignores connection files that others can read.
-        fd = os.open(WIFI_CONNECTION + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
-        os.replace(WIFI_CONNECTION + ".new", WIFI_CONNECTION)
-        print(f"Wi-Fi connection to '{ssid}' saved.")
-    # Tell NetworkManager, if it is already running.
-    subprocess.run(["nmcli", "connection", "reload"], capture_output=True)
 
 
 def write_boot_file(path, text):
@@ -277,15 +183,11 @@ def set_boot_menu_password(password):
     The boot menu reads the hash from /boot/grub2/user.cfg, the file that
     grub2-setpassword writes; Fedora's boot menu configuration
     (01_users.cfg, installed by bootupd) loads it. /boot keeps it across
-    updates.
-
-    At the boot menu the keyboard has the US layout (on a German keyboard,
-    y and z are swapped and most symbols are elsewhere).
+    updates. At the boot menu the keyboard has the US layout.
 
     A failure here only warns: the account password is already set, and
     stopping the first boot would keep everyone, including the admin, from
-    using the device. The boot menu then keeps its previous password (none
-    after an installation) until Device setup sets one again.
+    using the device.
     """
     try:
         result = subprocess.run(
@@ -304,12 +206,87 @@ def set_boot_menu_password(password):
     print("Boot menu password set.")
 
 
+# --- Wi-Fi -------------------------------------------------------------------------------
+
+def keyfile_value(text):
+    """Escape a value for a NetworkManager keyfile (GKeyFile rules)."""
+    text = (text.replace("\\", "\\\\").replace("\n", "\\n")
+            .replace("\t", "\\t").replace("\r", "\\r"))
+    if text.startswith(" "):
+        text = "\\s" + text[1:]
+    return text
+
+
+def saved_wifi_value(section_name, key):
+    """A value of the saved Wi-Fi connection, as written in the file
+    (already escaped), or None if there is no connection or no such key."""
+    try:
+        with open(WIFI_CONNECTION, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return None
+    section = ""
+    for line in lines:
+        if line.startswith("["):
+            section = line.strip()
+        elif section == section_name and line.startswith(key + "="):
+            return line[len(key) + 1:]
+    return None
+
+
+def set_wifi(wifi, secrets):
+    """Write the Wi-Fi connection of network.json's "wifi" (None: remove
+    it). The password comes from secrets.json; without "wifi_password" the
+    saved one is kept.
+
+    key-mgmt=wpa-psk covers WPA2, WPA2/WPA3 and WPA3-only (SAE) networks:
+    NetworkManager also offers SAE for wpa-psk connections when the Wi-Fi
+    card supports SAE and protected management frames
+    (src/core/supplicant/nm-supplicant-config.c)."""
+    if not wifi:
+        if os.path.exists(WIFI_CONNECTION):
+            os.remove(WIFI_CONNECTION)
+            print("Wi-Fi connection removed.")
+    else:
+        if "wifi_password" in secrets:
+            password = keyfile_value(secrets["wifi_password"]) if secrets["wifi_password"] else None
+        else:
+            password = saved_wifi_value("[wifi-security]", "psk")
+        lines = ["[connection]", "id=goldfish-wifi", f"uuid={uuid.uuid4()}", "type=wifi",
+                 "autoconnect=true", "", "[wifi]", "mode=infrastructure",
+                 f"ssid={keyfile_value(wifi['ssid'])}"]
+        if wifi.get("hidden"):
+            # NetworkManager probes for the name instead of waiting to see it.
+            lines.append("hidden=true")
+        lines.append("")
+        if password:
+            lines += ["[wifi-security]", "key-mgmt=wpa-psk", f"psk={password}", ""]
+        lines += ["[ipv4]", "method=auto", "", "[ipv6]", "method=auto", ""]
+        os.makedirs(os.path.dirname(WIFI_CONNECTION), exist_ok=True)
+        # NetworkManager ignores connection files that others can read.
+        fd = os.open(WIFI_CONNECTION + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+        os.replace(WIFI_CONNECTION + ".new", WIFI_CONNECTION)
+        print(f"Wi-Fi connection to '{wifi['ssid']}' saved.")
+    # Tell NetworkManager, if it is already running.
+    subprocess.run(["nmcli", "connection", "reload"], capture_output=True)
+
+
+def apply_network(network, secrets):
+    set_wifi(network.get("wifi"), secrets)
+    config.write_file(os.path.join(CONFIG_DIR, "network.json"), network)
+
+
+# --- Desktop: bookmarks, wallpaper, pointer speeds -----------------------------------
+
 def write_firefox_policy():
-    """Combine the policies from the image with this device's bookmarks.
+    """Combine the policies from the image with this device's bookmarks
+    (desktop.json).
 
     Firefox reads only one policies.json, so the device's file must contain
     the image's policies as well. It goes to the extension point of the
-    Firefox Flatpak (FIREFOX_POLICY). goldfish-firefox-policy.service rewrites
+    Firefox Flatpak (FIREFOX_POLICY). goldfish-device-config.service rewrites
     it at every boot, so changed image policies reach the device with an
     update.
     """
@@ -318,12 +295,10 @@ def write_firefox_policy():
         with open(FIREFOX_BASE_POLICY, encoding="utf-8") as f:
             policy = json.load(f)
     policies = policy.setdefault("policies", {})
-    bookmarks = parse_bookmarks(read_env_file(DEVICE_ENV).get("BOOKMARKS", ""))
+    bookmarks = (config.load_applied("desktop") or {}).get("bookmarks", [])
     if bookmarks:
-        policies["Bookmarks"] = [
-            {"Title": title, "URL": url, "Placement": "toolbar"}
-            for title, url in bookmarks
-        ]
+        policies["Bookmarks"] = [{"Title": b["title"], "URL": b["url"], "Placement": "toolbar"}
+                                 for b in bookmarks]
         policies["DisplayBookmarksToolbar"] = "newtab"
     else:
         policies.pop("Bookmarks", None)
@@ -337,116 +312,342 @@ def write_firefox_policy():
     print(f"Firefox policy written with {len(bookmarks)} bookmark(s).")
 
 
-def save_device_env(settings, hostname):
-    """Keep the non-secret settings for Device setup and the Firefox policy."""
-    device = read_env_file(DEVICE_ENV)
-    if hostname:
-        device["ROOM"] = settings["ROOM"].strip().lower()
-        device["NUMBER"] = settings["NUMBER"].strip().lower()
-    for key in ("WIFI_SSID", "BOOKMARKS"):
-        if key in settings:
-            device[key] = settings[key]
-    os.makedirs(os.path.dirname(DEVICE_ENV), exist_ok=True)
-    with open(DEVICE_ENV + ".new", "w", encoding="utf-8") as f:
-        f.write("# Settings of this device, written by goldfish-apply-setup.\n"
-                "# Secrets (passwords) are not stored here.\n")
-        for key, value in device.items():
-            f.write(f'{key}="{value}"\n')
-    os.chmod(DEVICE_ENV + ".new", 0o644)
-    os.replace(DEVICE_ENV + ".new", DEVICE_ENV)
+def write_pointer_db():
+    """The pointer speeds of desktop.json as the dconf database
+    goldfish-device, which schule's profile reads before the image's
+    defaults (TOUCHPAD_SPEED and MOUSE_SPEED in school.env). Defaults only,
+    not locked. Always written, empty without speeds, so that dconf finds
+    the database the profile names. Takes effect at the next login."""
+    pointer = (config.load_applied("desktop") or {}).get("pointer", {})
+    lines = []
+    for key, device in (("touchpad_speed", "touchpad"), ("mouse_speed", "mouse")):
+        if key in pointer:
+            lines += [f"[org/gnome/desktop/peripherals/{device}]", f"speed={float(pointer[key])}", ""]
+    with tempfile.TemporaryDirectory() as keyfiles:
+        with open(os.path.join(keyfiles, "50-goldfish-device"), "w", encoding="utf-8") as f:
+            f.write("# Written by goldfish-apply-setup from /etc/goldfish/config/desktop.json.\n")
+            f.write("\n".join(lines))
+        try:
+            run("dconf", "compile", POINTER_DB + ".new", keyfiles)
+        except (OSError, subprocess.CalledProcessError) as error:
+            warn(f"the pointer speeds could not be written ({error}).")
+            return
+    os.chmod(POINTER_DB + ".new", 0o644)
+    os.replace(POINTER_DB + ".new", POINTER_DB)
+    if lines:
+        print("Pointer speeds: " + ", ".join(f"{k} {v}" for k, v in pointer.items()))
 
 
 def check_wallpaper(path):
-    """True if path is a JPEG or PNG picture of at most 20 MB."""
-    size = os.path.getsize(path)
-    if size > WALLPAPER_MAX_BYTES:
-        warn(f"wallpaper.jpg is larger than 20 MB ({size // 1048576} MB); it is not used.")
-        return False
+    """True if path is a JPEG or PNG picture GdkPixbuf can read."""
     try:
         import gi
         gi.require_version("GdkPixbuf", "2.0")
         from gi.repository import GdkPixbuf
         info, width, height = GdkPixbuf.Pixbuf.get_file_info(path)
     except Exception as error:  # GdkPixbuf missing or the file unreadable
-        warn(f"wallpaper.jpg could not be checked ({error}); it is not used.")
+        warn(f"the wallpaper could not be checked ({error}); it is not used.")
         return False
     if info is None or info.get_name() not in ("jpeg", "png"):
-        warn("wallpaper.jpg is not a JPEG or PNG picture; it is not used.")
+        warn("the wallpaper is not a JPEG or PNG picture; it is not used.")
         return False
     print(f"Wallpaper: {width}x{height} {info.get_name().upper()}")
     return True
 
 
-def set_wallpaper(wallpaper, use_default):
-    """Copy this device's wallpaper, or remove it (use_default), and point
-    /run/goldfish/wallpaper.jpg to the right picture right away."""
-    if use_default:
-        if os.path.exists(WALLPAPER):
-            os.remove(WALLPAPER)
-            print("Wallpaper of this device removed; the image's default is used.")
-    elif wallpaper and check_wallpaper(wallpaper):
-        try:
-            os.makedirs(os.path.dirname(WALLPAPER), exist_ok=True)
-            shutil.copyfile(wallpaper, WALLPAPER + ".new")
-            os.chmod(WALLPAPER + ".new", 0o644)
-            os.replace(WALLPAPER + ".new", WALLPAPER)
-        except OSError as error:
-            warn(f"the wallpaper could not be copied ({error}).")
-            return
-        print("Wallpaper of this device replaced.")
-    else:
-        return
+def apply_desktop(desktop, package_dir):
+    """Store desktop.json; its wallpaper is copied from PACKAGE_DIR to
+    /etc/goldfish/config/wallpaper.jpg (and named so in the stored file)."""
+    desktop = dict(desktop)
+    name = desktop.pop("wallpaper", None)
+    if name:
+        source = os.path.join(package_dir, name)
+        if os.path.abspath(source) == os.path.abspath(WALLPAPER):
+            desktop["wallpaper"] = "wallpaper.jpg"
+        elif check_wallpaper(source):
+            try:
+                os.makedirs(CONFIG_DIR, exist_ok=True)
+                shutil.copyfile(source, WALLPAPER + ".new")
+                os.chmod(WALLPAPER + ".new", 0o644)
+                os.replace(WALLPAPER + ".new", WALLPAPER)
+                desktop["wallpaper"] = "wallpaper.jpg"
+                print("Wallpaper of this device replaced.")
+            except OSError as error:
+                warn(f"the wallpaper could not be copied ({error}).")
+    if "wallpaper" not in desktop and os.path.exists(WALLPAPER):
+        os.remove(WALLPAPER)
+        print("Wallpaper of this device removed; the image's default is used.")
+    config.write_file(os.path.join(CONFIG_DIR, "desktop.json"), desktop)
+    desktop_changed()
+
+
+def desktop_changed():
+    write_firefox_policy()
+    write_pointer_db()
     subprocess.run(["/usr/libexec/goldfish/goldfish-wallpaper"], capture_output=True)
 
 
-def apply(settings, wallpaper=None):
-    hostname = check(settings)
-    if hostname:
-        set_hostname(hostname)
-    if settings.get("ADMIN_PASSWORD") or not user_exists(ADMIN_USER):
-        set_admin(settings.get("ADMIN_PASSWORD", ""))
-    if settings.get("ADMIN_PASSWORD"):
-        set_boot_menu_password(settings["ADMIN_PASSWORD"])
-    if "WIFI_SSID" in settings:
-        hidden = settings.get("WIFI_HIDDEN")
-        set_wifi(settings["WIFI_SSID"], settings.get("WIFI_PASSWORD", ""),
-                 keep_password="WIFI_PASSWORD" not in settings,
-                 hidden=None if hidden is None else hidden.strip().lower() == "yes")
-    save_device_env(settings, hostname)
-    write_firefox_policy()
-    set_wallpaper(wallpaper, settings.get("WALLPAPER") == "default")
+# --- Printers ---------------------------------------------------------------------
 
+def lp_env():
+    # lpstat and lpadmin answer in the system language; parse them in English.
+    return {**os.environ, "LC_ALL": "C", "LANG": "C"}
+
+
+def queues():
+    """{queue name: device URI} of CUPS."""
+    result = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, env=lp_env())
+    found = {}
+    for line in result.stdout.splitlines():
+        match = re.match(r"^device for (\S+): (\S+)$", line.strip())
+        if match:
+            found[match.group(1)] = match.group(2)
+    return found
+
+
+def load_printers_state():
+    try:
+        with open(PRINTERS_STATE, encoding="utf-8") as f:
+            return json.load(f).get("queues", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def save_printers_state(names):
+    config.write_file(PRINTERS_STATE, {"queues": sorted(names)})
+
+
+def sync_printers():
+    """Sets up the printers of printers.json for this device's room with
+    driverless IPP (lpadmin -m everywhere, which asks the printer for its
+    capabilities, so it must be reachable) and removes the queues this
+    script set up earlier that are no longer wanted. Queues the admin added
+    by hand stay. With printers.json, automatic discovery (cups-browsed) is
+    off: its unit does not start (ConditionPathExists in its drop-in), and a
+    running one is stopped (it removes the queues it made). Without
+    printers.json it is started again. Returns 1 if a printer could not be
+    set up (the service then tries again later)."""
+    printers = config.load_applied("printers")
+    room = config.device_room()
+    wanted = config.printers_for_room(printers, room)
+    managed = load_printers_state()
+    if printers is not None:
+        subprocess.run(["systemctl", "stop", "cups-browsed.service"], capture_output=True)
+    existing = queues()
+    failed = []
+    names = [p["name"] for p in wanted]
+    for name in [n for n in managed if n not in names]:
+        if name in existing:
+            subprocess.run(["lpadmin", "-x", name], env=lp_env(), check=False)
+            print(f"Printer {name} removed (no longer in printers.json for room {room or '?'}).")
+        managed.remove(name)
+    for printer in wanted:
+        name = printer["name"]
+        if existing.get(name) == printer["uri"] and name in managed:
+            print(f"Printer {name}: {printer['uri']} (set up already)")
+            continue
+        command = ["lpadmin", "-p", name, "-E", "-v", printer["uri"], "-m", "everywhere",
+                   "-D", printer.get("description") or name, "-L", printer.get("location", ""),
+                   "-o", "printer-is-shared=false"]
+        result = subprocess.run(command, capture_output=True, text=True, env=lp_env())
+        if result.returncode != 0:
+            failed.append(name)
+            print(f"Printer {name} ({printer['uri']}) could not be set up: "
+                  f"{(result.stderr or result.stdout).strip()}", file=sys.stderr)
+            continue
+        if name not in managed:
+            managed.append(name)
+        print(f"Printer {name} set up: {printer['uri']}")
+    if wanted and wanted[0]["name"] not in failed:
+        subprocess.run(["lpadmin", "-d", wanted[0]["name"]], env=lp_env(), check=False)
+    save_printers_state(managed)
+    if printers is None:
+        subprocess.run(["systemctl", "start", "--no-block", "cups-browsed.service"], capture_output=True)
+        print("No printers.json: printers are found automatically in the network.")
+    else:
+        print(f"Room {room or '?'}: printers {', '.join(names) or 'none'}; automatic discovery is off.")
+    return 1 if failed else 0
+
+
+# --- Applying a package --------------------------------------------------------------
+
+def write_or_remove(topic, data, mode=0o644):
+    path = os.path.join(CONFIG_DIR, f"{topic}.json")
+    if data is None:
+        if os.path.exists(path):
+            os.remove(path)
+            print(f"{topic}.json removed: back to the default.")
+        return
+    config.write_file(path, data, mode)
+    print(f"{topic}.json stored.")
+
+
+def start_unit(unit, restart=False):
+    subprocess.run(["systemctl", "restart" if restart else "start", "--no-block", unit], capture_output=True)
+
+
+def apply(package, package_dir, reset=(), first_boot=False):
+    """Apply the topics in PACKAGE (checked already) and set the topics in
+    RESET back to their default. PACKAGE_DIR holds the files the package
+    names (the wallpaper)."""
+    check_state(package)
+    secrets = package.get("secrets", {})
+    if "device" in package:
+        apply_device(package["device"])
+    if secrets.get("admin_password") or not user_exists(ADMIN_USER):
+        set_admin(secrets.get("admin_password", ""))
+    if secrets.get("admin_password"):
+        set_boot_menu_password(secrets["admin_password"])
+    if "network" in package:
+        apply_network(package["network"], secrets)
+    elif "wifi_password" in secrets and os.path.exists(WIFI_CONNECTION):
+        # Only a new password for the saved network.
+        stored = config.load_applied("network") or {}
+        if stored.get("wifi"):
+            set_wifi(stored["wifi"], secrets)
+    if "apps" in package or "apps" in reset:
+        write_or_remove("apps", package.get("apps"))
+        if not first_boot:
+            start_unit("goldfish-apps.service")
+    if "desktop" in package:
+        apply_desktop(package["desktop"], package_dir)
+    elif "desktop" in reset:
+        write_or_remove("desktop", None)
+        if os.path.exists(WALLPAPER):
+            os.remove(WALLPAPER)
+        desktop_changed()
+    if "netdrives" in package or "netdrives" in reset:
+        # World-readable: the network drive tool runs in the users' sessions.
+        write_or_remove("netdrives", package.get("netdrives"))
+    if "printers" in package or "printers" in reset or "device" in package:
+        if "printers" in package or "printers" in reset:
+            write_or_remove("printers", package.get("printers"))
+        if not first_boot:
+            # A new room may mean other printers.
+            start_unit("goldfish-printers.service", restart=True)
+
+
+def read_setup_dir(directory):
+    """The package the installer left: JSON files, or goldfish.env of an
+    installer stick of version 1 (converted)."""
+    legacy = os.path.join(directory, "goldfish.env")
+    if os.path.exists(legacy):
+        wallpaper = "wallpaper.jpg" if os.path.isfile(os.path.join(directory, "wallpaper.jpg")) else None
+        settings = parse_env_text(read_text_file(legacy))
+        package = config.package_from_env(settings, wallpaper)
+        for topic, data in package.items():
+            config.check_data(topic, data, directory)
+        print(f"goldfish.env of an installer stick of version 1 converted: {', '.join(sorted(package))}")
+        return package
+    return config.read_package(directory)
+
+
+def read_stdin_package(directory):
+    """Device setup's changes: a JSON object of topics; the wallpaper of its
+    desktop.json is the one already in /etc/goldfish/config/."""
+    data = json.loads(sys.stdin.read())
+    if not isinstance(data, dict):
+        raise SetupError("expected a JSON object of topics")
+    package = {}
+    for topic, value in data.items():
+        if topic not in config.TOPICS:
+            raise SetupError(f"unknown topic {topic}")
+        config.check_data(topic, value, directory)
+        package[topic] = value
+    return package
+
+
+# --- Migration from version 1 -----------------------------------------------------
+
+def migrate():
+    """One-time conversion of a device installed before version 2:
+    /etc/goldfish/device.env (room, number, Wi-Fi name, bookmarks), the
+    hidden flag of the Wi-Fi connection and /etc/goldfish/wallpaper.jpg
+    become device.json, network.json and desktop.json in
+    /etc/goldfish/config/. Nothing else changes: the device name, the Wi-Fi
+    connection (with its password), the admin account and the boot menu
+    password stay as they are. device.env is kept as device.env.migrated."""
+    if not os.path.exists(DEVICE_ENV):
+        return
+    settings = read_env_file(DEVICE_ENV)
+    if "ROOM" not in settings and "-" in socket.gethostname():
+        settings["ROOM"], settings["NUMBER"] = socket.gethostname().rsplit("-", 1)
+    settings.pop("ADMIN_PASSWORD", None)
+    settings.pop("WIFI_PASSWORD", None)
+    if settings.get("WIFI_SSID"):
+        settings["WIFI_HIDDEN"] = "yes" if saved_wifi_value("[wifi]", "hidden") == "true" else "no"
+    wallpaper = None
+    if os.path.isfile(OLD_WALLPAPER):
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        shutil.copyfile(OLD_WALLPAPER, WALLPAPER)
+        os.chmod(WALLPAPER, 0o644)
+        wallpaper = "wallpaper.jpg"
+    package = config.package_from_env(settings, wallpaper)
+    package.pop("secrets", None)
+    for topic, data in package.items():
+        try:
+            config.check_data(topic, data, CONFIG_DIR)
+        except config.ConfigError as error:
+            warn(f"migration: {error}; {topic}.json is not written.")
+            continue
+        config.write_file(os.path.join(CONFIG_DIR, f"{topic}.json"), data)
+        print(f"Migration: {topic}.json written from device.env.")
+    os.replace(DEVICE_ENV, DEVICE_ENV + ".migrated")
+    if os.path.isfile(OLD_WALLPAPER):
+        os.remove(OLD_WALLPAPER)
+    print("Migration from version 1 done; device.env kept as device.env.migrated.")
+
+
+# --- Main --------------------------------------------------------------------------
 
 def main(args):
+    if args[:1] == ["--check"] and len(args) in (2, 3):
+        try:
+            config.read_package(args[1])
+        except config.ConfigError as error:
+            print(error.text(german="--german" in args))
+            return 1
+        return 0
     if os.geteuid() != 0:
         print("goldfish-apply-setup must run as root.", file=sys.stderr)
         return 2
-    if args == ["--firefox-policy-only"]:
-        write_firefox_policy()
-        return 0
-    if len(args) != 1:
-        print(__doc__, file=sys.stderr)
-        return 2
-    wallpaper = None
-    if args[0] == "-":
-        text = sys.stdin.read()
-    else:
-        # goldfish.env is often edited on Windows (encoding, line ends).
-        text = read_text_file(args[0])
-        candidate = os.path.join(os.path.dirname(os.path.abspath(args[0])), "wallpaper.jpg")
-        if os.path.isfile(candidate):
-            wallpaper = candidate
     try:
-        apply(parse_env_text(text), wallpaper)
-    except SetupError as error:
+        if args == ["--firefox-policy-only"]:
+            write_firefox_policy()
+        elif args == ["--boot"]:
+            migrate()
+            write_firefox_policy()
+            write_pointer_db()
+        elif args == ["--printers"]:
+            return sync_printers()
+        elif len(args) == 2 and args[0] == "--setup":
+            apply(read_setup_dir(args[1]), args[1], first_boot=True)
+        elif len(args) == 2 and args[0] == "--package":
+            package = config.read_package(args[1])
+            skipped = [t for t in ("device",) if t in package]
+            for topic in skipped:
+                del package[topic]
+            apply(package, args[1], reset=[t for t in ("apps", "desktop", "printers", "netdrives")
+                                           if t not in package])
+            if skipped:
+                print("device.json on the stick was not applied: the device keeps its name.")
+        elif args == ["-"]:
+            apply(read_stdin_package(CONFIG_DIR), CONFIG_DIR)
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    except config.ConfigError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except (SetupError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as error:
         # The command line never contains a password (they go on stdin).
-        print(f"Error: {' '.join(error.cmd)} failed (exit status {error.returncode}).",
-              file=sys.stderr)
+        print(f"Error: {' '.join(error.cmd)} failed (exit status {error.returncode}).", file=sys.stderr)
         return 1
-    print("Device setup applied.")
+    if args[0] in ("--setup", "--package", "-"):
+        print("Device setup applied.")
     return 0
 
 

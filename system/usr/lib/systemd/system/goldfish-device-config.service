@@ -1,15 +1,21 @@
-# Rewrites the Firefox policy (extension point of the Firefox Flatpak, see
-# goldfish-apply-setup) at every boot from the
-# policies in the image and this device's bookmarks, so that changed image
-# policies reach the device with an update (see goldfish-apply-setup).
+# At every boot, before any login (see goldfish-apply-setup --boot):
+#   - the one-time migration of a device installed before version 2 of the
+#     configuration: /etc/goldfish/device.env and the device's wallpaper
+#     become the files in /etc/goldfish/config/, without changing anything
+#     the device does;
+#   - the Firefox policy (extension point of the Firefox Flatpak) from the
+#     policies in the image and this device's bookmarks (desktop.json), so
+#     that changed image policies reach the device with an update;
+#   - the dconf database with the pointer speeds of desktop.json for the
+#     shared account.
 [Unit]
-Description=Write the Firefox policy of this device
-After=local-fs.target
-Before=systemd-user-sessions.service display-manager.service
+Description=Apply the configuration of this device
+After=local-fs.target goldfish-firstboot-setup.service
+Before=systemd-user-sessions.service display-manager.service goldfish-wallpaper.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only
+ExecStart=/usr/libexec/goldfish/goldfish-apply-setup --boot
 
 [Install]
 WantedBy=multi-user.target

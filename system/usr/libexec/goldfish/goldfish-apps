@@ -7,11 +7,17 @@
                             (goldfish-apps-update.service, daily)
 
 The app list is config/flatpaks.list, shipped as /usr/share/goldfish/flatpaks.list:
-one Flathub app ID or one URL of a .flatpakref file per line. Apps are installed
-system-wide, so that both accounts have them. For a .flatpakref URL the
+one Flathub app ID or one URL of a .flatpakref file per line. The device's
+configuration package can replace or change it: /etc/goldfish/config/apps.json
+("apps" replaces the list, "add" and "remove" change the image's list; see
+goldfish_config.effective_app_entries). Apps are installed system-wide, so
+that both accounts have them. For a .flatpakref URL of the image's list the
 device uses the copy of that file in the image (config/flatpakrefs/, same
 file name; the build checks it against the URL), so it trusts the signing key
-from the repository and downloads nothing but the app.
+from the repository and downloads nothing but the app. A .flatpakref URL that
+only apps.json names is downloaded once over HTTPS (certificate checked) and
+kept in /var/lib/goldfish/flatpakrefs/; its signing key is then the one the
+school's source publishes.
 
 At every boot the installed apps are compared with the list. With nothing to
 do, this takes a second and needs no network. Otherwise the missing apps are
@@ -47,6 +53,7 @@ import sys
 import urllib.parse
 
 sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config  # noqa: E402
 import goldfish_hosts  # noqa: E402
 from goldfish_common import SCHOOL_ENV, problem_text, read_env_file, title_text  # noqa: E402
 
@@ -60,6 +67,8 @@ LOCK_FILE = "/run/goldfish/apps.lock"
 # notification instead of showing a new one every minute while offline.
 NOTIFY_FILE = "/run/goldfish/apps-notifications.json"
 FLATPAKREFS = "/usr/share/goldfish/flatpakrefs"
+# Downloaded .flatpakref files of apps.json entries that are not in the image.
+DOWNLOADED_REFS = "/var/lib/goldfish/flatpakrefs"
 # The day on which the users were last told that apps could not be installed.
 FAILURE_SHOWN = "/var/lib/goldfish/apps-failure-shown"
 # The names of the apps of the list, from Flathub's AppStream data and the
@@ -296,6 +305,8 @@ def explain(failures):
     failed_ids = [f["id"] for f in failures]
     problems, explained = [], set()
     sources = goldfish_hosts.load_sources()
+    if sources is not None:
+        sources = goldfish_hosts.extend_sources(sources, read_app_list())
     if sources:
         source_problems, count, lines = goldfish_hosts.check_sources(sources, app_ids=failed_ids)
         print(f"Diagnosis: asked {count} hosts of the sources of the missing apps:", flush=True)
@@ -350,12 +361,10 @@ def is_installed(app_id):
 
 
 def read_app_list():
-    entries = []
-    with open(APP_LIST, encoding="utf-8") as f:
-        for line in f:
-            line = line.split("#", 1)[0].strip()
-            if line and line not in entries:
-                entries.append(line)
+    """The apps of this device: the image's list, or as apps.json says."""
+    entries, origin = goldfish_config.effective_app_entries(
+        goldfish_config.load_applied("apps"), APP_LIST)
+    print(f"App list: {len(entries)} apps ({origin}).", flush=True)
     return entries
 
 
@@ -363,9 +372,33 @@ def is_url(entry):
     return "://" in entry
 
 
+def flatpakref_path(url, download=True):
+    """The local copy of the .flatpakref of URL: the image's copy if URL is
+    in the image's list, else the downloaded one (fetched now if DOWNLOAD;
+    raises OSError if that fails)."""
+    if url in goldfish_config.image_app_entries(APP_LIST):
+        return os.path.join(FLATPAKREFS, url.rsplit("/", 1)[-1])
+    path = goldfish_hosts.downloaded_ref_path(url, DOWNLOADED_REFS)
+    if os.path.exists(path) or not download:
+        return path
+    print(f"Downloading {url} (named in apps.json)", flush=True)
+    import ssl
+    import urllib.request
+    request = urllib.request.Request(url, headers={"User-Agent": "goldfish-os"})
+    with urllib.request.urlopen(request, timeout=30, context=ssl.create_default_context()) as response:
+        data = response.read(1024 * 1024)
+    if b"[Flatpak Ref]" not in data or b"\nName=" not in data:
+        raise OSError(f"{url} is not a .flatpakref file")
+    os.makedirs(DOWNLOADED_REFS, exist_ok=True)
+    with open(path + ".new", "wb") as f:
+        f.write(data)
+    os.replace(path + ".new", path)
+    return path
+
+
 def read_flatpakref(url):
-    """The copy of the .flatpakref of URL in the image; returns (path, app id, title)."""
-    path = os.path.join(FLATPAKREFS, url.rsplit("/", 1)[-1])
+    """The local copy of the .flatpakref of URL; returns (path, app id, title)."""
+    path = flatpakref_path(url)
     app_id = title = ""
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -380,8 +413,8 @@ def read_flatpakref(url):
 
 
 def flatpakref_value(url, key):
-    """A value of the copy of the .flatpakref of URL in the image."""
-    path = os.path.join(FLATPAKREFS, url.rsplit("/", 1)[-1])
+    """A value of the local copy of the .flatpakref of URL ("" if none)."""
+    path = flatpakref_path(url, download=False)
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -444,8 +477,15 @@ def configure():
 
 
 def entry_app_id(entry):
-    """The app ID of a line of the list (from the .flatpakref copy for a URL)."""
-    return read_flatpakref(entry)[1] if is_url(entry) else entry
+    """The app ID of a line of the list (from the .flatpakref copy for a URL;
+    the URL itself if the file cannot be downloaded now)."""
+    if not is_url(entry):
+        return entry
+    try:
+        return read_flatpakref(entry)[1]
+    except (OSError, RuntimeError) as error:
+        print(f"Not available: {entry}: {error}", file=sys.stderr, flush=True)
+        return entry
 
 
 def remove_unlisted(state, wanted_ids):
@@ -517,6 +557,12 @@ def install(notifier):
     failed = []
     total = len(missing)
     for number, (entry, app_id) in enumerate(missing, 1):
+        if is_url(entry) and app_id == entry:
+            # The .flatpakref could not be downloaded (entry_app_id).
+            titles = {"C": entry.rsplit("/", 1)[-1].removesuffix(".flatpakref")}
+            failed.append({"entry": entry, "id": app_id, "title": titles,
+                           "output": f"error: While fetching {entry}: could not download the .flatpakref"})
+            continue
         if is_url(entry):
             ref_file = read_flatpakref(entry)[0]
         titles = titles_of(entry, app_id)

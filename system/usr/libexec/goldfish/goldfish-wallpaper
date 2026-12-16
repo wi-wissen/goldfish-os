@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Points /run/goldfish/wallpaper.jpg, the wallpaper named in the dconf
 # defaults (config/dconf/local.d/), to this device's picture: the one from the
-# installer stick if there is one (/etc/goldfish/wallpaper.jpg, written by
-# goldfish-apply-setup), otherwise the default from the image. A device
+# configuration package if there is one (/etc/goldfish/config/wallpaper.jpg,
+# written by goldfish-apply-setup), otherwise the default from the image. A device
 # picture that is not a JPEG or PNG file (for example a damaged copy) is
 # ignored, so that the desktop never ends up without a wallpaper.
 # Called by goldfish-wallpaper.service at every boot, before any login, and by
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 wallpaper=/usr/share/goldfish/wallpaper.jpg
-device=/etc/goldfish/wallpaper.jpg
+device=/etc/goldfish/config/wallpaper.jpg
 if [ -s "$device" ]; then
     case "$(file --brief --mime-type "$device")" in
         image/jpeg | image/png) wallpaper=$device ;;

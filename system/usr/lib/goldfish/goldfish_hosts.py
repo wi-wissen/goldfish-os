@@ -23,10 +23,20 @@ connection, a reset or a timeout), "http" (another HTTP status, for example
 a block page). A source with a failing host is a problem in the format of
 goldfish_common.problem_text.
 
+The configuration package can change the app list (apps.json). Its
+entries that the image's list does not have are added to the sources when
+the list is read (extend_sources): a further Flathub app to the source
+Flathub; a .flatpakref URL as a source named after its host, with the host
+of the URL itself and, once the file has been downloaded on the device, the
+host of the repository it names. The hosts an app downloads extra data from
+are known only for the image's apps (the build asks Flathub for them).
+
 Used by the installer (before it erases the disk) and by goldfish-apps (when
 an app could not be installed). As a command:
 
-    goldfish_hosts.py [--role image|apps] [--lang de|en] [--json]
+    goldfish_hosts.py [--role image|apps] [--lang de|en] [--json] [--apps-json FILE]
+
+(--apps-json: the apps.json of the configuration package on the stick.)
 
 prints one line per source with a problem (or "ok: N sources, M hosts"), or
 the problems as JSON, and exits with 1 if there is a problem, 2 if the list
@@ -34,18 +44,21 @@ of sources is missing.
 """
 
 import concurrent.futures
+import hashlib
 import json
 import os
 import socket
 import ssl
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from goldfish_common import problem_text  # noqa: E402
 
 HOSTS_FILE = "/usr/share/goldfish/required-hosts.json"
+DOWNLOADED_REFS = "/var/lib/goldfish/flatpakrefs"
 TITLES_FILE = "/usr/share/goldfish/app-titles.json"
 TIMEOUT = 8  # seconds per host; all hosts are asked at the same time
 
@@ -65,6 +78,64 @@ def load_titles(path=TITLES_FILE):
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+
+def downloaded_ref_path(url, directory=DOWNLOADED_REFS):
+    """Where goldfish-apps keeps the download of a .flatpakref that only
+    apps.json names (the hash keeps two sources' files of the same name
+    apart)."""
+    digest = hashlib.sha256(url.encode()).hexdigest()[:12]
+    return os.path.join(directory, f"{digest}-{url.rsplit('/', 1)[-1]}")
+
+
+def _ref_value(path, key):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith(key + "="):
+                    return line[len(key) + 1:].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def extend_sources(sources, entries, image_list=None):
+    """SOURCES (from required-hosts.json) with the entries of the app list
+    ENTRIES that the image's list does not have (see the top of this
+    file). Returns a new list."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import goldfish_config
+    image_entries = set(goldfish_config.image_app_entries(image_list or goldfish_config.IMAGE_APP_LIST))
+    sources = json.loads(json.dumps(sources))
+    flathub = next((s for s in sources if s.get("role") == "apps"), None)
+    for entry in entries:
+        if entry in image_entries:
+            continue
+        if "://" not in entry:
+            if flathub is not None and entry not in flathub.setdefault("apps", []):
+                flathub["apps"].append(entry)
+            continue
+        host = urllib.parse.urlsplit(entry).hostname or "?"
+        path = downloaded_ref_path(entry)
+        app = _ref_value(path, "Name") or entry
+        source = next((s for s in sources if s.get("role") == "apps" and s is not flathub
+                       and s.get("name") == host), None)
+        if source is None:
+            source = {"name": host, "role": "apps", "apps": [], "hosts": []}
+            sources.append(source)
+        source["apps"].append(app)
+        urls = [entry]
+        repo = _ref_value(path, "Url")
+        if repo:
+            urls.append(repo.rstrip("/") + "/config")
+        for url in urls:
+            url_host = urllib.parse.urlsplit(url).hostname
+            if url_host and url_host not in [h["host"] for h in source["hosts"]]:
+                source["hosts"].append({"host": url_host, "url": url, "expect": 200})
+        if flathub is not None and app not in flathub["apps"]:
+            # Its runtime usually comes from Flathub.
+            flathub["apps"].append(app)
+    return sources
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -142,6 +213,12 @@ def main(args):
     if sources is None:
         print(f"{HOSTS_FILE} is missing", file=sys.stderr)
         return 2
+    if "--apps-json" in args:
+        import goldfish_config
+        path = args[args.index("--apps-json") + 1]
+        with open(path, "rb") as f:
+            apps = goldfish_config.parse(os.path.basename(path), f.read()).data
+        sources = extend_sources(sources, goldfish_config.effective_app_entries(apps)[0])
     problems, count, lines = check_sources(sources, role=role)
     for line in lines:
         print(line, file=sys.stderr)
