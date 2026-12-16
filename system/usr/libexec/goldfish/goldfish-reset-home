@@ -240,4 +240,50 @@ if [ "$count" -gt 0 ]; then
         warn "could not remove the waiting print jobs."
 fi
 
+# 10. LocalSend shows other devices this device's name (for example r310-01)
+#     instead of a random alias such as "Schöne Erdbeere". The alias is one
+#     of LocalSend's settings: the key "flutter.ls_alias" in
+#     shared_preferences.json in its Flatpak data directory. LocalSend makes
+#     up a random alias only when the key is missing, and fills in the
+#     settings it does not find with its defaults. The file is written here,
+#     at every boot, so that a new device name (Device setup) is used from
+#     the next start on; it cannot be part of the home template.
+#     Any key "flutter.ls_*" tells LocalSend that this is not its first
+#     start, so it would show its "What's new" page; "flutter.ls_whats_new"
+#     with the installed version (what LocalSend itself stores after the
+#     first start) prevents that. Before the apps are installed (the first
+#     boot) the version is unknown and only the alias is written.
+#     The service runs after goldfish-firstboot-setup.service, which sets
+#     the device name at the first boot.
+localsend_alias() {
+    local app=org.localsend.localsend_app device_name version dir
+    # The static host name, as Device setup sets it (comment lines ignored);
+    # the kernel's if the file has none.
+    device_name=$(sed -n '/^[[:space:]]*[^#[:space:]]/{s/[[:space:]]//g;p;q}' /etc/hostname 2> /dev/null || true)
+    [ -n "$device_name" ] || device_name=$(uname -n)
+    case "$device_name" in
+        '' | localhost | localhost.*)
+            echo "No device name set; LocalSend keeps its random alias."
+            return 0
+            ;;
+    esac
+    version=$(LC_ALL=C timeout 30 flatpak info --system "$app" 2> /dev/null | sed -n 's/^[[:space:]]*Version:[[:space:]]*//p' | head -n 1) || true
+    dir=$home/.var/app/$app/data/$app
+    mkdir -p "$dir" && chown -R "${user}:${user}" "$home/.var" || return 1
+    python3 -I -c '
+import json, sys
+alias, version, path = sys.argv[1:]
+prefs = {"flutter.ls_alias": alias}
+if version:
+    prefs["flutter.ls_whats_new"] = version
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(prefs, f)
+' "$device_name" "$version" "$dir/shared_preferences.json" || return 1
+    chown "${user}:${user}" "$dir/shared_preferences.json" &&
+        chmod 0600 "$dir/shared_preferences.json" &&
+        restorecon -R "$home/.var" || return 1
+    echo "LocalSend alias: ${device_name} (LocalSend ${version:-not installed yet})"
+}
+localsend_alias || warn "could not set LocalSend's alias to the device name."
+
 echo "Done."

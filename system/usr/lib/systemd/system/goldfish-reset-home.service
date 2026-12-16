@@ -8,7 +8,9 @@
 # message on the screen instead.
 [Unit]
 Description=Reset the home directory of the shared account
-After=local-fs.target systemd-sysusers.service
+# After the first-boot setup, which sets the device name that the reset
+# writes into LocalSend's settings.
+After=local-fs.target systemd-sysusers.service goldfish-firstboot-setup.service
 Before=systemd-logind.service systemd-user-sessions.service display-manager.service
 Before=NetworkManager.service bluetooth.service colord.service
 Before=tuned.service tuned-ppd.service power-profiles-daemon.service cups.service
