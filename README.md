@@ -688,9 +688,13 @@ growing pauses. A printer can belong to several rooms.
 A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for
 example `ipp://hp-lehrerzimmer.local/ipp/print`: the device resolves `.local` names
 with Avahi (nss-mdns), so CUPS reaches the printer at whatever address it has. The
-host name is on the printer's network page or configuration report, not the longer
-service name print dialogs show; mDNS works only within one network segment (not
-across a router or VLAN). The VM test sets up one test printer by such a name.
+host name is the name the printer announces itself, on its network status page or
+printout, not always the longer label Windows or print dialogs show; mDNS works only
+within one network segment (not across a router or VLAN). The VM test sets up one test
+printer by such a name. The configuration editor builds the address from what is typed:
+a name without a dot becomes `ipp://NAME.local/ipp/print`, a name with dots or an IP
+address `ipp://HOST/ipp/print`, and a complete `ipp://` or `ipps://` address is kept;
+it shows the address it writes.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
