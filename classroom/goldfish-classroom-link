@@ -1,0 +1,172 @@
+#!/usr/bin/python3 -I
+"""The root helper of the app "Klassenraum": holds one SSH connection per
+device of the room, with the school's key, which only root can read.
+
+The app starts it with pkexec (action io.github.wi_wissen.GoldfishOS.classroom).
+polkit decides: on a teacher PC the local session may use it without a
+password; on every other device it asks for the admin password, every time.
+The app never sees the key; it hands this helper which devices to connect
+to and passes messages (goldfish_classroom.py) on stdin and stdout:
+
+    from the app  {"cmd": "connect", "name": "r204-07", "address": "192.168.1.7", "port": 47100}
+                  {"cmd": "disconnect", "name": ...}
+                  {"cmd": "send", "name": ..., "message": {"cmd": "lock"}}
+    to the app    {"type": "ready"}
+                  {"type": "connected"|"closed", "name": ..., "reason": ...}
+                  a message of the device with "name" added (state, frame)
+
+The connections use OpenSSH with the options below: the device must show a
+host certificate for its name, signed with the school's key
+(StrictHostKeyChecking with "@cert-authority" in known_hosts,
+HostKeyAlias=<name>), and accepts only the school's key. Nothing of this is
+our own cryptography.
+"""
+
+import ipaddress
+import os
+import re
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+
+NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
+IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
+
+output_lock = threading.Lock()
+
+
+def emit(header, payload=None):
+    with output_lock:
+        sys.stdout.buffer.write(gc.encode(header, payload))
+        sys.stdout.buffer.flush()
+
+
+def valid_address(text):
+    """An IP address, IPv6 link-local with %interface; nothing that ssh could
+    read as an option."""
+    address, _, scope = str(text).partition("%")
+    try:
+        ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return not scope or bool(IFACE.match(scope))
+
+
+def ssh_command(name, address, port):
+    return ["ssh", "-F", "none", "-T", "-x", "-a",
+            "-i", gc.KEY,
+            "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
+            "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={gc.KNOWN_HOSTS}",
+            "-o", "GlobalKnownHostsFile=/dev/null", "-o", f"HostKeyAlias={name}",
+            "-o", "CheckHostIP=no", "-o", "UpdateHostKeys=no",
+            "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
+            "-o", "LogLevel=ERROR",
+            "-p", str(port), "-l", gc.SSH_USER, "--", address]
+
+
+class Connection:
+    def __init__(self, name, address, port):
+        self.name = name
+        self.process = subprocess.Popen(ssh_command(name, address, port), stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.lock = threading.Lock()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        reader = gc.Reader()
+        announced = False
+        reason = ""
+        try:
+            while True:
+                data = self.process.stdout.read1(1 << 20)
+                if not data:
+                    break
+                for header, payload in reader.feed(data):
+                    if not announced:
+                        emit({"type": "connected", "name": self.name})
+                        announced = True
+                    header["name"] = self.name
+                    emit(header, payload)
+        except (gc.ProtocolError, OSError) as error:
+            reason = str(error)
+        self.process.kill()
+        self.process.wait()
+        if not reason:
+            reason = self.process.stderr.read().decode(errors="replace").strip()[-300:]
+        with connections_lock:
+            if connections.get(self.name) is self:
+                del connections[self.name]
+        emit({"type": "closed", "name": self.name, "reason": reason})
+
+    def send(self, message):
+        with self.lock:
+            try:
+                self.process.stdin.write(gc.encode(message))
+                self.process.stdin.flush()
+            except OSError:
+                pass
+
+    def close(self):
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+        self.process.terminate()
+
+
+connections = {}
+connections_lock = threading.Lock()
+
+
+def handle(header):
+    name = header.get("name")
+    if not isinstance(name, str) or not NAME.match(name):
+        return
+    with connections_lock:
+        handle_locked(name, header)
+
+
+def handle_locked(name, header):
+    cmd = header.get("cmd")
+    if cmd == "connect":
+        port = header.get("port")
+        if name in connections or not valid_address(header.get("address")) \
+                or not isinstance(port, int) or not 0 < port < 65536:
+            return
+        connections[name] = Connection(name, header["address"], port)
+    elif cmd == "disconnect" and name in connections:
+        connections.pop(name).close()
+    elif cmd == "send" and name in connections:
+        message = header.get("message")
+        if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock", "live"):
+            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on")})
+
+
+def main():
+    if os.geteuid() != 0:
+        print("goldfish-classroom-link must run as root (pkexec).", file=sys.stderr)
+        return 2
+    if not os.path.exists(gc.KEY):
+        emit({"type": "unconfigured"})
+        return 1
+    emit({"type": "ready"})
+    reader = gc.Reader()
+    try:
+        while True:
+            data = sys.stdin.buffer.read1(65536)
+            if not data:
+                break
+            for header, _payload in reader.feed(data):
+                handle(header)
+    except gc.ProtocolError:
+        pass
+    for connection in list(connections.values()):
+        connection.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

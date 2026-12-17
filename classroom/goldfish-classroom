@@ -1,0 +1,713 @@
+#!/usr/bin/python3 -I
+"""Klassenraum ("Classroom"): the room overview of the classroom management.
+
+Shows a tile per device of this device's room (found with mDNS/DNS-SD,
+Avahi, service type _goldfish-classroom._tcp, TXT room=), sorted by seat
+number, with a small picture of its screen about every 2 seconds. A click
+opens the large view of one screen. Devices can be locked and unlocked, all
+at once or one by one (right click on a tile, or its menu). A device that
+appears while the overview is open, or comes back after a restart, gets a
+message and a mark on its tile until the tile is clicked.
+
+The app itself holds no key and makes no connection to the devices: its
+root helper goldfish-classroom-link does, started with pkexec. polkit lets
+a teacher PC (device.json "role": "teacher") use it without a password and
+asks for the admin password on every other device. Without
+/etc/goldfish/config/classroom.json the app is not in the menu
+(TryExec) and ends at once.
+
+    goldfish-classroom
+    goldfish-classroom --simulate [N]
+        TEST ONLY: N made-up devices with drawn pictures, no helper, no
+        network (for screenshots of the app in the VM test).
+"""
+
+import math
+import os
+import random
+import socket
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_config as config  # noqa: E402
+from goldfish_common import tr  # noqa: E402
+
+APP_ID = "io.github.wi_wissen.GoldfishOS.Classroom"
+LINK = gc.LIBEXEC + "/goldfish-classroom-link"
+RECONNECT_SECONDS = 5
+# Devices found in the first seconds are the room as it is; only later ones
+# get the message "is new" / "was restarted".
+SETTLE_SECONDS = 4
+
+CSS = """
+.classroom-tile { padding: 0; }
+.classroom-picture { background-color: #d9dce3; }
+.classroom-seat { background-color: #1B2B4B; color: #ffffff; border-radius: 4px;
+                  padding: 0 6px; font-weight: bold; font-feature-settings: "tnum"; }
+.classroom-state { background-color: alpha(#1B2B4B, 0.82); color: #ffffff; border-radius: 6px;
+                   padding: 4px 10px; }
+.classroom-mark { background-color: #F5821F; color: #1B2B4B; border-radius: 6px;
+                  padding: 2px 8px; font-weight: bold; }
+.classroom-locked { color: #c01c28; }
+.classroom-tile.marked { outline: 3px solid #F5821F; outline-offset: -3px; }
+"""
+
+
+def state_text(device):
+    """The words for a device without a current picture, or None."""
+    if device.connection == "gone":
+        return tr("Switched off or not in the network", "Ausgeschaltet oder nicht im Netz")
+    if device.connection == "unreachable":
+        return tr("Not reachable", "Nicht erreichbar")
+    if device.connection == "connecting":
+        return tr("Connecting …", "Verbindung wird aufgebaut …")
+    if device.picture == "off":
+        return tr("Screen is off", "Bildschirm ist aus")
+    if device.picture == "none":
+        return tr("No picture: no session", "Kein Bild: keine Sitzung")
+    if device.picture == "starting" or device.texture is None:
+        return tr("Getting the picture …", "Bild wird geholt …")
+    return None
+
+
+class Device:
+    def __init__(self, name, room, seat):
+        self.name, self.room, self.seat = name, room, seat
+        self.address = None
+        self.port = gc.SSH_PORT
+        self.boot = ""
+        self.connection = "connecting"   # connecting, connected, unreachable, gone
+        self.locked = False
+        self.picture = "starting"
+        self.texture = None
+        self.live_texture = None
+        self.mark = None                 # None, "new", "restarted"
+        self.tile = None
+        self.retry_id = 0
+
+
+# --- Finding the devices (Avahi over D-Bus) ---------------------------------------------
+
+AVAHI = "org.freedesktop.Avahi"
+IF_UNSPEC, PROTO_UNSPEC, PROTO_INET = -1, -1, 0
+
+
+class Discovery:
+    """Browses _goldfish-classroom._tcp and resolves each service. Calls
+    found(name, txt, address, port) and lost(name)."""
+
+    def __init__(self, found, lost, settled):
+        self.found, self.lost, self.settled = found, lost, settled
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        self.entries = {}   # name -> set of (interface, protocol)
+        try:
+            path = self.call("/", "org.freedesktop.Avahi.Server", "ServiceBrowserPrepare",
+                             GLib.Variant("(iissu)", (IF_UNSPEC, PROTO_UNSPEC, gc.SERVICE_TYPE, "", 0)), "(o)")[0]
+        except GLib.Error as error:
+            print(f"Avahi: {error.message}", file=sys.stderr)
+            GLib.idle_add(self.settled)
+            return
+        for member in ("ItemNew", "ItemRemove", "AllForNow"):
+            self.bus.signal_subscribe(AVAHI, "org.freedesktop.Avahi.ServiceBrowser", member, path, None,
+                                      Gio.DBusSignalFlags.NONE, self.on_signal)
+        self.call(path, "org.freedesktop.Avahi.ServiceBrowser", "Start", None, None)
+
+    def call(self, path, interface, method, parameters, reply):
+        return self.bus.call_sync(AVAHI, path, interface, method, parameters,
+                                  GLib.VariantType(reply) if reply else None,
+                                  Gio.DBusCallFlags.NONE, 10000, None)
+
+    def on_signal(self, _connection, _sender, _path, _interface, member, parameters):
+        if member == "AllForNow":
+            self.settled()
+            return
+        interface, protocol, name, _type, domain, _flags = parameters.unpack()
+        entries = self.entries.setdefault(name, set())
+        if member == "ItemNew":
+            entries.add((interface, protocol))
+            self.resolve(name, domain)
+        else:
+            entries.discard((interface, protocol))
+            if not entries:
+                del self.entries[name]
+                self.lost(name)
+
+    def resolve(self, name, domain="local"):
+        """Asks Avahi for address, port and TXT of NAME; IPv4 first."""
+        def done(_bus, result, attempt):
+            try:
+                reply = self.bus.call_finish(result).unpack()
+            except GLib.Error:
+                if attempt == PROTO_INET:
+                    start(PROTO_UNSPEC)
+                return
+            interface, _p, _n, _t, _d, _host, _ap, address, port, txt, _f = reply
+            if address.startswith("fe80:"):
+                try:
+                    address += "%" + socket.if_indextoname(interface)
+                except OSError:
+                    return
+            values = {}
+            for entry in txt:
+                key, _, value = bytes(entry).decode("utf-8", "replace").partition("=")
+                values[key] = value
+            self.found(name, values, address, port)
+
+        def start(aprotocol):
+            self.bus.call(AVAHI, "/", "org.freedesktop.Avahi.Server", "ResolveService",
+                          GLib.Variant("(iisssiu)", (IF_UNSPEC, PROTO_UNSPEC, name, gc.SERVICE_TYPE, domain,
+                                                     aprotocol, 0)),
+                          None, Gio.DBusCallFlags.NONE, 10000, None, done, aprotocol)
+
+        start(PROTO_INET)
+
+
+# --- The root helper ---------------------------------------------------------------
+
+class Link:
+    """goldfish-classroom-link, started with pkexec. on_message(header,
+    payload) is called in the main loop; on_end(status) when it ends."""
+
+    def __init__(self, on_message, on_end):
+        self.on_message, self.on_end = on_message, on_end
+        self.process = Gio.Subprocess.new(["pkexec", LINK],
+                                          Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE)
+        self.stdin = self.process.get_stdin_pipe()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        stream = self.process.get_stdout_pipe()
+        reader = gc.Reader()
+        try:
+            while True:
+                data = stream.read_bytes(1 << 20, None).get_data()
+                if not data:
+                    break
+                for header, payload in reader.feed(data):
+                    GLib.idle_add(self.on_message, header, payload)
+        except (GLib.Error, gc.ProtocolError):
+            pass
+        self.process.wait(None)
+        GLib.idle_add(self.on_end, self.process.get_exit_status())
+
+    def send(self, header):
+        try:
+            self.stdin.write_all(gc.encode(header), None)
+        except GLib.Error:
+            pass
+
+    def connect(self, device):
+        self.send({"cmd": "connect", "name": device.name, "address": device.address, "port": device.port})
+
+    def command(self, device, message):
+        self.send({"cmd": "send", "name": device.name, "message": message})
+
+    def close(self):
+        try:
+            self.stdin.close(None)
+        except GLib.Error:
+            pass
+
+
+class SimulatedLink:
+    """TEST ONLY (--simulate): made-up devices with drawn pictures."""
+
+    def __init__(self, on_message):
+        self.on_message = on_message
+        self.live = set()
+        GLib.idle_add(self.on_message, {"type": "ready"}, None)
+        GLib.timeout_add_seconds(2, self.tick)
+
+    def connect(self, device):
+        def answer():
+            self.on_message({"type": "connected", "name": device.name}, None)
+            picture = "off" if device.seat == "05" else ("none" if device.seat == "08" else "ok")
+            self.on_message({"type": "state", "name": device.name, "locked": device.seat == "03",
+                             "picture": picture}, None)
+            if picture == "ok":
+                self.on_message({"type": "frame", "kind": "thumb", "name": device.name}, draw_screen(device))
+            return False
+        GLib.timeout_add(300, answer)
+
+    def command(self, device, message):
+        if message["cmd"] in ("lock", "unlock"):
+            self.on_message({"type": "state", "name": device.name, "locked": message["cmd"] == "lock",
+                             "picture": device.picture}, None)
+        elif message["cmd"] == "live":
+            (self.live.add if message["on"] else self.live.discard)(device.name)
+            if message["on"]:
+                self.on_message({"type": "frame", "kind": "live", "name": device.name},
+                                draw_screen(device, 1280))
+
+    def tick(self):
+        return True
+
+    def close(self):
+        pass
+
+
+def draw_screen(device, width=480):
+    """TEST ONLY: a made-up screen (wallpaper, a window, the taskbar) as PNG."""
+    import io
+
+    import cairo
+    height = width * 10 // 16
+    rnd = random.Random(device.name)
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
+    cr = cairo.Context(surface)
+    gradient = cairo.LinearGradient(0, 0, width, height)
+    gradient.add_color_stop_rgb(0, 0.11, 0.17, 0.29)
+    gradient.add_color_stop_rgb(1, 0.96, 0.51, 0.12)
+    cr.set_source(gradient)
+    cr.paint()
+    s = width / 480
+    x, y = (30 + rnd.randint(0, 60)) * s, (20 + rnd.randint(0, 30)) * s
+    w, h = (300 + rnd.randint(-40, 60)) * s, (200 + rnd.randint(-30, 30)) * s
+    cr.set_source_rgb(0.98, 0.98, 0.98)
+    cr.rectangle(x, y, w, h)
+    cr.fill()
+    cr.set_source_rgb(0.88, 0.88, 0.9)
+    cr.rectangle(x, y, w, 18 * s)
+    cr.fill()
+    cr.set_source_rgb(0.55, 0.57, 0.62)
+    for line in range(rnd.randint(4, 9)):
+        cr.rectangle(x + 14 * s, y + (32 + line * 16) * s, (w - 28 * s) * rnd.uniform(0.4, 1.0), 7 * s)
+        cr.fill()
+    cr.set_source_rgb(0.08, 0.08, 0.1)
+    cr.rectangle(0, height - 20 * s, width, 20 * s)
+    cr.fill()
+    for icon in range(6):
+        cr.set_source_rgb(*[rnd.uniform(0.4, 1) for _ in range(3)])
+        cr.arc((20 + icon * 24) * s, height - 10 * s, 6 * s, 0, 2 * math.pi)
+        cr.fill()
+    out = io.BytesIO()
+    surface.write_to_png(out)
+    return out.getvalue()
+
+
+# --- The window -------------------------------------------------------------------------
+
+class Screen(Gtk.Picture):
+    """A picture of a screen in 16:10 whose width follows the space it gets
+    (a plain Gtk.Picture asks for the full size of its picture)."""
+
+    def __init__(self, width=176, **kwargs):
+        super().__init__(content_fit=Gtk.ContentFit.CONTAIN, css_classes=["classroom-picture"], **kwargs)
+        self.width = width
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return self.width // 2, self.width, -1, -1
+        width = for_size if for_size > 0 else self.width
+        return width * 10 // 16, width * 10 // 16, -1, -1
+
+
+class Tile(Gtk.FlowBoxChild):
+    def __init__(self, window, device):
+        super().__init__()
+        self.window, self.device = window, device
+        frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["card", "classroom-tile"],
+                        overflow=Gtk.Overflow.HIDDEN)
+        self.frame = frame
+        self.picture = Screen()
+        self.state_label = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, css_classes=["classroom-state"],
+                               halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, margin_start=8, margin_end=8)
+        self.mark = Gtk.Label(css_classes=["classroom-mark"], halign=Gtk.Align.START, valign=Gtk.Align.START,
+                              margin_start=6, margin_top=6)
+        overlay = Gtk.Overlay(child=self.picture)
+        overlay.add_overlay(self.state_label)
+        overlay.add_overlay(self.mark)
+        frame.append(overlay)
+
+        caption = Gtk.Box(spacing=6, margin_start=8, margin_end=2, margin_top=2, margin_bottom=2)
+        caption.append(Gtk.Label(label=device.seat or "?", css_classes=["classroom-seat"]))
+        caption.append(Gtk.Label(label=device.name, xalign=0, hexpand=True, ellipsize=3))
+        self.lock_icon = Gtk.Image(icon_name="system-lock-screen-symbolic", css_classes=["classroom-locked"],
+                                   tooltip_text=tr("Locked", "Gesperrt"))
+        caption.append(self.lock_icon)
+        menu = Gio.Menu()
+        menu.append(tr("View", "Ansehen"), "tile.view")
+        menu.append(tr("Lock", "Sperren"), "tile.lock")
+        menu.append(tr("Unlock", "Entsperren"), "tile.unlock")
+        caption.append(Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu, css_classes=["flat"],
+                                      tooltip_text=tr("More", "Mehr"), valign=Gtk.Align.CENTER))
+        frame.append(caption)
+        self.set_child(frame)
+
+        self.actions = Gio.SimpleActionGroup()
+        for name, callback in (("view", lambda *_: window.open_device(device)),
+                               ("lock", lambda *_: window.lock([device], True)),
+                               ("unlock", lambda *_: window.lock([device], False))):
+            action = Gio.SimpleAction(name=name)
+            action.connect("activate", callback)
+            self.actions.add_action(action)
+        self.insert_action_group("tile", self.actions)
+
+        self.popover = Gtk.PopoverMenu(menu_model=menu, has_arrow=False, halign=Gtk.Align.START)
+        self.popover.set_parent(self)
+        right = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        right.connect("pressed", self.on_right_click)
+        self.add_controller(right)
+        self.update()
+
+    def on_right_click(self, _gesture, _n, x, y):
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
+        self.popover.set_pointing_to(rect)
+        self.popover.popup()
+
+    def update(self):
+        device = self.device
+        self.picture.set_paintable(device.texture if device.connection == "connected" else None)
+        text = state_text(device)
+        self.state_label.set_label(text or "")
+        self.state_label.set_visible(bool(text))
+        self.mark.set_visible(bool(device.mark))
+        self.mark.set_label({"new": tr("New", "Neu"), "restarted": tr("Restarted", "Neu gestartet")}
+                            .get(device.mark, ""))
+        if device.mark:
+            self.frame.add_css_class("marked")
+        else:
+            self.frame.remove_css_class("marked")
+        self.lock_icon.set_visible(device.locked and device.connection == "connected")
+        connected = device.connection == "connected"
+        self.actions.lookup_action("lock").set_enabled(connected and not device.locked)
+        self.actions.lookup_action("unlock").set_enabled(connected and device.locked)
+        self.actions.lookup_action("view").set_enabled(True)
+
+
+class ClassroomWindow(Adw.ApplicationWindow):
+    def __init__(self, app, simulate=0):
+        super().__init__(application=app, title=tr("Classroom", "Klassenraum"),
+                         default_width=1180, default_height=760)
+        self.simulate = simulate
+        self.devices = {}
+        self.settled = False
+        self.link = None
+        self.ready = False
+        self.open = None    # the device in the large view
+        self.room = config.device_room() or socket.gethostname().rsplit("-", 1)[0]
+        if simulate and not config.device_room():
+            self.room = "r204"
+        self.own_name = socket.gethostname()
+
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.toasts = Adw.ToastOverlay()
+        self.navigation = Adw.NavigationView()
+        self.toasts.set_child(self.navigation)
+        self.set_content(self.toasts)
+        self.navigation.add(self.overview_page())
+        self.navigation.connect("popped", self.on_popped)
+        self.connect("close-request", self.on_close)
+        self.start()
+
+    # --- Pages ------------------------------------------------------------------------
+
+    def overview_page(self):
+        header = Adw.HeaderBar()
+        header.set_title_widget(Adw.WindowTitle(title=tr("Classroom", "Klassenraum"),
+                                                subtitle=tr("Room {}", "Raum {}").format(self.room)))
+        self.lock_all = Gtk.Button(label=tr("Lock all", "Alle sperren"), css_classes=["destructive-action"])
+        self.lock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), True))
+        self.unlock_all = Gtk.Button(label=tr("Unlock all", "Alle entsperren"))
+        self.unlock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), False))
+        header.pack_end(self.lock_all)
+        header.pack_end(self.unlock_all)
+
+        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                                min_children_per_line=2, max_children_per_line=8,
+                                row_spacing=14, column_spacing=14, valign=Gtk.Align.START,
+                                margin_start=18, margin_end=18, margin_top=18, margin_bottom=18)
+        self.flow.set_sort_func(lambda a, b: (gc.seat_key(a.device.seat) > gc.seat_key(b.device.seat))
+                                - (gc.seat_key(a.device.seat) < gc.seat_key(b.device.seat)))
+        self.flow.connect("child-activated", lambda _f, tile: self.open_device(tile.device))
+        scrolled = Gtk.ScrolledWindow(child=self.flow, hscrollbar_policy=Gtk.PolicyType.NEVER)
+
+        self.status = Adw.StatusPage()
+        self.retry = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER,
+                                css_classes=["pill", "suggested-action"], visible=False)
+        self.retry.connect("clicked", lambda _b: self.start())
+        self.status.set_child(self.retry)
+        self.stack = Gtk.Stack()
+        self.stack.add_named(self.status, "status")
+        self.stack.add_named(scrolled, "tiles")
+
+        toolbar = Adw.ToolbarView(content=self.stack)
+        toolbar.add_top_bar(header)
+        return Adw.NavigationPage(child=toolbar, title=tr("Classroom", "Klassenraum"), tag="overview")
+
+    def show_status(self, icon, title, description="", retry=False):
+        self.status.set_icon_name(icon)
+        self.status.set_title(title)
+        self.status.set_description(description)
+        self.retry.set_visible(retry)
+        self.stack.set_visible_child_name("status")
+        self.lock_all.set_sensitive(False)
+        self.unlock_all.set_sensitive(False)
+
+    def show_tiles(self):
+        if not self.devices:
+            self.show_status("video-display-symbolic", tr("No devices found", "Keine Geräte gefunden"),
+                             tr("Devices of room {} appear here as soon as they are switched on.",
+                                "Geräte aus Raum {} erscheinen hier, sobald sie eingeschaltet sind.").format(self.room))
+            return
+        self.stack.set_visible_child_name("tiles")
+        self.lock_all.set_sensitive(True)
+        self.unlock_all.set_sensitive(True)
+
+    def device_page(self, device):
+        self.live_picture = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, css_classes=["classroom-picture"],
+                                        hexpand=True, vexpand=True)
+        self.live_state = Gtk.Label(css_classes=["classroom-state", "title-3"], halign=Gtk.Align.CENTER,
+                                    valign=Gtk.Align.CENTER)
+        overlay = Gtk.Overlay(child=self.live_picture)
+        overlay.add_overlay(self.live_state)
+        header = Adw.HeaderBar()
+        self.live_lock = Gtk.Button()
+        self.live_lock.connect("clicked", lambda _b: self.lock([device], not device.locked))
+        header.pack_end(self.live_lock)
+        toolbar = Adw.ToolbarView(content=overlay)
+        toolbar.add_top_bar(header)
+        title = tr("Seat {} · {}", "Platz {} · {}").format(device.seat, device.name)
+        return Adw.NavigationPage(child=toolbar, title=title, tag="device")
+
+    def update_device_page(self):
+        device = self.open
+        if not device:
+            return
+        self.live_picture.set_paintable((device.live_texture or device.texture)
+                                        if device.connection == "connected" else None)
+        text = state_text(device) if not device.live_texture or device.picture != "ok" else None
+        self.live_state.set_label(text or "")
+        self.live_state.set_visible(bool(text))
+        self.live_lock.set_label(tr("Unlock", "Entsperren") if device.locked else tr("Lock", "Sperren"))
+        self.live_lock.set_css_classes([] if device.locked else ["destructive-action"])
+        self.live_lock.set_sensitive(device.connection == "connected")
+
+    def open_device(self, device):
+        if device.mark:
+            device.mark = None
+            device.tile.update()
+        if self.open:
+            self.navigation.pop()
+        self.open = device
+        device.live_texture = None
+        self.navigation.push(self.device_page(device))
+        self.update_device_page()
+        if self.link and device.connection == "connected":
+            self.link.command(device, {"cmd": "live", "on": True})
+
+    def on_popped(self, _view, page):
+        if page.get_tag() == "device" and self.open:
+            device, self.open = self.open, None
+            device.live_texture = None
+            if self.link and device.connection == "connected":
+                self.link.command(device, {"cmd": "live", "on": False})
+
+    # --- Commands ----------------------------------------------------------------------
+
+    def lock(self, devices, locked):
+        for device in devices:
+            if device.connection == "connected" and self.link:
+                self.link.command(device, {"cmd": "lock" if locked else "unlock"})
+
+    # --- The helper and the devices ------------------------------------------------------
+
+    def start(self):
+        self.show_status("system-lock-screen-symbolic", tr("Waiting for permission …", "Warte auf Berechtigung …"))
+        if self.simulate:
+            self.link = SimulatedLink(self.on_message)
+            return
+        try:
+            self.link = Link(self.on_message, self.on_link_end)
+        except GLib.Error as error:
+            self.show_status("dialog-error-symbolic", tr("The room overview could not start",
+                                                         "Die Raumübersicht konnte nicht starten"),
+                             error.message, retry=True)
+
+    def on_link_end(self, status):
+        self.link = None
+        self.ready = False
+        for device in self.devices.values():
+            if device.retry_id:
+                GLib.source_remove(device.retry_id)
+                device.retry_id = 0
+            device.connection = "unreachable"
+            device.tile.update()
+        if status in (126, 127):
+            self.show_status("system-lock-screen-symbolic", tr("Not authorised", "Nicht berechtigt"),
+                             tr("The room overview needs the admin password on this device.",
+                                "Die Raumübersicht braucht auf diesem Gerät das Admin-Passwort."), retry=True)
+        else:
+            self.show_status("dialog-error-symbolic", tr("The room overview has ended",
+                                                         "Die Raumübersicht wurde beendet"), retry=True)
+        return False
+
+    def on_message(self, header, payload):
+        kind = header.get("type")
+        if kind == "ready":
+            self.ready = True
+            self.show_tiles()
+            if self.simulate:
+                self.simulate_devices()
+            elif not hasattr(self, "discovery"):
+                self.discovery = Discovery(self.on_found, self.on_lost, self.on_settled)
+                GLib.timeout_add_seconds(SETTLE_SECONDS, self.on_settled)
+            else:
+                for device in self.devices.values():
+                    self.connect_device(device)
+            return False
+        if kind == "unconfigured":
+            self.show_status("dialog-error-symbolic", tr("No classroom management on this device",
+                                                         "Keine Klassenraumsteuerung auf diesem Gerät"),
+                             tr("classroom.json is missing.", "classroom.json fehlt."))
+            return False
+        device = self.devices.get(header.get("name"))
+        if not device:
+            return False
+        if kind == "connected":
+            device.connection = "connected"
+        elif kind == "closed":
+            device.texture = device.live_texture = None
+            if device.connection != "gone":
+                device.connection = "unreachable"
+                self.schedule_reconnect(device)
+        elif kind == "state":
+            device.locked = bool(header.get("locked"))
+            device.picture = header.get("picture", "none")
+        elif kind == "frame" and payload:
+            try:
+                texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload))
+            except GLib.Error:
+                return False
+            if header.get("kind") == "live":
+                device.live_texture = texture
+            else:
+                device.texture = texture
+        device.tile.update()
+        if device is self.open:
+            self.update_device_page()
+        return False
+
+    def on_settled(self):
+        self.settled = True
+        return False
+
+    def on_found(self, name, txt, address, port):
+        if name == self.own_name or txt.get("room", "").lower() != self.room or not self.link:
+            return
+        device = self.devices.get(name)
+        if device is None:
+            device = Device(name, self.room, txt.get("seat", ""))
+            if self.settled:
+                device.mark = "new"
+                self.toast(tr("Device {} has been added", "Gerät {} ist neu dazugekommen").format(name))
+            self.devices[name] = device
+            device.tile = Tile(self, device)
+            self.flow.append(device.tile)
+            self.show_tiles()
+        elif device.boot and txt.get("boot") and txt["boot"] != device.boot:
+            device.mark = "restarted"
+            self.toast(tr("Device {} was restarted", "Gerät {} wurde neu gestartet").format(name))
+            if device.connection == "connected" and self.link:
+                # The old connection belongs to the previous boot.
+                self.link.send({"cmd": "disconnect", "name": name})
+                device.connection = "unreachable"
+        device.boot = txt.get("boot", device.boot)
+        device.address, device.port = address, port
+        if device.connection in ("gone", "unreachable", "connecting") and not device.retry_id:
+            self.connect_device(device)
+        device.tile.update()
+
+    def on_lost(self, name):
+        device = self.devices.get(name)
+        if device:
+            device.connection = "gone"
+            device.texture = device.live_texture = None
+            device.tile.update()
+
+    def connect_device(self, device):
+        if not self.ready or not device.address:
+            return
+        device.connection = "connecting"
+        self.link.connect(device)
+        device.tile.update()
+
+    def schedule_reconnect(self, device):
+        def again():
+            device.retry_id = 0
+            if device.connection == "unreachable" and hasattr(self, "discovery"):
+                # Resolve again: a new address or boot after a restart.
+                self.discovery.resolve(device.name)
+            return False
+        if not device.retry_id and not self.simulate:
+            device.retry_id = GLib.timeout_add_seconds(RECONNECT_SECONDS, again)
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=6))
+
+    def on_close(self, _window):
+        if self.link:
+            self.link.close()
+        return False
+
+    # --- TEST ONLY --------------------------------------------------------------------
+
+    def simulate_devices(self):
+        for number in range(1, self.simulate + 1):
+            seat = f"{number:02d}"
+            device = Device(f"{self.room}-{seat}", self.room, seat)
+            device.address = "192.0.2.1"
+            if seat == "06":
+                device.mark = "restarted"
+            self.devices[device.name] = device
+            device.tile = Tile(self, device)
+            self.flow.append(device.tile)
+            if seat == "07":
+                device.connection = "gone"
+                device.tile.update()
+                continue
+            self.connect_device(device)
+        self.show_tiles()
+        self.toast(tr("Device {} was restarted", "Gerät {} wurde neu gestartet").format(f"{self.room}-06"))
+
+
+def main():
+    args = sys.argv[1:]
+    simulate = 0
+    if args[:1] == ["--simulate"]:
+        simulate = int(args[1]) if len(args) > 1 else 12
+    elif not os.path.exists(gc.APP_LINK):
+        print("No classroom management on this device (no classroom.json).", file=sys.stderr)
+        return 1
+    app = Adw.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE if simulate else 0)
+
+    def activate(app):
+        windows = app.get_windows()
+        if windows:
+            windows[0].present()
+        else:
+            ClassroomWindow(app, simulate).present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

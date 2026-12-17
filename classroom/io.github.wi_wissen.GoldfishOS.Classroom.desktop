@@ -1,0 +1,14 @@
+# The room overview of the classroom management. Only in the menu on a
+# device with classroom.json: TryExec names a link that
+# goldfish-classroom-prepare makes only then.
+[Desktop Entry]
+Type=Application
+Name=Classroom
+Name[de]=Klassenraum
+Comment=See and lock the screens of this room
+Comment[de]=Bildschirme dieses Raums sehen und sperren
+Exec=/usr/libexec/goldfish-classroom/goldfish-classroom
+TryExec=/run/goldfish-classroom/goldfish-classroom
+Icon=video-display
+Categories=Education;
+StartupNotify=true
