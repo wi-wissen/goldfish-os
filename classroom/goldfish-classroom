@@ -58,6 +58,7 @@ CSS = """
 .classroom-mark { background-color: #F5821F; color: #1B2B4B; border-radius: 6px;
                   padding: 2px 8px; font-weight: bold; }
 .classroom-locked { color: #c01c28; }
+.classroom-room { font-weight: bold; }
 .classroom-tile.marked { outline: 3px solid #F5821F; outline-offset: -3px; }
 """
 
@@ -254,6 +255,10 @@ class SimulatedLink:
                 self.on_message({"type": "frame", "kind": "live", "name": device.name},
                                 draw_screen(device, 1280))
 
+    def send(self, header):
+        if header.get("cmd") == "disconnect":
+            self.live.discard(header.get("name"))
+
     def tick(self):
         return True
 
@@ -338,8 +343,9 @@ class Tile(Gtk.FlowBoxChild):
         frame.append(overlay)
 
         caption = Gtk.Box(spacing=6, margin_start=8, margin_end=2, margin_top=2, margin_bottom=2)
-        caption.append(Gtk.Label(label=device.seat or "?", css_classes=["classroom-seat"]))
-        caption.append(Gtk.Label(label=device.name, xalign=0, hexpand=True, ellipsize=3))
+        caption.append(Gtk.Label(label=device.seat or "?", css_classes=["classroom-seat"], hexpand=True,
+                                 halign=Gtk.Align.START))
+        self.set_tooltip_text(tr("Seat {} · {}", "Platz {} · {}").format(device.seat or "?", device.name))
         self.lock_icon = Gtk.Image(icon_name="system-lock-screen-symbolic", css_classes=["classroom-locked"],
                                    tooltip_text=tr("Locked", "Gesperrt"))
         caption.append(self.lock_icon)
@@ -408,7 +414,13 @@ class ClassroomWindow(Adw.ApplicationWindow):
         if simulate and not config.device_room():
             self.room = "r204"
         self.own_name = socket.gethostname()
+        # Every service Avahi resolved: name -> (txt, address, port); the
+        # room selector shows the rooms of rooms.json and those seen here.
+        self.seen = {}
+        self.rooms = sorted(set(config.room_names(config.load_applied("rooms"))) | {self.room})
+        self.updating_rooms = False
 
+        Gtk.Window.set_default_icon_name(APP_ID)
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
@@ -427,8 +439,12 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
     def overview_page(self):
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title=tr("Classroom", "Klassenraum"),
-                                                subtitle=tr("Room {}", "Raum {}").format(self.room)))
+        self.room_list = Gtk.StringList()
+        self.room_select = Gtk.DropDown(model=self.room_list, tooltip_text=tr("Room", "Raum"),
+                                        css_classes=["flat", "classroom-room"])
+        self.update_rooms()
+        self.room_select.connect("notify::selected", self.on_room_selected)
+        header.set_title_widget(self.room_select)
         self.lock_all = Gtk.Button(label=tr("Lock all", "Alle sperren"), css_classes=["destructive-action"])
         self.lock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), True))
         self.unlock_all = Gtk.Button(label=tr("Unlock all", "Alle entsperren"))
@@ -458,6 +474,44 @@ class ClassroomWindow(Adw.ApplicationWindow):
         toolbar.add_top_bar(header)
         return Adw.NavigationPage(child=toolbar, title=tr("Classroom", "Klassenraum"), tag="overview")
 
+    # --- The room ---------------------------------------------------------------------
+
+    def update_rooms(self):
+        """Fills the room selector from self.rooms and selects self.room."""
+        self.updating_rooms = True
+        labels = [tr("Room {}", "Raum {}").format(room) for room in self.rooms]
+        self.room_list.splice(0, self.room_list.get_n_items(), labels)
+        self.room_select.set_selected(self.rooms.index(self.room))
+        self.updating_rooms = False
+
+    def add_room(self, room):
+        if room and room not in self.rooms:
+            self.rooms = sorted(set(self.rooms) | {room})
+            self.update_rooms()
+
+    def on_room_selected(self, dropdown, _param):
+        if self.updating_rooms or dropdown.get_selected() >= len(self.rooms):
+            return
+        room = self.rooms[dropdown.get_selected()]
+        if room == self.room:
+            return
+        if self.open:
+            self.navigation.pop()
+        for device in self.devices.values():
+            if device.retry_id:
+                GLib.source_remove(device.retry_id)
+            if self.link and device.connection in ("connected", "connecting"):
+                self.link.send({"cmd": "disconnect", "name": device.name})
+            self.flow.remove(device.tile)
+        self.devices = {}
+        self.room = room
+        if self.simulate:
+            self.simulate_devices()
+        else:
+            for name, (txt, address, port) in list(self.seen.items()):
+                self.on_found(name, txt, address, port, switching=True)
+        self.show_tiles()
+
     def show_status(self, icon, title, description="", retry=False):
         self.status.set_icon_name(icon)
         self.status.set_title(title)
@@ -469,7 +523,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
     def show_tiles(self):
         if not self.devices:
-            self.show_status("video-display-symbolic", tr("No devices found", "Keine Geräte gefunden"),
+            self.show_status(APP_ID + "-symbolic", tr("No devices found", "Keine Geräte gefunden"),
                              tr("Devices of room {} appear here as soon as they are switched on.",
                                 "Geräte aus Raum {} erscheinen hier, sobald sie eingeschaltet sind.").format(self.room))
             return
@@ -615,13 +669,17 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.settled = True
         return False
 
-    def on_found(self, name, txt, address, port):
-        if name == self.own_name or txt.get("room", "").lower() != self.room or not self.link:
+    def on_found(self, name, txt, address, port, switching=False):
+        if name == self.own_name:
+            return
+        self.seen[name] = (txt, address, port)
+        self.add_room(txt.get("room", "").lower())
+        if txt.get("room", "").lower() != self.room or not self.link:
             return
         device = self.devices.get(name)
         if device is None:
             device = Device(name, self.room, txt.get("seat", ""))
-            if self.settled and name not in self.discovery.initial:
+            if self.settled and not switching and name not in self.discovery.initial:
                 device.mark = "new"
                 self.toast(tr("Device {} has been added", "Gerät {} ist neu dazugekommen").format(name))
             self.devices[name] = device
@@ -642,6 +700,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         device.tile.update()
 
     def on_lost(self, name):
+        self.seen.pop(name, None)
         device = self.devices.get(name)
         if device:
             device.connection = "gone"
@@ -702,6 +761,10 @@ def main():
     elif not os.path.exists(gc.APP_LINK):
         print("No classroom management on this device (no classroom.json).", file=sys.stderr)
         return 1
+    # The window's Wayland app ID is the program name: the app ID, so the
+    # Shell and the taskbar match it to the menu entry and its icon.
+    GLib.set_prgname(APP_ID)
+    GLib.set_application_name(tr("Classroom", "Klassenraum"))
     app = Adw.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE if simulate else 0)
 
     def activate(app):

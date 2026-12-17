@@ -229,10 +229,12 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
 
 ## Classroom management (optional)
 
-New in version 3. The app *Klassenraum* (*Classroom*) shows the devices of its room as
-tiles with a small picture of each screen, sorted by seat (the number of the device
-name), and locks or unlocks their screens: all at once (*Alle sperren*, *Alle
-entsperren*) or one device (right click on a tile, or its menu). A click on a tile opens
+New in version 3. The app *Klassenraum* (*Classroom*) shows the devices of a room as
+tiles with a small picture of each screen, labelled and sorted by seat (the number of
+the device name). The room is chosen in the header bar (*Raum r204*): it starts with
+the device's own room and offers the rooms of `rooms.json` and every room whose devices
+it finds in the network. It locks or unlocks the screens all at once (*Alle sperren*,
+*Alle entsperren*) or one device (right click on a tile, or its menu). A click on a tile opens
 a larger, live picture of that screen (*Ansehen*). A device that appears while the app
 is open, or that was restarted, is marked and announced in a notification (*Gerät
 r204-07 wurde neu gestartet*, *… ist neu dazugekommen*) until its tile is clicked; a

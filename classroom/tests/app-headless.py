@@ -1,12 +1,14 @@
 #!/usr/bin/python3
 """TEST ONLY (container-test.sh): runs the app Klassenraum's window against
 the devices Avahi finds and prints what it holds after a while, as JSON:
-{name: {"connection", "mark", "locked", "picture"}}.
+{"room", "rooms", "devices": {name: {"connection", "mark", "locked", "picture"}}}.
 
     app-headless.py SECONDS [JOIN-NAME ROOM SEAT]
 
 With JOIN-NAME, a device of that name is announced (avahi-publish-service)
 after a third of the time, to see how a device that joins later is shown.
+With SWITCH_ROOM=ROOM in the environment, the room selector is set to ROOM
+after two thirds of the time.
 The container has no polkitd, so the root helper runs without pkexec; run
 this as root. The window needs a Wayland display (WAYLAND_DISPLAY).
 """
@@ -14,6 +16,7 @@ this as root. The window needs a Wayland display (WAYLAND_DISPLAY).
 import importlib.machinery
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 
@@ -42,10 +45,15 @@ def activate(application):
                                         "v=1", f"room={room}", f"seat={seat}", "boot=000000000000"]))
         return False
 
+    def switch():
+        window.room_select.set_selected(window.rooms.index(os.environ["SWITCH_ROOM"]))
+        return False
+
     def report():
-        print(json.dumps({name: {"connection": d.connection, "mark": d.mark, "locked": d.locked,
-                                 "picture": d.texture is not None}
-                          for name, d in window.devices.items()}), flush=True)
+        devices = {name: {"connection": d.connection, "mark": d.mark, "locked": d.locked,
+                          "picture": d.texture is not None}
+                   for name, d in window.devices.items()}
+        print(json.dumps({"room": window.room, "rooms": window.rooms, "devices": devices}), flush=True)
         for process in joined:
             process.terminate()
         application.quit()
@@ -53,6 +61,8 @@ def activate(application):
 
     if join:
         GLib.timeout_add(int(seconds * 1000 / 3), announce)
+    if os.environ.get("SWITCH_ROOM"):
+        GLib.timeout_add(int(seconds * 2000 / 3), switch)
     GLib.timeout_add(int(seconds * 1000), report)
 
 
