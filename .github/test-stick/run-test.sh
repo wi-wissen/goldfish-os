@@ -515,10 +515,10 @@ if [ "$mode" = network ]; then
     screenshot 03a-room-list.png
     if $german; then
         check_screen 03a-room-list.png --rule --margin --expect "Räume aus rooms.json:" \
-            --expect "1  lab" --expect "2  test" --expect "0  anderer Raum (Namen eingeben)"
+            --expect "1 lab" --expect "2 test" --expect "0 anderer Raum (Namen eingeben)"
     else
         check_screen 03a-room-list.png --rule --margin --expect "Rooms of rooms.json:" \
-            --expect "1  lab" --expect "2  test" --expect "0  other room (type its name)"
+            --expect "1 lab" --expect "2 test" --expect "0 other room (type its name)"
     fi
     type_line 0
     sleep 1
