@@ -386,7 +386,7 @@ stop_unit spike-ptyxis
 log "A8: blank screen and lock-session while capturing"
 in_session spike-doc "python3 -I ${spike}/doc.py --title 'Mein Dokument'"
 sleep 3
-in_session spike-a8 "$(agent capture --mode thumb --out /tmp/spike-out/a8 --duration 60) > /tmp/spike-out/a8.log 2>&1"
+in_session spike-a8 "$(agent capture --mode thumb --reconnect --out /tmp/spike-out/a8 --duration 60) > /tmp/spike-out/a8.log 2>&1"
 sleep 8
 as_schule "gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.SetActive true" > "$artifacts/a8-blank.txt" 2>&1
 sleep 10
@@ -402,7 +402,7 @@ probe a8-probe.json > /dev/null
 wake_screen
 sleep 30
 vm_root "cat /tmp/spike-out/a8.log" > "$artifacts/a8.log"
-result A8 "info" "blank screen + loginctl lock-session during capture: closed=$(grep -c session-closed "$artifacts/a8.log"), frames=$(grep -c '"event": "frame"' "$artifacts/a8.log") in 60 s (a8.log, a8-blank.png, a8-lock-session.png, spike-out/a8/)"
+result A8 "info" "blank screen (10 s) + loginctl lock-session during capture, agent reconnects every 3 s: closed=$(grep -c session-closed "$artifacts/a8.log"), failed reconnects=$(grep -c reconnect-failed "$artifacts/a8.log"), sessions=$(grep -c session-started "$artifacts/a8.log"), frames=$(grep -c '"event": "frame"' "$artifacts/a8.log") in 60 s (a8.log, a8-blank.png, a8-lock-session.png, spike-out/a8/)"
 
 log "A9: agent as systemd user unit across a session restart"
 vm_root "cat > /etc/systemd/user/goldfish-spike-agent.service <<'EOF'
@@ -565,6 +565,17 @@ screenshot b-root-locked.png
 cat "$artifacts/b-root-lock-attempts.txt"
 probe b-root-probe.json > /dev/null
 still=$(jget "$artifacts/b-root-probe.json" "d['locked']")
+# The screen blanks (idle): GNOME Shell switches to its lock-screen mode, in
+# which extensions without session-modes are disabled. Is the lock back
+# afterwards?
+as_schule "gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.SetActive true" > /dev/null 2>&1
+sleep 8
+as_schule "gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.SetActive false" > /dev/null 2>&1
+wake_screen
+sleep 3
+screenshot b-root-after-blank.png
+probe b-root-after-blank.json > /dev/null
+result B-blank "info" "root lock, then screen blank and wake: locked=$(jget "$artifacts/b-root-after-blank.json" "d['locked']"), cover $(cover_share b-root-after-blank.png), extension log: $(jget "$artifacts/b-root-after-blank.json" "d['log'][-3:]") (b-root-after-blank.png)"
 vm_root "busctl call org.goldfish.SpikeClassroom /org/goldfish/SpikeClassroom org.goldfish.SpikeClassroom SetLocked b false"
 sleep 3
 screenshot b-root-unlocked.png
