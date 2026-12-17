@@ -11,9 +11,18 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
     from the app  {"cmd": "connect", "name": "r204-07", "address": "192.168.1.7", "port": 47100}
                   {"cmd": "disconnect", "name": ...}
                   {"cmd": "send", "name": ..., "message": {"cmd": "lock"}}
+                  {"cmd": "wake", "name": ...}  Wake-on-LAN, see below
     to the app    {"type": "ready"}
                   {"type": "connected"|"closed", "name": ..., "reason": ...}
                   a message of the device with "name" added (state, frame)
+                  {"type": "known", "devices": [{"name", "room", "seat"}]}
+                  {"type": "woken", "name": ..., "sent": n}
+
+The devices it was connected to are kept with their room, seat and wired
+MAC addresses in /var/lib/goldfish-classroom/devices.json (root only), so
+that the app can show and switch on devices that are off
+(goldfish_classroom_wol.py). The MAC addresses never leave this helper: the
+app asks for a device by name.
 
 The connections use OpenSSH with the options below: the device must show a
 host certificate for its name, signed with the school's key
@@ -31,11 +40,16 @@ import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_wol as wol  # noqa: E402
 
 NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
 IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 
 output_lock = threading.Lock()
+# What a device may be told besides lock, unlock and live
+# (goldfish_classroom_controls.py), and the keys its message may have.
+CONTROL_COMMANDS = ("power", "internet", "drives", "clear-sign")
+known = None   # wol.Known, in main()
 
 
 def emit(header, payload=None):
@@ -89,6 +103,9 @@ class Connection:
                         emit({"type": "connected", "name": self.name})
                         announced = True
                     header["name"] = self.name
+                    if header.get("type") == "state" and known is not None:
+                        known.update(self.name, header.get("room", ""), header.get("seat", ""),
+                                     header.get("macs", []))
                     emit(header, payload)
         except (gc.ProtocolError, OSError) as error:
             reason = str(error)
@@ -141,8 +158,11 @@ def handle_locked(name, header):
         connections.pop(name).close()
     elif cmd == "send" and name in connections:
         message = header.get("message")
-        if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock", "live"):
-            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on")})
+        if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock", "live") + CONTROL_COMMANDS:
+            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on", "action")})
+    elif cmd == "wake":
+        macs = known.macs(name) if known is not None else []
+        emit({"type": "woken", "name": name, "sent": wol.send_magic(macs) if macs else 0})
 
 
 def main():
@@ -152,7 +172,10 @@ def main():
     if not os.path.exists(gc.KEY):
         emit({"type": "unconfigured"})
         return 1
+    global known
+    known = wol.Known()
     emit({"type": "ready"})
+    emit({"type": "known", "devices": known.listing()})
     reader = gc.Reader()
     try:
         while True:
