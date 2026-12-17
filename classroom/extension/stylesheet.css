@@ -24,3 +24,11 @@
 .goldfish-classroom-indicator-icon {
   color: #FFB000;
 }
+
+.goldfish-classroom-block-icon {
+  color: #FFB000;
+}
+
+.goldfish-classroom-block-item {
+  font-weight: bold;
+}
