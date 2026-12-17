@@ -132,3 +132,115 @@ ended=$(grep -c "large view ended" "$out/daemon.log" || true)
 opened=$(grep -c "large view opened" "$out/daemon.log" || true)
 [ "$ended" = "$opened" ] && pass "every large view ended with its page or connection ($opened opened, $ended ended)" ||
     fail "large views still open: $opened opened, $ended ended"
+
+# Orange pixels (#F5821F, the "Lehrkraft steuert" pill) in the panel of a
+# picture of the screen.
+panel_orange() {
+    python3 - "$1" <<'PY'
+import gi, sys
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+p = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1])
+n, stride, px = p.get_n_channels(), p.get_rowstride(), p.get_pixels()
+print(sum(1 for y in range(min(32, p.get_height())) for x in range(p.get_width())
+          if abs(px[y * stride + x * n] - 245) < 20 and abs(px[y * stride + x * n + 1] - 130) < 20
+          and px[y * stride + x * n + 2] < 70))
+PY
+}
+typed_text() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["text"])' "$1"; }
+
+echo "== large view: control"
+rm -f /tmp/typed.json
+typing_window /tmp/typed.json 60
+rfbprobe client "$out/school_key" r204-07 47100 control 9 "$out/view-control" \
+    2:type:hallo 3:keycode:30 4:click:640,500 > "$out/view-control.txt" 2>&1 &
+viewer=$!
+sleep 6
+controlled=$(prop Controlled)
+wait "$viewer" || true
+sleep 1
+typed=$(cat /tmp/typed.json)
+if python3 -c '
+import json, sys
+s = json.load(open("/tmp/typed.json"))
+sys.exit(0 if s["text"] == "halloa" and s["clicks"] == [[640, 500]] else 1)'; then
+    pass "control: keysyms, a keycode and a click at 640,500 arrive in the pupil's window ($typed)"
+else
+    fail "control: $typed ($(summary "$out/view-control.txt"))"
+fi
+[ "$controlled" = "b true" ] && [ "$(prop Controlled)" = "b false" ] &&
+    pass "Controlled is true while a view controls, false afterwards" ||
+    fail "Controlled while controlling: $controlled, afterwards: $(prop Controlled)"
+
+# A key held when the view ends is let go: the next letters are not capitals.
+rfbprobe client "$out/school_key" r204-07 47100 control 3 "$out/view-held" 1:down:ffe1 > /dev/null 2>&1 || true
+rfbprobe client "$out/school_key" r204-07 47100 control 4 "$out/view-after" 2:type:abc > /dev/null 2>&1 || true
+sleep 1
+[ "$(typed_text /tmp/typed.json)" = "halloaabc" ] &&
+    pass "a Shift held when the view ended was let go (then \"abc\": $(typed_text /tmp/typed.json))" ||
+    fail "held key: $(cat /tmp/typed.json)"
+
+# Locked: no input reaches the screen, also in mode control.
+peer lock-control lock wait:1
+rfbprobe client "$out/school_key" r204-07 47100 control 6 "$out/view-locked" 2:type:xxx 3:keycode:30 > /dev/null 2>&1 &
+viewer=$!
+sleep 4
+locked_controlled=$(prop Controlled)
+wait "$viewer" || true
+peer unlock-control unlock wait:1
+sleep 1
+[ "$(typed_text /tmp/typed.json)" = "halloaabc" ] && [ "$locked_controlled" = "b false" ] &&
+    grep -q "large view opened (control) while locked" "$out/daemon.log" &&
+    pass "locked: control is refused (Controlled false, the keys reach nothing, logged)" ||
+    fail "locked: Controlled $locked_controlled, text $(cat /tmp/typed.json)"
+# (The cover took the focus; a click gives it back to the window.)
+rfbprobe client "$out/school_key" r204-07 47100 control 4 "$out/view-unlocked" 1:click:640,500 2:type:ok \
+    > /dev/null 2>&1 || true
+sleep 1
+[ "$(typed_text /tmp/typed.json)" = "halloaabcok" ] && pass "after unlocking, control works again (a click, \"ok\")" ||
+    fail "after unlocking: $(cat /tmp/typed.json)"
+
+echo "== control in the app"
+rm -f /tmp/typed-app.json
+app_view_control() {
+    printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
+        "exec env OPEN_VIEW=r204-07 VIEW_MODE=control TYPE=hallo GOLDFISH_CLASSROOM_TEST_STATE=/tmp/app-state.json python3 $src/classroom/tests/app-headless.py 16" > /tmp/app-control.sh
+    XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 unshare --uts sh /tmp/app-control.sh 2> "$out/app-control.log" | tail -n 1
+}
+app_view_control > "$out/app-control.txt" &
+app=$!
+sleep 7
+# The app holds the view in mode control; a window of the pupil comes in
+# front of it and gets the keys the app sends.
+typing_window /tmp/typed-app.json 12
+app_controlled=$(prop Controlled)
+sleep 2
+rfbprobe client "$out/school_key" r204-07 47100 watch 1 "$out/app-control-screen" > /dev/null 2>&1 || true
+wait "$app" || true
+view=$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])).get("view")))' "$out/app-control.txt" 2>&1)
+app_typed=$(cat /tmp/typed-app.json 2>/dev/null)
+if [ "$app_controlled" = "b true" ] && python3 -c '
+import json, sys
+v = json.loads(sys.argv[1])
+s = json.load(open("/tmp/typed-app.json"))
+sys.exit(0 if v["mode"] == "control" and s["text"] == "hallo" and len(s["clicks"]) == 1
+         and abs(s["clicks"][0][0] - 640) <= 3 and abs(s["clicks"][0][1] - 400) <= 3 else 1)' "$view"; then
+    pass "app, Steuern: keys by keycode and a click in the middle of the picture arrive at 640,400 ($app_typed)"
+else
+    fail "app, Steuern: Controlled $app_controlled, view $view, typed $app_typed ($out/app-control.log)"
+fi
+
+echo "== what the pupil sees"
+for p in $(pgrep -f "typing-window.py"); do kill "$p" 2> /dev/null || true; done
+sleep 2
+rfbprobe client "$out/school_key" r204-07 47100 watch 2 "$out/pupil-watched" > /dev/null 2>&1 || true
+rfbprobe client "$out/school_key" r204-07 47100 control 5 "$out/view-notice" > /dev/null 2>&1 &
+viewer=$!
+sleep 3
+rfbprobe client "$out/school_key" r204-07 47100 watch 1 "$out/pupil-controlled" > /dev/null 2>&1 || true
+wait "$viewer" || true
+watched=$(panel_orange "$out/pupil-watched.png")
+controlled=$(panel_orange "$out/pupil-controlled.png")
+[ "${controlled:-0}" -gt 300 ] && [ "${watched:-0}" -lt 50 ] &&
+    pass "the panel shows the orange \"Lehrkraft steuert\" while controlled ($controlled orange pixels), not while watched ($watched) ($out/pupil-controlled.png, $out/pupil-watched.png)" ||
+    fail "pupil notice: orange pixels $controlled while controlled, $watched while watched ($out/pupil-controlled.png)"

@@ -8,6 +8,7 @@ with the school key, as goldfish-classroom-link does.
         OUT.png. ACTION at a time in seconds after the first picture:
             T:type:TEXT       keys as keysyms (KeyEvent)
             T:keycode:EVDEV   one key by its evdev keycode (QEMU extended key)
+            T:down:KEYSYM     a key pressed and not let go (hex keysym)
             T:click:X,Y       left click at X,Y of the picture
     rfb-probe.py bridge KEY NAME PORT MODE LISTEN SECONDS
         accepts one TCP connection on 127.0.0.1:LISTEN and passes it through
@@ -117,6 +118,8 @@ def client(key, name, port, mode, seconds, out, actions):
                 c.key(True, ord(ch))
                 c.key(False, ord(ch))
                 time.sleep(0.05)
+        elif kind == "down":
+            c.key(True, int(arg, 16))
         elif kind == "keycode":
             c.key(True, 0, int(arg))
             c.key(False, 0, int(arg))

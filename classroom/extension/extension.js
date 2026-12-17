@@ -11,6 +11,9 @@
 //           Open windows stay as they are underneath.
 //   Viewed  one indicator in the panel, "Fernansicht aktiv", while a
 //           controlling device is connected.
+//   Controlled  the same indicator says "Lehrkraft steuert", in orange,
+//           while a controlling device has keyboard and mouse (large view
+//           in mode control).
 //
 // While the service does not run (no classroom.json, a teacher PC), the
 // extension shows nothing. After GNOME Shell re-enables extensions it reads
@@ -24,6 +27,12 @@
 // one indicator, not two; if anything else records at the same time, the
 // dot stays. The dot's _sync() is wrapped with the InjectionManager of the
 // extension API, and restored on disable.
+//
+// Control goes through Mutter's remote desktop interface, for which GNOME
+// Shell shows its "screen sharing" button with a stop button
+// (ScreenSharingIndicator in the same file). While Controlled is true and
+// that session is the only one, it is hidden the same way: the pupil sees
+// "Lehrkraft steuert" instead.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -35,7 +44,7 @@ import St from 'gi://St';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import {RemoteAccessApplet} from 'resource:///org/gnome/shell/ui/status/remoteAccess.js';
+import {RemoteAccessApplet, ScreenSharingIndicator} from 'resource:///org/gnome/shell/ui/status/remoteAccess.js';
 
 const BUS_NAME = 'io.github.wi_wissen.GoldfishOS.Classroom';
 const OBJECT_PATH = '/io/github/wi_wissen/GoldfishOS/Classroom';
@@ -44,11 +53,12 @@ const INTERFACE = 'io.github.wi_wissen.GoldfishOS.Classroom1';
 // German if the session's language is German, otherwise English.
 const GERMAN = GLib.get_language_names().some(name => name.startsWith('de'));
 const TEXT = GERMAN
-    ? {locked: 'Bildschirm ist gesperrt', viewed: 'Fernansicht aktiv'}
-    : {locked: 'Screen is locked', viewed: 'Remote view active'};
+    ? {locked: 'Bildschirm ist gesperrt', viewed: 'Fernansicht aktiv', controlled: 'Lehrkraft steuert'}
+    : {locked: 'Screen is locked', viewed: 'Remote view active', controlled: 'Teacher is in control'};
 
-// Read by the wrapped _sync() of GNOME's recording dot.
+// Read by the wrapped _sync() of GNOME's recording dot and sharing button.
 let viewed = false;
+let controlled = false;
 
 const Indicator = GObject.registerClass(
 class GoldfishClassroomIndicator extends PanelMenu.Button {
@@ -57,12 +67,24 @@ class GoldfishClassroomIndicator extends PanelMenu.Button {
         super._init(0.5, 'Goldfish classroom', true);
         this.reactive = false;
         const box = new St.BoxLayout({style_class: 'goldfish-classroom-indicator-box'});
-        box.add_child(new St.Icon({
+        this._icon = new St.Icon({
             icon_name: 'screen-shared-symbolic',
             style_class: 'system-status-icon goldfish-classroom-indicator-icon',
-        }));
-        box.add_child(new St.Label({text: TEXT.viewed, y_align: Clutter.ActorAlign.CENTER}));
+        });
+        box.add_child(this._icon);
+        this._label = new St.Label({text: TEXT.viewed, y_align: Clutter.ActorAlign.CENTER});
+        box.add_child(this._label);
+        this._box = box;
         this.add_child(box);
+    }
+
+    setControlled(value) {
+        this._label.text = value ? TEXT.controlled : TEXT.viewed;
+        this._icon.icon_name = value ? 'input-mouse-symbolic' : 'screen-shared-symbolic';
+        if (value)
+            this._box.add_style_class_name('goldfish-classroom-controlled');
+        else
+            this._box.remove_style_class_name('goldfish-classroom-controlled');
     }
 });
 
@@ -83,6 +105,11 @@ export default class GoldfishClassroomExtension extends Extension {
             const screenshotUI = Main.screenshotUI.screencast_in_progress ? 1 : 0;
             if (viewed && this._handles.size - screenshotUI <= 1)
                 this._indicator.visible = false;
+        });
+        this._injections.overrideMethod(ScreenSharingIndicator.prototype, '_sync', original => function () {
+            original.call(this);
+            if (controlled && this._handles?.size <= 1)
+                this.hide();
         });
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._rebuild());
@@ -115,7 +142,7 @@ export default class GoldfishClassroomExtension extends Extension {
         Main.layoutManager.disconnect(this._monitorsId);
         Main.uiGroup.disconnect(this._childId);
         this._unlock();
-        this._setViewed(false);
+        this._setViewed(false, false);
         this._injections.clear();
         this._injections = null;
     }
@@ -131,12 +158,13 @@ export default class GoldfishClassroomExtension extends Extension {
             this._lock();
         else
             this._unlock();
-        this._setViewed(this._property('Viewed'));
+        this._setViewed(this._property('Viewed'), this._property('Controlled'));
     }
 
     // --- "Fernansicht aktiv" ---------------------------------------------------
 
-    _setViewed(value) {
+    _setViewed(value, control) {
+        control = value && control;
         if (value && !this._indicator) {
             this._indicator = new Indicator();
             // In the right part of the panel, next to the clock.
@@ -145,9 +173,14 @@ export default class GoldfishClassroomExtension extends Extension {
             this._indicator.destroy();
             this._indicator = null;
         }
+        this._indicator?.setControlled(control);
         if (viewed !== value) {
             viewed = value;
             Main.panel.statusArea.quickSettings?._remoteAccess?._sync?.();
+        }
+        if (controlled !== control) {
+            controlled = control;
+            Main.panel.statusArea.screenSharing?._sync?.();
         }
     }
 

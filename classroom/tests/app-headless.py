@@ -9,7 +9,10 @@ With JOIN-NAME, a device of that name is announced (avahi-publish-service)
 after a third of the time, to see how a device that joins later is shown.
 With SWITCH_ROOM=ROOM in the environment, the room selector is set to ROOM
 after two thirds of the time. With OPEN_VIEW=NAME, the large view of NAME is
-opened after a third of the time (and the report has "view").
+opened after a third of the time (and the report has "view"); with
+VIEW_MODE=control it is switched to "Steuern" a second later, and with
+TYPE=TEXT the app gets TEXT as key presses (lower-case letters but y and z,
+by their keycodes) and a left click in the middle of the picture 4 seconds later.
 The container has no polkitd, so the root helper runs without pkexec; run
 this as root. The window needs a Wayland display (WAYLAND_DISPLAY).
 """
@@ -54,6 +57,28 @@ def activate(application):
         device = window.devices.get(os.environ["OPEN_VIEW"])
         if device:
             window.open_device(device)
+            if os.environ.get("VIEW_MODE") == "control":
+                GLib.timeout_add(1000, control)
+        return False
+
+    def control():
+        window.mode_toggle.set_active_name("control")
+        if os.environ.get("TYPE"):
+            GLib.timeout_add(4000, type_text)
+        return False
+
+    def type_text():
+        # Evdev keycodes of the letters that US and German layouts share
+        # (not y and z); the app gets them + 8, as on Wayland.
+        codes = dict(zip("qwertuiopasdfghjklxcvbnm", (16, 17, 18, 19, 20, 22, 23, 24, 25, 30, 31, 32,
+                                                       33, 34, 35, 36, 37, 38, 45, 46, 47, 48, 49, 50)))
+        for ch in os.environ["TYPE"]:
+            window.on_key(True, ord(ch), codes[ch] + 8)
+            window.on_key(False, ord(ch), codes[ch] + 8)
+        picture = window.live_picture
+        x, y = window.to_screen(picture.get_width() / 2, picture.get_height() / 2)
+        window.view.pointer(x, y, mask=1)
+        window.view.pointer(x, y, mask=0)
         return False
 
     def report():

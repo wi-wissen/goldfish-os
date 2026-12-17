@@ -13,7 +13,9 @@ Runs as root (goldfish-classroomd.service) on every device with
   io.github.wi_wissen.GoldfishOS.Classroom.conf). The GNOME Shell extension
   shows the cover while it is true. The property Viewed is true while a
   controlling device is connected (the extension's indicator "Fernansicht
-  aktiv"). The state lives in memory only: after a restart the device is
+  aktiv"), Controlled is true while a large view in mode control has the
+  keyboard and mouse (the indicator says "Lehrkraft steuert"). The state
+  lives in memory only: after a restart the device is
   unlocked, and the controlling device reports the restart.
 - Accepts the connections of controlling devices on its control socket.
   They arrive over SSH (goldfish-classroom-ssh.socket, sshd with the
@@ -26,7 +28,9 @@ Runs as root (goldfish-classroomd.service) on every device with
   line ({"cmd": "view", "mode": ...}) such a connection carries RFB; this
   service hands the socket itself to the capture agent (SCM_RIGHTS), which
   serves it (goldfish_rfb.py). Nothing else can open a large view: the
-  capture agent listens on no socket of its own.
+  capture agent listens on no socket of its own. Mode control ("Steuern")
+  is logged; while the device is locked, no input reaches the screen (the
+  capture agent ends its remote desktop session until it is unlocked).
 - Runs goldfish-classroom-capture as schule while a controlling device is
   connected or a large view is open, and starts it again if it ends (the
   pupil can end it: it is the pupil's own process).
@@ -40,7 +44,8 @@ The capture agent sends an overview picture only when the screen changed;
 a newly connected device gets the last one at once.
 To the capture agent: {"cmd": "view", "mode": ..., "size": n} + bytes that
 came after the first line, with the socket (SCM_RIGHTS);
-{"cmd": "locked", "on": bool}. From it: {"type": "views", "count": n}.
+{"cmd": "locked", "on": bool}. From it: {"type": "views", "count": n,
+"control": bool}.
 """
 
 import array
@@ -69,6 +74,7 @@ INTROSPECTION = f"""<node>
   <interface name="{gc.INTERFACE}">
     <property name="Locked" type="b" access="read"/>
     <property name="Viewed" type="b" access="read"/>
+    <property name="Controlled" type="b" access="read"/>
   </interface>
 </node>"""
 
@@ -154,6 +160,7 @@ class Daemon:
         self.locked = False
         self.viewers = []
         self.views = 0               # large views the capture agent serves
+        self.controlled = False      # one of them has keyboard and mouse
         self.pending_views = []      # (socket, mode, bytes) until it runs
         self.viewed = False
         self.picture = "none"
@@ -177,7 +184,8 @@ class Daemon:
         connection.register_object(gc.OBJECT_PATH, info, None, self.get_property, None)
 
     def get_property(self, _connection, _sender, _path, _interface, name):
-        return GLib.Variant("b", self.locked if name == "Locked" else self.viewed)
+        return GLib.Variant("b", {"Locked": self.locked, "Viewed": self.viewed,
+                                  "Controlled": self.controlled}.get(name, False))
 
     def sync_viewed(self):
         # Viewed stays true until the capture agent has ended, so that the
@@ -187,6 +195,12 @@ class Daemon:
         if viewed != self.viewed:
             self.viewed = viewed
             self.properties_changed(Viewed=viewed)
+
+    def set_controlled(self, controlled):
+        if controlled != self.controlled:
+            self.controlled = controlled
+            log("controlled: keyboard and mouse of a controlling device" if controlled else "no longer controlled")
+            self.properties_changed(Controlled=controlled)
 
     def properties_changed(self, **values):
         if self.connection:
@@ -317,7 +331,8 @@ class Daemon:
         return True
 
     def open_view(self, sock, mode, rest):
-        log(f"large view opened ({mode})")
+        log(f"large view opened ({mode})" + (" while locked: no input until unlocked"
+                                            if mode == "control" and self.locked else ""))
         self.pending_views.append((sock, mode, rest))
         self.sync_viewed()
         self.ensure_capture()
@@ -450,13 +465,14 @@ class Daemon:
                 for viewer in list(self.viewers):
                     viewer.send({"type": "frame", "kind": "thumb"}, payload, droppable=True)
             elif header.get("type") == "views" and isinstance(header.get("count"), int):
-                self.set_views(header["count"])
+                self.set_views(header["count"], bool(header.get("control")))
         return True
 
-    def set_views(self, count):
+    def set_views(self, count, controlled=False):
         if count != self.views:
             self.views = count
             log(f"large views: {count}")
+        self.set_controlled(controlled)
         self.sync_viewed()
         self.stop_capture_if_unused()
 
@@ -471,6 +487,7 @@ class Daemon:
         self.capture = None
         log(f"capture ended (pid {pid}, status {status})")
         self.views = 0      # its large views ended with it
+        self.set_controlled(False)
         self.sync_viewed()
         if self.viewers or self.pending_views:
             self.set_picture("starting")

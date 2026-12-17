@@ -24,3 +24,16 @@
 .goldfish-classroom-indicator-icon {
   color: #FFB000;
 }
+
+/* "Lehrkraft steuert": the teacher has keyboard and mouse. */
+.goldfish-classroom-controlled {
+  background-color: #F5821F;
+  color: #1B2B4B;
+  border-radius: 99px;
+  padding: 0 10px;
+  font-weight: bold;
+}
+
+.goldfish-classroom-controlled .goldfish-classroom-indicator-icon {
+  color: #1B2B4B;
+}

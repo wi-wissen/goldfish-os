@@ -49,7 +49,7 @@ SERVICE_TYPE = "_goldfish-classroom._tcp"
 SHARED_USER = "schule"
 # The large view: watch only, or with the controlling device's keyboard and
 # mouse. The SSH command of its connection is "view <mode>".
-VIEW_MODES = ("watch",)
+VIEW_MODES = ("watch", "control")
 
 BUS_NAME = "io.github.wi_wissen.GoldfishOS.Classroom"
 OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/Classroom"

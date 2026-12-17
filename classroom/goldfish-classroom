@@ -6,7 +6,11 @@ Avahi, service type _goldfish-classroom._tcp, TXT room=), sorted by seat
 number, with a small picture of its screen when it changed. A click opens
 the large view of one screen ("Ansehen"): RFB (goldfish_rfb.py) over an SSH
 connection of its own, at the screen's full resolution, scaled to the
-window. Devices can be locked and unlocked, all
+window. "Steuern" switches it to control: keyboard and mouse over the
+picture go to the device (keys with their keycode, so that both sides'
+keyboard layouts from config/ apply), and the pupil sees "Lehrkraft
+steuert". Not while the device is locked. Keys still held are let go when
+the view loses the focus, changes mode or ends. Devices can be locked and unlocked, all
 at once or one by one (right click on a tile, or its menu). A device that
 appears while the overview is open, or comes back after a restart, gets a
 message and a mark on its tile until the tile is clicked.
@@ -338,12 +342,16 @@ def decode_jpeg(data):
 
 
 class RemoteView:
-    """One large view: the RFB client and the picture it shows."""
+    """One large view: the RFB client and the picture it shows, and in mode
+    control the input over the picture."""
 
     def __init__(self, window, device, mode, view_id):
         self.window, self.device, self.mode, self.id = window, device, mode, view_id
         self.texture = None
         self.ended = False
+        self.keys = {}      # keysyms held, by evdev keycode
+        self.mask = 0
+        self.position = (0, 0)
         self.client = rfb.Client(self.write, decode_jpeg, on_update=self.on_update)
         window.link.send({"cmd": "view", "name": device.name, "mode": mode, "id": view_id})
 
@@ -367,9 +375,44 @@ class RemoteView:
 
     def end(self):
         if not self.ended:
+            self.release()
             self.ended = True
             if self.window.link:
                 self.window.link.send({"cmd": "endview", "name": self.device.name})
+
+    # Input (mode control) ------------------------------------------------------------
+
+    def usable(self):
+        return self.mode == "control" and not self.ended and self.client.width > 0
+
+    def key(self, down, keyval, keycode):
+        if not self.usable():
+            return
+        evdev = keycode - 8 if keycode >= 8 else None   # Wayland: evdev + 8
+        if down:
+            self.keys[evdev] = keyval
+        elif evdev in self.keys:
+            keyval = self.keys.pop(evdev)               # the keysym it went down with
+        self.client.key(down, keyval, evdev)
+
+    def pointer(self, x, y, mask=None):
+        if not self.usable():
+            return
+        if mask is not None:
+            self.mask = mask
+        self.position = (x, y)
+        self.client.pointer(self.mask, x, y)
+
+    def release(self):
+        """Lets go of keys and buttons still held."""
+        if self.ended or not self.client.width:
+            return
+        for evdev, keyval in list(self.keys.items()):
+            self.client.key(False, keyval, evdev)
+        self.keys.clear()
+        if self.mask:
+            self.mask = 0
+            self.client.pointer(0, 0, 0)
 
 
 # --- The window -------------------------------------------------------------------------
@@ -614,7 +657,16 @@ class ClassroomWindow(Adw.ApplicationWindow):
                                     valign=Gtk.Align.CENTER)
         overlay = Gtk.Overlay(child=self.live_picture)
         overlay.add_overlay(self.live_state)
+        self.add_input(self.live_picture)
         header = Adw.HeaderBar()
+        self.mode_toggle = Adw.ToggleGroup(css_classes=["round"])
+        self.mode_toggle.add(Adw.Toggle(name="watch", label=tr("View", "Ansehen")))
+        self.mode_toggle.add(Adw.Toggle(name="control", label=tr("Control", "Steuern"),
+                                        tooltip=tr("Keyboard and mouse go to this device",
+                                                   "Tastatur und Maus steuern dieses Gerät")))
+        self.mode_toggle.set_active_name("watch")
+        self.mode_toggle.connect("notify::active-name", self.on_mode)
+        header.pack_start(self.mode_toggle)
         self.live_lock = Gtk.Button()
         self.live_lock.connect("clicked", lambda _b: self.lock([device], not device.locked))
         header.pack_end(self.live_lock)
@@ -647,6 +699,16 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.live_lock.set_label(tr("Unlock", "Entsperren") if device.locked else tr("Lock", "Sperren"))
         self.live_lock.set_css_classes([] if device.locked else ["destructive-action"])
         self.live_lock.set_sensitive(device.connection == "connected")
+        # No control while the device is locked.
+        control = self.mode_toggle.get_toggle_by_name("control")
+        control.set_enabled(device.connection == "connected" and not device.locked)
+        if device.locked and self.mode_toggle.get_active_name() == "control":
+            self.mode_toggle.set_active_name("watch")
+        if self.view and self.view.mode == "control":
+            self.live_picture.set_cursor_from_name("default")
+            self.live_picture.set_focusable(True)
+        else:
+            self.live_picture.set_cursor_from_name(None)
 
     def open_device(self, device):
         if device.mark:
@@ -660,13 +722,104 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.start_view()
         self.update_device_page()
 
+    def on_mode(self, toggle, _param):
+        mode = toggle.get_active_name()
+        if self.open and (not self.view or self.view.mode != mode):
+            self.start_view(mode)
+            self.update_device_page()
+            if mode == "control":
+                self.live_picture.grab_focus()
+            else:
+                self.restore_system_shortcuts()
+
+    # --- Input over the large view (mode control) ------------------------------------------
+
+    def add_input(self, picture):
+        picture.set_focusable(True)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda _c, keyval, keycode, _s: self.on_key(True, keyval, keycode))
+        keys.connect("key-released", lambda _c, keyval, keycode, _s: self.on_key(False, keyval, keycode))
+        picture.add_controller(keys)
+        focus = Gtk.EventControllerFocus()
+        focus.connect("leave", lambda _c: self.view and self.view.release())
+        picture.add_controller(focus)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", lambda _c, x, y: self.on_pointer(x, y))
+        picture.add_controller(motion)
+        click = Gtk.GestureClick(button=0)
+        click.connect("pressed", lambda g, _n, x, y: self.on_button(g, x, y, True))
+        click.connect("released", lambda g, _n, x, y: self.on_button(g, x, y, False))
+        picture.add_controller(click)
+        scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.BOTH_AXES
+                                           | Gtk.EventControllerScrollFlags.DISCRETE)
+        scroll.connect("scroll", lambda _c, dx, dy: self.on_scroll(dx, dy))
+        picture.add_controller(scroll)
+
+    def controlling(self):
+        return self.view is not None and self.view.usable()
+
+    def to_screen(self, x, y):
+        """Widget coordinates to the device's screen (the picture is scaled
+        to fit and centred)."""
+        c = self.view.client
+        w, h = self.live_picture.get_width(), self.live_picture.get_height()
+        scale = min(w / c.width, h / c.height) if c.width and c.height else 1
+        return (x - (w - c.width * scale) / 2) / scale, (y - (h - c.height * scale) / 2) / scale
+
+    def on_key(self, down, keyval, keycode):
+        if not self.controlling():
+            return False
+        self.view.key(down, keyval, keycode)
+        return True
+
+    def on_pointer(self, x, y):
+        if self.controlling():
+            self.view.pointer(*self.to_screen(x, y))
+
+    def on_button(self, gesture, x, y, down):
+        if not self.controlling():
+            return
+        if down:
+            self.live_picture.grab_focus()
+            self.inhibit_system_shortcuts()
+        bit = {1: 0, 2: 1, 3: 2}.get(gesture.get_current_button())
+        if bit is None:
+            return
+        mask = self.view.mask | (1 << bit) if down else self.view.mask & ~(1 << bit)
+        self.view.pointer(*self.to_screen(x, y), mask=mask)
+
+    def on_scroll(self, dx, dy):
+        if not self.controlling():
+            return False
+        for amount, less, more in ((dy, 3, 4), (dx, 5, 6)):
+            for _ in range(min(10, abs(round(amount)))):
+                bit = more if amount > 0 else less
+                mask = self.view.mask
+                self.view.pointer(*self.view.position, mask=mask | (1 << bit))
+                self.view.pointer(*self.view.position, mask=mask)
+        return True
+
+    def inhibit_system_shortcuts(self):
+        """Super, Alt+Tab and the like go to the device while controlling
+        (GNOME asks once whether the app may)."""
+        surface = self.get_surface()
+        if isinstance(surface, Gdk.Toplevel):
+            surface.inhibit_system_shortcuts(None)
+
+    def restore_system_shortcuts(self):
+        surface = self.get_surface()
+        if isinstance(surface, Gdk.Toplevel):
+            surface.restore_system_shortcuts()
+
     def open_neighbour(self, step):
         devices = sorted(self.devices.values(), key=lambda d: gc.seat_key(d.seat))
         if self.open in devices and len(devices) > 1:
             self.open_device(devices[(devices.index(self.open) + step) % len(devices)])
 
-    def start_view(self, mode="watch"):
-        """Opens the large view of the open device (again)."""
+    def start_view(self, mode=None):
+        """Opens the large view of the open device (again), in the mode of
+        the toggle unless MODE says."""
+        mode = mode or self.mode_toggle.get_active_name() or "watch"
         self.end_view()
         device = self.open
         if device and self.link and device.connection == "connected":
@@ -694,6 +847,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
     def on_popped(self, _view, page):
         # Not when another device's page has already taken its place.
         if page is self.page:
+            self.restore_system_shortcuts()
             self.end_view()
             self.open = self.page = None
 
