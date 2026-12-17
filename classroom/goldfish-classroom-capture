@@ -6,14 +6,17 @@ device is connected; it ends when goldfish-classroomd closes its socket.
 
 How: GNOME's own screen cast interface org.gnome.Mutter.ScreenCast (on the
 session bus; the desktop portal is not involved, so no dialog asks) records
-the primary monitor with the pointer into a PipeWire stream, which
-GStreamer turns into JPEG pictures:
+the primary monitor into a PipeWire stream, which GStreamer turns into
+pictures:
 
-    overview     one picture of 480 pixels width about every 2 seconds;
-                 Mutter is asked for at most one frame in 2 seconds, which
-                 keeps the load low
-    large view   ("live" on) 1280 pixels at up to 5 frames per second,
-                 plus the overview pictures
+    overview     WebP pictures of 480 pixels width, only when the screen
+                 changed: Mutter delivers a frame only when something on the
+                 screen was redrawn (asked for at most one a second), the
+                 pointer is not recorded (moving it changes nothing), and a
+                 picture the same as the last one sent is not sent again. A
+                 still screen sends nothing; the app keeps the last picture.
+    large view   ("live" on) JPEG, 1280 pixels at up to 5 frames per second,
+                 with the pointer, plus the overview pictures
 
 The stream is marked as a recording (is-recording): GNOME Shell then shows
 its small red dot instead of the "screen sharing" button with which the
@@ -24,7 +27,7 @@ so and starts a new one every 3 seconds until the screen is on again.
 
 The socket to goldfish-classroomd is an end of a socket pair it made; its
 file descriptor number is in GOLDFISH_CLASSROOM_FD. Messages as in goldfish_classroom.py:
-    out: {"type": "frame", "kind": "thumb"|"live", "size": n} + JPEG
+    out: {"type": "frame", "kind": "thumb"|"live", "size": n} + WebP|JPEG
          {"type": "picture", "state": "ok"|"off"|"starting"}
     in:  {"cmd": "live", "on": true|false}
 """
@@ -32,6 +35,7 @@ file descriptor number is in GOLDFISH_CLASSROOM_FD. Messages as in goldfish_clas
 import os
 import socket
 import sys
+import time
 
 import gi
 
@@ -50,8 +54,12 @@ THUMB_WIDTH = 480
 LIVE_WIDTH = 1280
 # Both width and height are given: with the width alone videoscale keeps the
 # height and stretches the pixels instead.
+# At most one overview picture a second: Mutter is asked for no more (and
+# sends a later frame for a change it held back), and THUMB_SECONDS holds a
+# picture back that comes sooner.
+THUMB_SECONDS = 1.0
 THUMB = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
-         "videorate drop-only=true ! video/x-raw,framerate=1/2 ! jpegenc quality=60 ! "
+         "webpenc quality=60 ! "
          "appsink name=thumb emit-signals=true sync=false max-buffers=1 drop=true")
 LIVE = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
         "jpegenc quality=70 ! appsink name=live emit-signals=true sync=false max-buffers=1 drop=true")
@@ -73,6 +81,10 @@ class Capture:
         self.subscriptions = []
         self.picture = None
         self.retry_id = 0
+        self.last_thumb = None      # the last overview picture sent
+        self.thumb_sent = 0.0       # when (monotonic seconds)
+        self.thumb_pending = None   # a picture held back until THUMB_SECONDS passed
+        self.thumb_timer = 0
 
     # --- Talking to goldfish-classroomd ------------------------------------------
 
@@ -105,8 +117,11 @@ class Capture:
                 live = bool(header.get("on"))
                 if live != self.live:
                     self.live = live
-                    if self.node is not None:
-                        self.start_pipeline()
+                    # The pointer is recorded for the large view only: a new
+                    # screen cast with the other cursor mode.
+                    if self.session:
+                        self.end_session()
+                        self.start_session()
         return True
 
     # --- The screen cast ------------------------------------------------------------
@@ -133,7 +148,9 @@ class Capture:
             self.session = self.call(SC_PATH, SC, "CreateSession",
                                      GLib.Variant("(a{sv})", ({},)), "(o)")[0]
             self.subscribe(SC + ".Session", "Closed", self.session, self.on_closed)
-            properties = {"cursor-mode": GLib.Variant("u", 1),          # embedded in the picture
+            # The pointer: embedded in the picture for the large view (1),
+            # left out for the overview (0, hidden).
+            properties = {"cursor-mode": GLib.Variant("u", 1 if self.live else 0),
                           "is-recording": GLib.Variant("b", True)}
             self.stream = self.call(self.session, SC + ".Session", "RecordMonitor",
                                     GLib.Variant("(sa{sv})", ("", properties)), "(o)")[0]
@@ -201,9 +218,12 @@ class Capture:
 
     def start_pipeline(self):
         self.stop_pipeline()
-        rate = "5/1" if self.live else "1/2"
-        description = (f"pipewiresrc path={self.node} do-timestamp=true keepalive-time=1000 "
-                       f"! video/x-raw,max-framerate={rate} ! tee name=t "
+        # keepalive-time repeats the last frame while the screen is still:
+        # wanted for the large view only.
+        source = (f"pipewiresrc path={self.node} do-timestamp=true keepalive-time=1000 "
+                  "! video/x-raw,max-framerate=5/1" if self.live else
+                  f"pipewiresrc path={self.node} do-timestamp=true ! video/x-raw,max-framerate=1/1")
+        description = (f"{source} ! tee name=t "
                        f"t. ! queue leaky=downstream max-size-buffers=1 ! {self.scaled(THUMB, THUMB_WIDTH)}")
         if self.live:
             description += (" t. ! queue leaky=downstream max-size-buffers=1 ! "
@@ -237,7 +257,29 @@ class Capture:
 
     def deliver(self, kind, data):
         self.set_picture("ok")
-        self.send({"type": "frame", "kind": kind}, data)
+        if kind == "thumb":
+            self.offer_thumb(data)
+        else:
+            self.send({"type": "frame", "kind": kind}, data)
+        return False
+
+    def offer_thumb(self, data):
+        if data == self.last_thumb:
+            self.thumb_pending = None
+            return
+        wait = self.thumb_sent + THUMB_SECONDS - time.monotonic()
+        if wait > 0:
+            self.thumb_pending = data
+            if not self.thumb_timer:
+                self.thumb_timer = GLib.timeout_add(int(wait * 1000) + 1, self.send_pending_thumb)
+            return
+        self.last_thumb, self.thumb_sent, self.thumb_pending = data, time.monotonic(), None
+        self.send({"type": "frame", "kind": "thumb"}, data)
+
+    def send_pending_thumb(self):
+        self.thumb_timer = 0
+        if self.thumb_pending is not None:
+            self.offer_thumb(self.thumb_pending)
         return False
 
     def on_error(self, _bus, message):

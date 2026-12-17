@@ -29,7 +29,9 @@ Messages (goldfish_classroom.py) from a controlling device:
     {"cmd": "lock"}  {"cmd": "unlock"}  {"cmd": "live", "on": true|false}
 to it:
     {"type": "state", "locked": bool, "picture": "ok"|"off"|"starting"|"none"}
-    {"type": "frame", "kind": "thumb"|"live", "size": n} + JPEG
+    {"type": "frame", "kind": "thumb"|"live", "size": n} + WebP|JPEG
+The capture agent sends an overview picture only when the screen changed;
+a newly connected device gets the last one at once.
 """
 
 import os
@@ -141,6 +143,7 @@ class Daemon:
         self.viewers = []
         self.viewed = False
         self.picture = "none"
+        self.last_thumb = None       # the last overview picture, for a new connection
         self.capture = None          # (pid, socket, reader)
         self.capture_timer = 0
         self.connection = None
@@ -227,6 +230,8 @@ class Daemon:
         log(f"controlling device connected ({len(self.viewers)} now)")
         self.sync_viewed()
         viewer.send(self.state())
+        if self.last_thumb is not None:
+            viewer.send({"type": "frame", "kind": "thumb"}, self.last_thumb, droppable=True)
         self.ensure_capture()
         return True
 
@@ -354,6 +359,8 @@ class Daemon:
                 self.set_picture(header["state"])
             elif header.get("type") == "frame" and payload is not None:
                 kind = "live" if header.get("kind") == "live" else "thumb"
+                if kind == "thumb":
+                    self.last_thumb = payload
                 for viewer in list(self.viewers):
                     if kind == "thumb" or viewer.live:
                         viewer.send({"type": "frame", "kind": kind}, payload, droppable=True)
@@ -385,6 +392,7 @@ class Daemon:
             except ProcessLookupError:
                 pass
         self.picture = "none"
+        self.last_thumb = None
 
     # --- Main ------------------------------------------------------------------------
 

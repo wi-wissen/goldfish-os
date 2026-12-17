@@ -278,8 +278,10 @@ the network, no app in the menu.
 - **The pictures.** `goldfish-classroomd` starts the capture agent as `schule`, and
   only while the app is connected. It records the screen with GNOME's own
   `org.gnome.Mutter.ScreenCast` (as a recording, so no portal dialog asks and the pupil
-  cannot stop it), about one picture of 480 pixels width every 2 seconds, and up to 5
-  pictures per second at 1280 pixels for the large view. A blanked screen shows as
+  cannot stop it). The overview gets a WebP picture of 480 pixels width only when the
+  screen changed, at most one a second: the pointer is not recorded and a still screen
+  sends nothing (the app keeps the last picture). The large view gets up to 5 JPEG
+  pictures per second at 1280 pixels, with the pointer. A blanked screen shows as
   *Bildschirm ist aus*.
 - **Leaving it out of the image.** Everything is in `classroom/`; delete that
   directory, `build/86-classroom.sh`, the line `COPY classroom /classroom` in the

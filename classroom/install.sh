@@ -19,10 +19,12 @@ ext_dir=/usr/share/gnome-shell/extensions/${uuid}
 libexec=/usr/libexec/goldfish-classroom
 
 # What it uses is part of Fedora Silverblue: OpenSSH (client and server; the
-# system's sshd stays off), Avahi, GStreamer with PipeWire, GTK 4 and
-# libadwaita with the system Python, polkit.
+# system's sshd stays off), Avahi, GStreamer with PipeWire (webpenc is in
+# plugins-bad-free), GTK 4 and libadwaita with the system Python (WebP
+# pictures load through gdk-pixbuf and glycin), polkit.
 rpm -q openssh-server openssh-clients avahi pipewire-gstreamer gstreamer1-plugins-good \
-    gstreamer1-plugins-base python3-gobject python3-cairo libadwaita gtk4 polkit
+    gstreamer1-plugins-base gstreamer1-plugins-bad-free python3-gobject python3-cairo libadwaita gtk4 \
+    glycin-loaders polkit
 
 install -d -m 0755 "$libexec"
 for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd goldfish-classroom-capture \
@@ -32,8 +34,9 @@ for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd go
 done
 install -D -m 0644 "$src/goldfish_classroom.py" /usr/lib/goldfish/goldfish_classroom.py
 
-# The pictures need GStreamer's pipewiresrc, jpegenc and appsink.
-gst-inspect-1.0 pipewiresrc jpegenc appsink videoscale videorate > /dev/null
+# The pictures need GStreamer's pipewiresrc, webpenc (overview), jpegenc
+# (large view) and appsink.
+gst-inspect-1.0 pipewiresrc webpenc jpegenc appsink videoscale > /dev/null
 
 # The pupil side: units, D-Bus policy, the system account and sshd's
 # configuration for the connections of controlling devices.
