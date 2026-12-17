@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VkUOfKca8kVbfw6IYYXDEm/7pMvpJRSf67m4Uxv3Mok=' 'sha256-AnoTCBQO9J8zMNHxnX3itdE4BqjPbALk1E+xV926/G0='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-suDDvCaX+DXfer8TfepkoHJKAVB5zhtPHqKKRjgOqyA=' 'sha256-buq4S+5tPlSkkqJvc1o4+AIdU4JdJg2UFHYH5XKfZsA='; style-src 'sha256-E8PEsfXP35hGnEoBuYSgZjrtjgzROckxSOd4sF/1xLU='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -53,6 +53,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .button:focus
 .field { display: flex; flex-direction: column; gap: .15rem; margin: 0 0 .5rem; min-width: 0; }
 .field > .label { font-weight: 600; font-size: .95rem; }
 .hint { font-size: .85rem; color: var(--muted); }
+.field.wide { grid-column: 1 / -1; }
+.result { font-size: .85rem; overflow-wrap: anywhere; }
+.result code { font-size: .85rem; }
 input[type="text"], input[type="password"], textarea { font: inherit; width: 100%; min-width: 0; border: 1px solid #8a96b0; border-radius: 8px; padding: .4rem .55rem; background: #fff; color: var(--navy); }
 textarea { min-height: 6rem; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .9rem; }
 .check { display: flex; gap: .45rem; align-items: flex-start; margin: .2rem 0 .5rem; }
@@ -918,6 +921,24 @@ var GoldfishCore = (function () {
     }
   }
 
+  // The printer address a person types: a host name or an IP address
+  // becomes an ipp:// address with the usual path /ipp/print; a name
+  // without a dot is a Bonjour (mDNS) name and gets ".local". A complete
+  // address (anything with "://") and anything else is kept as typed, for
+  // the checks to judge.
+  function printerUri(value) {
+    var s = value.trim();
+    if (!s || s.indexOf("://") >= 0) return value;
+    var m = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*)\.?(:[0-9]{1,5})?$/.exec(s);
+    if (m) {
+      if (/^[0-9]+$/.test(m[1])) return value;
+      return "ipp://" + m[1] + (m[1].indexOf(".") < 0 ? ".local" : "") + (m[2] || "") + "/ipp/print";
+    }
+    if (/^[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*$/.test(s)) return "ipp://[" + s + "]/ipp/print";
+    if (/^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$/.test(s)) return "ipp://" + s + "/ipp/print";
+    return value;
+  }
+
   // The topic of a file name as the installer finds it (any case, also
   // ".json.txt"); a browser's " (1)" of a second download is accepted too.
   function topicOf(name) {
@@ -1023,7 +1044,7 @@ var GoldfishCore = (function () {
   return {
     TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
     checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
-    newModel: newModel, zip: zip, unzipEntries: unzipEntries
+    newModel: newModel, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri
   };
 })();
   </script>
@@ -1090,7 +1111,7 @@ var GoldfishCore = (function () {
       // rooms
       roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
-      pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print, or with the printer's Bonjour name ipp://hp-lehrerzimmer.local/ipp/print (same network segment only)",
+      pUri: "Address", pUriHint: "The printer's IP address (for example 192.168.10.25), its name in the school network (for example drucker-lz.schule.example) or its Bonjour name (for example hp-lehrerzimmer). The Bonjour name is the name the printer announces itself, shown on its network status page or printout; Windows sometimes shows a different label. It only works if the printer is in the same network segment as the computers. A complete address from the printer's manual (beginning with ipp:// or ipps://) is taken as it is.", pUriResult: "Written to the file as: ",
       pDesc: "Description", pLoc: "Location", addPrinter: "Add printer",
       roomsList: "Rooms", roomItem: "Room", roomName: "Name", roomNameHint: "Letters a–z and digits, for example r204",
       roomPrinters: "Printers of this room", noPrinters: "No printers yet: add them above.",
@@ -1155,7 +1176,7 @@ var GoldfishCore = (function () {
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
       roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
-      pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print, oder mit dem Bonjour-Namen des Druckers ipp://hp-lehrerzimmer.local/ipp/print (nur im selben Netzwerksegment)",
+      pUri: "Adresse", pUriHint: "Die IP-Adresse des Druckers (zum Beispiel 192.168.10.25), sein Name im Schulnetz (zum Beispiel drucker-lz.schule.example) oder sein Bonjour-Name (zum Beispiel hp-lehrerzimmer). Der Bonjour-Name ist der Name, den der Drucker selbst im Netz meldet; er steht auf seiner Netzwerk-Statusseite oder dem Netzwerk-Ausdruck. Windows zeigt manchmal eine andere Bezeichnung. Er funktioniert nur, wenn der Drucker im selben Netzwerksegment wie die Rechner steht. Eine vollständige Adresse aus der Anleitung des Druckers (beginnt mit ipp:// oder ipps://) wird so übernommen.", pUriResult: "In der Datei steht dann: ",
       pDesc: "Beschreibung", pLoc: "Standort", addPrinter: "Drucker hinzufügen",
       roomsList: "Räume", roomItem: "Raum", roomName: "Name", roomNameHint: "Buchstaben a–z und Ziffern, zum Beispiel r204",
       roomPrinters: "Drucker dieses Raums", noPrinters: "Noch keine Drucker: oben hinzufügen.",
@@ -1261,6 +1282,25 @@ var GoldfishCore = (function () {
     });
     if (opts.onchange) input.addEventListener("change", opts.onchange);
     return input;
+  }
+
+  // The printer address: typed as a host name, an IP address or a complete
+  // address (C.printerUri); the file gets the complete address, shown below.
+  function uriField(topic, p, order) {
+    var result = el("span", { cls: "result", "aria-live": "polite" });
+    function show() {
+      var uri = p.get("uri");
+      result.textContent = "";
+      if (typeof uri === "string" && uri.trim()) result.append(t("pUriResult"), el("code", { text: uri }));
+    }
+    var input = text(topic, p, "uri", { order: order, parse: C.printerUri, after: show });
+    var box = field(t("pUri"), input, t("pUriHint"));
+    result.id = input.id + "-result";
+    input.setAttribute("aria-describedby", input.id + "-result " + input.id + "-hint");
+    box.classList.add("wide");
+    box.insertBefore(result, box.lastChild);
+    show();
+    return box;
   }
 
   function changed(topic) {
@@ -1462,7 +1502,7 @@ var GoldfishCore = (function () {
         field(t("pName"), text(topic, p, "name", { order: order,
           after: function (v) { renameRefs(old, v); old = v; },
           onchange: function () { redrawRooms(); } }), t("pNameHint")),
-        field(t("pUri"), text(topic, p, "uri", { order: order }), t("pUriHint")),
+        uriField(topic, p, order),
         field(t("pDesc"), text(topic, p, "description", { order: order, emptyDeletes: true })),
         field(t("pLoc"), text(topic, p, "location", { order: order, emptyDeletes: true }))] })]));
     });

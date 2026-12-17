@@ -11,9 +11,9 @@ The website with a step-by-step guide and screenshots is
 <https://goldfish-os.wi7.net/> ([German](https://goldfish-os.wi7.net/de/)). The full
 specification is [docs/SPEC.md](docs/SPEC.md).
 
-> **Status: release candidate.** [v1.0-rc6](https://github.com/wi-wissen/goldfish-os/releases/tag/v1.0-rc6)
+> **Status: release candidate.** [v2.0-rc1](https://github.com/wi-wissen/goldfish-os/releases/tag/v2.0-rc1)
 > is marked "Pre-release" on GitHub: it has been tested in virtual machines only (see
-> [Tested and not tested](#tested-and-not-tested)). Version 1.0 follows once the open
+> [Tested and not tested](#tested-and-not-tested)). Version 2.0 follows once the open
 > checks on real computers have passed. Try a release candidate on a few devices before
 > you install it on a whole school.
 
@@ -530,10 +530,13 @@ What happens to the files:
   not on the stick go back to the default; without `network.json` the device keeps its
   Wi-Fi, without `admin.json` its admin password (a `network.json` without
   `wifi.password` keeps the saved password).
-- **An image older than this format** is refused by the installer before it erases
-  anything: such an image has no label `io.github.wi-wissen.goldfish-os.config-version`
-  (read with `skopeo inspect` from the stick or the registry) and could not apply the
-  files. This matters for the network stick, which installs whatever `:latest` is.
+- **An image that cannot read the stick's files yet** is refused by the installer
+  before it erases anything. Every image carries the label
+  `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from the
+  stick or the registry), the version of the file format it reads; the installer needs
+  at least the version it writes. The number rises only with a breaking change of the
+  file format, so an older stick keeps working with newer images, and a stick only has
+  to be made anew after such a change. Images before version 2 have no label.
 
 ### device.json
 
@@ -685,9 +688,13 @@ growing pauses. A printer can belong to several rooms.
 A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for
 example `ipp://hp-lehrerzimmer.local/ipp/print`: the device resolves `.local` names
 with Avahi (nss-mdns), so CUPS reaches the printer at whatever address it has. The
-host name is on the printer's network page or configuration report, not the longer
-service name print dialogs show; mDNS works only within one network segment (not
-across a router or VLAN). The VM test sets up one test printer by such a name.
+host name is the name the printer announces itself, on its network status page or
+printout, not always the longer label Windows or print dialogs show; mDNS works only
+within one network segment (not across a router or VLAN). The VM test sets up one test
+printer by such a name. The configuration editor builds the address from what is typed:
+a name without a dot becomes `ipp://NAME.local/ipp/print`, a name with dots or an IP
+address `ipp://HOST/ipp/print`, and a complete `ipp://` or `ipps://` address is kept;
+it shows the address it writes.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |

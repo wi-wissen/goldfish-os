@@ -263,7 +263,7 @@ def canonical(value):
 HARNESS = r"""
 const fs = require("fs");
 const vm = require("vm");
-const [coreFile, casesFile] = process.argv.slice(2);
+const [coreFile, casesFile, urisFile] = process.argv.slice(2);
 const context = { TextEncoder, TextDecoder, Uint8Array, DataView };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(coreFile, "utf8") + "\nthis.GoldfishCore = GoldfishCore;", context);
@@ -284,8 +284,30 @@ const out = cases.map(([name, b64]) => {
 const files = cases.slice(0, 3).map(([name, b64], i) => ({ name: i + "-" + name, data: new Uint8Array(Buffer.from(b64, "base64")) }));
 const zipped = C.zip(files, new Date(2026, 11, 17, 10, 30, 0));
 const back = C.unzipEntries(zipped).map((e) => [e.name, e.method, Buffer.from(e.data).toString("base64")]);
-process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back }));
+const uris = JSON.parse(fs.readFileSync(urisFile, "utf8")).map((value) => C.printerUri(value));
+process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, uris }));
 """
+
+# The printer address field: what a person types, and what the page writes
+# to rooms.json (None: kept as typed, and the checks refuse it). Every
+# address the page builds must pass the installer's check.
+PRINTER_URIS = [
+    ("hp-lehrerzimmer", "ipp://hp-lehrerzimmer.local/ipp/print"),
+    ("  HP-Lehrerzimmer ", "ipp://HP-Lehrerzimmer.local/ipp/print"),
+    ("hp-lehrerzimmer.local", "ipp://hp-lehrerzimmer.local/ipp/print"),
+    ("192.168.10.25", "ipp://192.168.10.25/ipp/print"),
+    ("192.168.10.25:631", "ipp://192.168.10.25:631/ipp/print"),
+    ("drucker-lz.schule.example", "ipp://drucker-lz.schule.example/ipp/print"),
+    ("drucker-lz.schule.example.", "ipp://drucker-lz.schule.example/ipp/print"),
+    ("fd00::25", "ipp://[fd00::25]/ipp/print"),
+    ("[fd00::25]:631", "ipp://[fd00::25]:631/ipp/print"),
+    ("ipp://192.168.10.25/ipp/print", "ipp://192.168.10.25/ipp/print"),
+    ("ipps://drucker.schule.example/printers/lz", "ipps://drucker.schule.example/printers/lz"),
+    ("http://192.168.10.25", None),
+    ("HP LaserJet", None),
+    ("2041", None),
+    ("", None),
+]
 
 node = shutil.which("node")
 if not node:
@@ -297,8 +319,11 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write(HARNESS)
     with open(os.path.join(tmp, "cases.json"), "w", encoding="utf-8") as f:
         json.dump([[name, base64.b64encode(raw).decode()] for name, raw in CASES], f)
+    with open(os.path.join(tmp, "uris.json"), "w", encoding="utf-8") as f:
+        json.dump([typed for typed, _ in PRINTER_URIS], f)
     run = subprocess.run([node, os.path.join(tmp, "harness.js"), os.path.join(tmp, "core.js"),
-                          os.path.join(tmp, "cases.json")], capture_output=True, text=True)
+                          os.path.join(tmp, "cases.json"), os.path.join(tmp, "uris.json")],
+                         capture_output=True, text=True)
     if run.returncode:
         sys.exit("check-config-editor: the page's script failed in node:\n" + run.stderr)
     result = json.loads(run.stdout)
@@ -344,10 +369,29 @@ with tempfile.TemporaryDirectory() as tmp:
 if [[n, m, base64.b64decode(d)] for n, m, d in result["back"]] != [[f"{i}-{n}", 0, r] for i, (n, r) in enumerate(CASES[:3])]:
     problems.append("the page does not read its own ZIP back")
 
+def uri_problems(uri):
+    rooms = {"version": 1, "printers": [{"name": "P", "uri": uri}]}
+    try:
+        gc.check_data("rooms", rooms)
+    except gc.ConfigError as error:
+        return error.text()
+    return None
+
+
+for (typed, expected), got in zip(PRINTER_URIS, result["uris"]):
+    want = typed if expected is None else expected
+    if got != want:
+        problems.append(f"printer address {typed!r}: the page writes {got!r}, expected {want!r}")
+    elif expected is not None and uri_problems(got):
+        problems.append(f"printer address {typed!r}: the installer refuses {got!r}: {uri_problems(got)}")
+    elif expected is None and typed.strip() and not uri_problems(got):
+        problems.append(f"printer address {typed!r}: kept as typed, but the installer accepts it")
+
 if problems:
     print("The configuration editor (site/config/editor.html) and the installer's checks disagree:\n")
     for p in problems:
         print("-", p)
     sys.exit(1)
 print(f"Configuration editor: {len(CASES)} files checked the same as the installer, "
-      f"{len(EXAMPLE_NAMES)} examples written back unchanged, ZIP and Content-Security-Policy fine.")
+      f"{len(EXAMPLE_NAMES)} examples written back unchanged, {len(PRINTER_URIS)} printer addresses built "
+      "as expected, ZIP and Content-Security-Policy fine.")

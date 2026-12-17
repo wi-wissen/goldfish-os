@@ -651,12 +651,12 @@ if [ "$mode" = network ]; then
         if $german; then
             check_screen 05-image-too-old.png --rule --margin --forbid '[a-zß]Ä' \
                 --expect "Die Installation wurde abgebrochen:" \
-                --expect "ist älter als dieser Installationsstick: Es kann die Konfigurationsdateien nicht lesen" \
+                --expect "kann die Konfigurationsdateien dieses Sticks noch nicht lesen: Sie brauchen Konfigurationsversion 1" \
                 --expect "Es wurde nichts gelöscht."
         else
             check_screen 05-image-too-old.png --rule --margin \
                 --expect "The installation stopped:" \
-                --expect "is older than this installer stick: it cannot read the configuration files" \
+                --expect "cannot read the configuration files of this stick yet: they need configuration version 1" \
                 --expect "Nothing was erased."
         fi
         grep -a -E 'STATE (remove-stick-now|installing)' "$artifacts/installer.log" &&
