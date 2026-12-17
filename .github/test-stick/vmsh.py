@@ -18,14 +18,20 @@ import time
 path, timeout, command = sys.argv[1], float(sys.argv[2]), sys.argv[3]
 nonce = secrets.token_hex(4)
 encoded = base64.b64encode(command.encode()).decode()
-line = (f"\x15stty -echo -onlcr cols 400 2>/dev/null; echo {encoded} | base64 -d > /tmp/vmsh.{nonce}; "
-        f"bash /tmp/vmsh.{nonce} 2>&1; echo __D\"\"ONE_{nonce} $?\n")
+# A tty line holds at most 4096 characters: send the script as a here
+# document in short lines; mark where its output starts and ends.
+chunks = [encoded[i:i + 200] for i in range(0, len(encoded), 200)]
+line = (f"\x15stty -echo -onlcr cols 400 2>/dev/null; PS1=''; PS2=''\n"
+        f"base64 -d > /tmp/vmsh.{nonce} <<'__B64__'\n" + "\n".join(chunks) + "\n__B64__\n"
+        f"echo __S\"\"TART_{nonce}; bash /tmp/vmsh.{nonce} 2>&1; echo __D\"\"ONE_{nonce} $?\n")
 deadline = time.monotonic() + timeout
 try:
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(timeout)
     s.connect(path)
-    s.sendall(line.encode())
+    for part in line.split("\n"):
+        s.sendall((part + "\n").encode() if part else b"")
+        time.sleep(0.02)
     buf = b""
     pattern = re.compile(rb"__DONE_" + nonce.encode() + rb" (\d+)")
     while time.monotonic() < deadline:
@@ -39,9 +45,9 @@ try:
         buf += chunk
         m = pattern.search(buf)
         if m:
-            text = buf[:m.start()].decode(errors="replace").replace("\r", "")
-            # Drop the echoed command line, if the tty echoed it.
-            text = "\n".join(l for l in text.split("\n") if encoded[:40] not in l)
+            start = buf.rfind(b"__START_" + nonce.encode(), 0, m.start())
+            body = buf[start + len(b"__START_") + len(nonce):m.start()] if start >= 0 else buf[:m.start()]
+            text = body.decode(errors="replace").replace("\r", "")
             sys.stdout.write(text.lstrip("\n"))
             sys.exit(int(m.group(1)))
 except OSError as e:
