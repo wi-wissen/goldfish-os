@@ -12,7 +12,10 @@ list of every key. This check fails when
 - the README and the two site pages do not document the same keys, file by
   file, or a key that an example uses is not documented;
 - an example file does not pass the installer's checks (the placeholder
-  admin password "change-me" aside, which the checks refuse on purpose).
+  admin password "change-me" aside, which the checks refuse on purpose);
+- the example netdrives.json does not pass the check of "My files"
+  (netdrives/goldfish-netdrives --check), which reads that file on the
+  device (skipped if a school left netdrives/ out).
 
 Run from anywhere: python3 build/check-config-docs.py
 """
@@ -21,6 +24,7 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -127,6 +131,14 @@ for name, content in examples.items():
         goldfish_config.check_data(topic, data)
     except goldfish_config.ConfigError as error:
         problems.append(f"installer/stick/examples/{name}: {error.text()}")
+
+netdrives_tool = os.path.join(REPO, "netdrives/goldfish-netdrives")
+if os.path.exists(netdrives_tool):
+    result = subprocess.run([sys.executable, "-I", netdrives_tool, "--check", os.path.join(EXAMPLES, "netdrives.json")],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        problems.append("installer/stick/examples/netdrives.json: goldfish-netdrives --check refuses it: "
+                        + (result.stdout + result.stderr).strip())
 
 if problems:
     print("The documentation of the configuration package does not match the examples:", file=sys.stderr)

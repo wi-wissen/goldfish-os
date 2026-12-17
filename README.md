@@ -181,28 +181,17 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   no keyring entry, nothing in the journal or on a command line (checked by the VM
   test). A wrong password is not tried on the other drives, so that an account is not
   locked by repeated tries.
-- **Configuration.** The device reads `/etc/goldfish/config/netdrives.json`, a list of
-  services; `netdrives/netdrives.json.example` shows the format:
-
-  ```json
-  [
-    {"name": "Schulserver", "domain": "SCHULE", "drives": [
-      {"name": "Eigene Dateien", "url": "smb://server.schule.local/{user}$"},
-      {"name": "Tauschlaufwerk", "url": "smb://server.schule.local/tausch"}]},
-    {"name": "LernSax", "drives": [
-      {"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}]}
-  ]
-  ```
-
-  `url` starts with `smb://`, `dav://` (unencrypted, only inside the school network) or
-  `davs://`; `{user}` is replaced by the typed username. `domain` is optional and used
-  for `smb` only; without it a user may type `DOMAIN\name`. Two or three services are
-  offered as buttons, more in a list. To check a file on a device:
-  `/usr/libexec/goldfish-netdrives/goldfish-netdrives --check FILE`. An invalid file
-  leaves the feature off and writes one line to the journal
-  (`sudo journalctl _SYSTEMD_USER_UNIT=goldfish-netdrives.service`). The
-  admin can place the file by hand:
-  `sudo install -D -m 0644 netdrives.json /etc/goldfish/config/netdrives.json`.
+- **Configuration.** `netdrives.json` of the [configuration package](#netdrivesjson)
+  (keys and example there): on the installer stick, or later with *Read from stick* in
+  *Device setup*, whose page *Network drives* shows the services. The device keeps it
+  as `/etc/goldfish/config/netdrives.json`, which the window reads. `dav://` is
+  unencrypted, only for inside the school network. Without `domain` a user may type
+  `DOMAIN\name` for `smb`. Two or three services are offered as buttons, more in a list.
+  The package check refuses a file that *Meine Dateien* could not use; on a device,
+  `/usr/libexec/goldfish-netdrives/goldfish-netdrives --check FILE` checks a file the
+  same way. A file that is invalid anyway (placed by hand) leaves the feature off and
+  writes one line to the journal
+  (`sudo journalctl _SYSTEMD_USER_UNIT=goldfish-netdrives.service`).
 - **LocalSend.** While someone is signed in, LocalSend shows other devices
   "username (device name)" instead of the device name; *Abmelden* sets it back. LocalSend
   reads the name only when it starts, so a running LocalSend is restarted for it.
@@ -689,10 +678,11 @@ A room that is neither listed nor covered by `"default"` gets no printer.
 
 ### netdrives.json
 
-Network drives for the sign-in window "Meine Dateien" (a separate tool, not part of
-this image). The device only checks and stores the file (`/etc/goldfish/config/netdrives.json`,
-readable for everyone). A list of servers, each with drives; no `"version"`. Without it:
-no network drives.
+Network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)):
+stored as `/etc/goldfish/config/netdrives.json` (readable for everyone), where the window
+reads it at the start of the session. A list of servers, each with drives; no
+`"version"`. Without it: no network drives, and nothing of *Meine Dateien* starts or
+shows.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
@@ -701,7 +691,9 @@ no network drives.
 | `[].drives[].name` | text | the drive's name | required |
 | `[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
 
-Further keys are left to the network drive tool and not refused.
+A `url` has no spaces (write `%20`), no user name before the server and no `?` or `#`;
+the services' names differ. The checks are the same as those of *Meine Dateien*
+(`goldfish-netdrives --check`), so that a file the device accepts is also used.
 
 <!-- example: netdrives.json -->
 ```json

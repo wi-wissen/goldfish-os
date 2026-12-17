@@ -21,9 +21,13 @@ ext_dir=/usr/share/gnome-shell/extensions/${uuid}
 rpm -q gvfs gvfs-smb python3-gobject libadwaita gtk4
 install -D -m 0755 "$src/goldfish-netdrives" /usr/libexec/goldfish-netdrives/goldfish-netdrives
 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' /usr/libexec/goldfish-netdrives/goldfish-netdrives
-# The example must pass the program's own check.
-/usr/libexec/goldfish-netdrives/goldfish-netdrives --check "$src/netdrives.json.example"
-install -D -m 0644 "$src/netdrives.json.example" /usr/share/goldfish-netdrives/netdrives.json.example
+# The program's check runs with the image's Python. The format is that of
+# netdrives.json in the configuration package; its example is
+# installer/stick/examples/netdrives.json, which build/check-config-docs.py
+# also checks with this program.
+printf '%s\n' '[{"name": "S", "drives": [{"name": "D", "url": "smb://srv/{user}$"}]}]' > /tmp/netdrives-check.json
+/usr/libexec/goldfish-netdrives/goldfish-netdrives --check /tmp/netdrives-check.json
+rm /tmp/netdrives-check.json
 
 # Its window's name and icon (no start menu entry), and the user unit that
 # starts it in the session of schule if the configuration file exists.
