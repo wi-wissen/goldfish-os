@@ -60,7 +60,7 @@ jobs:
       - name: Install QEMU and test tools
         # ffmpeg, python3-docx: test files; python3-pil, tesseract: checking
         # screenshots; poppler-utils: checking the PDFs of LibreOffice;
-        # cups-ipp-utils: ippeveprinter, the test printers of check 27.
+        # cups-ipp-utils: ippeveprinter, the test printers of check 27 (rooms.json).
         run: |
           set -euo pipefail
           # A third-party source on the runner (packages.microsoft.com) sometimes

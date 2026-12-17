@@ -68,10 +68,12 @@
 #        check 26 LocalSend tells other devices the device name as its alias
 #                 (multicast announcement and HTTP API), also after the
 #                 device was renamed and restarted
-#        check 27 printers.json: only the printers of the device's room (two
-#                 ippeveprinter instances on the runner, rules per room and
-#                 "default") are set up with driverless IPP, automatic
-#                 discovery is off; without printers.json it is on again
+#        check 27 rooms.json: only the printers of the device's room (two
+#                 ippeveprinter instances on the runner; a room of the list,
+#                 a room not in the list gets "default_printers"; an unknown
+#                 key in a room is accepted) are set up with driverless IPP,
+#                 automatic discovery is off; Device setup's page Rooms;
+#                 without rooms.json discovery is on again
 #        check 28 apps.json removes an app of the image's list, and without
 #                 it the app comes back
 #        check 29 the configuration package: stored in /etc/goldfish/config
@@ -2609,7 +2611,7 @@ sleep 25
 screenshot update-now.png
 stop_as_root goldfish-test-update-now
 # Device setup: one screenshot per page (the tool's --page option).
-for page in device network apps desktop printers netdrives; do
+for page in device network apps desktop rooms netdrives; do
     show_as_root "goldfish-test-device-setup-${page}" "goldfish-device-setup --page ${page}"
     sleep 8
     screenshot "device-setup-${page}.png"
@@ -2660,10 +2662,11 @@ apply_json '{"desktop": {"version": 1, "pointer": {"touchpad_speed": -0.3}}}'
 pass "Device setup: without a wallpaper in desktop.json the device's wallpaper is removed and the image's used at once"
 
 if section system; then
-log "check 27: printers.json sets up the printers of the device's room"
+log "check 27: rooms.json sets up the printers of the device's room"
 # Two IPP Everywhere printers on the runner (ippeveprinter of CUPS, without
-# DNS-SD), which the VM reaches at 10.0.2.2. The rules: room "test" gets
-# Goldfish-A, every other room ("default") Goldfish-B.
+# DNS-SD), which the VM reaches at 10.0.2.2. Room "test" gets Goldfish-A,
+# a room not in the list ("default_printers") Goldfish-B. "teacher_pc" is
+# a key this image does not know: it must be ignored, not refused.
 mkdir -p "$work/ipp-a" "$work/ipp-b"
 ippeveprinter -p 8631 -r off -k -d "$work/ipp-a" "Goldfish A" > "$artifacts/ippeveprinter-a.log" 2>&1 &
 ippeveprinter -p 8632 -r off -k -d "$work/ipp-b" "Goldfish B" > "$artifacts/ippeveprinter-b.log" 2>&1 &
@@ -2671,16 +2674,21 @@ sleep 2
 for port in 8631 8632; do
     timeout 5 bash -c "exec 3<> /dev/tcp/127.0.0.1/${port}" || fail "ippeveprinter does not listen on port ${port} (ippeveprinter-*.log)"
 done
-printers_json='{"version": 1,
+rooms_json='{"version": 1,
+  "rooms": [
+    {"name": "test", "printers": ["Goldfish-A"], "teacher_pc": "test-01"},
+    {"name": "r204", "printers": ["Goldfish-B", "Goldfish-A"]},
+    {"name": "library"}
+  ],
   "printers": [
     {"name": "Goldfish-A", "uri": "ipp://10.0.2.2:8631/ipp/print", "description": "Printer A", "location": "Room test"},
     {"name": "Goldfish-B", "uri": "ipp://10.0.2.2:8632/ipp/print", "description": "Printer B"}
   ],
-  "rooms": {"test": ["Goldfish-A"], "default": ["Goldfish-B"]}}'
+  "default_printers": ["Goldfish-B"]}'
 # Waits until goldfish-printers.service has run since a moment and prints the queues.
 wait_printers() { # since what
     local deadline=$((SECONDS + 180))
-    until vm_ssh "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No printers.json'"; do
+    until vm_ssh "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No rooms.json'"; do
         [ $SECONDS -lt $deadline ] || {
             vm_root "journalctl -b --no-pager -u goldfish-printers.service" > "$artifacts/goldfish-printers.log" 2>&1 || true
             fail "goldfish-printers.service did not finish within 3 minutes ($2; goldfish-printers.log)"
@@ -2692,26 +2700,42 @@ wait_printers() { # since what
 lp_queues() { vm_ssh "LC_ALL=C lpstat -v 2> /dev/null | sed -n 's/^device for \([^:]*\): .*/\1/p' | sort | tr '\n' ' '"; }
 since=$(vm_ssh date +%s)
 stick_from_config
-printf '%s\n' "$printers_json" | vm_ssh "cat > /tmp/goldfish-printers.json"
-vm_root "mv /tmp/goldfish-printers.json /root/stick/printers.json"
-read_stick read-stick-printers.txt || fail "Read from stick with printers.json failed"
-wait_printers "$since" "printers.json for room test" | tee "$artifacts/printers-room-test.log"
+printf '%s\n' "$rooms_json" | vm_ssh "cat > /tmp/goldfish-rooms.json"
+vm_root "mv /tmp/goldfish-rooms.json /root/stick/rooms.json"
+read_stick read-stick-rooms.txt || fail "Read from stick with rooms.json (a room with the unknown key teacher_pc) failed"
+[ "$(vm_ssh "jq -r '.rooms[0].teacher_pc' /etc/goldfish/config/rooms.json")" = test-01 ] ||
+    fail "rooms.json was not stored as it is on the stick"
+wait_printers "$since" "rooms.json for room test" | tee "$artifacts/printers-room-test.log"
 queues=$(lp_queues)
 vm_ssh "LC_ALL=C lpstat -v; LC_ALL=C lpstat -d; LC_ALL=C lpoptions -p Goldfish-A" | tee "$artifacts/printers-room-test.txt" || true
 [ "$queues" = "Goldfish-A " ] || fail "the queues are '${queues}', expected only Goldfish-A (printers-room-test.txt)"
 vm_ssh "LC_ALL=C lpstat -v Goldfish-A" | grep -q 'ipp://10.0.2.2:8631/ipp/print' || fail "Goldfish-A does not print to ipp://10.0.2.2:8631/ipp/print"
 vm_ssh "LC_ALL=C lpstat -d" | grep -q 'Goldfish-A' || fail "Goldfish-A is not the default printer"
-[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed still runs although printers.json lists the printers"
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed still runs although rooms.json lists the printers"
 vm_root "systemctl start cups-browsed.service" || true
-[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed can be started although printers.json exists"
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed can be started although rooms.json exists"
 # A print job reaches the printer (information: the queue's setup decides).
 vm_ssh "lp -d Goldfish-A -t goldfish-test /usr/share/cups/data/testprint" || true
 for _ in $(seq 20); do [ -n "$(ls -A "$work/ipp-a")" ] && break; sleep 3; done
 find "$work/ipp-a" -type f | tee "$artifacts/ippeveprinter-a-jobs.txt"
 if [ -n "$(ls -A "$work/ipp-a")" ]; then echo "the test page reached ippeveprinter A"; else echo "note: no job file at ippeveprinter A"; fi
-pass "check 27: printers.json for room test set up exactly Goldfish-A (ipp://10.0.2.2:8631/ipp/print, driverless, default printer); cups-browsed is off and does not start (printers-room-test.txt)"
+pass "check 27: rooms.json (a room with the unknown key teacher_pc accepted and kept) for room test set up exactly Goldfish-A (ipp://10.0.2.2:8631/ipp/print, driverless, default printer); cups-browsed is off and does not start (printers-room-test.txt)"
+# Device setup's page Rooms (German UI): this device's room, its printers
+# and the room list.
+mkdir -p "$artifacts/site-shots"
+wake_screen
+show_as_root goldfish-test-device-setup-rooms "goldfish-device-setup --page rooms"
+sleep 8
+screenshot device-setup-rooms-test.png
+stop_as_root goldfish-test-device-setup-rooms
+cp "$artifacts/device-setup-rooms-test.png" "$artifacts/site-shots/device-setup-rooms.png"
+ocr device-setup-rooms-test.png > /dev/null
+for text in "Räume" "Goldfish-A" "library"; do
+    grep -q "$text" "$artifacts/device-setup-rooms-test.txt" || fail "Device setup's page Rooms does not show ${text} (device-setup-rooms-test.png)"
+done
+pass "check 27: Device setup's page Rooms shows the device's room, Goldfish-A and the room list (device-setup-rooms-test.png)"
 
-log "check 27: another room gets the printers of \"default\""
+log "check 27: a room not in the list gets \"default_printers\""
 since=$(vm_ssh date +%s)
 apply_json '{"device": {"version": 1, "room": "lab", "number": "02"}}'
 wait_printers "$since" "room lab" > "$artifacts/printers-room-lab.log"
@@ -2721,20 +2745,20 @@ since=$(vm_ssh date +%s)
 apply_json '{"device": {"version": 1, "room": "test", "number": "02"}}'
 wait_printers "$since" "back in room test" > /dev/null
 [ "$(lp_queues)" = "Goldfish-A " ] || fail "back in room test the queues are '$(lp_queues)', expected only Goldfish-A"
-pass "check 27: renamed into room lab the device has only Goldfish-B (rule default), back in room test only Goldfish-A"
+pass "check 27: renamed into room lab (not in the list) the device has only Goldfish-B (default_printers), back in room test only Goldfish-A"
 
-log "check 27: without printers.json, automatic discovery again"
+log "check 27: without rooms.json, automatic discovery again"
 since=$(vm_ssh date +%s)
 stick_from_config
-vm_root "rm /root/stick/printers.json"
-read_stick read-stick-no-printers.txt || fail "Read from stick without printers.json failed"
-wait_printers "$since" "without printers.json" > "$artifacts/printers-none.log"
-[ -z "$(lp_queues)" ] || fail "without printers.json the queues '$(lp_queues)' are left"
+vm_root "rm /root/stick/rooms.json"
+read_stick read-stick-no-rooms.txt || fail "Read from stick without rooms.json failed"
+wait_printers "$since" "without rooms.json" > "$artifacts/printers-none.log"
+[ -z "$(lp_queues)" ] || fail "without rooms.json the queues '$(lp_queues)' are left"
 sleep 5
-[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run again without printers.json"
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run again without rooms.json"
 vm_root "rm -rf /root/stick"
 kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
-pass "check 27: Read from stick without printers.json removed Goldfish-A and started cups-browsed again"
+pass "check 27: Read from stick without rooms.json removed Goldfish-A and started cups-browsed again"
 
 log "check 28: apps.json removes an app of the image's list"
 since=$(vm_ssh date +%s)
@@ -2792,13 +2816,19 @@ cat > "$work/site-config/desktop.json" <<'JSON'
  "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}, {"title": "Stundenplan", "url": "https://example.org/plan"}],
  "pointer": {"touchpad_speed": 0.3}}
 JSON
-cat > "$work/site-config/printers.json" <<'JSON'
+cat > "$work/site-config/rooms.json" <<'JSON'
 {"version": 1,
+ "rooms": [
+   {"name": "r204", "printers": ["Raum-204", "Lehrerzimmer"]},
+   {"name": "r205", "printers": ["Raum-205", "Lehrerzimmer"]},
+   {"name": "bibliothek", "printers": ["Lehrerzimmer"]}
+ ],
  "printers": [
    {"name": "Raum-204", "uri": "ipp://192.168.10.25/ipp/print", "description": "Drucker Raum 204", "location": "Raum 204"},
+   {"name": "Raum-205", "uri": "ipp://192.168.10.26/ipp/print", "description": "Drucker Raum 205", "location": "Raum 205"},
    {"name": "Lehrerzimmer", "uri": "ipps://drucker-lz.schule.example/ipp/print", "description": "Drucker Lehrerzimmer", "location": "Lehrerzimmer"}
  ],
- "rooms": {"r204": ["Raum-204", "Lehrerzimmer"], "default": ["Lehrerzimmer"]}}
+ "default_printers": ["Lehrerzimmer"]}
 JSON
 cat > "$work/site-config/netdrives.json" <<'JSON'
 [{"name": "Schulserver", "domain": "SCHULE", "drives": [
@@ -2814,7 +2844,7 @@ vm_root "cp -a /etc/goldfish/config /root/config.site && hostname > /root/hostna
     rm -rf /tmp/site-config" || true
 sleep 10
 wake_screen
-for page in device network apps desktop printers netdrives; do
+for page in device network apps desktop rooms netdrives; do
     show_as_root "goldfish-site-device-setup-${page}" "goldfish-device-setup --page ${page}"
     sleep 8
     screenshot "site-device-setup-${page}.png"
@@ -2826,7 +2856,7 @@ show_as_root goldfish-site-read-stick "goldfish-device-setup --read-stick /root/
 sleep 10
 screenshot site-device-setup-read-stick.png
 stop_as_root goldfish-site-read-stick
-vm_root "printf '{\n  \"version\": 1,\n  \"printers\": [\n    {\"name\": \"Raum-204\", \"uri\": \"ipp://192.168.10.25/ipp/print\",}\n  ]\n}\n' > /root/stick-site/printers.json"
+vm_root "printf '{\n  \"version\": 1,\n  \"printers\": [\n    {\"name\": \"Raum-204\", \"uri\": \"ipp://192.168.10.25/ipp/print\",}\n  ]\n}\n' > /root/stick-site/rooms.json"
 show_as_root goldfish-site-read-stick-error "goldfish-device-setup --read-stick /root/stick-site"
 sleep 10
 screenshot site-device-setup-read-stick-error.png
