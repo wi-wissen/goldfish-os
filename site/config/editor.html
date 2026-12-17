@@ -1,0 +1,1690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g/gUcqBRhS/vcHGtuy5kb+7bKGBbIy0ROUWNkjv3xyc=' 'sha256-wvm4Eg1Y43VL3tgDXNCzcZCk3Jj+73WzWtHpnP2ghVU='; style-src 'sha256-7bPJInHps0x/Klh0iDJ68lqcZ5WSL7aPokVAGAV2ixc='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Configuration editor – Goldfish OS</title>
+  <link rel="icon" href="data:,">
+  <style>
+:root {
+  --orange: #f5821f; --amber: #ffb000; --navy: #1b2b4b; --light: #f2f4f8;
+  --bg: var(--light); --surface: #fff; --text: var(--navy); --muted: #4a5878;
+  --line: #d3d9e6; --bad: #b3261e; --bad-bg: #fdecea; --ok: #1e6b3a; --accent: #a34a07;
+  color-scheme: light;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Cantarell, "Noto Sans", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+.wrap { max-width: 62rem; margin: 0 auto; padding: 0 1rem; }
+header.top { background: var(--navy); color: var(--light); padding: 1rem 0 1.25rem; }
+header.top .wrap { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; justify-content: space-between; }
+.brand { font-weight: 700; font-size: 1.1rem; }
+.brand b { color: var(--orange); }
+h1 { margin: .25rem 0 0; font-size: 1.6rem; line-height: 1.2; }
+.lang button { font: inherit; background: transparent; color: var(--light); border: 1px solid #c4cde0; border-radius: 999px; padding: .2rem .8rem; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--light); color: var(--navy); }
+.privacy { background: #e8f3ec; border: 1px solid #9ccfaf; border-radius: 12px; padding: .75rem 1rem; margin: 1rem 0; }
+.privacy strong { display: block; font-size: 1.05rem; }
+.toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
+.toolbar .grow { flex: 1 1 12rem; color: var(--muted); font-size: .9rem; }
+button, .button { font: inherit; border: 1px solid var(--navy); background: var(--surface); color: var(--navy); border-radius: 10px; padding: .45rem .9rem; cursor: pointer; }
+button.primary, .button.primary { background: var(--navy); color: var(--light); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.small { padding: .2rem .6rem; font-size: .9rem; }
+button.link { border: 0; background: none; color: var(--accent); text-decoration: underline; padding: 0; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, .button:focus-within { outline: 3px solid var(--amber); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.report { margin: 0 0 1rem; }
+.report:empty { display: none; }
+.report > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .6rem 1rem; }
+.report h2 { font-size: 1rem; margin: 0 0 .25rem; }
+.report ul { margin: 0; padding-left: 1.2rem; }
+.topic { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 1rem; margin: 0 0 1rem; }
+.topic.is-written { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange); }
+.topic h2 { font-size: 1.15rem; margin: 0; }
+.topic h2 code { font-size: 1.1rem; }
+.topic h2 span { font-weight: 400; color: var(--muted); }
+.state { font-size: .9rem; color: var(--muted); margin: .2rem 0 .75rem; }
+.is-written .state { color: var(--ok); font-weight: 600; }
+.note { font-size: .9rem; color: var(--muted); margin: 0 0 .75rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .5rem .9rem; }
+.field { display: flex; flex-direction: column; gap: .15rem; margin: 0 0 .5rem; min-width: 0; }
+.field > span.label { font-weight: 600; font-size: .95rem; }
+.hint { font-size: .85rem; color: var(--muted); }
+input[type="text"], input[type="password"], textarea { font: inherit; width: 100%; min-width: 0; border: 1px solid #8a96b0; border-radius: 8px; padding: .4rem .55rem; background: #fff; color: var(--navy); }
+textarea { min-height: 6rem; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .9rem; }
+.check { display: flex; gap: .45rem; align-items: flex-start; margin: .2rem 0 .5rem; }
+.check input { margin-top: .3rem; }
+.checks { display: flex; flex-wrap: wrap; gap: .1rem 1rem; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .8rem .3rem; margin: 0 0 .75rem; min-width: 0; }
+legend { font-weight: 700; padding: 0 .3rem; }
+.item { border-top: 1px dashed var(--line); padding: .6rem 0 .2rem; }
+.item:first-of-type { border-top: 0; }
+.item-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.item-head b { font-size: .95rem; }
+.problems { margin: .5rem 0 0; padding: .5rem .8rem .5rem 1.8rem; background: var(--bad-bg); color: var(--bad); border-radius: 10px; }
+.problems:empty { display: none; }
+.ok-line { color: var(--ok); font-size: .9rem; margin: .4rem 0 0; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; align-items: center; }
+details.preview { margin-top: .6rem; }
+details.preview summary { cursor: pointer; color: var(--accent); }
+pre.file { margin: .4rem 0 0; padding: .5rem .6rem; background: #0f1a30; color: #f2f4f8; border-radius: 10px; overflow-x: auto; font-size: .85rem; counter-reset: line; }
+pre.file span { display: block; }
+pre.file span::before { counter-increment: line; content: counter(line); display: inline-block; width: 2.2em; margin-right: .6em; text-align: right; color: #8a96b0; }
+.wrongpart { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: .5rem .8rem; margin: 0 0 .6rem; }
+.drop { position: fixed; inset: 0; background: rgba(27, 43, 75, .85); color: var(--light); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; text-align: center; padding: 2rem; z-index: 10; border: 6px dashed var(--orange); }
+.drop[hidden] { display: none; }
+footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
+@media (max-width: 30rem) {
+  h1 { font-size: 1.35rem; }
+  .topic { padding: .8rem; }
+}
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div>
+        <div class="brand">Goldfish <b>OS</b></div>
+        <h1 data-t="title">Configuration editor</h1>
+      </div>
+      <div class="lang" role="group" aria-label="Language / Sprache">
+        <button type="button" data-lang="en" lang="en">English</button>
+        <button type="button" data-lang="de" lang="de">Deutsch</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <div class="privacy">
+      <strong data-t="privacyHead">Nothing leaves your browser.</strong>
+      <span data-t="privacy">This page works without the internet. It loads nothing and sends nothing: the files you open or fill in here stay on this computer, and only you save them, with the download buttons.</span>
+    </div>
+    <p data-t="intro">Fill in the files you need, or open existing ones to change them. A section you do not touch produces no file; without a file the default applies. Every file is checked with the same rules as the installer.</p>
+
+    <div class="toolbar">
+      <label class="button primary"><span data-t="open">Open files…</span><input type="file" id="picker" class="visually-hidden" multiple accept=".json,.txt,.zip,application/json,application/zip"></label>
+      <button type="button" id="fresh" data-t="fresh">Start fresh</button>
+      <button type="button" id="zip" class="primary" data-t="zipAll">Download all (ZIP)</button>
+      <span class="grow" id="drophint" data-t="dropHint">Or drop the files (or a ZIP of them) anywhere on this page.</span>
+    </div>
+    <p class="note" id="zipstate"></p>
+    <div class="report" id="report" aria-live="polite"></div>
+
+    <div id="topics"></div>
+  </main>
+
+  <footer class="wrap">
+    <p data-t="footer">Copy the downloaded files to the top level of the stick's drive GOLDFISH, next to inventory.csv (unpack the ZIP first). The installer checks them again before it erases anything.</p>
+    <p><span data-t="docs">Every key is described on</span> <a href="https://goldfish-os.wi7.net/config/" id="docs">goldfish-os.wi7.net/config</a>.</p>
+  </footer>
+
+  <div class="drop" id="drop" hidden><span data-t="dropNow">Drop the files to open them.</span></div>
+
+  <script id="goldfish-core">
+/* The configuration package of Goldfish OS: reading, checking and writing
+   its files. A port of system/usr/lib/goldfish/goldfish_config.py (parse,
+   check_document) with the same messages in English and German; the build
+   check build/check-config-editor.py compares the two on a set of files
+   and fails on any difference. Plain functions without the page, so that
+   the check can run them in Node. */
+var GoldfishCore = (function () {
+  "use strict";
+
+  var VERSION = 1;
+  var TOPICS = ["device", "network", "secrets", "apps", "desktop", "rooms", "netdrives"];
+  var EXAMPLE_ADMIN_PASSWORD = "change-me";
+
+  // Python's str.isspace() and the \s of its re module.
+  var SPACE = "\\t\\n\\x0b\\x0c\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+  var HAS_SPACE = new RegExp("[" + SPACE + "]");
+  var STRIP = new RegExp("^[" + SPACE + "]+|[" + SPACE + "]+$", "g");
+  var NAME_PART = /^[a-z0-9]+$/;
+  var APP_ID = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$/;
+  var QUEUE_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+  var DOMAIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  var WEB_URL = new RegExp("^https?://[^" + SPACE + "]+$");
+
+  function strip(s) { return s.replace(STRIP, ""); }
+  function lower(s) { return s.toLowerCase(); }
+  function codePoints(s) { return Array.from(s).length; }
+  // re.match with a pattern ending in $, which also matches before a final newline.
+  function matches(re, s) { return re.test(s) || (s.slice(-1) === "\n" && re.test(s.slice(0, -1))); }
+
+  // A JSON number with a fraction or exponent and an integral value
+  // (0.0, 1e2): Python keeps it a float, and writes it as such.
+  function PyFloat(value) { this.value = value; }
+  function num(v) { return v instanceof PyFloat ? v.value : v; }
+  function isNumber(v) { return typeof v === "number" || v instanceof PyFloat; }
+
+  function floatRepr(v) {
+    if (v !== v) return "nan";
+    if (v === Infinity) return "inf";
+    if (v === -Infinity) return "-inf";
+    if (v === 0) return 1 / v < 0 ? "-0.0" : "0.0";
+    var m = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(v.toExponential());
+    var sign = m[1], digits = m[2] + (m[3] || ""), exp = parseInt(m[4], 10);
+    if (exp >= -4 && exp < 16) {
+      if (exp < 0) return sign + "0." + "0".repeat(-exp - 1) + digits;
+      while (digits.length < exp + 1) digits += "0";
+      return sign + digits.slice(0, exp + 1) + "." + (digits.slice(exp + 1) || "0");
+    }
+    var e = Math.abs(exp);
+    return sign + digits[0] + (digits.length > 1 ? "." + digits.slice(1) : "") +
+      "e" + (exp < 0 ? "-" : "+") + (e < 10 ? "0" : "") + e;
+  }
+
+  var NOT_PRINTABLE = /[\p{C}\p{Z}]/u;
+  function hex(n, width) { var s = n.toString(16); while (s.length < width) s = "0" + s; return s; }
+  function strRepr(s) {
+    var quote = s.indexOf("'") >= 0 && s.indexOf('"') < 0 ? '"' : "'";
+    var out = quote;
+    for (var i = 0; i < s.length;) {
+      var cp = s.codePointAt(i), ch = String.fromCodePoint(cp);
+      if (cp >= 0xd800 && cp <= 0xdfff) ch = s[i];
+      i += ch.length;
+      if (ch === quote || ch === "\\") out += "\\" + ch;
+      else if (ch === "\t") out += "\\t";
+      else if (ch === "\n") out += "\\n";
+      else if (ch === "\r") out += "\\r";
+      else if (cp < 0x20 || cp === 0x7f) out += "\\x" + hex(cp, 2);
+      else if (cp < 0x7f || !NOT_PRINTABLE.test(ch)) out += ch;
+      else if (cp < 0x100) out += "\\x" + hex(cp, 2);
+      else if (cp < 0x10000) out += "\\u" + hex(cp, 4);
+      else out += "\\U" + hex(cp, 8);
+    }
+    return out + quote;
+  }
+  // Python's repr() of a JSON value, as in "version 2 is not known".
+  function repr(v) {
+    if (v === null) return "None";
+    if (v === true) return "True";
+    if (v === false) return "False";
+    if (typeof v === "string") return strRepr(v);
+    if (v instanceof PyFloat) return floatRepr(v.value);
+    if (typeof v === "number") return Number.isInteger(v) ? String(v) : floatRepr(v);
+    if (Array.isArray(v)) return "[" + v.map(repr).join(", ") + "]";
+    return "{" + Array.from(v.entries()).map(function (e) { return strRepr(e[0]) + ": " + repr(e[1]); }).join(", ") + "}";
+  }
+
+  // --- Problems ---------------------------------------------------------------
+
+  function Problem(file, line, en, de) { this.file = file; this.line = line; this.en = en; this.de = de; }
+  Problem.prototype.text = function (german) {
+    var reason = german ? this.de : this.en;
+    if (this.line) return this.file + ", " + (german ? "Zeile" : "line") + " " + this.line + ": " + reason;
+    return this.file + ": " + reason;
+  };
+  function ConfigError(problems) { this.problems = problems; }
+  function problem(file, en, de, line) { return new ConfigError([new Problem(file, line || 0, en, de)]); }
+
+  // --- Reading the bytes of a file ----------------------------------------------
+
+  // The index (after a byte order mark) of the first byte that is not valid
+  // UTF-8, or -1.
+  function firstInvalidUtf8(b, from) {
+    for (var i = from; i < b.length;) {
+      var c = b[i], need, lo = 0x80, hi = 0xbf;
+      if (c < 0x80) { i++; continue; }
+      if (c >= 0xc2 && c <= 0xdf) need = 1;
+      else if (c === 0xe0) { need = 2; lo = 0xa0; }
+      else if ((c >= 0xe1 && c <= 0xec) || c === 0xee || c === 0xef) need = 2;
+      else if (c === 0xed) { need = 2; hi = 0x9f; }
+      else if (c === 0xf0) { need = 3; lo = 0x90; }
+      else if (c >= 0xf1 && c <= 0xf3) need = 3;
+      else if (c === 0xf4) { need = 3; hi = 0x8f; }
+      else return i - from;
+      for (var k = 1; k <= need; k++) {
+        var d = b[i + k];
+        if (d === undefined) return i - from;
+        if (k === 1 ? d < lo || d > hi : d < 0x80 || d > 0xbf) return i - from;
+      }
+      i += need + 1;
+    }
+    return -1;
+  }
+
+  function decode(file, b) {
+    if ((b.length >= 2 && ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff))) || b.indexOf(0) >= 0) {
+      throw problem(file,
+        "the file is saved as UTF-16 (\"Unicode\"). Open it in an editor and save it again with the encoding UTF-8.",
+        "die Datei ist als UTF-16 (\"Unicode\") gespeichert. Bitte im Editor öffnen und mit der Codierung UTF-8 neu speichern.");
+    }
+    var start = b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? 3 : 0;
+    var bad = firstInvalidUtf8(b, start);
+    if (bad >= 0) {
+      // As Python: the position counts from after the byte order mark, the
+      // line from the start of the file.
+      var line = 1;
+      for (var i = 0; i < bad; i++) if (b[i] === 10) line++;
+      throw problem(file, "the file is not saved as UTF-8. Save it again with the encoding UTF-8.",
+        "die Datei ist nicht als UTF-8 gespeichert. Bitte mit der Codierung UTF-8 neu speichern.", line);
+    }
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(b.subarray(start));
+  }
+
+  // --- JSON with the line of every value (Python's json module) ----------------
+
+  function JsonError(msg, pos) { this.msg = msg; this.pos = pos; }
+  var NUMBER = /-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?/y;
+  var ESCAPES = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+
+  function pathKey(path) { return JSON.stringify(path); }
+
+  function parseJson(text) {
+    var n = text.length, lines = {}, starts = [0];
+    for (var i = 0; i < n; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
+    function lineOf(pos) {
+      var lo = 0, hi = starts.length - 1;
+      while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1; }
+      return lo + 1;
+    }
+    function fail(msg, pos) { throw new JsonError(msg, pos); }
+    function ws(i) {
+      while (i < n) { var c = text.charCodeAt(i); if (c === 32 || c === 9 || c === 10 || c === 13) i++; else break; }
+      return i;
+    }
+    function hex4(i) {
+      var s = text.substr(i, 4);
+      return /^[0-9a-fA-F]{4}$/.test(s) ? parseInt(s, 16) : -1;
+    }
+    function string(i) {
+      var begin = i - 1, end = i, out = "";
+      for (;;) {
+        var next = end, d = 0;
+        for (; next < n; next++) {
+          d = text.charCodeAt(next);
+          if (d === 34 || d === 92) break;
+          if (d <= 0x1f) fail("Invalid control character at", next);
+        }
+        out += text.slice(end, next);
+        if (next < n && d === 34) return [out, next + 1];
+        if (next >= n) fail("Unterminated string starting at", begin);
+        next++;
+        if (next >= n) fail("Unterminated string starting at", begin);
+        var c = text[next];
+        if (c !== "u") {
+          end = next + 1;
+          if (!Object.prototype.hasOwnProperty.call(ESCAPES, c)) fail("Invalid \\escape", end - 2);
+          out += ESCAPES[c];
+          continue;
+        }
+        next++;
+        end = next + 4;
+        if (end >= n) fail("Invalid \\uXXXX escape", next - 1);
+        var cp = hex4(next);
+        if (cp < 0) fail("Invalid \\uXXXX escape", end - 5);
+        next = end;
+        if (cp >= 0xd800 && cp <= 0xdbff && end + 6 < n && text[next] === "\\" && text[next + 1] === "u") {
+          var low = hex4(next + 2);
+          if (low < 0) fail("Invalid \\uXXXX escape", end + 1);
+          if (low >= 0xdc00 && low <= 0xdfff) {
+            out += String.fromCharCode(cp, low);
+            end += 6;
+            continue;
+          }
+        }
+        out += String.fromCharCode(cp);
+      }
+    }
+    function value(i, path) {
+      lines[pathKey(path)] = lineOf(i);
+      if (i >= n) fail("Expecting value", i);
+      var c = text[i];
+      if (c === '"') return string(i + 1);
+      if (c === "{") return object(i + 1, path);
+      if (c === "[") return array(i + 1, path);
+      if (text.startsWith("null", i)) return [null, i + 4];
+      if (text.startsWith("true", i)) return [true, i + 4];
+      if (text.startsWith("false", i)) return [false, i + 5];
+      if (text.startsWith("NaN", i)) return [NaN, i + 3];
+      if (text.startsWith("Infinity", i)) return [Infinity, i + 8];
+      if (text.startsWith("-Infinity", i)) return [-Infinity, i + 9];
+      NUMBER.lastIndex = i;
+      var m = NUMBER.exec(text);
+      if (!m) fail("Expecting value", i);
+      var v = Number(m[0]);
+      if ((m[1] || m[2]) && Number.isFinite(v) && Number.isInteger(v)) v = new PyFloat(v);
+      return [v, i + m[0].length];
+    }
+    function object(i, path) {
+      var obj = new Map();
+      i = ws(i);
+      if (i >= n || text[i] !== "}") {
+        for (;;) {
+          if (i >= n || text[i] !== '"') fail("Expecting property name enclosed in double quotes", i);
+          var k = string(i + 1);
+          i = ws(k[1]);
+          if (i >= n || text[i] !== ":") fail("Expecting ':' delimiter", i);
+          var v = value(ws(i + 1), path.concat([k[0]]));
+          obj.set(k[0], v[0]);
+          i = ws(v[1]);
+          if (i < n && text[i] === "}") break;
+          if (i >= n || text[i] !== ",") fail("Expecting ',' delimiter", i);
+          var comma = i;
+          i = ws(i + 1);
+          if (i < n && text[i] === "}") fail("Illegal trailing comma before end of object", comma);
+        }
+      }
+      return [obj, i + 1];
+    }
+    function array(i, path) {
+      var list = [];
+      i = ws(i);
+      if (i >= n || text[i] !== "]") {
+        for (;;) {
+          var v = value(i, path.concat([list.length]));
+          list.push(v[0]);
+          i = ws(v[1]);
+          if (i < n && text[i] === "]") break;
+          if (i >= n || text[i] !== ",") fail("Expecting ',' delimiter", i);
+          var comma = i;
+          i = ws(i + 1);
+          if (i < n && text[i] === "]") fail("Illegal trailing comma before end of array", comma);
+        }
+      }
+      return [list, i + 1];
+    }
+    if (text.charCodeAt(0) === 0xfeff) fail("Unexpected UTF-8 BOM (decode using utf-8-sig)", 0);
+    var r = value(ws(0), []);
+    var end = ws(r[1]);
+    if (end !== n) fail("Extra data", end);
+    return { data: r[0], lines: lines };
+  }
+
+  var JSON_ERRORS = [
+    ["Illegal trailing comma", "a comma too many before } or ]", "ein Komma zu viel vor } oder ]"],
+    ["Expecting property name", "expected a name in quotation marks (a comma too many?)",
+      "hier fehlt ein Name in Anführungszeichen (ein Komma zu viel?)"],
+    ["Expecting value", "expected a value (a comma too many, or a value missing?)",
+      "hier fehlt ein Wert (ein Komma zu viel oder ein fehlender Wert?)"],
+    ["Expecting ',' delimiter", "expected a comma (a comma or a quotation mark missing?)",
+      "hier fehlt ein Komma (ein fehlendes Komma oder Anführungszeichen?)"],
+    ["Expecting ':' delimiter", "expected a colon after the name", "hier fehlt ein Doppelpunkt nach dem Namen"],
+    ["Unterminated string", "a text without closing quotation mark", "ein Text ohne schließendes Anführungszeichen"],
+    ["Invalid control character", "a line break or tab inside a text", "ein Zeilenumbruch oder Tabulator innerhalb eines Textes"],
+    ["Invalid \\escape", "a backslash \\ inside a text (write \\\\)", "ein Backslash \\ innerhalb eines Textes (\\\\ schreiben)"],
+    ["Extra data", "more text after the end of the JSON (a { or [ too many?)",
+      "weiterer Text nach dem Ende des JSON (ein { oder [ zu viel?)"]
+  ];
+
+  function Document(file, data, lines) { this.file = file; this.data = data; this.lines = lines; }
+  Document.prototype.line = function (path) {
+    path = path.slice();
+    while (path.length && !(pathKey(path) in this.lines)) path.pop();
+    return this.lines[pathKey(path)] || 0;
+  };
+
+  function parseText(file, text) {
+    text = text.split("\r\n").join("\n");
+    if (!strip(text)) throw problem(file, "the file is empty.", "die Datei ist leer.");
+    try {
+      var r = parseJson(text);
+      return new Document(file, r.data, r.lines);
+    } catch (error) {
+      if (!(error instanceof JsonError)) throw error;
+      var en = error.msg, de = error.msg;
+      for (var i = 0; i < JSON_ERRORS.length; i++) {
+        if (error.msg.startsWith(JSON_ERRORS[i][0])) { en = JSON_ERRORS[i][1]; de = JSON_ERRORS[i][2]; break; }
+      }
+      var before = text.slice(0, error.pos), lineno = before.split("\n").length;
+      var colno = codePoints(before.slice(before.lastIndexOf("\n") + 1)) + 1;
+      throw problem(file, "the JSON is not valid in column " + colno + ": " + en + ".",
+        "das JSON ist in Spalte " + colno + " ungültig: " + de + ".", lineno);
+    }
+  }
+
+  function parse(file, bytes) { return parseText(file, decode(file, bytes)); }
+
+  // --- urllib.parse.urlsplit, as far as the checks use it ------------------------
+
+  function urlsplit(url) {
+    url = url.replace(/^[\x00-\x20]+/, "").replace(/[\t\r\n]/g, "");
+    var scheme = "", netloc = "", query = "", fragment = "";
+    var i = url.indexOf(":");
+    if (i > 0 && /^[A-Za-z][A-Za-z0-9+.-]*$/.test(url.slice(0, i))) {
+      scheme = url.slice(0, i).toLowerCase();
+      url = url.slice(i + 1);
+    }
+    if (url.slice(0, 2) === "//") {
+      var delim = url.length;
+      "/?#".split("").forEach(function (c) { var w = url.indexOf(c, 2); if (w >= 0 && w < delim) delim = w; });
+      netloc = url.slice(2, delim);
+      url = url.slice(delim);
+      if (netloc.indexOf("[") >= 0 || netloc.indexOf("]") >= 0) throw new Error("bracketed host");
+    }
+    var h = url.indexOf("#");
+    if (h >= 0) { fragment = url.slice(h + 1); url = url.slice(0, h); }
+    var q = url.indexOf("?");
+    if (q >= 0) { query = url.slice(q + 1); url = url.slice(0, q); }
+    var hostinfo = netloc.slice(netloc.lastIndexOf("@") + 1);
+    var colon = hostinfo.indexOf(":");
+    var host = colon >= 0 ? hostinfo.slice(0, colon) : hostinfo;
+    var port = colon >= 0 ? hostinfo.slice(colon + 1) : "";
+    var hostname = null;
+    if (host) {
+      var pct = host.indexOf("%");
+      hostname = pct >= 0 ? host.slice(0, pct).toLowerCase() + host.slice(pct) : host.toLowerCase();
+    }
+    return {
+      scheme: scheme, netloc: netloc, path: url, query: query, fragment: fragment, hostname: hostname,
+      port: function () {
+        if (!port) return null;
+        if (!/^[0-9]+$/.test(port)) throw new Error("port");
+        var p = parseInt(port, 10);
+        if (p > 65535) throw new Error("port range");
+        return p;
+      }
+    };
+  }
+
+  // --- Checks per topic (check_document) ------------------------------------------
+
+  var TYPE_NAMES = {
+    str: ["a text in quotation marks", "ein Text in Anführungszeichen"],
+    bool: ["true or false", "true oder false"],
+    list: ["a list [ ... ]", "eine Liste [ ... ]"],
+    dict: ["an object { ... }", "ein Objekt { ... }"],
+    float: ["a number", "eine Zahl"]
+  };
+
+  function Checker(doc) { this.doc = doc; this.problems = []; }
+  Checker.prototype.add = function (path, en, de) {
+    this.problems.push(new Problem(this.doc.file, this.doc.line(path), en, de));
+  };
+  Checker.prototype.isType = function (path, value, kind) {
+    var ok;
+    if (kind === "str") ok = typeof value === "string";
+    else if (kind === "bool") ok = typeof value === "boolean";
+    else if (kind === "list") ok = Array.isArray(value);
+    else if (kind === "dict") ok = value instanceof Map;
+    else ok = isNumber(value);
+    if (!ok) {
+      var name = path.length ? '"' + path[path.length - 1] + '"' : "the file";
+      var nameDe = path.length ? '"' + path[path.length - 1] + '"' : "die Datei";
+      this.add(path, name + " must be " + TYPE_NAMES[kind][0] + ".", nameDe + " muss " + TYPE_NAMES[kind][1] + " sein.");
+    }
+    return ok;
+  };
+  Checker.prototype.keys = function (path, obj, allowed, required) {
+    var self = this;
+    obj.forEach(function (_, key) {
+      if (allowed && allowed.indexOf(key) < 0) {
+        self.add(path.concat([key]), 'unknown key "' + key + '" (allowed: ' + allowed.join(", ") + ").",
+          'unbekannter Schlüssel "' + key + '" (erlaubt: ' + allowed.join(", ") + ").");
+      }
+    });
+    (required || []).forEach(function (key) {
+      if (!obj.has(key)) self.add(path, '"' + key + '" is missing.', '"' + key + '" fehlt.');
+    });
+  };
+  Checker.prototype.text = function (path, obj, key, empty) {
+    if (!obj.has(key)) return null;
+    var value = obj.get(key);
+    if (!this.isType(path.concat([key]), value, "str")) return null;
+    if (!empty && !strip(value)) {
+      this.add(path.concat([key]), '"' + key + '" is empty.', '"' + key + '" ist leer.');
+      return null;
+    }
+    return value;
+  };
+  Checker.prototype.version = function (obj) {
+    if (!obj.has("version")) {
+      this.add([], '"version": 1 is missing.', '"version": 1 fehlt.');
+      return;
+    }
+    var v = obj.get("version");
+    if (!(v === true || (isNumber(v) && num(v) === VERSION))) {
+      this.add(["version"], "version " + repr(v) + " is not known to this system (it knows version " + VERSION + ").",
+        "Version " + repr(v) + " kennt dieses System nicht (es kennt Version " + VERSION + ").");
+    }
+  };
+
+  function checkDevice(c, obj) {
+    c.keys([], obj, ["version", "room", "number"], ["room", "number"]);
+    ["room", "number"].forEach(function (key) {
+      var value = c.text([], obj, key);
+      if (value !== null && !matches(NAME_PART, lower(strip(value)))) {
+        c.add([key], '"' + key + '" may only contain letters a-z and digits.',
+          '"' + key + '" darf nur Buchstaben a-z und Ziffern enthalten.');
+      }
+    });
+    var room = obj.get("room"), number = obj.get("number");
+    if (typeof room === "string" && typeof number === "string" &&
+        codePoints(strip(room)) + codePoints(strip(number)) > 62) {
+      c.add([], "the device name <room>-<number> is longer than 63 characters.",
+        "der Gerätename <Raum>-<Nummer> ist länger als 63 Zeichen.");
+    }
+  }
+
+  function checkNetwork(c, obj) {
+    c.keys([], obj, ["version", "wifi"]);
+    if (!obj.has("wifi") || !c.isType(["wifi"], obj.get("wifi"), "dict")) return;
+    var wifi = obj.get("wifi");
+    c.keys(["wifi"], wifi, ["ssid", "hidden"], ["ssid"]);
+    var ssid = c.text(["wifi"], wifi, "ssid");
+    if (ssid !== null && new TextEncoder().encode(ssid).length > 32) {
+      c.add(["wifi", "ssid"], "the Wi-Fi name is longer than 32 bytes.", "der WLAN-Name ist länger als 32 Byte.");
+    }
+    if (wifi.has("hidden")) c.isType(["wifi", "hidden"], wifi.get("hidden"), "bool");
+  }
+
+  function checkSecrets(c, obj) {
+    c.keys([], obj, ["version", "admin_password", "wifi_password"]);
+    var admin = c.text([], obj, "admin_password");
+    if (admin === EXAMPLE_ADMIN_PASSWORD) {
+      c.add(["admin_password"], '"admin_password" is still the example value "change-me".',
+        '"admin_password" ist noch der Beispielwert "change-me".');
+    }
+    var wifi = c.text([], obj, "wifi_password", true);
+    if (wifi && !(codePoints(wifi) >= 8 && codePoints(wifi) <= 63)) {
+      c.add(["wifi_password"], 'a WPA Wi-Fi password has 8 to 63 characters ("" for an open network).',
+        'ein WPA-WLAN-Passwort hat 8 bis 63 Zeichen ("" für ein offenes Netz).');
+    }
+  }
+
+  function checkAppEntry(c, path, entry) {
+    if (!c.isType(path, entry, "str")) return;
+    if (entry.indexOf("://") >= 0) {
+      var parts = urlsplit(entry);
+      if (parts.scheme !== "https" || !parts.hostname || !parts.path.endsWith(".flatpakref")) {
+        c.add(path, '"' + entry + '" is not an https:// address of a .flatpakref file.',
+          '"' + entry + '" ist keine https://-Adresse einer .flatpakref-Datei.');
+      }
+    } else if (!matches(APP_ID, entry)) {
+      c.add(path, '"' + entry + '" is not a Flatpak app ID (for example org.gnome.Calculator).',
+        '"' + entry + '" ist keine Flatpak-App-ID (zum Beispiel org.gnome.Calculator).');
+    }
+  }
+
+  function checkApps(c, obj) {
+    c.keys([], obj, ["version", "apps", "add", "remove"]);
+    if (obj.has("apps") && (obj.has("add") || obj.has("remove"))) {
+      c.add(["apps"], '"apps" replaces the whole list: use either "apps" or "add" and "remove".',
+        '"apps" ersetzt die ganze Liste: entweder "apps" oder "add" und "remove" verwenden.');
+    }
+    ["apps", "add", "remove"].forEach(function (key) {
+      if (obj.has(key) && c.isType([key], obj.get(key), "list")) {
+        obj.get(key).forEach(function (entry, index) { checkAppEntry(c, [key, index], entry); });
+      }
+    });
+  }
+
+  function checkDesktop(c, obj) {
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer"]);
+    if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
+      obj.get("bookmarks").forEach(function (mark, index) {
+        var path = ["bookmarks", index];
+        if (!c.isType(path, mark, "dict")) return;
+        c.keys(path, mark, ["title", "url"], ["title", "url"]);
+        c.text(path, mark, "title");
+        var url = c.text(path, mark, "url");
+        if (url !== null && !matches(WEB_URL, url)) {
+          c.add(path.concat(["url"]), '"' + url + '" is not an http:// or https:// address.',
+            '"' + url + '" ist keine http://- oder https://-Adresse.');
+        }
+      });
+    }
+    var name = c.text([], obj, "wallpaper");
+    if (name !== null && (name.indexOf("/") >= 0 || name.indexOf("\\") >= 0 || name.startsWith("."))) {
+      c.add(["wallpaper"], '"wallpaper" is the file name of a picture next to desktop.json, without a folder.',
+        '"wallpaper" ist der Dateiname eines Bildes neben desktop.json, ohne Ordner.');
+    }
+    if (obj.has("pointer") && c.isType(["pointer"], obj.get("pointer"), "dict")) {
+      var pointer = obj.get("pointer");
+      c.keys(["pointer"], pointer, ["touchpad_speed", "mouse_speed"]);
+      ["touchpad_speed", "mouse_speed"].forEach(function (key) {
+        if (pointer.has(key) && c.isType(["pointer", key], pointer.get(key), "float")) {
+          var v = num(pointer.get(key));
+          if (!(v >= -1 && v <= 1)) {
+            c.add(["pointer", key], '"' + key + '" is a number from -1.0 to 1.0.',
+              '"' + key + '" ist eine Zahl von -1.0 bis 1.0.');
+          }
+        }
+      });
+    }
+  }
+
+  function checkRooms(c, obj) {
+    c.keys([], obj, ["version", "rooms", "printers", "default_printers"]);
+    var names = [];
+    if (obj.has("printers") && c.isType(["printers"], obj.get("printers"), "list")) {
+      obj.get("printers").forEach(function (printer, index) {
+        var path = ["printers", index];
+        if (!c.isType(path, printer, "dict")) return;
+        c.keys(path, printer, ["name", "uri", "description", "location"], ["name", "uri"]);
+        var name = c.text(path, printer, "name");
+        if (name !== null) {
+          if (!matches(QUEUE_NAME, name)) {
+            c.add(path.concat(["name"]),
+              '"name" may only contain letters, digits, "-", "_" and "." (no spaces).',
+              '"name" darf nur Buchstaben, Ziffern, "-", "_" und "." enthalten (keine Leerzeichen).');
+          } else if (names.indexOf(lower(name)) >= 0) {
+            c.add(path.concat(["name"]), 'the printer "' + name + '" is listed twice.',
+              'der Drucker "' + name + '" steht doppelt in der Liste.');
+          }
+          names.push(lower(name));
+        }
+        var uri = c.text(path, printer, "uri");
+        if (uri !== null) {
+          var parts = urlsplit(uri);
+          if ((parts.scheme !== "ipp" && parts.scheme !== "ipps") || !parts.hostname) {
+            c.add(path.concat(["uri"]),
+              '"' + uri + '" is not an ipp:// or ipps:// address (driverless printing, for example ipp://192.168.10.25/ipp/print).',
+              '"' + uri + '" ist keine ipp://- oder ipps://-Adresse (treiberloses Drucken, zum Beispiel ipp://192.168.10.25/ipp/print).');
+          }
+        }
+        c.text(path, printer, "description", true);
+        c.text(path, printer, "location", true);
+      });
+    }
+    function printerList(path, chosen) {
+      if (!c.isType(path, chosen, "list")) return;
+      chosen.forEach(function (name, index) {
+        if (c.isType(path.concat([index]), name, "str") && names.indexOf(lower(name)) < 0) {
+          c.add(path.concat([index]), 'there is no printer "' + name + '" in "printers".',
+            'in "printers" gibt es keinen Drucker "' + name + '".');
+        }
+      });
+    }
+    if (obj.has("rooms") && c.isType(["rooms"], obj.get("rooms"), "list")) {
+      var rooms = [];
+      obj.get("rooms").forEach(function (room, index) {
+        var path = ["rooms", index];
+        if (!c.isType(path, room, "dict")) return;
+        c.keys(path, room, null, ["name"]);
+        var name = c.text(path, room, "name");
+        if (name !== null) {
+          var key = lower(strip(name));
+          if (!matches(NAME_PART, key)) {
+            c.add(path.concat(["name"]), 'the room "' + name + '" may only contain letters a-z and digits.',
+              'der Raum "' + name + '" darf nur Buchstaben a-z und Ziffern enthalten.');
+          } else if (rooms.indexOf(key) >= 0) {
+            c.add(path.concat(["name"]), 'the room "' + name + '" is listed twice.',
+              'der Raum "' + name + '" steht doppelt in der Liste.');
+          }
+          rooms.push(key);
+        }
+        if (room.has("printers")) printerList(path.concat(["printers"]), room.get("printers"));
+      });
+    }
+    if (obj.has("default_printers")) printerList(["default_printers"], obj.get("default_printers"));
+  }
+
+  function checkNetdriveUrl(c, path, url) {
+    var rest = url.split("{user}").join("");
+    if (HAS_SPACE.test(url)) {
+      c.add(path, '"' + url + '" contains a space (write it as %20).', '"' + url + '" enthält ein Leerzeichen (als %20 schreiben).');
+      return;
+    }
+    if (rest.indexOf("{") >= 0 || rest.indexOf("}") >= 0) {
+      c.add(path, '"' + url + '": only the placeholder {user} is allowed.', '"' + url + '": nur der Platzhalter {user} ist erlaubt.');
+      return;
+    }
+    var parts = urlsplit(url.split("{user}").join("user"));
+    var portOk;
+    try { var p = parts.port(); portOk = p === null || p >= 0; } catch (e) { portOk = false; }
+    if (["smb", "dav", "davs"].indexOf(parts.scheme) < 0 || !parts.hostname) {
+      c.add(path, '"' + url + '" is not an smb://, dav:// or davs:// address with a server.',
+        '"' + url + '" ist keine smb://-, dav://- oder davs://-Adresse mit Server.');
+    } else if (parts.netloc.indexOf("@") >= 0) {
+      c.add(path, '"' + url + '" contains a user name (use {user} in the path).',
+        '"' + url + '" enthält einen Benutzernamen ({user} im Pfad verwenden).');
+    } else if (parts.query || parts.fragment) {
+      c.add(path, '"' + url + '" must not contain ? or #.', '"' + url + '" darf kein ? und kein # enthalten.');
+    } else if (!portOk) {
+      c.add(path, '"' + url + '": the port is not a number.', '"' + url + '": der Port ist keine Zahl.');
+    }
+  }
+
+  function checkNetdrives(c, data) {
+    if (!c.isType([], data, "list")) return;
+    if (!data.length) {
+      c.add([], "the list is empty (leave the file out for no network drives).",
+        "die Liste ist leer (ohne Netzlaufwerke die Datei weglassen).");
+    }
+    var names = [];
+    data.forEach(function (service, index) {
+      var path = [index];
+      if (!c.isType(path, service, "dict")) return;
+      c.keys(path, service, ["name", "domain", "drives"], ["name", "drives"]);
+      var name = c.text(path, service, "name");
+      if (name !== null) {
+        if (names.indexOf(name) >= 0) {
+          c.add(path.concat(["name"]), 'the service "' + name + '" is listed twice.',
+            'der Dienst "' + name + '" steht doppelt in der Liste.');
+        }
+        names.push(name);
+      }
+      var domain = c.text(path, service, "domain");
+      if (domain !== null && !matches(DOMAIN, domain)) {
+        c.add(path.concat(["domain"]), '"' + domain + '" is not a domain name (letters, digits, ".", "-").',
+          '"' + domain + '" ist kein Domänenname (Buchstaben, Ziffern, ".", "-").');
+      }
+      if (!service.has("drives") || !c.isType(path.concat(["drives"]), service.get("drives"), "list")) return;
+      var drives = service.get("drives");
+      if (!drives.length) c.add(path.concat(["drives"]), '"drives" is empty.', '"drives" ist leer.');
+      drives.forEach(function (drive, number) {
+        var dpath = path.concat(["drives", number]);
+        if (!c.isType(dpath, drive, "dict")) return;
+        c.keys(dpath, drive, ["name", "url"], ["name", "url"]);
+        c.text(dpath, drive, "name");
+        var url = c.text(dpath, drive, "url");
+        if (url !== null) checkNetdriveUrl(c, dpath.concat(["url"]), url);
+      });
+    });
+  }
+
+  var CHECKS = { device: checkDevice, network: checkNetwork, secrets: checkSecrets, apps: checkApps,
+    desktop: checkDesktop, rooms: checkRooms };
+
+  function checkDocument(topic, doc) {
+    var c = new Checker(doc);
+    try {
+      if (topic === "netdrives") checkNetdrives(c, doc.data);
+      else if (c.isType([], doc.data, "dict")) {
+        c.version(doc.data);
+        CHECKS[topic](c, doc.data);
+      }
+    } catch (e) {
+      // An address with [ ] that Python's urlsplit refuses with an exception.
+      c.add([], "an address in the file cannot be read.", "eine Adresse in der Datei ist nicht lesbar.");
+    }
+    return c.problems;
+  }
+
+  // --- Writing ------------------------------------------------------------------
+
+  var WIDTH = 100;
+  function isScalar(v) {
+    return v === null || typeof v === "string" || typeof v === "boolean" || typeof v === "number" || v instanceof PyFloat;
+  }
+  function scalarText(v) {
+    if (v === null) return "null";
+    if (typeof v === "boolean") return String(v);
+    if (typeof v === "string") return JSON.stringify(v);
+    if (v instanceof PyFloat) return floatRepr(v.value);
+    if (v !== v) return "NaN";
+    if (v === Infinity) return "Infinity";
+    if (v === -Infinity) return "-Infinity";
+    return Number.isInteger(v) ? String(v) : floatRepr(v);
+  }
+  function inlineList(v) {
+    if (!v.every(isScalar)) return null;
+    return "[" + v.map(scalarText).join(", ") + "]";
+  }
+  function inlineObject(m) {
+    var parts = [];
+    for (var e of m) {
+      var s = isScalar(e[1]) ? scalarText(e[1]) : Array.isArray(e[1]) ? inlineList(e[1]) : null;
+      if (s === null) return null;
+      parts.push(JSON.stringify(e[0]) + ": " + s);
+    }
+    return "{ " + parts.join(", ") + " }";
+  }
+  // The layout of the example files: two spaces; a list of plain values,
+  // and an object of plain values inside a list, on one line if it fits.
+  function format(v, indent, used, comma, inList) {
+    if (isScalar(v)) return scalarText(v);
+    var inner = indent + "  ", out, one;
+    if (Array.isArray(v)) {
+      if (!v.length) return "[]";
+      one = inlineList(v);
+      if (one !== null && used + one.length + comma <= WIDTH) return one;
+      out = "[\n";
+      v.forEach(function (x, i) {
+        var c = i < v.length - 1 ? 1 : 0;
+        out += inner + format(x, inner, inner.length, c, true) + (c ? "," : "") + "\n";
+      });
+      return out + indent + "]";
+    }
+    if (!v.size) return "{}";
+    if (inList) {
+      one = inlineObject(v);
+      if (one !== null && used + one.length + comma <= WIDTH) return one;
+    }
+    out = "{\n";
+    var keys = Array.from(v.keys());
+    keys.forEach(function (k, i) {
+      var c = i < keys.length - 1 ? 1 : 0, p = JSON.stringify(k) + ": ";
+      out += inner + p + format(v.get(k), inner, inner.length + p.length, c, false) + (c ? "," : "") + "\n";
+    });
+    return out + indent + "}";
+  }
+  function dumps(data) { return format(data, "", 0, 0, false) + "\n"; }
+
+  // The problems of data edited in the page, with the lines of its file.
+  function checkData(topic, data) {
+    var file = topic + ".json";
+    try {
+      return checkDocument(topic, parseText(file, dumps(data)));
+    } catch (error) {
+      if (error instanceof ConfigError) return error.problems;
+      throw error;
+    }
+  }
+
+  // A file that was opened: {problems, data}; data is null if the file
+  // could not be read at all.
+  function checkFile(topic, name, bytes) {
+    try {
+      var doc = parse(name, bytes);
+      return { problems: checkDocument(topic, doc), data: doc.data };
+    } catch (error) {
+      if (error instanceof ConfigError) return { problems: error.problems, data: null };
+      throw error;
+    }
+  }
+
+  // The topic of a file name as the installer finds it (any case, also
+  // ".json.txt"); a browser's " (1)" of a second download is accepted too.
+  function topicOf(name) {
+    var m = /^([a-z]+)(?: ?\(\d+\))?\.json(?:\.txt)?$/.exec(lower(name.replace(/^.*[\\/]/, "")));
+    return m && TOPICS.indexOf(m[1]) >= 0 ? m[1] : null;
+  }
+
+  // Inserts KEY into the object M before the keys that come after it in ORDER.
+  function put(m, key, value, order) {
+    if (m.has(key) || !order) { m.set(key, value); return; }
+    var rank = order.indexOf(key), entries = Array.from(m.entries()), at = entries.length;
+    for (var i = 0; i < entries.length && rank >= 0; i++) {
+      if (order.indexOf(entries[i][0]) > rank) { at = i; break; }
+    }
+    entries.splice(at, 0, [key, value]);
+    m.clear();
+    entries.forEach(function (e) { m.set(e[0], e[1]); });
+  }
+
+  function newModel(topic) {
+    var m = new Map([["version", VERSION]]);
+    if (topic === "device") { m.set("room", ""); m.set("number", ""); }
+    if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
+    if (topic === "netdrives") return [new Map([["name", ""], ["drives", [new Map([["name", ""], ["url", ""]])]]])];
+    return m;
+  }
+
+  // --- ZIP (stored, without compression) ------------------------------------------
+
+  var CRC_TABLE = (function () {
+    var t = [];
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t.push(c >>> 0);
+    }
+    return t;
+  })();
+  function crc32(b) {
+    var c = 0xffffffff;
+    for (var i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  // FILES: [{name, data: Uint8Array}]; DATE: a Date for the entries.
+  function zip(files, date) {
+    var time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
+    var day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+    var parts = [], central = [], offset = 0;
+    function header(size) { var b = new Uint8Array(size); return { b: b, v: new DataView(b.buffer) }; }
+    files.forEach(function (f) {
+      var name = new TextEncoder().encode(f.name), crc = crc32(f.data);
+      var h = header(30 + name.length), v = h.v;
+      v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true);
+      v.setUint16(8, 0, true); v.setUint16(10, time, true); v.setUint16(12, day, true);
+      v.setUint32(14, crc, true); v.setUint32(18, f.data.length, true); v.setUint32(22, f.data.length, true);
+      v.setUint16(26, name.length, true); v.setUint16(28, 0, true);
+      h.b.set(name, 30);
+      var ch = header(46 + name.length), w = ch.v;
+      w.setUint32(0, 0x02014b50, true); w.setUint16(4, 20, true); w.setUint16(6, 20, true);
+      w.setUint16(8, 0x0800, true); w.setUint16(10, 0, true); w.setUint16(12, time, true); w.setUint16(14, day, true);
+      w.setUint32(16, crc, true); w.setUint32(20, f.data.length, true); w.setUint32(24, f.data.length, true);
+      w.setUint16(28, name.length, true); w.setUint32(38, 0x81a40000, true); w.setUint32(42, offset, true);
+      ch.b.set(name, 46);
+      parts.push(h.b, f.data);
+      central.push(ch.b);
+      offset += h.b.length + f.data.length;
+    });
+    var size = central.reduce(function (s, b) { return s + b.length; }, 0);
+    var end = header(22), e = end.v;
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+    e.setUint32(12, size, true); e.setUint32(16, offset, true);
+    var all = parts.concat(central, [end.b]), total = all.reduce(function (s, b) { return s + b.length; }, 0);
+    var out = new Uint8Array(total), at = 0;
+    all.forEach(function (b) { out.set(b, at); at += b.length; });
+    return out;
+  }
+
+  // The entries of a ZIP: [{name, method, data}], data still compressed
+  // for method 8 (deflate). Throws an Error for what is not a ZIP.
+  function unzipEntries(b) {
+    var v = new DataView(b.buffer, b.byteOffset, b.byteLength), end = -1;
+    for (var i = b.length - 22; i >= 0 && i >= b.length - 22 - 65535; i--) {
+      if (v.getUint32(i, true) === 0x06054b50) { end = i; break; }
+    }
+    if (end < 0) throw new Error("not a zip");
+    var count = v.getUint16(end + 10, true), at = v.getUint32(end + 16, true), entries = [];
+    for (var n = 0; n < count; n++) {
+      if (v.getUint32(at, true) !== 0x02014b50) throw new Error("bad zip");
+      var flags = v.getUint16(at + 8, true), method = v.getUint16(at + 10, true);
+      var csize = v.getUint32(at + 20, true), nlen = v.getUint16(at + 28, true);
+      var elen = v.getUint16(at + 30, true), clen = v.getUint16(at + 32, true), local = v.getUint32(at + 42, true);
+      var name = new TextDecoder().decode(b.subarray(at + 46, at + 46 + nlen));
+      at += 46 + nlen + elen + clen;
+      if (name.endsWith("/")) continue;
+      var start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+      entries.push({ name: name, method: flags & 1 ? -1 : method, data: b.subarray(start, start + csize) });
+    }
+    return entries;
+  }
+
+  return {
+    TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
+    checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
+    newModel: newModel, zip: zip, unzipEntries: unzipEntries
+  };
+})();
+  </script>
+
+  <script id="goldfish-editor">
+(function () {
+  "use strict";
+  var C = GoldfishCore;
+
+  var T = {
+    en: {
+      title: "Configuration editor",
+      privacyHead: "Nothing leaves your browser.",
+      privacy: "This page works without the internet. It loads nothing and sends nothing: the files you open or fill in here stay on this computer, and only you save them, with the download buttons.",
+      intro: "Fill in the files you need, or open existing ones to change them. A section you do not touch produces no file; without a file the default applies. Every file is checked with the same rules as the installer.",
+      open: "Open files…", fresh: "Start fresh", zipAll: "Download all (ZIP)",
+      dropHint: "Or drop the files (or a ZIP of them) anywhere on this page.",
+      dropNow: "Drop the files to open them.",
+      footer: "Copy the downloaded files to the top level of the stick's drive GOLDFISH, next to inventory.csv (unpack the ZIP first). The installer checks them again before it erases anything.",
+      docs: "Every key is described on",
+      confirmFresh: "Forget every file filled in on this page?",
+      noFiles: "No file filled in yet.",
+      zipFiles: "The ZIP holds: ", zipBlocked: "Fix the problems first: ",
+      written: "This file is written.", notWritten: "No file. Without it: ",
+      download: "Download ", removeFile: "Leave this file out",
+      showFile: "Show the file", noProblems: "No problems found.",
+      fixFirst: "Fix the problems to download the file.",
+      reportHead: "Opened files",
+      loaded: "opened", loadedProblems: "opened, with problems (shown in its section):",
+      notLoaded: "not opened:", unknownFile: "not a file of the package; ignored.",
+      picture: "a picture is not opened here; copy it next to desktop.json on the stick yourself.",
+      zipBad: "not a ZIP this page can read; unpack it and open the files.",
+      zipEntryBad: "this ZIP entry is encrypted or compressed in a way this browser cannot read.",
+      replacedBy: "opened twice; the later file counts.",
+      wrongPart: "This part of the file has the wrong form and cannot be shown here.",
+      replacePart: "Replace it with an empty entry",
+      remove: "Remove",
+      // device
+      deviceNote: "For one device only: a stick with device.json installs every device under the same name.",
+      room: "Room", roomHint: "Letters a–z and digits, for example r204. The device is named <room>-<number>.",
+      number: "Number", numberHint: "Letters a–z and digits, for example 07.",
+      // network
+      useWifi: "Connect to a Wi-Fi network", ssid: "Network name (SSID)", ssidHint: "At most 32 bytes.",
+      hidden: "Hidden network (does not show its name)",
+      noWifiNote: "Without a Wi-Fi network: network cable only.",
+      // secrets
+      secretsNote: "This file holds passwords: keep the stick in a safe place.",
+      admin: "Admin password", adminHint: "Empty: the installer asks on every device. \"change-me\" is refused.",
+      wifiPass: "Wi-Fi password", wifiPassHint: "8 to 63 characters. Empty: the installer asks if network.json names a network.",
+      openWifi: "Open network without password",
+      showPasswords: "Show passwords",
+      // apps
+      appsModeChange: "Change the system's app list", appsModeReplace: "Replace the system's app list",
+      add: "Add", addHint: "One Flatpak app ID per line (for example org.gnome.Calculator), or an https:// address of a .flatpakref file.",
+      removeApps: "Remove", removeHint: "One app ID per line.",
+      apps: "The complete list", appsHint: "One app ID or .flatpakref address per line; the devices install exactly these apps.",
+      // desktop
+      bookmarks: "Firefox bookmarks", bookmark: "Bookmark", bmTitle: "Title", bmUrl: "Address",
+      bmUrlHint: "http:// or https://", addBookmark: "Add bookmark",
+      wallpaper: "Wallpaper", wallpaperHint: "File name of a JPEG or PNG picture (at most 20 MB). Copy the picture next to desktop.json on the stick.",
+      pointer: "Pointer speed", touchpad: "Touchpad", mouse: "Mouse",
+      speedHint: "From -1.0 (slow) to 1.0 (fast); empty: the default.",
+      // rooms
+      roomsNote: "The installer offers the rooms as a list (and \"other room\"). A device gets the printers of its room; the first one is its default printer.",
+      printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
+      pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print",
+      pDesc: "Description", pLoc: "Location", addPrinter: "Add printer",
+      roomsList: "Rooms", roomItem: "Room", roomName: "Name", roomNameHint: "Letters a–z and digits, for example r204",
+      roomPrinters: "Printers of this room", noPrinters: "No printers yet: add them above.",
+      firstDefault: "Default printer: ", keeps: "Also kept from the file: ", addRoom: "Add room",
+      undefinedPrinter: " (not in the list of printers)",
+      defaults: "Printers of any other room", defaultsHint: "For a device whose room is not in the list.",
+      // netdrives
+      netNote: "The sign-in window \"My files\" connects these network drives with the user name and password a student types.",
+      service: "Service", sName: "Name", sNameHint: "Shown in the sign-in window, for example School server",
+      domain: "Domain", domainHint: "Optional: the Windows domain of the sign-in.",
+      drives: "Drives", drive: "Drive", dName: "Name", dUrl: "Address",
+      dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in.",
+      addDrive: "Add drive", addService: "Add service"
+    },
+    de: {
+      title: "Konfigurations-Editor",
+      privacyHead: "Nichts verlässt den Browser.",
+      privacy: "Diese Seite funktioniert ohne Internet. Sie lädt nichts nach und sendet nichts: Die Dateien, die hier geöffnet oder ausgefüllt werden, bleiben auf diesem Computer und werden nur über die Download-Knöpfe gespeichert.",
+      intro: "Die benötigten Dateien ausfüllen oder vorhandene öffnen und ändern. Ein Abschnitt, der nicht angefasst wird, ergibt keine Datei; ohne Datei gilt die Voreinstellung. Jede Datei wird mit denselben Regeln geprüft wie im Installer.",
+      open: "Dateien öffnen…", fresh: "Neu beginnen", zipAll: "Alle herunterladen (ZIP)",
+      dropHint: "Oder die Dateien (oder ein ZIP davon) irgendwo auf diese Seite ziehen.",
+      dropNow: "Dateien hier loslassen, um sie zu öffnen.",
+      footer: "Die heruntergeladenen Dateien auf die oberste Ebene des Laufwerks GOLDFISH des Sticks kopieren, neben inventory.csv (das ZIP vorher entpacken). Der Installer prüft sie noch einmal, bevor er etwas löscht.",
+      docs: "Alle Schlüssel sind beschrieben auf",
+      confirmFresh: "Alle auf dieser Seite ausgefüllten Dateien verwerfen?",
+      noFiles: "Noch keine Datei ausgefüllt.",
+      zipFiles: "Das ZIP enthält: ", zipBlocked: "Erst die Fehler beheben: ",
+      written: "Diese Datei wird geschrieben.", notWritten: "Keine Datei. Ohne sie: ",
+      download: "Herunterladen: ", removeFile: "Diese Datei weglassen",
+      showFile: "Datei anzeigen", noProblems: "Keine Fehler gefunden.",
+      fixFirst: "Erst die Fehler beheben, dann herunterladen.",
+      reportHead: "Geöffnete Dateien",
+      loaded: "geöffnet", loadedProblems: "geöffnet, mit Fehlern (im Abschnitt angezeigt):",
+      notLoaded: "nicht geöffnet:", unknownFile: "keine Datei des Pakets; ignoriert.",
+      picture: "Bilder werden hier nicht geöffnet; das Bild selbst neben desktop.json auf den Stick kopieren.",
+      zipBad: "kein ZIP, das diese Seite lesen kann; bitte entpacken und die Dateien öffnen.",
+      zipEntryBad: "dieser Eintrag des ZIP ist verschlüsselt oder so komprimiert, dass dieser Browser ihn nicht lesen kann.",
+      replacedBy: "doppelt geöffnet; die spätere Datei gilt.",
+      wrongPart: "Dieser Teil der Datei hat die falsche Form und kann hier nicht angezeigt werden.",
+      replacePart: "Durch einen leeren Eintrag ersetzen",
+      remove: "Entfernen",
+      deviceNote: "Nur für ein einzelnes Gerät: Ein Stick mit device.json installiert jedes Gerät unter demselben Namen.",
+      room: "Raum", roomHint: "Buchstaben a–z und Ziffern, zum Beispiel r204. Das Gerät heißt <Raum>-<Nummer>.",
+      number: "Nummer", numberHint: "Buchstaben a–z und Ziffern, zum Beispiel 07.",
+      useWifi: "Mit einem WLAN verbinden", ssid: "Netzname (SSID)", ssidHint: "Höchstens 32 Byte.",
+      hidden: "Verstecktes Netz (zeigt seinen Namen nicht)",
+      noWifiNote: "Ohne WLAN: nur Netzwerkkabel.",
+      secretsNote: "Diese Datei enthält Passwörter: den Stick sicher aufbewahren.",
+      admin: "Admin-Passwort", adminHint: "Leer: Der Installer fragt auf jedem Gerät. \"change-me\" wird abgelehnt.",
+      wifiPass: "WLAN-Passwort", wifiPassHint: "8 bis 63 Zeichen. Leer: Der Installer fragt, wenn network.json ein Netz nennt.",
+      openWifi: "Offenes Netz ohne Passwort",
+      showPasswords: "Passwörter anzeigen",
+      appsModeChange: "App-Liste des Systems ändern", appsModeReplace: "App-Liste des Systems ersetzen",
+      add: "Hinzufügen", addHint: "Eine Flatpak-App-ID pro Zeile (zum Beispiel org.gnome.Calculator) oder eine https://-Adresse einer .flatpakref-Datei.",
+      removeApps: "Entfernen", removeHint: "Eine App-ID pro Zeile.",
+      apps: "Die vollständige Liste", appsHint: "Eine App-ID oder .flatpakref-Adresse pro Zeile; die Geräte installieren genau diese Apps.",
+      bookmarks: "Firefox-Lesezeichen", bookmark: "Lesezeichen", bmTitle: "Titel", bmUrl: "Adresse",
+      bmUrlHint: "http:// oder https://", addBookmark: "Lesezeichen hinzufügen",
+      wallpaper: "Hintergrundbild", wallpaperHint: "Dateiname eines JPEG- oder PNG-Bildes (höchstens 20 MB). Das Bild neben desktop.json auf den Stick kopieren.",
+      pointer: "Zeigergeschwindigkeit", touchpad: "Touchpad", mouse: "Maus",
+      speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
+      roomsNote: "Der Installer bietet die Räume als Liste an (und „anderer Raum“). Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
+      printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
+      pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print",
+      pDesc: "Beschreibung", pLoc: "Standort", addPrinter: "Drucker hinzufügen",
+      roomsList: "Räume", roomItem: "Raum", roomName: "Name", roomNameHint: "Buchstaben a–z und Ziffern, zum Beispiel r204",
+      roomPrinters: "Drucker dieses Raums", noPrinters: "Noch keine Drucker: oben hinzufügen.",
+      firstDefault: "Standarddrucker: ", keeps: "Aus der Datei übernommen: ", addRoom: "Raum hinzufügen",
+      undefinedPrinter: " (nicht in der Liste der Drucker)",
+      defaults: "Drucker aller anderen Räume", defaultsHint: "Für ein Gerät, dessen Raum nicht in der Liste steht.",
+      netNote: "Das Anmeldefenster „Meine Dateien“ verbindet diese Netzlaufwerke mit dem Benutzernamen und Passwort, die die Schülerin oder der Schüler eingibt.",
+      service: "Dienst", sName: "Name", sNameHint: "Steht im Anmeldefenster, zum Beispiel Schulserver",
+      domain: "Domäne", domainHint: "Optional: die Windows-Domäne der Anmeldung.",
+      drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dUrl: "Adresse",
+      dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen.",
+      addDrive: "Laufwerk hinzufügen", addService: "Dienst hinzufügen"
+    }
+  };
+
+  var TOPIC_TEXT = {
+    en: {
+      device: ["Room and number of one device", "the installer asks for room and number on every device."],
+      network: ["Wi-Fi network", "network cable only."],
+      secrets: ["Admin password, Wi-Fi password", "the installer asks for the admin password on every device, and for the Wi-Fi password if network.json names a network."],
+      apps: ["Apps added, removed or replaced", "the system's app list."],
+      desktop: ["Bookmarks, wallpaper, pointer speeds", "no bookmarks, the system's wallpaper and pointer speeds."],
+      rooms: ["Rooms and their printers", "the room is typed in; printers are found in the network automatically."],
+      netdrives: ["Network drives for \u201cMy files\u201d", "no network drives, no sign-in window."]
+    },
+    de: {
+      device: ["Raum und Nummer eines Geräts", "Der Installer fragt auf jedem Gerät nach Raum und Nummer."],
+      network: ["WLAN", "nur Netzwerkkabel."],
+      secrets: ["Admin-Passwort, WLAN-Passwort", "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn network.json ein Netz nennt, nach dem WLAN-Passwort."],
+      apps: ["Apps hinzufügen, entfernen oder ersetzen", "die App-Liste des Systems."],
+      desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems."],
+      rooms: ["Räume und ihre Drucker", "Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden."],
+      netdrives: ["Netzlaufwerke für \u201eMeine Dateien\u201c", "keine Netzlaufwerke, kein Anmeldefenster."]
+    }
+  };
+
+  var ORDER = {
+    network: ["version", "wifi"], wifi: ["ssid", "hidden"],
+    secrets: ["version", "admin_password", "wifi_password"],
+    apps: ["version", "apps", "add", "remove"],
+    desktop: ["version", "bookmarks", "wallpaper", "pointer"], pointer: ["touchpad_speed", "mouse_speed"],
+    rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
+    service: ["name", "domain", "drives"]
+  };
+
+  var lang = "en";
+  var state = {};   // topic -> data that is written, or null
+  var views = {};   // topic -> data the form shows (becomes state on the first change)
+  var report = [];  // [{name, status, problems}]
+  var showPasswords = false;
+
+  function t(key) { return T[lang][key]; }
+  function german() { return lang === "de"; }
+
+  function el(tag, opts) {
+    var e = document.createElement(tag);
+    Object.keys(opts || {}).forEach(function (k) {
+      var v = opts[k];
+      if (k === "text") e.textContent = v;
+      else if (k === "cls") e.className = v;
+      else if (k === "on") Object.keys(v).forEach(function (ev) { e.addEventListener(ev, v[ev]); });
+      else if (k === "kids") v.forEach(function (c) { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+      else if (k === "value" || k === "checked" || k === "disabled") e[k] = v;
+      else e.setAttribute(k, v);
+    });
+    return e;
+  }
+  function field(label, input, hint) {
+    return el("label", { cls: "field", kids: [el("span", { cls: "label", text: label }), input, hint ? el("span", { cls: "hint", text: hint }) : null] });
+  }
+  function check(label, checked, onChange, disabled) {
+    var box = el("input", { type: "checkbox", checked: !!checked, disabled: !!disabled, on: { change: function () { onChange(box.checked); } } });
+    return el("label", { cls: "check", kids: [box, el("span", { text: label })] });
+  }
+  function button(label, onClick, cls) { return el("button", { type: "button", cls: cls || "small", text: label, on: { click: onClick } }); }
+  function shown(v) {
+    if (typeof v === "string") return v;
+    if (v === undefined) return "";
+    if (v instanceof C.PyFloat || typeof v === "number") return C.dumps(v).trim();
+    return C.dumps(v).trim();
+  }
+
+  // A text input bound to KEY of the object OBJ.
+  function text(topic, obj, key, opts) {
+    opts = opts || {};
+    var input = el("input", {
+      type: opts.password && !showPasswords ? "password" : "text", value: shown(obj.get(key)),
+      autocomplete: "off", spellcheck: "false", autocapitalize: "off"
+    });
+    if (opts.inputmode) input.setAttribute("inputmode", opts.inputmode);
+    if (opts.disabled) input.disabled = true;
+    input.addEventListener("input", function () {
+      var value = opts.parse ? opts.parse(input.value) : input.value;
+      if (value === undefined || (opts.emptyDeletes && value === "")) obj.delete(key);
+      else C.put(obj, key, value, opts.order);
+      if (opts.after) opts.after(input.value);
+      changed(topic);
+    });
+    if (opts.onchange) input.addEventListener("change", opts.onchange);
+    return input;
+  }
+
+  function changed(topic) {
+    if (!state[topic]) state[topic] = views[topic];
+    refresh(topic);
+  }
+  function restructure(topic) { changed(topic); render(topic); }
+
+  function wrongPart(topic, fix) {
+    return el("div", { cls: "wrongpart", kids: [el("p", { text: t("wrongPart") }),
+      button(t("replacePart"), function () { fix(); restructure(topic); })] });
+  }
+  function isMap(v) { return v instanceof Map; }
+  function list(obj, key, order) {
+    if (!Array.isArray(obj.get(key))) C.put(obj, key, [], order);
+    return obj.get(key);
+  }
+  function item(title, onRemove, kids) {
+    return el("div", { cls: "item", kids: [el("div", { cls: "item-head", kids: [el("b", { text: title }), button(t("remove"), onRemove)] })].concat(kids) });
+  }
+
+  // --- The forms ------------------------------------------------------------------
+
+  var FORMS = {};
+
+  FORMS.device = function (topic, m) {
+    return [el("p", { cls: "note", text: t("deviceNote") }),
+      el("div", { cls: "grid", kids: [
+        field(t("room"), text(topic, m, "room"), t("roomHint")),
+        field(t("number"), text(topic, m, "number"), t("numberHint"))] })];
+  };
+
+  FORMS.network = function (topic, m) {
+    var out = [check(t("useWifi"), m.has("wifi"), function (on) {
+      if (on) C.put(m, "wifi", new Map([["ssid", ""], ["hidden", false]]), ORDER.network);
+      else m.delete("wifi");
+      restructure(topic);
+    })];
+    if (!m.has("wifi")) return out.concat([el("p", { cls: "note", text: t("noWifiNote") })]);
+    var wifi = m.get("wifi");
+    if (!isMap(wifi)) return out.concat([wrongPart(topic, function () { m.set("wifi", new Map([["ssid", ""]])); })]);
+    return out.concat([
+      field(t("ssid"), text(topic, wifi, "ssid", { order: ORDER.wifi }), t("ssidHint")),
+      check(t("hidden"), wifi.get("hidden") === true, function (on) { C.put(wifi, "hidden", on, ORDER.wifi); changed(topic); })]);
+  };
+
+  FORMS.secrets = function (topic, m) {
+    var open = m.get("wifi_password") === "";
+    return [el("p", { cls: "note", text: t("secretsNote") }),
+      el("div", { cls: "grid", kids: [
+        field(t("admin"), text(topic, m, "admin_password", { password: true, emptyDeletes: true, order: ORDER.secrets }), t("adminHint")),
+        el("div", { kids: [
+          field(t("wifiPass"), text(topic, m, "wifi_password", { password: true, emptyDeletes: true, order: ORDER.secrets, disabled: open }), t("wifiPassHint")),
+          check(t("openWifi"), open, function (on) {
+            if (on) C.put(m, "wifi_password", "", ORDER.secrets); else m.delete("wifi_password");
+            restructure(topic);
+          })] })] }),
+      check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); })];
+  };
+
+  function lines(topic, obj, key, keepEmpty) {
+    var value = obj.get(key);
+    var area = el("textarea", { rows: "4", spellcheck: "false", autocapitalize: "off",
+      value: Array.isArray(value) ? value.map(shown).join("\n") : shown(value) });
+    area.addEventListener("input", function () {
+      var entries = area.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+      if (entries.length || keepEmpty) C.put(obj, key, entries, ORDER.apps); else obj.delete(key);
+      changed(topic);
+    });
+    return area;
+  }
+
+  FORMS.apps = function (topic, m) {
+    var replace = m.has("apps");
+    function mode(label, value) {
+      var radio = el("input", { type: "radio", name: "apps-mode", checked: replace === value, on: { change: function () {
+        if (value) { m.delete("add"); m.delete("remove"); C.put(m, "apps", [], ORDER.apps); }
+        else m.delete("apps");
+        restructure(topic);
+      } } });
+      return el("label", { cls: "check", kids: [radio, el("span", { text: label })] });
+    }
+    var out = [el("div", { cls: "checks", kids: [mode(t("appsModeChange"), false), mode(t("appsModeReplace"), true)] })];
+    if (replace) return out.concat([field(t("apps"), lines(topic, m, "apps", true), t("appsHint"))]);
+    return out.concat([el("div", { cls: "grid", kids: [
+      field(t("add"), lines(topic, m, "add"), t("addHint")),
+      field(t("removeApps"), lines(topic, m, "remove"), t("removeHint"))] })]);
+  };
+
+  function parseSpeed(value) {
+    var s = value.trim().replace(",", ".");
+    if (!s) return undefined;
+    if (!/^-?\d+(\.\d+)?$/.test(s)) return value;
+    var v = Number(s);
+    return Number.isInteger(v) ? new C.PyFloat(v) : v;
+  }
+
+  FORMS.desktop = function (topic, m) {
+    var marks = [];
+    var bookmarks = m.get("bookmarks");
+    if (m.has("bookmarks") && !Array.isArray(bookmarks)) marks.push(wrongPart(topic, function () { m.set("bookmarks", []); }));
+    else (bookmarks || []).forEach(function (mark, i) {
+      var remove = function () { bookmarks.splice(i, 1); if (!bookmarks.length) m.delete("bookmarks"); restructure(topic); };
+      if (!isMap(mark)) { marks.push(item(t("bookmark") + " " + (i + 1), remove, [wrongPart(topic, function () { bookmarks[i] = new Map([["title", ""], ["url", ""]]); })])); return; }
+      marks.push(item(t("bookmark") + " " + (i + 1), remove, [el("div", { cls: "grid", kids: [
+        field(t("bmTitle"), text(topic, mark, "title", { order: ["title", "url"] })),
+        field(t("bmUrl"), text(topic, mark, "url", { order: ["title", "url"] }), t("bmUrlHint"))] })]));
+    });
+    marks.push(button(t("addBookmark"), function () {
+      list(m, "bookmarks", ORDER.desktop).push(new Map([["title", ""], ["url", ""]]));
+      restructure(topic);
+    }));
+    var pointerPart;
+    var pointer = m.get("pointer");
+    if (m.has("pointer") && !isMap(pointer)) pointerPart = wrongPart(topic, function () { m.delete("pointer"); });
+    else {
+      var p = isMap(pointer) ? pointer : new Map();
+      var speed = function (key) {
+        return text(topic, p, key, { parse: parseSpeed, order: ORDER.pointer, inputmode: "decimal", after: function () {
+          if (p.size && !m.has("pointer")) C.put(m, "pointer", p, ORDER.desktop);
+          if (!p.size) m.delete("pointer");
+        } });
+      };
+      pointerPart = el("div", { cls: "grid", kids: [field(t("touchpad"), speed("touchpad_speed"), t("speedHint")),
+        field(t("mouse"), speed("mouse_speed"), t("speedHint"))] });
+    }
+    return [el("fieldset", { kids: [el("legend", { text: t("bookmarks") })].concat(marks) }),
+      field(t("wallpaper"), text(topic, m, "wallpaper", { emptyDeletes: true, order: ORDER.desktop }), t("wallpaperHint")),
+      el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] })];
+  };
+
+  function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }
+
+  FORMS.rooms = function (topic, m) {
+    var printers = m.get("printers"), rooms = m.get("rooms");
+    var defined = Array.isArray(printers) ? printers.filter(isMap).map(function (p) { return p.get("name"); })
+      .filter(function (n) { return typeof n === "string" && n; }) : [];
+
+    // Every list of printer names in the file (of the rooms and the default).
+    function refLists() {
+      var all = [];
+      if (Array.isArray(m.get("rooms"))) m.get("rooms").forEach(function (r) { if (isMap(r) && Array.isArray(r.get("printers"))) all.push(r.get("printers")); });
+      if (Array.isArray(m.get("default_printers"))) all.push(m.get("default_printers"));
+      return all;
+    }
+    function renameRefs(from, to) {
+      refLists().forEach(function (l) { l.forEach(function (n, i) { if (lowerEq(n, from)) l[i] = to; }); });
+    }
+    function dropRefs(name) {
+      if (Array.isArray(m.get("rooms"))) m.get("rooms").forEach(function (r) {
+        if (isMap(r) && Array.isArray(r.get("printers"))) {
+          r.set("printers", r.get("printers").filter(function (n) { return !lowerEq(n, name); }));
+          if (!r.get("printers").length) r.delete("printers");
+        }
+      });
+      if (Array.isArray(m.get("default_printers"))) {
+        m.set("default_printers", m.get("default_printers").filter(function (n) { return !lowerEq(n, name); }));
+        if (!m.get("default_printers").length) m.delete("default_printers");
+      }
+    }
+    // Checkboxes for the printers of OWNER[KEY] (a room, or the file).
+    function choose(owner, key, order) {
+      var chosen = Array.isArray(owner.get(key)) ? owner.get(key) : [];
+      var names = defined.slice();
+      chosen.forEach(function (n) { if (typeof n === "string" && !names.some(function (d) { return lowerEq(d, n); })) names.push(n); });
+      if (!names.length) return el("p", { cls: "hint", text: t("noPrinters") });
+      var boxes = names.map(function (name) {
+        var known = defined.some(function (d) { return lowerEq(d, name); });
+        return check(name + (known ? "" : t("undefinedPrinter")), chosen.some(function (n) { return lowerEq(n, name); }), function (on) {
+          var l = Array.isArray(owner.get(key)) ? owner.get(key) : null;
+          if (on) { if (!l) { l = []; C.put(owner, key, l, order); } l.push(name); }
+          else if (l) {
+            owner.set(key, l.filter(function (n) { return !lowerEq(n, name); }));
+            if (!owner.get(key).length) owner.delete(key);
+          }
+          restructure(topic);
+        });
+      });
+      var first = chosen.length && typeof chosen[0] === "string" ? el("p", { cls: "hint", text: t("firstDefault") + chosen[0] }) : null;
+      return el("div", { kids: [el("div", { cls: "checks", kids: boxes }), first] });
+    }
+
+    var printerItems = [];
+    if (m.has("printers") && !Array.isArray(printers)) printerItems.push(wrongPart(topic, function () { m.set("printers", []); }));
+    else (printers || []).forEach(function (p, i) {
+      var remove = function () {
+        if (isMap(p)) dropRefs(p.get("name"));
+        printers.splice(i, 1);
+        if (!printers.length) m.delete("printers");
+        restructure(topic);
+      };
+      if (!isMap(p)) { printerItems.push(item(t("printer") + " " + (i + 1), remove, [wrongPart(topic, function () { printers[i] = new Map([["name", ""], ["uri", ""]]); })])); return; }
+      var order = ["name", "uri", "description", "location"], old = p.get("name");
+      printerItems.push(item(t("printer") + " " + (i + 1), remove, [el("div", { cls: "grid", kids: [
+        field(t("pName"), text(topic, p, "name", { order: order,
+          after: function (v) { renameRefs(old, v); old = v; },
+          onchange: function () { render(topic); } }), t("pNameHint")),
+        field(t("pUri"), text(topic, p, "uri", { order: order }), t("pUriHint")),
+        field(t("pDesc"), text(topic, p, "description", { order: order, emptyDeletes: true })),
+        field(t("pLoc"), text(topic, p, "location", { order: order, emptyDeletes: true }))] })]));
+    });
+    printerItems.push(button(t("addPrinter"), function () {
+      list(m, "printers", ORDER.rooms).push(new Map([["name", ""], ["uri", ""]]));
+      restructure(topic);
+    }));
+
+    var roomItems = [];
+    if (m.has("rooms") && !Array.isArray(rooms)) roomItems.push(wrongPart(topic, function () { m.set("rooms", []); }));
+    else (rooms || []).forEach(function (r, i) {
+      var remove = function () { rooms.splice(i, 1); if (!rooms.length) m.delete("rooms"); restructure(topic); };
+      if (!isMap(r)) { roomItems.push(item(t("roomItem") + " " + (i + 1), remove, [wrongPart(topic, function () { rooms[i] = new Map([["name", ""]]); })])); return; }
+      var extra = Array.from(r.keys()).filter(function (k) { return k !== "name" && k !== "printers"; });
+      roomItems.push(item(t("roomItem") + " " + (i + 1), remove, [
+        field(t("roomName"), text(topic, r, "name", { order: ORDER.room }), t("roomNameHint")),
+        el("div", { cls: "field", kids: [el("span", { cls: "label", text: t("roomPrinters") }),
+          r.has("printers") && !Array.isArray(r.get("printers")) ? wrongPart(topic, function () { r.delete("printers"); }) : choose(r, "printers", ORDER.room)] }),
+        extra.length ? el("p", { cls: "hint", text: t("keeps") + extra.join(", ") }) : null]));
+    });
+    roomItems.push(button(t("addRoom"), function () {
+      list(m, "rooms", ORDER.rooms).push(new Map([["name", ""]]));
+      restructure(topic);
+    }));
+
+    var defaults = m.has("default_printers") && !Array.isArray(m.get("default_printers"))
+      ? wrongPart(topic, function () { m.delete("default_printers"); }) : choose(m, "default_printers", ORDER.rooms);
+
+    return [el("p", { cls: "note", text: t("roomsNote") }),
+      el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) }),
+      el("fieldset", { kids: [el("legend", { text: t("roomsList") })].concat(roomItems) }),
+      el("fieldset", { kids: [el("legend", { text: t("defaults") }), el("p", { cls: "hint", text: t("defaultsHint") }), defaults] })];
+  };
+
+  FORMS.netdrives = function (topic, m) {
+    var services = m.map(function (s, i) {
+      var remove = function () { m.splice(i, 1); restructure(topic); };
+      if (!isMap(s)) return item(t("service") + " " + (i + 1), remove, [wrongPart(topic, function () { m[i] = C.newModel("netdrives")[0]; })]);
+      var drives = s.get("drives"), driveItems = [];
+      if (s.has("drives") && !Array.isArray(drives)) driveItems.push(wrongPart(topic, function () { s.set("drives", []); }));
+      else (drives || []).forEach(function (d, j) {
+        var removeDrive = function () { drives.splice(j, 1); restructure(topic); };
+        if (!isMap(d)) { driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [wrongPart(topic, function () { drives[j] = new Map([["name", ""], ["url", ""]]); })])); return; }
+        driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [el("div", { cls: "grid", kids: [
+          field(t("dName"), text(topic, d, "name", { order: ["name", "url"] })),
+          field(t("dUrl"), text(topic, d, "url", { order: ["name", "url"] }), t("dUrlHint"))] })]));
+      });
+      driveItems.push(button(t("addDrive"), function () {
+        list(s, "drives", ORDER.service).push(new Map([["name", ""], ["url", ""]]));
+        restructure(topic);
+      }));
+      return item(t("service") + " " + (i + 1), remove, [
+        el("div", { cls: "grid", kids: [
+          field(t("sName"), text(topic, s, "name", { order: ORDER.service }), t("sNameHint")),
+          field(t("domain"), text(topic, s, "domain", { order: ORDER.service, emptyDeletes: true }), t("domainHint"))] }),
+        el("fieldset", { kids: [el("legend", { text: t("drives") })].concat(driveItems) })]);
+    });
+    return [el("p", { cls: "note", text: t("netNote") })].concat(services, [button(t("addService"), function () {
+      m.push(C.newModel("netdrives")[0]);
+      restructure(topic);
+    })]);
+  };
+
+  // --- Sections ---------------------------------------------------------------------
+
+  function section(topic) { return document.getElementById("t-" + topic); }
+
+  function rootOk(topic, data) { return topic === "netdrives" ? Array.isArray(data) : isMap(data); }
+
+  function render(topic) {
+    var sec = section(topic), body = sec.querySelector(".topic-body");
+    var words = TOPIC_TEXT[lang][topic];
+    sec.querySelector("h2 span").textContent = " \u2013 " + words[0];
+    var data = views[topic], kids;
+    if (!rootOk(topic, data)) {
+      kids = [wrongPart(topic, function () { views[topic] = C.newModel(topic); state[topic] = views[topic]; })];
+    } else {
+      kids = FORMS[topic](topic, data);
+    }
+    body.replaceChildren.apply(body, kids.filter(Boolean));
+    sec.querySelector(".remove-file").textContent = t("removeFile");
+    sec.querySelector("summary").textContent = t("showFile");
+    refresh(topic);
+  }
+
+  function problemsOf(topic) { return state[topic] ? C.checkData(topic, state[topic]) : []; }
+
+  function refresh(topic) {
+    var sec = section(topic), data = state[topic], words = TOPIC_TEXT[lang][topic];
+    sec.classList.toggle("is-written", !!data);
+    sec.querySelector(".state").textContent = data ? t("written") : t("notWritten") + words[1];
+    var problems = problemsOf(topic);
+    var list = sec.querySelector(".problems");
+    list.replaceChildren.apply(list, problems.map(function (p) { return el("li", { text: p.text(german()) }); }));
+    var ok = sec.querySelector(".ok-line");
+    ok.hidden = !data || problems.length > 0;
+    ok.textContent = t("noProblems");
+    var pre = sec.querySelector("pre");
+    if (data) pre.replaceChildren.apply(pre, C.dumps(data).replace(/\n$/, "").split("\n").map(function (l) { return el("span", { text: l }); }));
+    sec.querySelector("details").hidden = !data;
+    var dl = sec.querySelector(".download");
+    dl.hidden = !data;
+    dl.disabled = problems.length > 0;
+    dl.textContent = t("download") + topic + ".json";
+    sec.querySelector(".remove-file").hidden = !data;
+    var why = sec.querySelector(".why");
+    why.hidden = !data || !problems.length;
+    why.textContent = t("fixFirst");
+    refreshZip();
+  }
+
+  function written() { return C.TOPICS.filter(function (topic) { return state[topic]; }); }
+
+  function refreshZip() {
+    var topics = written(), bad = topics.filter(function (topic) { return problemsOf(topic).length; });
+    var zipButton = document.getElementById("zip"), line = document.getElementById("zipstate");
+    zipButton.disabled = !topics.length || bad.length > 0;
+    if (!topics.length) line.textContent = t("noFiles");
+    else if (bad.length) line.textContent = t("zipBlocked") + bad.map(function (x) { return x + ".json"; }).join(", ");
+    else line.textContent = t("zipFiles") + topics.map(function (x) { return x + ".json"; }).join(", ");
+  }
+
+  function buildSections() {
+    var host = document.getElementById("topics");
+    C.TOPICS.forEach(function (topic) {
+      host.appendChild(el("section", { cls: "topic", id: "t-" + topic, "aria-labelledby": "h-" + topic, kids: [
+        el("h2", { id: "h-" + topic, kids: [el("code", { text: topic + ".json" }), el("span")] }),
+        el("p", { cls: "state" }),
+        el("div", { cls: "topic-body" }),
+        el("ul", { cls: "problems" }),
+        el("p", { cls: "ok-line" }),
+        el("details", { cls: "preview", kids: [el("summary"), el("pre", { cls: "file" })] }),
+        el("div", { cls: "actions", kids: [
+          el("button", { type: "button", cls: "primary download", on: { click: function () { downloadOne(topic); } } }),
+          el("button", { type: "button", cls: "remove-file", on: { click: function () {
+            state[topic] = null; views[topic] = C.newModel(topic); render(topic);
+          } } }),
+          el("span", { cls: "hint why" })] })] }));
+    });
+  }
+
+  // --- Saving -------------------------------------------------------------------------
+
+  function save(name, bytes, type) {
+    var url = URL.createObjectURL(new Blob([bytes], { type: type }));
+    var a = el("a", { href: url, download: name });
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+  function bytesOf(topic) { return new TextEncoder().encode(C.dumps(state[topic])); }
+  function downloadOne(topic) {
+    if (!state[topic] || problemsOf(topic).length) return;
+    save(topic + ".json", bytesOf(topic), "application/octet-stream");
+  }
+  function downloadZip() {
+    var topics = written();
+    if (!topics.length || topics.some(function (x) { return problemsOf(x).length; })) return;
+    save("goldfish-config.zip", C.zip(topics.map(function (x) { return { name: x + ".json", data: bytesOf(x) }; }), new Date()), "application/zip");
+  }
+
+  // --- Opening --------------------------------------------------------------------------
+
+  function inflate(data) {
+    if (typeof DecompressionStream === "undefined") return Promise.reject(new Error("no inflate"));
+    var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Response(stream).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+
+  // [{name, bytes}] or [{name, error}] of the dropped or chosen files.
+  function expand(files) {
+    return Promise.all(Array.from(files).map(function (file) {
+      return file.arrayBuffer().then(function (buffer) {
+        var bytes = new Uint8Array(buffer);
+        if (!/\.zip$/i.test(file.name)) return [{ name: file.name, bytes: bytes }];
+        var entries;
+        try { entries = C.unzipEntries(bytes); } catch (e) { return [{ name: file.name, error: "zipBad" }]; }
+        return Promise.all(entries.map(function (entry) {
+          var name = file.name + ": " + entry.name;
+          if (entry.method === 0) return { name: name, bytes: entry.data };
+          if (entry.method !== 8) return { name: name, error: "zipEntryBad" };
+          return inflate(entry.data).then(function (b) { return { name: name, bytes: b }; },
+            function () { return { name: name, error: "zipEntryBad" }; });
+        }));
+      });
+    })).then(function (groups) { return [].concat.apply([], groups); });
+  }
+
+  function open(files) {
+    expand(files).then(function (entries) {
+      report = [];
+      var seen = {};
+      entries.forEach(function (entry) {
+        var base = entry.name.replace(/^.*[\\/:] ?/, "");
+        if (entry.error) { report.push({ name: entry.name, key: entry.error }); return; }
+        var topic = C.topicOf(base);
+        if (!topic) {
+          report.push({ name: entry.name, key: /\.(jpe?g|png)$/i.test(base) ? "picture" : "unknownFile" });
+          return;
+        }
+        var result = C.checkFile(topic, base, entry.bytes);
+        if (!result.data) { report.push({ name: entry.name, key: "notLoaded", problems: result.problems }); return; }
+        if (seen[topic]) report.push({ name: seen[topic], key: "replacedBy" });
+        seen[topic] = entry.name;
+        state[topic] = views[topic] = result.data;
+        report.push({ name: entry.name, key: result.problems.length ? "loadedProblems" : "loaded", problems: result.problems });
+        render(topic);
+      });
+      renderReport();
+    });
+  }
+
+  function renderReport() {
+    var host = document.getElementById("report");
+    if (!report.length) { host.replaceChildren(); return; }
+    host.replaceChildren(el("div", { kids: [el("h2", { text: t("reportHead") }), el("ul", { kids: report.map(function (r) {
+      var kids = [el("b", { text: r.name }), " \u2013 " + t(r.key)];
+      if (r.problems && r.problems.length) kids.push(el("ul", { kids: r.problems.map(function (p) { return el("li", { text: p.text(german()) }); }) }));
+      return el("li", { kids: kids });
+    }) })] }));
+  }
+
+  // --- The page -----------------------------------------------------------------------
+
+  function setLanguage(value) {
+    lang = value;
+    document.documentElement.lang = lang;
+    document.title = t("title") + " \u2013 Goldfish OS";
+    document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
+    document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
+    document.getElementById("docs").href = "https://goldfish-os.wi7.net/" + (lang === "de" ? "de/" : "") + "config/";
+    if (history.replaceState) history.replaceState(null, "", "#" + lang);
+    C.TOPICS.forEach(render);
+    renderReport();
+  }
+
+  function startFresh() {
+    if (written().length && !window.confirm(t("confirmFresh"))) return;
+    C.TOPICS.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
+    report = [];
+    document.getElementById("picker").value = "";
+    C.TOPICS.forEach(render);
+    renderReport();
+  }
+
+  C.TOPICS.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
+  buildSections();
+
+  document.querySelectorAll("[data-lang]").forEach(function (b) {
+    b.addEventListener("click", function () { setLanguage(b.getAttribute("data-lang")); });
+  });
+  document.getElementById("picker").addEventListener("change", function (e) { open(e.target.files); e.target.value = ""; });
+  document.getElementById("fresh").addEventListener("click", startFresh);
+  document.getElementById("zip").addEventListener("click", downloadZip);
+
+  var drop = document.getElementById("drop"), depth = 0;
+  function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; }
+  document.addEventListener("dragenter", function (e) { if (!hasFiles(e)) return; e.preventDefault(); depth++; drop.hidden = false; });
+  document.addEventListener("dragover", function (e) { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  document.addEventListener("dragleave", function (e) { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) drop.hidden = true; });
+  document.addEventListener("drop", function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth = 0;
+    drop.hidden = true;
+    open(e.dataTransfer.files);
+  });
+
+  var wanted = location.hash.replace("#", "");
+  if (wanted !== "de" && wanted !== "en") wanted = /^de\b/i.test(navigator.language || "") ? "de" : "en";
+  setLanguage(wanted);
+})();
+  </script>
+</body>
+</html>
