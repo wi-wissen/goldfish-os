@@ -1,0 +1,14 @@
+# The label of the home folder for the shared account schule: "Lokaler
+# Ordner" instead of "Persönlicher Ordner", to tell it apart from the network
+# drives of "Meine Dateien". Compiled by build/home-label/msgfmt.py into the
+# language variant de@goldfish (nautilus, gtk40, gtk30); everything else
+# comes from the normal German catalogs (see
+# system/etc/profile.d/goldfish-home-label.sh).
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Home"
+msgstr "Lokaler Ordner"
+
+msgid "Open Personal Folder"
+msgstr "Lokalen Ordner öffnen"
