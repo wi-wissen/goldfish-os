@@ -1087,6 +1087,15 @@ A local build carries the version `dev`.
 
 ## Licence and credits
 
+Copyright (C) 2026 Julian Dorn
+
+This program is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version. This program is
+distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
+the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
 From version 2 on, Goldfish OS is licensed under the
 [GNU General Public License, version 3 or any later version](LICENSE) (GPL-3.0-or-later),
 so that schools that change it give their changes back. Releases up to v1.0-rc6 were
