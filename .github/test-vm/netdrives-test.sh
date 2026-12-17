@@ -522,4 +522,10 @@ monitor "device_del nd-tablet" || true
 sudo systemctl stop smbd apache2 || true
 sleep 3
 vm_root "pgrep -f '/usr/libexec/goldfish-netdrives/goldfish-netdrive[s]'" && fail "goldfish-netdrives still runs after its unit was stopped"
+# The checks after this section expect the update check of the current boot
+# (2 to 5 minutes after boot) to have run; this section restarted the VM.
+for _ in $(seq 40); do
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-update-check.service | grep -q '^Check only:'" && break
+    sleep 10
+done
 true
