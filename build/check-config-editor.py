@@ -1,0 +1,340 @@
+#!/usr/bin/python3
+"""Checks the configuration editor site/config/editor.html against the
+installer's own checks (system/usr/lib/goldfish/goldfish_config.py).
+
+The page carries a JavaScript port of the Python checks, so that it can
+show the problems of a file while it is filled in. This check runs the
+page's own script (the <script id="goldfish-core"> block) in Node with a
+set of files and fails on any difference:
+
+- every file: the problems (file, line, English and German text) of the
+  page and of goldfish_config.parse/check_document are the same;
+- every file the page can read: the file the page writes from it holds the
+  same data (key order and number types included), and the Python checks
+  find exactly the problems the page finds in it;
+- every example in installer/stick/examples/: opened and written again
+  unchanged, byte for byte;
+- a ZIP the page builds holds the files unchanged.
+
+It also checks that the page makes no request of any kind: no external
+script, style, font or picture, no network call in the script, and a
+Content-Security-Policy whose hashes match the inline script and style.
+"python3 build/check-config-editor.py --write-csp" writes that policy
+after a change of the page.
+
+Needs node. Run from anywhere: python3 build/check-config-editor.py
+"""
+
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = os.path.join(REPO, "site/config/editor.html")
+EXAMPLES = os.path.join(REPO, "installer/stick/examples")
+
+sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
+import goldfish_config as gc  # noqa: E402
+
+problems = []
+
+
+# --- The page makes no requests ------------------------------------------------------
+
+def csp_of(page):
+    hashes = lambda blocks: " ".join(
+        "'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'" for b in blocks)
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", page, re.S)
+    styles = re.findall(r"<style[^>]*>(.*?)</style>", page, re.S)
+    return (f"default-src 'none'; script-src {hashes(scripts)}; style-src {hashes(styles)}; "
+            "img-src data:; base-uri 'none'; form-action 'none'")
+
+
+with open(PAGE, encoding="utf-8") as f:
+    page = f.read()
+policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', page)
+if "--write-csp" in sys.argv[1:]:
+    page = page.replace(policy.group(0), policy.group(0).replace(policy.group(1), csp_of(page)))
+    with open(PAGE, "w", encoding="utf-8") as f:
+        f.write(page)
+    print("Wrote the Content-Security-Policy of", os.path.relpath(PAGE, REPO))
+    sys.exit(0)
+if not policy or policy.group(1) != csp_of(page):
+    problems.append("the Content-Security-Policy does not match the inline script and style; "
+                    "run python3 build/check-config-editor.py --write-csp")
+for tag in re.findall(r"<(?:script|link|img|iframe|object|embed|source|audio|video)\b[^>]*>", page):
+    if re.search(r"\b(?:src|href|srcset)\s*=", tag) and tag != '<link rel="icon" href="data:,">':
+        problems.append(f"the page loads something: {tag}")
+for word in ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "importScripts",
+             "import(", "Worker(", "new Image", "@import", "url(", "localStorage", "sessionStorage",
+             "indexedDB", "document.cookie", "showSaveFilePicker", "showOpenFilePicker"):
+    if word in page:
+        problems.append(f"the page uses {word}")
+core = re.search(r'<script id="goldfish-core">(.*?)</script>', page, re.S).group(1)
+
+
+# --- The files ---------------------------------------------------------------------------
+
+def j(text):
+    return text.encode()
+
+
+CASES = [
+    # device.json
+    ("device.json", j('{"version": 1, "room": "r204", "number": "07"}')),
+    ("device.json", j('{"room": "r204", "number": "07"}')),
+    ("device.json", j('{"version": 2, "room": "r204", "number": "07"}')),
+    ("device.json", j('{"version": "1", "room": "r204", "number": "07"}')),
+    ("device.json", j('{"version": "it\'s", "room": "r204", "number": "07"}')),
+    ("device.json", j('{"version": true, "room": "r204", "number": "07"}')),
+    ("device.json", j('{"version": 1.0, "room": "r204", "number": "07"}')),
+    ("device.json", j('{"version": 2.0, "room": "a", "number": "1"}')),
+    ("device.json", j('{"version": 1.5e20, "room": "a", "number": "1"}')),
+    ("device.json", j('{"version": 1e-7, "room": "a", "number": "1"}')),
+    ("device.json", j('{"version": [1, "zwei", null, {"a": false}], "room": "a", "number": "1"}')),
+    ("device.json", j('{"version": "\\u00e4\\u200b\\t\\u0001", "room": "a", "number": "1"}')),
+    ("device.json", j('[]')),
+    ("device.json", j('"device"')),
+    ("device.json", j('{"version": 1, "room": "r204", "number": "07", "name": "x"}')),
+    ("device.json", j('{"version": 1}')),
+    ("device.json", j('{"version": 1, "room": 204, "number": ""}')),
+    ("device.json", j('{"version": 1, "room": "R 2", "number": "0-7"}')),
+    ("device.json", j('{"version": 1, "room": " R204 ", "number": "07\\u001f"}')),
+    ("device.json", j('{"version": 1, "room": "' + "a" * 40 + '", "number": "' + "1" * 23 + '"}')),
+    ("device.json", j('{"version": 1, "room": "\\u00e4", "number": "\\ufeff1"}')),
+    ("DEVICE.JSON.txt", j('{"version": 1, "room": "r1", "number": "1"}')),
+    # network.json
+    ("network.json", j('{"version": 1}')),
+    ("network.json", j('{"version": 1, "wifi": "School"}')),
+    ("network.json", j('{"version": 1, "wifi": {}}')),
+    ("network.json", j('{"version": 1, "wifi": {"ssid": "' + "\u00e4" * 17 + '", "hidden": "yes"}}')),
+    ("network.json", j('{"version": 1, "wifi": {"ssid": "' + "\u00e4" * 16 + '", "hidden": false, "band": 5}}')),
+    ("network.json", j('{"version": 1, "wifi": {"ssid": "  "}, "proxy": null}')),
+    # secrets.json
+    ("secrets.json", j('{"version": 1, "admin_password": "change-me", "wifi_password": "abc"}')),
+    ("secrets.json", j('{"version": 1, "admin_password": "geheim", "wifi_password": ""}')),
+    ("secrets.json", j('{"version": 1, "admin_password": 5, "wifi_password": "' + "x" * 64 + '"}')),
+    ("secrets.json", j('{"version": 1, "admin_password": "", "wifi_password": "\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00"}')),
+    ("secrets.json", j('{"version": 1, "user_password": "x"}')),
+    # apps.json
+    ("apps.json", j('{"version": 1, "apps": ["org.gnome.Calculator"], "add": []}')),
+    ("apps.json", j('{"version": 1, "add": "org.gnome.Calculator", "remove": [5, null]}')),
+    ("apps.json", j('{"version": 1, "add": ["notanid", "org.gnome.Calculator\\n", "org.gnome.Calculator ", "a.b"]}')),
+    ("apps.json", j('{"version": 1, "add": ["https://example.org/a.flatpakref", "http://example.org/a.flatpakref",'
+                    ' "https:///a.flatpakref", "https://example.org/a.txt", "HTTPS://EXAMPLE.ORG/A.flatpakref",'
+                    ' "ftp://x/a.flatpakref", "https://example.org/a.flatpakref?x=1"]}')),
+    ("apps.json", j('{"version": 1, "apps": []}')),
+    # desktop.json
+    ("desktop.json", j('{"version": 1, "bookmarks": "x", "wallpaper": 5, "pointer": "fast"}')),
+    ("desktop.json", j('{"version": 1, "bookmarks": [5, {"title": ""}, {"title": "A", "url": "ftp://x", "icon": 1},'
+                       ' {"title": "B", "url": "https://a b"}, {"title": "C", "url": "https://x\\n"},'
+                       ' {"title": "D", "url": "http://\\u00a0x"}]}')),
+    ("desktop.json", j('{"version": 1, "wallpaper": "pics/a.jpg"}')),
+    ("desktop.json", j('{"version": 1, "wallpaper": ".hidden.jpg"}')),
+    ("desktop.json", j('{"version": 1, "wallpaper": "a\\\\b.png", "pointer": {"touchpad_speed": 2, "mouse_speed": true}}')),
+    ("desktop.json", j('{"version": 1, "pointer": {"touchpad_speed": "0.5", "mouse_speed": -1, "scroll": 1}}')),
+    ("desktop.json", j('{"version": 1, "pointer": {"touchpad_speed": 1.0, "mouse_speed": -0.0}}')),
+    ("desktop.json", j('{"version": 1, "pointer": {"touchpad_speed": NaN, "mouse_speed": -Infinity}}')),
+    ("desktop.json", j('{"version": 1, "pointer": {"touchpad_speed": 1e-5, "mouse_speed": 0.00012}}')),
+    ("desktop.json", j('{"version": 1, "bookmarks": [], "pointer": {}}')),
+    # rooms.json
+    ("rooms.json", j('{"version": 1, "printers": "x", "rooms": {}, "default_printers": "Room-1"}')),
+    ("rooms.json", j('{"version": 1, "printers": [5, {"name": "A b", "uri": "http://x/ipp"}, {"uri": "ipp://"},'
+                     ' {"name": "P1", "uri": "IPPS://HOST:631/x", "description": 5, "location": "", "model": "x"},'
+                     ' {"name": "p1", "uri": "ipp://h"}, {"name": "' + "p" * 65 + '", "uri": "ipp://h"}]}')),
+    ("rooms.json", j('{"version": 1, "printers": [{"name": "P1", "uri": "ipp://h"}], "rooms": [5, {"printers": []},'
+                     ' {"name": "R 1"}, {"name": "r1", "printers": ["p1", "P2", 7]}, {"name": " R1 "},'
+                     ' {"name": "r2", "printers": "P1", "teacher_pc": "r2-01", "1": 2}], "default_printers": ["P3", null]}')),
+    ("rooms.json", j('{"version": 1, "rooms": [{"name": ""}, {"name": "lab", "printers": []}], "colour": "red"}')),
+    ("rooms.json", j('{"version": 1}')),
+    # netdrives.json
+    ("netdrives.json", j('{}')),
+    ("netdrives.json", j('[]')),
+    ("netdrives.json", j('[5, {"name": "A"}, {"drives": [], "letter": "H"}, {"name": "A", "domain": "-bad", "drives": "x"}]')),
+    ("netdrives.json", j('[{"name": "S", "domain": "SCHOOL.example", "drives": [5, {"name": "", "url": 1},'
+                         ' {"name": "a", "url": "smb://h/my files"}, {"name": "b", "url": "smb://h/{users}"},'
+                         ' {"name": "c", "url": "http://h/x"}, {"name": "d", "url": "smb://me@h/x"},'
+                         ' {"name": "e", "url": "smb://h/x?y"}, {"name": "f", "url": "davs://h/x#y"},'
+                         ' {"name": "g", "url": "smb://h:abc/x"}, {"name": "h", "url": "smb://h:99999/x"},'
+                         ' {"name": "i", "url": "dav://h:8080/{user}/"}, {"name": "j", "url": "SMB://H/{user}$"},'
+                         ' {"name": "k", "url": "smb:///x"}, {"name": "l", "url": "smb://h/x\\u2003"}]}]')),
+    ("netdrives.json", j('[{"name": "S", "domain": "' + "d" * 65 + '", "drives": [{"name": "a", "url": "smb://h/a"}]}]')),
+    # Syntax, encoding and lines
+    ("rooms.json", j('{\n  "version": 1,\n  "rooms": [\n    {"name": "a"},\n  ]\n}\n')),
+    ("rooms.json", j('{\n  "version": 1,\n  "rooms": [],\n}\n')),
+    ("device.json", j('{\n  "version": 1\n  "room": "a"\n}\n')),
+    ("device.json", j('{\n  "version" 1\n}\n')),
+    ("device.json", j('{\n  "room": "a\n}\n')),
+    ("device.json", j('{\n  "room": "a\tb"\n}\n')),
+    ("device.json", j('{"room": "a\\qb"}')),
+    ("device.json", j('{"room": "\\u12"}')),
+    ("device.json", j('{"room": "\\ud800\\u12x4"}')),
+    ("device.json", j('{"room": "\\ud800\\udc00", "number": "\\ud800x"}')),
+    ("device.json", j('{"version": 1}}')),
+    ("device.json", j('{"version": 1} // comment')),
+    ("device.json", j('')),
+    ("device.json", j(' \r\n\t ')),
+    ("device.json", j('{')),
+    ("device.json", j('[')),
+    ("device.json", j('{,}')),
+    ("device.json", j('-')),
+    ("device.json", j('01')),
+    ("device.json", j('{"version": 1, "room": \'a\'}')),
+    ("device.json", j('{"version": 1, "room": "\u00e4\u00e4", "number": x}')),
+    ("device.json", j('{"version": 1, "room": "\U0001f600", "number": x}')),
+    ("device.json", b'\xef\xbb\xbf{"version": 1, "room": "r1", "number": "1"}'),
+    ("device.json", b'\xef\xbb\xbf\xef\xbb\xbf{"version": 1}'),
+    ("device.json", '{"version": 1}'.encode("utf-16")),
+    ("device.json", '{"version": 1}'.encode("utf-16-be")),
+    ("device.json", b'{"version": 1, "room": "a\x00"}'),
+    ("device.json", b'{\n"room": "\xe4"\n}'),
+    ("device.json", b'\xef\xbb\xbf{\n"room": "\xff"\n}'),
+    ("device.json", b'{\n\n"room": "\xe2\x82"}'),
+    ("device.json", b'{"room": "\xed\xa0\x80"}'),
+    ("device.json", b'{"room": "\xf4\x90\x80\x80"}'),
+    ("device.json", b'{"room": "\xc0\xaf"}'),
+    ("device.json", b'{"room": "x"}\xe2'),
+    ("device.json", b'{\r\n  "version": 1,\r\n  "room": "a b",\r\n  "number": "1"\r\n}\r\n'),
+    ("device.json", b'{\r\n  "version": 1,\r\n  "room": "a",\r\n  "number": 1,\r\n}\r\n'),
+    ("device.json", j('{"version": 1, "room": {"x": [1, 2]}, "room": "a", "number": "1"}')),
+    ("device.json", j('{"version": 1, "number": "1", "room": {"x": "y"}, "room": 5}')),
+    ("netdrives.json", j('[\n  {"name": "S",\n   "drives": [{"name": "a",\n "url": "smb://h/a b"}]}\n]')),
+]
+
+FIRST_EXAMPLE = len(CASES)
+for name in sorted(os.listdir(EXAMPLES)):
+    if name.endswith(".json"):
+        with open(os.path.join(EXAMPLES, name), "rb") as f:
+            CASES.append((name, f.read()))
+EXAMPLE_NAMES = {name for name in os.listdir(EXAMPLES) if name.endswith(".json")}
+
+
+def topic_of(name):
+    return re.match(r"([a-z]+)", name.lower()).group(1)
+
+
+def python_problems(topic, name, raw):
+    """(problems, data or None) of the installer's checks."""
+    try:
+        doc = gc.parse(name, raw)
+    except gc.ConfigError as error:
+        return error.problems, None
+    return gc.check_document(topic, doc), doc.data
+
+
+def plain(problem_list):
+    return [[p.file, p.line, p.english, p.german] for p in problem_list]
+
+
+def canonical(value):
+    """The data with key order and number types, for an exact comparison."""
+    if isinstance(value, bool):
+        return ["bool", value]
+    if isinstance(value, int):
+        return ["int", value]
+    if isinstance(value, float):
+        return ["float", repr(value)]
+    if isinstance(value, list):
+        return ["list", [canonical(v) for v in value]]
+    if isinstance(value, dict):
+        return ["dict", [[k, canonical(v)] for k, v in value.items()]]
+    return [type(value).__name__, value]
+
+
+HARNESS = r"""
+const fs = require("fs");
+const vm = require("vm");
+const [coreFile, casesFile] = process.argv.slice(2);
+const context = { TextEncoder, TextDecoder, Uint8Array, DataView };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(coreFile, "utf8") + "\nthis.GoldfishCore = GoldfishCore;", context);
+const C = context.GoldfishCore;
+const plain = (list) => list.map((p) => [p.file, p.line, p.en, p.de]);
+const cases = JSON.parse(fs.readFileSync(casesFile, "utf8"));
+const out = cases.map(([name, b64]) => {
+  const bytes = new Uint8Array(Buffer.from(b64, "base64"));
+  const topic = C.topicOf(name);
+  const result = C.checkFile(topic, name, bytes);
+  const entry = { topic, problems: plain(result.problems), written: null };
+  if (result.data !== null) {
+    entry.written = C.dumps(result.data);
+    entry.writtenProblems = plain(C.checkData(topic, result.data));
+  }
+  return entry;
+});
+const files = cases.slice(0, 3).map(([name, b64], i) => ({ name: i + "-" + name, data: new Uint8Array(Buffer.from(b64, "base64")) }));
+const zipped = C.zip(files, new Date(2026, 11, 17, 10, 30, 0));
+const back = C.unzipEntries(zipped).map((e) => [e.name, e.method, Buffer.from(e.data).toString("base64")]);
+process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back }));
+"""
+
+node = shutil.which("node")
+if not node:
+    sys.exit("check-config-editor: node is not installed.")
+with tempfile.TemporaryDirectory() as tmp:
+    with open(os.path.join(tmp, "core.js"), "w", encoding="utf-8") as f:
+        f.write(core)
+    with open(os.path.join(tmp, "harness.js"), "w", encoding="utf-8") as f:
+        f.write(HARNESS)
+    with open(os.path.join(tmp, "cases.json"), "w", encoding="utf-8") as f:
+        json.dump([[name, base64.b64encode(raw).decode()] for name, raw in CASES], f)
+    run = subprocess.run([node, os.path.join(tmp, "harness.js"), os.path.join(tmp, "core.js"),
+                          os.path.join(tmp, "cases.json")], capture_output=True, text=True)
+    if run.returncode:
+        sys.exit("check-config-editor: the page's script failed in node:\n" + run.stderr)
+    result = json.loads(run.stdout)
+
+for index, ((name, raw), js) in enumerate(zip(CASES, result["out"])):
+    topic = topic_of(name)
+    label = f"{name} {raw[:60]!r}"
+    if js["topic"] != topic:
+        problems.append(f"{label}: the page takes it for {js['topic']}, not {topic}")
+        continue
+    expected, data = python_problems(topic, name, raw)
+    if js["problems"] != plain(expected):
+        problems.append(f"{label}:\n  python: {plain(expected)}\n  page:   {js['problems']}")
+    if (data is None) != (js["written"] is None):
+        problems.append(f"{label}: python {'could not' if data is None else 'could'} read it, the page "
+                        f"{'could not' if js['written'] is None else 'could'}")
+        continue
+    if data is None:
+        continue
+    written = js["written"].encode()
+    again, data_again = python_problems(topic, f"{topic}.json", written)
+    if data_again is None or canonical(json.loads(written, object_pairs_hook=dict)) != canonical(
+            json.loads(gc.decode(name, raw).replace("\r\n", "\n"), object_pairs_hook=dict)):
+        problems.append(f"{label}: the file the page writes holds other data:\n{js['written']}")
+    if plain(again) != js["writtenProblems"]:
+        problems.append(f"{label}: the file the page writes:\n  python: {plain(again)}\n"
+                        f"  page:   {js['writtenProblems']}\n{js['written']}")
+    if index >= FIRST_EXAMPLE and written != raw:
+        problems.append(f"the example {name} is not written back unchanged by the page:\n{js['written']}")
+
+zipped = base64.b64decode(result["zip"])
+with tempfile.TemporaryDirectory() as tmp:
+    import zipfile
+    path = os.path.join(tmp, "a.zip")
+    with open(path, "wb") as f:
+        f.write(zipped)
+    with zipfile.ZipFile(path) as z:
+        if z.testzip() is not None:
+            problems.append("the ZIP of the page is damaged")
+        for i, (name, raw) in enumerate(CASES[:3]):
+            if z.read(f"{i}-{name}") != raw:
+                problems.append(f"the ZIP of the page changes {name}")
+if [[n, m, base64.b64decode(d)] for n, m, d in result["back"]] != [[f"{i}-{n}", 0, r] for i, (n, r) in enumerate(CASES[:3])]:
+    problems.append("the page does not read its own ZIP back")
+
+if problems:
+    print("The configuration editor (site/config/editor.html) and the installer's checks disagree:\n")
+    for p in problems:
+        print("-", p)
+    sys.exit(1)
+print(f"Configuration editor: {len(CASES)} files checked the same as the installer, "
+      f"{len(EXAMPLE_NAMES)} examples written back unchanged, ZIP and Content-Security-Policy fine.")
