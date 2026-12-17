@@ -14,7 +14,10 @@ set of files and fails on any difference:
   find exactly the problems the page finds in it;
 - every example in installer/stick/examples/: opened and written again
   unchanged, byte for byte;
-- a ZIP the page builds holds the files unchanged.
+- a ZIP the page builds holds the files unchanged;
+- a school key the page generates (classroom.json, Web Crypto in Node) is
+  read by ssh-keygen, which derives the same public key, and the page's
+  fingerprint is ssh-keygen's.
 
 It also checks that the page makes no request of any kind: no external
 script, style, font or picture, no network call in the script, and a
@@ -22,7 +25,7 @@ Content-Security-Policy whose hashes match the inline script and style.
 "python3 build/check-config-editor.py --write-csp" writes that policy
 after a change of the page.
 
-Needs node. Run from anywhere: python3 build/check-config-editor.py
+Needs node and ssh-keygen. Run from anywhere: python3 build/check-config-editor.py
 """
 
 import base64
@@ -108,6 +111,11 @@ CASES = [
     ("device.json", j('{"version": 1, "room": " R204 ", "number": "07\\u001f"}')),
     ("device.json", j('{"version": 1, "room": "' + "a" * 40 + '", "number": "' + "1" * 23 + '"}')),
     ("device.json", j('{"version": 1, "room": "\\u00e4", "number": "\\ufeff1"}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "role": "teacher"}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "role": "pupil"}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "role": "Teacher"}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "role": true}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "role": " "}')),
     ("DEVICE.JSON.txt", j('{"version": 1, "room": "r1", "number": "1"}')),
     # network.json
     ("network.json", j('{"version": 1}')),
@@ -171,6 +179,19 @@ CASES = [
                          ' {"name": "i", "url": "dav://h:8080/{user}/"}, {"name": "j", "url": "SMB://H/{user}$"},'
                          ' {"name": "k", "url": "smb:///x"}, {"name": "l", "url": "smb://h/x\\u2003"}]}]')),
     ("netdrives.json", j('[{"name": "S", "domain": "' + "d" * 65 + '", "drives": [{"name": "a", "url": "smb://h/a"}]}]')),
+    # classroom.json (keys made here, see KEYS below)
+    ("classroom.json", j('{"version": 1, "private_key": "generate-me"}')),
+    ("classroom.json", j('{"version": 1, "private_key": " generate-me\\n"}')),
+    ("classroom.json", j('{"version": 1, "private_key": ""}')),
+    ("classroom.json", j('{"version": 1, "private_key": 5}')),
+    ("classroom.json", j('{"version": 1, "public_key": "x"}')),
+    ("classroom.json", j('{"version": 1, "private_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA"}')),
+    ("classroom.json", j('{"version": 1, "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\\nab\u00e4c\\n'
+                         '-----END OPENSSH PRIVATE KEY-----\\n"}')),
+    ("classroom.json", j('{"version": 1, "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\\nAAAA\\n'
+                         '-----END OPENSSH PRIVATE KEY-----"}')),
+    ("classroom.json", j('{"version": 1, "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\\nAAA\\n'
+                         '-----END OPENSSH PRIVATE KEY-----"}')),
     # Syntax, encoding and lines
     ("rooms.json", j('{\n  "version": 1,\n  "rooms": [\n    {"name": "a"},\n  ]\n}\n')),
     ("rooms.json", j('{\n  "version": 1,\n  "rooms": [],\n}\n')),
@@ -220,6 +241,48 @@ CASES = [
     ("netdrives.json", j('[\n  {"name": "S",\n   "drives": [{"name": "a",\n "url": "smb://h/a b"}]}\n]')),
 ]
 
+
+# Keys for classroom.json, made with ssh-keygen: whole, with a passphrase,
+# of another type, cut off and changed. Never a real key.
+def ssh_keygen(*args):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "key")
+        subprocess.run(["ssh-keygen", "-q", "-C", "test", "-f", path, *args], check=True,
+                       stdin=subprocess.DEVNULL)
+        with open(path, encoding="ascii") as f:
+            return f.read()
+
+
+def classroom(key):
+    return j(json.dumps({"version": 1, "private_key": key}, indent=2))
+
+
+if not shutil.which("ssh-keygen"):
+    sys.exit("check-config-editor: ssh-keygen is not installed.")
+KEY = ssh_keygen("-t", "ed25519", "-N", "")
+KEY_LINES = KEY.strip().split("\n")
+KEY_DATA = base64.b64decode("".join(KEY_LINES[1:-1]))
+
+
+def armored(data):
+    body = base64.b64encode(data).decode()
+    return "\n".join([KEY_LINES[0]] + [body[i:i + 70] for i in range(0, len(body), 70)] + [KEY_LINES[-1]]) + "\n"
+
+
+CASES += [
+    ("classroom.json", classroom(KEY)),
+    ("classroom.json", classroom(KEY.replace("\n", "\r\n"))),
+    ("classroom.json", classroom("  " + KEY.replace("\n", " \n "))),
+    ("classroom.json", classroom(ssh_keygen("-t", "ed25519", "-N", "a passphrase"))),
+    ("classroom.json", classroom(ssh_keygen("-t", "ecdsa", "-N", ""))),
+    ("classroom.json", classroom(armored(KEY_DATA[:-20]))),
+    ("classroom.json", classroom(armored(KEY_DATA[:60]))),
+    ("classroom.json", classroom(armored(KEY_DATA + b"\0" * 3))),
+    ("classroom.json", classroom(armored(b"openssh-key-v2\0" + KEY_DATA[15:]))),
+    ("classroom.json", classroom(armored(KEY_DATA[:-90] + bytes([KEY_DATA[-90] ^ 1]) + KEY_DATA[-89:]))),
+    ("classroom.json", classroom(armored(KEY_DATA[:-150] + bytes([KEY_DATA[-150] ^ 1]) + KEY_DATA[-149:]))),
+]
+
 FIRST_EXAMPLE = len(CASES)
 for name in sorted(os.listdir(EXAMPLES)):
     if name.endswith(".json"):
@@ -264,7 +327,7 @@ HARNESS = r"""
 const fs = require("fs");
 const vm = require("vm");
 const [coreFile, casesFile] = process.argv.slice(2);
-const context = { TextEncoder, TextDecoder, Uint8Array, DataView };
+const context = { TextEncoder, TextDecoder, Uint8Array, DataView, Promise };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(coreFile, "utf8") + "\nthis.GoldfishCore = GoldfishCore;", context);
 const C = context.GoldfishCore;
@@ -284,7 +347,14 @@ const out = cases.map(([name, b64]) => {
 const files = cases.slice(0, 3).map(([name, b64], i) => ({ name: i + "-" + name, data: new Uint8Array(Buffer.from(b64, "base64")) }));
 const zipped = C.zip(files, new Date(2026, 11, 17, 10, 30, 0));
 const back = C.unzipEntries(zipped).map((e) => [e.name, e.method, Buffer.from(e.data).toString("base64")]);
-process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back }));
+(async () => {
+  const keys = [];
+  for (let i = 0; i < 3; i++) {
+    const key = await C.generateSchoolKey(globalThis.crypto);
+    keys.push([key, await C.schoolKeyFingerprint(globalThis.crypto, key)]);
+  }
+  process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, keys }));
+})().catch((error) => { console.error(error); process.exit(1); });
 """
 
 node = shutil.which("node")
@@ -344,10 +414,30 @@ with tempfile.TemporaryDirectory() as tmp:
 if [[n, m, base64.b64decode(d)] for n, m, d in result["back"]] != [[f"{i}-{n}", 0, r] for i, (n, r) in enumerate(CASES[:3])]:
     problems.append("the page does not read its own ZIP back")
 
+# The school keys the page generates.
+for key, fingerprint in result["keys"]:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "key")
+        with open(os.path.join(tmp, "key"), "w", encoding="ascii") as f:
+            f.write(key)
+        os.chmod(path, 0o600)
+        derived = subprocess.run(["ssh-keygen", "-y", "-f", path], capture_output=True, text=True)
+        listed = subprocess.run(["ssh-keygen", "-l", "-f", path], capture_output=True, text=True)
+    expected, _ = python_problems("classroom", "classroom.json", classroom(key))
+    if derived.returncode or listed.returncode:
+        problems.append(f"ssh-keygen cannot read a key the page generates: {derived.stderr}{listed.stderr}\n{key}")
+    elif derived.stdout.split()[:2] != gc.school_public_key(key).split()[:2]:
+        problems.append(f"a key the page generates has another public key for ssh-keygen:\n{key}")
+    elif listed.stdout.split()[1] != fingerprint or fingerprint != gc.school_key_fingerprint(key):
+        problems.append(f"the page shows the fingerprint {fingerprint}, ssh-keygen {listed.stdout.split()[1]}")
+    if expected:
+        problems.append(f"the checks refuse a key the page generates: {plain(expected)}")
+
 if problems:
     print("The configuration editor (site/config/editor.html) and the installer's checks disagree:\n")
     for p in problems:
         print("-", p)
     sys.exit(1)
 print(f"Configuration editor: {len(CASES)} files checked the same as the installer, "
-      f"{len(EXAMPLE_NAMES)} examples written back unchanged, ZIP and Content-Security-Policy fine.")
+      f"{len(EXAMPLE_NAMES)} examples written back unchanged, {len(result['keys'])} generated school keys "
+      "read by ssh-keygen, ZIP and Content-Security-Policy fine.")
