@@ -779,6 +779,18 @@ run_bootc_install() {
     TERM=${TERM:-linux} script --quiet --return --command "$(printf '%q ' bootc "${args[@]}" "$target_disk")" /dev/null 2>&1 |
         "$here/progress-log" "$logfile" goldfish-bootc
     local rc=${PIPESTATUS[0]}
+    if [ "$rc" != 0 ] && $encrypt && [ "$spike_mode" = bootc ]; then
+        {
+            echo "spike: who holds the LUKS device after bootc failed:"
+            dmsetup info -c
+            dmsetup ls --tree
+            findmnt -l -o TARGET,SOURCE,PROPAGATION | grep -E 'mapper|nvme|vd|sd' || true
+            for p in /proc/[0-9]*; do
+                grep -q -E 'mapper/root|dm-' "$p/mountinfo" 2> /dev/null && echo "mount ns of $p: $(cat "$p/comm") $(readlink "$p/ns/mnt")"
+            done
+            ls -la /sys/block/dm-*/holders/ 2>&1
+        } 2>&1 | tee -a "$logfile" | systemd-cat -t goldfish-spike
+    fi
     if [ "$rc" = 0 ] && $encrypt && [ "$spike_mode" = bootc ]; then
         spike_bootc_post || rc=1
     fi

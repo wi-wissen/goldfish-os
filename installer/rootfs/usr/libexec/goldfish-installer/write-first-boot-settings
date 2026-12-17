@@ -18,8 +18,13 @@ mnt=/run/goldfish-installer/target
 # is still mounted somewhere (bootc's own mount, not yet released), a new
 # mount would share that read-only state: make it writable again first.
 disk=/dev/$(lsblk -no PKNAME "$root_part" | head -n 1)
-echo "read-only flags: ${disk} $(blockdev --getro "$disk"), ${root_part} $(blockdev --getro "$root_part")"
-blockdev --setrw "$disk"
+# SPIKE (claude/spike-tpm): on LUKS the root is /dev/mapper/..., whose
+# PKNAME may be empty; only touch block devices.
+if [ -b "$disk" ]; then
+    echo "read-only flags: ${disk} $(blockdev --getro "$disk")"
+    blockdev --setrw "$disk"
+fi
+echo "read-only flags: ${root_part} $(blockdev --getro "$root_part")"
 blockdev --setrw "$root_part"
 findmnt -n -l -o TARGET,OPTIONS -S "$root_part" | while read -r target options; do
     echo "already mounted at ${target} (${options})"
