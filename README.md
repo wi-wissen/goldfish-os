@@ -235,7 +235,10 @@ the device name). The room is chosen in the header bar (*Raum r204*): it starts 
 the device's own room and offers the rooms of `rooms.json` and every room whose devices
 it finds in the network. It locks or unlocks the screens all at once (*Alle sperren*,
 *Alle entsperren*) or one device (right click on a tile, or its menu). A click on a tile opens
-a larger, live picture of that screen (*Ansehen*). A device that appears while the app
+the large view of that screen (*Ansehen*): the whole primary monitor at its full
+resolution, scaled to the window, with arrows to the previous and next seat. *Steuern*
+in its header bar gives the teacher the device's mouse and keyboard (remote control);
+it is offered only while the device is unlocked, and locking the device ends it. A device that appears while the app
 is open, or that was restarted, is marked and announced in a notification (*Gerät
 r204-07 wurde neu gestartet*, *… ist neu dazugekommen*) until its tile is clicked; a
 tile without a picture says why (switched off or not in the network, screen off, no
@@ -245,12 +248,22 @@ On a locked device a dark cover with *Bildschirm ist gesperrt* hides the screen 
 every monitor and takes all keyboard and mouse input; the lock stays until it is
 unlocked, also when the app is closed, and ends with a restart. While the app of any
 device is connected, the device's top bar shows *Fernansicht aktiv*, in place of
-GNOME's own recording dot.
+GNOME's own recording dot; while the teacher controls it, an orange *Lehrkraft steuert*
+takes its place. The pupil keeps mouse and keyboard meanwhile.
+
+The large view is plain RFB (the VNC protocol) inside a second SSH connection with the
+same school key, so it is encrypted and needs no further port; the pupil side listens on
+no network port of its own. It is capped at 1 Mbit/s per open large view: a still screen
+sends nothing, typing about 160 KB a minute, a playing video about 0.5 Mbit/s; when much
+of the screen changes, the picture gets coarser (lower JPEG quality, fewer pictures a
+second, at worst half the resolution) and sharp again a few seconds after it calms down.
+In *Ansehen* the pupil side drops every key and click that arrives; in *Steuern* they go
+to GNOME's remote desktop interface. Measured in the container test (one 1280x800
+screen): the capture agent takes about 8 to 10 % of one CPU core while the screen changes.
 
 Without `classroom.json` nothing of it runs or shows: no service, no announcement in
 the network, no app in the menu.
 
-<!-- TODO(classroom-liveview): describe the large view and remote control (Steuern) above. -->
 <!-- TODO(classroom-stage2): describe power (on, off, restart), the internet block, the
      drive lock and Melden above. -->
 
