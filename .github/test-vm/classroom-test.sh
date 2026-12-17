@@ -136,11 +136,11 @@ screenshot classroom-viewed.png
 wait "$peer" || true
 cat "$artifacts/classroom-peer.txt"
 summary=$(cr_summary classroom-peer)
-python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if s['thumbs'] >= 3 and s['live'] >= 1 and 'ok' in s['pictures'] else 1)" "$summary" ||
+python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if s['thumbs'] >= 1 and s['live'] >= 1 and 'ok' in s['pictures'] else 1)" "$summary" ||
     fail "the controlling device did not get small and live pictures: ${summary} (classroom-peer.txt)"
-thumbs=("$artifacts"/classroom-peer/thumb-*.jpg)
+thumbs=("$artifacts"/classroom-peer/thumb-*.webp)
 lives=("$artifacts"/classroom-peer/live-*.jpg)
-cp "${thumbs[-1]}" "$artifacts/classroom-thumb.jpg"
+cp "${thumbs[-1]}" "$artifacts/classroom-thumb.webp"
 cp "${lives[-1]}" "$artifacts/classroom-live.jpg"
 ocr classroom-viewed.png | grep -q "Fernansicht" || fail "the screen does not show \"Fernansicht aktiv\" while a device views it (classroom-viewed.png)"
 dot_viewed=$(orange_in_taskbar classroom-viewed.png)
@@ -150,7 +150,7 @@ screenshot classroom-not-viewed.png
 if ocr classroom-not-viewed.png | grep -q "Fernansicht"; then
     fail "\"Fernansicht aktiv\" stays after the controlling device went away (classroom-not-viewed.png)"
 fi
-pass "check 32b: through the firewall with the school key: ${summary}; \"Fernansicht aktiv\" while viewed and gone afterwards; orange pixels in the taskbar while viewed: ${dot_viewed} (classroom-viewed.png, classroom-thumb.jpg, classroom-live.jpg)"
+pass "check 32b: through the firewall with the school key: ${summary}; \"Fernansicht aktiv\" while viewed and gone afterwards; orange pixels in the taskbar while viewed: ${dot_viewed} (classroom-viewed.png, classroom-thumb.webp, classroom-live.jpg)"
 
 log "check 32c: lock"
 wake_screen

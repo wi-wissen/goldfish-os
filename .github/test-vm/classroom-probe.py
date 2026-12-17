@@ -16,7 +16,7 @@
         connection comes from the network, 10.0.2.2, through the firewall)
 
 ACTION: wait:SECONDS, lock, unlock, live, nolive. Every message that comes
-back is printed as a JSON line; pictures are saved as OUT/<kind>-NNN.jpg.
+back is printed as a JSON line; pictures are saved as OUT/<kind>-NNN.webp or .jpg.
 The last line is a summary {"summary": {...}}.
 """
 
@@ -87,7 +87,8 @@ def drive(process, name, out, actions, connect=None):
                 header["t"] = round(time.time() - start, 1)
                 if payload is not None:
                     n = sum(1 for e in events if e.get("type") == "frame" and e.get("kind") == header.get("kind"))
-                    path = os.path.join(out, f"{header.get('kind')}-{n:03d}.jpg")
+                    ext = "webp" if payload[:4] == b"RIFF" and payload[8:12] == b"WEBP" else "jpg"
+                    path = os.path.join(out, f"{header.get('kind')}-{n:03d}.{ext}")
                     with open(path, "wb") as f:
                         f.write(payload)
                     header["file"] = path
