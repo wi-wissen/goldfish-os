@@ -600,12 +600,8 @@ whose source it trusts. Apps no longer in the list are uninstalled at the next r
 ```json
 {
   "version": 1,
-  "add": [
-    "org.gnome.Characters"
-  ],
-  "remove": [
-    "org.nickvision.tubeconverter"
-  ]
+  "add": ["org.gnome.Characters"],
+  "remove": ["org.nickvision.tubeconverter"]
 }
 ```
 

@@ -1,9 +1,5 @@
 {
   "version": 1,
-  "add": [
-    "org.gnome.Characters"
-  ],
-  "remove": [
-    "org.nickvision.tubeconverter"
-  ]
+  "add": ["org.gnome.Characters"],
+  "remove": ["org.nickvision.tubeconverter"]
 }
