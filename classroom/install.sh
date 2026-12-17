@@ -33,6 +33,20 @@ for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd go
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
 install -D -m 0644 "$src/goldfish_classroom.py" /usr/lib/goldfish/goldfish_classroom.py
+# Power, internet block, drive lock, signs, Wake-on-LAN (stage 2).
+for module in goldfish_classroom_controls goldfish_classroom_room goldfish_classroom_signs goldfish_classroom_wol; do
+    install -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
+    python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "/usr/lib/goldfish/$module.py"
+done
+# The internet block: a firewalld policy, shipped disabled and enabled in
+# the runtime configuration only (goldfish_classroom_controls.py).
+install -D -m 0644 "$src/system/goldfish-classroom-nointernet.xml" \
+    /usr/lib/firewalld/policies/goldfish-classroom-nointernet.xml
+firewall-offline-cmd --info-policy goldfish-classroom-nointernet | grep -q "disable: yes"
+# Wake-on-LAN on the wired interfaces (magic packet), for "Einschalten".
+install -D -m 0644 "$src/system/90-goldfish-classroom-wol.conf" \
+    /usr/lib/NetworkManager/conf.d/90-goldfish-classroom-wol.conf
+command -v ethtool ss firewall-cmd > /dev/null
 
 # The pictures need GStreamer's pipewiresrc, webpenc (overview), jpegenc
 # (large view) and appsink.
@@ -71,13 +85,16 @@ install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom.svg" \
     /usr/share/icons/hicolor/scalable/apps/io.github.wi_wissen.GoldfishOS.Classroom.svg
 install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg" \
     /usr/share/icons/hicolor/symbolic/apps/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg
+# The signs ("Melden"), for the app and the extension.
+install -m 0644 "$src"/icons/signs/*.svg /usr/share/icons/hicolor/symbolic/apps/
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
 # The GNOME Shell extension: lock cover and "Fernansicht aktiv". Shows
 # nothing while goldfish-classroomd does not run.
 rm -rf "$ext_dir"
 install -d -m 0755 "$ext_dir"
-install -m 0644 "$src"/extension/metadata.json "$src"/extension/extension.js "$src"/extension/stylesheet.css "$ext_dir/"
+install -m 0644 "$src"/extension/metadata.json "$src"/extension/extension.js "$src"/extension/controls.js \
+    "$src"/extension/stylesheet.css "$ext_dir/"
 shell_major=$(rpm -q --queryformat '%{VERSION}' gnome-shell | cut -d . -f 1)
 python3 - "$ext_dir/metadata.json" "$uuid" "$shell_major" <<'PY'
 import json, sys
