@@ -61,6 +61,8 @@ STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives", "
 ROLES = ("teacher", "pupil")
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
+# The placeholder of the example classroom.json: every school makes its own key.
+EXAMPLE_SCHOOL_KEY = "generate-me"
 
 NAME_PART = re.compile(r"^[a-z0-9]+$")
 APP_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$")
@@ -621,10 +623,8 @@ def parse_school_key(text):
     private, pos = _ssh_string(data, pos)
     key_type, rest = _ssh_string(public, 0)
     if key_type != b"ssh-ed25519":
-        raise KeyFormatError(f"the key is of the type {key_type.decode('ascii', 'replace')}, not Ed25519 "
-                             "(ssh-keygen -t ed25519).",
-                             f"der Schlüssel hat den Typ {key_type.decode('ascii', 'replace')}, nicht Ed25519 "
-                             "(ssh-keygen -t ed25519).")
+        raise KeyFormatError("the key is not an Ed25519 key (ssh-keygen -t ed25519).",
+                             "der Schlüssel ist kein Ed25519-Schlüssel (ssh-keygen -t ed25519).")
     point, _ = _ssh_string(public, rest)
     if len(point) != 32 or pos != len(data):
         raise KeyFormatError("the key is damaged.", "der Schlüssel ist beschädigt.")
@@ -652,7 +652,12 @@ def school_key_fingerprint(text):
 def check_classroom(c, obj):
     c.keys((), obj, ("version", "private_key"), ("private_key",))
     key = c.text((), obj, "private_key")
-    if key is not None:
+    if key is not None and key.strip() == EXAMPLE_SCHOOL_KEY:
+        c.add(("private_key",), "\"private_key\" is still the example value. Generate the school key "
+              "with the configuration editor (\"Generate key\").",
+              "\"private_key\" ist noch der Beispielwert. Den Schulschlüssel mit dem "
+              "Konfigurationseditor erzeugen (\"Schlüssel erzeugen\").")
+    elif key is not None:
         try:
             parse_school_key(key)
         except KeyFormatError as error:

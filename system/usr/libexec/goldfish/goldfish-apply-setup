@@ -26,7 +26,10 @@ and README.md, "The configuration package"). Run as root.
 
 What a topic does when it is in the package, and when it is not:
 
-    device.json     device name <room>-<number>. --package never applies it:
+    device.json     device name <room>-<number> and the role ("teacher": the
+                    teacher PC of the room, see classroom.json; missing
+                    "role" keeps the device's role). --package applies only
+                    the role, and only if the stick's device.json sets one:
                     a stick names one device, "Read from stick" is for many.
     admin.json      the admin password (account admin, created if missing,
                     and the boot menu password). Never stored; a missing
@@ -51,6 +54,10 @@ What a topic does when it is in the package, and when it is not:
                     discovery.
     netdrives.json  stored world-readable for the network drive tool. Not in
                     the package: none.
+    classroom.json  the school key of the classroom management; stored
+                    readable by root only. goldfish-classroom-prepare.service
+                    sets the device up from it. Not in the package: the
+                    classroom management is off.
 
 With --setup, DIR may also hold goldfish.env (and wallpaper.jpg) from an
 installer stick of version 1; it is converted to a package first.
@@ -147,10 +154,29 @@ def set_hostname(hostname):
 
 
 def apply_device(device):
+    role = device.get("role", (config.load_applied("device") or {}).get("role"))
     device = {"version": config.VERSION, "room": device["room"].strip().lower(),
               "number": device["number"].strip().lower()}
+    if role:
+        device["role"] = role
     set_hostname(f"{device['room']}-{device['number']}")
     config.write_file(os.path.join(CONFIG_DIR, "device.json"), device)
+    print(f"Role: {role or 'pupil'}")
+
+
+def role_only(stick_device):
+    """--package: the device's own device.json with the role of the stick's
+    device.json, or None if the stick sets no role (or the device has no
+    name yet)."""
+    if "role" not in stick_device:
+        return None
+    current = config.load_applied("device") or {}
+    if "room" not in current and "-" in socket.gethostname():
+        current["room"], current["number"] = socket.gethostname().rsplit("-", 1)
+    if "room" not in current:
+        return None
+    return {"version": config.VERSION, "room": current["room"], "number": current["number"],
+            "role": stick_device["role"]}
 
 
 def set_admin(password):
@@ -511,6 +537,16 @@ def start_unit(unit, restart=False):
     subprocess.run(["systemctl", "restart" if restart else "start", "--no-block", unit], capture_output=True)
 
 
+def classroom_changed():
+    """Set the classroom management up again (school key, device name or
+    role changed): goldfish-classroom-prepare first, then the pupil side,
+    whose units start only on a configured pupil device (their
+    ConditionPathExists)."""
+    subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
+    subprocess.run(["systemctl", "restart", "--no-block", "goldfish-classroomd.service",
+                    "goldfish-classroom-ssh.socket"], capture_output=True)
+
+
 def apply(package, package_dir, reset=(), first_boot=False):
     """Apply the topics in PACKAGE (checked already) and set the topics in
     RESET back to their default. PACKAGE_DIR holds the files the package
@@ -548,6 +584,12 @@ def apply(package, package_dir, reset=(), first_boot=False):
         if not first_boot:
             # A new room may mean other printers.
             start_unit("goldfish-printers.service", restart=True)
+    if "classroom" in package or "classroom" in reset:
+        # Readable by root only: the school key lets its holder lock and
+        # watch every device of the school.
+        write_or_remove("classroom", package.get("classroom"), mode=0o600)
+    if ("classroom" in package or "classroom" in reset or "device" in package) and not first_boot:
+        classroom_changed()
 
 
 def read_setup_dir(directory):
@@ -647,13 +689,16 @@ def main(args):
             apply(read_setup_dir(args[1]), args[1], first_boot=True)
         elif len(args) == 2 and args[0] == "--package":
             package = config.read_package(args[1])
-            skipped = [t for t in ("device",) if t in package]
-            for topic in skipped:
-                del package[topic]
-            apply(package, args[1], reset=[t for t in ("apps", "desktop", "rooms", "netdrives")
+            stick_device = package.pop("device", None)
+            if stick_device is not None:
+                device = role_only(stick_device)
+                if device:
+                    package["device"] = device
+            apply(package, args[1], reset=[t for t in ("apps", "desktop", "rooms", "netdrives", "classroom")
                                            if t not in package])
-            if skipped:
-                print("device.json on the stick was not applied: the device keeps its name.")
+            if stick_device is not None:
+                print("device.json on the stick was not applied: the device keeps its name"
+                      + (f" and gets the role {stick_device['role']}." if "device" in package else "."))
         elif args == ["-"]:
             apply(read_stdin_package(CONFIG_DIR), CONFIG_DIR)
         else:
