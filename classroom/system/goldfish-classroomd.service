@@ -1,0 +1,18 @@
+# The classroom management on a device that others see (pupil side): lock
+# state, mDNS announcement, pictures. Only with classroom.json and not on a
+# teacher PC (the mark of goldfish-classroom-prepare).
+[Unit]
+Description=Goldfish OS: classroom management (pupil side)
+Requires=goldfish-classroom-prepare.service
+After=goldfish-classroom-prepare.service avahi-daemon.service dbus.service
+ConditionPathExists=/run/goldfish-classroom/pupil
+
+[Service]
+Type=dbus
+BusName=io.github.wi_wissen.GoldfishOS.Classroom
+ExecStart=/usr/libexec/goldfish-classroom/goldfish-classroomd
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

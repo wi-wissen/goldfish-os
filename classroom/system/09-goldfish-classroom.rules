@@ -1,0 +1,25 @@
+// The room overview ("Klassenraum", action
+// io.github.wi_wissen.GoldfishOS.classroom). Read before 10-goldfish.rules,
+// which denies Goldfish's admin actions to the shared account: the room
+// overview is meant for whoever sits at the device, schule included.
+//   - teacher PC (goldfish-classroom-prepare writes the mark from
+//     device.json "role": "teacher"): the local, active session may use it
+//     without a password;
+//   - every other device: the admin password, every time (auth_admin, not
+//     auth_admin_keep);
+//   - never from a remote or inactive session.
+// (Plain ECMAScript 5, as polkit's JavaScript engine needs.)
+polkit.addRule(function(action, subject) {
+    if (action.id != "io.github.wi_wissen.GoldfishOS.classroom") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (!subject.local || !subject.active) {
+        return polkit.Result.NO;
+    }
+    try {
+        polkit.spawn(["/usr/bin/test", "-e", "/run/goldfish-classroom/teacher"]);
+        return polkit.Result.YES;
+    } catch (error) {
+        return polkit.Result.AUTH_ADMIN;
+    }
+});

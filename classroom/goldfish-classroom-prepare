@@ -1,0 +1,115 @@
+#!/usr/bin/python3 -I
+"""Prepares the classroom management at every boot and after a change in
+Device setup (goldfish-classroom-prepare.service, root). Without a valid
+/etc/goldfish/config/classroom.json it removes everything below and
+nothing of the classroom management runs or shows.
+
+With it:
+    /run/goldfish-classroom/key           the school's key, root only (for
+                                          goldfish-classroom-link's SSH)
+    /run/goldfish-classroom/known_hosts   "@cert-authority * <school key>":
+                                          a device must show a host
+                                          certificate signed with that key
+    /run/goldfish-classroom/goldfish-classroom
+                                          link to the app: the TryExec of
+                                          its menu entry
+    /run/goldfish-classroom/teacher       on a teacher PC (device.json
+                                          "role": "teacher"); the polkit rule
+                                          lets its session use the key
+    /run/goldfish-classroom/pupil         on every other device: the units of
+                                          the pupil side start
+    /etc/goldfish/classroom/              the public parts for sshd (pupil
+                                          side): the school's public key as
+                                          authorized_keys, and this device's
+                                          SSH host key with a certificate for
+                                          its name, signed with the school's
+                                          key (ssh-keygen -s)
+"""
+
+import os
+import shutil
+import socket
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_config as config  # noqa: E402
+
+SYSTEM_HOST_KEY = "/etc/ssh/ssh_host_ed25519_key"
+
+
+def write(path, text, mode):
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path + ".new", mode)
+    os.replace(path + ".new", path)
+
+
+def clean():
+    shutil.rmtree(gc.RUN_DIR, ignore_errors=True)
+    shutil.rmtree(gc.STATE_DIR, ignore_errors=True)
+
+
+def load_key():
+    """The school's key from classroom.json, or None."""
+    if not os.path.exists(gc.CONFIG):
+        return None
+    try:
+        with open(gc.CONFIG, "rb") as f:
+            doc = config.parse("classroom.json", f.read())
+        problems = config.check_document("classroom", doc)
+    except (OSError, config.ConfigError) as error:
+        print(f"classroom.json cannot be used: {error}", file=sys.stderr)
+        return None
+    if problems:
+        print("classroom.json cannot be used: " + "; ".join(str(p) for p in problems), file=sys.stderr)
+        return None
+    # The file as OpenSSH writes it: LF line ends and a final line end.
+    return "\n".join(line.strip() for line in doc.data["private_key"].strip().splitlines()) + "\n"
+
+
+def main():
+    if os.geteuid() != 0:
+        print("goldfish-classroom-prepare must run as root.", file=sys.stderr)
+        return 2
+    os.umask(0o022)
+    key = load_key()
+    clean()
+    if key is None:
+        print("No classroom.json: the classroom management is off.")
+        return 0
+    public = config.school_public_key(key)
+    role = config.device_role()
+
+    os.makedirs(gc.RUN_DIR, mode=0o755)
+    write(gc.KEY, key, 0o600)
+    write(gc.KNOWN_HOSTS, f"@cert-authority * {public}\n", 0o644)
+    os.symlink(gc.LIBEXEC + "/goldfish-classroom", gc.APP_LINK)
+
+    os.makedirs(gc.STATE_DIR, mode=0o755)
+    write(gc.SCHOOL_PUB, public + "\n", 0o644)
+    if role == "teacher":
+        write(gc.TEACHER_MARK, "This device is a teacher PC (device.json).\n", 0o644)
+        print(f"Teacher PC; school key {config.school_key_fingerprint(key)}.")
+        return 0
+
+    # Pupil side: sshd accepts the school's key only, for the forced command.
+    write(gc.AUTHORIZED_KEYS, f"restrict {public}\n", 0o644)
+    if not os.path.exists(SYSTEM_HOST_KEY + ".pub"):
+        print(f"{SYSTEM_HOST_KEY}.pub is missing (sshd-keygen@ed25519.service).", file=sys.stderr)
+        return 1
+    shutil.copyfile(SYSTEM_HOST_KEY + ".pub", gc.HOST_PUB)
+    os.chmod(gc.HOST_PUB, 0o644)
+    name = socket.gethostname()
+    subprocess.run(["ssh-keygen", "-q", "-s", gc.KEY, "-h", "-I", name, "-n", name, gc.HOST_PUB],
+                   check=True, stdin=subprocess.DEVNULL)
+    os.chmod(gc.HOST_CERT, 0o644)
+    write(gc.PUPIL_MARK, "This device is shown to the teacher PC of its room.\n", 0o644)
+    print(f"Pupil side for {name}; school key {config.school_key_fingerprint(key)}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

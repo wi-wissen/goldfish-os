@@ -1,0 +1,42 @@
+# sshd of the classroom management (pupil side), started per connection by
+# goldfish-classroom-ssh.socket (sshd -i -f this file). Not the system's SSH
+# server, which stays off: only the school's key (authorized_keys written
+# by goldfish-classroom-prepare from classroom.json) is accepted, only for
+# the system user goldfish-classroom, and only to run
+# goldfish-classroom-session; no shell, no forwarding, no terminal.
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostCertificate /etc/goldfish/classroom/host_ed25519_key-cert.pub
+AuthorizedKeysFile /etc/goldfish/classroom/authorized_keys
+AuthorizedPrincipalsFile none
+AuthorizedKeysCommand none
+TrustedUserCAKeys none
+AllowUsers goldfish-classroom
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+PubkeyAcceptedAlgorithms ssh-ed25519
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+HostbasedAuthentication no
+GSSAPIAuthentication no
+PermitRootLogin no
+PermitEmptyPasswords no
+ForceCommand /usr/libexec/goldfish-classroom/goldfish-classroom-session
+DisableForwarding yes
+PermitTTY no
+PermitUserRC no
+PermitUserEnvironment no
+PermitTunnel no
+# PAM only for the account check (a system account has no password); its
+# own service file, not the system's sshd stack (see
+# /usr/lib/pam.d/goldfish-classroom).
+UsePAM yes
+PAMServiceName goldfish-classroom
+PrintMotd no
+PrintLastLog no
+Banner none
+LoginGraceTime 20
+MaxAuthTries 2
+ClientAliveInterval 10
+ClientAliveCountMax 3
+LogLevel VERBOSE
+SyslogFacility AUTHPRIV

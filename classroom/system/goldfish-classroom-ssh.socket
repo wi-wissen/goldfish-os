@@ -1,0 +1,20 @@
+# Connections of controlling devices (pupil side): one sshd per connection
+# (goldfish-classroom-ssh@.service). Only with classroom.json and not on a
+# teacher PC. No default dependencies: the socket must start after
+# goldfish-classroom-prepare, which runs after basic.target.
+[Unit]
+Description=Goldfish OS: classroom management connections
+DefaultDependencies=no
+Requires=goldfish-classroom-prepare.service sysinit.target
+After=goldfish-classroom-prepare.service sysinit.target network.target
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionPathExists=/run/goldfish-classroom/pupil
+
+[Socket]
+ListenStream=47100
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=multi-user.target

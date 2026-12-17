@@ -1,0 +1,6 @@
+# The system account that sshd of the classroom management runs the
+# connections of controlling devices as (goldfish-classroom-session). No
+# password; it logs in only with the school's key and only for that one
+# program (ForceCommand). sshd runs that program through the account's
+# shell, so it has one. See sysusers.d(5).
+u goldfish-classroom - "Goldfish OS classroom management" / /bin/sh

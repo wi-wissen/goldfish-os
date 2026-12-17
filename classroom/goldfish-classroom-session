@@ -1,0 +1,47 @@
+#!/usr/bin/python3 -I
+"""What sshd runs for a connection of a controlling device (ForceCommand in
+sshd_config), as the system user goldfish-classroom: it passes the
+messages between the SSH channel (stdin, stdout) and goldfish-classroomd's
+control socket, unchanged, until one side closes."""
+
+import os
+import selectors
+import socket
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+
+
+def main():
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.connect(gc.CONTROL_SOCKET)
+    except OSError as error:
+        print(f"goldfish-classroomd is not reachable: {error}", file=sys.stderr)
+        return 1
+    stdin, stdout = sys.stdin.fileno(), sys.stdout.fileno()
+    selector = selectors.DefaultSelector()
+    selector.register(stdin, selectors.EVENT_READ, "in")
+    selector.register(sock, selectors.EVENT_READ, "sock")
+    while True:
+        for key, _ in selector.select():
+            if key.data == "in":
+                data = os.read(stdin, 65536)
+                if not data:
+                    return 0
+                sock.sendall(data)
+            else:
+                data = sock.recv(1 << 20)
+                if not data:
+                    return 0
+                view = memoryview(data)
+                while view:
+                    view = view[os.write(stdout, view):]
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (BrokenPipeError, ConnectionError):
+        sys.exit(0)

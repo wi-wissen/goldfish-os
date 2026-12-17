@@ -1,0 +1,409 @@
+#!/usr/bin/python3 -I
+"""The classroom management on a device that others can see (pupil side).
+Runs as root (goldfish-classroomd.service) on every device with
+/etc/goldfish/config/classroom.json that is not a teacher PC.
+
+- Announces the device in the network with mDNS/DNS-SD (Avahi): service
+  type _goldfish-classroom._tcp on the SSH port 47100, the device name as
+  the service name, and TXT records room=, seat= (device.json) and boot=
+  (this boot's ID, so that a controlling device notices a restart).
+- Holds the lock state. It is the property Locked of
+  io.github.wi_wissen.GoldfishOS.Classroom on the system bus; only root may
+  own that name and nothing can change it over D-Bus (see the policy in
+  io.github.wi_wissen.GoldfishOS.Classroom.conf). The GNOME Shell extension
+  shows the cover while it is true. The property Viewed is true while a
+  controlling device is connected (the extension's indicator "Fernansicht
+  aktiv"). The state lives in memory only: after a restart the device is
+  unlocked, and the controlling device reports the restart.
+- Accepts the connections of controlling devices on its control socket.
+  They arrive over SSH (goldfish-classroom-ssh.socket, sshd with the
+  school's public key, see sshd_config): sshd runs
+  goldfish-classroom-session as the system user goldfish-classroom, which
+  connects here. Connections of any other user are closed at once
+  (SO_PEERCRED).
+- Runs goldfish-classroom-capture as schule while a controlling device is
+  connected and starts it again if it ends (the pupil can end it: it is
+  the pupil's own process).
+
+Messages (goldfish_classroom.py) from a controlling device:
+    {"cmd": "lock"}  {"cmd": "unlock"}  {"cmd": "live", "on": true|false}
+to it:
+    {"type": "state", "locked": bool, "picture": "ok"|"off"|"starting"|"none"}
+    {"type": "frame", "kind": "thumb"|"live", "size": n} + JPEG
+"""
+
+import os
+import pwd
+import socket
+import struct
+import subprocess
+import sys
+
+from gi.repository import Gio, GLib
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_config as config  # noqa: E402
+
+CAPTURE = gc.LIBEXEC + "/goldfish-classroom-capture"
+CAPTURE_RESTART_SECONDS = 2
+# A connection that cannot take pictures this fast gets fewer of them.
+MAX_QUEUED = 2 * 1024 * 1024
+
+INTROSPECTION = f"""<node>
+  <interface name="{gc.INTERFACE}">
+    <property name="Locked" type="b" access="read"/>
+    <property name="Viewed" type="b" access="read"/>
+  </interface>
+</node>"""
+
+
+def log(text):
+    print(text, flush=True)
+
+
+def boot_id():
+    with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+        return f.read().strip().replace("-", "")[:12]
+
+
+class Viewer:
+    """One connection of a controlling device."""
+
+    def __init__(self, daemon, sock):
+        self.daemon, self.sock = daemon, sock
+        self.reader = gc.Reader()
+        self.out = bytearray()
+        self.live = False
+        self.write_id = 0
+        sock.setblocking(False)
+        self.read_id = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT,
+                                         GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_read)
+
+    def send(self, header, payload=None, droppable=False):
+        if droppable and len(self.out) > MAX_QUEUED:
+            return
+        self.out += gc.encode(header, payload)
+        if not self.write_id:
+            self.write_id = GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_OUT,
+                                              self.on_write)
+
+    def on_write(self, _fd, _condition):
+        try:
+            sent = self.sock.send(self.out)
+        except BlockingIOError:
+            return True
+        except OSError:
+            self.write_id = 0
+            self.close()
+            return False
+        del self.out[:sent]
+        if self.out:
+            return True
+        self.write_id = 0
+        return False
+
+    def on_read(self, _fd, _condition):
+        try:
+            data = self.sock.recv(65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if not data:
+            self.read_id = 0
+            self.close()
+            return False
+        try:
+            messages = self.reader.feed(data)
+        except gc.ProtocolError as error:
+            log(f"connection closed: {error}")
+            self.read_id = 0
+            self.close()
+            return False
+        for header, _payload in messages:
+            self.daemon.command(self, header)
+        return True
+
+    def close(self):
+        for source in (self.read_id, self.write_id):
+            if source:
+                GLib.source_remove(source)
+        self.read_id = self.write_id = 0
+        self.sock.close()
+        self.daemon.viewer_closed(self)
+
+
+class Daemon:
+    def __init__(self):
+        self.loop = GLib.MainLoop()
+        self.locked = False
+        self.viewers = []
+        self.viewed = False
+        self.picture = "none"
+        self.capture = None          # (pid, socket, reader)
+        self.capture_timer = 0
+        self.connection = None
+        self.avahi_group = None
+        self.session_uid = pwd.getpwnam(gc.SSH_USER).pw_uid
+        device = config.load_applied("device") or {}
+        self.room = str(device.get("room", "")).strip().lower()
+        self.seat = str(device.get("number", "")).strip().lower()
+        self.name = socket.gethostname()
+        self.boot = boot_id()
+
+    # --- D-Bus ------------------------------------------------------------------------
+
+    def on_bus(self, connection, _name):
+        self.connection = connection
+        info = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION).interfaces[0]
+        connection.register_object(gc.OBJECT_PATH, info, None, self.get_property, None)
+
+    def get_property(self, _connection, _sender, _path, _interface, name):
+        return GLib.Variant("b", self.locked if name == "Locked" else self.viewed)
+
+    def sync_viewed(self):
+        # Viewed stays true until the capture agent has ended, so that the
+        # indicator never disappears while the screen is still being recorded
+        # (and GNOME's own dot does not flash up in between).
+        viewed = bool(self.viewers) or self.capture is not None
+        if viewed != self.viewed:
+            self.viewed = viewed
+            self.properties_changed(Viewed=viewed)
+
+    def properties_changed(self, **values):
+        if self.connection:
+            self.connection.emit_signal(
+                None, gc.OBJECT_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                GLib.Variant("(sa{sv}as)", (gc.INTERFACE, {k: GLib.Variant("b", v) for k, v in values.items()}, [])))
+
+    # --- Avahi (mDNS/DNS-SD) -------------------------------------------------------------
+
+    def avahi_appeared(self, connection, _name, _owner):
+        """Avahi runs (again): announce the device."""
+        try:
+            group = connection.call_sync("org.freedesktop.Avahi", "/", "org.freedesktop.Avahi.Server",
+                                         "EntryGroupNew", None, GLib.VariantType("(o)"),
+                                         Gio.DBusCallFlags.NONE, 10000, None).unpack()[0]
+            txt = [f"room={self.room}".encode(), f"seat={self.seat}".encode(), f"boot={self.boot}".encode(),
+                   b"v=1"]
+            # interface -1 and protocol -1: all of them (AVAHI_IF_UNSPEC, AVAHI_PROTO_UNSPEC).
+            connection.call_sync("org.freedesktop.Avahi", group, "org.freedesktop.Avahi.EntryGroup", "AddService",
+                                 GLib.Variant("(iiussssqaay)", (-1, -1, 0, self.name, gc.SERVICE_TYPE, "", "",
+                                                                gc.SSH_PORT, txt)),
+                                 None, Gio.DBusCallFlags.NONE, 10000, None)
+            connection.call_sync("org.freedesktop.Avahi", group, "org.freedesktop.Avahi.EntryGroup", "Commit",
+                                 None, None, Gio.DBusCallFlags.NONE, 10000, None)
+            self.avahi_group = group
+            log(f"announced as {self.name} (room {self.room}, seat {self.seat}) on port {gc.SSH_PORT}")
+        except GLib.Error as error:
+            log(f"the device could not be announced: {error.message}")
+
+    # --- Connections of controlling devices ----------------------------------------------
+
+    def listen(self):
+        try:
+            os.unlink(gc.CONTROL_SOCKET)
+        except FileNotFoundError:
+            pass
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(gc.CONTROL_SOCKET)
+        # Everyone may connect; only the system user of the SSH sessions is
+        # served (checked with SO_PEERCRED below).
+        os.chmod(gc.CONTROL_SOCKET, 0o666)
+        self.server.listen(8)
+        GLib.io_add_watch(self.server.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.on_accept)
+
+    def on_accept(self, _fd, _condition):
+        sock, _ = self.server.accept()
+        pid, uid, _gid = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
+                                                             struct.calcsize("3i")))
+        if uid != self.session_uid:
+            log(f"connection of uid {uid} (pid {pid}) refused")
+            sock.close()
+            return True
+        viewer = Viewer(self, sock)
+        self.viewers.append(viewer)
+        log(f"controlling device connected ({len(self.viewers)} now)")
+        self.sync_viewed()
+        viewer.send(self.state())
+        self.ensure_capture()
+        return True
+
+    def viewer_closed(self, viewer):
+        if viewer in self.viewers:
+            self.viewers.remove(viewer)
+            log(f"controlling device disconnected ({len(self.viewers)} left)")
+        if not self.viewers:
+            self.stop_capture()
+            self.sync_viewed()
+        else:
+            self.send_live()
+
+    def state(self):
+        return {"type": "state", "locked": self.locked, "picture": self.picture}
+
+    def broadcast_state(self):
+        for viewer in list(self.viewers):
+            viewer.send(self.state())
+
+    def command(self, viewer, header):
+        cmd = header.get("cmd")
+        if cmd in ("lock", "unlock"):
+            locked = cmd == "lock"
+            if locked != self.locked:
+                self.locked = locked
+                log("locked" if locked else "unlocked")
+                self.properties_changed(Locked=locked)
+            self.broadcast_state()
+        elif cmd == "live":
+            viewer.live = bool(header.get("on"))
+            self.send_live()
+
+    # --- The capture agent ---------------------------------------------------------------
+
+    def set_picture(self, state):
+        if state != self.picture:
+            self.picture = state
+            self.broadcast_state()
+
+    def session_environment(self):
+        """The environment of a program in schule's graphical session, or None
+        while schule has no session bus."""
+        try:
+            user = pwd.getpwnam(gc.SHARED_USER)
+        except KeyError:
+            return None
+        runtime = f"/run/user/{user.pw_uid}"
+        if not os.path.exists(f"{runtime}/bus"):
+            return None
+        return user, {"HOME": user.pw_dir, "USER": user.pw_name, "LOGNAME": user.pw_name,
+                      "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": runtime,
+                      "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus",
+                      "LANG": "C.UTF-8"}
+
+    def ensure_capture(self):
+        if self.capture or not self.viewers or self.capture_timer:
+            return False
+        session = self.session_environment()
+        if not session:
+            self.set_picture("none")
+            self.capture_timer = GLib.timeout_add_seconds(5, self.capture_timer_done)
+            return False
+        user, env = session
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        env["GOLDFISH_CLASSROOM_FD"] = str(theirs.fileno())
+        try:
+            # subprocess changes the user in C between fork and exec, which is
+            # safe in this multi-threaded process (GDBus has its own threads).
+            process = subprocess.Popen(
+                [CAPTURE], env=env, stdin=subprocess.DEVNULL, pass_fds=(theirs.fileno(),),
+                user=user.pw_uid, group=user.pw_gid, extra_groups=[],
+                cwd=user.pw_dir if os.path.isdir(user.pw_dir) else "/")
+        except OSError as error:
+            log(f"capture not started: {error}")
+            ours.close()
+            theirs.close()
+            return False
+        pid = process.pid
+        theirs.close()
+        ours.setblocking(False)
+        reader = gc.Reader()
+        watch = GLib.io_add_watch(ours.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
+                                  self.on_capture_data)
+        self.capture = {"pid": pid, "process": process, "sock": ours, "reader": reader, "watch": watch}
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, self.on_capture_exit)
+        log(f"capture started (pid {pid})")
+        self.send_live()
+        return False
+
+    def capture_timer_done(self):
+        self.capture_timer = 0
+        self.ensure_capture()
+        return False
+
+    def send_live(self):
+        if self.capture:
+            live = any(v.live for v in self.viewers)
+            try:
+                self.capture["sock"].send(gc.encode({"cmd": "live", "on": live}))
+            except OSError:
+                pass
+
+    def on_capture_data(self, _fd, _condition):
+        capture = self.capture
+        if not capture:
+            return False
+        try:
+            data = capture["sock"].recv(1 << 20)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if not data:
+            capture["watch"] = 0
+            return False
+        try:
+            messages = capture["reader"].feed(data)
+        except gc.ProtocolError:
+            capture["watch"] = 0
+            os.kill(capture["pid"], 9)
+            return False
+        for header, payload in messages:
+            if header.get("type") == "picture" and header.get("state") in ("ok", "off", "starting"):
+                self.set_picture(header["state"])
+            elif header.get("type") == "frame" and payload is not None:
+                kind = "live" if header.get("kind") == "live" else "thumb"
+                for viewer in list(self.viewers):
+                    if kind == "thumb" or viewer.live:
+                        viewer.send({"type": "frame", "kind": kind}, payload, droppable=True)
+        return True
+
+    def on_capture_exit(self, pid, status):
+        capture = self.capture
+        if not capture or capture["pid"] != pid:
+            return
+        if capture["watch"]:
+            GLib.source_remove(capture["watch"])
+        capture["sock"].close()
+        capture["process"].returncode = status   # reaped by GLib, not by subprocess
+        self.capture = None
+        log(f"capture ended (pid {pid}, status {status})")
+        self.sync_viewed()
+        if self.viewers:
+            self.set_picture("starting")
+            self.capture_timer = GLib.timeout_add_seconds(CAPTURE_RESTART_SECONDS, self.capture_timer_done)
+
+    def stop_capture(self):
+        if self.capture_timer:
+            GLib.source_remove(self.capture_timer)
+            self.capture_timer = 0
+        if self.capture:
+            self.capture["sock"].close()   # the agent ends on EOF
+            try:
+                os.kill(self.capture["pid"], 15)
+            except ProcessLookupError:
+                pass
+        self.picture = "none"
+
+    # --- Main ------------------------------------------------------------------------
+
+    def run(self):
+        self.listen()
+        Gio.bus_own_name(Gio.BusType.SYSTEM, gc.BUS_NAME, Gio.BusNameOwnerFlags.NONE,
+                         self.on_bus, None, lambda *_a: self.loop.quit())
+        Gio.bus_watch_name(Gio.BusType.SYSTEM, "org.freedesktop.Avahi", Gio.BusNameWatcherFlags.NONE,
+                           self.avahi_appeared, None)
+        self.loop.run()
+
+
+def main():
+    if os.geteuid() != 0:
+        print("goldfish-classroomd must run as root.", file=sys.stderr)
+        return 2
+    Daemon().run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

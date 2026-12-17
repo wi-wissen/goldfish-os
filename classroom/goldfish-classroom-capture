@@ -1,0 +1,273 @@
+#!/usr/bin/python3 -I
+"""Takes the pictures of the screen for the classroom management. Started
+by goldfish-classroomd (root) as the shared account schule, with the
+session bus of schule's graphical session, and only while a controlling
+device is connected; it ends when goldfish-classroomd closes its socket.
+
+How: GNOME's own screen cast interface org.gnome.Mutter.ScreenCast (on the
+session bus; the desktop portal is not involved, so no dialog asks) records
+the primary monitor with the pointer into a PipeWire stream, which
+GStreamer turns into JPEG pictures:
+
+    overview     one picture of 480 pixels width about every 2 seconds;
+                 Mutter is asked for at most one frame in 2 seconds, which
+                 keeps the load low
+    large view   ("live" on) 1280 pixels at up to 5 frames per second,
+                 plus the overview pictures
+
+The stream is marked as a recording (is-recording): GNOME Shell then shows
+its small red dot instead of the "screen sharing" button with which the
+pupil could stop it, and the classroom extension shows its own indicator
+"Fernansicht aktiv" instead of that dot (see extension/extension.js).
+When the screen is blanked Mutter ends the screen cast; this program says
+so and starts a new one every 3 seconds until the screen is on again.
+
+The socket to goldfish-classroomd is an end of a socket pair it made; its
+file descriptor number is in GOLDFISH_CLASSROOM_FD. Messages as in goldfish_classroom.py:
+    out: {"type": "frame", "kind": "thumb"|"live", "size": n} + JPEG
+         {"type": "picture", "state": "ok"|"off"|"starting"}
+    in:  {"cmd": "live", "on": true|false}
+"""
+
+import os
+import socket
+import sys
+
+import gi
+
+gi.require_version("Gst", "1.0")
+from gi.repository import Gio, GLib, Gst  # noqa: E402
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+
+SC = "org.gnome.Mutter.ScreenCast"
+SC_PATH = "/org/gnome/Mutter/ScreenCast"
+DISPLAY_CONFIG = "org.gnome.Mutter.DisplayConfig"
+RETRY_SECONDS = 3
+
+THUMB_WIDTH = 480
+LIVE_WIDTH = 1280
+# Both width and height are given: with the width alone videoscale keeps the
+# height and stretches the pixels instead.
+THUMB = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
+         "videorate drop-only=true ! video/x-raw,framerate=1/2 ! jpegenc quality=60 ! "
+         "appsink name=thumb emit-signals=true sync=false max-buffers=1 drop=true")
+LIVE = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
+        "jpegenc quality=70 ! appsink name=live emit-signals=true sync=false max-buffers=1 drop=true")
+
+
+def log(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+class Capture:
+    def __init__(self, sock):
+        self.sock = sock
+        self.loop = GLib.MainLoop()
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        self.reader = gc.Reader()
+        self.live = False
+        self.session = self.stream = self.node = None
+        self.pipeline = None
+        self.subscriptions = []
+        self.picture = None
+        self.retry_id = 0
+
+    # --- Talking to goldfish-classroomd ------------------------------------------
+
+    def send(self, header, payload=None):
+        try:
+            self.sock.sendall(gc.encode(header, payload))
+        except OSError:
+            self.quit()
+
+    def set_picture(self, state):
+        if state != self.picture:
+            self.picture = state
+            self.send({"type": "picture", "state": state})
+
+    def on_command(self, _fd, _condition):
+        try:
+            data = self.sock.recv(65536)
+        except OSError:
+            data = b""
+        if not data:
+            self.quit()
+            return False
+        try:
+            messages = self.reader.feed(data)
+        except gc.ProtocolError:
+            self.quit()
+            return False
+        for header, _payload in messages:
+            if header.get("cmd") == "live":
+                live = bool(header.get("on"))
+                if live != self.live:
+                    self.live = live
+                    if self.node is not None:
+                        self.start_pipeline()
+        return True
+
+    # --- The screen cast ------------------------------------------------------------
+
+    def call(self, path, interface, method, parameters=None, reply=None):
+        return self.bus.call_sync(SC, path, interface, method, parameters,
+                                  GLib.VariantType(reply) if reply else None,
+                                  Gio.DBusCallFlags.NONE, 10000, None)
+
+    def screen_is_off(self):
+        """True if Mutter has switched the monitors off (power saving)."""
+        try:
+            value = self.bus.call_sync(DISPLAY_CONFIG, "/org/gnome/Mutter/DisplayConfig",
+                                       "org.freedesktop.DBus.Properties", "Get",
+                                       GLib.Variant("(ss)", (DISPLAY_CONFIG, "PowerSaveMode")),
+                                       GLib.VariantType("(v)"), Gio.DBusCallFlags.NONE, 2000, None)
+            return value.unpack()[0] != 0
+        except GLib.Error:
+            return False
+
+    def start_session(self):
+        self.retry_id = 0
+        try:
+            self.session = self.call(SC_PATH, SC, "CreateSession",
+                                     GLib.Variant("(a{sv})", ({},)), "(o)")[0]
+            self.subscribe(SC + ".Session", "Closed", self.session, self.on_closed)
+            properties = {"cursor-mode": GLib.Variant("u", 1),          # embedded in the picture
+                          "is-recording": GLib.Variant("b", True)}
+            self.stream = self.call(self.session, SC + ".Session", "RecordMonitor",
+                                    GLib.Variant("(sa{sv})", ("", properties)), "(o)")[0]
+            self.subscribe(SC + ".Stream", "PipeWireStreamAdded", self.stream, self.on_stream_added)
+            self.call(self.session, SC + ".Session", "Start")
+        except GLib.Error as error:
+            log(f"no screen cast: {error.message}")
+            self.end_session()
+            self.set_picture("off" if self.screen_is_off() else "starting")
+            self.retry()
+        return False
+
+    def subscribe(self, interface, member, path, callback):
+        self.subscriptions.append(self.bus.signal_subscribe(
+            SC, interface, member, path, None, Gio.DBusSignalFlags.NONE,
+            lambda _c, _s, _p, _i, _m, parameters: callback(parameters.unpack())))
+
+    def retry(self):
+        if not self.retry_id:
+            self.retry_id = GLib.timeout_add_seconds(RETRY_SECONDS, self.start_session)
+
+    def end_session(self, stop=True):
+        for subscription in self.subscriptions:
+            self.bus.signal_unsubscribe(subscription)
+        self.subscriptions = []
+        self.stop_pipeline()
+        if stop and self.session:
+            try:
+                self.call(self.session, SC + ".Session", "Stop")
+            except GLib.Error:
+                pass
+        self.session = self.stream = self.node = None
+
+    def on_closed(self, _parameters):
+        # Mutter ended the screen cast: the screen was blanked, or the session
+        # is going away.
+        self.end_session(stop=False)
+        self.set_picture("off" if self.screen_is_off() else "starting")
+        self.retry()
+
+    def on_stream_added(self, parameters):
+        self.node = parameters[0]
+        self.start_pipeline()
+
+    def monitor_size(self):
+        """Width and height of the recorded monitor, from the stream's
+        Parameters property; 16:10 if Mutter does not say."""
+        try:
+            value = self.bus.call_sync(SC, self.stream, "org.freedesktop.DBus.Properties", "Get",
+                                       GLib.Variant("(ss)", (SC + ".Stream", "Parameters")),
+                                       GLib.VariantType("(v)"), Gio.DBusCallFlags.NONE, 2000, None)
+            width, height = value.unpack()[0]["size"]
+            if width > 0 and height > 0:
+                return width, height
+        except (GLib.Error, KeyError, TypeError, ValueError):
+            pass
+        return 16, 10
+
+    def scaled(self, template, width):
+        monitor_width, monitor_height = self.monitor_size()
+        height = max(2, round(width * monitor_height / monitor_width / 2) * 2)
+        return template.format(width=width, height=height)
+
+    # --- GStreamer ----------------------------------------------------------------------
+
+    def start_pipeline(self):
+        self.stop_pipeline()
+        rate = "5/1" if self.live else "1/2"
+        description = (f"pipewiresrc path={self.node} do-timestamp=true keepalive-time=1000 "
+                       f"! video/x-raw,max-framerate={rate} ! tee name=t "
+                       f"t. ! queue leaky=downstream max-size-buffers=1 ! {self.scaled(THUMB, THUMB_WIDTH)}")
+        if self.live:
+            description += (" t. ! queue leaky=downstream max-size-buffers=1 ! "
+                            + self.scaled(LIVE, LIVE_WIDTH))
+        self.pipeline = Gst.parse_launch(description)
+        self.pipeline.get_by_name("thumb").connect("new-sample", self.on_sample, "thumb")
+        if self.live:
+            self.pipeline.get_by_name("live").connect("new-sample", self.on_sample, "live")
+        bus = self.pipeline.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message::error", self.on_error)
+        self.pipeline.set_state(Gst.State.PLAYING)
+
+    def stop_pipeline(self):
+        if self.pipeline:
+            self.pipeline.get_bus().remove_signal_watch()
+            self.pipeline.set_state(Gst.State.NULL)
+            self.pipeline = None
+
+    def on_sample(self, sink, kind):
+        sample = sink.emit("pull-sample")
+        buffer = sample.get_buffer()
+        ok, info = buffer.map(Gst.MapFlags.READ)
+        if ok:
+            data = bytes(info.data)
+            buffer.unmap(info)
+            # Called in GStreamer's streaming thread; the socket is only
+            # written from the main loop.
+            GLib.idle_add(self.deliver, kind, data)
+        return Gst.FlowReturn.OK
+
+    def deliver(self, kind, data):
+        self.set_picture("ok")
+        self.send({"type": "frame", "kind": kind}, data)
+        return False
+
+    def on_error(self, _bus, message):
+        error, _debug = message.parse_error()
+        log(f"GStreamer: {error.message}")
+        self.end_session()
+        self.set_picture("starting")
+        self.retry()
+
+    # --- Main ------------------------------------------------------------------------
+
+    def run(self):
+        GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
+                          self.on_command)
+        self.set_picture("starting")
+        self.start_session()
+        self.loop.run()
+        self.end_session()
+
+    def quit(self):
+        self.loop.quit()
+
+
+def main():
+    Gst.init(None)
+    fd = int(os.environ.get("GOLDFISH_CLASSROOM_FD", "3"))
+    sock = socket.socket(fileno=fd)
+    Capture(sock).run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

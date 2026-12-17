@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The app "Klassenraum" starts its root helper with pkexec. The helper
+     uses the school's key, which only root can read. The defaults ask for
+     the admin password every time (auth_admin, nothing is remembered);
+     09-goldfish-classroom.rules lets the session of a teacher PC use it
+     without a password. -->
+<policyconfig>
+  <vendor>Goldfish OS</vendor>
+  <action id="io.github.wi_wissen.GoldfishOS.classroom">
+    <description>Watch and lock the screens of a room</description>
+    <description xml:lang="de">Bildschirme eines Raums ansehen und sperren</description>
+    <message>Authentication is required to open the room overview</message>
+    <message xml:lang="de">Zum Öffnen der Raumübersicht ist eine Anmeldung nötig</message>
+    <icon_name>video-display</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/goldfish-classroom/goldfish-classroom-link</annotate>
+  </action>
+</policyconfig>

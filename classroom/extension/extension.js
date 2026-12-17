@@ -1,0 +1,243 @@
+// Goldfish OS, classroom management: what the pupil side shows on screen.
+//
+// A view only. The state belongs to the root service goldfish-classroomd
+// (io.github.wi_wissen.GoldfishOS.Classroom on the system bus; only root may
+// own that name, and it has no methods). This extension follows its two
+// properties:
+//
+//   Locked  a cover over every monitor, "Bildschirm ist gesperrt", that takes
+//           all input (Main.pushModal with Shell.ActionMode.NONE: no
+//           keyboard shortcut, no overview, no notification gets through).
+//           Open windows stay as they are underneath.
+//   Viewed  one indicator in the panel, "Fernansicht aktiv", while a
+//           controlling device is connected.
+//
+// While the service does not run (no classroom.json, a teacher PC), the
+// extension shows nothing. After GNOME Shell re-enables extensions it reads
+// the state again.
+//
+// GNOME's own indicator: the pictures are taken with Mutter's screen cast
+// marked as a recording (goldfish-classroom-capture), for which GNOME Shell
+// shows a small red dot (RemoteAccessApplet in js/ui/status/remoteAccess.js
+// of gnome-shell 51) instead of the "screen sharing" button. While this
+// extension shows "Fernansicht aktiv", it hides that dot, so that there is
+// one indicator, not two; if anything else records at the same time, the
+// dot stays. The dot's _sync() is wrapped with the InjectionManager of the
+// extension API, and restored on disable.
+
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+
+import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import {RemoteAccessApplet} from 'resource:///org/gnome/shell/ui/status/remoteAccess.js';
+
+const BUS_NAME = 'io.github.wi_wissen.GoldfishOS.Classroom';
+const OBJECT_PATH = '/io/github/wi_wissen/GoldfishOS/Classroom';
+const INTERFACE = 'io.github.wi_wissen.GoldfishOS.Classroom1';
+
+// German if the session's language is German, otherwise English.
+const GERMAN = GLib.get_language_names().some(name => name.startsWith('de'));
+const TEXT = GERMAN
+    ? {locked: 'Bildschirm ist gesperrt', viewed: 'Fernansicht aktiv'}
+    : {locked: 'Screen is locked', viewed: 'Remote view active'};
+
+// Read by the wrapped _sync() of GNOME's recording dot.
+let viewed = false;
+
+const Indicator = GObject.registerClass(
+class GoldfishClassroomIndicator extends PanelMenu.Button {
+    _init() {
+        // No menu: the indicator only tells.
+        super._init(0.5, 'Goldfish classroom', true);
+        this.reactive = false;
+        const box = new St.BoxLayout({style_class: 'goldfish-classroom-indicator-box'});
+        box.add_child(new St.Icon({
+            icon_name: 'screen-shared-symbolic',
+            style_class: 'system-status-icon goldfish-classroom-indicator-icon',
+        }));
+        box.add_child(new St.Label({text: TEXT.viewed, y_align: Clutter.ActorAlign.CENTER}));
+        this.add_child(box);
+    }
+});
+
+export default class GoldfishClassroomExtension extends Extension {
+    enable() {
+        this._locked = false;
+        this._group = null;
+        this._grab = null;
+        this._indicator = null;
+        this._proxy = null;
+        this._cancellable = new Gio.Cancellable();
+
+        this._injections = new InjectionManager();
+        this._injections.overrideMethod(RemoteAccessApplet.prototype, '_sync', original => function () {
+            original.call(this);
+            if (!this._indicator || !this._handles)
+                return;
+            const screenshotUI = Main.screenshotUI.screencast_in_progress ? 1 : 0;
+            if (viewed && this._handles.size - screenshotUI <= 1)
+                this._indicator.visible = false;
+        });
+
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._rebuild());
+        // Anything added to the top of the stage later goes below the cover.
+        this._childId = Main.uiGroup.connect('child-added', () => {
+            if (this._group)
+                Main.uiGroup.set_child_above_sibling(this._group, null);
+        });
+
+        Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START, null,
+            BUS_NAME, OBJECT_PATH, INTERFACE, this._cancellable, (_o, result) => {
+                try {
+                    this._proxy = Gio.DBusProxy.new_for_bus_finish(result);
+                } catch (e) {
+                    if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        console.warn(`goldfish-classroom: ${e.message}`);
+                    return;
+                }
+                this._proxy.connectObject(
+                    'g-properties-changed', () => this._sync(),
+                    'notify::g-name-owner', () => this._sync(), this);
+                this._sync();
+            });
+    }
+
+    disable() {
+        this._cancellable.cancel();
+        this._proxy?.disconnectObject(this);
+        this._proxy = null;
+        Main.layoutManager.disconnect(this._monitorsId);
+        Main.uiGroup.disconnect(this._childId);
+        this._unlock();
+        this._setViewed(false);
+        this._injections.clear();
+        this._injections = null;
+    }
+
+    _property(name) {
+        if (!this._proxy?.get_name_owner())
+            return false;
+        return this._proxy.get_cached_property(name)?.unpack() ?? false;
+    }
+
+    _sync() {
+        if (this._property('Locked'))
+            this._lock();
+        else
+            this._unlock();
+        this._setViewed(this._property('Viewed'));
+    }
+
+    // --- "Fernansicht aktiv" ---------------------------------------------------
+
+    _setViewed(value) {
+        if (value && !this._indicator) {
+            this._indicator = new Indicator();
+            // In the right part of the panel, next to the clock.
+            Main.panel.addToStatusArea(this.uuid, this._indicator, 0, 'right');
+        } else if (!value && this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
+        }
+        if (viewed !== value) {
+            viewed = value;
+            Main.panel.statusArea.quickSettings?._remoteAccess?._sync?.();
+        }
+    }
+
+    // --- The cover -----------------------------------------------------------------
+
+    _build() {
+        const group = new St.Widget({
+            name: 'goldfishClassroomLock',
+            reactive: true,
+            can_focus: true,
+            x: 0,
+            y: 0,
+            width: global.stage.width,
+            height: global.stage.height,
+        });
+        for (const monitor of Main.layoutManager.monitors) {
+            const cover = new St.Widget({
+                style_class: 'goldfish-classroom-cover',
+                reactive: true,
+                x: monitor.x,
+                y: monitor.y,
+                width: monitor.width,
+                height: monitor.height,
+                layout_manager: new Clutter.BinLayout(),
+            });
+            const box = new St.BoxLayout({
+                style_class: 'goldfish-classroom-cover-box',
+                orientation: Clutter.Orientation.VERTICAL,
+                x_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            box.add_child(new St.Icon({
+                icon_name: 'system-lock-screen-symbolic',
+                style_class: 'goldfish-classroom-cover-icon',
+                x_align: Clutter.ActorAlign.CENTER,
+            }));
+            box.add_child(new St.Label({
+                text: TEXT.locked,
+                style_class: 'goldfish-classroom-cover-title',
+                x_align: Clutter.ActorAlign.CENTER,
+            }));
+            cover.add_child(box);
+            group.add_child(cover);
+        }
+        // Everything that reaches the cover ends there.
+        for (const signal of ['button-press-event', 'button-release-event', 'key-press-event',
+            'key-release-event', 'scroll-event', 'touch-event', 'motion-event'])
+            group.connect(signal, () => Clutter.EVENT_STOP);
+        return group;
+    }
+
+    _lock() {
+        if (this._locked)
+            return;
+        this._group = this._build();
+        Main.layoutManager.addTopChrome(this._group);
+        Main.uiGroup.set_child_above_sibling(this._group, null);
+        this._grab = Main.pushModal(this._group, {actionMode: Shell.ActionMode.NONE});
+        Main.messageTray.bannerBlocked = true;
+        this._locked = true;
+    }
+
+    _unlock() {
+        if (!this._locked)
+            return;
+        if (this._grab)
+            Main.popModal(this._grab);
+        this._grab = null;
+        Main.layoutManager.removeChrome(this._group);
+        this._group.destroy();
+        this._group = null;
+        Main.messageTray.bannerBlocked = false;
+        this._locked = false;
+    }
+
+    // A monitor was added or removed: new covers, without letting go of the
+    // input in between.
+    _rebuild() {
+        if (!this._locked)
+            return;
+        const old = this._group;
+        const fresh = this._build();
+        Main.layoutManager.addTopChrome(fresh);
+        Main.uiGroup.set_child_above_sibling(fresh, null);
+        const grab = Main.pushModal(fresh, {actionMode: Shell.ActionMode.NONE});
+        if (this._grab)
+            Main.popModal(this._grab);
+        Main.layoutManager.removeChrome(old);
+        old.destroy();
+        this._group = fresh;
+        this._grab = grab;
+    }
+}

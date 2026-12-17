@@ -1,0 +1,11 @@
+# One connection of a controlling device: sshd in inetd mode with the
+# classroom management's own configuration (as Fedora's sshd@.service).
+[Unit]
+Description=Goldfish OS: classroom management connection
+Wants=sshd-keygen.target
+After=sshd-keygen.target
+
+[Service]
+ExecStart=-/usr/sbin/sshd -i -f /usr/share/goldfish-classroom/sshd_config
+StandardInput=socket
+StandardError=journal

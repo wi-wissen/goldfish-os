@@ -1,0 +1,17 @@
+# Prepares the classroom management (see goldfish-classroom-prepare): the
+# school's key from classroom.json, the host certificate, the marks that let
+# the units of the pupil side start. Without classroom.json it removes all
+# of it. goldfish-apply-setup restarts it after a change.
+[Unit]
+Description=Goldfish OS: prepare the classroom management
+Wants=sshd-keygen@ed25519.service
+After=sshd-keygen@ed25519.service goldfish-firstboot-setup.service goldfish-device-config.service
+Before=goldfish-classroomd.service goldfish-classroom-ssh.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/goldfish-classroom/goldfish-classroom-prepare
+
+[Install]
+WantedBy=multi-user.target

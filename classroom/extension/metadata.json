@@ -1,0 +1,8 @@
+{
+  "uuid": "goldfish-classroom@wi-wissen.github.io",
+  "name": "Goldfish OS: classroom management",
+  "description": "Covers the screen while the classroom management has locked this device, and shows \"Fernansicht aktiv\" while a controlling device is connected. Shows nothing without the service goldfish-classroomd.",
+  "shell-version": ["51"],
+  "url": "https://github.com/wi-wissen/goldfish-os",
+  "version": 1
+}
