@@ -14,8 +14,13 @@ With it:
                                           link to the app: the TryExec of
                                           its menu entry
     /run/goldfish-classroom/teacher       on a teacher PC (device.json
-                                          "role": "teacher"); the polkit rule
-                                          lets its session use the key
+                                          "role": "teacher")
+    /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules
+                                          on a teacher PC: the local, active
+                                          session may start the app's root
+                                          helper without a password (every
+                                          other device: the admin password,
+                                          see 09-goldfish-classroom.rules)
     /run/goldfish-classroom/pupil         on every other device: the units of
                                           the pupil side start
     /etc/goldfish/classroom/              the public parts for sshd (pupil
@@ -47,9 +52,28 @@ def write(path, text, mode):
     os.replace(path + ".new", path)
 
 
+# polkitd reads /etc/polkit-1/rules.d before /usr/share/polkit-1/rules.d for
+# the same position in the order ("-" sorts before "."), and rereads both
+# when a file is added, changed or removed (polkit(8)). Plain ECMAScript 5.
+TEACHER_RULE_TEXT = """\
+// Written by goldfish-classroom-prepare: this device is the teacher PC of
+// its room (device.json "role": "teacher"). Removed again when it is not.
+polkit.addRule(function(action, subject) {
+    if (action.id == "io.github.wi_wissen.GoldfishOS.classroom" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+"""
+
+
 def clean():
     shutil.rmtree(gc.RUN_DIR, ignore_errors=True)
     shutil.rmtree(gc.STATE_DIR, ignore_errors=True)
+    try:
+        os.remove(gc.TEACHER_RULE)
+    except FileNotFoundError:
+        pass
 
 
 def load_key():
@@ -92,6 +116,8 @@ def main():
     write(gc.SCHOOL_PUB, public + "\n", 0o644)
     if role == "teacher":
         write(gc.TEACHER_MARK, "This device is a teacher PC (device.json).\n", 0o644)
+        # Through a .new file, which polkitd does not read (only *.rules).
+        write(gc.TEACHER_RULE, TEACHER_RULE_TEXT, 0o644)
         print(f"Teacher PC; school key {config.school_key_fingerprint(key)}.")
         return 0
 

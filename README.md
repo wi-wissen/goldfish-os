@@ -258,8 +258,10 @@ the network, no app in the menu.
   root helper started with `pkexec` (polkit action
   `io.github.wi_wissen.GoldfishOS.classroom`). On the teacher PC of a room (`"role":
   "teacher"` in `device.json`, or the switch *Lehrerrechner* in *Device setup*) the
-  local session may use it without a password. On every other device polkit asks for
-  the admin password, every time; nothing is remembered.
+  local session may use it without a password: the device writes a polkit rule for
+  that to `/etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules` and removes it
+  when it is no teacher PC. On every other device polkit asks for the admin password,
+  every time; nothing is remembered.
 - **How a device is reached.** Each pupil device announces itself with mDNS
   (`_goldfish-classroom._tcp`, named `<room>-<number>`, TXT `room`, `seat`, `boot`) and
   accepts connections on TCP port 47100 from private networks only (firewall). Behind

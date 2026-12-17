@@ -27,7 +27,10 @@ RUN_DIR = "/run/goldfish-classroom"
 KEY = RUN_DIR + "/key"                      # the school's key, root only
 KNOWN_HOSTS = RUN_DIR + "/known_hosts"      # "@cert-authority * <school key>"
 PUPIL_MARK = RUN_DIR + "/pupil"             # this device is shown to others
-TEACHER_MARK = RUN_DIR + "/teacher"         # the teacher PC (polkit rule)
+TEACHER_MARK = RUN_DIR + "/teacher"         # this device is the teacher PC
+# The teacher PC's polkit rule: written by goldfish-classroom-prepare on the
+# teacher PC only (polkitd rereads its rules directories by itself).
+TEACHER_RULE = "/etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules"
 APP_LINK = RUN_DIR + "/goldfish-classroom"  # TryExec of the menu entry
 CONTROL_SOCKET = RUN_DIR + "/control.sock"  # goldfish-classroomd <- sessions
 # Public parts, for sshd (it reads them as the system user):
