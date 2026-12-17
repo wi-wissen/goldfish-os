@@ -62,6 +62,13 @@ install -D -m 0644 "$src/system/09-goldfish-classroom.rules" /usr/share/polkit-1
 install -D -m 0644 "$src/io.github.wi_wissen.GoldfishOS.Classroom.desktop" \
     /usr/share/applications/io.github.wi_wissen.GoldfishOS.Classroom.desktop
 desktop-file-validate /usr/share/applications/io.github.wi_wissen.GoldfishOS.Classroom.desktop
+# The app's icon (an aquarium on a screen) and its symbolic variant, named
+# after the app ID.
+install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom.svg" \
+    /usr/share/icons/hicolor/scalable/apps/io.github.wi_wissen.GoldfishOS.Classroom.svg
+install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg" \
+    /usr/share/icons/hicolor/symbolic/apps/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg
+gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
 # The GNOME Shell extension: lock cover and "Fernansicht aktiv". Shows
 # nothing while goldfish-classroomd does not run.

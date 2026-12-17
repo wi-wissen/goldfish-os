@@ -37,6 +37,11 @@ install -D -m 0644 "$src/classroom/system/io.github.wi_wissen.GoldfishOS.Classro
     /usr/share/dbus-1/system.d/io.github.wi_wissen.GoldfishOS.Classroom.conf
 ext=/usr/share/gnome-shell/extensions/goldfish-classroom@wi-wissen.github.io
 install -d $ext && install -m 0644 "$src"/classroom/extension/* $ext/
+install -D -m 0644 "$src/classroom/icons/io.github.wi_wissen.GoldfishOS.Classroom.svg" \
+    /usr/share/icons/hicolor/scalable/apps/io.github.wi_wissen.GoldfishOS.Classroom.svg
+install -D -m 0644 "$src/classroom/icons/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg" \
+    /usr/share/icons/hicolor/symbolic/apps/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg
+gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 useradd -u 1000 -m schule
 useradd -r -s /bin/sh -d / goldfish-classroom
 ssh-keygen -A > /dev/null
@@ -47,6 +52,7 @@ python3 -c 'import json, sys; print(json.dumps({"version": 1, "private_key": ope
     "$out/school_key" > /etc/goldfish/config/classroom.json
 chmod 0600 /etc/goldfish/config/classroom.json
 echo '{"version": 1, "room": "r204", "number": "07"}' > /etc/goldfish/config/device.json
+echo '{"version": 1, "rooms": [{"name": "r204"}, {"name": "library"}]}' > /etc/goldfish/config/rooms.json
 install -d /run/dbus && dbus-daemon --system --fork
 (python3 -m dbusmock --system --template logind > "$out/logind.log" 2>&1 &)
 sleep 1
@@ -69,6 +75,11 @@ for _ in $(seq 40); do
 done
 ($libexec/goldfish-classroomd > "$out/daemon.log" 2>&1 &)
 sleep 3
+
+if [ -n "${SETUP_ONLY:-}" ]; then
+    echo "Set up; SETUP_ONLY: no checks."
+    exec sleep infinity
+fi
 
 echo "== discovery"
 python3 "$probe" discover 5 > "$out/discover.txt" 2>&1 || true
@@ -125,15 +136,15 @@ fi
 
 echo "== the app"
 app() { # seconds [join-name room seat]
-    printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' "exec python3 $src/classroom/tests/app-headless.py $*" \
-        > /tmp/app.sh
+    printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
+        "exec env SWITCH_ROOM=${SWITCH_ROOM:-} python3 $src/classroom/tests/app-headless.py $*" > /tmp/app.sh
     XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 unshare --uts sh /tmp/app.sh 2> "$out/app.log" | tail -n 1
 }
 devices=$(app 18 r204-02 r204 02)
 echo "$devices" > "$out/app.txt"
 if python3 -c '
 import json, sys
-d = json.loads(sys.argv[1])
+d = json.loads(sys.argv[1])["devices"]
 first, joined = d.get("r204-07", {}), d.get("r204-02", {})
 ok = (first.get("connection") == "connected" and first.get("picture") and first.get("mark") is None
       and joined.get("mark") == "new" and joined.get("connection") in ("unreachable", "connecting"))
@@ -141,6 +152,24 @@ sys.exit(0 if ok else 1)' "$devices"; then
     pass "app: r204-07 found, connected, with picture and unmarked; r204-02 joined later, marked new, not reachable"
 else
     fail "app: $devices ($out/app.log)"
+fi
+# The room selector: rooms of rooms.json and of the network; switching shows
+# the other room's devices.
+avahi-publish-service r205-03 _goldfish-classroom._tcp 47100 v=1 room=r205 seat=03 boot=000000000000 \
+    > /dev/null 2>&1 &
+other_room=$!
+sleep 2
+devices=$(SWITCH_ROOM=r205 app 12)
+kill "$other_room"
+echo "$devices" >> "$out/app.txt"
+if python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+sys.exit(0 if d["room"] == "r205" and list(d["devices"]) == ["r205-03"]
+         and {"r204", "r205", "library"} <= set(d["rooms"]) else 1)' "$devices"; then
+    pass "room selector: rooms of rooms.json and the network; switched to r205, it shows r205-03 only"
+else
+    fail "room selector: $devices ($out/app.log)"
 fi
 
 echo "== teacher PC and back"

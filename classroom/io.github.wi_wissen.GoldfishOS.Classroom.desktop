@@ -9,6 +9,6 @@ Comment=See and lock the screens of this room
 Comment[de]=Bildschirme dieses Raums sehen und sperren
 Exec=/usr/libexec/goldfish-classroom/goldfish-classroom
 TryExec=/run/goldfish-classroom/goldfish-classroom
-Icon=video-display
+Icon=io.github.wi_wissen.GoldfishOS.Classroom
 Categories=Education;
 StartupNotify=true
