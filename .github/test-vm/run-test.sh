@@ -725,7 +725,10 @@ home_folders_check() {
     echo "$dirs" | tee "$artifacts/home-folders-$1.txt"
     as_schule "cat ~/.config/user-dirs.dirs ~/.config/gtk-3.0/bookmarks; ls -la ~ ~/Downloads" | tee -a "$artifacts/home-folders-$1.txt"
     grep -qx "DOWNLOAD=/var/home/schule/Downloads" <<< "$dirs" || fail "Downloads is not schule's download folder (home-folders-$1.txt)"
-    [ "$(grep -c "=/var/home/schule/\?$" <<< "$dirs")" = 7 ] ||
+    # Pictures and Videos are Downloads: screenshots and screen recordings.
+    grep -qx "PICTURES=/var/home/schule/Downloads" <<< "$dirs" && grep -qx "VIDEOS=/var/home/schule/Downloads" <<< "$dirs" ||
+        fail "Pictures and Videos of schule are not Downloads (home-folders-$1.txt)"
+    [ "$(grep -c "=/var/home/schule/\?$" <<< "$dirs")" = 5 ] ||
         fail "not every other standard folder of schule is the home itself (home-folders-$1.txt)"
     listing=$(vm_root "ls -A /var/home/schule")
     for name in Desktop Schreibtisch Documents Dokumente Music Musik Pictures Bilder Public Öffentlich Templates Vorlagen Videos Projects Projekte; do
@@ -762,7 +765,18 @@ for name in Dokumente Bilder Musik Videos; do
     grep -qw "$name" "$artifacts/files-downloads.txt" && fail "Files shows ${name} in its sidebar (files-downloads.png)"
 done
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
-pass "check 31a: schule has only Downloads among its standard folders (the others are the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it (home-folders-first-boot.txt, files-downloads.png)"
+pass "check 31a: schule has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it (home-folders-first-boot.txt, files-downloads.png)"
+# Shift+Print: GNOME Shell saves a screenshot of the whole screen at once,
+# to <Pictures>/Bildschirmfotos.
+wake_screen
+press shift-print
+sleep 5
+shot=$(vm_root "find /var/home/schule -name '*.png' -newer '/var/home/schule/Downloads/0 BITTE LESEN.txt' -path '*Bildschirmfotos*'" | head -n 1)
+echo "screenshot of schule: ${shot}"
+[ "${shot%/*}" = "/var/home/schule/Downloads/Bildschirmfotos" ] ||
+    fail "GNOME's screenshot did not land in Downloads/Bildschirmfotos (${shot:-none})"
+vm_root "rm -rf /var/home/schule/Downloads/Bildschirmfotos"
+pass "check 31a: a screenshot (Shift+Print) of schule lands in Downloads/Bildschirmfotos"
 
 # --- Stage 4: installing the apps at the first boot ---------------------------
 
