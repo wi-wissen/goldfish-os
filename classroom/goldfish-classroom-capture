@@ -54,6 +54,7 @@ file descriptor number is in GOLDFISH_CLASSROOM_FD. Messages as in goldfish_clas
 
 import collections
 import os
+import signal
 import socket
 import sys
 import threading
@@ -620,6 +621,10 @@ class Capture:
     def run(self):
         GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                           self.on_command)
+        # The root service ends the agent with SIGTERM: stop the sessions
+        # first, so Mutter drops the remote desktop session (and GNOME its
+        # sharing indicator) at once.
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self.quit)
         self.set_picture("starting")
         self.start_session()
         self.loop.run()
@@ -629,6 +634,7 @@ class Capture:
 
     def quit(self):
         self.loop.quit()
+        return GLib.SOURCE_REMOVE
 
 
 def main():
