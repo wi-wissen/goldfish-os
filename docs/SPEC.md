@@ -240,20 +240,20 @@ One USB stick installs every device: boot from it, answer two questions, and the
 
 The stick carries a small FAT32 partition named `GOLDFISH` that Windows, macOS and Linux show as a normal drive. It holds the school's configuration and collects the inventory.
 
-*Changed on 16 December 2026 (configuration version 2, maintainer's decision):* the settings are no longer one `goldfish.env` but a **configuration package**: one JSON file per topic, all optional (a missing file means the default, or the feature is off), plain files at the top level of the drive, unknown files ignored, each object file with `"version": 1`. Earlier sticks with `goldfish.env` are not read by the new installer; devices installed with them convert their settings once, automatically, at the first boot of the new image, without any change in behaviour.
+*Changed on 16 December 2026 (configuration version 2, maintainer's decision):* the settings are no longer one `goldfish.env` but a **configuration package**: one JSON file per topic, all optional (a missing file means the default, or the feature is off), plain files at the top level of the drive, unknown files ignored, each object file with `"version": 1`. Earlier sticks with `goldfish.env` are not read by the new installer; devices installed with them convert their settings once, automatically, at the first boot of the new image, without any change in behaviour. *Technical note (17 Dec 2026, maintainer's decision):* this conversion is not explained in the user documentation (README user sections, website); it stays in the code, its test and one sentence of the release notes.
 
 | File | Content | Without it |
 | --- | --- | --- |
 | `device.json` | room and number of one device | the installer asks |
-| `network.json` | Wi-Fi name, hidden or not | network cable only |
-| `secrets.json` | admin password, Wi-Fi password; never stored on the device beyond the accounts and the Wi-Fi connection, never shown or logged | the installer asks |
+| `network.json` | Wi-Fi name, its password, hidden or not; kept on the device without the password, which only the Wi-Fi connection holds (root only) (*changed on 17 Dec 2026, maintainer's decision: the Wi-Fi password moved here from `secrets.json`*) | network cable only; without the password the installer asks |
+| `admin.json` | the admin password; never stored on the device beyond the account and the boot menu, never shown or logged (*changed on 17 Dec 2026, maintainer's decision: replaces `secrets.json`*) | the installer asks |
 | `apps.json` | Flatpak IDs and `.flatpakref` sources added to or removed from the image's app list, or a list replacing it | the image's list (`config/flatpaks.list`) |
 | `desktop.json` | Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds (override `TOUCHPAD_SPEED`/`MOUSE_SPEED` of `school.env`) | no bookmarks, the image's wallpaper, the school's speeds |
 | `rooms.json` | the school's rooms (the installer shows them as information above the room question; the room is typed, and any other valid name is another room; *maintainer's decision of 17 Dec 2026: no numbered list*) and their printers (driverless IPP; a room not in the list gets `default_printers`); while it lists printers, automatic printer discovery is off (a file with rooms only leaves it on); unknown keys in a room are ignored so that later versions can add to rooms (*changed on 17 Dec 2026, maintainer's decision: replaces `printers.json`*) | the room is typed; automatic printer discovery |
 | `netdrives.json` | network drives for the sign-in window "Meine Dateien" (see "Optional feature: My files"); checked with the same rules as that window | no network drives, the window does not start |
 | `inventory.csv` | one line per installed device: name, room, number, MAC addresses (wired, wireless), serial number, date, image version | |
 
-The partition ships with a folder `examples` holding one example of each file. The installer checks every file before it erases anything and names file, line and reason of each problem. The non-secret files are kept on the device in `/etc/goldfish/config/` in the same format. The full schema is in the README ("The configuration package") and on the website's configuration page.
+The partition ships with a folder `examples` holding one example of each file. The installer checks every file before it erases anything and names file, line and reason of each problem. The files without passwords are kept on the device in `/etc/goldfish/config/` in the same format. The full schema is in the README ("The configuration package") and on the website's configuration page.
 
 ### Boot menu
 

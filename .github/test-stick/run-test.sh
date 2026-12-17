@@ -7,8 +7,9 @@
 # MODE stick:   (full stick) boot menu entry "Install from this stick", unattended: the
 #               kernel arguments goldfish.room=r204 goldfish.number=07 answer
 #               the questions; the configuration package is on the GOLDFISH
-#               drive as Notepad saves it (BOM, CRLF): secrets.json
-#               (generated passwords), network.json (hidden Wi-Fi),
+#               drive as Notepad saves it (BOM, CRLF): admin.json
+#               (generated password), network.json (hidden Wi-Fi with
+#               its password),
 #               desktop.json (bookmarks, wallpaper.jpg: plain magenta, unlike
 #               any default wallpaper), rooms.json (a list without r204:
 #               the kernel arguments still answer the questions),
@@ -74,9 +75,9 @@
 # registry IMAGE:latest; goldfish-update did not have to switch. Stick mode:
 # the summary lists the stick's files; the installed wallpaper is the
 # stick's file (checksum) and the desktop shows it (colour in the
-# screenshot); the Wi-Fi connection is hidden; the non-secret files are in
-# /etc/goldfish/config (netdrives.json readable by everyone), secrets.json
-# is not kept anywhere.
+# screenshot); the Wi-Fi connection is hidden and has the password; the files are in
+# /etc/goldfish/config without admin.json and without any password
+# (netdrives.json readable by everyone).
 # Network mode: the disk question appeared, the NVMe disk was installed and
 # the second disk was not touched; on the network stick, its boot menu has
 # only the network entry. Refuse mode: the installer stops with the network
@@ -313,14 +314,13 @@ if [ "$mode" = stick ]; then
         fail "the stick has no examples/config-editor.html"
     cmp -s "$work/config-editor.html" "$repo/site/config/editor.html" ||
         fail "examples/config-editor.html on the stick differs from site/config/editor.html"
-    put_config secrets.json "{
+    put_config admin.json "{
   \"version\": 1,
-  \"admin_password\": \"${admin_password}\",
-  \"wifi_password\": \"test-wifi-password\"
+  \"password\": \"${admin_password}\"
 }"
     put_config network.json '{
   "version": 1,
-  "wifi": { "ssid": "Goldfish Test", "hidden": true }
+  "wifi": { "ssid": "Goldfish Test", "password": "test-wifi-password", "hidden": true }
 }'
     # desktop.json in UTF-16 (Notepad's "Unicode"): its bookmarks and
     # wallpaper are checked on the installed system.
@@ -356,7 +356,7 @@ if [ "$mode" = stick ]; then
     mcopy -i "$goldfish_at" "$work/wallpaper.jpg" ::wallpaper.jpg
 fi
 if [ "$mode" = blocked ]; then
-    put_config secrets.json "{\"version\": 1, \"admin_password\": \"${admin_password}\"}"
+    put_config admin.json "{\"version\": 1, \"password\": \"${admin_password}\"}"
 fi
 if [ "$mode" = blocked ] || [ "$mode" = network ]; then
     # The rooms; "test" (blocked, typed) is one of them, vr1
@@ -577,7 +577,7 @@ else
 fi
 if [ "$mode" = stick ]; then
     check_screen 04-summary.png --rule --margin \
-        --expect "network.json, secrets.json, desktop.json, rooms.json, netdrives.json, wallpaper.jpg"
+        --expect "network.json, admin.json, desktop.json, rooms.json, netdrives.json, wallpaper.jpg"
 fi
 
 if [ "$mode" = blocked ]; then
@@ -826,14 +826,16 @@ if [ "$mode" = stick ]; then
     [ "$(sudo jq -r '.room + "-" + .number' "$config_dir/device.json")" = "$expected_name" ] ||
         fail "device.json does not name the device ${expected_name}"
     [ "$(sudo jq -r '.wifi.hidden' "$config_dir/network.json")" = true ] || fail "network.json lost \"hidden\""
+    [ "$(sudo jq -r '.wifi | has("password")' "$config_dir/network.json")" = false ] ||
+        fail "network.json was stored with the Wi-Fi password"
     [ "$(sudo stat -c %a "$config_dir/netdrives.json")" = 644 ] || fail "netdrives.json is not readable by everyone"
     [ "$(sudo jq -r '.[0].drives[0].url' "$config_dir/netdrives.json")" = 'smb://server/{user}$' ] ||
         fail "netdrives.json is not the stick's"
     if sudo grep -r -l -F -e "$admin_password" -e test-wifi-password "$config_dir"; then
-        fail "a password from secrets.json is stored in /etc/goldfish/config"
+        fail "a password from admin.json or network.json is stored in /etc/goldfish/config"
     fi
-    sudo test ! -e "$config_dir/secrets.json" || fail "secrets.json was stored"
-    pass "/etc/goldfish/config holds device, network, desktop, rooms and netdrives.json (0644) from the stick; no secrets.json, no password"
+    sudo test ! -e "$config_dir/admin.json" || fail "admin.json was stored"
+    pass "/etc/goldfish/config holds device, network (without the Wi-Fi password), desktop, rooms and netdrives.json (0644) from the stick; no admin.json, no password"
     share=$(python3 "$here/wallpaper-colour.py" "$artifacts/07-desktop-later.png")
     awk -v s="$share" 'BEGIN { exit !(s >= 0.6) }' ||
         fail "the desktop does not show the stick's wallpaper (magenta share ${share})"
@@ -841,8 +843,8 @@ if [ "$mode" = stick ]; then
     connection=$deploy/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
     sudo test -f "$connection" || fail "the Wi-Fi connection from network.json is missing"
     sudo grep -q -x 'hidden=true' "$connection" || fail "the Wi-Fi connection is not marked hidden (\"hidden\": true)"
-    sudo grep -q -x 'psk=test-wifi-password' "$connection" || fail "the Wi-Fi password from secrets.json is not in the connection"
-    pass "the Wi-Fi connection is marked hidden and has the password of secrets.json"
+    sudo grep -q -x 'psk=test-wifi-password' "$connection" || fail "the Wi-Fi password from network.json is not in the connection"
+    pass "the Wi-Fi connection is marked hidden and has the password of network.json"
     # The Firefox policy: in /etc/firefox (Firefox RPM) or, with the Firefox
     # Flatpak, at its extension point below /var/lib/flatpak.
     sudo grep -q 'lernsax' "$deploy/etc/firefox/policies/policies.json" 2> /dev/null ||

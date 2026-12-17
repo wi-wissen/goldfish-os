@@ -10,7 +10,7 @@ and README.md, "The configuration package"). Run as root.
     goldfish-apply-setup -               Device setup's changes: a partial
                                          package as one JSON object on stdin,
                                          {"device": {...}, "network": {...},
-                                         "secrets": {...}, "desktop": {...}}
+                                         "admin": {...}, "desktop": {...}}
     goldfish-apply-setup --check DIR [--german]
                                          only check DIR's files; prints the
                                          problems
@@ -28,11 +28,14 @@ What a topic does when it is in the package, and when it is not:
 
     device.json     device name <room>-<number>. --package never applies it:
                     a stick names one device, "Read from stick" is for many.
-    secrets.json    admin password (account admin, created if missing, and the
-                    boot menu password), Wi-Fi password. Never stored; a
-                    missing file or key keeps what the device has.
-    network.json    the Wi-Fi connection goldfish-wifi; without "wifi": none
-                    (cable only). Not in the package: --setup sets up no
+    admin.json      the admin password (account admin, created if missing,
+                    and the boot menu password). Never stored; a missing
+                    file keeps what the device has.
+    network.json    the Wi-Fi connection goldfish-wifi with its password
+                    (wifi.password; without it the saved password of the
+                    connection is kept); without "wifi": none (cable only).
+                    Stored without the password (root keeps it in the
+                    connection file). Not in the package: --setup sets up no
                     Wi-Fi, --package keeps the device's Wi-Fi (a laptop must
                     not lose its network by a stick made for desktop PCs).
     apps.json       stored; goldfish-apps installs the list from it. Not in
@@ -122,13 +125,13 @@ def user_exists(name):
 def check_state(package):
     """Checks that need the device's state (a package is checked file by
     file when it is read). Raises SetupError."""
-    secrets = package.get("secrets", {})
-    if not secrets.get("admin_password") and not user_exists(ADMIN_USER):
-        raise SetupError("secrets.json: \"admin_password\" is needed to create the admin account.")
+    admin = package.get("admin", {})
+    if not admin.get("password") and not user_exists(ADMIN_USER):
+        raise SetupError("admin.json: \"password\" is needed to create the admin account.")
     wifi = package.get("network", {}).get("wifi")
-    if wifi and "wifi_password" not in secrets and not os.path.exists(WIFI_CONNECTION):
-        raise SetupError("secrets.json: \"wifi_password\" is missing and no Wi-Fi connection is saved. "
-                         "Give the password, or \"wifi_password\": \"\" for an open network.")
+    if wifi and "password" not in wifi and not os.path.exists(WIFI_CONNECTION):
+        raise SetupError("network.json: \"wifi\" has no \"password\" and no Wi-Fi connection is saved. "
+                         "Give the password, or \"password\": \"\" for an open network.")
 
 
 # --- Device name, admin, boot menu ---------------------------------------------------
@@ -239,10 +242,9 @@ def saved_wifi_value(section_name, key):
     return None
 
 
-def set_wifi(wifi, secrets):
+def set_wifi(wifi):
     """Write the Wi-Fi connection of network.json's "wifi" (None: remove
-    it). The password comes from secrets.json; without "wifi_password" the
-    saved one is kept.
+    it), with its "password"; without "password" the saved one is kept.
 
     key-mgmt=wpa-psk covers WPA2, WPA2/WPA3 and WPA3-only (SAE) networks:
     NetworkManager also offers SAE for wpa-psk connections when the Wi-Fi
@@ -253,8 +255,8 @@ def set_wifi(wifi, secrets):
             os.remove(WIFI_CONNECTION)
             print("Wi-Fi connection removed.")
     else:
-        if "wifi_password" in secrets:
-            password = keyfile_value(secrets["wifi_password"]) if secrets["wifi_password"] else None
+        if "password" in wifi:
+            password = keyfile_value(wifi["password"]) if wifi["password"] else None
         else:
             password = saved_wifi_value("[wifi-security]", "psk")
         # The same UUID as before: NetworkManager sees the same connection.
@@ -280,9 +282,9 @@ def set_wifi(wifi, secrets):
     subprocess.run(["nmcli", "connection", "reload"], capture_output=True)
 
 
-def apply_network(network, secrets):
-    set_wifi(network.get("wifi"), secrets)
-    config.write_file(os.path.join(CONFIG_DIR, "network.json"), network)
+def apply_network(network):
+    set_wifi(network.get("wifi"))
+    config.write_file(os.path.join(CONFIG_DIR, "network.json"), config.stored_network(network))
 
 
 # --- Desktop: bookmarks, wallpaper, pointer speeds -----------------------------------
@@ -514,20 +516,15 @@ def apply(package, package_dir, reset=(), first_boot=False):
     RESET back to their default. PACKAGE_DIR holds the files the package
     names (the wallpaper)."""
     check_state(package)
-    secrets = package.get("secrets", {})
+    admin_password = package.get("admin", {}).get("password", "")
     if "device" in package:
         apply_device(package["device"])
-    if secrets.get("admin_password") or not user_exists(ADMIN_USER):
-        set_admin(secrets.get("admin_password", ""))
-    if secrets.get("admin_password"):
-        set_boot_menu_password(secrets["admin_password"])
+    if admin_password or not user_exists(ADMIN_USER):
+        set_admin(admin_password)
+    if admin_password:
+        set_boot_menu_password(admin_password)
     if "network" in package:
-        apply_network(package["network"], secrets)
-    elif "wifi_password" in secrets and os.path.exists(WIFI_CONNECTION):
-        # Only a new password for the saved network.
-        stored = config.load_applied("network") or {}
-        if stored.get("wifi"):
-            set_wifi(stored["wifi"], secrets)
+        apply_network(package["network"])
     if "apps" in package or "apps" in reset:
         write_or_remove("apps", package.get("apps"))
         if not first_boot:
@@ -609,7 +606,7 @@ def migrate():
         os.chmod(WALLPAPER, 0o644)
         wallpaper = "wallpaper.jpg"
     package = config.package_from_env(settings, wallpaper)
-    package.pop("secrets", None)
+    package.pop("admin", None)
     for topic, data in package.items():
         try:
             config.check_data(topic, data, CONFIG_DIR)

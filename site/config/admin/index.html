@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="en" data-page-lang="en" data-de-href="../../de/config/secrets/">
+<html lang="en" data-page-lang="en" data-de-href="../../de/config/admin/">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>secrets.json – Admin password, Wi-Fi password – Goldfish OS</title>
-  <meta name="description" content="The passwords, so that the installer does not ask for them on every device.">
-  <link rel="canonical" href="https://goldfish-os.wi7.net/config/secrets/">
-  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/secrets/">
-  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/secrets/">
-  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/secrets/">
+  <title>admin.json – Admin password – Goldfish OS</title>
+  <meta name="description" content="The password of the account admin, so that the installer does not ask for it on every device.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/config/admin/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/admin/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/admin/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/admin/">
   <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
   <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
@@ -33,14 +33,14 @@
         </nav>
         <nav class="lang-switch" aria-label="Language">
           <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../../de/config/secrets/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="../../de/config/admin/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
-      <h1><code>secrets.json</code> Admin password, Wi-Fi password</h1>
-      <p class="lead">The passwords, so that the installer does not ask for them on every device.</p>
+      <h1><code>admin.json</code> Admin password</h1>
+      <p class="lead">The password of the account admin, so that the installer does not ask for it on every device.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -60,7 +60,7 @@
           <li><a href="../../config/">Overview</a></li>
           <li><a href="../../config/device/"><code>device.json</code></a></li>
           <li><a href="../../config/network/"><code>network.json</code></a></li>
-          <li><a href="../../config/secrets/" aria-current="page"><code>secrets.json</code></a></li>
+          <li><a href="../../config/admin/" aria-current="page"><code>admin.json</code></a></li>
           <li><a href="../../config/apps/"><code>apps.json</code></a></li>
           <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
@@ -75,13 +75,13 @@
     <section class="page-section" id="purpose" aria-labelledby="purpose-title">
       <div class="wrap">
         <div class="section-head">
-          <span class="eyebrow">secrets.json</span>
+          <span class="eyebrow">admin.json</span>
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p><code>admin_password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu. <code>wifi_password</code> is the password of the Wi-Fi in <a href="../network/"><code>network.json</code></a>.</p>
-          <p>The passwords are never stored on the device as a file, never shown and never logged. They are only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.</p>
-          <p class="without"><b>Without the file:</b> The installer asks for the admin password on every device, and for the Wi-Fi password if <code>network.json</code> names a network.</p>
+          <p><code>password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu.</p>
+          <p>It is never stored on the device as a file, never shown and never logged. It is only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.</p>
+          <p class="without"><b>Without the file:</b> The installer asks for the admin password on every device.</p>
         </div>
       </div>
     </section>
@@ -91,9 +91,9 @@
         <div class="section-head">
           <h2 id="minimal-title">The smallest useful file</h2>
         </div>
-        <pre class="code" data-minimal="secrets.json">{
+        <pre class="code" data-minimal="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;Choose-a-good-one-42&quot;
+  &quot;password&quot;: &quot;Choose-a-good-one-42&quot;
 }</pre>
       </div>
     </section>
@@ -103,9 +103,8 @@
         <div class="section-head">
           <h2 id="keys-title">Every key</h2>
         </div>
-        <dl class="keys" data-file="secrets.json">
-          <div><dt><code>admin_password</code> <span class="type">text</span></dt><dd>Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>. <span class="default">Default: asked</span></dd></div>
-          <div><dt><code>wifi_password</code> <span class="type">text</span></dt><dd>8 to 63 characters, or <code>""</code> for an open network. <span class="default">Default: asked (only with a Wi-Fi network)</span></dd></div>
+        <dl class="keys" data-file="admin.json">
+          <div><dt><code>password</code> <span class="type">text</span></dt><dd>Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>. <span class="default">Default: required</span></dd></div>
         </dl>
       </div>
     </section>
@@ -115,11 +114,10 @@
         <div class="section-head">
           <h2 id="example-title">Full example</h2>
         </div>
-        <p class="note">On the stick: <code>examples/secrets.json</code></p>
-        <pre class="code" data-example="secrets.json">{
+        <p class="note">On the stick: <code>examples/admin.json</code></p>
+        <pre class="code" data-example="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;change-me&quot;,
-  &quot;wifi_password&quot;: &quot;wifi-password&quot;
+  &quot;password&quot;: &quot;change-me&quot;
 }</pre>
       </div>
     </section>
@@ -132,20 +130,19 @@
         <div class="mistakes">
           <div class="mistake card">
             <h3>The example password left in</h3>
-            <pre class="code" data-mistake="secrets.json">{
+            <pre class="code" data-mistake="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;change-me&quot;
+  &quot;password&quot;: &quot;change-me&quot;
 }</pre>
-            <p class="message"><b>The message:</b> <samp>secrets.json, line 3: &quot;admin_password&quot; is still the example value &quot;change-me&quot;.</samp></p>
+            <p class="message"><b>The message:</b> <samp>admin.json, line 3: &quot;password&quot; is still the example value &quot;change-me&quot;.</samp></p>
           </div>
           <div class="mistake card">
-            <h3>A Wi-Fi password that is too short</h3>
-            <pre class="code" data-mistake="secrets.json">{
+            <h3>The key of an older example</h3>
+            <pre class="code" data-mistake="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;Choose-a-good-one-42&quot;,
-  &quot;wifi_password&quot;: &quot;1234&quot;
+  &quot;admin_password&quot;: &quot;Choose-a-good-one-42&quot;
 }</pre>
-            <p class="message"><b>The message:</b> <samp>secrets.json, line 4: a WPA Wi-Fi password has 8 to 63 characters (&quot;&quot; for an open network).</samp></p>
+            <p class="message"><b>The message:</b> <samp>admin.json, line 3: unknown key &quot;admin_password&quot; (allowed: version, password).</samp></p>
           </div>
         </div>
       </div>
@@ -174,7 +171,7 @@
         <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
         <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
         <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
-        <li><a href="../../de/config/secrets/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+        <li><a href="../../de/config/admin/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
       </ul>
     </div>
   </footer>

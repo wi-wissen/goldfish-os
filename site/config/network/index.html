@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>network.json – Wi-Fi network – Goldfish OS</title>
-  <meta name="description" content="The Wi-Fi the devices join. Without it they use a network cable.">
+  <title>network.json – Wi-Fi network and its password – Goldfish OS</title>
+  <meta name="description" content="The Wi-Fi the devices join, with its password. Without it they use a network cable.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/config/network/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/network/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/network/">
@@ -39,8 +39,8 @@
     </header>
 
     <div class="wrap page-hero">
-      <h1><code>network.json</code> Wi-Fi network</h1>
-      <p class="lead">The Wi-Fi the devices join. Without it they use a network cable.</p>
+      <h1><code>network.json</code> Wi-Fi network and its password</h1>
+      <p class="lead">The Wi-Fi the devices join, with its password. Without it they use a network cable.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -60,7 +60,7 @@
           <li><a href="../../config/">Overview</a></li>
           <li><a href="../../config/device/"><code>device.json</code></a></li>
           <li><a href="../../config/network/" aria-current="page"><code>network.json</code></a></li>
-          <li><a href="../../config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
           <li><a href="../../config/apps/"><code>apps.json</code></a></li>
           <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
@@ -79,8 +79,8 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>The name of the Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, "Enterprise") is not supported.</p>
-          <p>The Wi-Fi password does not belong here but in <a href="../secrets/"><code>secrets.json</code></a>; without it the installer asks for it on every device.</p>
+          <p>The Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, "Enterprise") is not supported.</p>
+          <p>The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read.</p>
           <p class="without"><b>Without the file:</b> Network cable only (the same without <code>wifi</code>).</p>
         </div>
       </div>
@@ -93,7 +93,7 @@
         </div>
         <pre class="code" data-minimal="network.json">{
   &quot;version&quot;: 1,
-  &quot;wifi&quot;: { &quot;ssid&quot;: &quot;School Wi-Fi&quot; }
+  &quot;wifi&quot;: { &quot;ssid&quot;: &quot;School Wi-Fi&quot;, &quot;password&quot;: &quot;our-wifi-password&quot; }
 }</pre>
       </div>
     </section>
@@ -105,6 +105,7 @@
         </div>
         <dl class="keys" data-file="network.json">
           <div><dt><code>wifi.ssid</code> <span class="type">text</span></dt><dd>The network's name, at most 32 bytes. <span class="default">Default: required in <code>wifi</code></span></dd></div>
+          <div><dt><code>wifi.password</code> <span class="type">text</span></dt><dd>8 to 63 characters, or <code>""</code> for an open network. <span class="default">Default: asked</span></dd></div>
           <div><dt><code>wifi.hidden</code> <span class="type"><code>true</code> or <code>false</code></span></dt><dd><code>true</code> if the network does not show its name. <span class="default">Default: <code>false</code></span></dd></div>
         </dl>
       </div>
@@ -120,6 +121,7 @@
   &quot;version&quot;: 1,
   &quot;wifi&quot;: {
     &quot;ssid&quot;: &quot;School Wi-Fi&quot;,
+    &quot;password&quot;: &quot;wifi-password&quot;,
     &quot;hidden&quot;: false
   }
 }</pre>
@@ -133,12 +135,12 @@
         </div>
         <div class="mistakes">
           <div class="mistake card">
-            <h3>The password in network.json</h3>
+            <h3>A Wi-Fi password that is too short</h3>
             <pre class="code" data-mistake="network.json">{
   &quot;version&quot;: 1,
-  &quot;wifi&quot;: { &quot;ssid&quot;: &quot;School Wi-Fi&quot;, &quot;password&quot;: &quot;secret123&quot; }
+  &quot;wifi&quot;: { &quot;ssid&quot;: &quot;School Wi-Fi&quot;, &quot;password&quot;: &quot;1234&quot; }
 }</pre>
-            <p class="message"><b>The message:</b> <samp>network.json, line 3: unknown key &quot;password&quot; (allowed: ssid, hidden).</samp></p>
+            <p class="message"><b>The message:</b> <samp>network.json, line 3: a WPA Wi-Fi password has 8 to 63 characters (&quot;&quot; for an open network).</samp></p>
           </div>
           <div class="mistake card">
             <h3>&quot;yes&quot; instead of true</h3>
@@ -153,7 +155,7 @@
     </section>
 
     <div class="wrap docs-pager">
-      <p><a href="../">All files</a> · Next: <a href="../secrets/"><code>secrets.json</code></a></p>
+      <p><a href="../">All files</a> · Next: <a href="../admin/"><code>admin.json</code></a></p>
       <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package">README on GitHub</a>.</p>
     </div>
   </main>

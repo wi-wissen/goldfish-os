@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>secrets.json – Admin-Passwort, WLAN-Passwort – Goldfish OS</title>
-  <meta name="description" content="Die Passwörter, damit der Installer nicht auf jedem Gerät danach fragt.">
-  <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/secrets/">
-  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/secrets/">
-  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/secrets/">
-  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/secrets/">
+  <title>admin.json – Admin-Passwort – Goldfish OS</title>
+  <meta name="description" content="Das Passwort des Kontos admin, damit der Installer nicht auf jedem Gerät danach fragt.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/admin/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/admin/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/admin/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/admin/">
   <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
   <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
@@ -32,15 +32,15 @@
           <a href="../../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../../config/secrets/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="../../../config/admin/" hreflang="en" lang="en" data-set-lang="en">English</a>
           <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
-      <h1><code>secrets.json</code> Admin-Passwort, WLAN-Passwort</h1>
-      <p class="lead">Die Passwörter, damit der Installer nicht auf jedem Gerät danach fragt.</p>
+      <h1><code>admin.json</code> Admin-Passwort</h1>
+      <p class="lead">Das Passwort des Kontos admin, damit der Installer nicht auf jedem Gerät danach fragt.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -60,7 +60,7 @@
           <li><a href="../../../de/config/">Überblick</a></li>
           <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
           <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
-          <li><a href="../../../de/config/secrets/" aria-current="page"><code>secrets.json</code></a></li>
+          <li><a href="../../../de/config/admin/" aria-current="page"><code>admin.json</code></a></li>
           <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
           <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
@@ -75,13 +75,13 @@
     <section class="page-section" id="purpose" aria-labelledby="purpose-title">
       <div class="wrap">
         <div class="section-head">
-          <span class="eyebrow">secrets.json</span>
+          <span class="eyebrow">admin.json</span>
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p><code>admin_password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs. <code>wifi_password</code> ist das Passwort des WLANs aus <a href="../network/"><code>network.json</code></a>.</p>
-          <p>Die Passwörter werden auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Sie stehen nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.</p>
-          <p class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.</p>
+          <p><code>password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs.</p>
+          <p>Es wird auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Es steht nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.</p>
+          <p class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.</p>
         </div>
       </div>
     </section>
@@ -91,9 +91,9 @@
         <div class="section-head">
           <h2 id="minimal-title">Die kleinste sinnvolle Datei</h2>
         </div>
-        <pre class="code" data-minimal="secrets.json">{
+        <pre class="code" data-minimal="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;Choose-a-good-one-42&quot;
+  &quot;password&quot;: &quot;Choose-a-good-one-42&quot;
 }</pre>
       </div>
     </section>
@@ -103,9 +103,8 @@
         <div class="section-head">
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
-        <dl class="keys" data-file="secrets.json">
-          <div><dt><code>admin_password</code> <span class="type">Text</span></dt><dd>Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>. <span class="default">Voreinstellung: wird gefragt</span></dd></div>
-          <div><dt><code>wifi_password</code> <span class="type">Text</span></dt><dd>8 bis 63 Zeichen, oder <code>""</code> für ein offenes Netz. <span class="default">Voreinstellung: wird gefragt (nur mit WLAN)</span></dd></div>
+        <dl class="keys" data-file="admin.json">
+          <div><dt><code>password</code> <span class="type">Text</span></dt><dd>Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>. <span class="default">Voreinstellung: Pflicht</span></dd></div>
         </dl>
       </div>
     </section>
@@ -115,11 +114,10 @@
         <div class="section-head">
           <h2 id="example-title">Vollständiges Beispiel</h2>
         </div>
-        <p class="note">Auf dem Stick: <code>examples/secrets.json</code></p>
-        <pre class="code" data-example="secrets.json">{
+        <p class="note">Auf dem Stick: <code>examples/admin.json</code></p>
+        <pre class="code" data-example="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;change-me&quot;,
-  &quot;wifi_password&quot;: &quot;wifi-password&quot;
+  &quot;password&quot;: &quot;change-me&quot;
 }</pre>
       </div>
     </section>
@@ -132,20 +130,19 @@
         <div class="mistakes">
           <div class="mistake card">
             <h3>Das Beispielpasswort nicht geändert</h3>
-            <pre class="code" data-mistake="secrets.json">{
+            <pre class="code" data-mistake="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;change-me&quot;
+  &quot;password&quot;: &quot;change-me&quot;
 }</pre>
-            <p class="message"><b>Die Meldung:</b> <samp>secrets.json, Zeile 3: &quot;admin_password&quot; ist noch der Beispielwert &quot;change-me&quot;.</samp></p>
+            <p class="message"><b>Die Meldung:</b> <samp>admin.json, Zeile 3: &quot;password&quot; ist noch der Beispielwert &quot;change-me&quot;.</samp></p>
           </div>
           <div class="mistake card">
-            <h3>Ein zu kurzes WLAN-Passwort</h3>
-            <pre class="code" data-mistake="secrets.json">{
+            <h3>Der Schlüssel eines älteren Beispiels</h3>
+            <pre class="code" data-mistake="admin.json">{
   &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;Choose-a-good-one-42&quot;,
-  &quot;wifi_password&quot;: &quot;1234&quot;
+  &quot;admin_password&quot;: &quot;Choose-a-good-one-42&quot;
 }</pre>
-            <p class="message"><b>Die Meldung:</b> <samp>secrets.json, Zeile 4: ein WPA-WLAN-Passwort hat 8 bis 63 Zeichen (&quot;&quot; für ein offenes Netz).</samp></p>
+            <p class="message"><b>Die Meldung:</b> <samp>admin.json, Zeile 3: unbekannter Schlüssel &quot;admin_password&quot; (erlaubt: version, password).</samp></p>
           </div>
         </div>
       </div>
@@ -174,7 +171,7 @@
         <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
         <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
         <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
-        <li><a href="../../../config/secrets/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+        <li><a href="../../../config/admin/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
       </ul>
     </div>
   </footer>

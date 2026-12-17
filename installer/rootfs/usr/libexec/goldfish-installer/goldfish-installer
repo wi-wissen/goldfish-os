@@ -4,13 +4,13 @@
 #
 # What it does, in this order:
 #   1. Checks the configuration package on the stick's GOLDFISH drive (the
-#      JSON files device.json, network.json, secrets.json, apps.json,
+#      JSON files device.json, network.json, admin.json, apps.json,
 #      desktop.json, rooms.json, netdrives.json, all optional, see
 #      goldfish_config.py) and copies it, with the wallpaper desktop.json
 #      names, into memory. A file that cannot be used stops the installation
-#      here, with the file, the line and the reason. Without the admin
-#      password in secrets.json it asks for it, and for the Wi-Fi password if
-#      network.json names a Wi-Fi but secrets.json has no password for it.
+#      here, with the file, the line and the reason. Without admin.json it
+#      asks for the admin password, and for the Wi-Fi password if
+#      network.json names a Wi-Fi without a password.
 #   2. Asks for room and number (skipped if the kernel arguments
 #      goldfish.room= and goldfish.number= are given, or device.json). With
 #      rooms.json its rooms are shown as information; the room is typed
@@ -36,8 +36,8 @@
 #      network stick (goldfish-netinstaller-*.img) holds no image and only
 #      installs from the registry; forced to install from the stick, it stops
 #      with a message before anything is changed.
-#   7. Leaves the package (device.json with the room and number, secrets.json
-#      with the passwords) in /var/lib/goldfish/setup/ on the new system; its
+#   7. Leaves the package (device.json with the room and number, admin.json
+#      and network.json with the passwords) in /var/lib/goldfish/setup/ on the new system; its
 #      first boot applies it (goldfish-firstboot-setup.service).
 #   8. Restarts: install from the stick as soon as the stick is removed,
 #      network install right away.
@@ -359,32 +359,32 @@ ask_secret() { # prompt allow_empty
     done
 }
 
-# secrets.json is missing on the stick, or lacks a password: ask for the
-# admin password, and for the Wi-Fi password if network.json names a Wi-Fi.
+# admin.json is missing on the stick, or network.json names a Wi-Fi without
+# its password: ask for them.
 ask_missing_secrets() {
     local ssid password admin
     ssid=$(cfg get network wifi.ssid)
-    if cfg has secrets admin_password && { [ -z "$ssid" ] || cfg has secrets wifi_password; }; then
+    if cfg has admin password && { [ -z "$ssid" ] || cfg has network wifi.password; }; then
         return
     fi
     header
-    say "$(t "The stick has no secrets.json with the passwords. Please enter them for this device." \
-        "Auf dem Stick liegt keine secrets.json mit den Passwörtern. Bitte für dieses Gerät eingeben.")"
+    say "$(t "The passwords are not on the stick (admin.json, or the Wi-Fi password in network.json). Please enter them for this device." \
+        "Die Passwörter liegen nicht auf dem Stick (admin.json oder das WLAN-Passwort in network.json). Bitte für dieses Gerät eingeben.")"
     echo
-    if [ -n "$ssid" ] && ! cfg has secrets wifi_password; then
+    if [ -n "$ssid" ] && ! cfg has network wifi.password; then
         say "$(t "Wi-Fi: ${ssid}" "WLAN: ${ssid}")"
         while true; do
             password=$(ask_secret "$(t "Wi-Fi password (empty for an open network)" "WLAN-Passwort (leer für ein offenes Netz)")" yes)
             [ -z "$password" ] || { [ "${#password}" -ge 8 ] && [ "${#password}" -le 63 ]; } && break
             say "$(t "A Wi-Fi password has 8 to 63 characters." "Ein WLAN-Passwort hat 8 bis 63 Zeichen.")"
         done
-        add_setting secrets wifi_password "$password"
+        add_setting network wifi.password "$password"
     fi
-    if ! cfg has secrets admin_password; then
+    if ! cfg has admin password; then
         admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
-        add_setting secrets admin_password "$admin"
+        add_setting admin password "$admin"
     fi
-    log "passwords entered on the screen (not in secrets.json)"
+    log "passwords entered on the screen (not on the stick)"
 }
 
 valid_name_part() { [[ "$1" =~ ^[A-Za-z0-9]+$ ]]; }
@@ -520,7 +520,7 @@ sync_clock() {
 }
 
 # Connects: by cable if one is plugged in, otherwise with the Wi-Fi from
-# network.json (password from secrets.json). Then sets the clock and asks the registry for the digest and
+# network.json (with its password). Then sets the clock and asks the registry for the digest and
 # version of :latest. Sets clock_problem=true if the registry's certificate
 # was refused because of the date.
 connect_and_resolve() {
@@ -534,7 +534,7 @@ connect_and_resolve() {
         nm-online -q -t 60 || log "network: no connection by cable within 60 s"
     else
         ssid=$(cfg get network wifi.ssid)
-        password=$(cfg get secrets wifi_password)
+        password=$(cfg get network wifi.password)
         hidden=$(cfg get network wifi.hidden)
         if [ -z "$ssid" ]; then
             log "network: no cable and no Wi-Fi in network.json"
@@ -898,8 +898,8 @@ if [ "$source_kind" = network ]; then
             say "$(t "Set the date and time in the firmware (BIOS/UEFI) settings, or allow NTP (UDP port 123) in the network." \
                 "Datum und Uhrzeit in den Firmware-Einstellungen (BIOS/UEFI) richtig stellen oder NTP (UDP-Port 123) im Netzwerk erlauben.")"
         else
-            say "$(t "Plug in a network cable or check the Wi-Fi in network.json and secrets.json." \
-                "Netzwerkkabel einstecken oder das WLAN in network.json und secrets.json prüfen.")"
+            say "$(t "Plug in a network cable or check the Wi-Fi in network.json." \
+                "Netzwerkkabel einstecken oder das WLAN in network.json prüfen.")"
         fi
         if $stick_has_image; then
             say "$(t "Otherwise restart and choose \"Install from this stick\"." \

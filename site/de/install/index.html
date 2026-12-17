@@ -62,7 +62,7 @@
           <li><a href="../../de/config/">Überblick</a></li>
           <li><a href="../../de/config/device/"><code>device.json</code></a></li>
           <li><a href="../../de/config/network/"><code>network.json</code></a></li>
-          <li><a href="../../de/config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../de/config/admin/"><code>admin.json</code></a></li>
           <li><a href="../../de/config/apps/"><code>apps.json</code></a></li>
           <li><a href="../../de/config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../de/config/rooms/"><code>rooms.json</code></a></li>
@@ -153,8 +153,8 @@
           <li class="card text-only" id="settings">
             <div>
               <h3>Einstellungen auf den Stick legen <span class="optional">Optional</span></h3>
-              <p>Die Einstellungen für die Rechner sind kleine Textdateien auf dem Laufwerk GOLDFISH, eine pro Thema: <code>secrets.json</code> für Admin- und WLAN-Passwort, <code>network.json</code> für das WLAN, <code>desktop.json</code> für Lesezeichen und Hintergrundbild, <code>rooms.json</code> für die Räume und ihre Drucker und ein paar weitere. Im Ordner <code>examples</code> auf dem Laufwerk liegt zu jeder ein Beispiel: Die benötigten Dateien nach oben auf das Laufwerk kopieren und mit dem Editor, TextEdit oder einem anderen Texteditor ausfüllen, oder mit dem <a href="../../config/editor.html#de">Konfigurations-Editor</a> im Browser (auch auf dem Stick als <code>examples/config-editor.html</code>), der sie wie der Installer prüft.</p>
-              <p>Jede Datei ist freiwillig. Ohne <code>secrets.json</code> fragt der Installer auf jedem Rechner nach dem Admin-Passwort, ohne <code>network.json</code> nutzen die Rechner nur das Kabel. Der Installer prüft jede Datei, bevor er etwas löscht, und nennt Datei, Zeile und Problem. Die Passwörter liegen nur auf dem Stick und auf den Rechnern, nie im Repository: Den Stick gut aufbewahren.</p>
+              <p>Die Einstellungen für die Rechner sind kleine Textdateien auf dem Laufwerk GOLDFISH, eine pro Thema: <code>admin.json</code> für das Admin-Passwort, <code>network.json</code> für das WLAN und sein Passwort, <code>desktop.json</code> für Lesezeichen und Hintergrundbild, <code>rooms.json</code> für die Räume und ihre Drucker und ein paar weitere. Im Ordner <code>examples</code> auf dem Laufwerk liegt zu jeder ein Beispiel: Die benötigten Dateien nach oben auf das Laufwerk kopieren und mit dem Editor, TextEdit oder einem anderen Texteditor ausfüllen, oder mit dem <a href="../../config/editor.html#de">Konfigurations-Editor</a> im Browser (auch auf dem Stick als <code>examples/config-editor.html</code>), der sie wie der Installer prüft.</p>
+              <p>Jede Datei ist freiwillig. Ohne <code>admin.json</code> fragt der Installer auf jedem Rechner nach dem Admin-Passwort, ohne <code>network.json</code> nutzen die Rechner nur das Kabel. Der Installer prüft jede Datei, bevor er etwas löscht, und nennt Datei, Zeile und Problem. Die Passwörter liegen nur auf dem Stick und auf den Rechnern, nie im Repository: Den Stick gut aufbewahren.</p>
               <p><a href="../config/">Alle Dateien, Schlüssel und Beispiele: die Konfigurationsdateien</a></p>
             </div>
           </li>
@@ -184,7 +184,7 @@
           <li class="card" id="questions">
             <div>
               <h3>Fragen beantworten</h3>
-              <p>Liegt keine <code>secrets.json</code> auf dem Stick, fragt der Installer zuerst nach dem Admin-Passwort und, wenn <code>network.json</code> ein WLAN nennt, nach dem WLAN-Passwort. Passwörter werden zweimal eingegeben und nicht angezeigt.</p>
+              <p>Liegt keine <code>admin.json</code> auf dem Stick, fragt der Installer zuerst nach dem Admin-Passwort und, wenn <code>network.json</code> ein WLAN ohne Passwort nennt, nach dem WLAN-Passwort. Passwörter werden zweimal eingegeben und nicht angezeigt.</p>
               <p>Dann kommen die zwei Fragen nach <strong>Raum</strong> und <strong>Nummer</strong>, außer eine <code>device.json</code> auf dem Stick beantwortet sie, aus Buchstaben und Ziffern, zum Beispiel <code>204</code>, <code>vr1</code> oder <code>laptop</code> und <code>07</code>. Daraus wird der Name des Rechners, hier <code>vr1-03</code>. Liegt eine <code>rooms.json</code> auf dem Stick, stehen ihre Räume über der Frage; ein anderer Raum lässt sich trotzdem eintippen.</p>
             </div>
             <div>

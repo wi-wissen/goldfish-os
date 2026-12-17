@@ -195,7 +195,7 @@ fi
 # The example files of the configuration package, in the folder examples
 # (the installer reads only the top level), with CRLF line ends so that
 # every Windows editor shows the lines. Each must pass the installer's own
-# checks (secrets.json only with its placeholder password replaced, and
+# checks (admin.json only with its placeholder password replaced, and
 # desktop.json with a picture next to it).
 mkdir -p "$work/goldfish/examples"
 for file in "$repo"/installer/stick/examples/*; do
@@ -205,7 +205,7 @@ done
 cp "$repo/site/config/editor.html" "$work/goldfish/examples/config-editor.html"
 mkdir -p "$work/example-check"
 cp "$work/goldfish/examples/"*.json "$work/example-check/"
-sed -i 's/"change-me"/"example-password"/' "$work/example-check/secrets.json"
+sed -i 's/"change-me"/"example-password"/' "$work/example-check/admin.json"
 cp "$repo/config/wallpaper.jpg" "$work/example-check/wallpaper.jpg"
 GOLDFISH_INSTALLER_LIB="$repo/system/usr/lib/goldfish" python3 -I \
     "$repo/installer/rootfs/usr/libexec/goldfish-installer/goldfish-config" check "$work/example-check" ||

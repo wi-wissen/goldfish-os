@@ -2,7 +2,7 @@
 # Leaves the settings for the first boot in /var/lib/goldfish/setup/ of the
 # system that bootc just installed (see goldfish-firstboot-setup.service in
 # the image): the JSON files of the configuration package (with device.json
-# and secrets.json) and the wallpaper desktop.json names, if any.
+# and the passwords in admin.json and network.json) and the wallpaper desktop.json names, if any.
 #
 #   write-first-boot-settings ROOT_PARTITION SETUP_DIR
 #
@@ -40,7 +40,7 @@ label() { setfattr -h -n security.selinux -v "system_u:object_r:$1:s0" "$2"; }
 
 install -d -m 0755 "$var/lib/goldfish"
 label var_lib_t "$var/lib/goldfish"
-# Only root may read this directory: secrets.json holds passwords.
+# Only root may read this directory: admin.json and network.json hold passwords.
 install -d -m 0700 "$var/lib/goldfish/setup"
 label var_lib_t "$var/lib/goldfish/setup"
 for file in "$setup"/*; do

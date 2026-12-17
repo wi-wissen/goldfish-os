@@ -20,7 +20,7 @@ so that the installer refuses exactly what the device would refuse.
     goldfish-config rooms DIR
         prints the room names of rooms.json in DIR, one per line, in lower
         case (nothing without rooms.json)
-    goldfish-config set DIR TOPIC KEY
+    goldfish-config set DIR TOPIC KEY[.KEY]
         sets KEY of TOPIC's file in DIR to the text on stdin (a password, a
         room), creating the file with "version": 1
     goldfish-config check-final DIR [--german]
@@ -92,9 +92,9 @@ def check_final(directory, german):
         problems.append(error.text(german))
     if load(directory, "device") is None:
         problems.append("device.json fehlt." if german else "device.json is missing.")
-    if not lookup(load(directory, "secrets") or {}, "admin_password"):
-        problems.append("secrets.json: \"admin_password\" fehlt." if german
-                        else "secrets.json: \"admin_password\" is missing.")
+    if not lookup(load(directory, "admin") or {}, "password"):
+        problems.append("admin.json: \"password\" fehlt." if german
+                        else "admin.json: \"password\" is missing.")
     for line in problems:
         print(line)
     return 1 if problems else 0
@@ -131,7 +131,11 @@ def main(args):
         return 0
     if args[:1] == ["set"] and len(args) == 4:
         data = load(args[1], args[2]) or {"version": config.VERSION}
-        data[args[3]] = sys.stdin.read()
+        *parents, last = args[3].split(".")
+        target = data
+        for part in parents:
+            target = target.setdefault(part, {})
+        target[last] = sys.stdin.read()
         config.write_file(os.path.join(args[1], f"{args[2]}.json"), data, 0o600)
         return 0
     print(__doc__, file=sys.stderr)

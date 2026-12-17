@@ -62,7 +62,7 @@
           <li><a href="../config/">Overview</a></li>
           <li><a href="../config/device/"><code>device.json</code></a></li>
           <li><a href="../config/network/"><code>network.json</code></a></li>
-          <li><a href="../config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../config/admin/"><code>admin.json</code></a></li>
           <li><a href="../config/apps/"><code>apps.json</code></a></li>
           <li><a href="../config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../config/rooms/"><code>rooms.json</code></a></li>
@@ -153,8 +153,8 @@
           <li class="card text-only" id="settings">
             <div>
               <h3>Put your settings on the stick <span class="optional">Optional</span></h3>
-              <p>The settings for the devices are small text files on the GOLDFISH drive, one per topic: <code>secrets.json</code> for the admin and Wi-Fi passwords, <code>network.json</code> for the Wi-Fi, <code>desktop.json</code> for bookmarks and wallpaper, <code>rooms.json</code> for the rooms and their printers and a few more. The folder <code>examples</code> on the drive has one example of each: copy the ones you need to the top of the drive and fill them in with Notepad, TextEdit or any other text editor, or with the <a href="../config/editor.html#en">configuration editor</a> in the browser (also on the stick as <code>examples/config-editor.html</code>), which checks them as the installer does.</p>
-              <p>Every file is optional. Without <code>secrets.json</code>, the installer asks for the admin password on every device; without <code>network.json</code>, the devices use a cable only. The installer checks every file before it erases anything and names the file, the line and the problem. The passwords live only on the stick and on the devices, never in the repository: keep the stick in a safe place.</p>
+              <p>The settings for the devices are small text files on the GOLDFISH drive, one per topic: <code>admin.json</code> for the admin password, <code>network.json</code> for the Wi-Fi and its password, <code>desktop.json</code> for bookmarks and wallpaper, <code>rooms.json</code> for the rooms and their printers and a few more. The folder <code>examples</code> on the drive has one example of each: copy the ones you need to the top of the drive and fill them in with Notepad, TextEdit or any other text editor, or with the <a href="../config/editor.html#en">configuration editor</a> in the browser (also on the stick as <code>examples/config-editor.html</code>), which checks them as the installer does.</p>
+              <p>Every file is optional. Without <code>admin.json</code>, the installer asks for the admin password on every device; without <code>network.json</code>, the devices use a cable only. The installer checks every file before it erases anything and names the file, the line and the problem. The passwords live only on the stick and on the devices, never in the repository: keep the stick in a safe place.</p>
               <p><a href="../config/">All files, keys and examples: the configuration files</a></p>
             </div>
           </li>
@@ -184,7 +184,7 @@
           <li class="card" id="questions">
             <div>
               <h3>Answer the questions</h3>
-              <p>If there is no <code>secrets.json</code> on the stick, the installer first asks for the admin password, and for the Wi-Fi password if <code>network.json</code> names a Wi-Fi. Passwords are typed twice and not shown.</p>
+              <p>If there is no <code>admin.json</code> on the stick, the installer first asks for the admin password, and for the Wi-Fi password if <code>network.json</code> names a Wi-Fi without one. Passwords are typed twice and not shown.</p>
               <p>Then come the two questions for <strong>room</strong> and <strong>number</strong>, unless a <code>device.json</code> on the stick answers them, in letters and digits, for example <code>204</code>, <code>vr1</code> or <code>laptop</code> and <code>07</code>. The device is named after them, here <code>vr1-03</code>. With a <code>rooms.json</code> on the stick, its rooms are shown above the question; another room can still be typed.</p>
             </div>
             <div>

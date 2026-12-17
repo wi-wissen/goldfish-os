@@ -8,9 +8,10 @@ optional. Without a file the default applies:
 
   device.json     room and number of ONE device (without it the installer
                   asks for them; do not use it for several devices)
-  network.json    the Wi-Fi network (without it: network cable only)
-  secrets.json    admin password, Wi-Fi password (without it the installer
-                  asks for them). The installer refuses "change-me".
+  network.json    the Wi-Fi network and its password (without it: network
+                  cable only; without the password the installer asks)
+  admin.json      the admin password (without it the installer asks for
+                  it). The installer refuses "change-me".
   apps.json       "add"/"remove" change the system's app list, or "apps"
                   replaces it (without it: the system's app list)
   desktop.json    Firefox bookmarks, wallpaper (a JPEG or PNG picture next
@@ -26,8 +27,9 @@ The installer checks every file before it erases anything and names the
 file, the line and the reason of a problem. Write true/false and numbers
 without quotes, texts in double quotes, and no comma after the last entry.
 Save as UTF-8 (the default of Notepad; "Unicode" works too); a name that
-Windows saved as ".json.txt" is fine. secrets.json holds passwords: keep the stick in a safe
-place. Details: https://goldfish-os.wi7.net/config/
+Windows saved as ".json.txt" is fine. admin.json and network.json hold
+passwords: keep the stick in a safe place.
+Details: https://goldfish-os.wi7.net/config/
 
 config-editor.html opens in any browser and fills in and checks these files
 without the internet; nothing leaves the computer.
@@ -36,7 +38,8 @@ Deutsch: Die benötigten Dateien aus diesem Ordner auf die oberste Ebene des
 Laufwerks GOLDFISH kopieren (neben inventory.csv) und mit einem Texteditor
 anpassen. Nur Dateien auf der obersten Ebene zählen, jede ist optional.
 device.json nur für EIN Gerät verwenden (ohne die Datei fragt der Installer
-nach Raum und Nummer). secrets.json enthält Passwörter: den Stick sicher
-aufbewahren. Der Installer prüft alle Dateien, bevor er etwas löscht, und
-nennt bei einem Fehler Datei, Zeile und Grund. config-editor.html öffnet sich
-in jedem Browser und füllt die Dateien ohne Internet aus und prüft sie.
+nach Raum und Nummer). admin.json und network.json enthalten Passwörter: den
+Stick sicher aufbewahren. Der Installer prüft alle Dateien, bevor er etwas
+löscht, und nennt bei einem Fehler Datei, Zeile und Grund.
+config-editor.html öffnet sich in jedem Browser und füllt die Dateien ohne
+Internet aus und prüft sie.

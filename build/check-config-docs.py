@@ -34,7 +34,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 README = os.path.join(REPO, "README.md")
-TOPICS = ["device", "network", "secrets", "apps", "desktop", "rooms", "netdrives"]
+TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
 SITE_LANGUAGES = {"site/config": "English", "site/de/config": "German"}
 
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
@@ -141,8 +141,8 @@ for name, content in examples.items():
             problems.append(f"{source}: example block {extra} has no file in installer/stick/examples/.")
 
     topic = name[:-len(".json")]
-    if topic == "secrets":
-        data = dict(data, admin_password="example-password")
+    if topic == "admin":
+        data = dict(data, password="example-password")
     if topic == "desktop":
         data = dict(data)
         data.pop("wallpaper", None)

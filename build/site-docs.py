@@ -31,7 +31,7 @@ EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
-TOPICS = ["device", "network", "secrets", "apps", "desktop", "rooms", "netdrives"]
+TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
 E = html.escape
@@ -127,73 +127,73 @@ T["device"] = {
 
 T["network"] = {
     "en": {
-        "title": "Wi-Fi network",
-        "lead": "The Wi-Fi the devices join. Without it they use a network cable.",
+        "title": "Wi-Fi network and its password",
+        "lead": "The Wi-Fi the devices join, with its password. Without it they use a network cable.",
         "purpose": [
-            "The name of the Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, \"Enterprise\") is not supported.",
-            "The Wi-Fi password does not belong here but in <a href=\"../secrets/\"><code>secrets.json</code></a>; without it the installer asks for it on every device.",
+            "The Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, \"Enterprise\") is not supported.",
+            "The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read.",
         ],
         "without": "Network cable only (the same without <code>wifi</code>).",
         "keys": [
             ("wifi.ssid", "text", "The network's name, at most 32 bytes.", "required in <code>wifi</code>"),
+            ("wifi.password", "text", "8 to 63 characters, or <code>\"\"</code> for an open network.", "asked"),
             ("wifi.hidden", "<code>true</code> or <code>false</code>", "<code>true</code> if the network does not show its name.", "<code>false</code>"),
         ],
     },
     "de": {
-        "title": "WLAN",
-        "lead": "Das WLAN, mit dem sich die Geräte verbinden. Ohne die Datei nutzen sie ein Netzwerkkabel.",
+        "title": "WLAN und sein Passwort",
+        "lead": "Das WLAN, mit dem sich die Geräte verbinden, mit seinem Passwort. Ohne die Datei nutzen sie ein Netzwerkkabel.",
         "purpose": [
-            "Der Name des WLANs, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.",
-            "Das WLAN-Passwort gehört nicht hierher, sondern in <a href=\"../secrets/\"><code>secrets.json</code></a>; ohne es fragt der Installer auf jedem Gerät danach.",
+            "Das WLAN, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.",
+            "Das WLAN-Passwort steht in dieser Datei, beim Netz, zu dem es gehört. Ohne <code>password</code> fragt der Installer auf jedem Gerät danach. <strong>Mit dem Passwort enthält die Datei ein Geheimnis: den Stick sicher aufbewahren.</strong> Das Gerät behält seine Kopie der Datei ohne das Passwort; das Passwort steht nur in der WLAN-Verbindung, die nur das System lesen kann.",
         ],
         "without": "Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).",
         "keys": [
             ("wifi.ssid", "Text", "Der Name des Netzes, höchstens 32 Byte.", "Pflicht in <code>wifi</code>"),
+            ("wifi.password", "Text", "8 bis 63 Zeichen, oder <code>\"\"</code> für ein offenes Netz.", "wird gefragt"),
             ("wifi.hidden", "<code>true</code> oder <code>false</code>", "<code>true</code>, wenn das Netz seinen Namen nicht anzeigt.", "<code>false</code>"),
         ],
     },
-    "minimal": '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi" }\n}\n',
+    "minimal": '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "password": "our-wifi-password" }\n}\n',
     "mistakes": [
-        ({"en": "The password in network.json", "de": "Das Passwort in network.json"},
-         '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "password": "secret123" }\n}\n'),
+        ({"en": "A Wi-Fi password that is too short", "de": "Ein zu kurzes WLAN-Passwort"},
+         '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "password": "1234" }\n}\n'),
         ({"en": "\"yes\" instead of true", "de": "\"yes\" statt true"},
          '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "hidden": "yes" }\n}\n'),
     ],
 }
 
-T["secrets"] = {
+T["admin"] = {
     "en": {
-        "title": "Admin password, Wi-Fi password",
-        "lead": "The passwords, so that the installer does not ask for them on every device.",
+        "title": "Admin password",
+        "lead": "The password of the account admin, so that the installer does not ask for it on every device.",
         "purpose": [
-            "<code>admin_password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu. <code>wifi_password</code> is the password of the Wi-Fi in <a href=\"../network/\"><code>network.json</code></a>.",
-            "The passwords are never stored on the device as a file, never shown and never logged. They are only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.",
+            "<code>password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu.",
+            "It is never stored on the device as a file, never shown and never logged. It is only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.",
         ],
-        "without": "The installer asks for the admin password on every device, and for the Wi-Fi password if <code>network.json</code> names a network.",
+        "without": "The installer asks for the admin password on every device.",
         "keys": [
-            ("admin_password", "text", "Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>.", "asked"),
-            ("wifi_password", "text", "8 to 63 characters, or <code>\"\"</code> for an open network.", "asked (only with a Wi-Fi network)"),
+            ("password", "text", "Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>.", "required"),
         ],
     },
     "de": {
-        "title": "Admin-Passwort, WLAN-Passwort",
-        "lead": "Die Passwörter, damit der Installer nicht auf jedem Gerät danach fragt.",
+        "title": "Admin-Passwort",
+        "lead": "Das Passwort des Kontos admin, damit der Installer nicht auf jedem Gerät danach fragt.",
         "purpose": [
-            "<code>admin_password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs. <code>wifi_password</code> ist das Passwort des WLANs aus <a href=\"../network/\"><code>network.json</code></a>.",
-            "Die Passwörter werden auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Sie stehen nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.",
+            "<code>password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs.",
+            "Es wird auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Es steht nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.",
         ],
-        "without": "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.",
+        "without": "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.",
         "keys": [
-            ("admin_password", "Text", "Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>.", "wird gefragt"),
-            ("wifi_password", "Text", "8 bis 63 Zeichen, oder <code>\"\"</code> für ein offenes Netz.", "wird gefragt (nur mit WLAN)"),
+            ("password", "Text", "Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>.", "Pflicht"),
         ],
     },
-    "minimal": '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42"\n}\n',
+    "minimal": '{\n  "version": 1,\n  "password": "Choose-a-good-one-42"\n}\n',
     "mistakes": [
         ({"en": "The example password left in", "de": "Das Beispielpasswort nicht geändert"},
-         '{\n  "version": 1,\n  "admin_password": "change-me"\n}\n'),
-        ({"en": "A Wi-Fi password that is too short", "de": "Ein zu kurzes WLAN-Passwort"},
-         '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42",\n  "wifi_password": "1234"\n}\n'),
+         '{\n  "version": 1,\n  "password": "change-me"\n}\n'),
+        ({"en": "The key of an older example", "de": "Der Schlüssel eines älteren Beispiels"},
+         '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42"\n}\n'),
     ],
 }
 
@@ -442,9 +442,8 @@ OVERVIEW = {
         ],
         "later_head": "Changing the settings of installed devices",
         "later": [
-            "Each device keeps its files, without <code>secrets.json</code>. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.",
-            "Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> or <code>secrets.json</code> the device keeps its Wi-Fi and passwords.",
-            "Devices installed with an earlier stick (with the file <code>goldfish.env</code>) convert their settings once by themselves at the first start after the update. An earlier stick with <code>goldfish.env</code> no longer works with the current installer: use the files on these pages instead.",
+            "Each device keeps its files, without <code>admin.json</code> and without the Wi-Fi password. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.",
+            "Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password.",
         ],
         "windows_head": "Editing the files on Windows",
         "windows": [
@@ -477,9 +476,8 @@ OVERVIEW = {
         ],
         "later_head": "Die Einstellungen installierter Geräte ändern",
         "later": [
-            "Jedes Gerät behält seine Dateien, ohne <code>secrets.json</code>. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.",
-            "Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> oder <code>secrets.json</code> behält das Gerät sein WLAN und seine Passwörter.",
-            "Geräte, die mit einem früheren Stick installiert wurden (mit der Datei <code>goldfish.env</code>), stellen ihre Einstellungen beim ersten Start nach dem Update einmal von selbst um. Ein früherer Stick mit <code>goldfish.env</code> funktioniert mit dem aktuellen Installer nicht mehr: stattdessen die Dateien dieser Seiten verwenden.",
+            "Jedes Gerät behält seine Dateien, ohne <code>admin.json</code> und ohne das WLAN-Passwort. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.",
+            "Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort.",
         ],
         "windows_head": "Die Dateien unter Windows bearbeiten",
         "windows": [

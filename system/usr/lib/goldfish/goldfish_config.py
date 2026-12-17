@@ -6,9 +6,11 @@ with other names are ignored, so that a newer package (or a later control
 server) can carry topics an older image does not know yet.
 
     device.json     room and number of this device (name <room>-<number>)
-    network.json    the Wi-Fi network (name, hidden)
-    secrets.json    admin password, Wi-Fi password (never stored as a file
-                    on the device)
+    network.json    the Wi-Fi network (name, password, hidden); the copy kept
+                    on the device has no password (it is in NetworkManager's
+                    connection, readable by root only)
+    admin.json      the admin password (never stored as a file on the
+                    device)
     apps.json       the Flatpak apps (instead of, or changing, the image's list)
     desktop.json    Firefox bookmarks, wallpaper, pointer speeds
     rooms.json      the school's rooms and the printers of each room
@@ -19,8 +21,8 @@ server) can carry topics an older image does not know yet.
 Where packages come from: the GOLDFISH drive of the installer stick (the
 installer checks every file before it erases the disk), the first-boot
 directory the installer leaves (/var/lib/goldfish/setup/), and "Read from
-stick" in Device setup. The applied files, without secrets.json, are kept in
-/etc/goldfish/config/ in the same format.
+stick" in Device setup. The applied files, without admin.json and without
+the Wi-Fi password, are kept in /etc/goldfish/config/ in the same format.
 
 The files are often edited on Windows: UTF-8 with or without a byte order
 mark, UTF-16 with a byte order mark ("Unicode" in Notepad) and CRLF line
@@ -44,10 +46,11 @@ IMAGE_APP_LIST = "/usr/share/goldfish/flatpaks.list"
 VERSION = 1
 WALLPAPER_MAX_BYTES = 20 * 1024 * 1024
 
-TOPICS = ("device", "network", "secrets", "apps", "desktop", "rooms", "netdrives")
-# Topics written to CONFIG_DIR (secrets never are).
+TOPICS = ("device", "network", "admin", "apps", "desktop", "rooms", "netdrives")
+# Topics written to CONFIG_DIR (admin never is; network without the Wi-Fi
+# password, see stored_network).
 STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives")
-# The placeholder of the example secrets.json that must not reach a device.
+# The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 
 NAME_PART = re.compile(r"^[a-z0-9]+$")
@@ -313,24 +316,33 @@ def check_network(c, obj):
     if "wifi" not in obj or not c.is_type(("wifi",), obj["wifi"], dict):
         return
     wifi = obj["wifi"]
-    c.keys(("wifi",), wifi, ("ssid", "hidden"), ("ssid",))
+    c.keys(("wifi",), wifi, ("ssid", "password", "hidden"), ("ssid",))
     ssid = c.text(("wifi",), wifi, "ssid")
     if ssid is not None and len(ssid.encode()) > 32:
         c.add(("wifi", "ssid"), "the Wi-Fi name is longer than 32 bytes.", "der WLAN-Name ist länger als 32 Byte.")
+    password = c.text(("wifi",), wifi, "password", empty=True)
+    if password and not 8 <= len(password) <= 63:
+        c.add(("wifi", "password"), "a WPA Wi-Fi password has 8 to 63 characters (\"\" for an open network).",
+              "ein WPA-WLAN-Passwort hat 8 bis 63 Zeichen (\"\" für ein offenes Netz).")
     if "hidden" in wifi:
         c.is_type(("wifi", "hidden"), wifi["hidden"], bool)
 
 
-def check_secrets(c, obj):
-    c.keys((), obj, ("version", "admin_password", "wifi_password"))
-    admin = c.text((), obj, "admin_password")
-    if admin == EXAMPLE_ADMIN_PASSWORD:
-        c.add(("admin_password",), "\"admin_password\" is still the example value \"change-me\".",
-              "\"admin_password\" ist noch der Beispielwert \"change-me\".")
-    wifi = c.text((), obj, "wifi_password", empty=True)
-    if wifi and not 8 <= len(wifi) <= 63:
-        c.add(("wifi_password",), "a WPA Wi-Fi password has 8 to 63 characters (\"\" for an open network).",
-              "ein WPA-WLAN-Passwort hat 8 bis 63 Zeichen (\"\" für ein offenes Netz).")
+def check_admin(c, obj):
+    c.keys((), obj, ("version", "password"), ("password",))
+    password = c.text((), obj, "password")
+    if password == EXAMPLE_ADMIN_PASSWORD:
+        c.add(("password",), "\"password\" is still the example value \"change-me\".",
+              "\"password\" ist noch der Beispielwert \"change-me\".")
+
+
+def stored_network(network):
+    """network.json as kept in CONFIG_DIR: without the Wi-Fi password, which
+    NetworkManager keeps in its connection file (root only)."""
+    stored = json.loads(json.dumps(network))
+    if isinstance(stored.get("wifi"), dict):
+        stored["wifi"].pop("password", None)
+    return stored
 
 
 def check_app_entry(c, path, entry):
@@ -543,7 +555,7 @@ def check_netdrive_url(c, path, url):
               f"\"{url}\": der Port ist keine Zahl.")
 
 
-CHECKS = {"device": check_device, "network": check_network, "secrets": check_secrets,
+CHECKS = {"device": check_device, "network": check_network, "admin": check_admin,
           "apps": check_apps, "rooms": check_rooms}
 
 
@@ -721,14 +733,11 @@ def package_from_env(settings, wallpaper=None):
             hidden = settings.get("WIFI_HIDDEN", "").strip().lower()
             if hidden in ("yes", "no"):
                 network["wifi"]["hidden"] = hidden == "yes"
+            if "WIFI_PASSWORD" in settings:
+                network["wifi"]["password"] = settings["WIFI_PASSWORD"]
         package["network"] = network
-    secrets = {}
     if settings.get("ADMIN_PASSWORD"):
-        secrets["admin_password"] = settings["ADMIN_PASSWORD"]
-    if "WIFI_PASSWORD" in settings:
-        secrets["wifi_password"] = settings["WIFI_PASSWORD"]
-    if secrets:
-        package["secrets"] = {"version": VERSION, **secrets}
+        package["admin"] = {"version": VERSION, "password": settings["ADMIN_PASSWORD"]}
     desktop = {"version": VERSION}
     if settings.get("BOOKMARKS"):
         marks = []

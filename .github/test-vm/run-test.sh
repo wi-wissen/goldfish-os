@@ -9,7 +9,7 @@
 #   1. Copies IMAGE into a local registry and installs it with
 #      "bootc install to-disk" into a disk image, the way the installer will.
 #      Like the installer, it leaves a configuration package (device.json,
-#      network.json, secrets.json, desktop.json with bookmarks and a pointer
+#      network.json with the Wi-Fi password, admin.json, desktop.json with bookmarks and a pointer
 #      speed, netdrives.json) in /var/lib/goldfish/setup/ for the first boot.
 #   2. Boots the disk in QEMU and checks, over SSH as admin:
 #        check 1  schule is logged in automatically into a graphical session
@@ -78,7 +78,7 @@
 #        check 28 apps.json removes an app of the image's list, and without
 #                 it the app comes back
 #        check 29 the configuration package: stored in /etc/goldfish/config
-#                 without secrets, "Read from stick" (--package), broken
+#                 without passwords, "Read from stick" (--package), broken
 #                 files are refused with file and line and change nothing
 #        check 30 "My files" (netdrives/): sign-in window, network drives from
 #                 Samba and WebDAV, panel indicator (netdrives-test.sh)
@@ -581,8 +581,8 @@ put_file() { # path mode label content
 # in a directory only root can read (mode 0700), as the installer must do.
 setup_dir=$stateroot_var/lib/goldfish/setup
 put_file "$setup_dir/device.json" 0600 var_lib_t '{"version": 1, "room": "test", "number": "01"}'
-put_file "$setup_dir/secrets.json" 0600 var_lib_t "{\"version\": 1, \"admin_password\": \"${admin_password}\", \"wifi_password\": \"test-wifi-password\"}"
-put_file "$setup_dir/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid": "Goldfish Test"}}'
+put_file "$setup_dir/admin.json" 0600 var_lib_t "{\"version\": 1, \"password\": \"${admin_password}\"}"
+put_file "$setup_dir/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid": "Goldfish Test", "password": "test-wifi-password"}}'
 # The touchpad speed of desktop.json overrides TOUCHPAD_SPEED of school.env
 # (check 11b); the mouse speed stays the school's.
 put_file "$setup_dir/desktop.json" 0600 var_lib_t '{"version": 1,
@@ -678,15 +678,19 @@ for file in device network desktop netdrives; do
         fail "/etc/goldfish/config/${file}.json is missing or not JSON"
 done
 [ "$(vm_ssh "jq -r '.room + \"-\" + .number' /etc/goldfish/config/device.json")" = test-01 ] || fail "device.json does not name test-01"
-[ "$(vm_root_succeeds "test -e /etc/goldfish/config/secrets.json")" = no ] || fail "secrets.json was stored"
+[ "$(vm_root_succeeds "test -e /etc/goldfish/config/admin.json")" = no ] || fail "admin.json was stored"
+[ "$(vm_ssh "jq -r '.wifi | has(\"password\")' /etc/goldfish/config/network.json")" = false ] ||
+    fail "network.json was stored with the Wi-Fi password"
+[ "$(vm_ssh "jq -r .wifi.ssid /etc/goldfish/config/network.json")" = "Goldfish Test" ] ||
+    fail "network.json was not stored with its Wi-Fi name"
 [ "$(vm_root_succeeds "grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish /var/lib/goldfish")" = no ] ||
-    fail "a password of secrets.json is stored in /etc/goldfish or /var/lib/goldfish"
+    fail "a password of admin.json or network.json is stored in /etc/goldfish or /var/lib/goldfish"
 [ "$(vm_root_succeeds "test -e /etc/goldfish/device.env")" = no ] || fail "/etc/goldfish/device.env (version 1) was written"
 # The network drive tool runs in the users' sessions: schule must read it.
 [ "$(vm_ssh stat -c %a /etc/goldfish/config/netdrives.json)" = 644 ] || fail "netdrives.json is not mode 644"
 [ "$(as_schule "jq -r '.[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
     fail "schule cannot read netdrives.json"
-pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; no secrets.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
+pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; network.json without the Wi-Fi password, no admin.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
 # With netdrives.json, My files (netdrives/) opens its sign-in window at every
 # session start. The checks run as a device without it: the file is kept
 # aside in /root and only put back for the Read from stick of check 14a;
@@ -2891,7 +2895,7 @@ vm_root "cp -a /etc/goldfish/config /root/config.site && hostname > /root/hostna
     install -m 0644 /tmp/site-config/*.json /etc/goldfish/config/ && rm -f /etc/goldfish/config/wallpaper.jpg &&
     hostnamectl hostname r204-07 && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
     install -d -m 0700 /root/stick-site && cp /tmp/site-config/*.json /root/stick-site/ && rm /root/stick-site/device.json &&
-    echo '{\"version\": 1, \"admin_password\": \"placeholder-not-shown\", \"wifi_password\": \"placeholder-not-shown\"}' > /root/stick-site/secrets.json &&
+    echo '{\"version\": 1, \"password\": \"placeholder-not-shown\"}' > /root/stick-site/admin.json &&
     rm -rf /tmp/site-config" || true
 sleep 10
 wake_screen
@@ -2946,7 +2950,7 @@ vm_root "rm -rf /etc/goldfish/config && mv /root/config.site /etc/goldfish/confi
 log "Device setup: only a new admin password (the boot menu password follows)"
 new_admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${new_admin_password}"
-apply_json "{\"secrets\": {\"version\": 1, \"admin_password\": \"${new_admin_password}\"}}"
+apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}}"
 admin_password=$new_admin_password
 [ "$(vm_ssh hostname)" = test-02 ] || fail "changing only the password changed the device name"
 grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work for sudo, or user.cfg is gone"

@@ -246,7 +246,7 @@ grep -q '^Migration from version 1 done' "$artifacts/migration.log" || fail "gol
     fail "/etc/goldfish/config/wallpaper.jpg is not the installer's wallpaper"
 vm_root "test ! -e /etc/goldfish/device.env && test -f /etc/goldfish/device.env.migrated && test ! -e /etc/goldfish/wallpaper.jpg" ||
     fail "device.env was not renamed to device.env.migrated, or the old wallpaper is left"
-vm_root "test ! -e /etc/goldfish/config/secrets.json && ! grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish" ||
+vm_root "test ! -e /etc/goldfish/config/admin.json && ! grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish" ||
     fail "a password is stored in /etc/goldfish"
 pass "the migration wrote device.json (mig, 01), network.json (Goldfish Test, hidden), desktop.json (2 bookmarks, wallpaper.jpg) and kept device.env as device.env.migrated; no password in /etc/goldfish (migration.log, after-etc-goldfish.txt)"
 
