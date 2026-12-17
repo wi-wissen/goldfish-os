@@ -49,11 +49,12 @@ def main():
     doc.Text.setString(text)
     doc.storeToURL(uri, (prop("FilterName", "writer8"),))
     doc.setModified(False)
-    doc.close(True)
-    print(f"saved {uri}")
+    print(f"saved {uri}", flush=True)
+    # Both documents stay open (the test ends LibreOffice): closing the new
+    # document right before loading once made Writer abort in its idle
+    # handler (run 49967817743), which has nothing to do with the drive.
     again = desktop.loadComponentFromURL(uri, "_blank", 0, (prop("Hidden", True), prop("ReadOnly", True)))
     print(f"read back: {again.Text.getString()}")
-    again.close(True)
 
 
 if __name__ == "__main__":
