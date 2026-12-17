@@ -32,8 +32,7 @@ PY
 # Waits up to SECONDS until the Python CONDITION holds for the shell probe's
 # report p (what the pupil's top bar shows).
 shell_shows() { # seconds condition
-    local i
-    for i in $(seq $(($1 * 2))); do
+    for _ in $(seq $(($1 * 2))); do
         python3 -c "import json, sys; p = json.load(open('$shell_probe')); sys.exit(0 if ($2) else 1)" 2> /dev/null && return 0
         sleep 0.5
     done
@@ -170,7 +169,7 @@ echo "== signs"
 peer s2-signs wait:2 wait:6 'send:{"cmd":"clear-sign"}' wait:2 &
 viewer=$!
 sleep 1.5
-raised=$(schule busctl call $bus SetSign s question 2>&1; sleep 2; schule busctl call $bus SetSign s done 2>&1)
+raised=$(schule busctl call $bus SetSign s question 2>&1; sleep 2; schule busctl call $bus SetSign s "done" 2>&1)
 sleep 1
 sign_now=$(prop Sign)
 root_try=$(busctl call $bus SetSign s faster 2>&1 || true)

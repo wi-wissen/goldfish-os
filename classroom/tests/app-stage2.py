@@ -18,7 +18,6 @@ Wayland display, under a host name of its own (unshare --uts).
 
 import importlib.machinery
 import importlib.util
-import json
 import os
 import subprocess
 import sys
