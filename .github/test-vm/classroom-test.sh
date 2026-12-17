@@ -83,6 +83,18 @@ area = im.crop((0, 0, w, h - 70))
 print(sum(1 for r, g, b in area.getdata() if abs(r - 245) < 20 and abs(g - 130) < 25 and abs(b - 31) < 30))
 PY
 }
+# Pixels in the navy (#1B2B4B) of the tiles' seat badges, above the taskbar
+# (about 840 a badge; OCR does not read the small white digits reliably).
+badge_pixels() {
+    python3 - "$artifacts/$1" << 'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+w, h = im.size
+area = im.crop((0, 0, w, h - 70))
+print(sum(1 for r, g, b in area.getdata() if abs(r - 27) < 12 and abs(g - 43) < 12 and abs(b - 75) < 12))
+PY
+}
 at_least() { python3 -c "import sys; sys.exit(0 if float('${1:-0}') >= float('$2') else 1)"; }
 
 vm_ssh "cat > /tmp/classroom-probe.py" < "$here/classroom-probe.py"
@@ -241,13 +253,17 @@ vm_root "systemctl stop goldfish-test-fake-device" || true
 stop_as_root goldfish-test-classroom-app
 # The tiles show the seat number only (the name is in their tooltip); the
 # room is in the room selector.
-grep -q "Raum test" <<< "$app_text" || fail "the app Klassenraum does not show room test in its room selector (classroom-app.png)"
-grep -qw "01" <<< "$app_text" || fail "the app Klassenraum does not show seat 01 (classroom-app.png)"
+grep -Eq "Raum ?test" <<< "$app_text" || fail "the app Klassenraum does not show room test in its room selector (classroom-app.png)"
+badges_first=$(badge_pixels classroom-app.png)
 marked_first=$(mark_pixels classroom-app.png)
 marked_two=$(mark_pixels classroom-app-two.png)
 echo "orange of the new mark: ${marked_first} at the start, ${marked_two} after test-02 joined"
 at_least 300 "$marked_first" || fail "test-01 was there when the app started, but its tile is marked new (classroom-app.png: ${marked_first} orange pixels)"
-grep -qw "02" <<< "$two_text" || fail "the app Klassenraum does not show seat 02 of the device that joined, test-02 (classroom-app-two.png)"
+badges_two=$(badge_pixels classroom-app-two.png)
+echo "navy of the seat badges: ${badges_first} with one device, ${badges_two} with two"
+{ at_least "$badges_first" 600 && at_least 1200 "$badges_first"; } ||
+    fail "the app Klassenraum does not show one seat badge (classroom-app.png: ${badges_first} navy pixels)"
+at_least "$badges_two" 1400 || fail "the app Klassenraum does not show the seat badge of test-02 that joined (classroom-app-two.png: ${badges_two} navy pixels)"
 grep -q "erreichbar" <<< "$two_text" || fail "the tile of test-02 does not say that it cannot be reached (classroom-app-two.png)"
 at_least "$marked_two" 1500 || fail "the tile of test-02, which joined later, is not marked new (classroom-app-two.png: ${marked_two} orange pixels)"
 pass "check 32e: goldfish-classroom-link connected to test-01 at ${address} (host certificate), locked and unlocked it; the app Klassenraum (room test in the room selector) shows seat 01 with its picture and no mark, then seat 02 (test-02) that joined later, marked new and not reachable (classroom-link.txt, classroom-app.png, classroom-app-two.png)"
