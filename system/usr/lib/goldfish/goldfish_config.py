@@ -133,7 +133,8 @@ def _lines_of_values(text):
                 pos += 1
         if char == '"':
             return json.decoder.scanstring(text, pos + 1)[1]
-        for word in ("true", "false", "null"):
+        # json.loads also takes NaN, Infinity and -Infinity.
+        for word in ("true", "false", "null", "NaN", "Infinity", "-Infinity"):
             if text.startswith(word, pos):
                 return pos + len(word)
         return _NUMBER.match(text, pos).end()
