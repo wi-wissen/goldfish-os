@@ -20,7 +20,8 @@
 #             password (polkit)
 #   check 32e the app's root helper on this device reaches the device by
 #             its announced address and locks it; the app Klassenraum (as
-#             root) finds the device and shows its picture
+#             root, under another host name: it hides its own device)
+#             finds the device and shows its picture
 #   check 32f teacher PC: with "role": "teacher" (Device setup) the app
 #             needs no password and the pupil side is off; back to pupil
 #   check 32g without classroom.json (Read from stick) nothing runs or
@@ -202,7 +203,12 @@ summary=$(tail -n 1 "$artifacts/classroom-link.txt")
 python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if 'connected' in s['types'] and True in s['locked'] and s['locked'][-1] is False and s['thumbs'] >= 1 else 1)" "$summary" ||
     fail "goldfish-classroom-link did not connect, lock and unlock test-01 at ${address}: ${summary}"
 wake_screen
-show_as_root goldfish-test-classroom-app /usr/libexec/goldfish-classroom/goldfish-classroom
+# The app hides the device it runs on (it must not lock itself), so it runs
+# here under another host name in a UTS namespace of its own, like on the
+# teacher PC of room test.
+vm_root "printf '%s\n' 'echo test-lehrer > /proc/sys/kernel/hostname' \
+    'exec /usr/libexec/goldfish-classroom/goldfish-classroom' > /tmp/classroom-app-elsewhere"
+show_as_root goldfish-test-classroom-app "unshare --uts sh /tmp/classroom-app-elsewhere"
 sleep 15
 screenshot classroom-app.png
 app_text=$(ocr classroom-app.png)
