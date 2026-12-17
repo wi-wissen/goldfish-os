@@ -2731,7 +2731,7 @@ JSON
 tar -C "$work/site-config" -cf - . | vm_ssh "rm -rf /tmp/site-config && mkdir /tmp/site-config && tar -C /tmp/site-config -xf -"
 vm_root "cp -a /etc/goldfish/config /root/config.site && hostname > /root/hostname.site &&
     install -m 0644 /tmp/site-config/*.json /etc/goldfish/config/ && rm -f /etc/goldfish/config/wallpaper.jpg &&
-    hostname r204-07 && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
+    hostnamectl hostname r204-07 && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
     install -d -m 0700 /root/stick-site && cp /tmp/site-config/*.json /root/stick-site/ && rm /root/stick-site/device.json &&
     echo '{\"version\": 1, \"admin_password\": \"placeholder-not-shown\", \"wifi_password\": \"placeholder-not-shown\"}' > /root/stick-site/secrets.json &&
     rm -rf /tmp/site-config" || true
@@ -2779,7 +2779,7 @@ in_session goldfish-site-firefox flatpak run org.mozilla.firefox
 sleep 15
 screenshot site-firefox.png
 close_app org.mozilla.firefox
-vm_root "rm -rf /etc/goldfish/config && mv /root/config.site /etc/goldfish/config && hostname \$(cat /root/hostname.site) &&
+vm_root "rm -rf /etc/goldfish/config && mv /root/config.site /etc/goldfish/config && hostnamectl hostname \$(cat /root/hostname.site) &&
     rm /root/hostname.site && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
     systemctl start --no-block goldfish-apps.service" ||
     fail "the settings changed for the website screenshots could not be put back"
