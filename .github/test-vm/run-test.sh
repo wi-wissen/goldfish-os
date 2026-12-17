@@ -2732,10 +2732,12 @@ screenshot device-setup-rooms-test.png
 stop_as_root goldfish-test-device-setup-rooms
 cp "$artifacts/device-setup-rooms-test.png" "$artifacts/site-shots/device-setup-rooms.png"
 ocr device-setup-rooms-test.png > /dev/null
-for text in "Räume" "Goldfish-A" "library"; do
+# The printer by its description (Printer A); the queue name below it is small
+# grey text that OCR does not read reliably.
+for text in "Räume" "Printer A" "library"; do
     grep -q "$text" "$artifacts/device-setup-rooms-test.txt" || fail "Device setup's page Rooms does not show ${text} (device-setup-rooms-test.png)"
 done
-pass "check 27: Device setup's page Rooms shows the device's room, Goldfish-A and the room list (device-setup-rooms-test.png)"
+pass "check 27: Device setup's page Rooms shows the device's room, its printer Printer A (Goldfish-A) and the room list (device-setup-rooms-test.png)"
 
 log "check 27: a room not in the list gets \"default_printers\""
 since=$(vm_ssh date +%s)
