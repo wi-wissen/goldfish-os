@@ -192,6 +192,13 @@ BAD_FILES = {
     "netdrive with unknown placeholder": ({"netdrives.json": '[{"name": "S", "drives": [\n'
                                                              '{"name": "D", "url": "smb://s/{name}"}]}]'},
                                           "netdrives.json", 2, ""),
+    # Refused like goldfish-netdrives --check does, which reads the stored file.
+    "netdrive with unknown key": ({"netdrives.json": '[{"name": "S", "drives": [\n'
+                                                     '{"name": "D", "url": "smb://s/x", "letter": "H"}]}]'},
+                                  "netdrives.json", 2, "letter"),
+    "netdrive with user name in url": ({"netdrives.json": '[{"name": "S", "drives": [\n'
+                                                          '{"name": "D", "url": "smb://max@s/x"}]}]'},
+                                       "netdrives.json", 2, ""),
     "version 2": ({"device.json": '{"version": 2, "room": "204", "number": "07"}'}, "device.json", 1, "version"),
     "empty file": ({"network.json": ""}, "network.json", 0, "empty"),
     "UTF-16": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'.encode("utf-16")},

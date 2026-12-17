@@ -13,7 +13,7 @@ server) can carry topics an older image does not know yet.
     desktop.json    Firefox bookmarks, wallpaper, pointer speeds
     printers.json   the printers to set up, by room (absent: automatic
                     discovery in the network)
-    netdrives.json  network drives (stored for the tool that connects them)
+    netdrives.json  network drives for the sign-in window "My files"
 
 Where packages come from: the GOLDFISH drive of the installer stick (the
 installer checks every file before it erases the disk), the first-boot
@@ -26,7 +26,7 @@ are accepted; UTF-16 ("Unicode" in Notepad) is refused with a message. Every
 problem names the file, the line and the reason, in English and German.
 
 Each file that is an object has "version": 1. netdrives.json is an array
-(its format is shared with the network drive tool) and has no version.
+(the format of "My files", netdrives/goldfish-netdrives) and has no version.
 The schemas are described in README.md ("The configuration package").
 """
 
@@ -430,17 +430,27 @@ def check_printers(c, obj):
 
 
 def check_netdrives(c, data):
-    """The format shared with the network drive tool: a list of services
-    [{"name", "domain" (optional), "drives": [{"name", "url"}]}]. Further
-    keys belong to that tool and are not refused here."""
+    """The format of "My files" (netdrives/goldfish-netdrives), which reads
+    the stored file: a list of services [{"name", "domain" (optional),
+    "drives": [{"name", "url"}]}]. The rules are the same as that tool's
+    own check, so that a file accepted here is not refused there."""
     if not c.is_type((), data, list):
         return
+    if not data:
+        c.add((), "the list is empty (leave the file out for no network drives).",
+              "die Liste ist leer (ohne Netzlaufwerke die Datei weglassen).")
+    names = []
     for index, service in enumerate(data):
         path = (index,)
         if not c.is_type(path, service, dict):
             continue
-        c.keys(path, service, None, ("name", "drives"))
-        c.text(path, service, "name")
+        c.keys(path, service, ("name", "domain", "drives"), ("name", "drives"))
+        name = c.text(path, service, "name")
+        if name is not None:
+            if name in names:
+                c.add(path + ("name",), f"the service \"{name}\" is listed twice.",
+                      f"der Dienst \"{name}\" steht doppelt in der Liste.")
+            names.append(name)
         domain = c.text(path, service, "domain")
         if domain is not None and not DOMAIN.match(domain):
             c.add(path + ("domain",), f"\"{domain}\" is not a domain name (letters, digits, \".\", \"-\").",
@@ -453,18 +463,40 @@ def check_netdrives(c, data):
             dpath = path + ("drives", number)
             if not c.is_type(dpath, drive, dict):
                 continue
-            c.keys(dpath, drive, None, ("name", "url"))
+            c.keys(dpath, drive, ("name", "url"), ("name", "url"))
             c.text(dpath, drive, "name")
             url = c.text(dpath, drive, "url")
-            if url is None:
-                continue
-            parts = urllib.parse.urlsplit(url.replace("{user}", "user"))
-            if parts.scheme not in ("smb", "dav", "davs") or not parts.hostname:
-                c.add(dpath + ("url",), f"\"{url}\" is not an smb://, dav:// or davs:// address.",
-                      f"\"{url}\" ist keine smb://-, dav://- oder davs://-Adresse.")
-            elif set(re.findall(r"\{[^}]*\}", url)) - {"{user}"}:
-                c.add(dpath + ("url",), f"\"{url}\": only the placeholder {{user}} is allowed.",
-                      f"\"{url}\": nur der Platzhalter {{user}} ist erlaubt.")
+            if url is not None:
+                check_netdrive_url(c, dpath + ("url",), url)
+
+
+def check_netdrive_url(c, path, url):
+    without_placeholder = url.replace("{user}", "")
+    if re.search(r"\s", url):
+        c.add(path, f"\"{url}\" contains a space (write it as %20).",
+              f"\"{url}\" enthält ein Leerzeichen (als %20 schreiben).")
+        return
+    if "{" in without_placeholder or "}" in without_placeholder:
+        c.add(path, f"\"{url}\": only the placeholder {{user}} is allowed.",
+              f"\"{url}\": nur der Platzhalter {{user}} ist erlaubt.")
+        return
+    parts = urllib.parse.urlsplit(url.replace("{user}", "user"))
+    try:
+        port_ok = parts.port is None or parts.port >= 0
+    except ValueError:
+        port_ok = False
+    if parts.scheme not in ("smb", "dav", "davs") or not parts.hostname:
+        c.add(path, f"\"{url}\" is not an smb://, dav:// or davs:// address with a server.",
+              f"\"{url}\" ist keine smb://-, dav://- oder davs://-Adresse mit Server.")
+    elif "@" in parts.netloc:
+        c.add(path, f"\"{url}\" contains a user name (use {{user}} in the path).",
+              f"\"{url}\" enthält einen Benutzernamen ({{user}} im Pfad verwenden).")
+    elif parts.query or parts.fragment:
+        c.add(path, f"\"{url}\" must not contain ? or #.",
+              f"\"{url}\" darf kein ? und kein # enthalten.")
+    elif not port_ok:
+        c.add(path, f"\"{url}\": the port is not a number.",
+              f"\"{url}\": der Port ist keine Zahl.")
 
 
 CHECKS = {"device": check_device, "network": check_network, "secrets": check_secrets,
