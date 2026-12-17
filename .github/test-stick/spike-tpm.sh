@@ -182,7 +182,9 @@ wait_state() { # root|prompt minutes what
     local deadline=$((SECONDS + $2 * 60)) state seen_initrd=false shot=0
     # Nothing may be sent to ttyS1 before the kernel runs: GRUB reads the
     # serial ports too, and the keys would stop its countdown.
-    wait_for 'Linux version' 5 "the kernel ($3)"
+    if [ "${4:-}" != same-boot ]; then
+        wait_for 'Linux version' 5 "the kernel ($3)"
+    fi
     while [ $SECONDS -lt $deadline ]; do
         qemu_alive || fail "QEMU ended while waiting for: $3"
         state=$(boot_state)
@@ -194,6 +196,7 @@ wait_state() { # root|prompt minutes what
             PROMPT)
                 if [ "$1" = prompt ]; then
                     log "password prompt after $((SECONDS - vm_started)) s"
+                    mark
                     return 0
                 fi
                 screenshot "unexpected-prompt-$(date +%s).png"
@@ -287,6 +290,15 @@ build_next() {
     sudo podman pull -q "$base"
     sudo podman build --build-arg BASE="$base" -f "$here/Containerfile.spike-next" -t localhost/goldfish-spike:next "$here"
     mkdir -p "$work/next"
+    # Fedora's previous signed GRUB (release repository), for the simulated
+    # boot loader update.
+    sudo podman run --rm -v "$work/next:/out:z" quay.io/fedora/fedora:45 bash -euxc '
+        dnf -y -q install cpio > /dev/null
+        cd /tmp && dnf -y download --repo fedora grub2-efi-x64
+        rpm2cpio grub2-efi-x64-*.rpm | cpio -idm ./boot/efi/EFI/fedora/grubx64.efi
+        cp boot/efi/EFI/fedora/grubx64.efi /out/grubx64-old.efi
+        ls grub2-efi-x64-*.rpm | sed "s/^grub2-efi-x64-//; s/\.x86_64\.rpm$//" > /out/grub-old-version'
+    cat "$work/next/grub-old-version"
     sudo podman save --format oci-archive -o "$work/next/next.tar" localhost/goldfish-spike:next
     sudo podman rmi -a -f > /dev/null 2>&1 || true
     local size
@@ -397,8 +409,22 @@ tail -n 3 "$artifacts/next-build.log"
 start_vm update "$work/disk.raw" "$work/tpm" "$work/vars.fd" - "$work/next.img" restricted
 wait_state root 10 "the boot before the update"
 vmsh 30 'tpm2_pcrread sha256:4,7,8,9,12 2>&1; bootupctl status 2>&1' > "$artifacts/before-update-pcrs.txt" || true
+log "simulating an older installed boot loader: Fedora's previous signed GRUB on the ESP"
+vmsh 120 'set -ex
+mkdir -p /run/next && mount -o ro /dev/disk/by-label/SPIKENEXT /run/next
+old=$(cat /run/next/grub-old-version); old=${old#1:}; old=${old%.fc45}; echo "old GRUB: $old"
+mkdir -p /run/esp && mount /dev/disk/by-label/EFI-SYSTEM /run/esp
+sha256sum /run/esp/EFI/fedora/grubx64.efi /run/next/grubx64-old.efi
+cp /run/next/grubx64-old.efi /run/esp/EFI/fedora/grubx64.efi
+umount /run/esp
+cur=$(grep -o "grub2-1:2.12-[0-9]*" /boot/bootupd-state.json | head -n 1); cur=${cur#grub2-1:2.12-}
+sed -i "s/2\.12-${cur}\.fc45/2.12-${old#2.12-}.fc45/g" /boot/bootupd-state.json
+cat /boot/bootupd-state.json; bootupctl status' 2>&1 | tee "$artifacts/bootloader-downgrade.txt" || note "the boot loader downgrade failed"
+reboot_vm
+wait_state root 10 "the boot with the older GRUB"
+collect boot-old-grub
 log "bootc switch to the newer image (oci-archive from a second disk)"
-vmsh 1800 'mkdir -p /run/next && mount -o ro /dev/disk/by-label/SPIKENEXT /run/next && bootc switch --transport oci-archive /run/next/next.tar 2>&1 | tail -n 20; bootc status 2>&1 | head -n 30' \
+vmsh 1800 'mkdir -p /run/next && (mountpoint -q /run/next || mount -o ro /dev/disk/by-label/SPIKENEXT /run/next) && bootc switch --transport oci-archive /run/next/next.tar 2>&1 | tail -n 20; bootc status 2>&1 | head -n 30' \
     | tee "$artifacts/update-switch.txt" || fail "bootc switch failed"
 grep -q -i 'staged' "$artifacts/update-switch.txt" || note "bootc status does not say staged (see update-switch.txt)"
 reboot_vm
@@ -440,7 +466,7 @@ type_text "$admin_password"
 sleep 1
 screenshot 11-foreign-tpm-typed.png
 enter
-wait_state root 10 "the boot after typing the admin password"
+wait_state root 10 "the boot after typing the admin password" same-boot
 collect boot-foreign-password
 pass "foreign TPM: the admin password unlocks the disk"
 stop_vm
@@ -463,11 +489,15 @@ sleep 240
 screenshot 21-cleared-tpm-after-4min.png
 state=$(boot_state)
 vmsh 20 'systemctl list-jobs --no-pager | head; systemctl --failed --no-pager' > "$artifacts/cleared-tpm-after-4min.txt" 2>&1 || true
-[ "$state" = PROMPT ] && pass "after 4 minutes the prompt is still there (no timeout, no emergency shell)" ||
-    note "after 4 minutes at the prompt the state is ${state} (cleared-tpm-after-4min.txt)"
+serial > "$artifacts/cleared-tpm-serial-during-wait.txt"
+if [ "$state" != ROOT ] && ! serial | grep -a -q -i -E 'emergency|timed out|Dependency failed|Linux version'; then
+    pass "after 4 more minutes the prompt is still waiting (no timeout, no emergency shell; 21-cleared-tpm-after-4min.png)"
+else
+    note "after 4 minutes at the prompt: state ${state}, see cleared-tpm-serial-during-wait.txt"
+fi
 type_text "$admin_password"
 enter
-wait_state root 10 "the boot after typing the admin password (cleared TPM)"
+wait_state root 10 "the boot after typing the admin password (cleared TPM)" same-boot
 collect boot-cleared-password
 pass "cleared TPM: the admin password unlocks the disk"
 log "re-enrolment with one command"
