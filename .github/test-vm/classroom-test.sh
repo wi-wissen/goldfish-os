@@ -237,15 +237,18 @@ screenshot classroom-app-two.png
 two_text=$(ocr classroom-app-two.png)
 vm_root "systemctl stop goldfish-test-fake-device" || true
 stop_as_root goldfish-test-classroom-app
-grep -q "test-01" <<< "$app_text" || fail "the app Klassenraum does not show test-01 (classroom-app.png)"
+# The tiles show the seat number only (the name is in their tooltip); the
+# room is in the room selector.
+grep -q "Raum test" <<< "$app_text" || fail "the app Klassenraum does not show room test in its room selector (classroom-app.png)"
+grep -qw "01" <<< "$app_text" || fail "the app Klassenraum does not show seat 01 (classroom-app.png)"
 marked_first=$(mark_pixels classroom-app.png)
 marked_two=$(mark_pixels classroom-app-two.png)
 echo "orange of the new mark: ${marked_first} at the start, ${marked_two} after test-02 joined"
 at_least 300 "$marked_first" || fail "test-01 was there when the app started, but its tile is marked new (classroom-app.png: ${marked_first} orange pixels)"
-grep -q "test-02" <<< "$two_text" || fail "the app Klassenraum does not show the device that joined, test-02 (classroom-app-two.png)"
+grep -qw "02" <<< "$two_text" || fail "the app Klassenraum does not show seat 02 of the device that joined, test-02 (classroom-app-two.png)"
 grep -q "erreichbar" <<< "$two_text" || fail "the tile of test-02 does not say that it cannot be reached (classroom-app-two.png)"
 at_least "$marked_two" 1500 || fail "the tile of test-02, which joined later, is not marked new (classroom-app-two.png: ${marked_two} orange pixels)"
-pass "check 32e: goldfish-classroom-link connected to test-01 at ${address} (host certificate), locked and unlocked it; the app Klassenraum shows test-01 with its picture and no mark, then test-02 that joined later, marked new and not reachable (classroom-link.txt, classroom-app.png, classroom-app-two.png)"
+pass "check 32e: goldfish-classroom-link connected to test-01 at ${address} (host certificate), locked and unlocked it; the app Klassenraum (room test in the room selector) shows seat 01 with its picture and no mark, then seat 02 (test-02) that joined later, marked new and not reachable (classroom-link.txt, classroom-app.png, classroom-app-two.png)"
 
 log "check 32f: teacher PC (Device setup)"
 apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}}' > "$artifacts/classroom-teacher.txt" 2>&1 ||
