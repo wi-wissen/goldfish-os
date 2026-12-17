@@ -1,25 +1,25 @@
 # shellcheck shell=bash disable=SC2154 # artifacts, here: set by run-test.sh
-# VM test of the optional part "My files" (netdrives/), check 27. Sourced by
+# VM test of the optional part "My files" (netdrives/), check 30. Sourced by
 # run-test.sh (section "netdrives"), after the apps are installed; uses its
 # helpers (vm_root, as_schule, screenshot, press, ocr, ...).
 #
-#   check 27a without /etc/goldfish/config/netdrives.json nothing runs or
+#   check 30a without /etc/goldfish/config/netdrives.json nothing runs or
 #             shows; an invalid file gives one line in the journal and
 #             nothing on the screen
-#   check 27b with the file, the sign-in window opens at the session start;
+#   check 30b with the file, the sign-in window opens at the session start;
 #             a wrong password is refused with a message and mounts nothing
-#   check 27c the right password mounts both drives of the Samba service
+#   check 30c the right password mounts both drives of the Samba service
 #             (domain GOLDTEST), the panel shows the username; a file
 #             written through the mount and a document saved from the
 #             LibreOffice Flatpak arrive on the server; the drives are in
 #             Files and in the file dialog; no keyring entry, the password
 #             is in no file, journal or command line; LocalSend announces
 #             "<username> (<device name>)" while signed in
-#   check 27d "Sign out" with a file still open says so and keeps the drive;
+#   check 30d "Sign out" with a file still open says so and keeps the drive;
 #             afterwards it unmounts everything and the panel shows "Gast";
 #             a click on "Gast" opens the window again
-#   check 27e the same for a WebDAV service (http on the test network)
-#   check 27f after a restart nothing is mounted
+#   check 30e the same for a WebDAV service (http on the test network)
+#   check 30f after a restart nothing is mounted
 #
 # The servers run on the runner (Samba on port 445, Apache with mod_dav on
 # port 8088), which the VM reaches as 10.0.2.2, named "schulserver" in the
@@ -34,7 +34,7 @@ nd_bus="--session --dest io.github.wi_wissen.GoldfishOS.NetDrives --object-path 
 nd_iface=io.github.wi_wissen.GoldfishOS.NetDrives1
 mkdir -p "$artifacts/site-shots"
 
-log "check 27: test servers for My files (Samba, WebDAV) on the runner"
+log "check 30: test servers for My files (Samba, WebDAV) on the runner"
 # shellcheck disable=SC2024 # the log belongs to the runner user
 sudo apt-get install -y -q samba smbclient apache2 apache2-utils > "$artifacts/netdrives-apt.log" 2>&1 ||
     fail "samba and apache2 could not be installed on the runner (netdrives-apt.log)"
@@ -210,9 +210,9 @@ nd_localsend_alias() {
     [ -n "$info" ] && jq -r .alias <<< "$info"
 }
 
-# --- 27a: without the configuration file --------------------------------
+# --- 30a: without the configuration file --------------------------------
 
-log "check 27a: without netdrives.json nothing of My files runs or shows"
+log "check 30a: without netdrives.json nothing of My files runs or shows"
 vm_root "test ! -e /etc/goldfish/config/netdrives.json" || fail "the image or the setup left a netdrives.json"
 vm_ssh "systemctl --global is-enabled goldfish-netdrives.service" | grep -q enabled ||
     fail "goldfish-netdrives.service is not enabled for user sessions"
@@ -236,9 +236,9 @@ nd_shows Gast netdrives-none.png 1100 1032 1920 1080 && fail "the taskbar shows 
 vm_ssh "grep -l -r goldfish-netdrives /usr/share/applications" | while read -r f; do
     vm_ssh "grep -q '^NoDisplay=true' '$f'" || fail "$f is shown in the start menu"
 done
-pass "check 27a: without netdrives.json the unit is skipped (ConditionPathExists), no process, nothing on D-Bus, the extension is active but adds nothing to the taskbar, no start menu entry (netdrives-none.png)"
+pass "check 30a: without netdrives.json the unit is skipped (ConditionPathExists), no process, nothing on D-Bus, the extension is active but adds nothing to the taskbar, no start menu entry (netdrives-none.png)"
 
-log "check 27a: an invalid netdrives.json"
+log "check 30a: an invalid netdrives.json"
 vm_root "install -d -m 0755 /etc/goldfish/config && printf '%s\n' '[{\"name\": \"Schulserver\", \"drives\": [{\"name\": \"X\", \"url\": \"ftp://srv/x\"}]}]' > /etc/goldfish/config/netdrives.json"
 since=$(vm_ssh date +%s)
 vm_root "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
@@ -253,11 +253,11 @@ vm_ssh "/usr/libexec/goldfish-netdrives/goldfish-netdrives --check /etc/goldfish
 wake_screen
 screenshot netdrives-invalid.png
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-invalid.png" grey && fail "the taskbar shows the indicator with an invalid file"
-pass "check 27a: an invalid netdrives.json ends goldfish-netdrives at once with one journal line (${journal}), nothing on the screen (netdrives-invalid.png)"
+pass "check 30a: an invalid netdrives.json ends goldfish-netdrives at once with one journal line (${journal}), nothing on the screen (netdrives-invalid.png)"
 
-# --- 27b: sign-in window, wrong password -----------------------------------
+# --- 30b: sign-in window, wrong password -----------------------------------
 
-log "check 27b: with netdrives.json the window opens at the session start"
+log "check 30b: with netdrives.json the window opens at the session start"
 vm_root "printf '%s\n' '${nd_config}' > /etc/goldfish/config/netdrives.json"
 vm_ssh "/usr/libexec/goldfish-netdrives/goldfish-netdrives --check /etc/goldfish/config/netdrives.json" ||
     fail "--check refuses the test configuration"
@@ -285,9 +285,9 @@ nd_shows Schulcloud netdrives-window.png || fail "the window does not offer the 
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-window.png" grey ||
     fail "the taskbar does not show the grey dot of the guest (netdrives-window.png)"
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "goldfish-netdrives does not report 'not signed in'"
-pass "check 27b: at the session start the window 'Meine Dateien' asks for username and password, with both services and 'Ohne Anmeldung weiter'; the taskbar shows the guest (netdrives-window.png)"
+pass "check 30b: at the session start the window 'Meine Dateien' asks for username and password, with both services and 'Ohne Anmeldung weiter'; the taskbar shows the guest (netdrives-window.png)"
 
-log "check 27b: a wrong password"
+log "check 30b: a wrong password"
 # A click into the username field (it should have the keyboard focus
 # already; the click makes sure); Enter moves to the password.
 nd_click_text Benutzername netdrives-window-2.png 0 0 1920 1040
@@ -301,11 +301,11 @@ nd_shows falsch netdrives-wrong-password.png ||
     fail "no message about the wrong password (netdrives-wrong-password.png)"
 [ -z "$(nd_mounts)" ] || fail "a drive was mounted with a wrong password: $(nd_mounts)"
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "signed in with a wrong password"
-pass "check 27b: a wrong password shows 'Benutzername oder Passwort ist falsch.', nothing is mounted (netdrives-wrong-password.png)"
+pass "check 30b: a wrong password shows 'Benutzername oder Passwort ist falsch.', nothing is mounted (netdrives-wrong-password.png)"
 
-# --- 27c: signed in to the Samba service ----------------------------------
+# --- 30c: signed in to the Samba service ----------------------------------
 
-log "check 27c: LocalSend runs before signing in"
+log "check 30c: LocalSend runs before signing in"
 device=$(vm_ssh hostname)
 # Without its window (--hidden, as LocalSend's own autostart), so that the
 # sign-in window keeps the keyboard focus.
@@ -315,7 +315,7 @@ echo "LocalSend's alias before signing in: ${alias}"
 [ "$alias" = "$device" ] || fail "LocalSend's alias before signing in is '${alias}', not ${device}"
 screenshot netdrives-localsend-started.png
 
-log "check 27c: the right password"
+log "check 30c: the right password"
 # After the refusal the password field has the focus again, empty.
 nd_type "$nd_password"
 press ret
@@ -338,7 +338,7 @@ nd_shows max netdrives-signed-in.png 1100 1032 1920 1080 || echo "note: OCR did 
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-signed-in.png" green ||
     fail "the taskbar does not show the green dot (netdrives-signed-in.png)"
 nd_shows Melde netdrives-signed-in.png && fail "the window is still open after signing in"
-pass "check 27c: signed in as ${nd_user}: Eigene Dateien and Tauschlaufwerk are mounted, the window closed, the taskbar shows the green dot and the name (netdrives-signed-in.png)"
+pass "check 30c: signed in as ${nd_user}: Eigene Dateien and Tauschlaufwerk are mounted, the window closed, the taskbar shows the green dot and the name (netdrives-signed-in.png)"
 alias=""
 for _ in $(seq 12); do
     alias=$(nd_localsend_alias)
@@ -348,9 +348,9 @@ done
 echo "LocalSend's alias after signing in: ${alias}"
 [ "$alias" = "${nd_user} (${device})" ] || fail "LocalSend's alias after signing in is '${alias}', not '${nd_user} (${device})'"
 close_app org.localsend.localsend_app
-pass "check 27c: LocalSend, running at the sign-in, was restarted and announces '${alias}'"
+pass "check 30c: LocalSend, running at the sign-in, was restarted and announces '${alias}'"
 
-log "check 27c: a file written through the mount arrives on the server"
+log "check 30c: a file written through the mount arrives on the server"
 home_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$/")
 echo "Eigene Dateien in the file system: ${home_path}"
 as_schule "echo 'Von Goldfish OS' > '${home_path}/von-goldfish.txt'"
@@ -358,9 +358,9 @@ as_schule "echo 'Von Goldfish OS' > '${home_path}/von-goldfish.txt'"
 tausch_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/tausch/")
 as_schule "cp '${home_path}/von-goldfish.txt' '${tausch_path}/'"
 sudo test -f "$nd_srv/tausch/von-goldfish.txt" || fail "the file copied to Tauschlaufwerk is not on the server"
-pass "check 27c: files written in ${home_path} and copied to Tauschlaufwerk are on the server"
+pass "check 30c: files written in ${home_path} and copied to Tauschlaufwerk are on the server"
 
-log "check 27c: the LibreOffice Flatpak saves a document to the drive"
+log "check 30c: the LibreOffice Flatpak saves a document to the drive"
 nd_lo_start
 nd_lo_save "smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$/Brief%20aus%20LibreOffice.odt" "Gespeichert auf dem Schulserver" \
     | tee "$artifacts/netdrives-lo-smb.txt" || true
@@ -382,17 +382,17 @@ fi
 press esc
 sleep 1
 nd_lo_stop
-pass "check 27c: the LibreOffice Flatpak saved 'Brief aus LibreOffice.odt' to Eigene Dateien (smb:// through GIO/gvfs, as from its file dialog) and read it back; the file on the server is an OpenDocument text (netdrives-lo-smb.txt, netdrives-lo-save-dialog.png)"
+pass "check 30c: the LibreOffice Flatpak saved 'Brief aus LibreOffice.odt' to Eigene Dateien (smb:// through GIO/gvfs, as from its file dialog) and read it back; the file on the server is an OpenDocument text (netdrives-lo-smb.txt, netdrives-lo-save-dialog.png)"
 
-log "check 27c: no keyring entry, the password nowhere"
+log "check 30c: no keyring entry, the password nowhere"
 as_schule "secret-tool search --all --unlock server schulserver 2>&1; secret-tool search --all --unlock protocol smb 2>&1" \
     > "$artifacts/netdrives-keyring.txt" || true
 cat "$artifacts/netdrives-keyring.txt"
 grep -q -E "^(secret|attribute\.)" "$artifacts/netdrives-keyring.txt" && fail "the keyring has an entry for the server (netdrives-keyring.txt)"
 nd_password_nowhere "signed in"
-pass "check 27c: no keyring entry for the server; the password is in no file of schule, in /etc, the journal or a command line"
+pass "check 30c: no keyring entry for the server; the password is in no file of schule, in /etc, the journal or a command line"
 
-log "check 27c: the menu of the indicator and the drives in Files"
+log "check 30c: the menu of the indicator and the drives in Files"
 wake_screen
 nd_click_indicator green netdrives-before-menu.png
 sleep 2
@@ -410,11 +410,11 @@ as_schule "cat ~/.config/gtk-3.0/bookmarks" | tee "$artifacts/netdrives-bookmark
 grep -q " Eigene Dateien$" "$artifacts/netdrives-bookmarks.txt" || fail "no bookmark 'Eigene Dateien'"
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
 sleep 2
-pass "check 27c: a click on the indicator opens its menu with the drives, 'Dateien öffnen' and 'Abmelden' (netdrives-menu.png); 'Dateien öffnen' shows Eigene Dateien in Files, with both drives as bookmarks in the sidebar (netdrives-files.png)"
+pass "check 30c: a click on the indicator opens its menu with the drives, 'Dateien öffnen' and 'Abmelden' (netdrives-menu.png); 'Dateien öffnen' shows Eigene Dateien in Files, with both drives as bookmarks in the sidebar (netdrives-files.png)"
 
-# --- 27d: signing out ---------------------------------------------------------
+# --- 30d: signing out ---------------------------------------------------------
 
-log "check 27d: signing out while a file is open"
+log "check 30d: signing out while a file is open"
 as_schule "setsid -f bash -c 'exec 3< \"${home_path}/von-goldfish.txt\"; exec sleep 600' < /dev/null > /dev/null 2>&1"
 sleep 2
 as_schule "gdbus call ${nd_bus} --method ${nd_iface}.SignOut"
@@ -429,9 +429,9 @@ grep -q "'signed-in': <true>" <<< "$(nd_state)" || fail "signed out although a f
 press esc
 sleep 2
 vm_root "pkill -u schule -f 'exec sleep 600'; pkill -u schule -x sleep" || true
-pass "check 27d: with a file open, 'Abmelden' says 'Nicht abgemeldet', names the drive and the program, offers 'Trotzdem trennen' and keeps the drive (netdrives-busy.png)"
+pass "check 30d: with a file open, 'Abmelden' says 'Nicht abgemeldet', names the drive and the program, offers 'Trotzdem trennen' and keeps the drive (netdrives-busy.png)"
 
-log "check 27d: 'Abmelden' in the menu"
+log "check 30d: 'Abmelden' in the menu"
 if grep -q "'signed-in': <true>" <<< "$(nd_state)"; then
     wake_screen
     nd_click_indicator green netdrives-before-signout.png
@@ -457,12 +457,12 @@ for _ in $(seq 10); do
     sleep 2
 done
 [ "$alias" = "$device" ] || fail "LocalSend's alias is '${alias}' after signing out, not ${device}"
-pass "check 27d: after signing out LocalSend's alias is the device name ${device} again"
-pass "check 27d: 'Abmelden' unmounted both drives, removed their bookmarks, and the taskbar shows the grey dot and 'Gast' (netdrives-guest.png)"
+pass "check 30d: after signing out LocalSend's alias is the device name ${device} again"
+pass "check 30d: 'Abmelden' unmounted both drives, removed their bookmarks, and the taskbar shows the grey dot and 'Gast' (netdrives-guest.png)"
 
-# --- 27e: WebDAV --------------------------------------------------------------
+# --- 30e: WebDAV --------------------------------------------------------------
 
-log "check 27e: a click on 'Gast' opens the window; the WebDAV service"
+log "check 30e: a click on 'Gast' opens the window; the WebDAV service"
 wake_screen
 nd_click_indicator grey netdrives-before-reopen.png
 sleep 3
@@ -501,11 +501,11 @@ wake_screen
 screenshot netdrives-dav.png
 nd_password_nowhere "WebDAV"
 as_schule "secret-tool search --all --unlock server schulserver 2>&1" | grep -q -E "^(secret|attribute\.)" && fail "the keyring has an entry for the WebDAV server"
-pass "check 27e: a click on 'Gast' opened the window; signed in to Schulcloud (WebDAV): mounted, a file and a LibreOffice document arrived on the server, no keyring entry, the password nowhere (netdrives-dav.png, netdrives-lo-dav.txt)"
+pass "check 30e: a click on 'Gast' opened the window; signed in to Schulcloud (WebDAV): mounted, a file and a LibreOffice document arrived on the server, no keyring entry, the password nowhere (netdrives-dav.png, netdrives-lo-dav.txt)"
 
-# --- 27f: after a restart -------------------------------------------------
+# --- 30f: after a restart -------------------------------------------------
 
-log "check 27f: still signed in when the device restarts"
+log "check 30f: still signed in when the device restarts"
 reboot_vm
 wait_for_desktop
 sleep 15
@@ -513,7 +513,7 @@ sleep 15
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "goldfish-netdrives is signed in after the restart"
 screenshot netdrives-after-restart.png
 nd_shows Melde netdrives-after-restart.png || fail "the sign-in window did not open after the restart (netdrives-after-restart.png)"
-pass "check 27f: after a restart nothing is mounted and the sign-in window asks again (netdrives-after-restart.png)"
+pass "check 30f: after a restart nothing is mounted and the sign-in window asks again (netdrives-after-restart.png)"
 
 # The rest of the test runs without My files, as a device without the file.
 vm_root "rm -f /etc/goldfish/config/netdrives.json && sed -i '/ schulserver\$/d' /etc/hosts &&

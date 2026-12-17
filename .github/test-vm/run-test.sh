@@ -77,7 +77,7 @@
 #        check 29 the configuration package: stored in /etc/goldfish/config
 #                 without secrets, "Read from stick" (--package), broken
 #                 files are refused with file and line and change nothing
-#        check 27 "My files" (netdrives/): sign-in window, network drives from
+#        check 30 "My files" (netdrives/): sign-in window, network drives from
 #                 Samba and WebDAV, panel indicator (netdrives-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
@@ -1779,7 +1779,7 @@ set_icon_theme colibre
 
 fi # section office
 if section netdrives; then
-    # check 27: the optional part "My files" (netdrives/): see netdrives-test.sh.
+    # check 30: the optional part "My files" (netdrives/): see netdrives-test.sh.
     # shellcheck source=netdrives-test.sh
     source "$here/netdrives-test.sh"
 fi # section netdrives
