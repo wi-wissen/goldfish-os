@@ -1,0 +1,21 @@
+# SPIKE (claude/spike-tpm): a "newer" image for the TPM spike. Changes what a
+# real update changes at boot: a rebuilt initramfs (other content, so other
+# measurements in PCR 9), an extra kernel argument (PCR 8/12), and bootupd's
+# metadata for the boot loader, so that bootloader-update.service rewrites
+# shim and GRUB on the ESP at the next boot.
+ARG BASE
+FROM ${BASE}
+RUN set -eux; kver=$(ls /usr/lib/modules); \
+    echo "goldfish spike next $(date -u +%FT%TZ)" > /usr/lib/goldfish-spike-next; \
+    mkdir -p /var/roothome; \
+    dracut --no-hostonly --force --kver "$kver" --install /usr/lib/goldfish-spike-next "/usr/lib/modules/${kver}/initramfs.img"; \
+    chmod 0644 "/usr/lib/modules/${kver}/initramfs.img"; \
+    rmdir /var/roothome || true; \
+    mkdir -p /usr/lib/bootc/kargs.d; \
+    printf 'kargs = ["goldfish.spike=next"]\n' > /usr/lib/bootc/kargs.d/99-spike.toml; \
+    ls -la /usr/lib/bootupd/updates/ || true; \
+    for f in /usr/lib/bootupd/updates/EFI.json; do [ -f "$f" ] || continue; \
+        python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["timestamp"]="2030-01-01T00:00:00Z"; d["version"]=d.get("version","")+",spike-next"; json.dump(d, open(p,"w"))' "$f"; \
+        cat "$f"; \
+    done
+LABEL org.opencontainers.image.version="spike-next"

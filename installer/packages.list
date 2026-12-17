@@ -65,3 +65,9 @@ mediatek-firmware
 libertas-firmware
 nxpwireless-firmware
 tiwilink-firmware
+
+# SPIKE (claude/spike-tpm): LUKS2 bound to the TPM.
+cryptsetup
+tpm2-tss
+tpm2-tools
+fdisk

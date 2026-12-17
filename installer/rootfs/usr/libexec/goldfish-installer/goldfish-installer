@@ -660,8 +660,97 @@ payload_dir() {
     echo "$payload_mnt"
 }
 
+# SPIKE (claude/spike-tpm, never merged): TPM-bound LUKS2 root.
+# goldfish.spike_luks=own (default): own partitioning, LUKS2 with the admin
+# password in slot 0 and a TPM2 token without PCRs, bootc install
+# to-filesystem. goldfish.spike_luks=bootc: bootc install to-disk
+# --block-setup tpm2-luks as it is. Without a usable TPM 2.0: unencrypted
+# (bootc install to-disk as before).
+spike_mode=$(karg goldfish.spike_luks)
+spike_mode=${spike_mode:-own}
+encrypt=false
+detect_tpm() {
+    local out
+    out=$(systemd-analyze has-tpm2 2>&1) && encrypt=true
+    log "STATE tpm: has-tpm2: $(tr '\n' ' ' <<< "$out")-> encrypt=${encrypt}, mode=${spike_mode}"
+}
+
+spike_part() { # partition number -> device
+    lsblk -lnpo NAME,PARTN "$target_disk" | awk -v n="$1" '$2 == n { print $1; exit }'
+}
+
+run_spike_luks_install() {
+    local keyfile=/run/goldfish-installer/luks.key mnt=/run/goldfish-installer/root extra uuid
+    local args=(install to-filesystem --target-imgref "${image}:latest")
+    install -d -m 0700 /run/goldfish-installer
+    (umask 077 && printf '%s' "$(env_get "$setup/goldfish.env" ADMIN_PASSWORD)" > "$keyfile")
+    log "spike: partitioning ${target_disk}"
+    wipefs --all --force "$target_disk" >> "$logfile" 2>&1
+    sfdisk --wipe always --label gpt "$target_disk" >> "$logfile" 2>&1 <<'EOF' || return 1
+size=1MiB, type=21686148-6449-6E6F-744E-656564454649, name="BIOS-BOOT"
+size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI-SYSTEM"
+size=1GiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="boot"
+type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="root"
+EOF
+    udevadm settle
+    local esp boot root
+    esp=$(spike_part 2) boot=$(spike_part 3) root=$(spike_part 4)
+    log "spike: esp=${esp} boot=${boot} root=${root}"
+    mkfs.fat -F 32 -n EFI-SYSTEM "$esp" >> "$logfile" 2>&1 || return 1
+    mkfs.ext4 -q -F -L boot "$boot" >> "$logfile" 2>&1 || return 1
+    cryptsetup luksFormat --type luks2 --batch-mode --label goldfish-root --key-file "$keyfile" "$root" >> "$logfile" 2>&1 || return 1
+    systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs= --unlock-key-file="$keyfile" "$root" >> "$logfile" 2>&1 || return 1
+    # Open it with the TPM only: proves the token works before anything else.
+    cryptsetup open --token-only "$root" goldfish-root >> "$logfile" 2>&1 || return 1
+    cryptsetup luksDump "$root" | tee -a "$logfile" | systemd-cat -t goldfish-spike
+    uuid=$(cryptsetup luksUUID "$root")
+    mkfs.xfs -q -f -L root /dev/mapper/goldfish-root >> "$logfile" 2>&1 || return 1
+    mkdir -p "$mnt"
+    mount /dev/mapper/goldfish-root "$mnt" && mkdir -p "$mnt/boot" && mount "$boot" "$mnt/boot" &&
+        mkdir -p "$mnt/boot/efi" && mount "$esp" "$mnt/boot/efi" || return 1
+    args+=(--karg "rd.luks.uuid=${uuid}" --karg "rd.luks.options=${uuid}=tpm2-device=auto")
+    for extra in $(karg goldfish.karg); do
+        args+=(--karg "$extra")
+    done
+    if [ "$source_kind" = network ]; then
+        args+=(--source-imgref "docker://${image}@${image_digest}")
+    else
+        args+=(--source-imgref "oci:$(payload_dir)/oci:goldfish" --skip-fetch-check)
+    fi
+    log "STATE installing: bootc ${args[*]} ${mnt}"
+    dmesg --console-level emerg 2> /dev/null || true
+    TERM=${TERM:-linux} script --quiet --return --command "$(printf '%q ' bootc "${args[@]}" "$mnt")" /dev/null 2>&1 |
+        "$here/progress-log" "$logfile" goldfish-bootc
+    local rc=${PIPESTATUS[0]}
+    umount -R "$mnt" || true
+    rm -f "$keyfile"
+    return "$rc"
+}
+
+# After --block-setup tpm2-luks bootc closed the root again: open it with the
+# TPM and add the admin password as a second slot.
+spike_bootc_post() {
+    local root
+    udevadm settle
+    root=$(lsblk -lnpo NAME,FSTYPE "$target_disk" | awk '$2 == "crypto_LUKS" { print $1; exit }')
+    log "spike: LUKS partition ${root}"
+    [ -n "$root" ] || return 1
+    cryptsetup luksDump "$root" | tee -a "$logfile" | systemd-cat -t goldfish-spike
+    cryptsetup open --token-only "$root" goldfish-root >> "$logfile" 2>&1 || return 1
+    NEWPASSWORD=$(env_get "$setup/goldfish.env" ADMIN_PASSWORD) \
+        systemd-cryptenroll --unlock-tpm2-device=auto --password "$root" >> "$logfile" 2>&1 || return 1
+    cryptsetup luksDump "$root" | tee -a "$logfile" | systemd-cat -t goldfish-spike
+}
+
 run_bootc_install() {
+    if $encrypt && [ "$spike_mode" = own ]; then
+        run_spike_luks_install
+        return
+    fi
     local args=(install to-disk --wipe --filesystem xfs --target-imgref "${image}:latest") extra
+    if $encrypt && [ "$spike_mode" = bootc ]; then
+        args+=(--block-setup tpm2-luks)
+    fi
     # goldfish.karg=ARG (repeatable): a kernel argument for the installed
     # system, for example for unusual hardware or a serial console.
     for extra in $(karg goldfish.karg); do
@@ -689,7 +778,11 @@ run_bootc_install() {
     # one copy of a progress line a minute) to the log and the journal.
     TERM=${TERM:-linux} script --quiet --return --command "$(printf '%q ' bootc "${args[@]}" "$target_disk")" /dev/null 2>&1 |
         "$here/progress-log" "$logfile" goldfish-bootc
-    return "${PIPESTATUS[0]}"
+    local rc=${PIPESTATUS[0]}
+    if [ "$rc" = 0 ] && $encrypt && [ "$spike_mode" = bootc ]; then
+        spike_bootc_post || rc=1
+    fi
+    return "$rc"
 }
 
 # Leaves the settings for the first boot on the new system (see
@@ -759,6 +852,7 @@ for setting in ROOM NUMBER; do
 done
 
 find_disks
+detect_tpm
 
 room=$(karg goldfish.room)
 number=$(karg goldfish.number)
@@ -778,6 +872,11 @@ while true; do
     printf '%s  %s%s%s\n' "$(t "Device name:" "Gerätename: ")" "$bold" "$device_name" "$normal"
     printf '%s  ' "$(t "Target disk:" "Zielplatte: ")"
     wrap 14 "${target_disk}  (${target_text})" | sed '1s/^ *//'
+    if $encrypt; then
+        printf '%s  %s\n' "$(t "Encryption:" "Verschlüsselung:")" "$(t "yes (TPM 2.0 chip)" "ja (TPM-2.0-Chip)")"
+    else
+        printf '%s  %s\n' "$(t "Encryption:" "Verschlüsselung:")" "$(t "no (no usable TPM 2.0 chip)" "nein (kein nutzbarer TPM-2.0-Chip)")"
+    fi
     echo
     printf '%s%s%s\n\n' "$red" "$(t "EVERYTHING ON THIS DISK WILL BE ERASED." "ALLES AUF DIESER PLATTE WIRD GELÖSCHT.")" "$normal"
     log "STATE summary: ${device_name} on ${target_disk}"

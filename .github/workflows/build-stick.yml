@@ -129,7 +129,6 @@ jobs:
 
   build:
     name: Build stick image
-    needs: checks
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -290,10 +289,11 @@ jobs:
           if-no-files-found: error
 
   test:
-    name: Test ${{ matrix.mode }} (${{ matrix.artifact }})
+    # SPIKE (claude/spike-tpm): TPM-bound LUKS2 feasibility instead of the stick tests.
+    name: Spike TPM ${{ matrix.mode }}
     needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 300
 
     permissions:
       contents: read
@@ -301,17 +301,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - mode: stick
-            artifact: goldfish-installer
-          - mode: network
-            artifact: goldfish-netinstaller
-          - mode: refuse
-            artifact: goldfish-netinstaller
-          - mode: bad-env
-            artifact: goldfish-netinstaller
-          - mode: blocked
-            artifact: goldfish-netinstaller
+        mode: [own, bootc, notpm]
 
     steps:
       - name: Checkout
@@ -320,57 +310,46 @@ jobs:
           persist-credentials: false
 
       - name: Maximize build space
-        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
 
-      - name: Install QEMU and tools
+      - name: Install QEMU, swtpm and tools
         run: |
           set -euo pipefail
-          # A third-party source on the runner (packages.microsoft.com) sometimes
-          # answers 403; the Ubuntu indexes are fetched all the same.
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
-          sudo apt-get install -y -q qemu-system-x86 ovmf socat mtools fdisk xz-utils jq skopeo python3-pil \
-            squashfs-tools e2fsprogs
-          ls -l /dev/kvm
+          sudo apt-get install -y -q qemu-system-x86 ovmf socat mtools fdisk xz-utils jq skopeo \
+            swtpm swtpm-tools podman e2fsprogs
+          swtpm --version
+          ls -l /dev/kvm /usr/share/OVMF/
 
       - name: Download stick image
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: ${{ matrix.artifact }}
+          name: goldfish-installer
           path: ${{ runner.temp }}/stick
 
       - name: Unpack stick image
-        env:
-          ARTIFACT: ${{ matrix.artifact }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/stick"
-          if [ "$ARTIFACT" = goldfish-installer ]; then
-            img=$(sed -n 's/^image=//p' stick.env | xargs basename)
-            # Join the parts, as a user does before writing the stick.
-            cat "$img".xz.[0-9]* > "$img.xz"
-            rm "$img".xz.[0-9]*
-          else
-            img=$(sed -n 's/^netimage=//p' stick.env | xargs basename)
-          fi
-          sha256sum --check --ignore-missing SHA256SUMS
-          grep -q " ${img}.xz\$" SHA256SUMS
+          img=$(sed -n 's/^image=//p' stick.env | xargs basename)
+          cat "$img".xz.[0-9]* > "$img.xz"
+          rm "$img".xz.[0-9]*
           xz -d -T0 "$img.xz"
           echo "STICK_IMG=$RUNNER_TEMP/stick/$img" >> "$GITHUB_ENV"
-          ls -l
+          cat stick.env
 
-      - name: Run VM test
+      - name: Run spike
         env:
           MODE: ${{ matrix.mode }}
         run: |
           set -euo pipefail
-          .github/test-stick/run-test.sh "$MODE" "$STICK_IMG" "$RUNNER_TEMP/vm"
+          .github/test-stick/spike-tpm.sh "$MODE" "$STICK_IMG" "$RUNNER_TEMP/vm"
 
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: stick-test-${{ matrix.mode }}
+          name: spike-tpm-${{ matrix.mode }}
           path: ${{ runner.temp }}/vm/artifacts/
           if-no-files-found: warn
 

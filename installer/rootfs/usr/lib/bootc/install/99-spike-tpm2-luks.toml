@@ -1,0 +1,3 @@
+# SPIKE (claude/spike-tpm): allow bootc install to-disk --block-setup tpm2-luks.
+[install]
+block = ["direct", "tpm2-luks"]
