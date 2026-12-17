@@ -158,7 +158,7 @@ class SetupWindow(Adw.ApplicationWindow):
             ("network", tr("Network", "Netzwerk"), "network-wireless-symbolic", self.network_page()),
             ("apps", tr("Apps", "Apps"), "view-app-grid-symbolic", self.apps_page()),
             ("desktop", tr("Desktop", "Desktop"), "preferences-desktop-wallpaper-symbolic", self.desktop_page()),
-            ("rooms", tr("Rooms", "Räume"), "printer-symbolic", self.rooms_page()),
+            ("rooms", tr("Rooms", "Räume"), "mark-location-symbolic", self.rooms_page()),
             ("netdrives", tr("Network drives", "Netzlaufwerke"), "folder-remote-symbolic", self.netdrives_page()),
         ):
             self.stack.add_titled_with_icon(page, name, title, icon)
