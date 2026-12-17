@@ -250,6 +250,30 @@ GNOME's own recording dot.
 Without `classroom.json` nothing of it runs or shows: no service, no announcement in
 the network, no app in the menu.
 
+<!-- TODO(classroom-liveview): describe the large view and remote control (Steuern) above. -->
+<!-- TODO(classroom-stage2): describe power (on, off, restart), the internet block, the
+     drive lock and Melden above. -->
+
+For teachers and admins, with what the pupils see:
+[goldfish-os.wi7.net/classroom/](https://goldfish-os.wi7.net/classroom/)
+([German](https://goldfish-os.wi7.net/de/classroom/)). Setting it up takes three steps:
+
+1. **Make the school key once**: *Generate key* on the page of
+   [`classroom.json`](#classroomjson) or in the configuration editor, and put the same
+   `classroom.json` on every installer stick of the school (one key for the whole
+   school; never one per stick).
+2. **Give it to every device**: devices installed from the stick have it; an installed
+   device reads it with *Device setup*, *Read from stick* (with all the school's files on
+   the stick: files missing there go back to the default). *Device setup* shows the key's
+   fingerprint on its page *Device*; it is the one the editor showed.
+3. **Choose the teacher PC** of each room: the switch *Lehrerrechner* on the page
+   *Device* of *Device setup*, or `"role": "teacher"` in a `device.json` for that one
+   device. There the app opens without a password and the device is not shown in it; on
+   every other device with the key the app asks for the admin password.
+
+The checklist for a test on real hardware is
+[docs/TESTING-HARDWARE.md](docs/TESTING-HARDWARE.md).
+
 - **The school key.** `classroom.json` of the [configuration package](#classroomjson)
   holds one Ed25519 key for the whole school, generated once in the configuration
   editor (*Generate key*, Web Crypto in the browser) or with `ssh-keygen`. Every device
@@ -870,6 +894,9 @@ hidden Windows share, often a user's home folder shared under the user's name. T
 ```
 
 ### classroom.json
+
+For schools, explained step by step: [goldfish-os.wi7.net/config/classroom/](https://goldfish-os.wi7.net/config/classroom/)
+([German](https://goldfish-os.wi7.net/de/config/classroom/)).
 
 The school key of the [classroom management](#classroom-management-optional), the same
 on every stick of the school. Without it the classroom management is off on the

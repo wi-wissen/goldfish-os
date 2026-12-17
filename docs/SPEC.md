@@ -233,7 +233,7 @@ In the shared account a pupil or teacher signs in once to get their network driv
 
 ## Version 3 feature: Classroom management
 
-*Scope addition approved by the maintainer for version 3; optional, off without its configuration file. Stage 1 of it is described here; it does not change "Not part of version 1" for version 1.*
+*Scope addition decided by the maintainer for version 3; optional, off without its configuration file. Stage 1 of it is built and described here; it does not change "Not part of version 1" for version 1.*
 
 The app *Klassenraum* shows the devices of its room and locks their screens.
 
@@ -243,7 +243,10 @@ The app *Klassenraum* shows the devices of its room and locks their screens.
 - **Pupil side:** a root service announces the device with mDNS (`_goldfish-classroom._tcp`, TXT room and seat), holds the lock state and starts a capture agent as `schule` only while a controlling device is connected (pictures through GNOME's ScreenCast interface: a small picture only when the screen changed, at most one a second, a larger live picture on request). Controlling devices connect through OpenSSH on port 47100 (private networks only): only the school key is accepted, the session is forced to a relay to the root service, and every forwarding is off; the device proves its name with a host certificate signed by the school key. A Shell extension shows the lock cover *Bildschirm ist gesperrt* and one indicator *Fernansicht aktiv* while a controlling device is connected, in place of GNOME's own recording dot.
 - **App:** tiles of the room's devices with picture and name, sorted by seat; lock and unlock for all and for one device (right click or menu); a click opens a large live view (*Ansehen*); a notification and a mark for a device that is new or was restarted; a tile without a picture says why.
 - **Self-contained** in `classroom/`, installed by `build/86-classroom.sh`.
-- Not part of stage 1: remote mouse and keyboard (*Steuern*), switching devices on, off or restarting, blocking the internet or network drives, a "raise hand" function, any server, website pages.
+- **Documentation:** the page of `classroom.json` in the configuration docs (with the key generator in its editor), the website page *Klassenraum* (`site/classroom/`, English and German: what it does, the three steps to set it up, what the pupils see), the README section and the checklist for a hardware test, `docs/TESTING-HARDWARE.md`.
+- Not part of stage 1: remote mouse and keyboard (*Steuern*), switching devices on, off or restarting, blocking the internet or network drives, a "raise hand" function (*Melden*), any server. The maintainer has decided that version 3 also gets the large view with remote control and the power, internet block, drive lock and *Melden* functions; they are added as their own stages and described here when they are built.
+<!-- TODO(classroom-liveview): describe the large view and remote control here. -->
+<!-- TODO(classroom-stage2): describe power, internet block, drive lock and Melden here. -->
 
 ## Installer stick
 
