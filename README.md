@@ -67,7 +67,10 @@ specification is [docs/SPEC.md](docs/SPEC.md).
    called `GOLDFISH` (the stick's other partitions are hidden).
 4. **Add the configuration files.** The `GOLDFISH` drive has a folder `examples` with
    one JSON file per topic. Copy the files you need to the top level of the drive and
-   edit them with any text editor; every file is optional:
+   edit them with any text editor; every file is optional. Or fill them in with the
+   [configuration editor](https://goldfish-os.wi7.net/config/editor.html) (also on the
+   stick as `examples/config-editor.html`), which checks them as the installer does and
+   sends nothing anywhere:
 
    | File | Without it |
    | --- | --- |
@@ -484,6 +487,17 @@ below. The website has the same reference for schools
 source. `build/check-config-docs.py` (run by the stick workflow and before every site
 deployment) checks that both document the same keys, carry exactly the example files of
 `installer/stick/examples/`, and that every example passes the device's checks.
+
+The configuration editor `site/config/editor.html` is one self-contained page (plain
+JavaScript, no external scripts, fonts or requests, enforced by its
+Content-Security-Policy) that fills in, opens and checks these files in the browser and
+downloads them one by one or as a ZIP built in the page. It is published on the website
+and copied to the stick as `examples/config-editor.html`. Its checks are a JavaScript
+port of `goldfish_config.py`; `build/check-config-editor.py` (next to
+`check-config-docs.py` in the same workflows) runs the page's script in Node on about a
+hundred files and fails on any difference in the problems (file, line, English and
+German text) or in the files the page writes, and when an example does not come back
+unchanged.
 
 Rules for every file: UTF-8 with or without byte order mark (Notepad's default; a file
 saved as "Unicode", UTF-16, is refused), CRLF or LF line ends, standard JSON (texts in
