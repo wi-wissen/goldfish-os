@@ -223,7 +223,7 @@ wait_state() { # root|prompt minutes what
 collect() { # name
     log "collecting ${1}"
     vmsh 660 'timeout 600 systemctl is-system-running --wait; true' > /dev/null || true
-    vmsh 120 '
+    vmsh 300 '
 set +e
 echo "## cmdline"; cat /proc/cmdline
 echo "## os"; grep -E "^(PRETTY_NAME|IMAGE_VERSION|GOLDFISH_VERSION)=" /usr/lib/os-release
@@ -237,7 +237,7 @@ echo "## password / tpm lines in journal"; journalctl -b --no-pager -o short-mon
 echo "## systemd-analyze"; systemd-analyze 2>&1
 echo "## blame (top 15)"; systemd-analyze blame 2>&1 | head -n 15
 echo "## critical chain"; systemd-analyze critical-chain --no-pager 2>&1 | head -n 30
-echo "## pcrs"; (tpm2_pcrread sha256:0,1,2,3,4,5,7,8,9,11,12,14 2>&1 || systemd-analyze pcrs 2>&1)
+echo "## pcrs"; if [ -e /dev/tpmrm0 ]; then timeout 30 tpm2_pcrread sha256:0,1,2,3,4,5,7,8,9,11,12,14 2>&1; else echo "no TPM device"; fi
 echo "## has-tpm2"; systemd-analyze has-tpm2 2>&1
 echo "## luks"; for d in $(lsblk -lnpo NAME,FSTYPE | awk "\$2 == \"crypto_LUKS\" {print \$1}"); do cryptsetup luksDump "$d"; systemd-cryptenroll "$d"; done
 echo "## bootc status"; bootc status 2>&1 | head -n 40
@@ -248,7 +248,7 @@ echo "## hostname"; hostname; ls -la /var/lib/goldfish/ 2>&1
 echo "## sessions"; loginctl list-sessions --no-legend
 echo "## initrd: debug shell, tpm2 token, plymouth"; lsinitrd /usr/lib/modules/$(uname -r)/initramfs.img 2>/dev/null | grep -E "debug-shell|cryptsetup-token-systemd-tpm2|libtss2-esys|bin/plymouth$|goldfish-spike" | sed "s/.* //"
 echo "## /boot usage"; df -h /boot /sysroot 2>&1
-' > "$artifacts/${1}.txt" 2>&1 || true
+' > "$artifacts/${1}.txt" 2>&1 || echo "collect ${1}: vmsh returned $?"
     sleep 20
     screenshot "${1}-desktop.png"
     grep -A4 '^## systemd-analyze' "$artifacts/${1}.txt" || true
@@ -295,8 +295,9 @@ build_next() {
     sudo podman run --rm -v "$work/next:/out:z" quay.io/fedora/fedora:45 bash -euxc '
         dnf -y -q install cpio > /dev/null
         cd /tmp && dnf -y download --repo fedora grub2-efi-x64
-        rpm2cpio grub2-efi-x64-*.rpm | cpio -idm ./boot/efi/EFI/fedora/grubx64.efi
-        cp boot/efi/EFI/fedora/grubx64.efi /out/grubx64-old.efi
+        f=$(rpm -qlp grub2-efi-x64-*.rpm | grep "/grubx64\.efi$" | head -n 1)
+        rpm2cpio grub2-efi-x64-*.rpm | cpio -idm ".$f"
+        cp ".$f" /out/grubx64-old.efi
         ls grub2-efi-x64-*.rpm | sed "s/^grub2-efi-x64-//; s/\.x86_64\.rpm$//" > /out/grub-old-version'
     cat "$work/next/grub-old-version"
     sudo podman save --format oci-archive -o "$work/next/next.tar" localhost/goldfish-spike:next
@@ -352,6 +353,7 @@ wait_state root 15 "the first boot (unattended)"
 collect boot1
 grep -q 'test-01' "$artifacts/boot1.txt" || note "hostname test-01 not seen in boot1.txt"
 if [ "$mode" = notpm ]; then
+    grep -q '^## lsblk' "$artifacts/boot1.txt" || fail "boot1.txt is empty"
     grep -q crypto_LUKS "$artifacts/boot1.txt" && fail "the system without TPM is encrypted"
     pass "no TPM: installed unencrypted, booted (boot1.txt)"
     vmsh 10 'ls /var/lib/goldfish/setup' && note "setup dir still present" || pass "first-boot settings applied and removed"
