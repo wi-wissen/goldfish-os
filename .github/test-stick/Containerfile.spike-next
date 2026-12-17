@@ -18,4 +18,14 @@ RUN set -eux; kver=$(ls /usr/lib/modules); \
         python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["timestamp"]="2030-01-01T00:00:00Z"; d["version"]=d.get("version","")+",spike-next"; json.dump(d, open(p,"w"))' "$f"; \
         cat "$f"; \
     done
+# A real boot loader change: GRUB (and shim, if there is an older build) from
+# the release repository instead of the updates repository, and new bootupd
+# metadata, so that bootloader-update.service installs other signed binaries.
+RUN set -x; rpm -q grub2-efi-x64 shim-x64; \
+    dnf -y --setopt=install_weak_deps=False --disablerepo='*' --enablerepo=fedora downgrade 'grub2*' shim-x64 \
+        || dnf -y --setopt=install_weak_deps=False --disablerepo='*' --enablerepo=fedora downgrade 'grub2*' \
+        || echo "SPIKE: no older GRUB/shim in the fedora repository"; \
+    rpm -q grub2-efi-x64 shim-x64; \
+    bootupctl backend generate-update-metadata / && cat /usr/lib/bootupd/updates/EFI.json; \
+    dnf clean all; rm -rf /var/cache/dnf /var/lib/dnf
 LABEL org.opencontainers.image.version="spike-next"

@@ -186,6 +186,9 @@ wait_state() { # root|prompt minutes what
     while [ $SECONDS -lt $deadline ]; do
         qemu_alive || fail "QEMU ended while waiting for: $3"
         state=$(boot_state)
+        # The initrd's debug shell may not answer; the prompt also shows on
+        # the serial console (Plymouth in text mode writes to every console).
+        if [ "$state" != ROOT ] && serial | grep -a -q 'Please enter passphrase'; then state=PROMPT; fi
         case "$state" in
             INITRD) seen_initrd=true ;;
             PROMPT)
@@ -240,6 +243,8 @@ echo "## bootloader-update.service"; systemctl status --no-pager bootloader-upda
 echo "## failed units"; systemctl --failed --no-pager
 echo "## hostname"; hostname; ls -la /var/lib/goldfish/ 2>&1
 echo "## sessions"; loginctl list-sessions --no-legend
+echo "## initrd: debug shell, tpm2 token, plymouth"; lsinitrd /usr/lib/modules/$(uname -r)/initramfs.img 2>/dev/null | grep -E "debug-shell|cryptsetup-token-systemd-tpm2|libtss2-esys|bin/plymouth$|goldfish-spike" | sed "s/.* //"
+echo "## /boot usage"; df -h /boot /sysroot 2>&1
 ' > "$artifacts/${1}.txt" 2>&1 || true
     sleep 20
     screenshot "${1}-desktop.png"
