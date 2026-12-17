@@ -49,7 +49,11 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     bash /ctx/build/os-release.sh
 
-LABEL org.opencontainers.image.title="Goldfish OS" \
+# config-version: the version of the configuration files (device.json and the
+# others, "version": 1 in goldfish_config.py) this image reads. The installer
+# refuses an image without it (before version 2, only goldfish.env).
+LABEL io.github.wi-wissen.goldfish-os.config-version="1" \
+      org.opencontainers.image.title="Goldfish OS" \
       org.opencontainers.image.description="Linux image for shared school computers that resets the user session at every boot" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.opencontainers.image.version="${GOLDFISH_VERSION}" \

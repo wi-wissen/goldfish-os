@@ -22,6 +22,9 @@
 #      network.json), sets the clock (NTP), asks the registry which
 #      version :latest is and checks the registry's hosts (HTTPS with
 #      certificate checks); if one fails, it stops before erasing anything.
+#      Both ways, the image must read the configuration files (its label
+#      CONFIG_LABEL, see image_reads_config); an older image is refused
+#      before anything is erased.
 #      Then, and on an installation from the stick if a cable is plugged in
 #      and the network comes up, it checks the hosts of the app sources; a
 #      failing source is a warning, the installation goes on.
@@ -585,10 +588,10 @@ connect_and_resolve() {
     sync_clock
     for i in $(seq 5); do
         if answer=$(skopeo inspect --retry-times 2 \
-            --format '{{.Digest}} {{index .Labels "org.opencontainers.image.version"}}' \
+            --format "{{.Digest}}|{{index .Labels \"org.opencontainers.image.version\"}}|{{index .Labels \"${CONFIG_LABEL}\"}}" \
             "docker://${image}:latest" 2>> "$logfile"); then
-            read -r image_digest image_version <<< "$answer"
-            log "registry: ${image}:latest is ${image_version} (${image_digest})"
+            IFS='|' read -r image_digest image_version image_config_version <<< "$answer"
+            log "registry: ${image}:latest is ${image_version} (${image_digest}), configuration version ${image_config_version:-none}"
             return 0
         fi
         if tail -n 20 "$logfile" | grep -q 'certificate has expired or is not yet valid'; then
@@ -603,6 +606,28 @@ connect_and_resolve() {
         sleep 5
     done
     return 1
+}
+
+# The label of Goldfish OS images (Containerfile) with the version of the
+# configuration files (device.json and the others, "version": 1) that the
+# image reads. Images before version 2 read only goldfish.env of the first
+# installer sticks and carry no such label.
+CONFIG_LABEL=io.github.wi-wissen.goldfish-os.config-version
+
+# Stops before anything is erased if the image to install cannot read the
+# configuration files this installer writes (image_config_version: the
+# image's CONFIG_LABEL, read with skopeo from the stick or the registry).
+image_reads_config() {
+    local needed
+    needed=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import goldfish_config; print(goldfish_config.VERSION)' \
+        "${GOLDFISH_INSTALLER_LIB:-/usr/lib/goldfish-installer}") || needed=1
+    if [[ "$image_config_version" =~ ^[0-9]+$ ]] && [ "$image_config_version" -ge "$needed" ]; then
+        log "the image reads configuration version ${needed} (it has ${image_config_version})"
+        return 0
+    fi
+    log "STATE image-too-old: ${image_version:-?} has configuration version ${image_config_version:-none}, needed ${needed}"
+    fail "$(t "The image ${image_version:-?} is older than this installer stick: it cannot read the configuration files (device.json and the others; Goldfish OS 2 or newer is needed). Use an installer stick of the image's version, or wait for a newer image. Nothing was erased." \
+        "Das Image ${image_version:-?} ist älter als dieser Installationsstick: Es kann die Konfigurationsdateien nicht lesen (device.json und die anderen; nötig ist Goldfish OS 2 oder neuer). Einen Installationsstick in der Version des Images verwenden oder auf ein neueres Image warten. Es wurde nichts gelöscht.")"
 }
 
 # Asks every host of the sources of ROLE (image: the registry; apps: Flathub
@@ -809,6 +834,10 @@ if [ "$source_kind" != network ]; then
     fi
     image_version=$(env_get "$payload/image.env" VERSION)
     log "image on the stick: ${image_version}"
+    image_config_version=$(skopeo inspect --format "{{index .Labels \"${CONFIG_LABEL}\"}}" \
+        "oci:${payload}/oci:goldfish" 2>> "$logfile") ||
+        fail "$(t "The image on the stick cannot be read." "Das Image auf dem Stick kann nicht gelesen werden.")"
+    image_reads_config
 fi
 
 read_stick
@@ -902,6 +931,7 @@ if [ "$source_kind" = network ]; then
         fi
         press_enter
     done
+    image_reads_config
 fi
 
 check_app_sources

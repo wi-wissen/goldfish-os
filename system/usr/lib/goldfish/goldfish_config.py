@@ -663,6 +663,13 @@ def room_names(rooms):
     return [r["name"].strip().lower() for r in (rooms or {}).get("rooms", [])]
 
 
+def printers_from_rooms(rooms):
+    """True if rooms.json lists printers: then the device uses only those
+    of its room (none in a room without printers) and automatic discovery
+    (cups-browsed) is off. A rooms.json with rooms only leaves discovery on."""
+    return bool(rooms and rooms.get("printers"))
+
+
 def printers_for_room(rooms, room):
     """The printers (dicts) of rooms.json for ROOM, in order: the first one
     becomes the default printer. A room that is not in "rooms" gets

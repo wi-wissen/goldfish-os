@@ -1,8 +1,8 @@
 # Sets up the printers of /etc/goldfish/config/rooms.json for this
 # device's room, at every boot once the network is up, and after Device setup
 # changed the room or the printers (see goldfish-apply-setup --printers).
-# Without rooms.json it only makes sure that automatic discovery
-# (cups-browsed) runs. A printer that cannot be reached (lpadmin -m everywhere
+# Without rooms.json, or with one that lists no printers, it only makes sure
+# that automatic discovery (cups-browsed) runs. A printer that cannot be reached (lpadmin -m everywhere
 # asks the printer itself) is tried again: after five minutes at first, then
 # with growing pauses up to an hour.
 [Unit]

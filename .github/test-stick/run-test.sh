@@ -617,7 +617,45 @@ if [ "$mode" = stick ] && [ -n "$untrusted_host" ]; then
 fi
 
 if [ "$mode" = network ]; then
-    wait_for 'STATE remove-stick-now' 10 "the message to remove the stick"
+    # The network stick installs whatever :latest is. An image older than
+    # version 2 cannot read the configuration files (it has no config-version
+    # label): the installer must refuse it before erasing anything. Which
+    # case applies is decided by the digest the installer logged, checked
+    # here with skopeo, not by the installer's own answer.
+    wait_for 'STATE (remove-stick-now|image-too-old|failed: )' 10 "the message to remove the stick"
+    serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+    # Any other stop: wait_for reports it.
+    grep -a -q -E 'STATE (remove-stick-now|image-too-old)' "$artifacts/installer.log" ||
+        wait_for 'STATE remove-stick-now' 1 "the message to remove the stick"
+    latest_digest=$(grep -a -o -E 'registry: [^ ]+:latest is [^ ]* \(sha256:[0-9a-f]{64}\)' "$artifacts/installer.log" |
+        tail -n 1 | grep -o -E 'sha256:[0-9a-f]{64}') || fail "the installer did not log the digest of :latest"
+    latest_config=$(skopeo inspect --format '{{index .Labels "io.github.wi-wissen.goldfish-os.config-version"}}' \
+        "docker://${image}@${latest_digest}")
+    echo ":latest (${latest_digest}) has config-version '${latest_config}'"
+    if grep -a -q 'STATE image-too-old' "$artifacts/installer.log"; then
+        [ -z "$latest_config" ] || fail "the installer refused :latest although it has config-version ${latest_config}"
+        sleep 3
+        screenshot 05-image-too-old.png
+        if $german; then
+            check_screen 05-image-too-old.png --rule --margin --forbid '[a-zß]Ä' \
+                --expect "Die Installation wurde abgebrochen:" \
+                --expect "ist älter als dieser Installationsstick: Es kann die Konfigurationsdateien nicht lesen" \
+                --expect "Es wurde nichts gelöscht."
+        else
+            check_screen 05-image-too-old.png --rule --margin \
+                --expect "The installation stopped:" \
+                --expect "is older than this installer stick: it cannot read the configuration files" \
+                --expect "Nothing was erased."
+        fi
+        grep -a -E 'STATE (remove-stick-now|installing)' "$artifacts/installer.log" &&
+            fail "the installer went on with an image that cannot read the configuration files"
+        [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
+        pass "network installation: :latest predates version 2 (no config-version label); the installer stopped after the summary with its message (05-image-too-old.png); the disk is untouched"
+        echo "::warning:::latest is an image before version 2: the network installation, the first boot and the checks of the installed system were not tested in this run"
+        echo "All checks passed (${mode}, image too old: refused)."
+        exit 0
+    fi
+    [ -n "$latest_config" ] || fail "the installer went on with :latest, which has no config-version label"
     sleep 1
     screenshot 05-remove-stick-now.png
     log "pulling the stick"
@@ -652,6 +690,9 @@ else
 fi
 pass "the installer finished: $(serial | grep -a -o 'STATE installed.*' | tail -n 1)"
 serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+grep -a -q 'the image reads configuration version' "$artifacts/installer.log" ||
+    fail "the installer did not check that the image reads the configuration files"
+pass "the installer checked the image's config-version label before installing"
 # Information only: whether NTP was reachable from the runner (the
 # installation goes on with the firmware's clock if not).
 grep -a -E 'clock' "$artifacts/installer.log" || true

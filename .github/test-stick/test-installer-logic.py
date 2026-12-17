@@ -296,6 +296,10 @@ def test_config():
           [p["name"] for p in config.printers_for_room({"printers": rooms["printers"]}, "101")] == [],
           "config: printers per room, a listed room without printers, default_printers for another room, "
           "none without default_printers")
+    check(config.printers_from_rooms(rooms) and not config.printers_from_rooms(None) and
+          not config.printers_from_rooms({"version": 1, "rooms": [{"name": "r1"}]}) and
+          not config.printers_from_rooms({"version": 1, "rooms": [{"name": "r1"}], "printers": []}),
+          "config: printer discovery is off only while rooms.json lists printers (rooms only: on)")
     apps = {"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}
     with tempfile.NamedTemporaryFile("w", suffix=".list") as image_list:
         image_list.write("# image\norg.mozilla.firefox\norg.gnome.Calculator\n")

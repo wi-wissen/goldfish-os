@@ -432,7 +432,7 @@ The version, the build date and the Git commit are recorded
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
-| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `rooms.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and cups-browsed does not run | `build/50-desktop.sh`; `goldfish-printers.service`, `cups-browsed.service.d/50-goldfish.conf` |
+| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `rooms.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and, while the file lists printers, cups-browsed does not run (flag file `/var/lib/goldfish/printer-discovery-off`) | `build/50-desktop.sh`; `goldfish-printers.service`, `cups-browsed.service.d/50-goldfish.conf` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
 | Apps: installed system-wide from `config/flatpaks.list` (changed or replaced by a device's `apps.json`) at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most, which names each source that cannot be reached (checked against `required-hosts.json`, see [School web filter](#school-web-filter)), the reason and the affected apps, and each app that failed for another reason (*Device Info* shows the same); daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
@@ -531,7 +531,11 @@ What happens to the files:
   to `/etc/goldfish/config/wallpaper.jpg`, and `device.env` stays as
   `device.env.migrated`. An installer stick of the earlier format (`goldfish.env`)
   still installs the new image; the new installer refuses a `goldfish.env` and points
-  to the examples.
+  to the examples. The other way round, the new installer refuses an image older than
+  this format before it erases anything: such an image has no label
+  `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from
+  the stick or the registry) and could not apply the files. This matters for the
+  network stick, which installs whatever `:latest` is.
 
 ### device.json
 
@@ -670,7 +674,7 @@ The school's rooms and their printers. Without it, the installer asks for the ro
 free text and printers are found in the network automatically (cups-browsed, driverless
 IPP). With it, the installer offers the rooms as a list, with *other room* for free
 input; a device gets only the printers of its room (a room not in the list gets
-`default_printers`), and automatic discovery is off. Each printer must support
+`default_printers`); while the file lists printers, automatic discovery is off. Each printer must support
 driverless printing (IPP Everywhere, AirPrint, Mopria; nearly every network printer
 since about 2015): it is set up with `lpadmin -m everywhere`, which asks the printer
 for its capabilities, so it must be reachable; the device retries an unreachable
@@ -689,8 +693,9 @@ printer with growing pauses. A printer can belong to several rooms.
 Other keys in a room are ignored rather than refused, so that a later version can add
 to a room without breaking older devices; everywhere else unknown keys are refused.
 `device.json` (or the kernel arguments) still installs unattended, whether its room is
-in the list or not. The file also switches automatic printer discovery off when it
-lists no printers.
+in the list or not. A file with rooms but without `printers` offers the room list and
+leaves automatic printer discovery on; once it lists printers, discovery is off on every
+device, also in a room without printers (that room then has none).
 
 <!-- example: rooms.json -->
 ```json

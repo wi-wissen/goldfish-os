@@ -331,29 +331,34 @@ class SetupWindow(Adw.ApplicationWindow):
                         "nicht in der Raumliste: bekommt die Standarddrucker")
         this.add(self.info_row(tr("Room", "Raum"), room or "?", status))
         page.add(this)
-        if self.rooms is None:
+        if not config.printers_from_rooms(self.rooms):
             box = group(
                 title=tr("Automatic search", "Automatische Suche"),
-                description=tr("Printers in the network are found automatically (no rooms.json). ",
-                               "Drucker im Netzwerk werden automatisch gefunden (keine rooms.json). ")
+                description=(tr("Printers in the network are found automatically (no rooms.json). ",
+                                "Drucker im Netzwerk werden automatisch gefunden (keine rooms.json). ")
+                             if self.rooms is None else
+                             tr("Printers in the network are found automatically (rooms.json lists no printers). ",
+                                "Drucker im Netzwerk werden automatisch gefunden (rooms.json nennt keine Drucker). "))
                 + self.hint("rooms.json"))
             box.add(self.info_row(tr("Printers found in the network", "Im Netzwerk gefundene Drucker"),
                                     tr("Shown in the print dialog of every app.", "Erscheinen im Druckdialog jeder App.")))
             page.add(box)
-            return page
-        chosen = config.printers_for_room(self.rooms, room)
-        box = group(
-            title=tr("Printers of this device", "Drucker dieses Geräts"),
-            description=tr("Only these printers are set up; automatic search is off. ",
-                           "Nur diese Drucker werden eingerichtet; die automatische Suche ist aus. ")
-            + self.hint("rooms.json"))
-        for index, printer in enumerate(chosen):
-            box.add(self.info_row(printer.get("description") or printer["name"],
-                                    f"{printer['name']} · {printer['uri']}",
-                                    tr("default", "Standard") if index == 0 else None))
-        if not chosen:
-            box.add(self.info_row(tr("No printer for this room", "Kein Drucker für diesen Raum")))
-        page.add(box)
+            if self.rooms is None:
+                return page
+        else:
+            chosen = config.printers_for_room(self.rooms, room)
+            box = group(
+                title=tr("Printers of this device", "Drucker dieses Geräts"),
+                description=tr("Only these printers are set up; automatic search is off. ",
+                               "Nur diese Drucker werden eingerichtet; die automatische Suche ist aus. ")
+                + self.hint("rooms.json"))
+            for index, printer in enumerate(chosen):
+                box.add(self.info_row(printer.get("description") or printer["name"],
+                                        f"{printer['name']} · {printer['uri']}",
+                                        tr("default", "Standard") if index == 0 else None))
+            if not chosen:
+                box.add(self.info_row(tr("No printer for this room", "Kein Drucker für diesen Raum")))
+            page.add(box)
         rooms = group(title=tr("Rooms of the school", "Räume der Schule"))
         for entry in self.rooms.get("rooms", []):
             printers = ", ".join(entry.get("printers", [])) or tr("no printer", "kein Drucker")
