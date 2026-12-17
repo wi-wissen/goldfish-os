@@ -178,6 +178,9 @@ the app once (open the app while it is on), so the teacher PC knows its address.
 - [ ] A device **without** the key (one that did not read the stick, or one where you
       read a stick without `classroom.json`): no app *Klassenraum*, it does not appear in
       the app of the other devices, no indicator.
+- [ ] On a pupil device with **Internet gesperrt** on, as `schule` open a terminal and
+      run `firewall-cmd --policy goldfish-classroom-nointernet --add-disable`: it is
+      refused (*Authorization failed*); the internet stays blocked.
 
 ## 11. Network
 
