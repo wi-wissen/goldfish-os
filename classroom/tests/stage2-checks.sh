@@ -147,7 +147,7 @@ peer s2-drives-off 'send:{"cmd":"drives","on":false}' wait:2
 # "Meine Dateien" with a configuration of its own: it follows DrivesLocked
 # and refuses to sign in while it is true.
 nd_conf=$(mktemp)
-echo '[{"name": "Test", "drives": [{"name": "Tausch", "url": "smb://10.77.0.2/tausch"}]}]' > "$nd_conf"
+echo '{"version": 1, "services": [{"name": "Test", "drives": [{"name": "Tausch", "url": "smb://10.77.0.2/tausch"}]}]}' > "$nd_conf"
 chmod 0644 "$nd_conf"
 sed "s#^CONFIG = .*#CONFIG = \"$nd_conf\"#" "$src/netdrives/goldfish-netdrives" > /tmp/goldfish-netdrives-test
 chmod 0755 /tmp/goldfish-netdrives-test
