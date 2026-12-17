@@ -514,20 +514,27 @@ as_schule "gsettings set org.gnome.desktop.a11y.applications screen-keyboard-ena
 sleep 4
 screenshot b-osk.png
 probe b-osk.json > /dev/null
-result B-osk "$([ "$(jget "$artifacts/b-osk.json" "d['oskVisible']")" = False ] && echo blocked || echo NOT-blocked)" "screen-keyboard-enabled=true while locked: OSK visible $(jget "$artifacts/b-osk.json" "d['oskVisible']"), cover $(cover_share b-osk.png) (b-osk.png)"
+result B-osk "$(python3 -c "import sys; sys.exit(0 if float('$(cover_share b-osk.png)') > 0.85 else 1)" && echo blocked || echo NOT-blocked)" "screen-keyboard-enabled=true while locked: keyboardBox visible flag $(jget "$artifacts/b-osk.json" "d['oskVisible']"), screen cover $(cover_share b-osk.png) (b-osk.png)"
 as_schule "gsettings reset org.gnome.desktop.a11y.applications screen-keyboard-enabled"
 
 log "B: second monitor plugged in while locked"
-monitor "device_add virtio-gpu-pci,id=gpu2,bus=rp1,xres=1280,yres=800" | tee "$artifacts/b-hotplug.txt"
+# QEMU cannot hot-plug a display device (virtio-gpu-pci: "does not support
+# hotplugging"). Instead Mutter gets a virtual monitor (ScreenCast
+# RecordVirtual, is-platform), which GNOME handles like a monitor that was
+# plugged in; its picture comes back as frames.
+in_session spike-virtual "$(agent capture --virtual --mode thumb --out /tmp/spike-out/b-virtual-monitor --duration 25) > /tmp/spike-out/b-virtual-monitor.log 2>&1"
 sleep 12
 probe b-hotplug.json > /dev/null
 screenshot b-monitor1-after-hotplug.png
-screenshot b-monitor2.png gpu2
+sleep 16
+probe b-hotplug-after.json > /dev/null
+vm_root "cat /tmp/spike-out/b-virtual-monitor.log" > "$artifacts/b-virtual-monitor.log"
+vm_root "cat \$(ls /tmp/spike-out/b-virtual-monitor/full-s1-1.png 2> /dev/null || ls /tmp/spike-out/b-virtual-monitor/thumb-*.png | tail -n 1)" > "$artifacts/b-virtual-monitor-frame.png" 2> /dev/null
 nmon=$(jget "$artifacts/b-hotplug.json" "len(d['monitors'])")
 if [ "${nmon:-1}" -ge 2 ]; then
-    result B-monitor "$([ "$(jget "$artifacts/b-hotplug.json" "d['covers'] >= 2 and d['ourGrabOnTop']")" = True ] && echo blocked || echo NOT-blocked)" "hot-plugged second GPU/monitor: monitors $(jget "$artifacts/b-hotplug.json" "d['monitors']"), covers $(jget "$artifacts/b-hotplug.json" "d['covers']"), second screen cover $(cover_share b-monitor2.png) (b-monitor2.png)"
+    result B-monitor "$([ "$(jget "$artifacts/b-hotplug.json" "d['covers'] >= 2 and d['ourGrabOnTop']")" = True ] && python3 -c "import sys; sys.exit(0 if float('$(cover_share b-virtual-monitor-frame.png)') > 0.85 else 1)" && echo blocked || echo NOT-blocked)" "monitor added while locked (virtual): monitors $(jget "$artifacts/b-hotplug.json" "d['monitors']"), covers $(jget "$artifacts/b-hotplug.json" "d['covers']"), picture of the new monitor covered $(cover_share b-virtual-monitor-frame.png); after removal monitors $(jget "$artifacts/b-hotplug-after.json" "d['monitors']"), covers $(jget "$artifacts/b-hotplug-after.json" "d['covers']") (b-virtual-monitor-frame.png, b-hotplug*.json)"
 else
-    result B-monitor "could-not-test" "QEMU device_add of a second virtio-gpu did not give GNOME a second monitor (monitors: $(jget "$artifacts/b-hotplug.json" "d['monitors']")); b-hotplug.txt"
+    result B-monitor "could-not-test" "no second monitor appeared (b-virtual-monitor.log, b-hotplug.json)"
 fi
 
 log "B: the pupil calls Unlock on the session bus"
@@ -637,7 +644,7 @@ kill "$http_pid" 2> /dev/null
 log "C3: Wake-on-LAN settings"
 {
     for c in $(vm_ssh "nmcli -t -f UUID,TYPE connection show | awk -F: '\$2==\"802-3-ethernet\" {print \$1}'"); do
-        vm_ssh "nmcli -f connection.id,GENERAL.DEVICES,connection.read-only,802-3-ethernet.wake-on-lan connection show $c" 2>&1
+        vm_ssh "nmcli -f connection.id,GENERAL.DEVICES,802-3-ethernet.wake-on-lan connection show $c" 2>&1
     done
     vm_root "for d in /sys/class/net/e*; do n=\$(basename \$d); echo \"--- ethtool \$n\"; ethtool \$n 2>&1 | grep -i wake; done"
     echo "--- global default magic (NetworkManager conf.d), then connections reactivated"
@@ -658,7 +665,18 @@ in_session spike-inhibit "systemd-inhibit --what=shutdown:sleep --mode=block --w
 sleep 4
 vm_root "systemd-inhibit --list --no-pager" > "$artifacts/c4-inhibitors.txt" 2>&1
 old=$(boot_id)
-req=$(vm_root "date +%s.%N; systemd-run --quiet --unit=spike-remote-reboot busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager Reboot b false" | head -n 1)
+# First the plain logind call (what a root service would do with D-Bus).
+vm_root "systemd-run --quiet --unit=spike-remote-reboot-1 busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager Reboot b false"
+sleep 15
+if [ "$(boot_id)" = "$old" ]; then
+    vm_root "journalctl -b --no-pager -o cat -u spike-remote-reboot-1" > "$artifacts/c4-attempt1.txt" 2>&1
+    result C4a "does-not-work" "logind Reboot(false) from a root unit while a pupil process holds a block inhibitor: no restart after 15 s: $(tr '\n' ' ' < "$artifacts/c4-attempt1.txt" | cut -c1-200)"
+    req=$(vm_root "date +%s.%N; systemd-run --quiet --unit=spike-remote-reboot-2 systemctl reboot --check-inhibitors=no" | head -n 1)
+    how="systemctl reboot --check-inhibitors=no"
+else
+    req=""
+    how="logind Reboot(false)"
+fi
 t0=$SECONDS
 sleep 2
 screenshot c4-2s-after-reboot-request.png
@@ -666,13 +684,18 @@ if wait_for_ssh "$old"; then
     up=$((SECONDS - t0))
     vm_root "journalctl -b -1 --no-pager -o short-unix -u systemd-logind" > "$artifacts/c4-logind.txt" 2>&1
     started=$(grep -i -E 'System is rebooting|will reboot now' "$artifacts/c4-logind.txt" | head -n 1 | awk '{print $1}')
-    delay=$(echo "${started:-0} - ${req:-0}" | bc)
-    result C4 "works" "logind Reboot from a root unit with a pupil's block inhibitor: shutdown began ${delay} s after the request, VM back over SSH after ${up} s; no dialog (c4-2s-after-reboot-request.png, c4-inhibitors.txt, c4-logind.txt)"
+    delay=$( [ -n "$req" ] && [ -n "$started" ] && echo "$started - $req" | bc)
+    result C4 "works" "${how} from a root unit with the pupil's block inhibitor: shutdown began ${delay:-?} s after the request, VM back over SSH after ${up} s; no dialog (c4-2s-after-reboot-request.png, c4-inhibitors.txt, c4-logind.txt)"
 else
-    result C4 "does-not-work" "VM did not come back after Reboot"
+    result C4 "does-not-work" "VM did not come back after ${how}"
 fi
 session=$(wait_for_desktop)
 sleep 15
+log "C1b: DNS-SD after the restart"
+timeout 20 avahi-browse --resolve --terminate --parsable _goldfish-classroom._tcp > "$artifacts/c1b-avahi-after-reboot.txt" 2>&1
+timeout 10 avahi-resolve --name test-01.local >> "$artifacts/c1b-avahi-after-reboot.txt" 2>&1
+result C1b "info" "after a restart: $(grep '^=' "$artifacts/c1b-avahi-after-reboot.txt" | grep IPv4 | head -n 1 | cut -d';' -f4,7,8,10 | cut -c1-160); $(tail -n 1 "$artifacts/c1b-avahi-after-reboot.txt")"
+vm_root "install -d -m 1777 /tmp/spike-out"
 
 log "B-power: power button while locked"
 vm_root "systemd-run --unit=spike-lockd --collect python3 -I ${spike}/lockd.py" > /dev/null 2>&1
@@ -700,14 +723,32 @@ in_session spike-doc "python3 -I ${spike}/doc.py --title 'Mein Dokument'" > /dev
 sleep 3
 fetch_out
 vm_root "journalctl -b --no-pager -o short-monotonic _UID=1000" > "$artifacts/journal-schule-last-boot.log" 2>&1
-qpid=$(cat "$work/qemu.pid")
+vm_root "journalctl -b --no-pager -o short-monotonic -u gdm -u avahi-daemon -u NetworkManager -u firewalld -u systemd-logind" > "$artifacts/journal-system-last-boot.log" 2>&1
+qpid=$(sudo cat "$work/qemu.pid")
+[ -n "$qpid" ] || die "no QEMU pid"
 vm_root "systemd-run --quiet --unit=spike-remote-poweroff busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PowerOff b false"
 t0=$SECONDS
 while sudo kill -0 "$qpid" 2> /dev/null && [ $((SECONDS - t0)) -lt 180 ]; do sleep 1; done
 if sudo kill -0 "$qpid" 2> /dev/null; then
     result C5 "does-not-work" "VM still running 180 s after PowerOff"
 else
-    result C5 "works" "logind PowerOff from a root unit: VM was off $((SECONDS - t0)) s after the request, no countdown"
+    result C5 "works" "logind PowerOff from a root unit (no inhibitor): QEMU process gone $((SECONDS - t0)) s after the request, no countdown"
+fi
+log "B-power control: power button without the lock"
+start_vm
+if wait_for_ssh; then
+    session=$(wait_for_desktop)
+    sleep 15
+    old=$(boot_id)
+    monitor "system_powerdown" > /dev/null
+    sleep 4
+    screenshot b-power-control-4s.png
+    sleep 20
+    if [ -n "$(boot_id)" ] && [ "$(boot_id)" = "$old" ]; then
+        result B-power0 "info" "control without lock: power button -> device still on after 24 s (b-power-control-4s.png)"
+    else
+        result B-power0 "info" "control without lock: power button -> device shut down (b-power-control-4s.png)"
+    fi
 fi
 trap - EXIT
 sudo chown -R "$(id -u):$(id -g)" "$artifacts" 2> /dev/null || true

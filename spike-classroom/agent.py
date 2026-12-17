@@ -12,6 +12,8 @@
 #   org.gnome.Mutter.RemoteDesktop session (as gnome-remote-desktop does).
 #   --recording sets the stream property is-recording (GNOME Shell then
 #   shows its "recording" indicator instead of "screen sharing").
+#   --virtual: record a new virtual monitor (RecordVirtual) instead of the
+#   primary one; for GNOME this is a second monitor plugged in.
 #   --reconnect: when the session is closed (for example the pupil clicked
 #   the stop button in the panel) start a new one after 3 s.
 # inject: RemoteDesktop session + linked screen cast (needed for absolute
@@ -81,8 +83,19 @@ class Agent:
         stream_props = {"cursor-mode": GLib.Variant("u", 1)}
         if a.recording:
             stream_props["is-recording"] = GLib.Variant("b", True)
-        self.stream_path = self.call(SC, self.sc_path, SC + ".Session", "RecordMonitor",
-                                     GLib.Variant("(sa{sv})", ("", stream_props)), "(o)")[0]
+        if a.virtual:
+            # A virtual monitor: GNOME treats it like a monitor that was just
+            # plugged in (is-platform), 1280x800.
+            stream_props["is-platform"] = GLib.Variant("b", True)
+            stream_props["modes"] = GLib.Variant("aa{sv}", [{
+                "size": GLib.Variant("(uu)", (1280, 800)),
+                "refresh-rate": GLib.Variant("d", 60.0),
+                "is-preferred": GLib.Variant("b", True)}])
+            self.stream_path = self.call(SC, self.sc_path, SC + ".Session", "RecordVirtual",
+                                         GLib.Variant("(a{sv})", (stream_props,)), "(o)")[0]
+        else:
+            self.stream_path = self.call(SC, self.sc_path, SC + ".Session", "RecordMonitor",
+                                         GLib.Variant("(sa{sv})", ("", stream_props)), "(o)")[0]
         self.subscribe(SC, SC + ".Stream", "PipeWireStreamAdded", self.stream_path,
                        self.on_stream_added)
         if a.rd:
@@ -151,15 +164,18 @@ class Agent:
         else:
             tail = ("videoconvert ! videoscale ! video/x-raw,width=1280,height=720 ! "
                     "jpegenc quality=70 ! appsink name=sink emit-signals=true sync=false")
+        # Second branch: a full-size PNG every 10 s (the first three are kept).
         desc = (f"pipewiresrc path={node} do-timestamp=true keepalive-time=1000 "
                 f"! video/x-raw{rate} ! tee name=t "
                 f"t. ! queue leaky=downstream max-size-buffers=2 ! {tail} "
-                f"t. ! queue leaky=downstream max-size-buffers=1 ! videoconvert ! pngenc snapshot=true ! "
-                f"filesink location={a.out}/full-{self.sessions}.png")
+                f"t. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! "
+                f"video/x-raw,framerate=1/10 ! videoconvert ! pngenc ! "
+                f"appsink name=full emit-signals=true sync=false")
         log("pipeline", desc=desc)
         self.pipeline = Gst.parse_launch(desc)
         sink = self.pipeline.get_by_name("sink")
         sink.connect("new-sample", self.on_sample)
+        self.pipeline.get_by_name("full").connect("new-sample", self.on_full)
         pbus = self.pipeline.get_bus()
         pbus.add_signal_watch()
         pbus.connect("message::error", lambda b, m: log("gst-error", error=str(m.parse_error())))
@@ -188,6 +204,20 @@ class Agent:
         if self.frames % 10 == 0 or self.args.mode == "thumb":
             log("frame", n=self.frames, session=self.sessions,
                 rate=round(self.frames / max(now - self.first_frame_t, 0.001), 2))
+        return Gst.FlowReturn.OK
+
+    def on_full(self, sink):
+        sample = sink.emit("pull-sample")
+        self.full = getattr(self, "full", 0) + 1
+        if self.full <= 3:
+            s = sample.get_caps().get_structure(0)
+            buf = sample.get_buffer()
+            ok, info = buf.map(Gst.MapFlags.READ)
+            if ok:
+                with open(f"{self.args.out}/full-s{self.sessions}-{self.full}.png", "wb") as f:
+                    f.write(info.data)
+                buf.unmap(info)
+            log("full-frame", n=self.full, width=s.get_value("width"), height=s.get_value("height"))
         return Gst.FlowReturn.OK
 
     def run_capture(self):
@@ -262,6 +292,7 @@ def main():
     c.add_argument("--recording", action="store_true")
     c.add_argument("--reconnect", action="store_true")
     c.add_argument("--max-rate", default="")
+    c.add_argument("--virtual", action="store_true")
     i = sub.add_parser("inject")
     i.add_argument("--out", required=True)
     i.add_argument("actions", nargs="+")
@@ -269,6 +300,7 @@ def main():
     args.recording = getattr(args, "recording", False)
     args.reconnect = getattr(args, "reconnect", False)
     args.max_rate = getattr(args, "max_rate", "")
+    args.virtual = getattr(args, "virtual", False)
     log("start", cmd=args.cmd, uid=os.getuid(), bus=os.environ.get("DBUS_SESSION_BUS_ADDRESS"))
     try:
         a = Agent(args)
