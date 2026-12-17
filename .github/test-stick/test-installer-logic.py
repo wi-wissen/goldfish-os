@@ -242,6 +242,12 @@ BAD_FILES = {
                                "classroom.json", 2, "example"),
     "school key with a public key": ({"classroom.json": '{"version": 1,\n"private_key": "ssh-ed25519 AAAA"}'},
                                      "classroom.json", 2, "BEGIN OPENSSH"),
+    "school key without its line ends": ({"classroom.json": '{"version": 1,\n"private_key": "-----BEGIN OPENSSH '
+                                                            'PRIVATE KEY----- b3BlbnNzaC1rZXktdjE -----END OPENSSH '
+                                                            'PRIVATE KEY-----"}'},
+                                         "classroom.json", 2, "BEGIN OPENSSH"),
+    "classroom.json without the key": ({"classroom.json": '{"version": 1,\n"public_key": "x"}'},
+                                       "classroom.json", (1, 2), "public_key"),
     "empty file": ({"network.json": ""}, "network.json", 0, "empty"),
     "UTF-16 without byte order mark": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'
                                                        .encode("utf-16-le")},

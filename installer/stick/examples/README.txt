@@ -24,9 +24,10 @@ optional. Without a file the default applies:
   netdrives.json  network drives for the sign-in window "Meine Dateien"
                   (without it: the window does not start)
   classroom.json  the school key of the app "Klassenraum" (lock and view the
-                  devices of a room); generate it with config-editor.html
-                  ("Generate key"). The installer refuses "generate-me".
-                  Without it: no classroom management.
+                  devices of a room); generate it ONCE with
+                  config-editor.html ("Generate key") and put the same file
+                  on every stick of the school. The installer refuses
+                  "generate-me". Without it: no classroom management.
 
 The installer checks every file before it erases anything and names the
 file, the line and the reason of a problem. Write true/false and numbers
@@ -45,7 +46,8 @@ anpassen. Nur Dateien auf der obersten Ebene zählen, jede ist optional.
 device.json nur für EIN Gerät verwenden (ohne die Datei fragt der Installer
 nach Raum und Nummer). admin.json und network.json enthalten Passwörter,
 classroom.json einen geheimen Schlüssel: den Stick sicher aufbewahren.
-classroom.json mit config-editor.html erzeugen ("Schlüssel erzeugen").
+classroom.json EINMAL mit config-editor.html erzeugen ("Schlüssel erzeugen")
+und dieselbe Datei auf jeden Stick der Schule legen.
 Der Installer prüft alle Dateien, bevor er etwas löscht, und nennt bei
 einem Fehler Datei, Zeile und Grund.
 config-editor.html öffnet sich in jedem Browser und füllt die Dateien ohne
