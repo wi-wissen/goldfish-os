@@ -29,10 +29,14 @@ Save as UTF-8 (the default of Notepad); a name that Windows saved as
 ".json.txt" is fine. secrets.json holds passwords: keep the stick in a safe
 place. Details: https://goldfish-os.wi7.net/config/
 
+config-editor.html opens in any browser and fills in and checks these files
+without the internet; nothing leaves the computer.
+
 Deutsch: Die benötigten Dateien aus diesem Ordner auf die oberste Ebene des
 Laufwerks GOLDFISH kopieren (neben inventory.csv) und mit einem Texteditor
 anpassen. Nur Dateien auf der obersten Ebene zählen, jede ist optional.
 device.json nur für EIN Gerät verwenden (ohne die Datei fragt der Installer
 nach Raum und Nummer). secrets.json enthält Passwörter: den Stick sicher
 aufbewahren. Der Installer prüft alle Dateien, bevor er etwas löscht, und
-nennt bei einem Fehler Datei, Zeile und Grund.
+nennt bei einem Fehler Datei, Zeile und Grund. config-editor.html öffnet sich
+in jedem Browser und füllt die Dateien ohne Internet aus und prüft sie.
