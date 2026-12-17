@@ -181,6 +181,33 @@ screenshot() {
     log "screenshot $1"
 }
 
+# Runs a group of checks (a function that ends with fail at its first
+# failure) in a subshell, so that a failure there does not end the run: it
+# is recorded with its reason and a screenshot, RECOVERY cleans up, and the
+# run goes on. The job fails at the end with the list of failed checks.
+failed_checks=()
+run_check() { # name function [recovery]
+    local rc reason
+    set +e
+    (
+        set -e
+        "$2"
+    ) 2>&1 | tee "$artifacts/$1.log"
+    rc=${PIPESTATUS[0]}
+    set -e
+    [ "$rc" -ne 0 ] || return 0
+    reason=$(grep -o 'FAIL: .*' "$artifacts/$1.log" | tail -n 1 | cut -c 7- || true)
+    screenshot "failed-$1.png" || true
+    failed_checks+=("$1: ${reason:-ended with status ${rc}} ($1.log, failed-$1.png)")
+    echo "(recorded; the run goes on)"
+    [ -z "${3:-}" ] || "$3" || true
+}
+report_failed_checks() {
+    [ "${#failed_checks[@]}" -gt 0 ] || return 0
+    echo "::error::${#failed_checks[@]} check group(s) failed:"
+    printf '  %s\n' "${failed_checks[@]}"
+}
+
 # Presses keys on the VM's keyboard, as a person would, for example
 # "meta_l" (the Super key) or "ret".
 press() {
@@ -410,6 +437,7 @@ finish() {
     vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-schule.log" 2>&1 || true
     vm_root "coredumpctl --no-pager list" > "$artifacts/coredumps.txt" 2>&1 || true
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
+    report_failed_checks
 }
 trap finish EXIT
 
@@ -3142,6 +3170,9 @@ pass "check 9: with a failed reset and setup, schule is not logged in, the login
 
 fi # section system
 echo
+# The checks run with run_check went on after a failure: fail now (finish
+# lists them).
+[ "${#failed_checks[@]}" -eq 0 ] || exit 1
 if [ -n "${GOLDFISH_TEST_ONLY:-}" ]; then
     echo "The checks of ${GOLDFISH_TEST_ONLY} passed (only these groups ran)."
 else
