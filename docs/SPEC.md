@@ -118,6 +118,7 @@ The image is Fedora Silverblue 45 (GNOME, Wayland) plus the items below. Desktop
 | Impression | Flathub `io.gitlab.adhami3310.Impression` | Writing image files to USB sticks, for example the installer |
 | LocalSend | Flathub `org.localsend.localsend_app` | Sending files between nearby devices and phones; the firewall opens port 53317 for it; shows other devices the device name instead of a random alias |
 | Network Displays | Flathub `org.gnome.NetworkDisplays` | Sending the screen to Miracast and Chromecast projectors |
+| Connections | Flathub `org.gnome.Connections` | Remote desktop client (RDP and VNC), for example to reach a Windows server of the school (maintainer's decision) |
 | Device Info | own tool in the image | Device name, running version, update state |
 
 All apps are available in both accounts.

@@ -36,6 +36,8 @@ net.nokyan.Resources
 io.gitlab.adhami3310.Impression
 org.localsend.localsend_app
 org.gnome.NetworkDisplays
+# RDP and VNC client, for example to reach a Windows server of the school.
+org.gnome.Connections
 
 # The GTK 3 theme adw-gtk3 for Flatpak apps (see dconf/local.d/00-goldfish-desktop).
 org.gtk.Gtk3theme.adw-gtk3

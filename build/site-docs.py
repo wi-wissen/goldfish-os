@@ -484,6 +484,7 @@ APP_NAMES = {
     "io.gitlab.adhami3310.Impression": ("Impression", "Impression"),
     "org.localsend.localsend_app": ("LocalSend", "LocalSend"),
     "org.gnome.NetworkDisplays": ("Network Displays", "Netzwerkbildschirme"),
+    "org.gnome.Connections": ("Connections", "Verbindungen"),
     "org.gtk.Gtk3theme.adw-gtk3": ("adw-gtk3 (look of older apps, not an app)", "adw-gtk3 (Aussehen älterer Apps, keine App)"),
 }
 
