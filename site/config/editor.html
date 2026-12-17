@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g/gUcqBRhS/vcHGtuy5kb+7bKGBbIy0ROUWNkjv3xyc=' 'sha256-wvm4Eg1Y43VL3tgDXNCzcZCk3Jj+73WzWtHpnP2ghVU='; style-src 'sha256-7bPJInHps0x/Klh0iDJ68lqcZ5WSL7aPokVAGAV2ixc='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g/gUcqBRhS/vcHGtuy5kb+7bKGBbIy0ROUWNkjv3xyc=' 'sha256-vkRwygs2H2pFXTIB4muUe7AEE/V1PHCQvbKb6mXLgmY='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -51,7 +51,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .button:focus
 .note { font-size: .9rem; color: var(--muted); margin: 0 0 .75rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .5rem .9rem; }
 .field { display: flex; flex-direction: column; gap: .15rem; margin: 0 0 .5rem; min-width: 0; }
-.field > span.label { font-weight: 600; font-size: .95rem; }
+.field > .label { font-weight: 600; font-size: .95rem; }
 .hint { font-size: .85rem; color: var(--muted); }
 input[type="text"], input[type="password"], textarea { font: inherit; width: 100%; min-width: 0; border: 1px solid #8a96b0; border-radius: 8px; padding: .4rem .55rem; background: #fff; color: var(--navy); }
 textarea { min-height: 6rem; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .9rem; }
@@ -1180,8 +1180,13 @@ var GoldfishCore = (function () {
     });
     return e;
   }
+  var ids = 0;
   function field(label, input, hint) {
-    return el("label", { cls: "field", kids: [el("span", { cls: "label", text: label }), input, hint ? el("span", { cls: "hint", text: hint }) : null] });
+    var id = "f" + (++ids);
+    input.id = id;
+    var help = hint ? el("span", { cls: "hint", id: id + "-hint", text: hint }) : null;
+    if (help) input.setAttribute("aria-describedby", help.id);
+    return el("div", { cls: "field", kids: [el("label", { cls: "label", "for": id, text: label }), input, help] });
   }
   function check(label, checked, onChange, disabled) {
     var box = el("input", { type: "checkbox", checked: !!checked, disabled: !!disabled, on: { change: function () { onChange(box.checked); } } });
@@ -1347,9 +1352,12 @@ var GoldfishCore = (function () {
   function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }
 
   FORMS.rooms = function (topic, m) {
-    var printers = m.get("printers"), rooms = m.get("rooms");
-    var defined = Array.isArray(printers) ? printers.filter(isMap).map(function (p) { return p.get("name"); })
-      .filter(function (n) { return typeof n === "string" && n; }) : [];
+    var printers = m.get("printers"), rooms = m.get("rooms"), defined = [];
+    function definedNames() {
+      var list = m.get("printers");
+      return Array.isArray(list) ? list.filter(isMap).map(function (p) { return p.get("name"); })
+        .filter(function (n) { return typeof n === "string" && n; }) : [];
+    }
 
     // Every list of printer names in the file (of the rooms and the default).
     function refLists() {
@@ -1409,7 +1417,7 @@ var GoldfishCore = (function () {
       printerItems.push(item(t("printer") + " " + (i + 1), remove, [el("div", { cls: "grid", kids: [
         field(t("pName"), text(topic, p, "name", { order: order,
           after: function (v) { renameRefs(old, v); old = v; },
-          onchange: function () { render(topic); } }), t("pNameHint")),
+          onchange: function () { redrawRooms(); } }), t("pNameHint")),
         field(t("pUri"), text(topic, p, "uri", { order: order }), t("pUriHint")),
         field(t("pDesc"), text(topic, p, "description", { order: order, emptyDeletes: true })),
         field(t("pLoc"), text(topic, p, "location", { order: order, emptyDeletes: true }))] })]));
@@ -1419,6 +1427,10 @@ var GoldfishCore = (function () {
       restructure(topic);
     }));
 
+    // The rooms and the default printers; drawn again (without the printers
+    // above, which keeps the focus) when a printer's name changes.
+    function roomParts() {
+    defined = definedNames();
     var roomItems = [];
     if (m.has("rooms") && !Array.isArray(rooms)) roomItems.push(wrongPart(topic, function () { m.set("rooms", []); }));
     else (rooms || []).forEach(function (r, i) {
@@ -1439,10 +1451,18 @@ var GoldfishCore = (function () {
     var defaults = m.has("default_printers") && !Array.isArray(m.get("default_printers"))
       ? wrongPart(topic, function () { m.delete("default_printers"); }) : choose(m, "default_printers", ORDER.rooms);
 
-    return [el("p", { cls: "note", text: t("roomsNote") }),
-      el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) }),
-      el("fieldset", { kids: [el("legend", { text: t("roomsList") })].concat(roomItems) }),
+    return [el("fieldset", { kids: [el("legend", { text: t("roomsList") })].concat(roomItems) }),
       el("fieldset", { kids: [el("legend", { text: t("defaults") }), el("p", { cls: "hint", text: t("defaultsHint") }), defaults] })];
+    }
+    var parts = roomParts();
+    function redrawRooms() {
+      var fresh = roomParts();
+      parts.forEach(function (old, i) { old.replaceWith(fresh[i]); });
+      parts = fresh;
+    }
+
+    return [el("p", { cls: "note", text: t("roomsNote") }),
+      el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) })].concat(parts);
   };
 
   FORMS.netdrives = function (topic, m) {
