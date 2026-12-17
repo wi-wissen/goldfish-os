@@ -214,6 +214,12 @@ nd_localsend_alias() {
 
 log "check 30a: without netdrives.json nothing of My files runs or shows"
 vm_root "test ! -e /etc/goldfish/config/netdrives.json" || fail "the image or the setup left a netdrives.json"
+# The session of the first boot started with the package's netdrives.json
+# (check 29), which run-test.sh then set aside: restart, so that this
+# session starts without the file.
+reboot_vm
+wait_for_desktop
+sleep 15
 vm_ssh "systemctl --global is-enabled goldfish-netdrives.service" | grep -q enabled ||
     fail "goldfish-netdrives.service is not enabled for user sessions"
 vm_ssh "test -f /usr/share/gnome-shell/extensions/goldfish-netdrives@wi-wissen.github.io/extension.js" ||
