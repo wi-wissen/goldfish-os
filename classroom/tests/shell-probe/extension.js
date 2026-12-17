@@ -1,0 +1,70 @@
+// TEST ONLY (classroom/tests/container-test.sh): reports what the classroom
+// extension shows in the top bar, so that the container test reads it
+// instead of a screenshot. Not part of the image.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import St from 'gi://St';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+const UUID = 'goldfish-classroom@wi-wissen.github.io';
+const OUT = '/tmp/goldfish-shell-probe.json';
+const OPEN = '/tmp/goldfish-shell-probe-open';
+// The overview the headless session starts in hides windows (for screenshots).
+const NO_OVERVIEW = '/tmp/goldfish-shell-probe-no-overview';
+
+function texts(actor) {
+    const found = [];
+    const walk = a => {
+        if (!a.visible)
+            return;
+        if (a instanceof St.Label && a.text)
+            found.push(a.text);
+        for (const child of a.get_children())
+            walk(child);
+    };
+    walk(actor);
+    return found;
+}
+
+export default class ProbeExtension extends Extension {
+    enable() {
+        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+            this._report();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    disable() {
+        GLib.source_remove(this._timer);
+    }
+
+    _report() {
+        const main = Main.panel.statusArea[UUID];
+        const blocks = Main.panel.statusArea[`${UUID}-blocks`];
+        const state = {indicator: null, blocks: null, menu: null, open: false};
+        if (Main.overview.visible && GLib.file_test(NO_OVERVIEW, GLib.FileTest.EXISTS))
+            Main.overview.hide();
+        if (main) {
+            state.indicator = texts(main);
+            const wantOpen = GLib.file_test(OPEN, GLib.FileTest.EXISTS);
+            if (wantOpen && !main.menu.isOpen)
+                main.menu.open();
+            else if (!wantOpen && main.menu.isOpen)
+                main.menu.close();
+            state.open = main.menu.isOpen;
+            state.menu = main.menu._getMenuItems().filter(i => i.visible).map(i => ({
+                text: i.label?.text ?? '',
+                ornament: i._ornament ?? null,
+                reactive: i.reactive,
+                icon: i._icon?.icon_name ?? null,
+            }));
+        }
+        if (blocks)
+            state.blocks = texts(blocks);
+        const bytes = new TextEncoder().encode(JSON.stringify(state));
+        Gio.File.new_for_path(OUT).replace_contents(bytes, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION,
+            null);
+    }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Goldfish OS, classroom sign "Daumen runter": "Daumen hoch" upside down. -->
+  <g fill="#2e3436" transform="matrix(1 0 0 -1 0 16)">
+    <rect x="1" y="7" width="3" height="8" rx="1"/>
+    <path d="M5 7.5l2.6-5.2c.3-.7 1-1.1 1.7-1 .9.2 1.4 1 1.3 1.9L10.2 6H13c1.1 0 2 .9 2 2 0 .2 0 .3-.1.5l-1.3 5c-.2.9-1 1.5-1.9 1.5H6c-.6 0-1-.4-1-1z"/>
+  </g>
+</svg>

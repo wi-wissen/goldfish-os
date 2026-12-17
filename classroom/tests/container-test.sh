@@ -12,14 +12,14 @@
 # Needs podman with privileged containers (for the UTS namespace the app runs
 # in). A proxy's CA certificate for the build: CONTAINER_TEST_CA=FILE.
 # Another Fedora 45 image to build on (less to download and store):
-# CONTAINER_TEST_BASE=IMAGE.
+# CONTAINER_TEST_BASE=IMAGE. Another name for the container image:
+# CONTAINER_TEST_IMAGE=NAME.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out=${1:-$(mktemp -d)}
 mkdir -p "$out"
-# Another tag (and container name) for runs side by side: CONTAINER_TEST_IMAGE.
 image=${CONTAINER_TEST_IMAGE:-localhost/goldfish-classroom-test}
 
 build=(podman build -t "$image" -f "$here/Containerfile")

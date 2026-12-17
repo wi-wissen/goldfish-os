@@ -350,6 +350,10 @@ cr_32g() {
     pass "check 32g: without classroom.json no service, nothing on port 47100, no announcement, no key, no menu entry (classroom-off.txt, classroom-off.png)"
 }
 
-for cr_check in a b c d e f g; do
+# Stage 2 (power, internet block, drive lock, signs): 32h-32k, while the
+# device is still a pupil device with classroom.json.
+# shellcheck source=classroom-stage2-test.sh
+source "$here/classroom-stage2-test.sh"
+for cr_check in a b c d e h i j k f g; do
     run_check "classroom-32${cr_check}" "cr_32${cr_check}" cr_recover
 done

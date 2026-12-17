@@ -37,3 +37,17 @@
 .goldfish-classroom-controlled .goldfish-classroom-indicator-icon {
   color: #1B2B4B;
 }
+
+.goldfish-classroom-block-icon {
+  color: #FFB000;
+}
+
+.goldfish-classroom-block-item {
+  font-weight: bold;
+}
+
+/* The block mark on the orange "Lehrkraft steuert" pill: navy like the
+   rest of it, amber would vanish there. */
+.goldfish-classroom-controlled .goldfish-classroom-block-icon {
+  color: #1B2B4B;
+}

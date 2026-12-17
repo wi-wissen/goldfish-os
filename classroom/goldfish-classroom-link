@@ -14,15 +14,24 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
                   {"cmd": "view", "name": ..., "mode": "watch", "id": n}   a large view
                   {"cmd": "rfb", "name": ..., "size": n} + bytes for it
                   {"cmd": "endview", "name": ...}
+                  {"cmd": "wake", "name": ...}  Wake-on-LAN, see below
     to the app    {"type": "ready"}
                   {"type": "connected"|"closed", "name": ..., "reason": ...}
                   a message of the device with "name" added (state, frame)
                   {"type": "rfb", "name": ..., "id": n, "size": n} + bytes of the large view
                   {"type": "viewclosed", "name": ..., "id": n, "reason": ...}
+                  {"type": "known", "devices": [{"name", "room", "seat"}]}
+                  {"type": "woken", "name": ..., "sent": n}
 
 A large view is an SSH connection of its own to the device (command
 "view <mode>"), so that its pictures never wait behind the overview's; its
 bytes (RFB, goldfish_rfb.py) pass through here unchanged.
+
+The devices it was connected to are kept with their room, seat and wired
+MAC addresses in /var/lib/goldfish-classroom/devices.json (root only), so
+that the app can show and switch on devices that are off
+(goldfish_classroom_wol.py). The MAC addresses never leave this helper: the
+app asks for a device by name.
 
 The connections use OpenSSH with the options below: the device must show a
 host certificate for its name, signed with the school's key
@@ -40,11 +49,16 @@ import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_wol as wol  # noqa: E402
 
 NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
 IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 
 output_lock = threading.Lock()
+# What a device may be told besides lock and unlock
+# (goldfish_classroom_controls.py), and the keys its message may have.
+CONTROL_COMMANDS = ("power", "internet", "drives", "clear-sign")
+known = None   # wol.Known, in main()
 
 
 def emit(header, payload=None):
@@ -99,6 +113,10 @@ class Connection:
                         emit({"type": "connected", "name": self.name})
                         announced = True
                     header["name"] = self.name
+                    if header.get("type") == "state":
+                        macs = header.pop("macs", [])
+                        if known is not None:
+                            known.update(self.name, header.get("room", ""), header.get("seat", ""), macs)
                     emit(header, payload)
         except (gc.ProtocolError, OSError) as error:
             reason = str(error)
@@ -197,8 +215,8 @@ def handle_locked(name, header, payload):
         connections.pop(name).close()
     elif cmd == "send" and name in connections:
         message = header.get("message")
-        if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock"):
-            connections[name].send({"cmd": message["cmd"]})
+        if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock") + CONTROL_COMMANDS:
+            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on", "action")})
     elif cmd == "view" and name in connections and header.get("mode") in gc.VIEW_MODES \
             and isinstance(header.get("id"), int):
         connection = connections[name]
@@ -209,6 +227,9 @@ def handle_locked(name, header, payload):
         connections[name].view.send(payload)
     elif cmd == "endview" and name in connections and connections[name].view:
         connections[name].view.close()
+    elif cmd == "wake":
+        macs = known.macs(name) if known is not None else []
+        emit({"type": "woken", "name": name, "sent": wol.send_magic(macs) if macs else 0})
 
 
 def main():
@@ -218,7 +239,10 @@ def main():
     if not os.path.exists(gc.KEY):
         emit({"type": "unconfigured"})
         return 1
+    global known
+    known = wol.Known()
     emit({"type": "ready"})
+    emit({"type": "known", "devices": known.listing()})
     reader = gc.Reader()
     try:
         while True:

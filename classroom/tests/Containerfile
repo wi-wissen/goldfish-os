@@ -17,3 +17,7 @@ RUN update-ca-trust && dnf -y --setopt=install_weak_deps=False install \
 # A VNC client of its own for the large view's interoperability check
 # (gvnccapture of gtk-vnc); in the test container only, not in the image.
 RUN dnf -y --setopt=install_weak_deps=False install gvnc-tools && dnf clean all
+# Stage 2 (power, internet block, Wake-on-LAN): firewalld runs in the
+# container's own network namespace; a layer of its own, so that the one
+# above stays cached.
+RUN dnf -y --setopt=install_weak_deps=False install firewalld nftables iproute ethtool && dnf clean all

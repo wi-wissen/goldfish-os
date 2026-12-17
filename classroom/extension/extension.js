@@ -10,10 +10,12 @@
 //           keyboard shortcut, no overview, no notification gets through).
 //           Open windows stay as they are underneath.
 //   Viewed  one indicator in the panel, "Fernansicht aktiv", while a
-//           controlling device is connected.
-//   Controlled  the same indicator says "Lehrkraft steuert", in orange,
-//           while a controlling device has keyboard and mouse (large view
-//           in mode control).
+//           controlling device is connected. A click on it opens the signs
+//           ("Melden") and tells about the blocks (internet, network
+//           drives): controls.js.
+//   Controlled  the same indicator (same menu) says "Lehrkraft steuert", in
+//           orange, while a controlling device has keyboard and mouse
+//           (large view in mode control).
 //
 // While the service does not run (no classroom.json, a teacher PC), the
 // extension shows nothing. After GNOME Shell re-enables extensions it reads
@@ -46,6 +48,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {RemoteAccessApplet, ScreenSharingIndicator} from 'resource:///org/gnome/shell/ui/status/remoteAccess.js';
 
+import {Controls} from './controls.js';
+
 const BUS_NAME = 'io.github.wi_wissen.GoldfishOS.Classroom';
 const OBJECT_PATH = '/io/github/wi_wissen/GoldfishOS/Classroom';
 const INTERFACE = 'io.github.wi_wissen.GoldfishOS.Classroom1';
@@ -63,9 +67,8 @@ let controlled = false;
 const Indicator = GObject.registerClass(
 class GoldfishClassroomIndicator extends PanelMenu.Button {
     _init() {
-        // No menu: the indicator only tells.
-        super._init(0.5, 'Goldfish classroom', true);
-        this.reactive = false;
+        // Its menu: the signs and the blocks (controls.js).
+        super._init(0.5, 'Goldfish classroom', false);
         const box = new St.BoxLayout({style_class: 'goldfish-classroom-indicator-box'});
         this._icon = new St.Icon({
             icon_name: 'screen-shared-symbolic',
@@ -96,6 +99,7 @@ export default class GoldfishClassroomExtension extends Extension {
         this._indicator = null;
         this._proxy = null;
         this._cancellable = new Gio.Cancellable();
+        this._controls = new Controls(this);
 
         this._injections = new InjectionManager();
         this._injections.overrideMethod(RemoteAccessApplet.prototype, '_sync', original => function () {
@@ -143,6 +147,8 @@ export default class GoldfishClassroomExtension extends Extension {
         Main.uiGroup.disconnect(this._childId);
         this._unlock();
         this._setViewed(false, false);
+        this._controls.destroy();
+        this._controls = null;
         this._injections.clear();
         this._injections = null;
     }
@@ -159,6 +165,7 @@ export default class GoldfishClassroomExtension extends Extension {
         else
             this._unlock();
         this._setViewed(this._property('Viewed'), this._property('Controlled'));
+        this._controls.sync(this._proxy, this._indicator);
     }
 
     // --- "Fernansicht aktiv" ---------------------------------------------------
