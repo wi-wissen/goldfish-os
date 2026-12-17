@@ -13,7 +13,7 @@
     <description xml:lang="de">Bildschirme eines Raums ansehen und sperren</description>
     <message>Authentication is required to open the room overview</message>
     <message xml:lang="de">Zum Öffnen der Raumübersicht ist eine Anmeldung nötig</message>
-    <icon_name>video-display</icon_name>
+    <icon_name>io.github.wi_wissen.GoldfishOS.Classroom</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
