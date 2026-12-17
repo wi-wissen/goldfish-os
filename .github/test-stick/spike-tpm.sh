@@ -295,9 +295,10 @@ build_next() {
     sudo podman run --rm -v "$work/next:/out:z" quay.io/fedora/fedora:45 bash -euxc '
         dnf -y -q install cpio > /dev/null
         cd /tmp && dnf -y download --repo fedora grub2-efi-x64
-        f=$(rpm -qlp grub2-efi-x64-*.rpm | grep "/grubx64\.efi$" | head -n 1)
-        rpm2cpio grub2-efi-x64-*.rpm | cpio -idm ".$f"
-        cp ".$f" /out/grubx64-old.efi
+        mkdir x && cd x
+        rpm2cpio ../grub2-efi-x64-*.rpm | cpio -idmv "*grubx64.efi"
+        cp "$(find . -name grubx64.efi | head -n 1)" /out/grubx64-old.efi
+        cd ..
         ls grub2-efi-x64-*.rpm | sed "s/^grub2-efi-x64-//; s/\.x86_64\.rpm$//" > /out/grub-old-version'
     cat "$work/next/grub-old-version"
     sudo podman save --format oci-archive -o "$work/next/next.tar" localhost/goldfish-spike:next
