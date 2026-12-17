@@ -611,6 +611,7 @@ start_vm() {
         -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
         -serial file:"$artifacts/serial.log" \
         -monitor unix:"$work/monitor.sock",server,nowait \
+        -qmp unix:"$work/qmp.sock",server,nowait \
         -pidfile "$work/qemu.pid" -daemonize
 }
 start_vm

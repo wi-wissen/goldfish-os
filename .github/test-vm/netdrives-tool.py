@@ -9,9 +9,17 @@
         Prints "x y", the middle of the first word on the screenshot (or in
         the given part of it) that starts with WORD (tesseract, German and
         English). Exit status 1 if it is not found.
+    netdrives-tool.py click QMP-SOCKET X Y
+        Clicks at the point (of the 1920x1080 screen) with the USB tablet
+        "nd-tablet" that netdrives-test.sh plugs into the VM: absolute
+        positions through QEMU's QMP command input-send-event, so the click
+        lands where it should whatever the pointer settings are.
 """
 
+import json
+import socket
 import subprocess
+import time
 import sys
 import tempfile
 
@@ -80,7 +88,44 @@ def find_text(path, word, box=None):
     return None
 
 
+def qmp_click(path, x, y):
+    def send(conn, command, arguments=None):
+        message = {"execute": command}
+        if arguments:
+            message["arguments"] = arguments
+        conn.sendall(json.dumps(message).encode() + b"\n")
+        while True:  # skip events up to the answer
+            answer = json.loads(reader.readline())
+            if "return" in answer:
+                return
+            if "error" in answer:
+                raise RuntimeError(f"{command}: {answer['error']}")
+
+    def events(*evs):
+        send(conn, "input-send-event", {"device": "nd-tablet", "events": list(evs)})
+
+    def abs_(axis, value, size):
+        return {"type": "abs", "data": {"axis": axis, "value": round(value * 0x7FFF / (size - 1))}}
+
+    def btn(down):
+        return {"type": "btn", "data": {"button": "left", "down": down}}
+
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.connect(path)
+        reader = conn.makefile("r")
+        json.loads(reader.readline())  # greeting
+        send(conn, "qmp_capabilities")
+        events(abs_("x", x, 1920), abs_("y", y, 1080))
+        time.sleep(0.5)
+        events(btn(True))
+        time.sleep(0.15)
+        events(btn(False))
+
+
 def main():
+    if sys.argv[1] == "click":
+        qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
+        return 0
     command, path, what = sys.argv[1:4]
     box = tuple(int(v) for v in sys.argv[4:8]) or None
     found = find_dot(path, what) if command == "dot" else find_text(path, what, box)

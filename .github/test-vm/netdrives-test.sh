@@ -123,46 +123,14 @@ nd_type() { # text
     press "${keys[@]}"
 }
 
-# Clicks at a point of the 1920x1080 screen with the VM's PS/2 mouse, which
-# moves relatively: first into the bottom right corner, then by the distance
-# to the point, in small steps (with the flat acceleration profile set below,
-# one unit is one pixel).
-nd_move() { # x y
-    local i dx=$(($1 - 1919)) dy=$(($2 - 1079)) sx sy
-    for i in $(seq 30); do monitor "mouse_move 100 100"; done
-    sleep 0.3
-    while [ "$dx" -ne 0 ] || [ "$dy" -ne 0 ]; do
-        sx=$dx; [ "$sx" -lt -50 ] && sx=-50
-        sy=$dy; [ "$sy" -lt -50 ] && sy=-50
-        monitor "mouse_move $sx $sy"
-        dx=$((dx - sx)); dy=$((dy - sy))
-    done
-    sleep 0.5
-}
-
-nd_press() {
-    monitor "mouse_button 1"
-    sleep 0.15
-    monitor "mouse_button 0"
-    sleep 1
-}
-
+# Clicks at a point of the 1920x1080 screen. The PS/2 mouse of the VM moves
+# only relatively, and where the pointer ends up depends on the pointer
+# settings; a USB tablet, plugged in for this check, takes absolute positions
+# (QMP input-send-event, netdrives-tool.py click).
 nd_click() { # x y
-    nd_move "$1" "$2"
-    nd_press
-}
-
-# Records the raw events of the VM's mouse for a while (for the log, to tell
-# a pointer that does not arrive from a click that does nothing).
-nd_trace_mouse() { # seconds
-    vm_root "dev=\$(awk '/^N: Name=.*PS\/2.*Mouse/{m=1} m && /^H: Handlers=/{for(i=1;i<=NF;i++) if(\$i ~ /^event/) print \$i; exit}' /proc/bus/input/devices)
-        echo \"mouse device: \$dev\" > /run/nd-mouse.txt
-        systemd-run --quiet --collect --unit=nd-mouse-trace sh -c \"timeout $1 od -An -tx1 -w24 -v /dev/input/\$dev >> /run/nd-mouse.txt\"" || true
-}
-
-nd_mouse_report() { # file
-    vm_root "grep -E '^N: Name|^H: Handlers' /proc/bus/input/devices; cat /run/nd-mouse.txt" > "$artifacts/$1" 2>&1 || true
-    log "mouse events: $(grep -c ' 02 00 0[01] 00 ' "$artifacts/$1") moves, $(grep -c ' 01 00 10 01 ' "$artifacts/$1") button events (in $1)"
+    sudo python3 "$here/netdrives-tool.py" click "$work/qmp.sock" "$1" "$2" ||
+        fail "the click at $1 $2 through QMP failed"
+    sleep 1
 }
 
 # Clicks the panel indicator (its dot, green or grey) on a fresh screenshot.
@@ -172,9 +140,7 @@ nd_click_indicator() { # green|grey screenshot
     xy=$(python3 "$here/netdrives-tool.py" dot "$artifacts/$2" "$1") ||
         fail "no $1 dot of the indicator in the taskbar ($2)"
     # shellcheck disable=SC2086 # x and y
-    nd_move $xy
-    screenshot "hover-$2"
-    nd_press
+    nd_click $xy
 }
 
 # Succeeds if a word (or the start of one) is on a screenshot (text
@@ -281,8 +247,8 @@ wait_for_desktop
 put_schule "$here/lo-netdrive-probe.py" "Documents/nd-test/lo-netdrive-probe.py"
 vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service" ||
     fail "goldfish-netdrives.service did not start in schule's session"
-# 1:1 pointer movement for nd_click (test only; the home is reset anyway).
-as_schule "gsettings set org.gnome.desktop.peripherals.mouse accel-profile flat; gsettings set org.gnome.desktop.peripherals.mouse speed 0"
+# The USB tablet for nd_click, unplugged again at the end.
+monitor "device_add usb-tablet,bus=xhci.0,id=nd-tablet"
 sleep 15
 screenshot netdrives-window.png
 cp "$artifacts/netdrives-window.png" "$artifacts/site-shots/signin-window.png"
@@ -381,11 +347,9 @@ pass "check 27c: no keyring entry for the server; the password is in no file of 
 
 log "check 27c: the menu of the indicator and the drives in Files"
 wake_screen
-nd_trace_mouse 40
 nd_click_indicator green netdrives-before-menu.png
 sleep 2
 screenshot netdrives-menu.png
-nd_mouse_report netdrives-mouse-events.txt
 cp "$artifacts/netdrives-menu.png" "$artifacts/site-shots/indicator-menu.png"
 nd_shows Abmelden netdrives-menu.png 1100 500 1920 1040 ||
     fail "a click on the indicator did not open its menu with 'Abmelden' (netdrives-menu.png)"
@@ -503,7 +467,7 @@ pass "check 27f: after a restart nothing is mounted and the sign-in window asks 
 # The rest of the test runs without My files, as a device without the file.
 vm_root "rm -f /etc/goldfish/config/netdrives.json && sed -i '/ schulserver\$/d' /etc/hosts &&
     systemctl --user --machine=schule@.host stop goldfish-netdrives.service"
-as_schule "gsettings reset org.gnome.desktop.peripherals.mouse accel-profile; gsettings reset org.gnome.desktop.peripherals.mouse speed"
+monitor "device_del nd-tablet" || true
 sudo systemctl stop smbd apache2 || true
 sleep 3
 vm_root "pgrep -f '/usr/libexec/goldfish-netdrives/goldfish-netdrive[s]'" && fail "goldfish-netdrives still runs after its unit was stopped"
