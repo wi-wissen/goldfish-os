@@ -3,9 +3,13 @@
 example files.
 
 The example files in installer/stick/examples/ are the one source of truth.
-The README section "The configuration package" and the website pages
-site/config/ and site/de/config/ each carry a copy of every example and a
-list of every key. This check fails when
+The README section "The configuration package" and the website's page of
+each file (site/config/<file>/ and site/de/config/<file>/, written by
+build/site-docs.py) each carry a copy of every example and a list of every
+key. This check fails when
+
+- a page written by build/site-docs.py is not up to date;
+- the smallest example on a file's page does not pass the installer's checks;
 
 - an example block in the README or on a site page differs from its file,
   or an example file has no block;
@@ -30,7 +34,8 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 README = os.path.join(REPO, "README.md")
-SITE_PAGES = [os.path.join(REPO, "site/config/index.html"), os.path.join(REPO, "site/de/config/index.html")]
+TOPICS = ["device", "network", "secrets", "apps", "desktop", "rooms", "netdrives"]
+SITE_LANGUAGES = {"site/config": "English", "site/de/config": "German"}
 
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
@@ -86,15 +91,30 @@ for part in re.split(r"^### ", section.group(1), flags=re.M)[1:]:
     readme_keys[title] = set(re.findall(r"^\| `([^`]+)` \|", part, re.M))
 
 # --- Site pages ------------------------------------------------------------------------
+generated = subprocess.run([sys.executable, "-B", os.path.join(REPO, "build/site-docs.py"), "--check"],
+                           capture_output=True, text=True)
+if generated.returncode:
+    problems.append((generated.stdout + generated.stderr).strip())
 site = {}
-for page in SITE_PAGES:
-    text = read(page)
-    blocks = {name: html.unescape(body) for name, body in
-              re.findall(r'<pre class="code" data-example="([^"]+)">(.*?)</pre>', text, re.S)}
-    keys = {}
-    for name, body in re.findall(r'<article class="card" id="([^"]+)">(.*?)</article>', text, re.S):
-        keys[f"{name}.json"] = {html.unescape(k) for k in re.findall(r"<dt><code>([^<]+)</code>", body)}
-    site[os.path.relpath(page, REPO)] = (blocks, keys)
+for folder in SITE_LANGUAGES:
+    blocks, keys = {}, {}
+    for topic in TOPICS:
+        page = os.path.join(REPO, folder, topic, "index.html")
+        if not os.path.exists(page):
+            problems.append(f"{folder}/{topic}/: the page is missing.")
+            continue
+        text = read(page)
+        blocks.update({name: html.unescape(body) for name, body in
+                       re.findall(r'<pre class="code" data-example="([^"]+)">(.*?)</pre>', text, re.S)})
+        for name, body in re.findall(r'<dl class="keys" data-file="([^"]+)">(.*?)</dl>', text, re.S):
+            keys[name] = {html.unescape(k) for k in re.findall(r"<dt><code>([^<]+)</code>", body)}
+        for name, body in re.findall(r'<pre class="code" data-minimal="([^"]+)">(.*?)</pre>', text, re.S):
+            minimal = json.loads(html.unescape(body))
+            try:
+                goldfish_config.check_data(name[:-len(".json")], minimal)
+            except goldfish_config.ConfigError as error:
+                problems.append(f"{folder}/{topic}/: the smallest example is refused: {error.text()}")
+    site[folder + "/<file>/"] = (blocks, keys)
 
 # --- Compare ---------------------------------------------------------------------------
 sources = {"README.md": (readme_examples, readme_keys)}
@@ -144,4 +164,5 @@ if problems:
     for p in dict.fromkeys(problems):
         print(f"- {p}", file=sys.stderr)
     sys.exit(1)
-print(f"The README and {len(SITE_PAGES)} site pages document {len(examples)} example files consistently.")
+print(f"The README and the site pages ({', '.join(SITE_LANGUAGES.values())}) document "
+      f"{len(examples)} example files consistently.")

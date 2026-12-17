@@ -11,6 +11,7 @@ on:
       - "README.md"
       - "installer/stick/examples/**"
       - "build/check-config-docs.py"
+      - "build/site-docs.py"
       - "build/check-config-editor.py"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
