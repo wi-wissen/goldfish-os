@@ -1,0 +1,422 @@
+"""The app Klassenraum (goldfish-classroom): what it does with the devices of
+a room besides looking and locking. Used by the window (ClassroomWindow,
+attribute "controls").
+
+Header bar, "Geräte" ("Devices"), for all devices of the room:
+    Alle einschalten · Alle neu starten · Alle ausschalten
+    two switches: Internet gesperrt, Laufwerke gesperrt
+    Alle Meldungen entfernen
+Tile (right click or its menu), for one device: Internet gesperrt,
+Laufwerke gesperrt (check items), Einschalten, Neu starten, Ausschalten,
+Meldung entfernen.
+
+- Restarting and switching off ask first (the device does it at once,
+  even if a program holds it up; unsaved work is lost).
+- Switching on: Wake-on-LAN, by the root helper, for devices it has seen
+  before (goldfish_classroom_wol.py). Such a device has a tile while it is
+  off ("Ausgeschaltet oder nicht im Netz") with a button "Einschalten".
+- Internet and drives are states: they stay until switched off again or
+  until the device restarts. A small mark in the tile's caption shows them.
+  While the room's switch is on, a device that comes (back) into the room
+  gets the block again, with a message.
+- Signs ("Melden"): a badge at the top right of the picture with the place
+  in the order ("1.", "2." …) and the sign's icon; a click on it takes it
+  away.
+"""
+
+import sys
+import time
+
+from gi.repository import Adw, Gio, GLib, Gtk
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_signs as signs  # noqa: E402
+from goldfish_common import tr  # noqa: E402
+
+CSS = """
+.classroom-sign { background-color: #FFB000; color: #1B2B4B; border-radius: 999px; padding: 1px 8px 1px 6px;
+                  font-weight: bold; min-height: 0; font-feature-settings: "tnum"; }
+.classroom-sign:hover { background-color: #ffc23d; }
+.classroom-blocked { color: #C75F06; }
+.classroom-wake { padding: 2px 12px; min-height: 0; }
+.classroom-switch-row { padding: 4px 6px; }
+"""
+
+BLOCKS = (
+    # key, icon, tile menu label, mark tooltip, toast after a device came back
+    ("internet", "network-offline-symbolic", ("Internet blocked", "Internet gesperrt"),
+     ("Internet is blocked", "Internet ist gesperrt"),
+     ("{}: internet blocked again", "{}: Internet wieder gesperrt")),
+    ("drives", "folder-remote-symbolic", ("Drives locked", "Laufwerke gesperrt"),
+     ("Network drives are locked", "Laufwerke sind gesperrt"),
+     ("{}: drives locked again", "{}: Laufwerke wieder gesperrt")),
+)
+
+
+def t(pair):
+    return tr(*pair)
+
+
+class RoomControls:
+    def __init__(self, window):
+        self.window = window
+        self.flags = {}          # room -> {"internet": bool, "drives": bool}: the switches
+        self.touched = set()     # rooms whose switches were used (no adopting any more)
+        self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
+        self.updating = False
+        self.toasts = []         # the messages shown (for the test hook)
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(window.get_display(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        for name, callback in (("wake-all", lambda *_: self.wake(self.room_devices())),
+                               ("reboot-all", lambda *_: self.power(self.room_devices(), "reboot", True)),
+                               ("poweroff-all", lambda *_: self.power(self.room_devices(), "poweroff", True)),
+                               ("clear-signs", lambda *_: self.clear_signs(self.room_devices()))):
+            action = Gio.SimpleAction(name=name)
+            action.connect("activate", callback)
+            window.add_action(action)
+
+    # --- Helpers ----------------------------------------------------------------------
+
+    def room_devices(self):
+        return list(self.window.devices.values())
+
+    def room_flags(self):
+        return self.flags.setdefault(self.window.room, {"internet": False, "drives": False})
+
+    def effective(self, device, key):
+        want = device.want.get(key)
+        return self.room_flags()[key] if want is None else want
+
+    def send(self, device, message):
+        link = self.window.link
+        if link and device.connection == "connected":
+            link.command(device, message)
+            return True
+        return False
+
+    def can_wake(self, device):
+        return device.name in self.known and device.connection != "connected"
+
+    def toast(self, text):
+        self.toasts.append(text)
+        self.window.toast(text)
+
+    # --- The header bar: "Geräte" --------------------------------------------------------
+
+    def devices_button(self):
+        menu = Gio.Menu()
+        power = Gio.Menu()
+        power.append(tr("Switch all on", "Alle einschalten"), "win.wake-all")
+        power.append(tr("Restart all", "Alle neu starten"), "win.reboot-all")
+        power.append(tr("Switch all off", "Alle ausschalten"), "win.poweroff-all")
+        menu.append_section(None, power)
+        switches = Gio.Menu()
+        for key, *_rest in BLOCKS:
+            item = Gio.MenuItem()
+            item.set_attribute_value("custom", GLib.Variant("s", f"{key}-switch"))
+            switches.append_item(item)
+        menu.append_section(None, switches)
+        rest = Gio.Menu()
+        rest.append(tr("Remove all signs", "Alle Meldungen entfernen"), "win.clear-signs")
+        menu.append_section(None, rest)
+        self.popover = Gtk.PopoverMenu.new_from_model(menu)
+        self.switches = {}
+        for key, _icon, label, *_rest in BLOCKS:
+            row = Gtk.Box(spacing=12, css_classes=["classroom-switch-row"])
+            row.append(Gtk.Label(label=t(label), hexpand=True, xalign=0))
+            switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+            switch.update_property([Gtk.AccessibleProperty.LABEL], [t(label)])
+            switch.connect("notify::active", self.on_switch, key)
+            row.append(switch)
+            self.popover.add_child(row, f"{key}-switch")
+            self.switches[key] = switch
+        self.button = Gtk.MenuButton(label=tr("Devices", "Geräte"), popover=self.popover,
+                                     always_show_arrow=True, tooltip_text=tr("All devices of the room",
+                                                                             "Alle Geräte des Raums"))
+        return self.button
+
+    def sync_switches(self):
+        self.updating = True
+        for key, switch in self.switches.items():
+            switch.set_active(self.room_flags()[key])
+        self.updating = False
+
+    def on_switch(self, switch, _param, key):
+        if self.updating:
+            return
+        self.set_room(key, switch.get_active())
+
+    def set_room(self, key, on):
+        """The room's switch: every device of the room, now and when it comes
+        (back) while the switch is on."""
+        self.touched.add(self.window.room)
+        self.room_flags()[key] = on
+        for device in self.room_devices():
+            device.want[key] = None
+            self.send(device, {"cmd": key, "on": on})
+        self.sync_switches()
+
+    # --- Tiles --------------------------------------------------------------------------
+
+    def extend_tile(self, tile, menu, overlay, caption):
+        device = tile.device
+        blocks = Gio.Menu()
+        for key, _icon, label, *_rest in BLOCKS:
+            blocks.append(t(label), f"tile.{key}")
+            action = Gio.SimpleAction.new_stateful(key, None, GLib.Variant("b", False))
+            action.connect("change-state", self.on_tile_block, device, key)
+            tile.actions.add_action(action)
+        menu.append_section(None, blocks)
+        power = Gio.Menu()
+        power.append(tr("Switch on", "Einschalten"), "tile.wake")
+        power.append(tr("Restart", "Neu starten"), "tile.reboot")
+        power.append(tr("Switch off", "Ausschalten"), "tile.poweroff")
+        menu.append_section(None, power)
+        rest = Gio.Menu()
+        rest.append(tr("Remove sign", "Meldung entfernen"), "tile.clear-sign")
+        menu.append_section(None, rest)
+        for name, callback in (("wake", lambda *_: self.wake([device])),
+                               ("reboot", lambda *_: self.power([device], "reboot", False)),
+                               ("poweroff", lambda *_: self.power([device], "poweroff", False)),
+                               ("clear-sign", lambda *_: self.clear_signs([device]))):
+            action = Gio.SimpleAction(name=name)
+            action.connect("activate", callback)
+            tile.actions.add_action(action)
+
+        # The sign at the top right of the picture: a click takes it away.
+        tile.sign_order = Gtk.Label()
+        tile.sign_icon = Gtk.Image(pixel_size=16)
+        box = Gtk.Box(spacing=3)
+        box.append(tile.sign_order)
+        box.append(tile.sign_icon)
+        tile.sign_button = Gtk.Button(child=box, css_classes=["classroom-sign"], halign=Gtk.Align.END,
+                                      valign=Gtk.Align.START, margin_end=6, margin_top=6, visible=False)
+        tile.sign_button.connect("clicked", lambda _b: self.clear_signs([device]))
+        overlay.add_overlay(tile.sign_button)
+        # "Einschalten" on the tile of a device that is off.
+        tile.wake_button = Gtk.Button(label=tr("Switch on", "Einschalten"),
+                                      css_classes=["pill", "suggested-action", "classroom-wake"],
+                                      halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=8,
+                                      visible=False)
+        tile.wake_button.connect("clicked", lambda _b: self.wake([device]))
+        overlay.add_overlay(tile.wake_button)
+        # The marks of the blocks, in the caption next to the lock.
+        tile.block_marks = {}
+        after = tile.lock_icon
+        for key, icon, _label, tooltip, _toast in reversed(BLOCKS):
+            mark = Gtk.Image(icon_name=icon, css_classes=["classroom-blocked"], tooltip_text=t(tooltip),
+                             visible=False)
+            caption.insert_child_after(mark, after)
+            tile.block_marks[key] = mark
+
+    def on_tile_block(self, action, value, device, key):
+        on = value.get_boolean()
+        action.set_state(value)
+        device.want[key] = on
+        self.send(device, {"cmd": key, "on": on})
+
+    def update_tile(self, tile):
+        device = tile.device
+        connected = device.connection == "connected"
+        for key, *_rest in BLOCKS:
+            action = tile.actions.lookup_action(key)
+            action.set_state(GLib.Variant("b", bool(getattr(device, key)) and connected))
+            action.set_enabled(connected)
+            tile.block_marks[key].set_visible(bool(getattr(device, key)) and connected)
+        for name in ("reboot", "poweroff"):
+            tile.actions.lookup_action(name).set_enabled(connected)
+        tile.actions.lookup_action("wake").set_enabled(self.can_wake(device))
+        tile.actions.lookup_action("clear-sign").set_enabled(bool(device.sign) and connected)
+        tile.wake_button.set_visible(self.can_wake(device) and device.connection == "gone")
+        rank = self.rank(device)
+        tile.sign_button.set_visible(rank is not None)
+        if rank is not None:
+            tile.sign_order.set_label(f"{rank}.")
+            tile.sign_icon.set_from_icon_name(signs.icon_name(device.sign))
+            label = signs.label(device.sign, tr)
+            tile.sign_button.set_tooltip_text(tr("{}. {} (click to remove)", "{}. {} (Klick entfernt die Meldung)")
+                                              .format(rank, label))
+            tile.sign_button.update_property([Gtk.AccessibleProperty.LABEL], [f"{rank}. {label}"])
+
+    # --- Signs --------------------------------------------------------------------------
+
+    def rank(self, device):
+        """The place of DEVICE's sign in the order of the room, or None."""
+        if not device.sign or device.connection != "connected":
+            return None
+        raised = sorted((d.sign_at, gc.seat_key(d.seat)) for d in self.room_devices()
+                        if d.sign and d.connection == "connected")
+        return raised.index((device.sign_at, gc.seat_key(device.seat))) + 1
+
+    def clear_signs(self, devices):
+        for device in devices:
+            if device.sign:
+                self.send(device, {"cmd": "clear-sign"})
+
+    def update_all(self):
+        for device in self.room_devices():
+            if device.tile:
+                device.tile.update()
+
+    # --- Messages of the devices --------------------------------------------------------
+
+    def on_connected(self, device):
+        device.fresh = True
+
+    def on_state(self, device, header):
+        """A device's state: its blocks, its sign; puts a block back that the
+        room's switch wants but the device has not (it was restarted, or
+        joined the room)."""
+        old_sign = device.sign
+        device.internet = bool(header.get("internet"))
+        device.drives = bool(header.get("drives"))
+        sign = header.get("sign") if header.get("sign") in signs.NAMES else ""
+        if sign and not old_sign:
+            age = header.get("sign_age", 0)
+            device.sign_at = time.monotonic() - (age if isinstance(age, (int, float)) and age >= 0 else 0)
+        device.sign = sign
+        if device.fresh:
+            device.fresh = False
+            for key, _icon, _label, _tooltip, toast in BLOCKS:
+                if self.effective(device, key) and not getattr(device, key):
+                    self.send(device, {"cmd": key, "on": True})
+                    self.toast(t(toast).format(device.name))
+        if sign != old_sign:
+            self.update_all()
+
+    def adopt(self):
+        """When the app starts (or the room is changed), the switches show
+        what the devices have: on if every connected device has the block."""
+        room = self.window.room
+        if room in self.touched:
+            return
+        connected = [d for d in self.room_devices() if d.connection == "connected"]
+        flags = self.room_flags()
+        for key, *_rest in BLOCKS:
+            flags[key] = bool(connected) and all(getattr(d, key) for d in connected)
+        self.sync_switches()
+
+    def on_message(self, header):
+        """Messages of the helper that are not about one tile; True if handled."""
+        kind = header.get("type")
+        if kind == "known":
+            self.known = {d["name"]: d for d in header.get("devices", []) if isinstance(d, dict) and "name" in d}
+            self.add_absent()
+            return True
+        if kind == "woken":
+            return True
+        if kind == "power":
+            return True
+        return False
+
+    def add_absent(self):
+        """Tiles for the devices of the room the helper knows but that are
+        not in the network now: they can be switched on."""
+        window = self.window
+        added = False
+        for name, entry in self.known.items():
+            if entry.get("room") != window.room or name in window.devices or name == window.own_name:
+                continue
+            device = window.new_device(name, entry.get("seat", ""))
+            device.connection = "gone"
+            device.tile.update()
+            added = True
+        if added:
+            window.show_tiles()
+        self.update_all()
+
+    # --- Power --------------------------------------------------------------------------
+
+    def wake(self, devices):
+        names = [d.name for d in devices if self.can_wake(d)]
+        link = self.window.link
+        if not names or not link:
+            return
+        for name in names:
+            link.send({"cmd": "wake", "name": name})
+        if len(names) == 1:
+            self.toast(tr("Switching on {}", "{} wird eingeschaltet").format(names[0]))
+        else:
+            self.toast(tr("Switching on {} devices", "{} Geräte werden eingeschaltet").format(len(names)))
+
+    def power(self, devices, action, everyone):
+        targets = [d for d in devices if d.connection == "connected"]
+        if not targets:
+            return
+        off = action == "poweroff"
+        if everyone:
+            heading = tr("Switch off all devices?", "Alle Geräte ausschalten?") if off else \
+                tr("Restart all devices?", "Alle Geräte neu starten?")
+            body = tr("{} devices of room {} are switched off at once. Unsaved work is lost.",
+                      "{} Geräte in Raum {} werden sofort ausgeschaltet. Nicht gespeicherte Arbeit geht verloren.") \
+                if off else tr("{} devices of room {} restart at once. Unsaved work is lost.",
+                               "{} Geräte in Raum {} werden sofort neu gestartet. Nicht gespeicherte Arbeit geht "
+                               "verloren.")
+            body = body.format(len(targets), self.window.room)
+        else:
+            heading = tr("Switch off {}?", "{} ausschalten?") if off else tr("Restart {}?", "{} neu starten?")
+            heading = heading.format(targets[0].name)
+            body = tr("The device is switched off at once. Unsaved work is lost.",
+                      "Das Gerät wird sofort ausgeschaltet. Nicht gespeicherte Arbeit geht verloren.") if off else \
+                tr("The device restarts at once. Unsaved work is lost.",
+                   "Das Gerät wird sofort neu gestartet. Nicht gespeicherte Arbeit geht verloren.")
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response(action, tr("Switch off", "Ausschalten") if off else tr("Restart", "Neu starten"))
+        dialog.set_response_appearance(action, Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+
+        def on_response(_dialog, response):
+            if response != action:
+                return
+            sent = [d for d in targets if self.send(d, {"cmd": "power", "action": action})]
+            if len(sent) == 1:
+                self.toast((tr("Switching off {}", "{} wird ausgeschaltet") if off else
+                                   tr("Restarting {}", "{} wird neu gestartet")).format(sent[0].name))
+            elif sent:
+                self.toast((tr("Switching off {} devices", "{} Geräte werden ausgeschaltet") if off else
+                                   tr("Restarting {} devices", "{} Geräte werden neu gestartet")).format(len(sent)))
+
+        dialog.connect("response", on_response)
+        self.dialog = dialog
+        dialog.present(self.window)
+
+    # --- TEST ONLY -----------------------------------------------------------------------
+
+    def test_state(self, device):
+        return {"internet": device.internet, "drives": device.drives, "sign": device.sign,
+                "sign_order": self.rank(device), "can_wake": self.can_wake(device)}
+
+    def test_room(self):
+        flags = self.room_flags()
+        return {"switch_internet": flags["internet"], "switch_drives": flags["drives"],
+                "known": sorted(self.known), "toasts": self.toasts[-10:]}
+
+
+def simulated_state(device):
+    """TEST ONLY (--simulate): blocks and signs of the made-up devices."""
+    raised = {"02": ("question", 50), "04": ("done", 30), "09": ("thumbs-up", 12), "11": ("slower", 4)}
+    sign, age = raised.get(device.seat, ("", 0))
+    return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"), "sign": sign, "sign_age": age}
+
+
+def simulated_command(link, device, message):
+    """TEST ONLY (--simulate): what a made-up device answers."""
+    state = {"type": "state", "name": device.name, "locked": device.locked, "picture": device.picture,
+             "internet": device.internet, "drives": device.drives, "sign": device.sign,
+             "sign_age": round(time.monotonic() - device.sign_at, 1) if device.sign else 0}
+    cmd = message.get("cmd")
+    if cmd in ("internet", "drives"):
+        state[cmd] = bool(message.get("on"))
+    elif cmd == "clear-sign":
+        state["sign"] = ""
+    elif cmd == "power":
+        link.on_message({"type": "closed", "name": device.name, "reason": ""}, None)
+        return
+    else:
+        return
+    link.on_message(state, None)

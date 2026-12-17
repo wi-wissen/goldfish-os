@@ -5,7 +5,10 @@ Shows a tile per device of this device's room (found with mDNS/DNS-SD,
 Avahi, service type _goldfish-classroom._tcp, TXT room=), sorted by seat
 number, with a small picture of its screen about every 2 seconds. A click
 opens the large view of one screen. Devices can be locked and unlocked, all
-at once or one by one (right click on a tile, or its menu). A device that
+at once or one by one (right click on a tile, or its menu); they can also be
+switched on, restarted and switched off, their internet blocked and their
+network drives locked, and their signs ("Melden") are shown in order (see
+goldfish_classroom_room.py). A device that
 appears while the overview is open, or comes back after a restart, gets a
 message and a mark on its tile until the tile is clicked.
 
@@ -39,6 +42,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_room as room_controls  # noqa: E402
 import goldfish_config as config  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
@@ -95,6 +99,13 @@ class Device:
         self.mark = None                 # None, "new", "restarted"
         self.tile = None
         self.retry_id = 0
+        # goldfish_classroom_room.py: blocks as the device reports them,
+        # what this app wants (None: the room's switch), the sign.
+        self.internet = self.drives = False
+        self.want = {}
+        self.fresh = False
+        self.sign = ""
+        self.sign_at = 0.0
 
 
 # --- Finding the devices (Avahi over D-Bus) ---------------------------------------------
@@ -240,7 +251,7 @@ class SimulatedLink:
             self.on_message({"type": "connected", "name": device.name}, None)
             picture = "off" if device.seat == "05" else ("none" if device.seat == "08" else "ok")
             self.on_message({"type": "state", "name": device.name, "locked": device.seat == "03",
-                             "picture": picture}, None)
+                             "picture": picture, **room_controls.simulated_state(device)}, None)
             if picture == "ok":
                 self.on_message({"type": "frame", "kind": "thumb", "name": device.name}, draw_screen(device))
             return False
@@ -255,6 +266,8 @@ class SimulatedLink:
             if message["on"]:
                 self.on_message({"type": "frame", "kind": "live", "name": device.name},
                                 draw_screen(device, 1280))
+        else:
+            room_controls.simulated_command(self, device, message)
 
     def send(self, header):
         if header.get("cmd") == "disconnect":
@@ -367,6 +380,7 @@ class Tile(Gtk.FlowBoxChild):
             action.connect("activate", callback)
             self.actions.add_action(action)
         self.insert_action_group("tile", self.actions)
+        window.controls.extend_tile(self, menu, overlay, caption)
 
         self.popover = Gtk.PopoverMenu(menu_model=menu, has_arrow=False, halign=Gtk.Align.START)
         self.popover.set_parent(self)
@@ -399,6 +413,7 @@ class Tile(Gtk.FlowBoxChild):
         self.actions.lookup_action("lock").set_enabled(connected and not device.locked)
         self.actions.lookup_action("unlock").set_enabled(connected and device.locked)
         self.actions.lookup_action("view").set_enabled(True)
+        self.window.controls.update_tile(self)
 
 
 class ClassroomWindow(Adw.ApplicationWindow):
@@ -427,6 +442,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
+        self.controls = room_controls.RoomControls(self)
         self.toasts = Adw.ToastOverlay()
         self.navigation = Adw.NavigationView()
         self.toasts.set_child(self.navigation)
@@ -457,6 +473,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.unlock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), False))
         header.pack_end(self.lock_all)
         header.pack_end(self.unlock_all)
+        header.pack_end(self.controls.devices_button())
 
         self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                                 min_children_per_line=2, max_children_per_line=8,
@@ -516,6 +533,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
         else:
             for name, (txt, address, port) in list(self.seen.items()):
                 self.on_found(name, txt, address, port, switching=True)
+            self.controls.add_absent()
+        self.controls.sync_switches()
+        GLib.timeout_add_seconds(SETTLE_SECONDS, lambda: self.controls.adopt() and False)
         self.show_tiles()
 
     def show_status(self, icon, title, description="", retry=False):
@@ -644,11 +664,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
                                                          "Keine Klassenraumsteuerung auf diesem Gerät"),
                              tr("classroom.json is missing.", "classroom.json fehlt."))
             return False
+        if self.controls.on_message(header):
+            return False
         device = self.devices.get(header.get("name"))
         if not device:
             return False
         if kind == "connected":
             device.connection = "connected"
+            self.controls.on_connected(device)
         elif kind == "closed":
             device.texture = device.live_texture = None
             if device.connection != "gone":
@@ -657,6 +680,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         elif kind == "state":
             device.locked = bool(header.get("locked"))
             device.picture = header.get("picture", "none")
+            self.controls.on_state(device, header)
         elif kind == "frame" and payload:
             try:
                 texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload))
@@ -673,6 +697,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
     def on_settled(self):
         self.settled = True
+        self.controls.adopt()
         return False
 
     def on_found(self, name, txt, address, port, switching=False):
@@ -701,7 +726,10 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 device.connection = "unreachable"
         device.boot = txt.get("boot", device.boot)
         device.address, device.port = address, port
-        if device.connection in ("gone", "unreachable", "connecting") and not device.retry_id:
+        if device.connection in ("gone", "unreachable", "connecting"):
+            if device.retry_id:   # found again before the retry: connect now
+                GLib.source_remove(device.retry_id)
+                device.retry_id = 0
             self.connect_device(device)
         device.tile.update()
 
@@ -712,6 +740,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
             device.connection = "gone"
             device.texture = device.live_texture = None
             device.tile.update()
+
+    def new_device(self, name, seat):
+        """A device of the current room with its tile."""
+        device = Device(name, self.room, seat)
+        self.devices[name] = device
+        device.tile = Tile(self, device)
+        self.flow.append(device.tile)
+        return device
 
     def connect_device(self, device):
         if not self.ready or not device.address:
@@ -745,8 +781,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
                  "page": self.stack.get_visible_child_name(), "status": self.status.get_title(),
                  "room_label": self.room_list.get_string(self.room_select.get_selected()) or "",
                  "devices": {name: {"seat": d.seat, "label": d.seat or "?", "connection": d.connection,
-                                    "mark": d.mark, "locked": d.locked, "picture": d.texture is not None}
-                             for name, d in self.devices.items()}}
+                                    "mark": d.mark, "locked": d.locked, "picture": d.texture is not None,
+                                    **self.controls.test_state(d)}
+                             for name, d in self.devices.items()}, **self.controls.test_room()}
         try:
             with open(self.test_state + ".new", "w", encoding="utf-8") as f:
                 json.dump(state, f)
@@ -772,6 +809,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
             self.connect_device(device)
         self.show_tiles()
         self.toast(tr("Device {} was restarted", "Gerät {} wurde neu gestartet").format(f"{self.room}-06"))
+        # Every made-up device can be switched on; the switches follow them.
+        self.controls.known = {name: {"room": self.room, "seat": d.seat} for name, d in self.devices.items()}
+        GLib.timeout_add(800, lambda: self.controls.adopt() or self.controls.update_all() or False)
 
 
 def main():
