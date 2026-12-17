@@ -148,8 +148,11 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   whole configuration package, one page per topic (device, network, apps, desktop,
   rooms, network drives; passwords are never shown). It changes the device name (the
   room from the list of `rooms.json` or typed), the
-  Wi-Fi, the admin password and the bookmarks of one device, and can switch its
-  wallpaper back to the default. Apps, rooms and printers, and network drives are changed with
+  Wi-Fi, the admin password and the bookmarks of one device, whether it is the teacher PC
+  of its room (*Lehrerrechner*, see [Classroom management](#classroom-management-optional)),
+  and can switch its
+  wallpaper back to the default. Apps, rooms and printers, network drives and the school
+  key are changed with
   the files on a stick: plug in an installer stick with the new files and press *Read
   from stick* (*Vom Stick einlesen*); it applies every file of the stick except
   `device.json`, after asking. *Update now* (*Jetzt aktualisieren*) starts the system
@@ -223,6 +226,61 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   sends them in another encoding); SMB passwords with umlauts work.
 - **Leaving it out of the image.** Everything is in `netdrives/`; delete that directory,
   `build/85-netdrives.sh` and the line `COPY netdrives /netdrives` in the `Containerfile`.
+
+## Classroom management (optional)
+
+New in version 3. The app *Klassenraum* (*Classroom*) shows the devices of its room as
+tiles with a small picture of each screen, sorted by seat (the number of the device
+name), and locks or unlocks their screens: all at once (*Alle sperren*, *Alle
+entsperren*) or one device (right click on a tile, or its menu). A click on a tile opens
+a larger, live picture of that screen (*Ansehen*). A device that appears while the app
+is open, or that was restarted, is marked and announced in a notification (*Gerät
+r204-07 wurde neu gestartet*, *… ist neu dazugekommen*) until its tile is clicked; a
+tile without a picture says why (switched off or not in the network, screen off, no
+session).
+
+On a locked device a dark cover with *Bildschirm ist gesperrt* hides the screen on
+every monitor and takes all keyboard and mouse input; the lock stays until it is
+unlocked, also when the app is closed, and ends with a restart. While the app of any
+device is connected, the device's top bar shows *Fernansicht aktiv*, in place of
+GNOME's own recording dot.
+
+Without `classroom.json` nothing of it runs or shows: no service, no announcement in
+the network, no app in the menu.
+
+- **The school key.** `classroom.json` of the [configuration package](#classroomjson)
+  holds one Ed25519 key for the whole school, generated once in the configuration
+  editor (*Generate key*, Web Crypto in the browser) or with `ssh-keygen`. Every device
+  stores it as `/etc/goldfish/config/classroom.json` and `/run/goldfish-classroom/key`,
+  both readable by root only; `schule` cannot read it. Protecting it against a disk
+  taken out of the computer is not a goal (see the firmware password above).
+- **Who may use the app.** The app runs unprivileged; it reaches the devices through a
+  root helper started with `pkexec` (polkit action
+  `io.github.wi_wissen.GoldfishOS.classroom`). On the teacher PC of a room (`"role":
+  "teacher"` in `device.json`, or the switch *Lehrerrechner* in *Device setup*) the
+  local session may use it without a password. On every other device polkit asks for
+  the admin password, every time; nothing is remembered.
+- **How a device is reached.** Each pupil device announces itself with mDNS
+  (`_goldfish-classroom._tcp`, named `<room>-<number>`, TXT `room`, `seat`, `boot`) and
+  accepts connections on TCP port 47100 from private networks only (firewall). Behind
+  the port runs OpenSSH (`sshd -i` per connection, its own configuration, the system
+  user `goldfish-classroom` only): it accepts only the school key, forces a relay to the
+  root service `goldfish-classroomd` and forbids every forwarding, terminal and command
+  of its own. The device proves itself with a host certificate signed by the school key
+  for its name, so the app talks only to devices of the school under the name it
+  expects. Signatures of SSH are bound to the connection, so a recorded connection
+  cannot be replayed. Devices of the same room find each other only within one network
+  segment (mDNS).
+- **The pictures.** `goldfish-classroomd` starts the capture agent as `schule`, and
+  only while the app is connected. It records the screen with GNOME's own
+  `org.gnome.Mutter.ScreenCast` (as a recording, so no portal dialog asks and the pupil
+  cannot stop it), about one picture of 480 pixels width every 2 seconds, and up to 5
+  pictures per second at 1280 pixels for the large view. A blanked screen shows as
+  *Bildschirm ist aus*.
+- **Leaving it out of the image.** Everything is in `classroom/`; delete that
+  directory, `build/86-classroom.sh`, the line `COPY classroom /classroom` in the
+  `Containerfile` and the rules for port 47100 in
+  `system/usr/lib/firewalld/zones/goldfish.xml`.
 
 ## For a forking school
 
@@ -519,17 +577,21 @@ What happens to the files:
   kernel arguments, the file or the questions. The first boot applies it and deletes
   the directory (overwritten first). The non-secret files are kept in
   `/etc/goldfish/config/` in the same format (mode 0644; `netdrives.json` must be
-  readable for the network drive tool in the users' sessions): `admin.json` is never
+  readable for the network drive tool in the users' sessions; `classroom.json` mode
+  0600, root only): `admin.json` is never
   stored, its password only sets the account and the boot menu, and `network.json` is
   stored without `wifi.password`, which is only in NetworkManager's connection file
   (mode 0600, root), so that `schule` cannot read it.
 - **Later, on one device**: *Device setup* (admin) shows the applied package and changes
   name, Wi-Fi, admin password, bookmarks and wallpaper. *Read from stick* applies the
   files of an installer stick: every file except `device.json` (a stick names one
-  device); `apps.json`, `desktop.json`, `rooms.json` and `netdrives.json` that are
+  device); `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` and
+  `classroom.json` that are
   not on the stick go back to the default; without `network.json` the device keeps its
   Wi-Fi, without `admin.json` its admin password (a `network.json` without
-  `wifi.password` keeps the saved password).
+  `wifi.password` keeps the saved password). If the stick's `device.json` sets `role`,
+  *Read from stick* applies that role (the device still keeps its name); otherwise the
+  device keeps the role switched in *Device setup*.
 - **An image older than this format** is refused by the installer before it erases
   anything: such an image has no label `io.github.wi-wissen.goldfish-os.config-version`
   (read with `skopeo inspect` from the stick or the registry) and could not apply the
@@ -548,6 +610,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | --- | --- | --- | --- |
 | `room` | text | letters a-z and digits (upper case is turned into lower case) | required |
 | `number` | text | letters a-z and digits; room and number together at most 62 characters | required |
+| `role` | text | `"teacher"` for the teacher PC of the room (the app *Klassenraum* without a password, see [classroom.json](#classroomjson)), or `"pupil"` | `"pupil"` |
 
 <!-- example: device.json -->
 ```json
@@ -773,6 +836,38 @@ the services' names differ. The checks are the same as those of *Meine Dateien*
     ]
   }
 ]
+```
+
+### classroom.json
+
+The school key of the [classroom management](#classroom-management-optional), the same
+on every stick of the school. Without it the classroom management is off on the
+device. **The file holds a secret key: whoever has it can lock and view every device of
+the school. Keep the stick in a safe place.** The device stores it readable by root
+only.
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `private_key` | text | an Ed25519 private key in OpenSSH's format without a passphrase (the text from `-----BEGIN OPENSSH PRIVATE KEY-----` to `-----END OPENSSH PRIVATE KEY-----`, with `\n` for the line ends); not the example value `generate-me` | required |
+
+Generate it with *Generate key* in the configuration editor (it uses the browser's Web
+Crypto API and shows the key's fingerprint, which *Device setup* shows too), or with
+OpenSSH:
+
+```sh
+ssh-keygen -q -t ed25519 -N "" -C goldfish-classroom -f school-key
+python3 -c 'import json; print(json.dumps({"version": 1, "private_key": open("school-key").read()}, indent=2))' > classroom.json
+```
+
+A new key replaces the old one on a device when it reads the stick (installation or
+*Read from stick*); until then the device can be reached only with the old key.
+
+<!-- example: classroom.json -->
+```json
+{
+  "version": 1,
+  "private_key": "generate-me"
+}
 ```
 
 

@@ -15,8 +15,9 @@ key. This check fails when
   or an example file has no block;
 - the README and the two site pages do not document the same keys, file by
   file, or a key that an example uses is not documented;
-- an example file does not pass the installer's checks (the placeholder
-  admin password "change-me" aside, which the checks refuse on purpose);
+- an example file does not pass the installer's checks (the placeholders
+  aside, which the checks refuse on purpose: the admin password
+  "change-me" and the school key "generate-me" of classroom.json);
 - the example netdrives.json does not pass the check of "My files"
   (netdrives/goldfish-netdrives --check), which reads that file on the
   device (skipped if a school left netdrives/ out).
@@ -30,11 +31,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 README = os.path.join(REPO, "README.md")
 TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
+# Files documented in the README only, not yet on the website (the classroom
+# management is new in version 3; its website pages come later).
+README_ONLY = {"classroom.json"}
 SITE_LANGUAGES = {"site/config": "English", "site/de/config": "German"}
 
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
@@ -72,6 +77,15 @@ def used_keys(data, prefix=""):
         else:
             keys |= used_keys(value, path)
     return keys
+
+
+def throwaway_key():
+    """An Ed25519 key made for this check only, in place of the placeholder."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "key")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "example", "-f", path],
+                       check=True, stdin=subprocess.DEVNULL)
+        return read(path)
 
 
 examples = {}
@@ -121,6 +135,8 @@ sources = {"README.md": (readme_examples, readme_keys)}
 sources.update(site)
 for name, content in examples.items():
     for source, (blocks, keys) in sources.items():
+        if name in README_ONLY and source != "README.md":
+            continue
         if name not in blocks:
             problems.append(f"{source}: no example block for {name}.")
         elif normalise(blocks[name]) != normalise(content):
@@ -129,7 +145,7 @@ for name, content in examples.items():
             problems.append(f"{source}: no key list for {name}.")
     documented = readme_keys.get(name, set())
     for source, (_, keys) in site.items():
-        if keys.get(name, set()) != documented:
+        if name not in README_ONLY and keys.get(name, set()) != documented:
             problems.append(f"{source}: the keys of {name} differ from the README: "
                             f"{sorted(keys.get(name, set()) ^ documented)}.")
     data = json.loads(content)
@@ -146,6 +162,8 @@ for name, content in examples.items():
     if topic == "desktop":
         data = dict(data)
         data.pop("wallpaper", None)
+    if topic == "classroom":
+        data = dict(data, private_key=throwaway_key())
     try:
         goldfish_config.check_data(topic, data)
     except goldfish_config.ConfigError as error:
