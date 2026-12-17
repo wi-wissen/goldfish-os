@@ -148,8 +148,19 @@ def write_stick(directory, files):
 
 # Notepad style: BOM and CRLF; network.json as Notepad's "Unicode" (UTF-16
 # little endian with byte order mark).
+def test_key():
+    """An Ed25519 key made for this test only (classroom.json)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "key")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", path],
+                       check=True, stdin=subprocess.DEVNULL)
+        with open(path, encoding="ascii") as f:
+            return f.read()
+
+
 GOOD_STICK = {
-    "device.json": '\ufeff{\r\n  "version": 1,\r\n  "room": "204",\r\n  "number": "07"\r\n}\r\n',
+    "device.json": '\ufeff{\r\n  "version": 1,\r\n  "room": "204",\r\n  "number": "07",\r\n  "role": "teacher"\r\n}\r\n',
+    "classroom.json": json.dumps({"version": 1, "private_key": test_key().replace("\n", "\r\n")}, indent=2),
     "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "password": "pass #word", "hidden": true}}'
                     .encode("utf-16"),
     "admin.json": '{"version": 1, "password": "Geheim 123"}',
@@ -214,6 +225,12 @@ BAD_FILES = {
                                                           '{"name": "D", "url": "smb://max@s/x"}]}]'},
                                        "netdrives.json", 2, ""),
     "version 2": ({"device.json": '{"version": 2, "room": "204", "number": "07"}'}, "device.json", 1, "version"),
+    "unknown role": ({"device.json": '{"version": 1, "room": "204", "number": "07",\n"role": "lehrer"}'},
+                     "device.json", 2, "teacher"),
+    "the example school key": ({"classroom.json": '{"version": 1,\n"private_key": "generate-me"}'},
+                               "classroom.json", 2, "example"),
+    "school key with a public key": ({"classroom.json": '{"version": 1,\n"private_key": "ssh-ed25519 AAAA"}'},
+                                     "classroom.json", 2, "BEGIN OPENSSH"),
     "empty file": ({"network.json": ""}, "network.json", 0, "empty"),
     "UTF-16 without byte order mark": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'
                                                        .encode("utf-16-le")},
@@ -230,8 +247,8 @@ def test_config():
         write_stick(stick, GOOD_STICK)
         code, out = run_config("copy", stick, target)
         files = sorted(os.listdir(target)) if os.path.isdir(target) else []
-        check(code == 0 and files == ["admin.json", "apps.json", "desktop.json", "device.json", "netdrives.json",
-                                      "network.json", "rooms.json", "wallpaper.jpg"],
+        check(code == 0 and files == ["admin.json", "apps.json", "classroom.json", "desktop.json", "device.json",
+                                      "netdrives.json", "network.json", "rooms.json", "wallpaper.jpg"],
               f"config: a package with BOM, UTF-16 with BOM, CRLF, .json.txt and upper case names is copied ({out})")
         check(all(os.stat(os.path.join(target, f)).st_mode & 0o777 == 0o600 for f in files),
               "config: the copies in memory have mode 0600")
@@ -249,6 +266,8 @@ def test_config():
         run_config("set", target, "device", "room", stdin="vr1")
         run_config("set", target, "device", "number", stdin="03")
         check(run_config("check-final", target)[0] == 0, "config: the installer's answers make device.json")
+        check(run_config("get", target, "classroom", "private_key")[1].startswith("-----BEGIN OPENSSH PRIVATE KEY-----"),
+              "config: classroom.json with the school key (CRLF) is copied")
         run_config("set", target, "device", "number", stdin="0-3")
         check(run_config("check-final", target)[0] == 1, "config: check-final refuses a bad number")
         run_config("set", target, "device", "number", stdin="03")

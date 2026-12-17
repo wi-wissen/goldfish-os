@@ -7,7 +7,8 @@ Copy the files you need from this folder to the top level of this drive
 optional. Without a file the default applies:
 
   device.json     room and number of ONE device (without it the installer
-                  asks for them; do not use it for several devices)
+                  asks for them; do not use it for several devices);
+                  "role": "teacher" makes it the teacher PC of its room
   network.json    the Wi-Fi network and its password (without it: network
                   cable only; without the password the installer asks)
   admin.json      the admin password (without it the installer asks for
@@ -22,13 +23,17 @@ optional. Without a file the default applies:
                   network)
   netdrives.json  network drives for the sign-in window "Meine Dateien"
                   (without it: the window does not start)
+  classroom.json  the school key of the app "Klassenraum" (lock and view the
+                  devices of a room); generate it with config-editor.html
+                  ("Generate key"). The installer refuses "generate-me".
+                  Without it: no classroom management.
 
 The installer checks every file before it erases anything and names the
 file, the line and the reason of a problem. Write true/false and numbers
 without quotes, texts in double quotes, and no comma after the last entry.
 Save as UTF-8 (the default of Notepad; "Unicode" works too); a name that
 Windows saved as ".json.txt" is fine. admin.json and network.json hold
-passwords: keep the stick in a safe place.
+passwords, classroom.json a secret key: keep the stick in a safe place.
 Details: https://goldfish-os.wi7.net/config/
 
 config-editor.html opens in any browser and fills in and checks these files
@@ -38,8 +43,10 @@ Deutsch: Die benötigten Dateien aus diesem Ordner auf die oberste Ebene des
 Laufwerks GOLDFISH kopieren (neben inventory.csv) und mit einem Texteditor
 anpassen. Nur Dateien auf der obersten Ebene zählen, jede ist optional.
 device.json nur für EIN Gerät verwenden (ohne die Datei fragt der Installer
-nach Raum und Nummer). admin.json und network.json enthalten Passwörter: den
-Stick sicher aufbewahren. Der Installer prüft alle Dateien, bevor er etwas
-löscht, und nennt bei einem Fehler Datei, Zeile und Grund.
+nach Raum und Nummer). admin.json und network.json enthalten Passwörter,
+classroom.json einen geheimen Schlüssel: den Stick sicher aufbewahren.
+classroom.json mit config-editor.html erzeugen ("Schlüssel erzeugen").
+Der Installer prüft alle Dateien, bevor er etwas löscht, und nennt bei
+einem Fehler Datei, Zeile und Grund.
 config-editor.html öffnet sich in jedem Browser und füllt die Dateien ohne
 Internet aus und prüft sie.

@@ -5,7 +5,7 @@
 # What it does, in this order:
 #   1. Checks the configuration package on the stick's GOLDFISH drive (the
 #      JSON files device.json, network.json, admin.json, apps.json,
-#      desktop.json, rooms.json, netdrives.json, all optional, see
+#      desktop.json, rooms.json, netdrives.json, classroom.json, all optional, see
 #      goldfish_config.py) and copies it, with the wallpaper desktop.json
 #      names, into memory. A file that cannot be used stops the installation
 #      here, with the file, the line and the reason. Without admin.json it
