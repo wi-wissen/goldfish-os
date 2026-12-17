@@ -21,6 +21,8 @@ Download either the network stick or all parts of the full stick, plus `SHA256SU
 
 Write the `.img.xz` file to a USB stick with Rufus (DD mode), balenaEtcher or Fedora Media Writer, then copy the configuration files you need from the folder `examples` to the top level of the stick's drive `GOLDFISH` and edit them (every file and key: https://goldfish-os.wi7.net/config/). **The installation erases the internal disk of the computer.**
 
+Devices installed with an earlier stick convert their settings to the configuration files by themselves at the first boot of this version.
+
 ## Licence
 
 From version 2 on, Goldfish OS is licensed under the GNU General Public License, version 3 or any later version (GPL-3.0-or-later). Releases up to v1.0-rc6 were published under the Apache License 2.0 and stay so.
