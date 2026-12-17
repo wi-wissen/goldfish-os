@@ -86,6 +86,7 @@ goldfish-os/
 | `config/firefox/policies.json` | Extensions, start page |
 | `config/dconf/` | Taskbar layout, start menu, locked settings |
 | `config/home-template/` | Firefox profile with the Unhook switches, LibreOffice profile |
+| `config/downloads-note/` | The note in *Downloads* of `schule`, per language: its file name and two texts (with and without network drives) |
 | the file named in `WALLPAPER` | The default background picture shipped in the image |
 
 The Fedora release is pinned in the Containerfile. Moving to the next Fedora release is one commit, made after the VM test has passed on a branch.
@@ -203,6 +204,8 @@ The root account is locked.
 - *Security fix of 13 Dec (decision during implementation, recorded for the maintainer's confirmation):* `schule` cannot give itself a password or change accounts (polkit denies AccountsService's password, user administration and login option actions), and the reset at boot restores its account: a password hash is locked again, extra groups are removed, home directory and shell are reset. SSH is not enabled.
 
 **Reset.** A systemd service runs before the login screen starts. It deletes `/var/home/schule` and copies `/usr/share/goldfish/home-template` in its place. The home directory lives on the disk, so large downloads do not fill the memory. The template is part of the image, so a changed Firefox or LibreOffice setting reaches every device with the next update.
+
+*Added on 17 Dec 2026 (maintainer's request):* only *Downloads* remains among the standard folders of `schule`. Documents, Pictures, Music, Videos, Desktop, Templates, Public (and Projects) point to the home directory itself, which xdg-user-dirs treats as switched off, so no such folder is created and Files shows only *Downloads*; `admin` keeps all of them. *Downloads* holds a short note for pupils that sorts first, in the system language: the folder is emptied at every restart; work to keep belongs on the network drive (*Meine Dateien*, mentioned only if the device has `netdrives.json`) or on a USB stick or in a cloud. The texts are in `config/downloads-note/`.
 
 **What a restart removes:** downloads, documents, browser history and logins, app settings, anything a user installed for themselves.
 
