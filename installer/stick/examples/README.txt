@@ -15,8 +15,10 @@ optional. Without a file the default applies:
                   replaces it (without it: the system's app list)
   desktop.json    Firefox bookmarks, wallpaper (a JPEG or PNG picture next
                   to the file, at most 20 MB), pointer speeds (-1.0 to 1.0)
-  printers.json   the printers, by room; "default" for every other room
-                  (without it: printers are found in the network)
+  rooms.json      the rooms (the installer offers them as a list) and the
+                  printers of each room; "default_printers" for any other
+                  room (without it: the room is typed, printers are found
+                  in the network)
   netdrives.json  network drives for the sign-in window "Meine Dateien"
                   (without it: the window does not start)
 

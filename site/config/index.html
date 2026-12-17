@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>The configuration files, <em>one per topic</em>.</h1>
-      <p class="lead">What you put on the installer stick: Wi-Fi, passwords, apps, bookmarks, wallpaper, printers and network drives. Every file is optional.</p>
+      <p class="lead">What you put on the installer stick: Wi-Fi, passwords, apps, bookmarks, wallpaper, rooms, printers and network drives. Every file is optional.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -61,7 +61,7 @@
           <li class="card"><a href="#secrets"><code>secrets.json</code></a><span>Admin password, Wi-Fi password</span><span class="without"><b>Without it:</b> The installer asks for the admin password on every device, and for the Wi-Fi password if <code>network.json</code> names a network.</span></li>
           <li class="card"><a href="#apps"><code>apps.json</code></a><span>Apps added, removed or replaced</span><span class="without"><b>Without it:</b> The system's app list.</span></li>
           <li class="card"><a href="#desktop"><code>desktop.json</code></a><span>Bookmarks, wallpaper, pointer speeds</span><span class="without"><b>Without it:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.</span></li>
-          <li class="card"><a href="#printers"><code>printers.json</code></a><span>Printers by room</span><span class="without"><b>Without it:</b> Printers are found in the network automatically.</span></li>
+          <li class="card"><a href="#rooms"><code>rooms.json</code></a><span>Rooms and their printers</span><span class="without"><b>Without it:</b> The room is typed; printers are found in the network automatically.</span></li>
           <li class="card"><a href="#netdrives"><code>netdrives.json</code></a><span>Network drives for “Meine Dateien”</span><span class="without"><b>Without it:</b> No network drives, no sign-in window.</span></li>
         </ul>
         <div class="callout">
@@ -180,21 +180,28 @@
   }
 }</pre>
           </article>
-          <article class="card" id="printers">
-            <h3><code>printers.json</code></h3>
-            <p>The printers, by room. With this file only the listed printers for the device's room are set up, and the automatic search for printers in the network is off. Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria, which nearly every network printer since about 2015 does) and must be reachable: the device asks it for its capabilities and tries again later if it cannot reach it.</p>
-            <p><b>Without the file:</b> Printers are found in the network automatically.</p>
+          <article class="card" id="rooms">
+            <h3><code>rooms.json</code></h3>
+            <p>The school's rooms and their printers. With this file the installer offers the rooms as a list (with “other room” for free input), a device sets up only the printers of its room, and the automatic search for printers in the network is off. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms. Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria, which nearly every network printer since about 2015 does) and must be reachable: the device asks it for its capabilities and tries again later if it cannot reach it. Other keys in a room are ignored, so that later versions can add to a room.</p>
+            <p><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</p>
             <h4>Keys</h4>
             <dl class="keys">
+              <div><dt><code>rooms[].name</code> <span class="type">text</span></dt><dd>The room as in the device name: letters a-z and digits; unique. <span class="default">Default: required</span></dd></div>
+              <div><dt><code>rooms[].printers</code> <span class="type">list of printer names</span></dt><dd>The room's printers; the first is the default printer. Each must be in <code>printers</code>. <span class="default">Default: no printer</span></dd></div>
               <div><dt><code>printers[].name</code> <span class="type">text</span></dt><dd>Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces; unique. <span class="default">Default: required</span></dd></div>
               <div><dt><code>printers[].uri</code> <span class="type">text</span></dt><dd><code>ipp://</code> or <code>ipps://</code> address of the printer. <span class="default">Default: required</span></dd></div>
               <div><dt><code>printers[].description</code> <span class="type">text</span></dt><dd>Name shown in print dialogs. <span class="default">Default: the queue name</span></dd></div>
               <div><dt><code>printers[].location</code> <span class="type">text</span></dt><dd>Location shown in print dialogs. <span class="default">Default: empty</span></dd></div>
-              <div><dt><code>rooms</code> <span class="type">room → list of printer names</span></dt><dd>The printers of a room (the room as in the device name); the first is the default printer; <code>"default"</code> for every room not listed. A room that is neither listed nor covered by <code>"default"</code> gets no printer. <span class="default">Default: without <code>rooms</code> every device gets every printer</span></dd></div>
+              <div><dt><code>default_printers</code> <span class="type">list of printer names</span></dt><dd>The printers of a device whose room is not in <code>rooms</code>. <span class="default">Default: no printer</span></dd></div>
             </dl>
             <h4>Example</h4>
-            <pre class="code" data-example="printers.json">{
+            <pre class="code" data-example="rooms.json">{
   &quot;version&quot;: 1,
+  &quot;rooms&quot;: [
+    { &quot;name&quot;: &quot;r204&quot;, &quot;printers&quot;: [&quot;Room-204&quot;, &quot;Staff-Room&quot;] },
+    { &quot;name&quot;: &quot;r205&quot;, &quot;printers&quot;: [&quot;Room-204&quot;] },
+    { &quot;name&quot;: &quot;library&quot; }
+  ],
   &quot;printers&quot;: [
     {
       &quot;name&quot;: &quot;Room-204&quot;,
@@ -209,10 +216,7 @@
       &quot;location&quot;: &quot;Staff room&quot;
     }
   ],
-  &quot;rooms&quot;: {
-    &quot;r204&quot;: [&quot;Room-204&quot;, &quot;Staff-Room&quot;],
-    &quot;default&quot;: [&quot;Staff-Room&quot;]
-  }
+  &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
 }</pre>
           </article>
           <article class="card" id="netdrives">
@@ -256,7 +260,7 @@
         </div>
         <div class="card prose">
           <p>Each device keeps its applied files, without <code>secrets.json</code>, in <code>/etc/goldfish/config/</code>. The admin tool <strong>Device setup</strong> shows them, one page per topic; it changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.</p>
-          <p>Apps, printers and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>printers.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> or <code>secrets.json</code> the device keeps its Wi-Fi and passwords.</p>
+          <p>Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> or <code>secrets.json</code> the device keeps its Wi-Fi and passwords.</p>
           <p>Devices installed with an earlier stick (with the file <code>goldfish.env</code>) convert their settings once by themselves at the first start after the update; nothing changes for them. An earlier stick with <code>goldfish.env</code> no longer works with the current installer: use the files on this page instead.</p>
         </div>
       </div>

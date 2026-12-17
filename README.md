@@ -75,7 +75,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
    | `network.json`: the Wi-Fi network | network cable only |
    | `desktop.json`: Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds | no bookmarks, the default wallpaper, the speeds of `config/school.env` |
    | `apps.json`: add apps to or remove apps from the system's app list, or replace it | the system's app list |
-   | `printers.json`: the printers, by room | printers are found in the network automatically |
+   | `rooms.json`: the rooms (offered as a list by the installer) and their printers | the room is typed; printers are found in the network automatically |
    | `netdrives.json`: network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)) | no network drives, no sign-in window |
    | `device.json`: room and number of **one** device | the installer asks for them |
 
@@ -143,9 +143,10 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   and may use `sudo`.
 - **Device setup** (*Geräte-Einrichtung*, start menu, admin only) shows the device's
   whole configuration package, one page per topic (device, network, apps, desktop,
-  printers, network drives; passwords are never shown). It changes the device name, the
+  rooms, network drives; passwords are never shown). It changes the device name (the
+  room from the list of `rooms.json` or typed), the
   Wi-Fi, the admin password and the bookmarks of one device, and can switch its
-  wallpaper back to the default. Apps, printers and network drives are changed with
+  wallpaper back to the default. Apps, rooms and printers, and network drives are changed with
   the files on a stick: plug in an installer stick with the new files and press *Read
   from stick* (*Vom Stick einlesen*); it applies every file of the stick except
   `device.json`, after asking. *Update now* (*Jetzt aktualisieren*) starts the system
@@ -350,7 +351,7 @@ registry stops a network installation before anything is erased; a blocked app s
 is a warning during the installation from the stick, and on the installed system its
 notice and *Device Info* name the source). The VM test logs in as `admin` over SSH; the admin login on the desktop has not
 been tested. The VM test also updates a device of v1.0-rc6 to the image under test
-(the one-time conversion of its settings), sets up printers of `printers.json` against
+(the one-time conversion of its settings), sets up printers of `rooms.json` against
 two IPP Everywhere test printers (`ippeveprinter`) and changes the apps with
 `apps.json`.
 
@@ -359,7 +360,7 @@ Not tested yet, on real computers (the checks before version 1.0):
 - writing the sticks on Windows with Rufus and balenaEtcher;
 - the `GOLDFISH` drive appearing on Windows after writing, and editing the
   configuration files there;
-- printers of `printers.json` on real printers, and GTK's print dialog with automatic
+- printers of `rooms.json` on real printers, and GTK's print dialog with automatic
   discovery off (it may still list printers it finds itself in the network);
 - an installation over real Wi-Fi;
 - Secure Boot on real firmware;
@@ -426,7 +427,7 @@ The version, the build date and the Git commit are recorded
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
-| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `printers.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and cups-browsed does not run | `build/50-desktop.sh`; `goldfish-printers.service`, `cups-browsed.service.d/50-goldfish.conf` |
+| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `rooms.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and cups-browsed does not run | `build/50-desktop.sh`; `goldfish-printers.service`, `cups-browsed.service.d/50-goldfish.conf` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
 | Apps: installed system-wide from `config/flatpaks.list` (changed or replaced by a device's `apps.json`) at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most, which names each source that cannot be reached (checked against `required-hosts.json`, see [School web filter](#school-web-filter)), the reason and the affected apps, and each app that failed for another reason (*Device Info* shows the same); daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
@@ -505,7 +506,7 @@ What happens to the files:
 - **Later, on one device**: *Device setup* (admin) shows the applied package and changes
   name, Wi-Fi, admin password, bookmarks and wallpaper. *Read from stick* applies the
   files of an installer stick: every file except `device.json` (a stick names one
-  device); `apps.json`, `desktop.json`, `printers.json` and `netdrives.json` that are
+  device); `apps.json`, `desktop.json`, `rooms.json` and `netdrives.json` that are
   not on the stick go back to the default, `network.json` and `secrets.json` that are
   not on the stick leave the device's Wi-Fi and passwords as they are.
 - **Devices installed before this format** (with `/etc/goldfish/device.env`) convert
@@ -633,29 +634,43 @@ The pointer speeds apply to the shared account from its next login.
 }
 ```
 
-### printers.json
+### rooms.json
 
-Without it, printers are found in the network automatically (cups-browsed, driverless
-IPP). With it, only the listed printers for the device's room are set up, and automatic
-discovery is off. Each printer must support driverless printing (IPP Everywhere,
-AirPrint, Mopria; nearly every network printer since about 2015): it is set up with
-`lpadmin -m everywhere`, which asks the printer for its capabilities, so it must be
-reachable; the device retries an unreachable printer with growing pauses.
+The school's rooms and their printers. Without it, the installer asks for the room as
+free text and printers are found in the network automatically (cups-browsed, driverless
+IPP). With it, the installer offers the rooms as a list, with *other room* for free
+input; a device gets only the printers of its room (a room not in the list gets
+`default_printers`), and automatic discovery is off. Each printer must support
+driverless printing (IPP Everywhere, AirPrint, Mopria; nearly every network printer
+since about 2015): it is set up with `lpadmin -m everywhere`, which asks the printer
+for its capabilities, so it must be reachable; the device retries an unreachable
+printer with growing pauses. A printer can belong to several rooms.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
+| `rooms[].name` | text | the room as in `device.json`: letters a-z and digits; unique | required |
+| `rooms[].printers` | list of printer names | the room's printers, the first is the default printer; each must be in `printers` | no printer |
 | `printers[].name` | text | queue name: letters, digits, `-`, `_`, `.`; unique | required |
 | `printers[].uri` | text | `ipp://` or `ipps://` address of the printer | required |
 | `printers[].description` | text | name shown in print dialogs | the queue name |
 | `printers[].location` | text | location shown in print dialogs | empty |
-| `rooms` | object: room → list of printer names | the printers of a room (the room as in `device.json`), the first is the default printer; `"default"` for every room not listed | without `rooms` every device gets every printer |
+| `default_printers` | list of printer names | the printers of a device whose room is not in `rooms` | no printer |
 
-A room that is neither listed nor covered by `"default"` gets no printer.
+Other keys in a room are ignored rather than refused, so that a later version can add
+to a room without breaking older devices; everywhere else unknown keys are refused.
+`device.json` (or the kernel arguments) still installs unattended, whether its room is
+in the list or not. The file also switches automatic printer discovery off when it
+lists no printers.
 
-<!-- example: printers.json -->
+<!-- example: rooms.json -->
 ```json
 {
   "version": 1,
+  "rooms": [
+    { "name": "r204", "printers": ["Room-204", "Staff-Room"] },
+    { "name": "r205", "printers": ["Room-204"] },
+    { "name": "library" }
+  ],
   "printers": [
     {
       "name": "Room-204",
@@ -670,10 +685,7 @@ A room that is neither listed nor covered by `"default"` gets no printer.
       "location": "Staff room"
     }
   ],
-  "rooms": {
-    "r204": ["Room-204", "Staff-Room"],
-    "default": ["Staff-Room"]
-  }
+  "default_printers": ["Staff-Room"]
 }
 ```
 
@@ -860,8 +872,8 @@ Where the installer stick differs from the specification:
   specification assumes one internal disk).
 - The settings are a package of JSON files, one per topic, instead of one
   `goldfish.env` (version 2 of the configuration, maintainer's decision of
-  16 December 2026); a hidden Wi-Fi, apps, pointer speeds, printers and network drives
-  can be set per stick.
+  16 December 2026); a hidden Wi-Fi, apps, pointer speeds, rooms with their printers and
+  network drives can be set per stick.
 
 Design notes:
 

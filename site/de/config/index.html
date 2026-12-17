@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Die Konfigurations&shy;dateien, <em>eine pro Thema</em>.</h1>
-      <p class="lead">Was auf den Installations-Stick gehört: WLAN, Passwörter, Apps, Lesezeichen, Hintergrundbild, Drucker und Netzlaufwerke. Jede Datei ist optional.</p>
+      <p class="lead">Was auf den Installations-Stick gehört: WLAN, Passwörter, Apps, Lesezeichen, Hintergrundbild, Räume, Drucker und Netzlaufwerke. Jede Datei ist optional.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -61,7 +61,7 @@
           <li class="card"><a href="#secrets"><code>secrets.json</code></a><span>Admin-Passwort, WLAN-Passwort</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.</span></li>
           <li class="card"><a href="#apps"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</span></li>
           <li class="card"><a href="#desktop"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
-          <li class="card"><a href="#printers"><code>printers.json</code></a><span>Drucker nach Räumen</span><span class="without"><b>Ohne die Datei:</b> Drucker werden im Netz automatisch gefunden.</span></li>
+          <li class="card"><a href="#rooms"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden.</span></li>
           <li class="card"><a href="#netdrives"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke, kein Anmeldefenster.</span></li>
         </ul>
         <div class="callout">
@@ -180,21 +180,28 @@
   }
 }</pre>
           </article>
-          <article class="card" id="printers">
-            <h3><code>printers.json</code></h3>
-            <p>Die Drucker, nach Räumen. Mit dieser Datei werden nur die aufgeführten Drucker für den Raum des Geräts eingerichtet, und die automatische Suche nach Druckern im Netz ist aus. Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria, das kann fast jeder Netzwerkdrucker seit etwa 2015) und erreichbar sein: Das Gerät fragt ihn nach seinen Fähigkeiten und versucht es später noch einmal, wenn er nicht erreichbar ist.</p>
-            <p><b>Ohne die Datei:</b> Drucker werden im Netz automatisch gefunden.</p>
+          <article class="card" id="rooms">
+            <h3><code>rooms.json</code></h3>
+            <p>Die Räume der Schule und ihre Drucker. Mit dieser Datei bietet die Installation die Räume als Liste an (mit „anderer Raum“ für freie Eingabe), ein Gerät richtet nur die Drucker seines Raums ein, und die automatische Suche nach Druckern im Netz ist aus. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören. Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria, das kann fast jeder Netzwerkdrucker seit etwa 2015) und erreichbar sein: Das Gerät fragt ihn nach seinen Fähigkeiten und versucht es später noch einmal, wenn er nicht erreichbar ist. Weitere Schlüssel in einem Raum werden ignoriert, damit spätere Versionen einem Raum etwas hinzufügen können.</p>
+            <p><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</p>
             <h4>Schlüssel</h4>
             <dl class="keys">
+              <div><dt><code>rooms[].name</code> <span class="type">Text</span></dt><dd>Der Raum wie im Gerätenamen: Buchstaben a-z und Ziffern; eindeutig. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+              <div><dt><code>rooms[].printers</code> <span class="type">Liste von Druckernamen</span></dt><dd>Die Drucker des Raums; der erste ist der Standarddrucker. Jeder muss in <code>printers</code> stehen. <span class="default">Voreinstellung: kein Drucker</span></dd></div>
               <div><dt><code>printers[].name</code> <span class="type">Text</span></dt><dd>Name der Warteschlange: Buchstaben, Ziffern, <code>-</code>, <code>_</code>, <code>.</code>, keine Leerzeichen; eindeutig. <span class="default">Voreinstellung: Pflicht</span></dd></div>
               <div><dt><code>printers[].uri</code> <span class="type">Text</span></dt><dd><code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers. <span class="default">Voreinstellung: Pflicht</span></dd></div>
               <div><dt><code>printers[].description</code> <span class="type">Text</span></dt><dd>Name in den Druckdialogen. <span class="default">Voreinstellung: der Name der Warteschlange</span></dd></div>
               <div><dt><code>printers[].location</code> <span class="type">Text</span></dt><dd>Standort in den Druckdialogen. <span class="default">Voreinstellung: leer</span></dd></div>
-              <div><dt><code>rooms</code> <span class="type">Raum → Liste von Druckernamen</span></dt><dd>Die Drucker eines Raums (der Raum wie im Gerätenamen); der erste ist der Standarddrucker; <code>"default"</code> für jeden nicht genannten Raum. Ein Raum, der weder genannt noch durch <code>"default"</code> abgedeckt ist, bekommt keinen Drucker. <span class="default">Voreinstellung: ohne <code>rooms</code> bekommt jedes Gerät alle Drucker</span></dd></div>
+              <div><dt><code>default_printers</code> <span class="type">Liste von Druckernamen</span></dt><dd>Die Drucker eines Geräts, dessen Raum nicht in <code>rooms</code> steht. <span class="default">Voreinstellung: kein Drucker</span></dd></div>
             </dl>
             <h4>Beispiel</h4>
-            <pre class="code" data-example="printers.json">{
+            <pre class="code" data-example="rooms.json">{
   &quot;version&quot;: 1,
+  &quot;rooms&quot;: [
+    { &quot;name&quot;: &quot;r204&quot;, &quot;printers&quot;: [&quot;Room-204&quot;, &quot;Staff-Room&quot;] },
+    { &quot;name&quot;: &quot;r205&quot;, &quot;printers&quot;: [&quot;Room-204&quot;] },
+    { &quot;name&quot;: &quot;library&quot; }
+  ],
   &quot;printers&quot;: [
     {
       &quot;name&quot;: &quot;Room-204&quot;,
@@ -209,10 +216,7 @@
       &quot;location&quot;: &quot;Staff room&quot;
     }
   ],
-  &quot;rooms&quot;: {
-    &quot;r204&quot;: [&quot;Room-204&quot;, &quot;Staff-Room&quot;],
-    &quot;default&quot;: [&quot;Staff-Room&quot;]
-  }
+  &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
 }</pre>
           </article>
           <article class="card" id="netdrives">
@@ -256,7 +260,7 @@
         </div>
         <div class="card prose">
           <p>Jedes Gerät behält seine angewendeten Dateien, ohne <code>secrets.json</code>, in <code>/etc/goldfish/config/</code>. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema; Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild ändert es direkt.</p>
-          <p>Apps, Drucker und Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>printers.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> oder <code>secrets.json</code> behält das Gerät sein WLAN und seine Passwörter.</p>
+          <p>Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> oder <code>secrets.json</code> behält das Gerät sein WLAN und seine Passwörter.</p>
           <p>Geräte, die mit einem früheren Stick installiert wurden (mit der Datei <code>goldfish.env</code>), stellen ihre Einstellungen beim ersten Start nach dem Update einmal von selbst um; für sie ändert sich nichts. Ein früherer Stick mit <code>goldfish.env</code> funktioniert mit dem aktuellen Installer nicht mehr: stattdessen die Dateien auf dieser Seite verwenden.</p>
         </div>
       </div>

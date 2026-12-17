@@ -213,7 +213,7 @@ The root account is locked.
 
 **Admin tools** in the `admin` account:
 
-- *Device setup*: shows the device's whole configuration package, one page per topic (device, network, apps, desktop, printers, network drives; secrets are never shown). Room, number, Wi-Fi, admin password, bookmarks and wallpaper can be changed; apps, printers and network drives are shown read-only and change with the files on a stick: *Read from stick* applies the configuration files of an installer stick (all but `device.json`) after the admin password.
+- *Device setup*: shows the device's whole configuration package, one page per topic (device, network, apps, desktop, rooms, network drives; secrets are never shown). Room (from the list of `rooms.json` or typed), number, Wi-Fi, admin password, bookmarks and wallpaper can be changed; apps, rooms with their printers and network drives are shown read-only and change with the files on a stick: *Read from stick* applies the configuration files of an installer stick (all but `device.json`) after the admin password.
 - *Update now*: checks for a new image and downloads it immediately.
 
 ## Optional feature: My files (network drives)
@@ -249,7 +249,7 @@ The stick carries a small FAT32 partition named `GOLDFISH` that Windows, macOS a
 | `secrets.json` | admin password, Wi-Fi password; never stored on the device beyond the accounts and the Wi-Fi connection, never shown or logged | the installer asks |
 | `apps.json` | Flatpak IDs and `.flatpakref` sources added to or removed from the image's app list, or a list replacing it | the image's list (`config/flatpaks.list`) |
 | `desktop.json` | Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds (override `TOUCHPAD_SPEED`/`MOUSE_SPEED` of `school.env`) | no bookmarks, the image's wallpaper, the school's speeds |
-| `printers.json` | printers (driverless IPP), rules per room with a default | automatic discovery |
+| `rooms.json` | the school's rooms (the installer offers them as a list, with "other room" for free input) and their printers (driverless IPP; a room not in the list gets `default_printers`); unknown keys in a room are ignored so that later versions can add to rooms (*changed on 17 Dec 2026, maintainer's decision: replaces `printers.json`*) | the room is typed; automatic printer discovery |
 | `netdrives.json` | network drives for the sign-in window "Meine Dateien" (see "Optional feature: My files"); checked with the same rules as that window | no network drives, the window does not start |
 | `inventory.csv` | one line per installed device: name, room, number, MAC addresses (wired, wireless), serial number, date, image version | |
 

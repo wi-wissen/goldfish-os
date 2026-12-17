@@ -50,8 +50,7 @@ def normalise(text):
 def used_keys(data, prefix=""):
     """Key paths an example uses, written as in the docs: wifi.ssid,
     printers[].name, [].drives[].url. "version" is described once for all
-    files; "rooms" (room names as keys) and "bookmarks" are documented as a
-    whole."""
+    files; "bookmarks" is documented as a whole."""
     if isinstance(data, list):
         if not any(isinstance(item, (dict, list)) for item in data):
             return {prefix} if prefix else set()
@@ -63,7 +62,7 @@ def used_keys(data, prefix=""):
         path = f"{prefix}.{key}" if prefix else key
         if path == "version":
             continue
-        if path in ("rooms", "bookmarks"):
+        if path == "bookmarks":
             keys.add(path)
         else:
             keys |= used_keys(value, path)
