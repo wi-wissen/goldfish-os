@@ -30,7 +30,7 @@ for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd go
     goldfish-classroom-session goldfish-classroom-prepare; do
     install -m 0755 "$src/classroom/$program" "$libexec/$program"
 done
-install -m 0644 "$src/classroom/goldfish_classroom.py" "$src"/system/usr/lib/goldfish/*.py /usr/lib/goldfish/
+install -m 0644 "$src"/classroom/goldfish_classroom*.py "$src"/system/usr/lib/goldfish/*.py /usr/lib/goldfish/
 install -D -m 0644 "$src/classroom/system/goldfish-classroom.pam" /usr/lib/pam.d/goldfish-classroom
 install -m 0644 "$src/classroom/system/sshd_config" /usr/share/goldfish-classroom/sshd_config
 install -D -m 0644 "$src/classroom/system/io.github.wi_wissen.GoldfishOS.Classroom.conf" \
@@ -57,6 +57,8 @@ install -d /run/dbus && dbus-daemon --system --fork
 (python3 -m dbusmock --system --template logind > "$out/logind.log" 2>&1 &)
 sleep 1
 avahi-daemon -D --no-rlimits
+# shellcheck source=stage2-setup.sh
+source "$src/classroom/tests/stage2-setup.sh"
 $libexec/goldfish-classroom-prepare
 # sshd as goldfish-classroom-ssh.socket runs it, here as a daemon.
 /usr/sbin/sshd -f /usr/share/goldfish-classroom/sshd_config -o Port=47100 -E "$out/sshd.log"
@@ -66,7 +68,7 @@ schule dbus-daemon --session --address=unix:path=/run/user/1000/bus --fork
 (schule pipewire > "$out/pipewire.log" 2>&1 &)
 sleep 1
 (schule wireplumber > "$out/wireplumber.log" 2>&1 &)
-schule gsettings set org.gnome.shell enabled-extensions "['goldfish-classroom@wi-wissen.github.io']"
+schule gsettings set org.gnome.shell enabled-extensions "['goldfish-classroom@wi-wissen.github.io', 'goldfish-test-probe@wi-wissen.github.io']"
 schule gsettings set org.gnome.shell disable-user-extensions false
 (schule env LANG=de_DE.UTF-8 gnome-shell --headless --wayland --virtual-monitor 1280x800 > "$out/shell.log" 2>&1 &)
 for _ in $(seq 40); do
@@ -225,6 +227,10 @@ sys.exit(0 if d["room"] == "r205" and list(d["devices"]) == ["r205-03"]
 else
     fail "room selector: $devices ($out/app.log)"
 fi
+
+# Stage 2: power, internet block, drive lock, signs, Wake-on-LAN.
+# shellcheck source=stage2-checks.sh
+source "$src/classroom/tests/stage2-checks.sh"
 
 echo "== teacher PC and back"
 echo '{"version": 1, "room": "r204", "number": "07", "role": "teacher"}' > /etc/goldfish/config/device.json

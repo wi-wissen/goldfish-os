@@ -1,0 +1,7 @@
+{
+  "uuid": "goldfish-test-probe@wi-wissen.github.io",
+  "name": "TEST ONLY: Goldfish classroom probe",
+  "description": "Container test of the classroom management (classroom/tests): writes what the classroom indicator and its menu show to /tmp/goldfish-shell-probe.json, and opens the menu while /tmp/goldfish-shell-probe-open exists.",
+  "shell-version": ["51"],
+  "version": 1
+}
