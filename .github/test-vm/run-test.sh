@@ -10,7 +10,8 @@
 #      "bootc install to-disk" into a disk image, the way the installer will.
 #      Like the installer, it leaves a configuration package (device.json,
 #      network.json with the Wi-Fi password, admin.json, desktop.json with bookmarks and a pointer
-#      speed, netdrives.json) in /var/lib/goldfish/setup/ for the first boot.
+#      speed, netdrives.json, classroom.json with a school key made for this
+#      run) in /var/lib/goldfish/setup/ for the first boot.
 #   2. Boots the disk in QEMU and checks, over SSH as admin:
 #        check 1  schule is logged in automatically into a graphical session
 #        check 2  a file created as schule is gone after a restart, a file of
@@ -86,6 +87,10 @@
 #                 others are the home itself, Files shows only Downloads),
 #                 with a note that sorts first and comes back at every
 #                 restart, naming Meine Dateien only with netdrives.json
+#        check 32 the classroom management (classroom/): announcement, a
+#                 controlling device with the school key gets pictures and
+#                 locks the screen, what is refused, the teacher PC, nothing
+#                 without classroom.json (classroom-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -455,7 +460,8 @@ end_request_delay() { # request-time log-file
 }
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
-# separated: timers, system, desktop, apps, firefox, office, netdrives); all by
+# separated: timers, system, desktop, apps, firefox, office, netdrives,
+# classroom); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -590,6 +596,11 @@ put_file "$setup_dir/desktop.json" 0600 var_lib_t '{"version": 1,
   "pointer": {"touchpad_speed": -0.3}}'
 put_file "$setup_dir/netdrives.json" 0600 var_lib_t '[{"name": "Schulserver", "domain": "LOPSGY", "drives": [
   {"name": "Eigene Dateien", "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example.org/tausch"}]}]'
+# The school key of the classroom management, made for this run only.
+classroom_key=$work/school-key
+ssh-keygen -q -t ed25519 -N "" -C goldfish-test -f "$classroom_key"
+put_file "$setup_dir/classroom.json" 0600 var_lib_t \
+    "$(python3 -c 'import json, sys; print(json.dumps({"version": 1, "private_key": open(sys.argv[1]).read()}))' "$classroom_key")"
 sudo chmod 0700 "$stateroot_var/lib/goldfish/setup"
 sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$stateroot_var/lib/goldfish"
 # SSH for the test only: enable sshd the way "systemctl enable" would.
@@ -644,7 +655,7 @@ start_vm() {
         -drive if=pflash,format=raw,readonly=on,file="$ovmf_code" \
         -drive if=pflash,format=raw,file="$work/vars.fd" \
         -drive file="$work/disk.raw",format=raw,if=virtio,cache=unsafe \
-        -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
+        -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:47100-:47100 \
         -device virtio-net-pci,netdev=net0 \
         -device virtio-vga,xres=1920,yres=1080 -display none \
         -device qemu-xhci,id=xhci \
@@ -1868,6 +1879,11 @@ if section netdrives; then
     # shellcheck source=netdrives-test.sh
     source "$here/netdrives-test.sh"
 fi # section netdrives
+if section classroom; then
+    # check 32: the classroom management (classroom/): see classroom-test.sh.
+    # shellcheck source=classroom-test.sh
+    source "$here/classroom-test.sh"
+fi # section classroom
 if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
