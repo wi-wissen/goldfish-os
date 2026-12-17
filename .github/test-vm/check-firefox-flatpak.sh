@@ -122,6 +122,8 @@ press esc
 sleep 2
 grep -q -i -E "Öffnen|Abbrechen|Datei" <<< "$chooser_text" || fail "Ctrl+O shows no file dialog (firefox-filechooser.png)"
 grep -q "xdg-desktop-portal-gnome" <<< "$portal_procs" || fail "the GNOME portal does not run, so the file dialog is not the portal's"
+grep -q "Lokaler Ordner" <<< "$chooser_text" || fail "the portal's file dialog does not name the home folder Lokaler Ordner (firefox-filechooser.png)"
+grep -q "Persönlicher Ordner" <<< "$chooser_text" && fail "the portal's file dialog still shows Persönlicher Ordner (firefox-filechooser.png)"
 # Printing: Firefox's print preview; printers come from CUPS (the Flatpak has
 # the cups socket), "Als PDF speichern" is always there.
 press ctrl-p
@@ -132,7 +134,7 @@ press esc
 sleep 2
 grep -q -i "Drucken" <<< "$print_text" || fail "Ctrl+P shows no print dialog (firefox-print.png)"
 grep -q -i "PDF" <<< "$print_text" || fail "the print dialog offers no PDF printer (firefox-print.png)"
-pass "check 20h: a download lands in ~/Downloads (firefox-downloads.txt); Ctrl+O opens the file dialog of the desktop portal (pref ${portal_mode}, xdg-desktop-portal-gnome running, firefox-filechooser.png); Ctrl+P opens the print dialog with Save as PDF (firefox-print.png)"
+pass "check 20h: a download lands in ~/Downloads (firefox-downloads.txt); Ctrl+O opens the file dialog of the desktop portal (pref ${portal_mode}, xdg-desktop-portal-gnome running, home folder Lokaler Ordner, firefox-filechooser.png); Ctrl+P opens the print dialog with Save as PDF (firefox-print.png)"
 probe quit > /dev/null || true
 wait_firefox_closed "quit" firefox-close-failed-3.png
 vm_root "systemctl stop goldfish-test-ff-files" || true

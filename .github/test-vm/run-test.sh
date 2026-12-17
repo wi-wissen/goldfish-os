@@ -765,11 +765,13 @@ screenshot files-downloads.png
 cp "$artifacts/files-downloads.png" "$artifacts/site-shots/files-downloads.png"
 ocr files-downloads.png > /dev/null
 grep -q "LESEN" "$artifacts/files-downloads.txt" || fail "Files does not show the note (files-downloads.png)"
+grep -q "Lokaler Ordner" "$artifacts/files-downloads.txt" || fail "Files does not name the home folder Lokaler Ordner (files-downloads.png)"
+grep -q "Persönlicher Ordner" "$artifacts/files-downloads.txt" && fail "Files still shows Persönlicher Ordner (files-downloads.png)"
 for name in Dokumente Bilder Musik Videos; do
     grep -qw "$name" "$artifacts/files-downloads.txt" && fail "Files shows ${name} in its sidebar (files-downloads.png)"
 done
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
-pass "check 31a: schule has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it (home-folders-first-boot.txt, files-downloads.png)"
+pass "check 31a: schule has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it and names the home folder Lokaler Ordner in its sidebar and path bar (home-folders-first-boot.txt, files-downloads.png)"
 # Shift+Print: GNOME Shell saves a screenshot of the whole screen at once,
 # to <Pictures>/Bildschirmfotos.
 wake_screen
@@ -970,6 +972,32 @@ echo "GNOME Shell of schule: LANG=${shell_lang}; user manager of schule: LANG=${
 [[ "$shell_lang" == "${system_lang}"[_.]* ]] || fail "schule's session runs with LANG=${shell_lang}"
 [[ "$manager_lang" == "${system_lang}"[_.]* ]] || fail "schule's apps start with LANG=${manager_lang}"
 pass "check 10: schule's session and the apps it starts use ${shell_lang}"
+
+# The home folder label "Lokaler Ordner" (build/home-label): LANGUAGE names
+# the variant <lang>@goldfish first, for schule's session and its apps only;
+# gettext takes the label from it and every other message from the language.
+manager_language=$(vm_root "systemctl --user --machine=schule@.host show-environment" | sed -n 's/^LANGUAGE=//p')
+# shellcheck disable=SC2016 # expanded in the VM
+admin_language=$(vm_ssh 'bash -l -c "echo \${LANGUAGE-unset}"')
+# shellcheck disable=SC2016 # expanded in the VM
+english_language=$(vm_root 'runuser -u schule -- env -i LANG=en_US.UTF-8 sh -c ". /etc/profile.d/goldfish-home-label.sh; echo \${LANGUAGE-unset}"')
+echo "LANGUAGE: schule's user manager ${manager_language:-unset}; admin ${admin_language}; schule in English ${english_language}"
+[ "$manager_language" = "${system_lang%%_*}@goldfish:${manager_lang%%.*}" ] ||
+    fail "schule's apps start with LANGUAGE=${manager_language:-unset}, not ${system_lang%%_*}@goldfish:${manager_lang%%.*}"
+[ "$admin_language" = unset ] || fail "admin's login shell has LANGUAGE=${admin_language}"
+[ "$english_language" = "en@goldfish:en_US" ] || fail "an English session of schule would get LANGUAGE=${english_language}"
+labels=$(vm_ssh "python3 -I -c 'import ctypes, os
+libc = ctypes.CDLL(\"libc.so.6\"); libc.dgettext.restype = ctypes.c_char_p; libc.setlocale.restype = ctypes.c_char_p
+for lang, language in ((\"${manager_lang}\", \"${manager_language}\"), (\"en_US.UTF-8\", \"en@goldfish:en_US\")):
+    os.environ[\"LANG\"], os.environ[\"LANGUAGE\"] = lang, language
+    libc.setlocale(6, b\"\")
+    print(\"|\".join(libc.dgettext(d, m).decode() for d, m in ((b\"nautilus\", b\"Home\"), (b\"gtk40\", b\"Home\"), (b\"nautilus\", b\"Trash\"), (b\"gtk40\", b\"_Cancel\"))))'")
+echo "$labels" | tee "$artifacts/home-label.txt"
+[ "$(sed -n 1p <<< "$labels")" = "Lokaler Ordner|Lokaler Ordner|Papierkorb|_Abbrechen" ] ||
+    fail "gettext with schule's LANGUAGE does not give the home label and German otherwise (home-label.txt)"
+[ "$(sed -n 2p <<< "$labels")" = "Local folder|Local folder|Trash|_Cancel" ] ||
+    fail "gettext in English does not give the home label Local folder and English otherwise (home-label.txt)"
+pass "check 10: schule's session has LANGUAGE=${manager_language}: Files and GTK name the home folder Lokaler Ordner, everything else stays German; in English Local folder; admin keeps the system's labels (home-label.txt)"
 
 for lang in "${langs[@]}"; do
     base=${lang%%_*}
