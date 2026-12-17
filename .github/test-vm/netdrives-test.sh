@@ -189,14 +189,15 @@ nd_lo_stop() {
 }
 
 # The password must not be in any file of schule, the journal or a command
-# line. The search pattern is put together in the VM, so that the command
-# line of the search itself does not contain the password.
+# line. The search pattern is put together in the VM and read from a file,
+# so that no command line of the search contains the password.
 nd_password_nowhere() { # where
     local found
-    found=$(vm_root "p='${nd_password:0:6}'; p=\"\${p}${nd_password:6}\"
-        grep -r -s -l -F --exclude-dir=gvfs --exclude-dir=doc -- \"\$p\" /var/home/schule /run/user/1000 /etc /var/lib/goldfish 2> /dev/null | head
-        journalctl -b --no-pager -o cat | grep -c -F -- \"\$p\"
-        ps -eo args= | grep -c -F -- \"\$p\"") || fail "the search for the password failed"
+    found=$(vm_root "p='${nd_password:0:6}'; (umask 077; printf '%s\\n' \"\${p}${nd_password:6}\" > /run/goldfish-test-pattern)
+        grep -r -s -l -F -f /run/goldfish-test-pattern --exclude-dir=gvfs --exclude-dir=doc /var/home/schule /run/user/1000 /etc /var/lib/goldfish 2> /dev/null | head
+        journalctl -b --no-pager -o cat | grep -c -F -f /run/goldfish-test-pattern
+        ps -eo args= | grep -c -F -f /run/goldfish-test-pattern
+        rm -f /run/goldfish-test-pattern") || fail "the search for the password failed"
     echo "password search ($1): $(tr '\n' ' ' <<< "$found")"
     [ "$found" = "$(printf '0\n0')" ] || fail "the password was found ($1): ${found}"
 }
