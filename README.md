@@ -530,10 +530,13 @@ What happens to the files:
   not on the stick go back to the default; without `network.json` the device keeps its
   Wi-Fi, without `admin.json` its admin password (a `network.json` without
   `wifi.password` keeps the saved password).
-- **An image older than this format** is refused by the installer before it erases
-  anything: such an image has no label `io.github.wi-wissen.goldfish-os.config-version`
-  (read with `skopeo inspect` from the stick or the registry) and could not apply the
-  files. This matters for the network stick, which installs whatever `:latest` is.
+- **An image that cannot read the stick's files yet** is refused by the installer
+  before it erases anything. Every image carries the label
+  `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from the
+  stick or the registry), the version of the file format it reads; the installer needs
+  at least the version it writes. The number rises only with a breaking change of the
+  file format, so an older stick keeps working with newer images, and a stick only has
+  to be made anew after such a change. Images before version 2 have no label.
 
 ### device.json
 

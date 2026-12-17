@@ -51,7 +51,9 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 
 # config-version: the version of the configuration files (device.json and the
 # others, "version": 1 in goldfish_config.py) this image reads. The installer
-# refuses an image without it (before version 2, only goldfish.env).
+# refuses an image without it (before version 2, only goldfish.env) or with a
+# lower number than it writes. Raise it only with a breaking change of the
+# file format: older sticks keep working with newer images until then.
 LABEL io.github.wi-wissen.goldfish-os.config-version="1" \
       org.opencontainers.image.title="Goldfish OS" \
       org.opencontainers.image.description="Linux image for shared school computers that resets the user session at every boot" \
