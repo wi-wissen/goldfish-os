@@ -11,7 +11,7 @@
         English). Exit status 1 if it is not found.
     netdrives-tool.py click QMP-SOCKET X Y
         Clicks at the point (of the 1920x1080 screen) with the USB tablet
-        "nd-tablet" that netdrives-test.sh plugs into the VM: absolute
+        that netdrives-test.sh plugs into the VM: absolute
         positions through QEMU's QMP command input-send-event, so the click
         lands where it should whatever the pointer settings are.
 """
@@ -102,7 +102,10 @@ def qmp_click(path, x, y):
                 raise RuntimeError(f"{command}: {answer['error']}")
 
     def events(*evs):
-        send(conn, "input-send-event", {"device": "nd-tablet", "events": list(evs)})
+        # Without "device": QEMU 8.2 to 10.2 abort when it looks the device up
+        # among the consoles (qemu-fixed-text-console has no "device"); the
+        # tablet is the only absolute pointer anyway.
+        send(conn, "input-send-event", {"events": list(evs)})
 
     def abs_(axis, value, size):
         return {"type": "abs", "data": {"axis": axis, "value": round(value * 0x7FFF / (size - 1))}}
