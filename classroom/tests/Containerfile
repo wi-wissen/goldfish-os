@@ -11,5 +11,6 @@ RUN update-ca-trust && dnf -y --setopt=install_weak_deps=False install \
         dbus-daemon dbus-tools python3-dbusmock procps-ng util-linux iproute \
         openssh-server openssh-clients avahi avahi-tools \
         pipewire wireplumber pipewire-gstreamer gstreamer1-plugins-good gstreamer1-plugins-base \
+        gstreamer1-plugins-bad-free glycin-loaders \
         glibc-langpack-de adwaita-fonts-all && \
     dnf clean all

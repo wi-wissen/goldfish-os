@@ -88,7 +88,11 @@ if grep -q '"name": "r204-07".*"seat": "07", "room": "r204"' "$out/discover.txt"
 else
     fail "r204-07 is not announced as expected ($out/discover.txt)"
 fi
-if schule env LC_ALL=C.UTF-8 gnome-extensions info goldfish-classroom@wi-wissen.github.io 2>&1 | grep -q "State: ACTIVE"; then
+extension_active() {
+    schule env LC_ALL=C.UTF-8 gnome-extensions info goldfish-classroom@wi-wissen.github.io 2>&1 | grep -q "State: ACTIVE"
+}
+for _ in $(seq 10); do extension_active && break; sleep 1; done
+if extension_active; then
     pass "the extension is active in schule's session"
 else
     fail "the extension is not active (see $out/shell.log)"
@@ -109,6 +113,42 @@ else
 fi
 [ "$viewed" = "b true" ] && pass "Viewed is true while viewed (the indicator's signal)" || fail "Viewed while viewed: $viewed"
 [ "$(prop Viewed)" = "b false" ] && pass "Viewed is false afterwards" || fail "Viewed afterwards: $(prop Viewed)"
+
+echo "== overview pictures only on change"
+# Not across a minute change: the panel's clock is a change, too.
+while [ "$(date +%S)" -gt 35 ] || [ "$(date +%S)" -lt 2 ]; do sleep 1; done
+peer change wait:22 &
+viewer=$!
+sleep 7
+still_from=$(date +%s.%N)
+sleep 10
+change_at=$(date +%s.%N)
+# A change: a window opens for a few seconds.
+schule env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals python3 -c '
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk, GLib
+Gtk.init()
+Gtk.Window(title="Change", default_width=600, default_height=400).present()
+loop = GLib.MainLoop()
+GLib.timeout_add(3000, loop.quit)
+loop.run()' > /dev/null 2>&1 &
+wait "$viewer" || true
+timing=$(python3 - "$out/change" "$still_from" "$change_at" <<'PY'
+import os, sys
+d, still, change = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
+times = sorted(os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d) if f.startswith("thumb"))
+during_still = sum(1 for t in times if still <= t < change)
+after = [t - change for t in times if t >= change]
+print(during_still, round(after[0], 2) if after else "none", len(times))
+PY
+)
+read -r during_still first_after total <<< "$timing"
+if [ "$during_still" = 0 ] && [ "$first_after" != none ] && python3 -c "import sys; sys.exit(0 if float('$first_after') <= 2 else 1)"; then
+    pass "still screen: no picture in 10 s; a change: a picture after ${first_after} s ($total pictures in all)"
+else
+    fail "pictures on change: ${during_still} while still, first after the change: ${first_after} s ($out/change)"
+fi
 
 echo "== lock"
 peer lock wait:2 lock wait:2
