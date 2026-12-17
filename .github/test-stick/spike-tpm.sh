@@ -138,6 +138,10 @@ start_vm() {
         -pidfile "$work/qemu.pid" -daemonize
     sudo chown "$(id -u)" "$work/monitor.sock" "$work/shell.sock" "$serial_file" "$work/qemu.pid"
 }
+reboot_vm() {
+    mark
+    vmsh 10 'systemctl reboot' > /dev/null 2>&1 || true
+}
 stop_vm() {
     log "stopping the VM"
     vmsh 10 'systemctl poweroff' > /dev/null 2>&1 || true
@@ -176,6 +180,9 @@ last_boot_id=none
 # waiting for root (an unattended boot must not ask).
 wait_state() { # root|prompt minutes what
     local deadline=$((SECONDS + $2 * 60)) state seen_initrd=false shot=0
+    # Nothing may be sent to ttyS1 before the kernel runs: GRUB reads the
+    # serial ports too, and the keys would stop its countdown.
+    wait_for 'Linux version' 5 "the kernel ($3)"
     while [ $SECONDS -lt $deadline ]; do
         qemu_alive || fail "QEMU ended while waiting for: $3"
         state=$(boot_state)
@@ -350,7 +357,7 @@ wait_state root 10 "boot 2 (unattended)"
 collect boot2
 pass "boot 2: unattended again"
 log "rebooting within the VM"
-vmsh 10 'systemctl reboot' || true
+reboot_vm
 sleep 15
 wait_state root 10 "boot 3 (reboot, unattended)"
 collect boot3
@@ -389,7 +396,7 @@ log "bootc switch to the newer image (oci-archive from a second disk)"
 vmsh 1800 'mkdir -p /run/next && mount -o ro /dev/disk/by-label/SPIKENEXT /run/next && bootc switch --transport oci-archive /run/next/next.tar 2>&1 | tail -n 20; bootc status 2>&1 | head -n 30' \
     | tee "$artifacts/update-switch.txt" || fail "bootc switch failed"
 grep -q -i 'staged' "$artifacts/update-switch.txt" || note "bootc status does not say staged (see update-switch.txt)"
-vmsh 10 'systemctl reboot' || true
+reboot_vm
 sleep 15
 wait_state root 15 "the first boot of the newer image (unattended)"
 collect boot-updated
@@ -398,7 +405,7 @@ vmsh 60 'lsinitrd /usr/lib/modules/$(uname -r)/initramfs.img 2>/dev/null | grep 
 pass "after the update (new initramfs, new kernel argument, boot loader metadata): booted without a prompt (boot-updated.txt)"
 grep -A12 '^## bootupctl status' "$artifacts/boot-updated.txt" || true
 log "a second boot of the newer image (after bootloader-update.service ran)"
-vmsh 10 'systemctl reboot' || true
+reboot_vm
 sleep 15
 wait_state root 10 "the second boot of the newer image"
 collect boot-updated2
@@ -438,7 +445,7 @@ stop_vm
 start_vm tpm-clear "$work/disk.raw" "$work/tpm" "$work/vars.fd" - - restricted
 wait_state root 10 "the boot before clearing the TPM"
 vmsh 30 'tpm2_clear -c l 2>&1 || tpm2_clear -c p 2>&1; echo rc=$?' | tee "$artifacts/tpm-clear.txt"
-vmsh 10 'systemctl reboot' || true
+reboot_vm
 sleep 10
 wait_state prompt 10 "the password prompt after the TPM was cleared"
 sleep 5
@@ -462,7 +469,7 @@ log "re-enrolment with one command"
 vmsh 120 "PASSWORD=${admin_password} systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs= ${luks_part} 2>&1; echo rc=\$?" |
     tee "$artifacts/re-enrol.txt"
 grep -q 'rc=0' "$artifacts/re-enrol.txt" || fail "re-enrolment failed"
-vmsh 10 'systemctl reboot' || true
+reboot_vm
 sleep 15
 wait_state root 10 "the boot after re-enrolment (unattended)"
 collect boot-reenrolled
