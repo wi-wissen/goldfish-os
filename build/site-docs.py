@@ -312,7 +312,7 @@ T["rooms"] = {
         "purpose": [
             "With <code>rooms.json</code> the installer shows the rooms as a numbered list: type the number of the room, or 0 for another room and then its name. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
             "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.",
-            "<strong>With this file the automatic search for printers in the network is off</strong>, also when the file lists no printers. Without the file every printer that announces itself in the network appears.",
+            "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only offers the room list and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
         ],
         "without": "The room is typed during the installation; printers are found in the network automatically.",
         "keys": [
@@ -332,7 +332,7 @@ T["rooms"] = {
         "purpose": [
             "Mit <code>rooms.json</code> zeigt der Installer die Räume als nummerierte Liste: die Nummer des Raums eintippen, oder 0 für einen anderen Raum und dann seinen Namen. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
             "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.",
-            "<strong>Mit dieser Datei ist die automatische Suche nach Druckern im Netz aus</strong>, auch wenn die Datei keine Drucker nennt. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
+            "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen bietet die Raumliste an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
         ],
         "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
         "keys": [

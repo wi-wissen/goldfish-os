@@ -73,7 +73,8 @@
 #                 a room not in the list gets "default_printers"; an unknown
 #                 key in a room is accepted) are set up with driverless IPP,
 #                 automatic discovery is off; Device setup's page Rooms;
-#                 without rooms.json discovery is on again
+#                 with a rooms.json of rooms only (no printers) discovery is
+#                 on again, and stays on without rooms.json
 #        check 28 apps.json removes an app of the image's list, and without
 #                 it the app comes back
 #        check 29 the configuration package: stored in /etc/goldfish/config
@@ -2690,7 +2691,7 @@ rooms_json='{"version": 1,
 # Waits until goldfish-printers.service has run since a moment and prints the queues.
 wait_printers() { # since what
     local deadline=$((SECONDS + 180))
-    until vm_ssh "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No rooms.json'"; do
+    until vm_ssh "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No rooms.json' -e '^rooms.json lists no printers'"; do
         [ $SECONDS -lt $deadline ] || {
             vm_root "journalctl -b --no-pager -u goldfish-printers.service" > "$artifacts/goldfish-printers.log" 2>&1 || true
             fail "goldfish-printers.service did not finish within 3 minutes ($2; goldfish-printers.log)"
@@ -2715,7 +2716,8 @@ vm_ssh "LC_ALL=C lpstat -v Goldfish-A" | grep -q 'ipp://10.0.2.2:8631/ipp/print'
 vm_ssh "LC_ALL=C lpstat -d" | grep -q 'Goldfish-A' || fail "Goldfish-A is not the default printer"
 [ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed still runs although rooms.json lists the printers"
 vm_root "systemctl start cups-browsed.service" || true
-[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed can be started although rooms.json exists"
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" != active ] || fail "cups-browsed can be started although rooms.json lists printers"
+vm_ssh "test -e /var/lib/goldfish/printer-discovery-off" || fail "no discovery-off flag although rooms.json lists printers"
 # A print job reaches the printer (information: the queue's setup decides).
 vm_ssh "lp -d Goldfish-A -t goldfish-test /usr/share/cups/data/testprint" || true
 for _ in $(seq 20); do [ -n "$(ls -A "$work/ipp-a")" ] && break; sleep 3; done
@@ -2751,7 +2753,21 @@ wait_printers "$since" "back in room test" > /dev/null
 [ "$(lp_queues)" = "Goldfish-A " ] || fail "back in room test the queues are '$(lp_queues)', expected only Goldfish-A"
 pass "check 27: renamed into room lab (not in the list) the device has only Goldfish-B (default_printers), back in room test only Goldfish-A"
 
-log "check 27: without rooms.json, automatic discovery again"
+log "check 27: rooms.json with rooms only (no printers): automatic discovery again"
+since=$(vm_ssh date +%s)
+stick_from_config
+printf '%s\n' "$rooms_json" | jq 'del(.printers, .default_printers) | .rooms |= map(del(.printers))' |
+    vm_ssh "cat > /tmp/goldfish-rooms.json"
+vm_root "mv /tmp/goldfish-rooms.json /root/stick/rooms.json"
+read_stick read-stick-rooms-only.txt || fail "Read from stick with a rooms.json without printers failed"
+wait_printers "$since" "rooms.json without printers" > "$artifacts/printers-rooms-only.log"
+[ -z "$(lp_queues)" ] || fail "with a rooms.json without printers the queues '$(lp_queues)' are left"
+sleep 5
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run with a rooms.json that lists no printers"
+vm_ssh "test ! -e /var/lib/goldfish/printer-discovery-off" || fail "the discovery-off flag is left although rooms.json lists no printers"
+pass "check 27: Read from stick with a rooms.json without printers removed Goldfish-A and started cups-browsed again"
+
+log "check 27: without rooms.json, automatic discovery stays on"
 since=$(vm_ssh date +%s)
 stick_from_config
 vm_root "rm /root/stick/rooms.json"
@@ -2759,10 +2775,10 @@ read_stick read-stick-no-rooms.txt || fail "Read from stick without rooms.json f
 wait_printers "$since" "without rooms.json" > "$artifacts/printers-none.log"
 [ -z "$(lp_queues)" ] || fail "without rooms.json the queues '$(lp_queues)' are left"
 sleep 5
-[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run again without rooms.json"
+[ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run without rooms.json"
 vm_root "rm -rf /root/stick"
 kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
-pass "check 27: Read from stick without rooms.json removed Goldfish-A and started cups-browsed again"
+pass "check 27: Read from stick without rooms.json: no queues, cups-browsed runs"
 
 log "check 28: apps.json removes an app of the image's list"
 since=$(vm_ssh date +%s)

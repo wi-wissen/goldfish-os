@@ -42,9 +42,10 @@ What a topic does when it is in the package, and when it is not:
                     to the file, copied to /etc/goldfish/config/wallpaper.jpg),
                     pointer speeds. Not in the package: the image's defaults.
     rooms.json      stored; goldfish-printers.service sets up the printers of
-                    the device's room (or "default_printers") and automatic
-                    discovery (cups-browsed) stays off. Not in the package:
-                    automatic discovery.
+                    the device's room (or "default_printers"); while it
+                    lists printers, automatic discovery (cups-browsed) stays
+                    off. Not in the package, or rooms only: automatic
+                    discovery.
     netdrives.json  stored world-readable for the network drive tool. Not in
                     the package: none.
 
@@ -94,6 +95,9 @@ GRUB_USER_CFG = "/boot/grub2/user.cfg"
 # slower; GRUB needs about two seconds to check it on a slow computer.
 GRUB_PBKDF2_ROUNDS = 200000
 PRINTERS_STATE = "/var/lib/goldfish/printers-state.json"
+# Present while rooms.json lists printers: cups-browsed does not start
+# (ConditionPathExists in cups-browsed.service.d/50-goldfish.conf).
+DISCOVERY_OFF = "/var/lib/goldfish/printer-discovery-off"
 
 
 class SetupError(Exception):
@@ -420,21 +424,36 @@ def save_printers_state(names):
     config.write_file(PRINTERS_STATE, {"queues": sorted(names)})
 
 
+def set_printer_discovery(rooms):
+    """Automatic discovery (cups-browsed) is off while rooms.json lists
+    printers and on otherwise. Returns True if it is off."""
+    off = config.printers_from_rooms(rooms)
+    if off:
+        os.makedirs(os.path.dirname(DISCOVERY_OFF), exist_ok=True)
+        with open(DISCOVERY_OFF, "w", encoding="utf-8") as f:
+            f.write("rooms.json lists printers: automatic printer discovery is off.\n")
+    elif os.path.exists(DISCOVERY_OFF):
+        os.remove(DISCOVERY_OFF)
+    return off
+
+
 def sync_printers():
     """Sets up the printers of rooms.json for this device's room with
     driverless IPP (lpadmin -m everywhere, which asks the printer for its
     capabilities, so it must be reachable) and removes the queues this
     script set up earlier that are no longer wanted. Queues the admin added
-    by hand stay. With rooms.json, automatic discovery (cups-browsed) is
-    off: its unit does not start (ConditionPathExists in its drop-in), and a
-    running one is stopped (it removes the queues it made). Without
-    rooms.json it is started again. Returns 1 if a printer could not be
-    set up (the service then tries again later)."""
+    by hand stay. While rooms.json lists printers, automatic discovery
+    (cups-browsed) is off: its unit does not start (ConditionPathExists in
+    its drop-in), and a running one is stopped (it removes the queues it
+    made). Without rooms.json, or with one that lists rooms only, it is
+    started again. Returns 1 if a printer could not be set up (the service
+    then tries again later)."""
     rooms = config.load_applied("rooms")
     room = config.device_room()
     wanted = config.printers_for_room(rooms, room)
     managed = load_printers_state()
-    if rooms is not None:
+    discovery_off = set_printer_discovery(rooms)
+    if discovery_off:
         subprocess.run(["systemctl", "stop", "cups-browsed.service"], capture_output=True)
     existing = queues()
     failed = []
@@ -464,9 +483,10 @@ def sync_printers():
     if wanted and wanted[0]["name"] not in failed:
         subprocess.run(["lpadmin", "-d", wanted[0]["name"]], env=lp_env(), check=False)
     save_printers_state(managed)
-    if rooms is None:
+    if not discovery_off:
         subprocess.run(["systemctl", "start", "--no-block", "cups-browsed.service"], capture_output=True)
-        print("No rooms.json: printers are found automatically in the network.")
+        print(("No rooms.json" if rooms is None else "rooms.json lists no printers")
+              + ": printers are found automatically in the network.")
     else:
         print(f"Room {room or '?'}: printers {', '.join(names) or 'none'}; automatic discovery is off.")
     return 1 if failed else 0
@@ -525,6 +545,9 @@ def apply(package, package_dir, reset=(), first_boot=False):
     if "rooms" in package or "rooms" in reset or "device" in package:
         if "rooms" in package or "rooms" in reset:
             write_or_remove("rooms", package.get("rooms"))
+            # At once, so that cups-browsed does not start before
+            # goldfish-printers.service (first boot).
+            set_printer_discovery(package.get("rooms"))
         if not first_boot:
             # A new room may mean other printers.
             start_unit("goldfish-printers.service", restart=True)

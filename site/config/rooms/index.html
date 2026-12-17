@@ -81,7 +81,7 @@
         <div class="card prose">
           <p>With <code>rooms.json</code> the installer shows the rooms as a numbered list: type the number of the room, or 0 for another room and then its name. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.</p>
           <p>Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.</p>
-          <p><strong>With this file the automatic search for printers in the network is off</strong>, also when the file lists no printers. Without the file every printer that announces itself in the network appears.</p>
+          <p><strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only offers the room list and leaves the automatic search on. Without the file every printer that announces itself in the network appears.</p>
           <p class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</p>
         </div>
       </div>
