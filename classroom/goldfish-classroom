@@ -110,7 +110,7 @@ class Discovery:
         self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         self.entries = {}   # name -> set of (interface, protocol)
         try:
-            path = self.call("/", "org.freedesktop.Avahi.Server", "ServiceBrowserPrepare",
+            path = self.call("/", "org.freedesktop.Avahi.Server2", "ServiceBrowserPrepare",
                              GLib.Variant("(iissu)", (IF_UNSPEC, PROTO_UNSPEC, gc.SERVICE_TYPE, "", 0)), "(o)")[0]
         except GLib.Error as error:
             print(f"Avahi: {error.message}", file=sys.stderr)
