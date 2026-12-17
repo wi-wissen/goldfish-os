@@ -446,7 +446,7 @@ OVERVIEW = {
         ],
         "windows_head": "Editing the files on Windows",
         "windows": [
-            "Open the files with Notepad (right-click, <em>Open with</em>). Save them as <strong>UTF-8</strong>, Notepad's default; a file saved as \u201cUnicode\u201d (UTF-16) is refused with a message.",
+            "Open the files with Notepad (right-click, <em>Open with</em>). <strong>UTF-8</strong>, Notepad's default, is best; a file saved as \u201cUnicode\u201d (UTF-16) works too.",
             "If Windows hides file extensions, a copy may end up as <code>apps.json.txt</code>. That is fine: the installer reads it as <code>apps.json</code>. Upper or lower case in the name does not matter either.",
             "The wallpaper picture goes next to <code>desktop.json</code>, under the name the file gives, for example <code>wallpaper.jpg</code>.",
             "Eject the stick in Windows before you pull it, so that the files are written completely.",
@@ -481,7 +481,7 @@ OVERVIEW = {
         ],
         "windows_head": "Die Dateien unter Windows bearbeiten",
         "windows": [
-            "Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als \u201eUnicode\u201c (UTF-16) gespeicherte Datei wird mit einer Meldung abgelehnt.",
+            "Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Am besten als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als \u201eUnicode\u201c (UTF-16) gespeicherte Datei geht auch.",
             "Blendet Windows Dateiendungen aus, heißt eine Kopie womöglich <code>apps.json.txt</code>. Das ist in Ordnung: Der Installer liest sie als <code>apps.json</code>. Groß- und Kleinschreibung im Namen spielen ebenfalls keine Rolle.",
             "Das Hintergrundbild gehört neben <code>desktop.json</code>, unter dem Namen, den die Datei nennt, zum Beispiel <code>wallpaper.jpg</code>.",
             "Den Stick in Windows auswerfen, bevor er abgezogen wird, damit die Dateien vollständig geschrieben sind.",

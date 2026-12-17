@@ -22,8 +22,9 @@ directory the installer leaves (/var/lib/goldfish/setup/), and "Read from
 stick" in Device setup. The applied files, without secrets.json, are kept in
 /etc/goldfish/config/ in the same format.
 
-The files are often edited on Windows: a byte order mark and CRLF line ends
-are accepted; UTF-16 ("Unicode" in Notepad) is refused with a message. Every
+The files are often edited on Windows: UTF-8 with or without a byte order
+mark, UTF-16 with a byte order mark ("Unicode" in Notepad) and CRLF line
+ends are accepted; UTF-16 without a byte order mark is refused. Every
 problem names the file, the line and the reason, in English and German.
 
 Each file that is an object has "version": 1. netdrives.json is an array
@@ -158,13 +159,28 @@ class Document:
 
 
 def decode(file, raw):
-    """The text of a file's bytes: UTF-8 with or without byte order mark.
-    Raises ConfigError for UTF-16 and other encodings."""
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw:
+    """The text of a file's bytes: UTF-8 with or without byte order mark, or
+    UTF-16 with a byte order mark (little or big endian, as Notepad's
+    "Unicode"). Raises ConfigError for UTF-16 without a byte order mark,
+    UTF-32 and other encodings."""
+    if raw[:4] in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff"):
+        raise problem(file, "the file is not saved as UTF-8. Save it again with the encoding UTF-8.",
+                      "die Datei ist nicht als UTF-8 gespeichert. Bitte mit der Codierung UTF-8 neu speichern.")
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        codec = "utf-16-le" if raw[:2] == b"\xff\xfe" else "utf-16-be"
+        try:
+            return raw[2:].decode(codec)
+        except UnicodeDecodeError as error:
+            line = raw[2:2 + error.start].decode(codec, errors="ignore").count("\n") + 1
+            raise problem(file,
+                          "the file is saved as UTF-16 but is damaged. Save it again with the encoding UTF-8.",
+                          "die Datei ist als UTF-16 gespeichert, aber beschädigt. Bitte mit der Codierung "
+                          "UTF-8 neu speichern.", line) from None
+    if b"\x00" in raw:
         raise problem(file,
-                      "the file is saved as UTF-16 (\"Unicode\"). Open it in an editor and save it "
-                      "again with the encoding UTF-8.",
-                      "die Datei ist als UTF-16 (\"Unicode\") gespeichert. Bitte im Editor öffnen und "
+                      "the file is saved as UTF-16 without a byte order mark. Open it in an editor and save "
+                      "it again with the encoding UTF-8.",
+                      "die Datei ist als UTF-16 ohne Byte-Order-Mark gespeichert. Bitte im Editor öffnen und "
                       "mit der Codierung UTF-8 neu speichern.")
     try:
         return raw.decode("utf-8-sig")

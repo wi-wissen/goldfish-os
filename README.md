@@ -499,8 +499,9 @@ hundred files and fails on any difference in the problems (file, line, English a
 German text) or in the files the page writes, and when an example does not come back
 unchanged.
 
-Rules for every file: UTF-8 with or without byte order mark (Notepad's default; a file
-saved as "Unicode", UTF-16, is refused), CRLF or LF line ends, standard JSON (texts in
+Rules for every file: UTF-8 with or without byte order mark (Notepad's default), or
+UTF-16 with byte order mark (Notepad's "Unicode"; UTF-16 without byte order mark is
+refused), CRLF or LF line ends, standard JSON (texts in
 double quotes, `true`/`false` and numbers without quotes, no comma after the last entry,
 no comments). Every file except `netdrives.json` is an object with `"version": 1`.
 Unknown keys are refused, so that a typing error does not go unnoticed. The installer

@@ -146,10 +146,11 @@ def write_stick(directory, files):
             f.write(content if isinstance(content, bytes) else content.encode())
 
 
-# Notepad style: BOM and CRLF.
+# Notepad style: BOM and CRLF; network.json as Notepad's "Unicode" (UTF-16
+# little endian with byte order mark).
 GOOD_STICK = {
     "device.json": '\ufeff{\r\n  "version": 1,\r\n  "room": "204",\r\n  "number": "07"\r\n}\r\n',
-    "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "hidden": true}}',
+    "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "hidden": true}}'.encode("utf-16"),
     "secrets.json": '{"version": 1, "admin_password": "Geheim 123", "wifi_password": "pass #word"}',
     "apps.json.txt": '{"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}',
     "Desktop.JSON": '{"version": 1, "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}],'
@@ -209,8 +210,9 @@ BAD_FILES = {
                                        "netdrives.json", 2, ""),
     "version 2": ({"device.json": '{"version": 2, "room": "204", "number": "07"}'}, "device.json", 1, "version"),
     "empty file": ({"network.json": ""}, "network.json", 0, "empty"),
-    "UTF-16": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'.encode("utf-16")},
-               "device.json", 0, "UTF-16"),
+    "UTF-16 without byte order mark": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'
+                                                       .encode("utf-16-le")},
+                                       "device.json", 0, "byte order mark"),
 }
 
 
@@ -225,7 +227,7 @@ def test_config():
         files = sorted(os.listdir(target)) if os.path.isdir(target) else []
         check(code == 0 and files == ["apps.json", "desktop.json", "device.json", "netdrives.json",
                                       "network.json", "rooms.json", "secrets.json", "wallpaper.jpg"],
-              f"config: a package with BOM, CRLF, .json.txt and upper case names is copied ({out})")
+              f"config: a package with BOM, UTF-16 with BOM, CRLF, .json.txt and upper case names is copied ({out})")
         check(all(os.stat(os.path.join(target, f)).st_mode & 0o777 == 0o600 for f in files),
               "config: the copies in memory have mode 0600")
         check(run_config("get", target, "network", "wifi.hidden")[1] == "true" and

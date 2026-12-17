@@ -302,6 +302,11 @@ put_config() { # name json
     printf '\xef\xbb\xbf%s' "${2//$'\n'/$'\r\n'}" > "$work/$1"
     mcopy -o -i "$goldfish_at" "$work/$1" "::$1"
 }
+# As Notepad's "Unicode": UTF-16 little endian with byte order mark, CRLF.
+put_config_utf16() { # name json
+    printf '%s' "${2//$'\n'/$'\r\n'}" | python3 -c 'import sys; sys.stdout.buffer.write(sys.stdin.read().encode("utf-16"))' > "$work/$1"
+    mcopy -o -i "$goldfish_at" "$work/$1" "::$1"
+}
 if [ "$mode" = stick ]; then
     mdir -i "$goldfish_at" ::examples > /dev/null || fail "the stick has no folder examples"
     mcopy -i "$goldfish_at" ::examples/config-editor.html "$work/config-editor.html" ||
@@ -317,7 +322,9 @@ if [ "$mode" = stick ]; then
   "version": 1,
   "wifi": { "ssid": "Goldfish Test", "hidden": true }
 }'
-    put_config desktop.json '{
+    # desktop.json in UTF-16 (Notepad's "Unicode"): its bookmarks and
+    # wallpaper are checked on the installed system.
+    put_config_utf16 desktop.json '{
   "version": 1,
   "bookmarks": [
     { "title": "LernSax", "url": "https://www.lernsax.de" },

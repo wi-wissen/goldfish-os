@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g/gUcqBRhS/vcHGtuy5kb+7bKGBbIy0ROUWNkjv3xyc=' 'sha256-DXNYxK5Di1Lz7+ZuEHtR2XUqgHmvk6n7/jqTYYeF6cA='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nSdLW5/xsyxlltha4H69m9ym5IZfbHlJPllgdyPw+GQ=' 'sha256-DXNYxK5Di1Lz7+ZuEHtR2XUqgHmvk6n7/jqTYYeF6cA='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -246,11 +246,51 @@ var GoldfishCore = (function () {
     return -1;
   }
 
+  // The byte position of the first unit Python's UTF-16 decoder refuses
+  // (a lone surrogate, or an odd byte at the end), or -1.
+  function firstInvalidUtf16(b, from, little) {
+    var n = b.length, i = from;
+    function unit(at) { return little ? b[at] | (b[at + 1] << 8) : (b[at] << 8) | b[at + 1]; }
+    while (i + 1 < n) {
+      var u = unit(i);
+      if (u >= 0xd800 && u <= 0xdbff) {
+        if (i + 3 < n) {
+          var v = unit(i + 2);
+          if (v >= 0xdc00 && v <= 0xdfff) { i += 4; continue; }
+        }
+        return i - from;
+      }
+      if (u >= 0xdc00 && u <= 0xdfff) return i - from;
+      i += 2;
+    }
+    return i < n ? i - from : -1;
+  }
+
   function decode(file, b) {
-    if ((b.length >= 2 && ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff))) || b.indexOf(0) >= 0) {
+    if (b.length >= 4 && ((b[0] === 0xff && b[1] === 0xfe && b[2] === 0 && b[3] === 0) ||
+                          (b[0] === 0 && b[1] === 0 && b[2] === 0xfe && b[3] === 0xff))) {
+      throw problem(file, "the file is not saved as UTF-8. Save it again with the encoding UTF-8.",
+        "die Datei ist nicht als UTF-8 gespeichert. Bitte mit der Codierung UTF-8 neu speichern.");
+    }
+    if (b.length >= 2 && ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff))) {
+      var little = b[0] === 0xff;
+      var body = b.subarray(2);
+      var badUnit = firstInvalidUtf16(b, 2, little);
+      if (badUnit >= 0) {
+        // As Python: the line of the text decoded before the damaged unit.
+        var before = new TextDecoder(little ? "utf-16le" : "utf-16be", { ignoreBOM: true })
+          .decode(body.subarray(0, badUnit - badUnit % 2));
+        throw problem(file,
+          "the file is saved as UTF-16 but is damaged. Save it again with the encoding UTF-8.",
+          "die Datei ist als UTF-16 gespeichert, aber beschädigt. Bitte mit der Codierung UTF-8 neu speichern.",
+          before.split("\n").length);
+      }
+      return new TextDecoder(little ? "utf-16le" : "utf-16be", { ignoreBOM: true }).decode(body);
+    }
+    if (b.indexOf(0) >= 0) {
       throw problem(file,
-        "the file is saved as UTF-16 (\"Unicode\"). Open it in an editor and save it again with the encoding UTF-8.",
-        "die Datei ist als UTF-16 (\"Unicode\") gespeichert. Bitte im Editor öffnen und mit der Codierung UTF-8 neu speichern.");
+        "the file is saved as UTF-16 without a byte order mark. Open it in an editor and save it again with the encoding UTF-8.",
+        "die Datei ist als UTF-16 ohne Byte-Order-Mark gespeichert. Bitte im Editor öffnen und mit der Codierung UTF-8 neu speichern.");
     }
     var start = b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? 3 : 0;
     var bad = firstInvalidUtf8(b, start);

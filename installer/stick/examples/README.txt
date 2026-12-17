@@ -25,8 +25,8 @@ optional. Without a file the default applies:
 The installer checks every file before it erases anything and names the
 file, the line and the reason of a problem. Write true/false and numbers
 without quotes, texts in double quotes, and no comma after the last entry.
-Save as UTF-8 (the default of Notepad); a name that Windows saved as
-".json.txt" is fine. secrets.json holds passwords: keep the stick in a safe
+Save as UTF-8 (the default of Notepad; "Unicode" works too); a name that
+Windows saved as ".json.txt" is fine. secrets.json holds passwords: keep the stick in a safe
 place. Details: https://goldfish-os.wi7.net/config/
 
 config-editor.html opens in any browser and fills in and checks these files
