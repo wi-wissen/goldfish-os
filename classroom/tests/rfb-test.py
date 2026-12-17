@@ -3,7 +3,7 @@
 and client of the large view, without a screen or a network. Prints PASS or
 FAIL lines; exits 1 if a check failed.
 
-    rfb-test.py [GROUP...]     groups: core tight interop (default: all)
+    rfb-test.py [GROUP...]     groups: core tight budget interop (default: all)
 """
 
 import os
@@ -60,10 +60,11 @@ def jpeg_decode(data):
 class Pair:
     """A server and a client joined in memory."""
 
-    def __init__(self, encodings=None, clock=None):
+    def __init__(self, encodings=None, clock=None, budget=None):
         self.to_client, self.to_server = [], []
         self.clock = clock or Clock()
-        self.server = rfb.Server(self.to_client.append, name="test", jpeg=jpeg_encode)
+        self.server = rfb.Server(self.to_client.append, name="test", jpeg=jpeg_encode,
+                                 budget=budget, clock=self.clock)
         self.client = rfb.Client(self.to_server.append, jpeg_decode, encodings=encodings)
         self.wire = 0
         self.flush()
@@ -220,36 +221,38 @@ def scene(kind, n, fps=5):
         yield data
 
 
-def run_scene(kind, seconds, fps=5):
-    """Bytes a minute and server CPU seconds a second for a scene, after the
-    first complete picture."""
+def run_scene(kind, seconds, budget=None, fps=5):
+    """Bytes a minute and CPU seconds a second for a scene, after the first
+    complete picture; BUDGET makes the server's Budget (default: none)."""
     clock = Clock()
-    pair = Pair(clock=clock)
+    pair = Pair(clock=clock, budget=budget(clock=clock) if budget else rfb.Budget(rate=10 ** 9, clock=clock))
     frames = scene(kind, int(seconds * fps) + 1, fps)
     pair.frame(next(frames), W, H)
     start = pair.wire
     cpu = time.process_time()
+    rates = []
     for frame in frames:
         pair.frame(frame, W, H, 1 / fps)
+        rates.append(pair.server.budget.bytes_in_window() / pair.server.budget.window)
     cpu = (time.process_time() - cpu) / seconds
-    return pair, (pair.wire - start) * 60 / seconds, cpu
+    return pair, (pair.wire - start) * 60 / seconds, cpu, rates
 
 
 def tight():
-    pair, per_minute, _cpu = run_scene("still", 4)
+    pair, per_minute, _cpu, _r = run_scene("still", 4)
     check(per_minute == 0, "still screen: nothing after the first picture")
-    pair, per_minute, cpu = run_scene("typing", 10)
+    pair, per_minute, cpu, _r = run_scene("typing", 10)
     last = list(scene("typing", 51))[-1]
     check(lossless_equal(bytes(pair.client.framebuffer), last) and per_minute < 400 * 1024,
           f"typing, 7 characters a second: lossless, {per_minute / 1024:.0f} KB/min (limit 400), "
           f"server and client CPU {cpu * 100:.0f} % (plan: 490 KB/min with 64x64 tiles)")
-    pair, per_minute, cpu = run_scene("video", 10)
+    pair, per_minute, cpu, _r = run_scene("video", 10)
     last = list(scene("video", 51))[-1]
     fb = rfb.normalize(bytes(pair.client.framebuffer))
     text_exact = all(fb[y * W * 4:(y * W + W) * 4] == rfb.normalize(last[y * W * 4:(y * W + W) * 4])
                      for y in range(0, 150))
     check(text_exact and mean_error(bytes(pair.client.framebuffer), last) < 4 and per_minute < 15 * 1024 * 1024,
-          f"video 640x360 at 5 frames a second: text lossless, the video JPEG, "
+          f"video 640x360 at 5 frames a second, no budget: text lossless, the video JPEG, "
           f"{per_minute / 1024 / 1024:.1f} MB/min (limit 15; plan: 13), server and client CPU {cpu * 100:.0f} %")
     # Tight's pieces: Fill, palette, copy filter, JPEG, small data without zlib.
     pair = Pair(clock=Clock())
@@ -265,6 +268,57 @@ def tight():
           f"tiles merged into rectangles: {sorted(rects)}")
     check(rfb.compact_length(10000) == b"\x90\x4e" and rfb.compact_length(127) == b"\x7f"
           and rfb.compact_length(20000) == b"\xa0\x9c\x01", "Tight's compact length (rfbproto example 10000 = 90 4E)")
+
+
+# --- The budget: 1 Mbit/s per large view -----------------------------------------------
+
+def budget():
+    clock = Clock()
+    b = rfb.Budget(clock=clock)
+    check((b.fps, b.quality, b.divisor) == (5, 70, 1), "stage L0: 5 frames a second, JPEG quality 70, full resolution")
+    b.record(300_000)
+    check(b.stage == 1 and not b.may_send(), "over the budget: one stage down, and nothing more until the window is below it")
+    clock.now += 0.5
+    b.record(300_000)
+    check(b.stage == 1, "at most one stage down a second")
+    clock.now += 2.5
+    b.update()
+    clock.now += 4.9
+    b.update()
+    check(b.stage == 1, "under half of the budget for less than 5 s: no stage up")
+    clock.now += 0.2
+    b.update()
+    check(b.stage == 0 and b.may_send(), "under half of the budget for 5 s: one stage up")
+
+    # Noise (the worst case): 30 s of random pixels in 640x360 at 5 frames a second.
+    clock = Clock()
+    pair = Pair(clock=clock)
+    frames = scene("noise", 151)
+    pair.frame(next(frames), W, H)
+    start_bytes, start = pair.wire, clock.now
+    windows = []
+    for frame in frames:
+        pair.frame(frame, W, H, 0.2)
+        windows.append(pair.server.budget.bytes_in_window())
+    rate = (pair.wire - start_bytes) / (clock.now - start)
+    stage = pair.server.budget.stage
+    check(rate <= 125_000 and max(windows) <= 2 * 125_000 and stage >= 2,
+          f"noise for 30 s: {rate * 8 / 1000:.0f} kbit/s on average (budget 1000), largest 2-s window "
+          f"{max(windows) * 4 / 1000:.0f} kbit/s, stage L{stage}, picture {pair.client.width}x{pair.client.height}")
+    video, per_minute, _cpu, _r = run_scene("video", 20, budget=rfb.Budget)
+    check(per_minute / 60 <= 125_000, f"video 640x360 with the budget: {per_minute / 60 * 8 / 1000:.0f} kbit/s, "
+          f"stage L{video.server.budget.stage}, {video.server.updates} updates in 20 s")
+    # Quiet, then typing: back to full resolution and lossless.
+    for frame in scene("still", 1):
+        for _ in range(100):
+            pair.frame(frame, W, H, 0.2)
+    stage = pair.server.budget.stage
+    typing = list(scene("typing", 6))
+    for frame in typing:
+        pair.frame(frame, W, H, 0.2)
+    check(stage == 0 and (pair.client.width, pair.client.height) == (W, H)
+          and lossless_equal(bytes(pair.client.framebuffer), typing[-1]),
+          f"after 20 s of quiet: stage L{stage}, then typing at {pair.client.width}x{pair.client.height}, lossless")
 
 
 # --- A foreign client: gvnccapture of gtk-vnc ----------------------------------------
@@ -329,7 +383,7 @@ def interop():
 
 
 def main(groups):
-    groups = groups or ["core", "tight", "interop"]
+    groups = groups or ["core", "tight", "budget", "interop"]
     for group in groups:
         print(f"-- {group}", flush=True)
         globals()[group]()

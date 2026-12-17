@@ -22,11 +22,12 @@ feeds received bytes and passes a function that writes, so that they can be
 tested without a network or a screen.
 
 The server sends only the 64x64 tiles that changed since the client's last
-picture.
+picture, and keeps to a budget: about 1 Mbit/s per large view (Budget).
 """
 
 import collections
 import struct
+import time
 import zlib
 
 VERSION = b"RFB 003.008\n"
@@ -120,6 +121,13 @@ def normalize(frame):
     return bytes(out)
 
 
+def downscale(frame, width, height):
+    """Every second pixel of every second row."""
+    pixels = memoryview(frame).cast("I")
+    rows = [pixels[y * width:(y + 1) * width:2].tobytes() for y in range(0, height - 1, 2)]
+    return b"".join(rows), (width + 1) // 2, height // 2
+
+
 def crop(frame, stride, x, y, w, h):
     """The pixels of a rectangle, row after row."""
     return b"".join(frame[(y + row) * stride + x * 4:(y + row) * stride + (x + w) * 4] for row in range(h))
@@ -140,6 +148,93 @@ def changed_tiles(frame, previous, width, height):
                                        for r in range(y0, y1)):
                 tiles.append((tx, ty))
     return tiles
+
+
+# --- The budget --------------------------------------------------------------------
+
+# Stages: frames per second, JPEG quality, divisor of the resolution.
+STAGES = ((5, 70, 1), (3, 50, 1), (2, 40, 1), (1, 40, 2))
+
+
+class Budget:
+    """At most RATE bytes a second, measured over WINDOW seconds.
+
+    Over the budget, or held back by it: one stage down (fewer frames, lower JPEG quality, at the
+    last stage half the resolution), at most once a second. Under half of
+    the budget for 5 seconds: one stage up. Nothing is sent while the window
+    has no room for another update a quarter larger than the last one (the brake
+    that holds even when a picture compresses badly). Lossless tiles stay lossless at every stage.
+    """
+
+    def __init__(self, rate=125_000, window=2.0, clock=time.monotonic):
+        self.rate, self.window, self.clock = rate, window, clock
+        self.stage = 0
+        self.sent = collections.deque()   # (time, bytes, counts for the stage)
+        self.last_send = -1e9
+        self.last_size = 0
+        self.last_change = -1e9
+        self.low_since = None
+
+    def _purge(self, now):
+        while self.sent and self.sent[0][0] <= now - self.window:
+            self.sent.popleft()
+
+    def bytes_in_window(self, staged_only=False):
+        self._purge(self.clock())
+        return sum(n for _t, n, staged in self.sent if staged or not staged_only)
+
+    @property
+    def fps(self):
+        return STAGES[self.stage][0]
+
+    @property
+    def quality(self):
+        return STAGES[self.stage][1]
+
+    @property
+    def divisor(self):
+        return STAGES[self.stage][2]
+
+    def may_send(self):
+        """True if the stage's frame rate allows the next update and the
+        window has room for one of the size of the last."""
+        now = self.clock()
+        if now - self.last_send < 1 / self.fps - 0.005:
+            return False
+        limit = self.rate * self.window
+        if self.bytes_in_window() + min(self.last_size * 1.25, limit) <= limit:
+            return True
+        self.down(now)
+        return False
+
+    def down(self, now):
+        self.low_since = None
+        if self.stage < len(STAGES) - 1 and now - self.last_change >= 1:
+            self.stage += 1
+            self.last_change = now
+
+    def record(self, n, staged=True):
+        """N bytes were sent; STAGED False for a complete picture the client
+        asked for (it does not count for the stage)."""
+        now = self.clock()
+        self.last_size = n
+        self.sent.append((now, n, staged))
+        self.last_send = now
+        self.update()
+
+    def update(self):
+        now = self.clock()
+        rate = self.bytes_in_window(staged_only=True) / self.window
+        if rate > self.rate:
+            self.down(now)
+        elif rate < self.rate / 2:
+            if self.low_since is None:
+                self.low_since = now
+            elif self.stage > 0 and now - self.low_since >= 5:
+                self.stage -= 1
+                self.last_change = self.low_since = now
+        else:
+            self.low_since = None
 
 
 # --- Parsing -----------------------------------------------------------------------
@@ -183,13 +278,14 @@ class Server(_Parser):
     on_pointer(button_mask, x, y) get the input (coordinates in the full
     picture). jpeg(rgb_bytes, width, height, quality) returns a JFIF picture.
     Call set_frame() with every new picture and pump() whenever the output is
-    written: it sends an update if the client asked for one and something
-    changed.
+    written and on a timer: it sends an update if the client asked for one,
+    something changed and the budget allows it.
     """
 
-    def __init__(self, write, name="Goldfish", jpeg=None, quality=70):
+    def __init__(self, write, name="Goldfish", jpeg=None, budget=None, clock=time.monotonic):
         self.write, self.name, self.jpeg = write, name, jpeg
-        self.quality = quality
+        self.clock = clock
+        self.budget = budget or Budget(clock=clock)
         self.on_key = self.on_pointer = None
         self.encodings = set()
         self.quality_level = None
@@ -200,6 +296,7 @@ class Server(_Parser):
         self.frame = None               # (normalized BGRx, width, height), full resolution
         self.frame_serial = 0
         self.size = None                # the client's framebuffer size
+        self.divisor = 1
         self.sent = None                # the picture the client has (at its size)
         self.sent_serial = -1
         self.key_announced = False
@@ -245,7 +342,8 @@ class Server(_Parser):
             elif kind == 5:
                 mask, x, y = struct.unpack(">BHH", (yield 5))
                 if self.on_pointer and self.size:
-                    self.on_pointer(mask, min(x, self.size[0] - 1), min(y, self.size[1] - 1))
+                    self.on_pointer(mask, min(x, self.size[0] - 1) * self.divisor,
+                                    min(y, self.size[1] - 1) * self.divisor)
             elif kind == 6:
                 length = struct.unpack(">3xI", (yield 7))[0]
                 if length > MAX_CUT_TEXT:
@@ -296,17 +394,24 @@ class Server(_Parser):
             return
         if not self.initialised or self.request is None:
             return
+        self.budget.update()
         full = not self.request
-        if not full and self.frame_serial == self.sent_serial:
+        if not full and (self.frame_serial == self.sent_serial or not self.budget.may_send()):
             return
+        if full and self.bytes_sent and not self.budget.may_send() and self.sent is not None:
+            return
+        divisor = self.budget.divisor if DESKTOP_SIZE in self.encodings else 1
+        if divisor != 1:
+            frame, width, height = downscale(frame, width, height)
         if (width, height) != self.size:
             if DESKTOP_SIZE not in self.encodings:
                 raise ProtocolError("the screen size changed and the client cannot follow")
             # An update of its own, nothing else in it (rfbproto, DesktopSize).
-            self.size, self.sent = (width, height), None
+            self.size, self.divisor, self.sent = (width, height), divisor, None
             self.request = None
-            self._send_update([struct.pack(">HHHHi", 0, 0, width, height, DESKTOP_SIZE)])
+            self._send_update([struct.pack(">HHHHi", 0, 0, width, height, DESKTOP_SIZE)], staged=False)
             return
+        self.divisor = divisor
         rects = []
         if QEMU_KEY in self.encodings and not self.key_announced:
             self.key_announced = True
@@ -318,13 +423,14 @@ class Server(_Parser):
         rects += self._encode(frame, width, height, tiles)
         self.sent = frame
         self.request = None
-        self._send_update(rects)
+        self._send_update(rects, staged=not full)
 
-    def _send_update(self, rects):
+    def _send_update(self, rects, staged):
         data = struct.pack(">BxH", 0, len(rects)) + b"".join(rects)
         self.write(data)
         self.bytes_sent += len(data)
         self.updates += 1
+        self.budget.record(len(data), staged)
 
     def _encode(self, frame, width, height, tiles):
         stride = width * 4
@@ -359,7 +465,7 @@ class Server(_Parser):
 
     def _tight(self, pixels, w, h, photo):
         if photo:
-            quality = min(self.quality, 10 + 10 * self.quality_level)
+            quality = min(self.budget.quality, 10 + 10 * self.quality_level)
             data = self.jpeg(bytes(bgrx_to_rgb(pixels)), w, h, quality)
             return b"\x90" + compact_length(len(data)) + data
         values = memoryview(pixels).cast("I")
