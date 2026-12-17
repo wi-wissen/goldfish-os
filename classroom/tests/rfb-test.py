@@ -3,13 +3,14 @@
 and client of the large view, without a screen or a network. Prints PASS or
 FAIL lines; exits 1 if a check failed.
 
-    rfb-test.py [GROUP...]     groups: core interop (default: all)
+    rfb-test.py [GROUP...]     groups: core tight interop (default: all)
 """
 
 import os
 import random
 import struct
 import sys
+import time
 
 here = os.path.dirname(os.path.abspath(__file__))
 for lib in ("/usr/lib/goldfish", os.path.join(here, "..")):
@@ -35,14 +36,35 @@ class Clock:
         return self.now
 
 
+def jpeg_encode(rgb, w, h, quality):
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf, GLib
+    pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(rgb), GdkPixbuf.Colorspace.RGB, False, 8, w, h, w * 3)
+    return pixbuf.save_to_bufferv("jpeg", ["quality"], [str(quality)])[1]
+
+
+def jpeg_decode(data):
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    loader = GdkPixbuf.PixbufLoader.new_with_type("jpeg")
+    loader.write(data)
+    loader.close()
+    p = loader.get_pixbuf()
+    w, h, stride = p.get_width(), p.get_height(), p.get_rowstride()
+    pixels = p.get_pixels()
+    return b"".join(pixels[r * stride:r * stride + w * 3] for r in range(h)), w, h
+
+
 class Pair:
     """A server and a client joined in memory."""
 
     def __init__(self, encodings=None, clock=None):
         self.to_client, self.to_server = [], []
         self.clock = clock or Clock()
-        self.server = rfb.Server(self.to_client.append, name="test")
-        self.client = rfb.Client(self.to_server.append, encodings=encodings)
+        self.server = rfb.Server(self.to_client.append, name="test", jpeg=jpeg_encode)
+        self.client = rfb.Client(self.to_server.append, jpeg_decode, encodings=encodings)
         self.wire = 0
         self.flush()
 
@@ -84,6 +106,11 @@ def lossless_equal(a, b):
     return rfb.normalize(a) == rfb.normalize(b)
 
 
+def mean_error(a, b):
+    a, b = rfb.normalize(a), rfb.normalize(b)
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
 # --- Core: handshake, Raw, input ---------------------------------------------------
 
 def core():
@@ -100,7 +127,8 @@ def core():
     changed = bytearray(frame)
     changed[(70 * w + 150) * 4:(70 * w + 150) * 4 + 3] = b"\x00\x00\xff"
     pair.frame(bytes(changed), w, h)
-    check(lossless_equal(bytes(c.framebuffer), bytes(changed)), "a changed pixel: the picture again")
+    check(lossless_equal(bytes(c.framebuffer), bytes(changed)) and pair.wire - before < 64 * 64 * 4 + 100,
+          f"one changed pixel: one tile, {pair.wire - before} bytes")
 
     keys, pointers = [], []
     pair.server.on_key = lambda *a: keys.append(a)
@@ -146,13 +174,106 @@ def core():
           "XT and evdev keycodes (A, <>, AltGr, Right, Super, Print)")
 
 
+# --- Tight: changed tiles, lossless text, JPEG for photos ------------------------------
+
+TEXT = "Heute haben wir im Unterricht ueber Fotosynthese gesprochen. Die Pflanze nimmt Licht auf. " * 4
+W, H = 1280, 800
+
+
+def scene(kind, n, fps=5):
+    """N frames (BGRx, W x H) of a scene: still, typing (7 characters a
+    second), video (a moving picture of 640x360) or noise (random pixels in
+    640x360)."""
+    import cairo
+    rnd = random.Random(7)
+    for i in range(n):
+        surface = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
+        cr = cairo.Context(surface)
+        cr.set_source_rgb(1, 1, 1)
+        cr.paint()
+        cr.set_source_rgb(0.1, 0.1, 0.12)
+        cr.select_font_face("Sans")
+        cr.set_font_size(16)
+        typed = TEXT[:int(i * 7 / fps)] if kind == "typing" else TEXT[:120]
+        for line in range(0, len(typed), 100):
+            cr.move_to(40, 60 + line // 100 * 24)
+            cr.show_text(typed[line:line + 100])
+        if kind == "video":
+            t = i / fps
+            gradient = cairo.LinearGradient(320 + 200 * t, 200, 960, 560 - 100 * t)
+            gradient.add_color_stop_rgb(0, 0.2, 0.5 + 0.2 * (i % 3), 0.9)
+            gradient.add_color_stop_rgb(1, 0.9, 0.4, 0.1)
+            cr.set_source(gradient)
+            cr.rectangle(320, 200, 640, 360)
+            cr.fill()
+            for k in range(12):
+                cr.set_source_rgb(rnd.random(), rnd.random(), rnd.random())
+                cr.arc(320 + (k * 53 + i * 17) % 640, 200 + (k * 31 + i * 11) % 360, 20 + k * 2, 0, 6.3)
+                cr.fill()
+        surface.flush()
+        data = bytes(surface.get_data())
+        if kind == "noise":
+            rows = bytearray(data)
+            for y in range(200, 560):
+                rows[(y * W + 320) * 4:(y * W + 960) * 4] = os.urandom(640 * 4)
+            data = bytes(rows)
+        yield data
+
+
+def run_scene(kind, seconds, fps=5):
+    """Bytes a minute and server CPU seconds a second for a scene, after the
+    first complete picture."""
+    clock = Clock()
+    pair = Pair(clock=clock)
+    frames = scene(kind, int(seconds * fps) + 1, fps)
+    pair.frame(next(frames), W, H)
+    start = pair.wire
+    cpu = time.process_time()
+    for frame in frames:
+        pair.frame(frame, W, H, 1 / fps)
+    cpu = (time.process_time() - cpu) / seconds
+    return pair, (pair.wire - start) * 60 / seconds, cpu
+
+
+def tight():
+    pair, per_minute, _cpu = run_scene("still", 4)
+    check(per_minute == 0, "still screen: nothing after the first picture")
+    pair, per_minute, cpu = run_scene("typing", 10)
+    last = list(scene("typing", 51))[-1]
+    check(lossless_equal(bytes(pair.client.framebuffer), last) and per_minute < 400 * 1024,
+          f"typing, 7 characters a second: lossless, {per_minute / 1024:.0f} KB/min (limit 400), "
+          f"server and client CPU {cpu * 100:.0f} % (plan: 490 KB/min with 64x64 tiles)")
+    pair, per_minute, cpu = run_scene("video", 10)
+    last = list(scene("video", 51))[-1]
+    fb = rfb.normalize(bytes(pair.client.framebuffer))
+    text_exact = all(fb[y * W * 4:(y * W + W) * 4] == rfb.normalize(last[y * W * 4:(y * W + W) * 4])
+                     for y in range(0, 150))
+    check(text_exact and mean_error(bytes(pair.client.framebuffer), last) < 4 and per_minute < 15 * 1024 * 1024,
+          f"video 640x360 at 5 frames a second: text lossless, the video JPEG, "
+          f"{per_minute / 1024 / 1024:.1f} MB/min (limit 15; plan: 13), server and client CPU {cpu * 100:.0f} %")
+    # Tight's pieces: Fill, palette, copy filter, JPEG, small data without zlib.
+    pair = Pair(clock=Clock())
+    w, h = 130, 70
+    frame = picture(w, h)
+    pair.frame(frame, w, h)
+    fb = rfb.normalize(bytes(pair.client.framebuffer))
+    check(all(fb[y * w * 4:(y * w + 64) * 4] == rfb.normalize(frame[y * w * 4:(y * w + 64) * 4]) for y in range(h))
+          and mean_error(fb, frame) < 8, "Tight with a picture whose size is no multiple of 64")
+    rects = list(rfb.merge({(0, 0): "lossless", (1, 0): "lossless", (2, 0): "photo", (0, 1): "lossless",
+                            (1, 1): "lossless", (2, 1): "photo", (1, 2): "lossless"}, 32))
+    check(sorted(rects) == [(0, 0, 2, 2, "lossless"), (1, 2, 2, 3, "lossless"), (2, 0, 3, 2, "photo")],
+          f"tiles merged into rectangles: {sorted(rects)}")
+    check(rfb.compact_length(10000) == b"\x90\x4e" and rfb.compact_length(127) == b"\x7f"
+          and rfb.compact_length(20000) == b"\xa0\x9c\x01", "Tight's compact length (rfbproto example 10000 = 90 4E)")
+
+
 # --- A foreign client: gvnccapture of gtk-vnc ----------------------------------------
 
 def serve_once(listener, frame, w, h, log):
     """Serves one connection on LISTENER with the picture FRAME until it ends."""
     import select
     sock, _ = listener.accept()
-    server = rfb.Server(sock.sendall, name="interop")
+    server = rfb.Server(sock.sendall, name="interop", jpeg=jpeg_encode)
     server.set_frame(frame, w, h)
     try:
         while True:
@@ -199,12 +320,16 @@ def interop():
             for x in range(w):
                 r, g, b = pixels[y * stride + x * n:y * stride + x * n + 3]
                 got[(y * w + x) * 4:(y * w + x) * 4 + 4] = bytes((b, g, r, 0))
-    check((p.get_width(), p.get_height()) == (w, h) and lossless_equal(bytes(got), frame),
-          f"gvnccapture (gtk-vnc) reads the picture: {p.get_width()}x{p.get_height()}, exact ({'; '.join(log)})")
+    # The photo corner may be JPEG; the rest must be exact.
+    exact = all(got[(y * w) * 4:(y * w + w * 2 // 3) * 4] == frame[(y * w) * 4:(y * w + w * 2 // 3) * 4]
+                for y in range(h))
+    check((p.get_width(), p.get_height()) == (w, h) and exact and mean_error(bytes(got), frame) < 8,
+          f"gvnccapture (gtk-vnc) reads the picture: {p.get_width()}x{p.get_height()}, text and flat areas exact, "
+          f"mean error {mean_error(bytes(got), frame):.2f} ({'; '.join(log)})")
 
 
 def main(groups):
-    groups = groups or ["core", "interop"]
+    groups = groups or ["core", "tight", "interop"]
     for group in groups:
         print(f"-- {group}", flush=True)
         globals()[group]()

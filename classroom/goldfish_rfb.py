@@ -9,8 +9,9 @@ part of the protocol (the community specification, rfbproto.rst):
     authenticated and encrypted); one pixel format for the server's pictures
     (32 bits, depth 24, little endian, red shift 16 = Mutter's BGRx); a
     client may ask for another true-colour format with 8 bits per colour.
-    Encodings: Raw (0); pseudo-encodings DesktopSize (-223) and QEMU
-    Extended Key Event (-258).
+    Encodings: Raw (0), Tight (7) with Fill, JPEG and zlib with the copy or
+    palette filter; pseudo-encodings DesktopSize (-223), JPEG quality level
+    (-32..-23) and QEMU Extended Key Event (-258).
     Client messages: SetPixelFormat, SetEncodings, FramebufferUpdateRequest,
     KeyEvent, PointerEvent, ClientCutText (read and dropped), QEMU Extended
     Key Event.
@@ -20,15 +21,22 @@ one monitor. The classes here do no input or output of their own: the caller
 feeds received bytes and passes a function that writes, so that they can be
 tested without a network or a screen.
 
-The server sends the picture when it changed.
+The server sends only the 64x64 tiles that changed since the client's last
+picture.
 """
 
+import collections
 import struct
+import zlib
 
 VERSION = b"RFB 003.008\n"
-RAW = 0
+RAW, TIGHT = 0, 7
 DESKTOP_SIZE, QEMU_KEY = -223, -258
+QUALITY_LEVELS = range(-32, -22)     # JPEG quality level 0..9
+TILE = 64
+MAX_TIGHT_WIDTH = 2048
 MAX_CUT_TEXT = 1 << 20
+PALETTE_MAX = 256
 # The server's pixel format: BGRx in memory.
 PIXEL_FORMAT = struct.pack(">BBBBHHHBBB3x", 32, 24, 0, 1, 255, 255, 255, 16, 8, 0)
 
@@ -67,6 +75,35 @@ def evdev_to_xt(evdev):
 
 # --- Small helpers ---------------------------------------------------------------------
 
+def compact_length(n):
+    """Tight's length in one to three bytes."""
+    if n < 0x80:
+        return bytes([n])
+    if n < 0x4000:
+        return bytes([n & 0x7f | 0x80, n >> 7])
+    return bytes([n & 0x7f | 0x80, (n >> 7) & 0x7f | 0x80, n >> 14])
+
+
+def bgrx_to_rgb(data):
+    """BGRx pixels as Tight's TPIXEL (R, G, B)."""
+    n = len(data) // 4
+    out = bytearray(n * 3)
+    out[0::3] = data[2::4]
+    out[1::3] = data[1::4]
+    out[2::3] = data[0::4]
+    return out
+
+
+def rgb_to_bgrx(data):
+    n = len(data) // 3
+    out = bytearray(n * 4)
+    out[0::4] = data[2::3]
+    out[1::4] = data[1::3]
+    out[2::4] = data[0::3]
+    out[3::4] = b"\xff" * n
+    return out
+
+
 _zeros = {}
 
 
@@ -81,6 +118,28 @@ def normalize(frame):
     out = bytearray(frame)
     out[3::4] = zeros
     return bytes(out)
+
+
+def crop(frame, stride, x, y, w, h):
+    """The pixels of a rectangle, row after row."""
+    return b"".join(frame[(y + row) * stride + x * 4:(y + row) * stride + (x + w) * 4] for row in range(h))
+
+
+def changed_tiles(frame, previous, width, height):
+    """(tx, ty) of the 64x64 tiles that differ; all of them without a previous picture."""
+    stride = width * 4
+    columns = range((width + TILE - 1) // TILE)
+    tiles = []
+    for ty in range((height + TILE - 1) // TILE):
+        y0, y1 = ty * TILE, min(height, ty * TILE + TILE)
+        if previous is not None and frame[y0 * stride:y1 * stride] == previous[y0 * stride:y1 * stride]:
+            continue
+        for tx in columns:
+            a, b = tx * TILE * 4, min(width, tx * TILE + TILE) * 4
+            if previous is None or any(frame[r * stride + a:r * stride + b] != previous[r * stride + a:r * stride + b]
+                                       for r in range(y0, y1)):
+                tiles.append((tx, ty))
+    return tiles
 
 
 # --- Parsing -----------------------------------------------------------------------
@@ -121,16 +180,19 @@ class Server(_Parser):
     """The pupil side of one large view.
 
     write(bytes) sends; on_key(down, keysym, xt_keycode_or_None) and
-    on_pointer(button_mask, x, y) get the input.
+    on_pointer(button_mask, x, y) get the input (coordinates in the full
+    picture). jpeg(rgb_bytes, width, height, quality) returns a JFIF picture.
     Call set_frame() with every new picture and pump() whenever the output is
     written: it sends an update if the client asked for one and something
     changed.
     """
 
-    def __init__(self, write, name="Goldfish"):
-        self.write, self.name = write, name
+    def __init__(self, write, name="Goldfish", jpeg=None, quality=70):
+        self.write, self.name, self.jpeg = write, name, jpeg
+        self.quality = quality
         self.on_key = self.on_pointer = None
         self.encodings = set()
+        self.quality_level = None
         self.client_format = None       # None: the server's own
         self.initialised = False        # ServerInit sent
         self.wants_init = False
@@ -143,6 +205,7 @@ class Server(_Parser):
         self.key_announced = False
         self.bytes_sent = 0
         self.updates = 0
+        self.streams = [zlib.compressobj(2), zlib.compressobj(6)]   # 0 copy filter, 1 palette
         super().__init__()
 
     # Input of the client ----------------------------------------------------------
@@ -210,6 +273,8 @@ class Server(_Parser):
 
     def _set_encodings(self, encodings):
         self.encodings = set(encodings)
+        levels = [e for e in encodings if e in QUALITY_LEVELS]
+        self.quality_level = levels[0] + 32 if levels else None
 
     # Output --------------------------------------------------------------------------
 
@@ -246,10 +311,11 @@ class Server(_Parser):
         if QEMU_KEY in self.encodings and not self.key_announced:
             self.key_announced = True
             rects.append(struct.pack(">HHHHi", 0, 0, 0, 0, QEMU_KEY))
+        tiles = changed_tiles(frame, None if full else self.sent, width, height)
         self.sent_serial = self.frame_serial
-        if self.sent == frame and not rects and not full:
+        if not tiles and not rects and not full:
             return
-        rects.append(struct.pack(">HHHHi", 0, 0, width, height, RAW) + self._raw(frame))
+        rects += self._encode(frame, width, height, tiles)
         self.sent = frame
         self.request = None
         self._send_update(rects)
@@ -260,6 +326,28 @@ class Server(_Parser):
         self.bytes_sent += len(data)
         self.updates += 1
 
+    def _encode(self, frame, width, height, tiles):
+        stride = width * 4
+        tight = TIGHT in self.encodings
+        lossy = tight and self.jpeg is not None and self.quality_level is not None
+        # Each tile: lossless (few colours: text, lines, flat areas) or photo.
+        kinds = {}
+        for tx, ty in tiles:
+            x, y = tx * TILE, ty * TILE
+            w, h = min(TILE, width - x), min(TILE, height - y)
+            photo = lossy and len(set(memoryview(crop(frame, stride, x, y, w, h)).cast("I"))) > PALETTE_MAX
+            kinds[(tx, ty)] = "photo" if photo else "lossless"
+        out = []
+        for tx0, ty0, tx1, ty1, kind in merge(kinds, MAX_TIGHT_WIDTH // TILE):
+            x, y = tx0 * TILE, ty0 * TILE
+            w, h = min(width, tx1 * TILE) - x, min(height, ty1 * TILE) - y
+            pixels = crop(frame, stride, x, y, w, h)
+            if not tight:
+                out.append(struct.pack(">HHHHi", x, y, w, h, RAW) + self._raw(pixels))
+            else:
+                out.append(struct.pack(">HHHHi", x, y, w, h, TIGHT) + self._tight(pixels, w, h, kind == "photo"))
+        return out
+
     def _raw(self, pixels):
         if self.client_format is None:
             return pixels
@@ -269,6 +357,65 @@ class Server(_Parser):
         return struct.pack(f"{order}{len(values)}I",
                            *(((v >> 16 & 255) << rs) | ((v >> 8 & 255) << gs) | ((v & 255) << bs) for v in values))
 
+    def _tight(self, pixels, w, h, photo):
+        if photo:
+            quality = min(self.quality, 10 + 10 * self.quality_level)
+            data = self.jpeg(bytes(bgrx_to_rgb(pixels)), w, h, quality)
+            return b"\x90" + compact_length(len(data)) + data
+        values = memoryview(pixels).cast("I")
+        colours = set(values)
+        if len(colours) == 1:
+            return b"\x80" + bytes(bgrx_to_rgb(pixels[:4]))
+        if len(colours) <= PALETTE_MAX:
+            palette = sorted(colours)
+            if len(palette) == 2:
+                # Two colours would be one bit a pixel; a third (unused) entry
+                # keeps it at one byte a pixel.
+                palette.append(0)
+            index = {colour: i for i, colour in enumerate(palette)}
+            data = bytes(map(index.__getitem__, values))
+            head = bytes([0x50, 1, len(palette) - 1]) + bytes(bgrx_to_rgb(struct.pack(f"<{len(palette)}I", *palette)))
+            return head + self._zlib(1, data)
+        return b"\x00" + self._zlib(0, bytes(bgrx_to_rgb(pixels)))
+
+    def _zlib(self, stream, data):
+        if len(data) < 12:
+            return data
+        compressed = self.streams[stream].compress(data) + self.streams[stream].flush(zlib.Z_SYNC_FLUSH)
+        return compact_length(len(compressed)) + compressed
+
+
+def merge(kinds, max_tiles):
+    """Rectangles of tiles of one kind: runs along a row of tiles, then runs
+    of the same columns in the rows below. Yields (tx0, ty0, tx1, ty1, kind)
+    with tx1, ty1 exclusive."""
+    rows = collections.defaultdict(list)
+    for (tx, ty), kind in kinds.items():
+        rows[ty].append((tx, kind))
+    open_rects = {}
+    for ty in sorted(rows):
+        runs = []
+        for tx, kind in sorted(rows[ty]):
+            if runs and runs[-1][1] == tx and runs[-1][2] == kind and tx - runs[-1][0] < max_tiles:
+                runs[-1][1] = tx + 1
+            else:
+                runs.append([tx, tx + 1, kind])
+        still_open = {}
+        for tx0, tx1, kind in runs:
+            rect = open_rects.pop((tx0, tx1, kind), None)
+            if rect and rect[3] == ty:
+                rect[3] = ty + 1
+            else:
+                if rect:
+                    yield tuple(rect)
+                rect = [tx0, ty, tx1, ty + 1, kind]
+            still_open[(tx0, tx1, kind)] = rect
+        for rect in open_rects.values():
+            yield tuple(rect)
+        open_rects = still_open
+    for rect in open_rects.values():
+        yield tuple(rect)
+
 
 # --- Client ------------------------------------------------------------------------
 
@@ -276,20 +423,22 @@ class Client(_Parser):
     """The controlling side of one large view.
 
     write(bytes) sends; on_size(width, height) is called for a new
-    framebuffer size, on_update() after each complete update. The picture is self.framebuffer: BGRx,
+    framebuffer size, on_update() after each complete update; decode_jpeg(data)
+    returns (rgb_bytes, width, height). The picture is self.framebuffer: BGRx,
     width * 4 bytes a row.
     """
 
-    ENCODINGS = (RAW, DESKTOP_SIZE, QEMU_KEY)
+    ENCODINGS = (TIGHT, RAW, DESKTOP_SIZE, QEMU_KEY, -24)   # JPEG quality level 8
 
-    def __init__(self, write, on_size=None, on_update=None, encodings=None):
-        self.write = write
+    def __init__(self, write, decode_jpeg, on_size=None, on_update=None, encodings=None):
+        self.write, self.decode_jpeg = write, decode_jpeg
         self.encodings = encodings or self.ENCODINGS
         self.on_size, self.on_update = on_size, on_update
         self.width = self.height = 0
         self.framebuffer = bytearray()
         self.name = ""
         self.keycodes = False          # the server wants QEMU extended key events
+        self.streams = [None] * 4
         self.bytes_received = 0
         self.updates = 0
         super().__init__()
@@ -331,10 +480,13 @@ class Client(_Parser):
                         resized = True
                     elif encoding == QEMU_KEY:
                         self.keycodes = True
-                    elif encoding == RAW:
+                    elif encoding in (RAW, TIGHT):
                         if x + w > self.width or y + h > self.height:
                             raise ProtocolError("rectangle outside the picture")
-                        pixels = (yield w * h * 4) if w * h else b""
+                        if encoding == RAW:
+                            pixels = (yield w * h * 4) if w * h else b""
+                        else:
+                            pixels = yield from self._tight(w, h)
                         self._put(x, y, w, h, pixels)
                     else:
                         raise ProtocolError(f"unexpected encoding {encoding}")
@@ -352,6 +504,64 @@ class Client(_Parser):
                     yield length
             else:
                 raise ProtocolError(f"unexpected message {kind}")
+
+    def _length(self):
+        n, shift = 0, 0
+        for i in range(3):
+            byte = (yield 1)[0]
+            n |= (byte & (0x7f if i < 2 else 0xff)) << shift
+            shift += 7
+            if i < 2 and not byte & 0x80:
+                break
+        return n
+
+    def _tight(self, w, h):
+        control = (yield 1)[0]
+        for stream in range(4):
+            if control & (1 << stream):
+                self.streams[stream] = None
+        method = control >> 4
+        if method == 0x8:
+            return rgb_to_bgrx((yield 3) * (w * h))
+        if method == 0x9:
+            data = yield (yield from self._length())
+            rgb, jw, jh = self.decode_jpeg(data)
+            if (jw, jh) != (w, h) or len(rgb) != w * h * 3:
+                raise ProtocolError("JPEG of the wrong size")
+            return rgb_to_bgrx(rgb)
+        if method & 0x8:
+            raise ProtocolError("unsupported Tight method")
+        stream = method & 0x3
+        filter_id = (yield 1)[0] if method & 0x4 else 0
+        if filter_id == 0:
+            data = yield from self._zlib(stream, w * h * 3)
+            return rgb_to_bgrx(data)
+        if filter_id == 1:
+            colours = (yield 1)[0] + 1
+            palette = yield colours * 3
+            if colours == 2:
+                raise ProtocolError("one-bit palettes are not supported")
+            index = yield from self._zlib(stream, w * h)
+            planes = []
+            for channel in (2, 1, 0):
+                table = bytes(palette[i * 3 + channel] if i < colours else 0 for i in range(256))
+                planes.append(index.translate(table))
+            out = bytearray(w * h * 4)
+            out[0::4], out[1::4], out[2::4] = planes
+            out[3::4] = b"\xff" * (w * h)
+            return out
+        raise ProtocolError(f"unsupported Tight filter {filter_id}")
+
+    def _zlib(self, stream, size):
+        if size < 12:
+            return (yield size) if size else b""
+        compressed = yield (yield from self._length())
+        if self.streams[stream] is None:
+            self.streams[stream] = zlib.decompressobj()
+        data = self.streams[stream].decompress(compressed, size)
+        if len(data) != size:
+            raise ProtocolError("zlib data of the wrong size")
+        return data
 
     def _resize(self, width, height):
         self.width, self.height = width, height
