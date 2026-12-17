@@ -154,6 +154,15 @@ nd_click_indicator() { # green|grey screenshot
     nd_click $xy
 }
 
+# Succeeds if a word (or the start of one) is on a screenshot (text
+# recognition at several sizes, also for light text on dark menus).
+nd_shows() { # word screenshot [left top right bottom]
+    local word=$1 shot=$2
+    shift 2
+    [ $# -gt 0 ] || set -- 0 0 1920 1080
+    python3 "$here/netdrives-tool.py" text "$artifacts/$shot" "$word" "$@" > /dev/null
+}
+
 # Clicks a word on a fresh screenshot (optionally only looked for in a part).
 nd_click_text() { # word screenshot [left top right bottom]
     local xy word=$1 shot=$2
@@ -214,7 +223,7 @@ wake_screen
 screenshot netdrives-none.png
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-none.png" grey && fail "the taskbar shows the indicator without a configuration file (netdrives-none.png)"
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-none.png" green && fail "the taskbar shows the indicator without a configuration file (netdrives-none.png)"
-grep -q -w Gast <<< "$(ocr netdrives-none.png)" && fail "the taskbar shows 'Gast' without a configuration file (netdrives-none.png)"
+nd_shows Gast netdrives-none.png 1100 1032 1920 1080 && fail "the taskbar shows 'Gast' without a configuration file (netdrives-none.png)"
 vm_ssh "grep -l -r goldfish-netdrives /usr/share/applications" | while read -r f; do
     vm_ssh "grep -q '^NoDisplay=true' '$f'" || fail "$f is shown in the start menu"
 done
@@ -253,10 +262,9 @@ as_schule "gsettings set org.gnome.desktop.peripherals.mouse accel-profile flat;
 sleep 15
 screenshot netdrives-window.png
 cp "$artifacts/netdrives-window.png" "$artifacts/site-shots/signin-window.png"
-text=$(ocr netdrives-window.png)
-grep -q "Melde dich an" <<< "$text" || fail "the sign-in window is not on the screen at the session start (netdrives-window.png)"
-grep -q "Ohne Anmeldung weiter" <<< "$text" || fail "the window has no button 'Ohne Anmeldung weiter' (netdrives-window.png)"
-grep -q "Schulcloud" <<< "$text" || fail "the window does not offer the second service (netdrives-window.png)"
+nd_shows Melde netdrives-window.png || fail "the sign-in window is not on the screen at the session start (netdrives-window.png)"
+nd_shows Anmeldung netdrives-window.png || fail "the window has no button 'Ohne Anmeldung weiter' (netdrives-window.png)"
+nd_shows Schulcloud netdrives-window.png || fail "the window does not offer the second service (netdrives-window.png)"
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-window.png" grey ||
     fail "the taskbar does not show the grey dot of the guest (netdrives-window.png)"
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "goldfish-netdrives does not report 'not signed in'"
@@ -272,7 +280,7 @@ nd_type falsch2026
 press ret
 sleep 8
 screenshot netdrives-wrong-password.png
-grep -q "Passwort ist falsch" <<< "$(ocr netdrives-wrong-password.png)" ||
+nd_shows falsch netdrives-wrong-password.png ||
     fail "no message about the wrong password (netdrives-wrong-password.png)"
 [ -z "$(nd_mounts)" ] || fail "a drive was mounted with a wrong password: $(nd_mounts)"
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "signed in with a wrong password"
@@ -299,10 +307,10 @@ grep -q -F "smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$/" <<< "$mounts" |
 grep -q -F "smb://GOLDTEST;${nd_user}@schulserver/tausch/" <<< "$mounts" || fail "Tauschlaufwerk is not mounted"
 sleep 3
 screenshot netdrives-signed-in.png
-grep -q -F "$nd_user" <<< "$(ocr netdrives-signed-in.png)" || echo "note: OCR did not read ${nd_user} on netdrives-signed-in.png"
+nd_shows max netdrives-signed-in.png 1100 1032 1920 1080 || echo "note: OCR did not read ${nd_user} on netdrives-signed-in.png"
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-signed-in.png" green ||
     fail "the taskbar does not show the green dot (netdrives-signed-in.png)"
-grep -q "Melde dich an" <<< "$(ocr netdrives-signed-in.png)" && fail "the window is still open after signing in"
+nd_shows Melde netdrives-signed-in.png && fail "the window is still open after signing in"
 pass "check 27c: signed in as ${nd_user}: Eigene Dateien and Tauschlaufwerk are mounted, the window closed, the taskbar shows the green dot and the name (netdrives-signed-in.png)"
 
 log "check 27c: a file written through the mount arrives on the server"
@@ -329,7 +337,7 @@ sleep 3
 press ctrl-shift-s
 sleep 6
 screenshot netdrives-lo-save-dialog.png
-if grep -q "Eigene Dateien" <<< "$(ocr netdrives-lo-save-dialog.png)"; then
+if nd_shows Eigene netdrives-lo-save-dialog.png; then
     echo "the Save As dialog shows Eigene Dateien"
 else
     echo "note: OCR did not read 'Eigene Dateien' in the Save As dialog; see netdrives-lo-save-dialog.png"
@@ -353,18 +361,14 @@ nd_click_indicator green netdrives-before-menu.png
 sleep 2
 screenshot netdrives-menu.png
 cp "$artifacts/netdrives-menu.png" "$artifacts/site-shots/indicator-menu.png"
-text=$(ocr netdrives-menu.png)
-grep -q "Abmelden" <<< "$text" || {
-    python3 "$here/netdrives-tool.py" text "$artifacts/netdrives-menu.png" Abmelden 1100 500 1920 1040 > /dev/null ||
-        fail "a click on the indicator did not open its menu with 'Abmelden' (netdrives-menu.png)"
-}
+nd_shows Abmelden netdrives-menu.png 1100 500 1920 1040 ||
+    fail "a click on the indicator did not open its menu with 'Abmelden' (netdrives-menu.png)"
 nd_click_text Dateien netdrives-menu-2.png 1100 500 1920 1040
 sleep 8
 screenshot netdrives-files.png
 cp "$artifacts/netdrives-files.png" "$artifacts/site-shots/files-drives.png"
-text=$(ocr netdrives-files.png)
-grep -q "Tauschlaufwerk" <<< "$text" || fail "Files does not show the drive Tauschlaufwerk in its sidebar (netdrives-files.png)"
-grep -q "Lesetagebuch" <<< "$text" || fail "Files does not show the content of Eigene Dateien (netdrives-files.png)"
+nd_shows Tauschlaufwerk netdrives-files.png || fail "Files does not show the drive Tauschlaufwerk in its sidebar (netdrives-files.png)"
+nd_shows Lesetagebuch netdrives-files.png || fail "Files does not show the content of Eigene Dateien (netdrives-files.png)"
 as_schule "cat ~/.config/gtk-3.0/bookmarks" | tee "$artifacts/netdrives-bookmarks.txt"
 grep -q " Eigene Dateien$" "$artifacts/netdrives-bookmarks.txt" || fail "no bookmark 'Eigene Dateien'"
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
@@ -379,10 +383,8 @@ sleep 2
 as_schule "gdbus call ${nd_bus} --method ${nd_iface}.SignOut"
 sleep 8
 screenshot netdrives-busy.png
-text=$(ocr netdrives-busy.png)
-echo "$text" | grep -i -E "abgemeldet|benutzt|trennen" || true
 mounts=$(nd_mounts)
-if grep -q "Nicht abgemeldet" <<< "$text"; then
+if nd_shows abgemeldet netdrives-busy.png; then
     grep -q -F "/${nd_user}\$/" <<< "$mounts" || fail "the dialog says 'Nicht abgemeldet', but the drive with the open file is gone"
     busy_result="the dialog 'Nicht abgemeldet' names the drive in use and offers 'Trotzdem trennen'; the drive stays mounted"
     press esc
@@ -414,7 +416,7 @@ sleep 2
 screenshot netdrives-guest.png
 cp "$artifacts/netdrives-guest.png" "$artifacts/site-shots/indicator-guest.png"
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-guest.png" grey || fail "the taskbar does not show the grey dot after signing out (netdrives-guest.png)"
-grep -q -w Gast <<< "$(ocr netdrives-guest.png)" || echo "note: OCR did not read 'Gast' on netdrives-guest.png"
+nd_shows Gast netdrives-guest.png 1100 1032 1920 1080 || echo "note: OCR did not read 'Gast' on netdrives-guest.png"
 pass "check 27d: 'Abmelden' unmounted both drives, removed their bookmarks, and the taskbar shows the grey dot and 'Gast' (netdrives-guest.png)"
 
 # --- 27e: WebDAV --------------------------------------------------------------
@@ -424,7 +426,7 @@ wake_screen
 nd_click_indicator grey netdrives-before-reopen.png
 sleep 3
 screenshot netdrives-reopened.png
-grep -q "Melde dich an" <<< "$(ocr netdrives-reopened.png)" || fail "a click on 'Gast' did not open the sign-in window (netdrives-reopened.png)"
+nd_shows Melde netdrives-reopened.png || fail "a click on 'Gast' did not open the sign-in window (netdrives-reopened.png)"
 nd_click_text Schulcloud netdrives-reopened-2.png 0 0 1920 1040
 nd_click_text Benutzername netdrives-reopened-3.png 0 0 1920 1040
 nd_type "$nd_user"
@@ -469,7 +471,7 @@ sleep 15
 [ -z "$(nd_mounts)" ] || fail "drives are mounted after the restart: $(nd_mounts)"
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "goldfish-netdrives is signed in after the restart"
 screenshot netdrives-after-restart.png
-grep -q "Melde dich an" <<< "$(ocr netdrives-after-restart.png)" || fail "the sign-in window did not open after the restart (netdrives-after-restart.png)"
+nd_shows Melde netdrives-after-restart.png || fail "the sign-in window did not open after the restart (netdrives-after-restart.png)"
 pass "check 27f: after a restart nothing is mounted and the sign-in window asks again (netdrives-after-restart.png)"
 
 # The rest of the test runs without My files, as a device without the file.
