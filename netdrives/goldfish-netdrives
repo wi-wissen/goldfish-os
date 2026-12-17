@@ -24,6 +24,12 @@ nothing.
     goldfish-netdrives --check [FILE]  check a configuration file and print
                                        what is wrong with it (exit status 1)
 
+The classroom management (classroom/, optional) can lock the drives: while
+goldfish-classroomd's property DrivesLocked is true, the drives are
+disconnected (also those connected in Files to a server of this
+configuration) and signing in is refused with a short text. It ends when the
+teacher unlocks them or the device restarts.
+
 The configuration, an object with "version": 1 and a list of services:
     {"version": 1,
      "services": [{"name": "Schulserver", "domain": "SCHULE",
@@ -56,6 +62,11 @@ SCHEMES = ("smb", "dav", "davs")
 # How long one drive may take to connect before the server counts as not
 # reachable.
 MOUNT_TIMEOUT = 40
+# The classroom management's service (classroom/goldfish-classroomd), on the
+# system bus; it is not there without classroom.json.
+CLASSROOM_BUS = "io.github.wi_wissen.GoldfishOS.Classroom"
+CLASSROOM_PATH = "/io/github/wi_wissen/GoldfishOS/Classroom"
+CLASSROOM_INTERFACE = "io.github.wi_wissen.GoldfishOS.Classroom1"
 
 DBUS_XML = f"""
 <node>
@@ -427,6 +438,8 @@ def run(services):
             self.dbus_ids = []
             self.monitor = None
             self.alert = None
+            self.classroom = None
+            self.drives_locked = False    # by the classroom management
 
         # D-Bus: the panel extension reads the state and calls the actions.
         def do_dbus_register(self, connection, object_path):
@@ -476,6 +489,10 @@ def run(services):
             # A drive unmounted elsewhere (ejected in Files) is no longer ours.
             self.monitor = Gio.VolumeMonitor.get()
             self.monitor.connect("mount-removed", lambda *_: self.forget_unmounted())
+            self.monitor.connect("mount-added", lambda *_: self.drives_locked and self.unmount_servers())
+            Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
+                                      CLASSROOM_BUS, CLASSROOM_PATH, CLASSROOM_INTERFACE, None,
+                                      self.on_classroom_proxy)
 
         def do_activate(self):
             self.show_window()
@@ -488,6 +505,8 @@ def run(services):
             if self.window is None:
                 self.build_window()
             self.reset_form()
+            if self.drives_locked:
+                self.show_error(self.locked_text())
             self.window.present()
 
         def build_window(self):
@@ -598,6 +617,9 @@ def run(services):
         def sign_in(self):
             if self.busy:
                 return
+            if self.drives_locked:
+                self.show_error(self.locked_text())
+                return
             typed = self.user_row.get_text().strip()
             password = self.password_row.get_text()
             if not typed or not password:
@@ -650,6 +672,8 @@ def run(services):
                 missing = failed + [Result(d, "skipped") for d in drives]
                 if missing:
                     self.notify_missing(missing)
+                if self.drives_locked:   # locked while signing in
+                    self.sign_out(force=True)
 
             next_drive()
 
@@ -833,6 +857,60 @@ def run(services):
                 self.user_row.set_text("")  # the next pupil starts empty
             self.withdraw_notification("missing")
             self.emit_state()
+
+        # --- Locked by the classroom management ------------------------------
+
+        def locked_text(self):
+            return tr("The network drives are locked at the moment.",
+                      "Die Laufwerke sind gerade gesperrt.")
+
+        def on_classroom_proxy(self, _source, result):
+            try:
+                self.classroom = Gio.DBusProxy.new_for_bus_finish(result)
+            except GLib.Error as error:
+                log(f"classroom management not watched: {error.message}")
+                return
+            self.classroom.connect("g-properties-changed", lambda *_: self.sync_classroom())
+            self.classroom.connect("notify::g-name-owner", lambda *_: self.sync_classroom())
+            self.sync_classroom()
+
+        def sync_classroom(self):
+            locked = False
+            if self.classroom is not None and self.classroom.get_name_owner():
+                value = self.classroom.get_cached_property("DrivesLocked")
+                locked = bool(value is not None and value.unpack())
+            if locked == self.drives_locked:
+                return
+            self.drives_locked = locked
+            log("drives locked by the classroom management" if locked else "drives unlocked")
+            if locked:
+                if self.signed_in_as and not self.busy:
+                    self.sign_out(force=True)
+                self.unmount_servers()
+                if self.window is not None and self.window.get_visible() and not self.busy:
+                    self.show_error(self.locked_text())
+            elif self.window is not None and not self.busy:
+                self.clear_error()
+
+        def unmount_servers(self):
+            """Disconnects every mount of a server of the configuration, also
+            one connected in Files."""
+            hosts = {server_of(d["url"]).lower() for s in self.services for d in s["drives"]}
+            for mount in self.monitor.get_mounts():
+                root = mount.get_root()
+                if root.get_uri_scheme() not in SCHEMES:
+                    continue
+                host = (urlsplit(root.get_uri()).hostname or "").lower()
+                if host in hosts:
+                    log(f"locked: disconnecting {host}")
+                    mount.unmount_with_operation(Gio.MountUnmountFlags.FORCE, Gio.MountOperation(), None,
+                                                 self.finish_unmount)
+
+        def finish_unmount(self, mount, result):
+            try:
+                mount.unmount_with_operation_finish(result)
+            except GLib.Error as error:
+                log(f"not disconnected: {error.message}")
 
         def ask_force(self, blocked):
             lines = "\n".join(f"• {name}: {detail}" for name, _uri, detail in blocked)
