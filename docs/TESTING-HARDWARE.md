@@ -127,8 +127,44 @@ On the teacher's device only:
       says *Bildschirm ist aus*.
 - [ ] Switch a pupil device off: its tile says *Ausgeschaltet oder nicht im Netz*.
 
-<!-- TODO(classroom-stage2): checks for switching devices on, off and restarting from the
-     app, the internet block, the drive lock (USB sticks) and Melden go here. -->
+## 9a. Switching on and off, internet, drives, Melden
+
+Before: in the **BIOS/UEFI setup** of each pupil device enable *Wake on LAN* (also
+*Power on by PCI-E*, *Resume by LAN*; on some devices *ErP/EuP* or *Deep Sleep* must be
+off). Pupil devices are connected **by cable**. Each device must have been connected to
+the app once (open the app while it is on), so the teacher PC knows its address.
+
+- [ ] Right click on a tile, **Neu starten**: a question, *Neu starten*: the device
+      restarts at once, also with an unsaved document open (unsaved work is lost).
+- [ ] **Geräte**, **Alle ausschalten**: the question names the number of devices;
+      after confirming, all pupil devices switch off. Their tiles stay with
+      *Ausgeschaltet oder nicht im Netz* and a button **Einschalten**.
+- [ ] **Einschalten** on one tile: that device starts within about a minute. **Geräte**,
+      **Alle einschalten**: all devices of the room start. If one does not: Wake-on-LAN
+      in its firmware, the cable, or a switch that blocks broadcasts. Note the devices
+      that did not start: ______
+- [ ] Close the app, restart the teacher PC, open the app: the devices that are off are
+      still shown and can be switched on.
+- [ ] **Geräte**, switch **Internet gesperrt** on: on the pupil devices a website (new tab,
+      e.g. wikipedia.org) does not load, a video already playing stops within a few
+      seconds; printing and **Meine Dateien** still work. The top bar's indicator shows an
+      orange mark; its menu says *Internet ist gesperrt*. The tiles show a mark.
+- [ ] Restart one pupil device while the switch is on: after it is back, the app shows
+      *... Internet wieder gesperrt* and the device has no internet.
+- [ ] Close the app with the switch on: the pupil device shows *Internet ist gesperrt* in
+      the top bar; restart it: it has internet again.
+- [ ] Switch **Internet gesperrt** off: websites load again.
+- [ ] With a pupil signed in to **Meine Dateien**, switch **Laufwerke gesperrt** on: the
+      drives disappear from Files; signing in says *Die Laufwerke sind gerade gesperrt.*
+      Switch it off: signing in works again.
+- [ ] One device only: tile menu, **Internet gesperrt** / **Laufwerke gesperrt** as check
+      items; the other devices are not affected.
+- [ ] On a pupil device click **Fernansicht aktiv**, choose **Frage**: the tile shows
+      *1.* and a hand at the top right. A second device chooses **Fertig**: *2.* and a
+      check mark. The first changes to **Pause**: it stays *1.*. Click the badge: it is
+      removed; **Geräte**, **Alle Meldungen entfernen** removes the rest. A second click
+      on the checked sign in the pupil's menu takes it back.
+- [ ] Close the app: the pupils' indicators and their signs disappear.
 
 ## 10. Who may use it
 

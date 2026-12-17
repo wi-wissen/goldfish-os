@@ -251,8 +251,48 @@ Without `classroom.json` nothing of it runs or shows: no service, no announcemen
 the network, no app in the menu.
 
 <!-- TODO(classroom-liveview): describe the large view and remote control (Steuern) above. -->
-<!-- TODO(classroom-stage2): describe power (on, off, restart), the internet block, the
-     drive lock and Melden above. -->
+The header bar's menu *Geräte* acts on all devices of the room; the same actions for one
+device are in the tile's menu (right click or the three dots):
+
+- **Einschalten, Neu starten, Ausschalten.** Restarting and switching off ask first
+  (*Alle Geräte ausschalten?*) and happen at once, even if a program on the device holds
+  them up (`systemctl poweroff|reboot --check-inhibitors=no`); unsaved work is lost.
+  Switching on uses Wake-on-LAN: the root helper on the teacher PC keeps room, seat and
+  the MAC addresses of the wired network cards of every device it was connected to in
+  `/var/lib/goldfish-classroom/devices.json` (the shared account is reset at every boot,
+  this file is not). A device of that list that is off has a tile *Ausgeschaltet oder
+  nicht im Netz* with a button *Einschalten*. Goldfish OS switches Wake-on-LAN (magic
+  packet) on for wired connections (NetworkManager default, `ethernet.wake-on-lan`);
+  **the firmware must allow it too**: enable *Wake on LAN* (also called *Power on by
+  PCI-E*, *Resume by LAN*) in the BIOS/UEFI setup of every pupil device, and connect
+  it by cable; over Wi-Fi it does not work. The packet is a broadcast, so the teacher
+  PC must be in the same network segment.
+- **Internet gesperrt** (a switch): everything the device sends out is rejected,
+  IPv4 and IPv6, except to local networks (10/8, 172.16/12, 192.168/16, link-local,
+  fc00::/7, multicast), so the classroom management, printers and the school's servers
+  keep working; open connections are ended. It is a firewalld policy enabled in the
+  runtime configuration only: a restart always lifts it, and every device works on its
+  own again. A proxy or DNS server inside the school network that reaches the internet
+  for the devices is not blocked.
+- **Laufwerke gesperrt** (a switch): the network drives of *Meine Dateien* are
+  disconnected (also one connected by hand in Files to a server of `netdrives.json`)
+  and signing in says *Die Laufwerke sind gerade gesperrt.* until they are unlocked or
+  the device restarts. USB sticks are not affected.
+- While a switch of the room is on, a device that comes (back) into the room, for
+  example after a restart, gets the block again, with a notification
+  (*r204-07: Internet wieder gesperrt*); a small mark in the tile's caption shows
+  every block.
+- **Melden.** A click on *Fernansicht aktiv* in the pupil's top bar opens seven signs:
+  *Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller*.
+  The tile shows the sign at the top right with its place in the order (*1.*, *2.* …);
+  changing the sign keeps the place. A click on it removes it; *Alle Meldungen
+  entfernen* removes all. A second click on the raised sign takes it back. Signs end
+  when the app disconnects.
+- The pupil sees the blocks in the top bar's menu (*Internet ist gesperrt*, *Laufwerke
+  sind gesperrt*) and, while no app is connected, in an indicator of their own.
+- Only the app's root helper can send these commands, over the same SSH channel as the
+  lock; `schule` on a pupil device can neither block, lift a block nor switch anything
+  off (firewalld is closed to `schule` by polkit; the service takes only signs from it).
 
 For teachers and admins, with what the pupils see:
 [goldfish-os.wi7.net/classroom/](https://goldfish-os.wi7.net/classroom/)

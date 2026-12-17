@@ -104,8 +104,22 @@
           <!-- TODO(classroom-liveview): hier eine Karte für die große Ansicht eines Bildschirms und die
                Fernsteuerung ("Steuern": Maus und Tastatur eines Geräts) ergänzen, sobald dieser Branch
                gemergt ist; "Ansehen" oben anpassen, falls sich die große Ansicht ändert. -->
-          <!-- TODO(classroom-stage2): hier Karten für Ein-, Ausschalten und Neustarten, die Internetsperre,
-               die Laufwerksperre (USB-Sticks) und "Melden" ergänzen, sobald dieser Branch gemergt ist. -->
+          <div class="card">
+            <h3>Einschalten, Neu starten, Ausschalten</h3>
+            <p>Das Menü <em>Geräte</em> oben hat <em>Alle einschalten</em>, <em>Alle neu starten</em> und <em>Alle ausschalten</em>, das Menü einer Kachel dasselbe für ein Gerät. Neustart und Ausschalten fragen nach und geschehen dann sofort, auch wenn ein Programm auf dem Gerät sie aufhalten würde; nicht Gespeichertes geht verloren. Ausgeschaltete Geräte behalten eine Kachel (<em>Ausgeschaltet oder nicht im Netz</em>) mit <em>Einschalten</em> (Wake-on-LAN, per Kabel, und das BIOS/UEFI des Geräts muss es erlauben).</p>
+          </div>
+          <div class="card">
+            <h3>Internet gesperrt</h3>
+            <p>Ein Schalter in <em>Geräte</em> (oder ein Haken im Menü der Kachel): Die Geräte erreichen nur noch das lokale Schulnetz, IPv4 und IPv6; Drucken, Netzlaufwerke und der Klassenraum funktionieren weiter, offene Verbindungen enden. Ein Neustart hebt die Sperre immer auf. Kommt ein Gerät zurück, während der Schalter an ist, wird es wieder gesperrt, und die App meldet das.</p>
+          </div>
+          <div class="card">
+            <h3>Laufwerke gesperrt</h3>
+            <p>Ein Schalter für die Netzlaufwerke von <em>Meine Dateien</em>: Sie werden getrennt, und die Anmeldung wird abgelehnt, bis sie entsperrt werden oder das Gerät neu startet. USB-Sticks sind davon nicht betroffen.</p>
+          </div>
+          <div class="card">
+            <h3>Melden</h3>
+            <p>Die Klasse zeigt eines von sieben Zeichen (Frage, Daumen hoch oder runter, Fertig, Pause, langsamer, schneller). Die Kachel zeigt es mit seinem Platz in der Reihenfolge: <em>1.</em>, <em>2.</em> … Ein Klick darauf entfernt es, <em>Alle Meldungen entfernen</em> in <em>Geräte</em> entfernt alle.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -160,7 +174,8 @@
             <li>Oben den Raum prüfen. Die Geräte der Schülerinnen und Schüler erscheinen, sobald sie eingeschaltet sind und eine Sitzung läuft.</li>
             <li>Für die Aufmerksamkeit aller <strong>Alle sperren</strong> drücken; <strong>Alle entsperren</strong> beendet es. Ein Klick auf eine Kachel zeigt diesen Bildschirm groß.</li>
             <!-- TODO(classroom-liveview): hier die Schritte für die Fernsteuerung ("Steuern"). -->
-            <!-- TODO(classroom-stage2): hier die Schritte für Ein/Aus, Internetsperre, Laufwerksperre und "Melden". -->
+            <li>Zum Einschalten, Neustarten oder Ausschalten oder um Internet oder Netzlaufwerke zu sperren: oben <strong>Geräte</strong> öffnen (alle Geräte) oder eine Kachel rechts anklicken (ein Gerät). Sperren sind Schalter: Sie gelten auch für Geräte, die zurückkommen, bis sie ausgeschaltet werden oder die Geräte neu starten.</li>
+            <li>Zeichen der Klasse erscheinen auf den Kacheln, nummeriert in der Reihenfolge ihres Eingangs. Ein Klick auf ein Zeichen entfernt es, oder <strong>Geräte</strong>, <strong>Alle Meldungen entfernen</strong>.</li>
           </ol>
         </div>
       </div>
@@ -186,8 +201,14 @@
             <p>Ohne den Schulschlüssel hat ein Gerät nichts davon: keine App, keine Anmeldung im Netz, keine Anzeige. Der Lehrerrechner wird nie angezeigt oder von anderen gesperrt.</p>
           </div>
           <!-- TODO(classroom-liveview): was die Klasse sieht, während ihr Gerät gesteuert wird. -->
-          <!-- TODO(classroom-stage2): was die Klasse bei Internetsperre und Laufwerksperre, vor dem Ausschalten
-               und beim Knopf "Melden" sieht. -->
+          <div class="card">
+            <h3>Internet ist gesperrt</h3>
+            <p>Bei einer Sperre zeigt die obere Leiste eine orange Markierung, und ihr Menü sagt <em>Internet ist gesperrt</em> oder <em>Laufwerke sind gesperrt</em>; die Anmeldung an den Netzlaufwerken sagt <em>Die Laufwerke sind gerade gesperrt.</em> Ein Gerät, das die App ausschaltet oder neu startet, tut das ohne Vorwarnung.</p>
+          </div>
+          <div class="card">
+            <h3>Melden</h3>
+            <p>Ein Klick auf <em>Fernansicht aktiv</em> öffnet unter <em>Melden</em> die Zeichen: <em>Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller</em>. Das gezeigte Zeichen hat einen Haken; ein zweiter Klick nimmt es zurück. Melden geht nur, solange die App verbunden ist.</p>
+          </div>
         </div>
         <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#classroom-management-optional" hreflang="en">README auf GitHub</a> (Englisch).</p>
       </div>
