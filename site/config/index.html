@@ -62,7 +62,7 @@
           <li class="card"><a href="#apps"><code>apps.json</code></a><span>Apps added, removed or replaced</span><span class="without"><b>Without it:</b> The system's app list.</span></li>
           <li class="card"><a href="#desktop"><code>desktop.json</code></a><span>Bookmarks, wallpaper, pointer speeds</span><span class="without"><b>Without it:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.</span></li>
           <li class="card"><a href="#printers"><code>printers.json</code></a><span>Printers by room</span><span class="without"><b>Without it:</b> Printers are found in the network automatically.</span></li>
-          <li class="card"><a href="#netdrives"><code>netdrives.json</code></a><span>Network drives for “Meine Dateien”</span><span class="without"><b>Without it:</b> No network drives.</span></li>
+          <li class="card"><a href="#netdrives"><code>netdrives.json</code></a><span>Network drives for “Meine Dateien”</span><span class="without"><b>Without it:</b> No network drives, no sign-in window.</span></li>
         </ul>
         <div class="callout">
           <h3>Rules for every file</h3>
@@ -217,8 +217,8 @@
           </article>
           <article class="card" id="netdrives">
             <h3><code>netdrives.json</code></h3>
-            <p>Network drives for the sign-in window “Meine Dateien”, where a student or teacher signs in to reach their files on the school server: SMB (Windows file shares) and WebDAV. Goldfish OS checks and stores the file (readable for every account); the window reads it. Unlike the other files it is a list of servers and has no <code>"version"</code>.</p>
-            <p><b>Without the file:</b> No network drives.</p>
+            <p>Network drives for the sign-in window “Meine Dateien”: at the start of the session a student or teacher signs in with their username and password, and the drives of the school server (SMB, Windows file shares) or of a WebDAV cloud appear in Files and in the apps’ file dialogs until they sign out or the device restarts. The password is never saved. Unlike the other files it is a list of servers and has no <code>"version"</code>. A <code>url</code> has no spaces (write <code>%20</code>), no user name before the server and no <code>?</code> or <code>#</code>.</p>
+            <p><b>Without the file:</b> No network drives; the window does not start.</p>
             <h4>Keys</h4>
             <dl class="keys">
               <div><dt><code>[].name</code> <span class="type">text</span></dt><dd>The server's name in the window. <span class="default">Default: required</span></dd></div>

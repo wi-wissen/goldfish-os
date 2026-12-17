@@ -76,7 +76,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
    | `desktop.json`: Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds | no bookmarks, the default wallpaper, the speeds of `config/school.env` |
    | `apps.json`: add apps to or remove apps from the system's app list, or replace it | the system's app list |
    | `printers.json`: the printers, by room | printers are found in the network automatically |
-   | `netdrives.json`: network drives for the sign-in window "Meine Dateien" | none |
+   | `netdrives.json`: network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)) | no network drives, no sign-in window |
    | `device.json`: room and number of **one** device | the installer asks for them |
 
    Every key, a complete example and the rules are in

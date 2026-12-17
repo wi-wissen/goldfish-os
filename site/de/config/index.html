@@ -62,7 +62,7 @@
           <li class="card"><a href="#apps"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</span></li>
           <li class="card"><a href="#desktop"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
           <li class="card"><a href="#printers"><code>printers.json</code></a><span>Drucker nach Räumen</span><span class="without"><b>Ohne die Datei:</b> Drucker werden im Netz automatisch gefunden.</span></li>
-          <li class="card"><a href="#netdrives"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke.</span></li>
+          <li class="card"><a href="#netdrives"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke, kein Anmeldefenster.</span></li>
         </ul>
         <div class="callout">
           <h3>Regeln für jede Datei</h3>
@@ -217,8 +217,8 @@
           </article>
           <article class="card" id="netdrives">
             <h3><code>netdrives.json</code></h3>
-            <p>Netzlaufwerke für das Anmeldefenster „Meine Dateien“, in dem sich Schüler und Lehrkräfte anmelden, um ihre Dateien auf dem Schulserver zu erreichen: SMB (Windows-Freigaben) und WebDAV. Goldfish OS prüft und speichert die Datei (lesbar für jedes Konto); das Fenster liest sie. Anders als die übrigen Dateien ist sie eine Liste von Servern und hat kein <code>"version"</code>.</p>
-            <p><b>Ohne die Datei:</b> Keine Netzlaufwerke.</p>
+            <p>Netzlaufwerke für das Anmeldefenster „Meine Dateien“: Zu Beginn der Sitzung melden sich Schüler und Lehrkräfte mit Benutzername und Passwort an, und die Laufwerke des Schulservers (SMB, Windows-Freigaben) oder einer WebDAV-Cloud erscheinen in Dateien und in den Dateidialogen der Apps, bis sie sich abmelden oder das Gerät neu startet. Das Passwort wird nie gespeichert. Anders als die übrigen Dateien ist sie eine Liste von Servern und hat kein <code>"version"</code>. Eine <code>url</code> enthält keine Leerzeichen (<code>%20</code> schreiben), keinen Benutzernamen vor dem Server und kein <code>?</code> oder <code>#</code>.</p>
+            <p><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</p>
             <h4>Schlüssel</h4>
             <dl class="keys">
               <div><dt><code>[].name</code> <span class="type">Text</span></dt><dd>Name des Servers im Fenster. <span class="default">Voreinstellung: Pflicht</span></dd></div>

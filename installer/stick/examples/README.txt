@@ -17,7 +17,8 @@ optional. Without a file the default applies:
                   to the file, at most 20 MB), pointer speeds (-1.0 to 1.0)
   printers.json   the printers, by room; "default" for every other room
                   (without it: printers are found in the network)
-  netdrives.json  network drives
+  netdrives.json  network drives for the sign-in window "Meine Dateien"
+                  (without it: the window does not start)
 
 The installer checks every file before it erases anything and names the
 file, the line and the reason of a problem. Write true/false and numbers
