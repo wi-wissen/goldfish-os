@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../de/classroom/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Classroom management (Klassenraum) – Goldfish OS</title>
+  <meta name="description" content="The app Klassenraum of Goldfish OS shows the screens of a room's devices and locks them. What it does, how to set it up in three steps and what the pupils see.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/classroom/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/classroom/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/classroom/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/classroom/">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../" aria-label="Goldfish OS home">
+        <img src="../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../install/" aria-current="true">Documentation</a>
+          <a href="../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../de/classroom/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>The classroom, <em>at a glance</em>.</h1>
+      <p class="lead">With the app <strong>Klassenraum</strong> (Classroom) a teacher sees the screens of all devices in the room and locks them with one click. Optional: without the school key it stays off.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <!-- docs-nav -->
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../config/">Overview</a></li>
+          <li><a href="../config/device/"><code>device.json</code></a></li>
+          <li><a href="../config/network/"><code>network.json</code></a></li>
+          <li><a href="../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../classroom/" aria-current="page">Classroom management</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+  <!-- /docs-nav -->
+
+  <main id="main">
+    <section class="page-section" id="what" aria-labelledby="what-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">What it does</span>
+          <h2 id="what-title">See and lock the screens of a room</h2>
+          <p>The app <em>Klassenraum</em> is in the start menu of every device that has the school key. It opens on the teacher PC without a password; on any other device it asks for the admin password.</p>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Overview</h3>
+            <p>One tile per device of the room, with a small picture of its screen and its name, sorted by seat (the number of the device name). The picture changes when the screen changes. The room is chosen at the top (<em>Raum r204</em>): the app starts with its own room and offers the rooms of <code>rooms.json</code> and every room it finds in the network. A tile without a picture says why: switched off or not in the network, screen off, or nobody signed in. A device that is switched on or restarted while the app is open gets a mark (<em>Neu</em>, <em>Neu gestartet</em>) and a notification.</p>
+          </div>
+          <div class="card">
+            <h3>Lock</h3>
+            <p><em>Alle sperren</em> locks every device of the room, <em>Alle entsperren</em> unlocks them. One device: right-click its tile, or its menu (<em>Sperren</em>, <em>Entsperren</em>). A locked device stays locked when the app is closed, until it is unlocked or restarted.</p>
+          </div>
+          <div class="card">
+            <h3>View</h3>
+            <p>A click on a tile (or <em>Ansehen</em> in its menu) opens a larger, live picture of that screen, with a button to lock or unlock just this device. The back arrow returns to the overview.</p>
+          </div>
+          <!-- TODO(classroom-liveview): add a card for the large view of a screen and remote control ("Steuern":
+               mouse and keyboard of one device) here when that branch is merged; extend "View" above if the
+               large view changes. -->
+          <!-- TODO(classroom-stage2): add cards for switching devices on, off and restarting, the internet
+               block, the drive lock (USB sticks) and "Melden" (pupils raise their hand) here when that branch
+               is merged. -->
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="setup" aria-labelledby="setup-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">For admins</span>
+          <h2 id="setup-title">Set it up in three steps</h2>
+        </div>
+
+        <ol class="install-steps">
+          <li class="card text-only" id="key">
+            <div>
+              <h3>Make the school key, once</h3>
+              <p>Open the page of <a href="../config/classroom/"><code>classroom.json</code></a> (or the <a href="../config/editor.html#en">editor with all files</a>), press <strong>Generate key</strong> and download <code>classroom.json</code>. It is <strong>one key for the whole school</strong>: make it only once and put the same file on every installer stick of the school, next to the school's other files.</p>
+              <p>The file is secret: whoever has it can lock and view every device of the school. Keep the stick in a safe place, and keep the file nowhere else.</p>
+            </div>
+          </li>
+
+          <li class="card text-only" id="devices">
+            <div>
+              <h3>Give it to every device</h3>
+              <p>A device installed from the stick has the key. A device that is already installed gets it from the stick: sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. Put all the school's files on that stick, not only <code>classroom.json</code>: files that are missing on the stick (apps, desktop, rooms, network drives) go back to the default.</p>
+              <p>Device setup shows the key's fingerprint on its page <em>Device</em> under <em>School key</em>. It must be the one the editor showed when the key was made.</p>
+            </div>
+          </li>
+
+          <li class="card text-only" id="teacher">
+            <div>
+              <h3>Choose the teacher PC</h3>
+              <p>On the teacher's device of each room: in <strong>Device setup</strong>, page <em>Device</em>, switch on <strong>Lehrerrechner</strong> and press <em>Apply</em>. There the app opens without a password, and the teacher PC itself is not among the tiles. For a stick that installs just this one device, <code>"role": "teacher"</code> in <a href="../config/device/"><code>device.json</code></a> does the same.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="callout">
+          <p>The devices of a room find each other in the local network (mDNS), so the teacher PC and the pupils' devices must be in the same network segment, for example the same Wi-Fi or the same cable network of the room. The devices accept the connection on port 47100 from private networks only, and only with the school key.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="lesson" aria-labelledby="lesson-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">For teachers</span>
+          <h2 id="lesson-title">In the lesson</h2>
+        </div>
+        <div class="card prose">
+          <ol>
+            <li>On the teacher PC open <strong>Klassenraum</strong> from the start menu (<em>All apps</em>). On another device of the school it asks for the admin password first.</li>
+            <li>Check the room at the top. The pupils' devices appear as they are switched on and a session runs on them.</li>
+            <li>To get everyone's attention, press <strong>Alle sperren</strong>; <strong>Alle entsperren</strong> ends it. A click on a tile shows that screen large.</li>
+            <!-- TODO(classroom-liveview): the steps for remote control ("Steuern") go here. -->
+            <!-- TODO(classroom-stage2): the steps for power, internet block, drive lock and "Melden" go here. -->
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="pupils" aria-labelledby="pupils-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">On the pupils' devices</span>
+          <h2 id="pupils-title">What the pupils see</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Fernansicht aktiv</h3>
+            <p>While the app of any device is connected, the top bar shows <em>Fernansicht aktiv</em> (remote view active). Pictures of the screen are taken only then; when the app is closed, the indicator disappears.</p>
+          </div>
+          <div class="card">
+            <h3>Bildschirm ist gesperrt</h3>
+            <p>A locked device shows a dark cover with <em>Bildschirm ist gesperrt</em> (screen is locked) on every monitor and takes all keyboard and mouse input. Nothing is lost: the apps keep running behind it. A restart ends the lock.</p>
+          </div>
+          <div class="card">
+            <h3>Nothing else</h3>
+            <p>Without the school key a device has none of this: no app, no announcement in the network, no indicator. The teacher PC is never shown or locked by others.</p>
+          </div>
+          <!-- TODO(classroom-liveview): what pupils see while their device is controlled. -->
+          <!-- TODO(classroom-stage2): what pupils see with the internet block, the drive lock, before a
+               shutdown, and the "Melden" button. -->
+        </div>
+        <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#classroom-management-optional">README on GitHub</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../de/classroom/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/config/classroom/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>classroom.json – School key of the classroom management – Goldfish OS</title>
+  <meta name="description" content="Switches the classroom management on: the app Klassenraum shows and locks the screens of a room.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/config/classroom/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/classroom/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/classroom/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/classroom/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <link rel="stylesheet" href="../../assets/config-editor.css">
+  <script src="../../assets/config-core.js" defer></script>
+  <script src="../../assets/config-editor.js" defer></script>
+  <script src="../../assets/config-page.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/config/classroom/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>classroom.json</code> School key of the classroom management</h1>
+      <p class="lead">Switches the classroom management on: the app Klassenraum shows and locks the screens of a room.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/" aria-current="page"><code>classroom.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">classroom.json</span>
+          <h2 id="purpose-title">What it is for</h2>
+        </div>
+        <div class="card prose">
+          <p>With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room and locks them (<a href="../../classroom/">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.</p>
+          <p><strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href="#editor">editor on this page</a> (or in the <a href="../editor.html#en">editor with all files</a>), and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.</p>
+          <p><strong>The file holds a secret.</strong> Whoever has it can lock and view every device of the school. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.</p>
+          <p class="without"><b>Without the file:</b> No classroom management: no app Klassenraum, the device is not announced in the network and cannot be locked or viewed.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-1" aria-labelledby="more-1-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-1-title">Getting the key onto the devices</h2>
+        </div>
+        <div class="card prose">
+          <p><strong>At installation:</strong> with <code>classroom.json</code> on the stick, every device installed from it has the key.</p>
+          <p><strong>Devices that are already installed:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. Put all the school's files on that stick, not only <code>classroom.json</code>: <em>Read from stick</em> sets <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are missing back to the default.</p>
+          <p><strong>Checking it:</strong> Device setup shows the key's fingerprint on its page <em>Device</em> (<em>School key</em>). It is the same fingerprint the editor shows under the key; on a device without the file it says <em>Not set up</em>.</p>
+          <p><strong>A new key</strong> (for example after a stick was lost): generate it, put it on the sticks and read it on every device. Until a device has read the new key, the app of a device with the new key does not reach it.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-2" aria-labelledby="more-2-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-2-title">The teacher PC and who may open the app</h2>
+        </div>
+        <div class="card prose">
+          <p>The <strong>teacher PC</strong> of a room is the device with the switch <strong>Lehrerrechner</strong> on the page <em>Device</em> of Device setup (then press <em>Apply</em>), or with <code>"role": "teacher"</code> in <a href="../device/"><code>device.json</code></a> on a stick for that one device. On the teacher PC the app <em>Klassenraum</em> opens <strong>without a password</strong>, and the teacher PC itself does not appear among the devices.</p>
+          <p>On <strong>every other device</strong> with the school key the app asks for the <strong>admin password</strong>, every time; nothing is remembered. Devices without <code>classroom.json</code> have no app <em>Klassenraum</em>, are not announced in the network and cannot be reached.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">The smallest useful file</h2>
+        </div>
+        <pre class="code" data-minimal="classroom.json">{
+  &quot;version&quot;: 1,
+  &quot;private_key&quot;: &quot;generate-me&quot;
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Every key</h2>
+        </div>
+        <dl class="keys" data-file="classroom.json">
+          <div><dt><code>private_key</code> <span class="type">text</span></dt><dd>The school key: an Ed25519 private key in OpenSSH's format without a passphrase, the text from <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> to <code>-----END OPENSSH PRIVATE KEY-----</code> with <code>\n</code> for the line ends. <strong>Generate key</strong> in the editor writes it; not the example value <code>generate-me</code>. <span class="default">Default: required</span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Full example</h2>
+        </div>
+        <p class="note">On the stick: <code>examples/classroom.json</code></p>
+        <pre class="code" data-example="classroom.json">{
+  &quot;version&quot;: 1,
+  &quot;private_key&quot;: &quot;generate-me&quot;
+}</pre>
+        <h3 id="editor">Change it in the editor</h3>
+        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser. All files at once: the <a href="../editor.html#en">editor with all files</a>.</p>
+        <div class="gf-editor ge-panel" data-editor="classroom"></div>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Common mistakes</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>The example value instead of a key</h3>
+            <pre class="code" data-mistake="classroom.json">{
+  &quot;version&quot;: 1,
+  &quot;private_key&quot;: &quot;generate-me&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>classroom.json, line 3: &quot;private_key&quot; is still the example value. Generate the school key with the configuration editor (&quot;Generate key&quot;).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>The public key instead of the private key</h3>
+            <pre class="code" data-mistake="classroom.json">{
+  &quot;version&quot;: 1,
+  &quot;private_key&quot;: &quot;ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample goldfish-classroom&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>classroom.json, line 3: &quot;private_key&quot;: the key must start with -----BEGIN OPENSSH PRIVATE KEY----- and end with -----END OPENSSH PRIVATE KEY-----.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>The key copied without its line ends</h3>
+            <pre class="code" data-mistake="classroom.json">{
+  &quot;version&quot;: 1,
+  &quot;private_key&quot;: &quot;-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjE -----END OPENSSH PRIVATE KEY-----&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>classroom.json, line 3: &quot;private_key&quot;: the key must start with -----BEGIN OPENSSH PRIVATE KEY----- and end with -----END OPENSSH PRIVATE KEY-----.</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">All files</a></p>
+      <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package">README on GitHub</a>.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/config/classroom/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

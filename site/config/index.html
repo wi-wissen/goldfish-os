@@ -40,7 +40,7 @@
 
     <div class="wrap page-hero">
       <h1>The configuration files, <em>one per topic</em>.</h1>
-      <p class="lead">What you put on the installer stick: Wi-Fi, passwords, apps, bookmarks, wallpaper, rooms, printers and network drives. Every file is optional.</p>
+      <p class="lead">What you put on the installer stick: Wi-Fi, passwords, apps, bookmarks, wallpaper, rooms, printers, network drives and the school key of the classroom management. Every file is optional.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -65,7 +65,14 @@
           <li><a href="../config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../config/rooms/"><code>rooms.json</code></a></li>
           <li><a href="../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../config/classroom/"><code>classroom.json</code></a></li>
           <li><a href="../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../classroom/">Classroom management</a></li>
         </ul>
       </div>
     </div>
@@ -108,6 +115,7 @@
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Bookmarks, wallpaper, pointer speeds</span><span class="without"><b>Without the file:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.</span></li>
           <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Rooms and their printers</span><span class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</span></li>
           <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Network drives for “Meine Dateien”</span><span class="without"><b>Without the file:</b> No network drives; the window does not start.</span></li>
+          <li class="card" id="classroom"><a href="classroom/"><code>classroom.json</code></a><span>School key of the classroom management</span><span class="without"><b>Without the file:</b> No classroom management: no app Klassenraum, the device is not announced in the network and cannot be locked or viewed.</span></li>
         </ul>
         <div class="callout">
           <h3>Rules for every file</h3>
@@ -129,7 +137,7 @@
         </div>
         <div class="card prose">
           <p>Each device keeps its files, without <code>admin.json</code> and without the Wi-Fi password. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.</p>
-          <p>Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password. If the stick's <code>device.json</code> sets <code>role</code>, that role is applied; otherwise the device keeps the role switched in <strong>Device setup</strong>.</p>
+          <p>Apps, rooms and printers, network drives and the school key change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> and <code>classroom.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password. If the stick's <code>device.json</code> sets <code>role</code>, that role is applied; otherwise the device keeps the role switched in <strong>Device setup</strong>.</p>
         </div>
       </div>
     </section>

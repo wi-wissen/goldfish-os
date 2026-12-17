@@ -69,7 +69,14 @@
           <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
           <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
           <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
         </ul>
       </div>
     </div>
@@ -111,7 +118,7 @@
         <dl class="keys" data-file="device.json">
           <div><dt><code>room</code> <span class="type">text</span></dt><dd>Letters a-z and digits; upper case becomes lower case. <span class="default">Default: required</span></dd></div>
           <div><dt><code>number</code> <span class="type">text</span></dt><dd>Letters a-z and digits; room and number together at most 62 characters. <span class="default">Default: required</span></dd></div>
-          <div><dt><code>role</code> <span class="type">text</span></dt><dd><code>"teacher"</code> for the teacher PC of the room, whose app <em>Klassenraum</em> needs no password, or <code>"pupil"</code>. <span class="default">Default: <code>"pupil"</code></span></dd></div>
+          <div><dt><code>role</code> <span class="type">text</span></dt><dd><code>"teacher"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href="../../classroom/">classroom management</a> opens without a password, and the device is not shown in it. <code>"pupil"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup. <span class="default">Default: <code>"pupil"</code></span></dd></div>
         </dl>
       </div>
     </section>

@@ -69,7 +69,14 @@
           <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
           <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
           <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../../de/classroom/">Klassenraum</a></li>
         </ul>
       </div>
     </div>
@@ -111,7 +118,7 @@
         <dl class="keys" data-file="device.json">
           <div><dt><code>room</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Großbuchstaben werden klein. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>number</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-          <div><dt><code>role</code> <span class="type">Text</span></dt><dd><code>"teacher"</code> für den Lehrerrechner des Raums, dessen App <em>Klassenraum</em> kein Passwort braucht, oder <code>"pupil"</code>. <span class="default">Voreinstellung: <code>"pupil"</code></span></dd></div>
+          <div><dt><code>role</code> <span class="type">Text</span></dt><dd><code>"teacher"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href="../../classroom/">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>"pupil"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung. <span class="default">Voreinstellung: <code>"pupil"</code></span></dd></div>
         </dl>
       </div>
     </section>

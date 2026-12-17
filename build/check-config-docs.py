@@ -11,7 +11,8 @@ key. This check fails when
 - a page written by build/site-docs.py is not up to date;
 - the default app list on the page of apps.json is not exactly the list in
   config/flatpaks.list, or does not pass the installer's checks;
-- the smallest example on a file's page does not pass the installer's checks;
+- the smallest example on a file's page does not pass the installer's checks
+  (with a key made for the check in place of the school key's placeholder);
 
 - an example block in the README or on a site page differs from its file,
   or an example file has no block;
@@ -39,10 +40,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 README = os.path.join(REPO, "README.md")
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
-TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
-# Files documented in the README only, not yet on the website (the classroom
-# management is new in version 3; its website pages come later).
-README_ONLY = {"classroom.json"}
+TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom"]
 SITE_LANGUAGES = {"site/config": "English", "site/de/config": "German"}
 
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
@@ -129,6 +127,9 @@ for folder in SITE_LANGUAGES:
             keys[name] = {html.unescape(k) for k in re.findall(r"<dt><code>([^<]+)</code>", body)}
         for name, body in re.findall(r'<pre class="code" data-minimal="([^"]+)">(.*?)</pre>', text, re.S):
             minimal = json.loads(html.unescape(body))
+            if name == "classroom.json":
+                # The placeholder of the school key, as in the example.
+                minimal = dict(minimal, private_key=throwaway_key())
             try:
                 goldfish_config.check_data(name[:-len(".json")], minimal)
             except goldfish_config.ConfigError as error:
@@ -150,8 +151,6 @@ sources = {"README.md": (readme_examples, readme_keys)}
 sources.update(site)
 for name, content in examples.items():
     for source, (blocks, keys) in sources.items():
-        if name in README_ONLY and source != "README.md":
-            continue
         if name not in blocks:
             problems.append(f"{source}: no example block for {name}.")
         elif normalise(blocks[name]) != normalise(content):
@@ -160,7 +159,7 @@ for name, content in examples.items():
             problems.append(f"{source}: no key list for {name}.")
     documented = readme_keys.get(name, set())
     for source, (_, keys) in site.items():
-        if name not in README_ONLY and keys.get(name, set()) != documented:
+        if keys.get(name, set()) != documented:
             problems.append(f"{source}: the keys of {name} differ from the README: "
                             f"{sorted(keys.get(name, set()) ^ documented)}.")
     data = json.loads(content)

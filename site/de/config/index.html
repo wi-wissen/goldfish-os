@@ -40,7 +40,7 @@
 
     <div class="wrap page-hero">
       <h1>Die Konfigurations&shy;dateien, <em>eine pro Thema</em>.</h1>
-      <p class="lead">Was auf den Installations-Stick gehört: WLAN, Passwörter, Apps, Lesezeichen, Hintergrundbild, Räume, Drucker und Netzlaufwerke. Jede Datei ist optional.</p>
+      <p class="lead">Was auf den Installations-Stick gehört: WLAN, Passwörter, Apps, Lesezeichen, Hintergrundbild, Räume, Drucker, Netzlaufwerke und der Schulschlüssel der Klassenraum-Verwaltung. Jede Datei ist optional.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -65,7 +65,14 @@
           <li><a href="../../de/config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../de/config/rooms/"><code>rooms.json</code></a></li>
           <li><a href="../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../de/config/classroom/"><code>classroom.json</code></a></li>
           <li><a href="../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../de/classroom/">Klassenraum</a></li>
         </ul>
       </div>
     </div>
@@ -108,6 +115,7 @@
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
           <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</span></li>
           <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</span></li>
+          <li class="card" id="classroom"><a href="classroom/"><code>classroom.json</code></a><span>Schulschlüssel der Klassenraum-Verwaltung</span><span class="without"><b>Ohne die Datei:</b> Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an und lässt sich weder sperren noch ansehen.</span></li>
         </ul>
         <div class="callout">
           <h3>Regeln für jede Datei</h3>
@@ -129,7 +137,7 @@
         </div>
         <div class="card prose">
           <p>Jedes Gerät behält seine Dateien, ohne <code>admin.json</code> und ohne das WLAN-Passwort. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.</p>
-          <p>Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort. Setzt die <code>device.json</code> des Sticks <code>role</code>, wird diese Rolle übernommen; sonst behält das Gerät die in der <strong>Geräte-Einrichtung</strong> eingestellte Rolle.</p>
+          <p>Apps, Räume und Drucker, Netzlaufwerke und der Schulschlüssel ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> und <code>classroom.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort. Setzt die <code>device.json</code> des Sticks <code>role</code>, wird diese Rolle übernommen; sonst behält das Gerät die in der <strong>Geräte-Einrichtung</strong> eingestellte Rolle.</p>
         </div>
       </div>
     </section>

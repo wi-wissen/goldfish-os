@@ -3,9 +3,10 @@
 
 The pages site/config/ (overview), site/config/<file>/ (one per file of the
 configuration package) and their German counterparts under site/de/config/
-are generated from this script, so that the 16 pages share one layout and
+are generated from this script, so that the 18 pages share one layout and
 one navigation. It also writes the documentation navigation into the
-marked part of the install pages (<!-- docs-nav --> ... <!-- /docs-nav -->).
+marked part of the pages written by hand, the install pages and the pages
+of the classroom management (<!-- docs-nav --> ... <!-- /docs-nav -->).
 
 The full example on each file's page is the file in installer/stick/examples/
 (the source of truth). The messages under "Common mistakes" are the real
@@ -42,8 +43,11 @@ EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
-TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
+TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom"]
 EDITOR_TEMPLATE = os.path.join(REPO, "build/config-editor.html.in")
+# Pages written by hand (folder under site/ and site/de/, key in the
+# navigation); this script only writes their navigation.
+HANDWRITTEN = [("install", "install"), ("classroom", "teaching")]
 EDITOR_PAGE = os.path.join(REPO, "site/config/editor.html")
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 SITE = "https://goldfish-os.wi7.net/"
@@ -62,6 +66,7 @@ UI = {
         "skip": "Skip to content", "home": "Goldfish OS home", "docs": "Documentation", "download": "Download",
         "language": "Language", "main_nav": "Main", "docs_nav": "Documentation",
         "group_install": "Installation", "group_config": "Configuration",
+        "group_classroom": "In the classroom", "teaching": "Classroom management",
         "install": "Step by step", "overview": "Overview", "editor": "Editor",
         "purpose": "What it is for", "minimal": "The smallest useful file", "full": "Full example",
         "keys": "Every key", "mistakes": "Common mistakes", "message": "The message",
@@ -79,6 +84,7 @@ UI = {
         "skip": "Zum Inhalt springen", "home": "Goldfish OS – Startseite", "docs": "Dokumentation", "download": "Download",
         "language": "Sprache", "main_nav": "Hauptmenü", "docs_nav": "Dokumentation",
         "group_install": "Installation", "group_config": "Konfiguration",
+        "group_classroom": "Im Unterricht", "teaching": "Klassenraum",
         "install": "Schritt für Schritt", "overview": "Überblick", "editor": "Editor",
         "purpose": "Wofür", "minimal": "Die kleinste sinnvolle Datei", "full": "Vollständiges Beispiel",
         "keys": "Alle Schlüssel", "mistakes": "Häufige Fehler", "message": "Die Meldung",
@@ -99,6 +105,7 @@ UI = {
 NAV = [
     ("group_install", [("install", None)]),
     ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS] + [("editor", None)]),
+    ("group_classroom", [("teaching", None)]),
 ]
 
 # Per file: short title, purpose (HTML), without, the smallest useful file,
@@ -117,7 +124,7 @@ T["device"] = {
         "keys": [
             ("room", "text", "Letters a-z and digits; upper case becomes lower case.", "required"),
             ("number", "text", "Letters a-z and digits; room and number together at most 62 characters.", "required"),
-            ("role", "text", "<code>\"teacher\"</code> for the teacher PC of the room, whose app <em>Klassenraum</em> needs no password, or <code>\"pupil\"</code>.", "<code>\"pupil\"</code>"),
+            ("role", "text", "<code>\"teacher\"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href=\"../../classroom/\">classroom management</a> opens without a password, and the device is not shown in it. <code>\"pupil\"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup.", "<code>\"pupil\"</code>"),
         ],
     },
     "de": {
@@ -131,7 +138,7 @@ T["device"] = {
         "keys": [
             ("room", "Text", "Buchstaben a-z und Ziffern; Großbuchstaben werden klein.", "Pflicht"),
             ("number", "Text", "Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen.", "Pflicht"),
-            ("role", "Text", "<code>\"teacher\"</code> für den Lehrerrechner des Raums, dessen App <em>Klassenraum</em> kein Passwort braucht, oder <code>\"pupil\"</code>.", "<code>\"pupil\"</code>"),
+            ("role", "Text", "<code>\"teacher\"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href=\"../../classroom/\">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>\"pupil\"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung.", "<code>\"pupil\"</code>"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "room": "r204",\n  "number": "07"\n}\n',
@@ -463,6 +470,71 @@ T["netdrives"] = {
 }
 
 
+T["classroom"] = {
+    "en": {
+        "title": "School key of the classroom management",
+        "lead": "Switches the classroom management on: the app Klassenraum shows and locks the screens of a room.",
+        "purpose": [
+            "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room and locks them (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
+            "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a> (or in the <a href=\"../editor.html#en\">editor with all files</a>), and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.",
+            "<strong>The file holds a secret.</strong> Whoever has it can lock and view every device of the school. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.",
+        ],
+        "sections": [
+            ("Getting the key onto the devices", [
+                "<strong>At installation:</strong> with <code>classroom.json</code> on the stick, every device installed from it has the key.",
+                "<strong>Devices that are already installed:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. Put all the school's files on that stick, not only <code>classroom.json</code>: <em>Read from stick</em> sets <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are missing back to the default.",
+                "<strong>Checking it:</strong> Device setup shows the key's fingerprint on its page <em>Device</em> (<em>School key</em>). It is the same fingerprint the editor shows under the key; on a device without the file it says <em>Not set up</em>.",
+                "<strong>A new key</strong> (for example after a stick was lost): generate it, put it on the sticks and read it on every device. Until a device has read the new key, the app of a device with the new key does not reach it.",
+            ]),
+            ("The teacher PC and who may open the app", [
+                "The <strong>teacher PC</strong> of a room is the device with the switch <strong>Lehrerrechner</strong> on the page <em>Device</em> of Device setup (then press <em>Apply</em>), or with <code>\"role\": \"teacher\"</code> in <a href=\"../device/\"><code>device.json</code></a> on a stick for that one device. On the teacher PC the app <em>Klassenraum</em> opens <strong>without a password</strong>, and the teacher PC itself does not appear among the devices.",
+                "On <strong>every other device</strong> with the school key the app asks for the <strong>admin password</strong>, every time; nothing is remembered. Devices without <code>classroom.json</code> have no app <em>Klassenraum</em>, are not announced in the network and cannot be reached.",
+            ]),
+        ],
+        "without": "No classroom management: no app Klassenraum, the device is not announced in the network and cannot be locked or viewed.",
+        "keys": [
+            ("private_key", "text", "The school key: an Ed25519 private key in OpenSSH's format without a passphrase, the text from <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> to <code>-----END OPENSSH PRIVATE KEY-----</code> with <code>\\n</code> for the line ends. <strong>Generate key</strong> in the editor writes it; not the example value <code>generate-me</code>.", "required"),
+        ],
+    },
+    "de": {
+        "title": "Schulschlüssel der Klassenraum-Verwaltung",
+        "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt und sperrt die Bildschirme eines Raums.",
+        "purpose": [
+            "Mit der App <strong>Klassenraum</strong> sieht eine Lehrkraft die Bildschirme der Geräte im Raum und sperrt sie (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
+            "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> (oder im <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>), und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.",
+            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule sperren und ansehen. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht.",
+        ],
+        "sections": [
+            ("Den Schlüssel auf die Geräte bringen", [
+                "<strong>Bei der Installation:</strong> Liegt <code>classroom.json</code> auf dem Stick, hat jedes davon installierte Gerät den Schlüssel.",
+                "<strong>Bereits installierte Geräte:</strong> als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Alle Dateien der Schule auf diesen Stick legen, nicht nur <code>classroom.json</code>: <em>Vom Stick einlesen</em> setzt fehlende <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code> auf die Voreinstellung zurück.",
+                "<strong>Prüfen:</strong> Die Geräte-Einrichtung zeigt auf ihrer Seite <em>Gerät</em> den Fingerabdruck des Schlüssels (<em>Schulschlüssel</em>). Es ist derselbe Fingerabdruck, den der Editor unter dem Schlüssel zeigt; auf einem Gerät ohne die Datei steht dort <em>Nicht eingerichtet</em>.",
+                "<strong>Ein neuer Schlüssel</strong> (etwa nach einem verlorenen Stick): erzeugen, auf die Sticks legen und auf jedem Gerät einlesen. Bis ein Gerät den neuen Schlüssel eingelesen hat, erreicht es die App eines Geräts mit dem neuen Schlüssel nicht.",
+            ]),
+            ("Der Lehrerrechner und wer die App öffnen darf", [
+                "Der <strong>Lehrerrechner</strong> eines Raums ist das Gerät mit dem Schalter <strong>Lehrerrechner</strong> auf der Seite <em>Gerät</em> der Geräte-Einrichtung (danach <em>Übernehmen</em> drücken), oder mit <code>\"role\": \"teacher\"</code> in <a href=\"../device/\"><code>device.json</code></a> auf einem Stick für dieses eine Gerät. Auf dem Lehrerrechner öffnet sich die App <em>Klassenraum</em> <strong>ohne Passwort</strong>, und der Lehrerrechner selbst erscheint nicht unter den Geräten.",
+                "Auf <strong>jedem anderen Gerät</strong> mit dem Schulschlüssel fragt die App nach dem <strong>Admin-Passwort</strong>, jedes Mal; nichts wird gemerkt. Geräte ohne <code>classroom.json</code> haben keine App <em>Klassenraum</em>, melden sich nicht im Netz an und sind nicht erreichbar.",
+            ]),
+        ],
+        "without": "Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an und lässt sich weder sperren noch ansehen.",
+        "keys": [
+            ("private_key", "Text", "Der Schulschlüssel: ein privater Ed25519-Schlüssel im Format von OpenSSH ohne Passphrase, der Text von <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> bis <code>-----END OPENSSH PRIVATE KEY-----</code> mit <code>\\n</code> für die Zeilenenden. <strong>Schlüssel erzeugen</strong> im Editor schreibt ihn; nicht der Beispielwert <code>generate-me</code>.", "Pflicht"),
+        ],
+    },
+    # The placeholder: a real key is never shown. build/check-config-docs.py
+    # checks this file with a key made for the check in its place.
+    "minimal": '{\n  "version": 1,\n  "private_key": "generate-me"\n}\n',
+    "mistakes": [
+        ({"en": "The example value instead of a key", "de": "Der Beispielwert statt eines Schlüssels"},
+         '{\n  "version": 1,\n  "private_key": "generate-me"\n}\n'),
+        ({"en": "The public key instead of the private key", "de": "Der öffentliche statt des privaten Schlüssels"},
+         '{\n  "version": 1,\n  "private_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample goldfish-classroom"\n}\n'),
+        ({"en": "The key copied without its line ends", "de": "Der Schlüssel ohne seine Zeilenenden kopiert"},
+         '{\n  "version": 1,\n  "private_key": "-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjE -----END OPENSSH PRIVATE KEY-----"\n}\n'),
+    ],
+}
+
+
 # The names of the apps of config/flatpaks.list, for the default list on the
 # page of apps.json (Flathub's names, English and German). The page is built
 # from config/flatpaks.list; an entry without a name here stops this script.
@@ -526,7 +598,7 @@ OVERVIEW = {
         "title": "The configuration files – Goldfish OS",
         "description": "How to set up the Goldfish OS installer stick: one small text file per topic, every file optional, with examples and an editor.",
         "h1": "The configuration files, <em>one per topic</em>.",
-        "lead": "What you put on the installer stick: Wi-Fi, passwords, apps, bookmarks, wallpaper, rooms, printers and network drives. Every file is optional.",
+        "lead": "What you put on the installer stick: Wi-Fi, passwords, apps, bookmarks, wallpaper, rooms, printers, network drives and the school key of the classroom management. Every file is optional.",
         "intro_head": "One small file per topic, all optional",
         "intro": [
             "The settings for the devices are small text files (JSON) on the stick's drive <strong>GOLDFISH</strong>, one per topic. <strong>Every file is optional</strong>: without a file the default applies, or the feature stays off.",
@@ -546,7 +618,7 @@ OVERVIEW = {
         "later_head": "Changing the settings of installed devices",
         "later": [
             "Each device keeps its files, without <code>admin.json</code> and without the Wi-Fi password. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.",
-            "Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password. If the stick's <code>device.json</code> sets <code>role</code>, that role is applied; otherwise the device keeps the role switched in <strong>Device setup</strong>.",
+            "Apps, rooms and printers, network drives and the school key change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> and <code>classroom.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password. If the stick's <code>device.json</code> sets <code>role</code>, that role is applied; otherwise the device keeps the role switched in <strong>Device setup</strong>.",
         ],
         "windows_head": "Editing the files on Windows",
         "windows": [
@@ -560,7 +632,7 @@ OVERVIEW = {
         "title": "Die Konfigurationsdateien – Goldfish OS",
         "description": "So wird der Installations-Stick von Goldfish OS eingerichtet: eine kleine Textdatei pro Thema, jede optional, mit Beispielen und einem Editor.",
         "h1": "Die Konfigurations&shy;dateien, <em>eine pro Thema</em>.",
-        "lead": "Was auf den Installations-Stick gehört: WLAN, Passwörter, Apps, Lesezeichen, Hintergrundbild, Räume, Drucker und Netzlaufwerke. Jede Datei ist optional.",
+        "lead": "Was auf den Installations-Stick gehört: WLAN, Passwörter, Apps, Lesezeichen, Hintergrundbild, Räume, Drucker, Netzlaufwerke und der Schulschlüssel der Klassenraum-Verwaltung. Jede Datei ist optional.",
         "intro_head": "Eine kleine Datei pro Thema, alle optional",
         "intro": [
             "Die Einstellungen für die Geräte sind kleine Textdateien (JSON) auf dem Laufwerk <strong>GOLDFISH</strong> des Sticks, eine pro Thema. <strong>Jede Datei ist optional</strong>: Ohne Datei gilt die Voreinstellung, oder die Funktion bleibt aus.",
@@ -580,7 +652,7 @@ OVERVIEW = {
         "later_head": "Die Einstellungen installierter Geräte ändern",
         "later": [
             "Jedes Gerät behält seine Dateien, ohne <code>admin.json</code> und ohne das WLAN-Passwort. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.",
-            "Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort. Setzt die <code>device.json</code> des Sticks <code>role</code>, wird diese Rolle übernommen; sonst behält das Gerät die in der <strong>Geräte-Einrichtung</strong> eingestellte Rolle.",
+            "Apps, Räume und Drucker, Netzlaufwerke und der Schulschlüssel ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> und <code>classroom.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort. Setzt die <code>device.json</code> des Sticks <code>role</code>, wird diese Rolle übernommen; sonst behält das Gerät die in der <strong>Geräte-Einrichtung</strong> eingestellte Rolle.",
         ],
         "windows_head": "Die Dateien unter Windows bearbeiten",
         "windows": [
@@ -611,11 +683,11 @@ def rel(from_path, to_path):
 
 def docs_nav(lang, here, current):
     """The documentation navigation for the page at site path HERE; CURRENT
-    is the key of the page (install, overview, a topic, editor)."""
+    is the key of the page (install, overview, a topic, editor, teaching)."""
     ui = UI[lang]
     prefix = "de/" if lang == "de" else ""
     target = {"install": prefix + "install/", "overview": prefix + "config/",
-              "editor": "config/editor.html#" + lang}
+              "editor": "config/editor.html#" + lang, "teaching": prefix + "classroom/"}
     for t in TOPICS:
         target[t] = prefix + "config/" + t + "/"
     out = ['<nav class="docs-nav" aria-label="' + ui["docs_nav"] + '">', '  <div class="wrap">']
@@ -905,15 +977,17 @@ def outputs():
         files[os.path.join(base, "index.html")] = overview_page(lang)
         for topic in TOPICS:
             files[os.path.join(base, topic, "index.html")] = topic_page(lang, topic)
-        install = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), "install", "index.html")
-        with open(install, encoding="utf-8") as f:
-            text = f.read()
-        start, end = "<!-- docs-nav -->\n", "  <!-- /docs-nav -->"
-        a, b = text.find(start), text.find(end)
-        if a < 0 or b < 0:
-            raise SystemExit(f"site-docs: {install} has no <!-- docs-nav --> ... <!-- /docs-nav --> part.")
-        nav = indent(docs_nav(lang, ("de/" if lang == "de" else "") + "install/", "install"), 2) + "\n"
-        files[install] = text[:a + len(start)] + nav + text[b:]
+        # The pages written by hand get the navigation in their marked part.
+        for folder, key in HANDWRITTEN:
+            hand = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), folder, "index.html")
+            with open(hand, encoding="utf-8") as f:
+                text = f.read()
+            start, end = "<!-- docs-nav -->\n", "  <!-- /docs-nav -->"
+            a, b = text.find(start), text.find(end)
+            if a < 0 or b < 0:
+                raise SystemExit(f"site-docs: {hand} has no <!-- docs-nav --> ... <!-- /docs-nav --> part.")
+            nav = indent(docs_nav(lang, ("de/" if lang == "de" else "") + folder + "/", key), 2) + "\n"
+            files[hand] = text[:a + len(start)] + nav + text[b:]
     return files
 
 

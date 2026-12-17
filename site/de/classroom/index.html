@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Klassenraum-Verwaltung – Goldfish OS</title>
+  <meta name="description" content="Die App Klassenraum von Goldfish OS zeigt die Bildschirme der Geräte eines Raums und sperrt sie. Was sie kann, wie man sie in drei Schritten einrichtet und was die Schülerinnen und Schüler sehen.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/classroom/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/classroom/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/classroom/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/classroom/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../" aria-label="Goldfish OS – Startseite">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../install/" aria-current="true">Dokumentation</a>
+          <a href="../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../classroom/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Der Klassenraum, <em>auf einen Blick</em>.</h1>
+      <p class="lead">Mit der App <strong>Klassenraum</strong> sieht eine Lehrkraft die Bildschirme aller Geräte im Raum und sperrt sie mit einem Klick. Optional: Ohne den Schulschlüssel bleibt sie aus.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <!-- docs-nav -->
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../de/config/">Überblick</a></li>
+          <li><a href="../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../de/config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../de/config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../de/classroom/" aria-current="page">Klassenraum</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+  <!-- /docs-nav -->
+
+  <main id="main">
+    <section class="page-section" id="what" aria-labelledby="what-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Was sie kann</span>
+          <h2 id="what-title">Die Bildschirme eines Raums sehen und sperren</h2>
+          <p>Die App <em>Klassenraum</em> steht im Startmenü jedes Geräts mit dem Schulschlüssel. Auf dem Lehrerrechner öffnet sie sich ohne Passwort; auf jedem anderen Gerät fragt sie nach dem Admin-Passwort.</p>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Übersicht</h3>
+            <p>Eine Kachel pro Gerät des Raums, mit einem kleinen Bild seines Bildschirms und seinem Namen, nach Platz sortiert (der Nummer im Gerätenamen). Das Bild ändert sich, wenn sich der Bildschirm ändert. Der Raum wird oben gewählt (<em>Raum r204</em>): Die App beginnt mit ihrem eigenen Raum und bietet die Räume aus <code>rooms.json</code> und jeden Raum an, den sie im Netz findet. Eine Kachel ohne Bild sagt, warum: ausgeschaltet oder nicht im Netz, Bildschirm aus oder niemand angemeldet. Ein Gerät, das bei offener App eingeschaltet oder neu gestartet wird, bekommt eine Markierung (<em>Neu</em>, <em>Neu gestartet</em>) und eine Benachrichtigung.</p>
+          </div>
+          <div class="card">
+            <h3>Sperren</h3>
+            <p><em>Alle sperren</em> sperrt jedes Gerät des Raums, <em>Alle entsperren</em> gibt sie wieder frei. Ein einzelnes Gerät: Rechtsklick auf seine Kachel oder ihr Menü (<em>Sperren</em>, <em>Entsperren</em>). Ein gesperrtes Gerät bleibt gesperrt, auch wenn die App geschlossen wird, bis es entsperrt oder neu gestartet wird.</p>
+          </div>
+          <div class="card">
+            <h3>Ansehen</h3>
+            <p>Ein Klick auf eine Kachel (oder <em>Ansehen</em> in ihrem Menü) öffnet ein größeres Live-Bild dieses Bildschirms, mit einem Knopf, der nur dieses Gerät sperrt oder entsperrt. Der Pfeil zurück führt wieder zur Übersicht.</p>
+          </div>
+          <!-- TODO(classroom-liveview): hier eine Karte für die große Ansicht eines Bildschirms und die
+               Fernsteuerung ("Steuern": Maus und Tastatur eines Geräts) ergänzen, sobald dieser Branch
+               gemergt ist; "Ansehen" oben anpassen, falls sich die große Ansicht ändert. -->
+          <!-- TODO(classroom-stage2): hier Karten für Ein-, Ausschalten und Neustarten, die Internetsperre,
+               die Laufwerksperre (USB-Sticks) und "Melden" ergänzen, sobald dieser Branch gemergt ist. -->
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="setup" aria-labelledby="setup-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Für Admins</span>
+          <h2 id="setup-title">In drei Schritten einrichten</h2>
+        </div>
+
+        <ol class="install-steps">
+          <li class="card text-only" id="key">
+            <div>
+              <h3>Den Schulschlüssel erzeugen, einmal</h3>
+              <p>Die Seite von <a href="../config/classroom/"><code>classroom.json</code></a> (oder den <a href="../../config/editor.html#de">Editor mit allen Dateien</a>) öffnen, <strong>Schlüssel erzeugen</strong> drücken und <code>classroom.json</code> herunterladen. Es ist <strong>ein Schlüssel für die ganze Schule</strong>: nur einmal erzeugen und dieselbe Datei auf jeden Installations-Stick der Schule legen, neben die anderen Dateien der Schule.</p>
+              <p>Die Datei ist geheim: Wer sie hat, kann jedes Gerät der Schule sperren und ansehen. Den Stick sicher aufbewahren und die Datei sonst nirgends ablegen.</p>
+            </div>
+          </li>
+
+          <li class="card text-only" id="devices">
+            <div>
+              <h3>Auf jedes Gerät bringen</h3>
+              <p>Ein vom Stick installiertes Gerät hat den Schlüssel. Ein schon installiertes Gerät bekommt ihn vom Stick: als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Alle Dateien der Schule auf diesen Stick legen, nicht nur <code>classroom.json</code>: Dateien, die auf dem Stick fehlen (Apps, Desktop, Räume, Netzlaufwerke), gehen auf die Voreinstellung zurück.</p>
+              <p>Die Geräte-Einrichtung zeigt auf ihrer Seite <em>Gerät</em> unter <em>Schulschlüssel</em> den Fingerabdruck des Schlüssels. Es muss der sein, den der Editor beim Erzeugen angezeigt hat.</p>
+            </div>
+          </li>
+
+          <li class="card text-only" id="teacher">
+            <div>
+              <h3>Den Lehrerrechner festlegen</h3>
+              <p>Auf dem Gerät der Lehrkraft in jedem Raum: in der <strong>Geräte-Einrichtung</strong>, Seite <em>Gerät</em>, <strong>Lehrerrechner</strong> einschalten und <em>Übernehmen</em> drücken. Dort öffnet sich die App ohne Passwort, und der Lehrerrechner selbst erscheint nicht unter den Kacheln. Für einen Stick, der nur dieses eine Gerät installiert, tut <code>"role": "teacher"</code> in <a href="../config/device/"><code>device.json</code></a> dasselbe.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="callout">
+          <p>Die Geräte eines Raums finden einander im lokalen Netz (mDNS). Lehrerrechner und Schülergeräte müssen deshalb im selben Netzsegment sein, zum Beispiel im selben WLAN oder im selben Kabelnetz des Raums. Die Geräte nehmen die Verbindung auf Port 47100 nur aus privaten Netzen an, und nur mit dem Schulschlüssel.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="lesson" aria-labelledby="lesson-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Für Lehrkräfte</span>
+          <h2 id="lesson-title">Im Unterricht</h2>
+        </div>
+        <div class="card prose">
+          <ol>
+            <li>Auf dem Lehrerrechner <strong>Klassenraum</strong> im Startmenü öffnen (<em>Alle Apps</em>). Auf einem anderen Gerät der Schule fragt die App zuerst nach dem Admin-Passwort.</li>
+            <li>Oben den Raum prüfen. Die Geräte der Schülerinnen und Schüler erscheinen, sobald sie eingeschaltet sind und eine Sitzung läuft.</li>
+            <li>Für die Aufmerksamkeit aller <strong>Alle sperren</strong> drücken; <strong>Alle entsperren</strong> beendet es. Ein Klick auf eine Kachel zeigt diesen Bildschirm groß.</li>
+            <!-- TODO(classroom-liveview): hier die Schritte für die Fernsteuerung ("Steuern"). -->
+            <!-- TODO(classroom-stage2): hier die Schritte für Ein/Aus, Internetsperre, Laufwerksperre und "Melden". -->
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="pupils" aria-labelledby="pupils-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Auf den Geräten der Klasse</span>
+          <h2 id="pupils-title">Was die Schülerinnen und Schüler sehen</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Fernansicht aktiv</h3>
+            <p>Solange die App irgendeines Geräts verbunden ist, steht oben in der Leiste <em>Fernansicht aktiv</em>. Nur dann werden Bilder des Bildschirms aufgenommen; ist die App geschlossen, verschwindet die Anzeige.</p>
+          </div>
+          <div class="card">
+            <h3>Bildschirm ist gesperrt</h3>
+            <p>Ein gesperrtes Gerät zeigt auf jedem Bildschirm eine dunkle Fläche mit <em>Bildschirm ist gesperrt</em> und nimmt alle Eingaben von Tastatur und Maus weg. Nichts geht verloren: Die Apps laufen dahinter weiter. Ein Neustart beendet die Sperre.</p>
+          </div>
+          <div class="card">
+            <h3>Sonst nichts</h3>
+            <p>Ohne den Schulschlüssel hat ein Gerät nichts davon: keine App, keine Anmeldung im Netz, keine Anzeige. Der Lehrerrechner wird nie angezeigt oder von anderen gesperrt.</p>
+          </div>
+          <!-- TODO(classroom-liveview): was die Klasse sieht, während ihr Gerät gesteuert wird. -->
+          <!-- TODO(classroom-stage2): was die Klasse bei Internetsperre und Laufwerksperre, vor dem Ausschalten
+               und beim Knopf "Melden" sieht. -->
+        </div>
+        <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#classroom-management-optional" hreflang="en">README auf GitHub</a> (Englisch).</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../classroom/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
