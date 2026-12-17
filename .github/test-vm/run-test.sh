@@ -2688,6 +2688,20 @@ mkdir -p "$work/ipp-a" "$work/ipp-b"
 ippeveprinter -p 8631 -r off -k -d "$work/ipp-a" "Goldfish A" > "$artifacts/ippeveprinter-a.log" 2>&1 &
 ippeveprinter -p 8632 -r off -k -d "$work/ipp-b" "Goldfish B" > "$artifacts/ippeveprinter-b.log" 2>&1 &
 sleep 2
+# Goldfish-B by its Bonjour (mDNS) name, as a printer without a fixed
+# address: the VM's Avahi announces goldfish-test-b.local for 10.0.2.2
+# (mdns-publish.py), and CUPS must resolve it (nss-mdns) to set it up.
+vm_ssh "cat > /tmp/goldfish-mdns-publish.py" < "$here/mdns-publish.py"
+vm_root "systemd-run --quiet --collect --unit=goldfish-test-mdns python3 -I /tmp/goldfish-mdns-publish.py goldfish-test-b.local 10.0.2.2"
+mdns_ok=false
+for _ in $(seq 10); do
+    vm_ssh "getent hosts goldfish-test-b.local" && { mdns_ok=true; break; }
+    sleep 2
+done
+if ! $mdns_ok; then
+    vm_root "systemctl status goldfish-test-mdns.service; grep ^hosts: /etc/nsswitch.conf; rpm -q nss-mdns avahi" || true
+    fail "goldfish-test-b.local (announced by Avahi on the VM) does not resolve"
+fi
 for port in 8631 8632; do
     timeout 5 bash -c "exec 3<> /dev/tcp/127.0.0.1/${port}" || fail "ippeveprinter does not listen on port ${port} (ippeveprinter-*.log)"
 done
@@ -2699,7 +2713,7 @@ rooms_json='{"version": 1,
   ],
   "printers": [
     {"name": "Goldfish-A", "uri": "ipp://10.0.2.2:8631/ipp/print", "description": "Printer A", "location": "Room test"},
-    {"name": "Goldfish-B", "uri": "ipp://10.0.2.2:8632/ipp/print", "description": "Printer B"}
+    {"name": "Goldfish-B", "uri": "ipp://goldfish-test-b.local:8632/ipp/print", "description": "Printer B"}
   ],
   "default_printers": ["Goldfish-B"]}'
 # Waits until goldfish-printers.service has run since a moment and prints the queues.
@@ -2761,11 +2775,13 @@ apply_json '{"device": {"version": 1, "room": "lab", "number": "02"}}'
 wait_printers "$since" "room lab" > "$artifacts/printers-room-lab.log"
 queues=$(lp_queues)
 [ "$queues" = "Goldfish-B " ] || fail "in room lab the queues are '${queues}', expected only Goldfish-B"
+vm_ssh "LC_ALL=C lpstat -v Goldfish-B" | grep -q 'ipp://goldfish-test-b.local:8632/ipp/print' ||
+    fail "Goldfish-B does not print to its mDNS name ipp://goldfish-test-b.local:8632/ipp/print"
 since=$(vm_ssh date +%s)
 apply_json '{"device": {"version": 1, "room": "test", "number": "02"}}'
 wait_printers "$since" "back in room test" > /dev/null
 [ "$(lp_queues)" = "Goldfish-A " ] || fail "back in room test the queues are '$(lp_queues)', expected only Goldfish-A"
-pass "check 27: renamed into room lab (not in the list) the device has only Goldfish-B (default_printers), back in room test only Goldfish-A"
+pass "check 27: renamed into room lab (not in the list) the device has only Goldfish-B (default_printers; set up by its mDNS name goldfish-test-b.local), back in room test only Goldfish-A"
 
 log "check 27: rooms.json with rooms only (no printers): automatic discovery again"
 since=$(vm_ssh date +%s)
@@ -2792,6 +2808,7 @@ sleep 5
 [ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run without rooms.json"
 vm_root "rm -rf /root/stick"
 kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
+vm_root "systemctl stop goldfish-test-mdns.service" || true
 pass "check 27: Read from stick without rooms.json: no queues, cups-browsed runs"
 
 log "check 28: apps.json removes an app of the image's list"

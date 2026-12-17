@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nSdLW5/xsyxlltha4H69m9ym5IZfbHlJPllgdyPw+GQ=' 'sha256-DXNYxK5Di1Lz7+ZuEHtR2XUqgHmvk6n7/jqTYYeF6cA='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nSdLW5/xsyxlltha4H69m9ym5IZfbHlJPllgdyPw+GQ=' 'sha256-JR8wWoQjcKTy0zpm7AZV9PlGDwNmp7ujCSjgxxCkIYI='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -1088,7 +1088,7 @@ var GoldfishCore = (function () {
       // rooms
       roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
-      pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print",
+      pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print, or with the printer's Bonjour name ipp://hp-lehrerzimmer.local/ipp/print (same network segment only)",
       pDesc: "Description", pLoc: "Location", addPrinter: "Add printer",
       roomsList: "Rooms", roomItem: "Room", roomName: "Name", roomNameHint: "Letters a–z and digits, for example r204",
       roomPrinters: "Printers of this room", noPrinters: "No printers yet: add them above.",
@@ -1152,7 +1152,7 @@ var GoldfishCore = (function () {
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
       roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
-      pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print",
+      pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print, oder mit dem Bonjour-Namen des Druckers ipp://hp-lehrerzimmer.local/ipp/print (nur im selben Netzwerksegment)",
       pDesc: "Beschreibung", pLoc: "Standort", addPrinter: "Drucker hinzufügen",
       roomsList: "Räume", roomItem: "Raum", roomName: "Name", roomNameHint: "Buchstaben a–z und Ziffern, zum Beispiel r204",
       roomPrinters: "Drucker dieses Raums", noPrinters: "Noch keine Drucker: oben hinzufügen.",

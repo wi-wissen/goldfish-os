@@ -312,6 +312,7 @@ T["rooms"] = {
         "purpose": [
             "With <code>rooms.json</code> the installer shows its rooms above the room question, for example <em>Preconfigured rooms (rooms.json): lab, test, r204</em>. The room is typed as always: a room of the list gets its printers, any other name in letters and digits is accepted as another room. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
             "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.",
+            "A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for example <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. The host name ending in <code>.local</code> is on the printer's network page or configuration report (often called <em>Hostname</em> or <em>mDNS name</em>); it is not the longer service name that print dialogs list. Such names work only within one network: the printer and the devices must be in the same network segment (not separated by a router or VLAN).",
             "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only shows its rooms in the installer and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
         ],
         "without": "The room is typed during the installation; printers are found in the network automatically.",
@@ -319,7 +320,7 @@ T["rooms"] = {
             ("rooms[].name", "text", "The room as in the device name: letters a-z and digits; unique.", "required"),
             ("rooms[].printers", "list of printer names", "The room's printers; the first is the default printer. Each must be in <code>printers</code>.", "no printer"),
             ("printers[].name", "text", "Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces; unique.", "required"),
-            ("printers[].uri", "text", "<code>ipp://</code> or <code>ipps://</code> address of the printer.", "required"),
+            ("printers[].uri", "text", "<code>ipp://</code> or <code>ipps://</code> address of the printer, with its IP address or its <code>.local</code> name.", "required"),
             ("printers[].description", "text", "Name shown in print dialogs.", "the queue name"),
             ("printers[].location", "text", "Location shown in print dialogs.", "empty"),
             ("default_printers", "list of printer names", "The printers of a device whose room is not in <code>rooms</code>.", "no printer"),
@@ -332,6 +333,7 @@ T["rooms"] = {
         "purpose": [
             "Mit <code>rooms.json</code> zeigt der Installer die Räume über der Frage nach dem Raum an, zum Beispiel <em>Vorkonfigurierte Räume (rooms.json): lab, test, r204</em>. Der Raum wird wie immer eingetippt: Ein Raum aus der Liste bekommt seine Drucker, jeder andere Name aus Buchstaben und Ziffern gilt als anderer Raum. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
             "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.",
+            "Ein Drucker ohne feste IP-Adresse kann über seinen Bonjour-Namen (mDNS) angegeben werden, zum Beispiel <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Der Hostname mit der Endung <code>.local</code> steht auf der Netzwerkseite des Druckers oder in seinem Konfigurationsbericht (oft <em>Hostname</em> oder <em>mDNS-Name</em>); gemeint ist nicht der längere Dienstname, den Druckdialoge anzeigen. Solche Namen gelten nur in einem Netz: Drucker und Geräte müssen im selben Netzwerksegment sein (nicht durch einen Router oder ein VLAN getrennt).",
             "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen zeigt ihre Räume im Installer an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
         ],
         "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
@@ -339,7 +341,7 @@ T["rooms"] = {
             ("rooms[].name", "Text", "Der Raum wie im Gerätenamen: Buchstaben a-z und Ziffern; eindeutig.", "Pflicht"),
             ("rooms[].printers", "Liste von Druckernamen", "Die Drucker des Raums; der erste ist der Standarddrucker. Jeder muss in <code>printers</code> stehen.", "kein Drucker"),
             ("printers[].name", "Text", "Name der Warteschlange: Buchstaben, Ziffern, <code>-</code>, <code>_</code>, <code>.</code>, keine Leerzeichen; eindeutig.", "Pflicht"),
-            ("printers[].uri", "Text", "<code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers.", "Pflicht"),
+            ("printers[].uri", "Text", "<code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers, mit seiner IP-Adresse oder seinem <code>.local</code>-Namen.", "Pflicht"),
             ("printers[].description", "Text", "Name in den Druckdialogen.", "der Name der Warteschlange"),
             ("printers[].location", "Text", "Standort in den Druckdialogen.", "leer"),
             ("default_printers", "Liste von Druckernamen", "Die Drucker eines Geräts, dessen Raum nicht in <code>rooms</code> steht.", "kein Drucker"),

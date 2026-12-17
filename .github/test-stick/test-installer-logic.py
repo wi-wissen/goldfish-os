@@ -302,6 +302,9 @@ def test_config():
           not config.printers_from_rooms({"version": 1, "rooms": [{"name": "r1"}]}) and
           not config.printers_from_rooms({"version": 1, "rooms": [{"name": "r1"}], "printers": []}),
           "config: printer discovery is off only while rooms.json lists printers (rooms only: on)")
+    check(config.check_data("rooms", {"version": 1, "printers": [
+              {"name": "Lehrerzimmer", "uri": "ipp://hp-lehrerzimmer.local/ipp/print"}]}) is None,
+          "config: a printer by its Bonjour (mDNS) name ipp://NAME.local/... is accepted")
     apps = {"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}
     with tempfile.NamedTemporaryFile("w", suffix=".list") as image_list:
         image_list.write("# image\norg.mozilla.firefox\norg.gnome.Calculator\n")

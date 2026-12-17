@@ -674,20 +674,28 @@ For schools, explained step by step: [goldfish-os.wi7.net/config/rooms/](https:/
 The school's rooms and their printers. The installer always asks for the room as free
 text; without the file, printers are found in the network automatically (cups-browsed,
 driverless IPP). With it, the installer shows its rooms as information ("Preconfigured
-rooms: lab, test, r204") above the question; a typed room of the list gets its printers,
-any other valid name is accepted as another room. A device gets only the printers of its room (a room not in the list gets
-`default_printers`); while the file lists printers, automatic discovery is off. Each
-printer must support driverless printing (IPP Everywhere, AirPrint, Mopria; nearly every network printer
-since about 2015): it is set up with `lpadmin -m everywhere`, which asks the printer
-for its capabilities, so it must be reachable; the device retries an unreachable
-printer with growing pauses. A printer can belong to several rooms.
+rooms: lab, test, r204") above the question; a typed room of the list gets its
+printers, any other valid name is accepted as another room. A device gets only the
+printers of its room (a room not in the list gets `default_printers`); while the file
+lists printers, automatic discovery is off. Each printer must support driverless
+printing (IPP Everywhere, AirPrint, Mopria; nearly every network printer since about
+2015): it is set up with `lpadmin -m everywhere`, which asks the printer for its
+capabilities, so it must be reachable; the device retries an unreachable printer with
+growing pauses. A printer can belong to several rooms.
+
+A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for
+example `ipp://hp-lehrerzimmer.local/ipp/print`: the device resolves `.local` names
+with Avahi (nss-mdns), so CUPS reaches the printer at whatever address it has. The
+host name is on the printer's network page or configuration report, not the longer
+service name print dialogs show; mDNS works only within one network segment (not
+across a router or VLAN). The VM test sets up one test printer by such a name.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
 | `rooms[].name` | text | the room as in `device.json`: letters a-z and digits; unique | required |
 | `rooms[].printers` | list of printer names | the room's printers, the first is the default printer; each must be in `printers` | no printer |
 | `printers[].name` | text | queue name: letters, digits, `-`, `_`, `.`; unique | required |
-| `printers[].uri` | text | `ipp://` or `ipps://` address of the printer | required |
+| `printers[].uri` | text | `ipp://` or `ipps://` address (IP address or `.local` name) of the printer | required |
 | `printers[].description` | text | name shown in print dialogs | the queue name |
 | `printers[].location` | text | location shown in print dialogs | empty |
 | `default_printers` | list of printer names | the printers of a device whose room is not in `rooms` | no printer |
