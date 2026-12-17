@@ -213,7 +213,7 @@ The root account is locked.
 
 **Admin tools** in the `admin` account:
 
-- *Device setup*: shows the device's whole configuration package, one page per topic (device, network, apps, desktop, rooms, network drives; secrets are never shown). Room (from the list of `rooms.json` or typed), number, Wi-Fi, admin password, bookmarks and wallpaper can be changed; apps, rooms with their printers and network drives are shown read-only and change with the files on a stick: *Read from stick* applies the configuration files of an installer stick (all but `device.json`) after the admin password.
+- *Device setup*: shows the device's whole configuration package, one page per topic (device, network, apps, desktop, rooms, network drives; secrets are never shown). Room (from the list of `rooms.json` or typed), number, Wi-Fi, admin password, bookmarks, wallpaper and the teacher PC switch (*Lehrerrechner*, version 3) can be changed; apps, rooms with their printers and network drives are shown read-only and change with the files on a stick: *Read from stick* applies the configuration files of an installer stick (all but `device.json`) after the admin password.
 - *Update now*: checks for a new image and downloads it immediately.
 
 ## Optional feature: My files (network drives)
@@ -229,6 +229,20 @@ In the shared account a pupil or teacher signs in once to get their network driv
 - **Self-contained** in `netdrives/`, installed by `build/85-netdrives.sh`; an image without it drops that directory, the step and one `COPY` line.
 - **LocalSend** announces itself as "username (device name)" while someone is signed in, and as the device name again after *Abmelden*; a running LocalSend is restarted for it (it reads its name only at start).
 - Not part of this step: automatic sign-out when idle or when the screen blanks; a forgotten sign-out lasts until *Abmelden* or the next restart.
+
+## Version 3 feature: Classroom management
+
+*Scope addition approved by the maintainer for version 3; optional, off without its configuration file. Stage 1 of it is described here; it does not change "Not part of version 1" for version 1.*
+
+The app *Klassenraum* shows the devices of its room and locks their screens.
+
+- **Configuration:** `classroom.json` of the configuration package holds one Ed25519 private key for the whole school (OpenSSH format, no passphrase), in plain form like the admin password in `admin.json`; the configuration editor generates it with the browser's Web Crypto API, or `ssh-keygen` does. A device stores it readable by root only; `schule` can never read it. Protecting it against a removed disk is not a goal. Without the file nothing runs: no service, no announcement, no app in the menu. *Read from stick* replaces or removes it like the other files.
+- **Teacher PC:** `"role": "teacher"` in `device.json`, or the switch *Lehrerrechner* in *Device setup*. *Read from stick* applies a role only if the stick's `device.json` sets one. A teacher PC is not announced and not shown in the app.
+- **Who may use the key:** standard polkit, nothing of the project's own. The app is unprivileged and starts a root helper with `pkexec`. On a teacher PC the polkit rule lets the local active session use it without a password; on every other device polkit asks for the admin password every time, with nothing remembered.
+- **Pupil side:** a root service announces the device with mDNS (`_goldfish-classroom._tcp`, TXT room and seat), holds the lock state and starts a capture agent as `schule` only while a controlling device is connected (pictures through GNOME's ScreenCast interface: about one small picture every 2 seconds, a larger live picture on request). Controlling devices connect through OpenSSH on port 47100 (private networks only): only the school key is accepted, the session is forced to a relay to the root service, and every forwarding is off; the device proves its name with a host certificate signed by the school key. A Shell extension shows the lock cover *Bildschirm ist gesperrt* and one indicator *Fernansicht aktiv* while a controlling device is connected, in place of GNOME's own recording dot.
+- **App:** tiles of the room's devices with picture and name, sorted by seat; lock and unlock for all and for one device (right click or menu); a click opens a large live view (*Ansehen*); a notification and a mark for a device that is new or was restarted; a tile without a picture says why.
+- **Self-contained** in `classroom/`, installed by `build/86-classroom.sh`.
+- Not part of stage 1: remote mouse and keyboard (*Steuern*), switching devices on, off or restarting, blocking the internet or network drives, a "raise hand" function, any server, website pages.
 
 ## Installer stick
 
