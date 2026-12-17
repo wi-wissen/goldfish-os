@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-suDDvCaX+DXfer8TfepkoHJKAVB5zhtPHqKKRjgOqyA=' 'sha256-buq4S+5tPlSkkqJvc1o4+AIdU4JdJg2UFHYH5XKfZsA='; style-src 'sha256-E8PEsfXP35hGnEoBuYSgZjrtjgzROckxSOd4sF/1xLU='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-suDDvCaX+DXfer8TfepkoHJKAVB5zhtPHqKKRjgOqyA=' 'sha256-QnWt1P24zzrwVBf9e3SoG8JgbGGsOTKq+YlkNv/Zg2Q='; style-src 'sha256-E8PEsfXP35hGnEoBuYSgZjrtjgzROckxSOd4sF/1xLU='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -1111,7 +1111,7 @@ var GoldfishCore = (function () {
       // rooms
       roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
-      pUri: "Address", pUriHint: "The printer's IP address (for example 192.168.10.25), its name in the school network (for example drucker-lz.schule.example) or its Bonjour name (for example hp-lehrerzimmer). The Bonjour name is the name the printer announces itself, shown on its network status page or printout; Windows sometimes shows a different label. It only works if the printer is in the same network segment as the computers. A complete address from the printer's manual (beginning with ipp:// or ipps://) is taken as it is.", pUriResult: "Written to the file as: ",
+      pUri: "Address", pUriHint: "The printer's fixed IP address (for example 192.168.10.25) or, without one, its Bonjour name from its network status page (for example hp-lehrerzimmer; only in the same network segment). A complete ipp:// or ipps:// address is taken as it is.", pUriResult: "Written to the file as: ",
       pDesc: "Description", pLoc: "Location", addPrinter: "Add printer",
       roomsList: "Rooms", roomItem: "Room", roomName: "Name", roomNameHint: "Letters a–z and digits, for example r204",
       roomPrinters: "Printers of this room", noPrinters: "No printers yet: add them above.",
@@ -1176,7 +1176,7 @@ var GoldfishCore = (function () {
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
       roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
-      pUri: "Adresse", pUriHint: "Die IP-Adresse des Druckers (zum Beispiel 192.168.10.25), sein Name im Schulnetz (zum Beispiel drucker-lz.schule.example) oder sein Bonjour-Name (zum Beispiel hp-lehrerzimmer). Der Bonjour-Name ist der Name, den der Drucker selbst im Netz meldet; er steht auf seiner Netzwerk-Statusseite oder dem Netzwerk-Ausdruck. Windows zeigt manchmal eine andere Bezeichnung. Er funktioniert nur, wenn der Drucker im selben Netzwerksegment wie die Rechner steht. Eine vollständige Adresse aus der Anleitung des Druckers (beginnt mit ipp:// oder ipps://) wird so übernommen.", pUriResult: "In der Datei steht dann: ",
+      pUri: "Adresse", pUriHint: "Die feste IP-Adresse des Druckers (zum Beispiel 192.168.10.25) oder, ohne feste Adresse, sein Bonjour-Name von seiner Netzwerk-Statusseite (zum Beispiel hp-lehrerzimmer; nur im selben Netzwerksegment). Eine vollständige ipp://- oder ipps://-Adresse wird so übernommen.", pUriResult: "In der Datei steht dann: ",
       pDesc: "Beschreibung", pLoc: "Standort", addPrinter: "Drucker hinzufügen",
       roomsList: "Räume", roomItem: "Raum", roomName: "Name", roomNameHint: "Buchstaben a–z und Ziffern, zum Beispiel r204",
       roomPrinters: "Drucker dieses Raums", noPrinters: "Noch keine Drucker: oben hinzufügen.",

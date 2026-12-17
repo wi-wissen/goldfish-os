@@ -321,11 +321,16 @@ T["rooms"] = {
         "title": "Rooms and their printers",
         "lead": "The school's rooms, shown in the installer, and the printers of each room.",
         "purpose": [
-            "With <code>rooms.json</code> the installer shows its rooms above the room question, for example <em>Preconfigured rooms (rooms.json): lab, test, r204</em>. The room is typed as always: a room of the list gets its printers, any other name in letters and digits is accepted as another room. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
-            "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.",
-            "In the file a printer's address is complete: <code>ipp://</code> (or <code>ipps://</code>), the printer, and a path, usually <code>/ipp/print</code>, for example <code>ipp://192.168.10.25/ipp/print</code>. The <a href=\"../editor.html#en\">configuration editor</a> builds it: type only the printer's IP address, its name in the school network or its Bonjour name, and it shows the address it writes.",
-            "A printer without a fixed IP address can be named by its Bonjour name, for example <code>hp-lehrerzimmer</code>; in the file that is <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. The Bonjour name is the name the printer announces itself, on its network status page or printout (often <em>Hostname</em> or <em>Bonjour name</em>); Windows and print dialogs sometimes show a different, longer label. Such names work only within one network: the printer and the devices must be in the same network segment (not separated by a router or VLAN).",
-            "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only shows its rooms in the installer and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
+            "The installer shows the rooms of <code>rooms.json</code> above the room question; the room is still typed. A device in a room of the list gets that room's printers, the first one as its default printer. A device in any other room gets <code>default_printers</code>. A printer can belong to several rooms.",
+            "<strong>As soon as the file lists printers, the devices no longer search the network for printers</strong>, also in a room without printers. Without printers in the file, every printer that announces itself in the network appears.",
+        ],
+        "sections": [
+            ("The printer's address", [
+                "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria); nearly every network printer since about 2015 does.",
+                "<strong>The printer has a fixed IP address:</strong> <code>ipp://192.168.10.25/ipp/print</code>.",
+                "<strong>It has no fixed IP address:</strong> use its Bonjour name, the name the printer announces itself with in the network. It is on the printer's network status page (print it from the printer's menu). Add <code>.local</code>: the name <code>hp-lehrerzimmer</code> becomes <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour names only work when the printer and the devices are in the same network segment.",
+                "In the configuration editor type only the IP address or the Bonjour name; it builds the address.",
+            ]),
         ],
         "without": "The room is typed during the installation; printers are found in the network automatically.",
         "keys": [
@@ -343,11 +348,16 @@ T["rooms"] = {
         "title": "Räume und ihre Drucker",
         "lead": "Die Räume der Schule, im Installer angezeigt, und die Drucker jedes Raums.",
         "purpose": [
-            "Mit <code>rooms.json</code> zeigt der Installer die Räume über der Frage nach dem Raum an, zum Beispiel <em>Vorkonfigurierte Räume (rooms.json): lab, test, r204</em>. Der Raum wird wie immer eingetippt: Ein Raum aus der Liste bekommt seine Drucker, jeder andere Name aus Buchstaben und Ziffern gilt als anderer Raum. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
-            "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.",
-            "In der Datei steht die vollständige Adresse eines Druckers: <code>ipp://</code> (oder <code>ipps://</code>), der Drucker und ein Pfad, meist <code>/ipp/print</code>, zum Beispiel <code>ipp://192.168.10.25/ipp/print</code>. Der <a href=\"../../../config/editor.html#de\">Konfigurations-Editor</a> setzt sie zusammen: Nur die IP-Adresse des Druckers, seinen Namen im Schulnetz oder seinen Bonjour-Namen eintippen, er zeigt die Adresse an, die er schreibt.",
-            "Ein Drucker ohne feste IP-Adresse kann über seinen Bonjour-Namen angegeben werden, zum Beispiel <code>hp-lehrerzimmer</code>; in der Datei ist das <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Der Bonjour-Name ist der Name, den der Drucker selbst im Netz meldet; er steht auf seiner Netzwerk-Statusseite oder dem Netzwerk-Ausdruck (oft <em>Hostname</em> oder <em>Bonjour-Name</em>). Windows und Druckdialoge zeigen manchmal eine andere, längere Bezeichnung. Solche Namen gelten nur in einem Netz: Drucker und Geräte müssen im selben Netzwerksegment sein (nicht durch einen Router oder ein VLAN getrennt).",
-            "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen zeigt ihre Räume im Installer an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
+            "Der Installer zeigt die Räume aus <code>rooms.json</code> über der Frage nach dem Raum an; der Raum wird weiterhin eingetippt. Ein Gerät in einem Raum der Liste bekommt die Drucker dieses Raums, den ersten als Standarddrucker. Ein Gerät in jedem anderen Raum bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
+            "<strong>Sobald die Datei Drucker nennt, suchen die Geräte nicht mehr im Netz nach Druckern</strong>, auch in einem Raum ohne Drucker. Ohne Drucker in der Datei erscheint jeder Drucker, der sich im Netz meldet.",
+        ],
+        "sections": [
+            ("Die Adresse des Druckers", [
+                "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria); das kann fast jeder Netzwerkdrucker seit etwa 2015.",
+                "<strong>Der Drucker hat eine feste IP-Adresse:</strong> <code>ipp://192.168.10.25/ipp/print</code>.",
+                "<strong>Er hat keine feste IP-Adresse:</strong> seinen Bonjour-Namen verwenden, also den Namen, mit dem sich der Drucker im Netz meldet. Er steht auf der Netzwerk-Statusseite des Druckers (über das Menü des Druckers ausdrucken). Dahinter kommt <code>.local</code>: Aus dem Namen <code>hp-lehrerzimmer</code> wird <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour-Namen funktionieren nur, wenn Drucker und Geräte im selben Netzwerksegment sind.",
+                "Im Konfigurations-Editor nur die IP-Adresse oder den Bonjour-Namen eintippen; er setzt die Adresse zusammen.",
+            ]),
         ],
         "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
         "keys": [
