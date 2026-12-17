@@ -1,0 +1,289 @@
+"""What a controlling device can do on a pupil device besides looking and
+locking (goldfish-classroomd, root): switch it off or restart it, block its
+internet, lock its network drives; and the sign ("Melden") its pupil
+raises. All of it arrives over the same authenticated connection as the
+lock (SSH with the school's key, see goldfish-classroomd); nothing of it can
+be changed by the pupil, except raising and taking back the sign.
+
+Messages from a controlling device:
+    {"cmd": "power", "action": "poweroff"|"reboot"}
+    {"cmd": "internet", "on": bool}     on: the internet is blocked
+    {"cmd": "drives", "on": bool}       on: the network drives are locked
+    {"cmd": "clear-sign"}
+Added to the device's "state" message:
+    "internet", "drives": bool; "sign": a name of goldfish_classroom_signs
+    or ""; "sign_age": seconds since the sign was raised; "room", "seat";
+    "macs": the wired MAC addresses (for switching it on, see
+    goldfish_classroom_wol.py).
+
+Power: systemctl poweroff|reboot --check-inhibitors=no, so that no program
+of the session can hold it up (logind's PowerOff/Reboot refuse while a
+program holds a "block" inhibitor; see systemd-inhibit(1) and
+systemctl(1)). The answer goes out first.
+
+Internet: the firewalld policy goldfish-classroom-nointernet (HOST to ANY,
+target REJECT, local networks accepted; system/goldfish-classroom-
+nointernet.xml) is shipped disabled (<disable/>). Blocking removes the
+"disable" in the runtime configuration only (firewall-cmd --policy ...
+--remove-disable, without --permanent), so a restart, or a reload of
+firewalld, ends it: the device then works on its own again. While the block
+is meant to be on, a reload of firewalld (signal Reloaded) or a new start
+of it puts it back. Connections that were open before the block are ended
+(ss -K): firewalld lets packets of established connections through before
+any policy.
+
+Network drives: the property DrivesLocked; "Meine Dateien"
+(netdrives/goldfish-netdrives, in the pupil's session) disconnects the drives
+and refuses to sign in while it is true.
+
+D-Bus (read by the extension, see io.github.wi_wissen.GoldfishOS.Classroom.conf):
+    properties InternetBlocked (b), DrivesLocked (b), Sign (s)
+    method SetSign(s): only the shared account schule, only while a
+    controlling device is connected; "" takes the sign back.
+All of it lives in memory: after a restart nothing is blocked or raised.
+"""
+
+import os
+import pwd
+import subprocess
+import sys
+import threading
+import time
+
+from gi.repository import Gio, GLib
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_signs as signs  # noqa: E402
+import goldfish_classroom_wol as wol  # noqa: E402
+
+POLICY = "goldfish-classroom-nointernet"
+FIREWALLD = "org.fedoraproject.FirewallD1"
+SYSTEMCTL = "/usr/bin/systemctl"
+POWER_ACTIONS = ("poweroff", "reboot")
+POWER_DELAY_MS = 700
+# Local networks: what stays reachable while the internet is blocked. The
+# same list is in the policy file; ss -K ends every other connection.
+LOCAL_V4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8",
+            "224.0.0.0/4", "255.255.255.255/32")
+LOCAL_V6 = ("fc00::/7", "fe80::/10", "ff00::/8", "::1/128")
+
+PROPERTIES_XML = """
+    <property name="InternetBlocked" type="b" access="read"/>
+    <property name="DrivesLocked" type="b" access="read"/>
+    <property name="Sign" type="s" access="read"/>
+    <method name="SetSign"><arg type="s" name="sign" direction="in"/></method>"""
+PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "Sign": "s"}
+
+
+def log(text):
+    print(text, flush=True)
+
+
+def kill_filter():
+    """ss's filter for the sockets of connections outside the local networks."""
+    nets = [f"dst {n}" for n in LOCAL_V4] + [f"dst [{n}]" for n in LOCAL_V6]
+    return "not ( " + " or ".join(nets) + " )"
+
+
+class Controls:
+    def __init__(self, daemon):
+        self.daemon = daemon
+        self.internet = False
+        self.drives = False
+        self.sign = ""
+        self.sign_since = 0.0
+        self.want_internet = False   # what the controlling device asked for last
+        self.firewall_busy = False
+        # GOLDFISH_CLASSROOM_TEST_SYS_NET: TEST ONLY, a made-up /sys/class/net.
+        self.macs = wol.wired_macs(os.environ.get("GOLDFISH_CLASSROOM_TEST_SYS_NET", "/sys/class/net"))
+        self.shared_uid = None
+        try:
+            self.shared_uid = pwd.getpwnam(gc.SHARED_USER).pw_uid
+        except KeyError:
+            pass
+
+    # --- D-Bus -------------------------------------------------------------------
+
+    def on_bus(self, connection):
+        """Called when the daemon has its bus name: watches firewalld and
+        reads whether the block is on (a restarted daemon keeps it)."""
+        self.connection = connection
+        connection.signal_subscribe(FIREWALLD, "org.fedoraproject.FirewallD1", "Reloaded", None, None,
+                                    Gio.DBusSignalFlags.NONE, lambda *_a: self.firewall_restarted("reloaded"))
+        Gio.bus_watch_name_on_connection(connection, FIREWALLD, Gio.BusNameWatcherFlags.NONE,
+                                         lambda *_a: self.firewall_restarted("started"), None)
+        self.run_firewall("query")
+
+    def has_property(self, name):
+        return name in PROPERTY_TYPES
+
+    def get_property(self, name):
+        value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "Sign": self.sign}[name]
+        return GLib.Variant(PROPERTY_TYPES[name], value)
+
+    def changed(self, *names):
+        connection = getattr(self, "connection", None)
+        if connection:
+            values = {name: self.get_property(name) for name in names}
+            connection.emit_signal(None, gc.OBJECT_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                                   GLib.Variant("(sa{sv}as)", (gc.INTERFACE, values, [])))
+        self.daemon.broadcast_state()
+
+    def method_call(self, connection, sender, _path, _interface, method, parameters, invocation):
+        if method != "SetSign":
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
+            return
+        try:
+            uid = connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                       "GetConnectionUnixUser", GLib.Variant("(s)", (sender,)),
+                                       GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+        except GLib.Error:
+            uid = None
+        sign = parameters.unpack()[0]
+        if uid is None or uid != self.shared_uid:
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied",
+                                         "Only the shared account raises a sign.")
+            return
+        if sign and sign not in signs.NAMES:
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", f"No sign {sign!r}.")
+            return
+        if sign and not self.daemon.viewers:
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.Failed",
+                                         "No controlling device is connected.")
+            return
+        invocation.return_value(None)
+        self.set_sign(sign)
+
+    # --- State -------------------------------------------------------------------
+
+    def state(self):
+        return {"internet": self.internet, "drives": self.drives, "sign": self.sign,
+                "sign_age": round(time.monotonic() - self.sign_since, 1) if self.sign else 0,
+                "room": self.daemon.room, "seat": self.daemon.seat, "macs": self.macs}
+
+    def set_sign(self, sign):
+        if sign == self.sign:
+            return
+        if sign and not self.sign:
+            self.sign_since = time.monotonic()   # a changed sign keeps its place
+        self.sign = sign
+        log(f"sign: {sign or 'none'}")
+        self.changed("Sign")
+
+    def last_viewer_gone(self):
+        """No controlling device is connected any more: nobody sees the
+        sign, and the pupil cannot take it back (no indicator)."""
+        self.set_sign("")
+
+    # --- Commands of a controlling device ---------------------------------------------
+
+    def command(self, header):
+        """True if HEADER was one of these commands."""
+        cmd = header.get("cmd")
+        if cmd == "power":
+            action = header.get("action")
+            if action in POWER_ACTIONS:
+                self.power(action)
+        elif cmd == "internet":
+            self.want_internet = bool(header.get("on"))
+            self.run_firewall("block" if self.want_internet else "unblock")
+        elif cmd == "drives":
+            on = bool(header.get("on"))
+            if on != self.drives:
+                self.drives = on
+                log("network drives locked" if on else "network drives unlocked")
+                self.changed("DrivesLocked")
+            else:
+                self.daemon.broadcast_state()
+        elif cmd == "clear-sign":
+            self.set_sign("")
+        else:
+            return False
+        return True
+
+    def power(self, action):
+        log(f"{action} requested by a controlling device")
+        for viewer in list(self.daemon.viewers):
+            viewer.send({"type": "power", "action": action})
+
+        def run():
+            try:
+                subprocess.Popen([SYSTEMCTL, action, "--check-inhibitors=no", "--no-wall"],
+                                 stdin=subprocess.DEVNULL)
+            except OSError as error:
+                log(f"{action} failed: {error}")
+            return False
+        GLib.timeout_add(POWER_DELAY_MS, run)
+
+    # --- The firewall ----------------------------------------------------------------
+
+    def firewall_restarted(self, how):
+        if self.want_internet or self.internet:
+            log(f"firewalld {how}: the internet block is put back")
+            self.run_firewall("block")
+        elif getattr(self, "connection", None):
+            self.run_firewall("query")
+
+    def run_firewall(self, what):
+        """Runs firewall-cmd in a thread (it takes a moment); the result
+        comes back in the main loop. One at a time; the last wish wins."""
+        if self.firewall_busy:
+            self.firewall_next = what
+            return
+        self.firewall_busy = True
+        self.firewall_next = None
+
+        def work():
+            blocked = firewall(what)
+            GLib.idle_add(done, blocked)
+
+        def done(blocked):
+            self.firewall_busy = False
+            if blocked is not None and blocked != self.internet:
+                self.internet = blocked
+                log("internet blocked" if blocked else "internet not blocked")
+                self.changed("InternetBlocked")
+            else:
+                self.daemon.broadcast_state()
+            if self.firewall_next:
+                self.run_firewall(self.firewall_next)
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+
+
+def firewall_cmd(*args):
+    try:
+        return subprocess.run(["firewall-cmd", "--policy", POLICY, *args], capture_output=True, text=True,
+                              timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as error:
+        log(f"firewall-cmd {' '.join(args)}: {error}")
+        return None
+
+
+def firewall(what):
+    """block, unblock or query; returns whether the block is on now, or
+    None if firewalld cannot be asked."""
+    if what in ("block", "unblock"):
+        result = firewall_cmd("--remove-disable" if what == "block" else "--add-disable")
+        if result is not None and result.returncode != 0:
+            log(f"firewall-cmd ({what}): {result.stderr.strip() or result.stdout.strip()}")
+    result = firewall_cmd("--query-disable")
+    if result is None or result.stdout.strip() not in ("yes", "no"):
+        if result is not None:
+            log(f"firewall-cmd --query-disable: {result.stderr.strip()}")
+        return None
+    blocked = result.stdout.strip() == "no"
+    if blocked and what == "block":
+        # End the connections that were open before (TCP and connected UDP).
+        try:
+            out = subprocess.run(["ss", "-K", "-n", "-t", "-u", "state", "established", kill_filter()],
+                                 capture_output=True, text=True, timeout=30)
+            ended = max(0, len(out.stdout.strip().splitlines()) - 1)
+            log(f"internet block: {ended} open connection(s) ended" if out.returncode == 0
+                else f"ss -K: {out.stderr.strip()}")
+        except (OSError, subprocess.SubprocessError) as error:
+            log(f"ss -K: {error}")
+    return blocked
+

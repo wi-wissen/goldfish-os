@@ -30,6 +30,8 @@ Messages (goldfish_classroom.py) from a controlling device:
 to it:
     {"type": "state", "locked": bool, "picture": "ok"|"off"|"starting"|"none"}
     {"type": "frame", "kind": "thumb"|"live", "size": n} + WebP|JPEG
+Switching off and restarting, the internet block, the drive lock and the
+signs ("Melden"): goldfish_classroom_controls.py.
 The capture agent sends an overview picture only when the screen changed;
 a newly connected device gets the last one at once.
 """
@@ -45,6 +47,7 @@ from gi.repository import Gio, GLib
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_controls as controls  # noqa: E402
 import goldfish_config as config  # noqa: E402
 
 CAPTURE = gc.LIBEXEC + "/goldfish-classroom-capture"
@@ -55,7 +58,7 @@ MAX_QUEUED = 2 * 1024 * 1024
 INTROSPECTION = f"""<node>
   <interface name="{gc.INTERFACE}">
     <property name="Locked" type="b" access="read"/>
-    <property name="Viewed" type="b" access="read"/>
+    <property name="Viewed" type="b" access="read"/>{controls.PROPERTIES_XML}
   </interface>
 </node>"""
 
@@ -154,15 +157,20 @@ class Daemon:
         self.seat = str(device.get("number", "")).strip().lower()
         self.name = socket.gethostname()
         self.boot = boot_id()
+        # Power, internet block, drive lock, signs: goldfish_classroom_controls.py.
+        self.controls = controls.Controls(self)
 
     # --- D-Bus ------------------------------------------------------------------------
 
     def on_bus(self, connection, _name):
         self.connection = connection
         info = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION).interfaces[0]
-        connection.register_object(gc.OBJECT_PATH, info, None, self.get_property, None)
+        connection.register_object(gc.OBJECT_PATH, info, self.controls.method_call, self.get_property, None)
+        self.controls.on_bus(connection)
 
     def get_property(self, _connection, _sender, _path, _interface, name):
+        if self.controls.has_property(name):
+            return self.controls.get_property(name)
         return GLib.Variant("b", self.locked if name == "Locked" else self.viewed)
 
     def sync_viewed(self):
@@ -242,11 +250,12 @@ class Daemon:
         if not self.viewers:
             self.stop_capture()
             self.sync_viewed()
+            self.controls.last_viewer_gone()
         else:
             self.send_live()
 
     def state(self):
-        return {"type": "state", "locked": self.locked, "picture": self.picture}
+        return {"type": "state", "locked": self.locked, "picture": self.picture, **self.controls.state()}
 
     def broadcast_state(self):
         for viewer in list(self.viewers):
@@ -264,6 +273,8 @@ class Daemon:
         elif cmd == "live":
             viewer.live = bool(header.get("on"))
             self.send_live()
+        else:
+            self.controls.command(header)
 
     # --- The capture agent ---------------------------------------------------------------
 

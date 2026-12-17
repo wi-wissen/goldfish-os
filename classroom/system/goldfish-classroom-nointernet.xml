@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The internet block of the classroom management (classroom/,
+  goldfish_classroom_controls.py): everything this device sends out is
+  rejected, except to local networks, so that the classroom management,
+  printers, the school's servers and the network itself keep working.
+  Shipped disabled; goldfish-classroomd enables it in firewalld's runtime
+  configuration only (firewall-cmd with the options policy and
+  remove-disable, without permanent), so it never survives a restart or a reload of
+  firewalld. See firewalld.policy(5) and firewalld.policies(5).
+-->
+<policy target="REJECT" priority="-100">
+  <short>Goldfish OS: internet blocked (classroom management)</short>
+  <description>Rejects what this device sends to anything but local networks. Disabled unless the classroom management switches it on until the next restart.</description>
+  <disable/>
+  <ingress-zone name="HOST"/>
+  <egress-zone name="ANY"/>
+  <rule family="ipv4"><destination address="10.0.0.0/8"/><accept/></rule>
+  <rule family="ipv4"><destination address="172.16.0.0/12"/><accept/></rule>
+  <rule family="ipv4"><destination address="192.168.0.0/16"/><accept/></rule>
+  <rule family="ipv4"><destination address="169.254.0.0/16"/><accept/></rule>
+  <rule family="ipv4"><destination address="224.0.0.0/4"/><accept/></rule>
+  <rule family="ipv4"><destination address="255.255.255.255"/><accept/></rule>
+  <rule family="ipv6"><destination address="fc00::/7"/><accept/></rule>
+  <rule family="ipv6"><destination address="fe80::/10"/><accept/></rule>
+  <rule family="ipv6"><destination address="ff00::/8"/><accept/></rule>
+</policy>
