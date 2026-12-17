@@ -79,6 +79,10 @@
 #                 files are refused with file and line and change nothing
 #        check 30 "My files" (netdrives/): sign-in window, network drives from
 #                 Samba and WebDAV, panel indicator (netdrives-test.sh)
+#        check 31 only Downloads among the standard folders of schule (the
+#                 others are the home itself, Files shows only Downloads),
+#                 with a note that sorts first and comes back at every
+#                 restart, naming Meine Dateien only with netdrives.json
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -706,6 +710,54 @@ vm_root "systemctl --user --machine=schule@.host stop goldfish-netdrives.service
 sleep 20
 screenshot desktop-1.png
 pass "check 1: schule is logged in automatically into a graphical (Wayland) session"
+
+# Check 31 (goldfish-home-folders): only Downloads among the standard
+# folders of schule, with the note. The login has run xdg-user-dirs-update
+# (and xdg-user-dirs-gtk-update, if installed) by now.
+# home_folders_check LABEL TEXT: the folders, the files of .config and the
+# note, whose text must contain TEXT.
+home_folders_check() {
+    local dirs listing
+    dirs=$(as_schule "for d in DESKTOP DOCUMENTS DOWNLOAD MUSIC PICTURES PUBLICSHARE TEMPLATES VIDEOS; do echo \"\$d=\$(xdg-user-dir \$d)\"; done")
+    echo "$dirs" | tee "$artifacts/home-folders-$1.txt"
+    as_schule "cat ~/.config/user-dirs.dirs ~/.config/gtk-3.0/bookmarks; ls -la ~ ~/Downloads" | tee -a "$artifacts/home-folders-$1.txt"
+    grep -qx "DOWNLOAD=/var/home/schule/Downloads" <<< "$dirs" || fail "Downloads is not schule's download folder (home-folders-$1.txt)"
+    [ "$(grep -c "=/var/home/schule/\?$" <<< "$dirs")" = 7 ] ||
+        fail "not every other standard folder of schule is the home itself (home-folders-$1.txt)"
+    listing=$(vm_root "ls -A /var/home/schule")
+    for name in Desktop Schreibtisch Documents Dokumente Music Musik Pictures Bilder Public Öffentlich Templates Vorlagen Videos Projects Projekte; do
+        grep -qx "$name" <<< "$listing" && fail "schule's home has the folder ${name} after the login (home-folders-$1.txt)"
+    done
+    [ "$(as_schule "cat ~/.config/gtk-3.0/bookmarks")" = "file:///var/home/schule/Downloads" ] ||
+        fail "the bookmarks of Files are not only Downloads (home-folders-$1.txt)"
+    vm_root "test -f '/var/home/schule/Downloads/0 BITTE LESEN.txt'" || fail "the note '0 BITTE LESEN.txt' is not in Downloads"
+    [ "$(vm_root "stat -c %U '/var/home/schule/Downloads/0 BITTE LESEN.txt'")" = schule ] || fail "the note does not belong to schule"
+    vm_root "cat '/var/home/schule/Downloads/0 BITTE LESEN.txt'" | tee "$artifacts/home-folders-note-$1.txt" | grep -q "$2" ||
+        fail "the note does not mention '$2' (home-folders-note-$1.txt)"
+    grep -q "bei jedem Neustart geleert" "$artifacts/home-folders-note-$1.txt" || fail "the note does not say that the folder is emptied"
+}
+log "check 31a: only Downloads among the standard folders, with the note (netdrives.json at this boot)"
+home_folders_check first-boot "Meine Dateien"
+# The note sorts first in Files (Nautilus sorts by GLib's collation key for
+# file names, in the system language).
+order=$(vm_ssh "python3 -I -c 'import locale, gi; locale.setlocale(locale.LC_ALL, \"\"); from gi.repository import GLib
+names = [\"0 BITTE LESEN.txt\", \"Arbeitsblatt.pdf\", \"aaa.txt\", \"2026-03-01 Klassenfahrt.pdf\", \"_Entwurf.odt\", \"(1) Bild.png\", \"Ärger.txt\"]
+print(sorted(names, key=lambda n: GLib.utf8_collate_key_for_filename(n, -1))[0])'" | tail -n 1)
+[ "$order" = "0 BITTE LESEN.txt" ] || fail "the note does not sort first in Files (first: ${order})"
+# Files with the new sidebar and the note (picture for the website too).
+mkdir -p "$artifacts/site-shots"
+wake_screen
+in_session goldfish-test-files nautilus --new-window /var/home/schule/Downloads
+sleep 10
+screenshot files-downloads.png
+cp "$artifacts/files-downloads.png" "$artifacts/site-shots/files-downloads.png"
+ocr files-downloads.png > /dev/null
+grep -q "LESEN" "$artifacts/files-downloads.txt" || fail "Files does not show the note (files-downloads.png)"
+for name in Dokumente Bilder Musik Videos; do
+    grep -qw "$name" "$artifacts/files-downloads.txt" && fail "Files shows ${name} in its sidebar (files-downloads.png)"
+done
+as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
+pass "check 31a: schule has only Downloads among its standard folders (the others are the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it (home-folders-first-boot.txt, files-downloads.png)"
 
 # --- Stage 4: installing the apps at the first boot ---------------------------
 
@@ -1898,6 +1950,8 @@ pass "check 4: Device Info shows version ${version} and device name test-01"
 
 log "check 2a: files before the restart"
 vm_root "runuser -u schule -- bash -c 'echo test > /var/home/schule/created-by-schule.txt; mkdir -p /var/home/schule/Downloads; echo test > /var/home/schule/Downloads/download.txt; echo test > /var/tmp/schule-was-here.txt'"
+# Check 31b: the note comes back after the restart even if deleted.
+vm_root "rm '/var/home/schule/Downloads/0 BITTE LESEN.txt'"
 vm_ssh "echo keep > ~/created-by-admin.txt"
 vm_root "ls -la /var/home/schule /var/home/schule/Downloads /var/tmp/schule-was-here.txt /var/home/admin/created-by-admin.txt"
 
@@ -2454,6 +2508,11 @@ vm_root "test -f /var/home/admin/created-by-admin.txt" || fail "the file of admi
 vm_root "ls -Zd /var/home/schule" | grep -q user_home_dir_t || fail "the new home of schule has the wrong SELinux label"
 vm_root "journalctl -b -u goldfish-reset-home.service --no-pager" | tee "$artifacts/goldfish-reset-home.log"
 pass "check 2: the files of schule are gone after the restart, the file of admin stays; new home owned by schule, mode 700, labelled user_home_dir_t"
+
+log "check 31b: after the restart the deleted note is back; without netdrives.json it names a USB stick"
+sleep 20
+home_folders_check after-restart "USB-Stick"
+pass "check 31b: the note deleted before the restart is back, now without netdrives.json naming a USB stick or a cloud; still only Downloads among the standard folders (home-folders-after-restart.txt)"
 
 log "check 6d: nothing of schule survived the restart"
 shadow_after=$(vm_root "getent shadow schule | cut -d: -f2")
