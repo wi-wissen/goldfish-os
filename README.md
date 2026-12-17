@@ -531,7 +531,11 @@ What happens to the files:
   to `/etc/goldfish/config/wallpaper.jpg`, and `device.env` stays as
   `device.env.migrated`. An installer stick of the earlier format (`goldfish.env`)
   still installs the new image; the new installer refuses a `goldfish.env` and points
-  to the examples.
+  to the examples. The other way round, the new installer refuses an image older than
+  this format before it erases anything: such an image has no label
+  `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from
+  the stick or the registry) and could not apply the files. This matters for the
+  network stick, which installs whatever `:latest` is.
 
 ### device.json
 

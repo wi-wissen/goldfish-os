@@ -156,6 +156,10 @@ jobs:
           check "label created" "$(jq -r '."org.opencontainers.image.created"' <<< "$labels")" "$BUILD_DATE"
           check "label revision" "$(jq -r '."org.opencontainers.image.revision"' <<< "$labels")" "$GITHUB_SHA"
           check "label containers.bootc" "$(jq -r '."containers.bootc"' <<< "$labels")" "1"
+          # The installer refuses an image whose configuration version is older
+          # than the files it writes (goldfish_config.VERSION).
+          check "label config-version" "$(jq -r '."io.github.wi-wissen.goldfish-os.config-version"' <<< "$labels")" \
+            "$(python3 -I -c 'import sys; sys.path.insert(0, "system/usr/lib/goldfish"); import goldfish_config; print(goldfish_config.VERSION)')"
           check "os-release GOLDFISH_VERSION" "$(sed -n 's/^GOLDFISH_VERSION=//p' <<< "$os_release")" "$VERSION"
           check "os-release GOLDFISH_BUILD_DATE" "$(sed -n 's/^GOLDFISH_BUILD_DATE=//p' <<< "$os_release")" "$BUILD_DATE"
           check "os-release GOLDFISH_GIT_COMMIT" "$(sed -n 's/^GOLDFISH_GIT_COMMIT=//p' <<< "$os_release")" "$GITHUB_SHA"
