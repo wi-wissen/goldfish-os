@@ -1,0 +1,6 @@
+This folder is emptied at every restart.
+
+Everything you save on this computer is gone after a restart.
+
+Save what you want to keep on a USB stick or in a cloud, for example
+your school's.

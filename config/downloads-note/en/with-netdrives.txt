@@ -1,0 +1,7 @@
+This folder is emptied at every restart.
+
+Everything you save on this computer is gone after a restart.
+
+Save what you want to keep on your network drive: click "Guest" next to
+the clock at the bottom of the screen, sign in to "My files" and save
+there. Remember to sign out afterwards.

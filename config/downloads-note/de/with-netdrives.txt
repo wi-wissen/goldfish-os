@@ -1,0 +1,7 @@
+Dieser Ordner wird bei jedem Neustart geleert.
+
+Alles, was du auf diesem Computer speicherst, ist nach dem Neustart weg.
+
+Was du behalten willst, speicherst du auf deinem Netzlaufwerk:
+Klicke unten in der Leiste neben der Uhr auf „Gast“, melde dich bei
+„Meine Dateien“ an und speichere dort. Danach „Abmelden“ nicht vergessen.

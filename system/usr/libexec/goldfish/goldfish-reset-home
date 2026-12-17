@@ -286,4 +286,16 @@ with open(path, "w", encoding="utf-8") as f:
 }
 localsend_alias || warn "could not set LocalSend's alias to the device name."
 
+# 11. Only Downloads among the standard folders (Documents, Pictures, ...
+#     would suggest a place to keep work, but the home is emptied at every
+#     boot), and a note in Downloads that says so, in the system language
+#     (see goldfish-home-folders; the texts are in config/downloads-note/).
+if /usr/libexec/goldfish/goldfish-home-folders "$home"; then
+    if ! { chown -R "${user}:${user}" "$home" && restorecon -R "$home"; }; then
+        warn "could not set the owner and label of the standard folders of ${user}."
+    fi
+else
+    warn "could not set up the standard folders of ${user}."
+fi
+
 echo "Done."

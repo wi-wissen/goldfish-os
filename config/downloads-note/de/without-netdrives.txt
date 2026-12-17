@@ -1,0 +1,6 @@
+Dieser Ordner wird bei jedem Neustart geleert.
+
+Alles, was du auf diesem Computer speicherst, ist nach dem Neustart weg.
+
+Was du behalten willst, speicherst du auf einem USB-Stick oder in einer
+Cloud, zum Beispiel der deiner Schule.

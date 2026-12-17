@@ -1,0 +1,122 @@
+#!/usr/bin/python3
+"""The standard folders and the note in Downloads of the shared account.
+Run as root by goldfish-reset-home at every boot, after the home directory
+was rebuilt and before anyone can log in.
+
+    goldfish-home-folders HOME
+
+The home is emptied at every boot, so folders such as Documents or Pictures
+would suggest a place to keep work. Only Downloads stays:
+
+- ~/.config/user-dirs.dirs points every standard folder (XDG user
+  directory) except Downloads at the home directory itself, which
+  xdg-user-dirs defines as "disabled". xdg-user-dirs-update, run at every
+  login, keeps such entries and creates no folder for them; it only creates
+  folders for keys missing from the file, so every key is written. The
+  folders themselves are not created.
+- ~/.config/user-dirs.locale names the current language, so that
+  xdg-user-dirs-gtk-update does not offer to rename the folders.
+- ~/.config/gtk-3.0/bookmarks lists only Downloads: Files (Nautilus) and the
+  file dialogs show the standard folders through these bookmarks, which
+  xdg-user-dirs-gtk-update would otherwise write for every folder.
+- Downloads gets a short note for pupils (from config/downloads-note/, in
+  the system language): this folder is emptied at every restart; keep your
+  work on the network drive ("Meine Dateien", if this device has
+  netdrives.json and My files is installed) or on a USB stick or in a cloud.
+
+The name of Downloads is the one xdg-user-dirs gives it in the system
+language (its translation of "Downloads").
+"""
+
+import gettext
+import os
+import sys
+import urllib.parse
+
+NOTES = "/usr/share/goldfish/downloads-note"
+LOCALE_CONF = "/etc/locale.conf"
+NETDRIVES_CONFIG = "/etc/goldfish/config/netdrives.json"
+NETDRIVES_TOOL = "/usr/libexec/goldfish-netdrives/goldfish-netdrives"
+# The keys of xdg-user-dirs' user-dirs.defaults (PROJECTS is new in
+# xdg-user-dirs 0.19; an older version keeps the line as it is).
+DISABLED = ("DESKTOP", "TEMPLATES", "PUBLICSHARE", "DOCUMENTS", "MUSIC", "PICTURES", "VIDEOS", "PROJECTS")
+
+
+def system_locale():
+    """LANG of /etc/locale.conf without the encoding, for example de_DE."""
+    try:
+        with open(LOCALE_CONF, encoding="utf-8") as f:
+            for line in f:
+                key, _, value = line.strip().partition("=")
+                if key == "LANG":
+                    return value.strip("\"'").split(".")[0].split("@")[0] or "C"
+    except OSError:
+        pass
+    return "C"
+
+
+def languages(locale):
+    """de_DE -> [de_DE, de]."""
+    found = [locale]
+    if "_" in locale:
+        found.append(locale.split("_")[0])
+    return found
+
+
+def write(path, text, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def note_dir(locale):
+    for lang in languages(locale) + ["en"]:
+        path = os.path.join(NOTES, lang)
+        if os.path.isfile(os.path.join(path, "name")):
+            return path
+    return None
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: goldfish-home-folders HOME")
+    home = sys.argv[1]
+    locale = system_locale()
+    downloads = gettext.translation("xdg-user-dirs", languages=languages(locale),
+                                    fallback=True).gettext("Downloads")
+    if not downloads or "/" in downloads or downloads.startswith("."):
+        downloads = "Downloads"
+
+    lines = ["# Written by goldfish-home-folders at every boot: only Downloads is a",
+             "# folder; every other standard folder is the home itself (disabled).",
+             f'XDG_DOWNLOAD_DIR="$HOME/{downloads}"']
+    lines += [f'XDG_{key}_DIR="$HOME/"' for key in DISABLED]
+    write(os.path.join(home, ".config/user-dirs.dirs"), "\n".join(lines) + "\n")
+    write(os.path.join(home, ".config/user-dirs.locale"), locale + "\n")
+    downloads_path = os.path.join(home, downloads)
+    os.makedirs(downloads_path, exist_ok=True)
+    write(os.path.join(home, ".config/gtk-3.0/bookmarks"),
+          "file://" + urllib.parse.quote(downloads_path) + "\n")
+
+    source = note_dir(locale)
+    if source is None:
+        print(f"No note for Downloads in {NOTES}.")
+        return 0
+    netdrives = os.path.isfile(NETDRIVES_TOOL) and os.path.isfile(NETDRIVES_CONFIG) \
+        and os.path.getsize(NETDRIVES_CONFIG) > 0
+    with open(os.path.join(source, "name"), encoding="utf-8") as f:
+        name = f.read().strip()
+    if not name or "/" in name or name.startswith("."):
+        sys.exit(f"{source}/name is not a file name")
+    text_file = "with-netdrives.txt" if netdrives else "without-netdrives.txt"
+    with open(os.path.join(source, text_file), encoding="utf-8") as f:
+        text = f.read()
+    write(os.path.join(downloads_path, name), text)
+    print(f"Standard folders: only {downloads}; note {downloads}/{name} "
+          f"({os.path.basename(source)}, {'with' if netdrives else 'without'} network drives).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
