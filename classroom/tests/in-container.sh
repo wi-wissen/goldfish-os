@@ -177,7 +177,7 @@ fi
 echo "== the app"
 app() { # seconds [join-name room seat]
     printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
-        "exec env SWITCH_ROOM=${SWITCH_ROOM:-} python3 $src/classroom/tests/app-headless.py $*" > /tmp/app.sh
+        "exec env SWITCH_ROOM=${SWITCH_ROOM:-} GOLDFISH_CLASSROOM_TEST_STATE=/tmp/app-state.json python3 $src/classroom/tests/app-headless.py $*" > /tmp/app.sh
     XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 unshare --uts sh /tmp/app.sh 2> "$out/app.log" | tail -n 1
 }
 devices=$(app 18 r204-02 r204 02)
@@ -192,6 +192,20 @@ sys.exit(0 if ok else 1)' "$devices"; then
     pass "app: r204-07 found, connected, with picture and unmarked; r204-02 joined later, marked new, not reachable"
 else
     fail "app: $devices ($out/app.log)"
+fi
+# The test hook the VM test reads (GOLDFISH_CLASSROOM_TEST_STATE).
+cp /tmp/app-state.json "$out/app-state.json"
+if python3 -c '
+import json, sys
+s = json.load(open(sys.argv[1]))
+d = s["devices"]
+ok = (s["ready"] and s["room"] == "r204" and s["page"] == "tiles" and d["r204-07"]["seat"] == "07"
+      and d["r204-07"]["connection"] == "connected" and d["r204-07"]["picture"] and d["r204-07"]["mark"] is None
+      and d["r204-02"]["mark"] == "new")
+sys.exit(0 if ok else 1)' /tmp/app-state.json; then
+    pass "app test hook: the state file shows the same"
+else
+    fail "app test hook: $(cat /tmp/app-state.json)"
 fi
 # The room selector: rooms of rooms.json and of the network; switching shows
 # the other room's devices.
