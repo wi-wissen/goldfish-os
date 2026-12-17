@@ -64,7 +64,7 @@ jobs:
           if [ -z "$chrome" ]; then
             "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install chromium
           fi
-          echo "Browser: ${chrome:-Playwright's Chromium}"
+          echo "Browser: ${chrome:-Chromium from Playwright}"
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHROME_PATH="$chrome" node build/check-site-editor.js
 
       - name: Configure Pages
