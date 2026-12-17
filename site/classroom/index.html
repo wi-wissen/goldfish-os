@@ -99,11 +99,12 @@
           </div>
           <div class="card">
             <h3>View</h3>
-            <p>A click on a tile (or <em>Ansehen</em> in its menu) opens a larger, live picture of that screen, with a button to lock or unlock just this device. The back arrow returns to the overview.</p>
+            <p>A click on a tile (or <em>Ansehen</em> in its menu) opens the large view: the whole screen, sharp enough to read, with a button to lock or unlock just this device and arrows to the previous and next seat. The back arrow returns to the overview.</p>
           </div>
-          <!-- TODO(classroom-liveview): add a card for the large view of a screen and remote control ("Steuern":
-               mouse and keyboard of one device) here when that branch is merged; extend "View" above if the
-               large view changes. -->
+          <div class="card">
+            <h3>Steuern</h3>
+            <p><em>Steuern</em> (control) at the top of the large view lets you use the device's mouse and keyboard from the teacher PC, for example to help with a setting. It works only while the device is unlocked; <em>Ansehen</em> or the back arrow ends it. One large view uses at most about 1&nbsp;Mbit/s; when the screen changes a lot, for example with a video, the picture gets coarser for a moment.</p>
+          </div>
           <!-- TODO(classroom-stage2): add cards for switching devices on, off and restarting, the internet
                block, the drive lock (USB sticks) and "Melden" (pupils raise their hand) here when that branch
                is merged. -->
@@ -160,7 +161,7 @@
             <li>On the teacher PC open <strong>Klassenraum</strong> from the start menu (<em>All apps</em>). On another device of the school it asks for the admin password first.</li>
             <li>Check the room at the top. The pupils' devices appear as they are switched on and a session runs on them.</li>
             <li>To get everyone's attention, press <strong>Alle sperren</strong>; <strong>Alle entsperren</strong> ends it. A click on a tile shows that screen large.</li>
-            <!-- TODO(classroom-liveview): the steps for remote control ("Steuern") go here. -->
+            <li>To help on one device, open its large view and switch to <strong>Steuern</strong>, then click into the picture: your mouse and keyboard act on that device. <strong>Ansehen</strong> or the back arrow gives them back.</li>
             <!-- TODO(classroom-stage2): the steps for power, internet block, drive lock and "Melden" go here. -->
           </ol>
         </div>
@@ -186,7 +187,10 @@
             <h3>Nothing else</h3>
             <p>Without the school key a device has none of this: no app, no announcement in the network, no indicator. The teacher PC is never shown or locked by others.</p>
           </div>
-          <!-- TODO(classroom-liveview): what pupils see while their device is controlled. -->
+          <div class="card">
+            <h3>Lehrkraft steuert</h3>
+            <p>While the teacher controls the device, the indicator turns orange and says <em>Lehrkraft steuert</em> (teacher is in control). The pupil can still use mouse and keyboard; when the teacher stops, it says <em>Fernansicht aktiv</em> again.</p>
+          </div>
           <!-- TODO(classroom-stage2): what pupils see with the internet block, the drive lock, before a
                shutdown, and the "Melden" button. -->
         </div>

@@ -3,8 +3,14 @@
 
 Shows a tile per device of this device's room (found with mDNS/DNS-SD,
 Avahi, service type _goldfish-classroom._tcp, TXT room=), sorted by seat
-number, with a small picture of its screen about every 2 seconds. A click
-opens the large view of one screen. Devices can be locked and unlocked, all
+number, with a small picture of its screen when it changed. A click opens
+the large view of one screen ("Ansehen"): RFB (goldfish_rfb.py) over an SSH
+connection of its own, at the screen's full resolution, scaled to the
+window. "Steuern" switches it to control: keyboard and mouse over the
+picture go to the device (keys with their keycode, so that both sides'
+keyboard layouts from config/ apply), and the pupil sees "Lehrkraft
+steuert". Not while the device is locked. Keys still held are let go when
+the view loses the focus, changes mode or ends. Devices can be locked and unlocked, all
 at once or one by one (right click on a tile, or its menu). A device that
 appears while the overview is open, or comes back after a restart, gets a
 message and a mark on its tile until the tile is clicked.
@@ -40,6 +46,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_config as config  # noqa: E402
+import goldfish_rfb as rfb  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.Classroom"
@@ -48,6 +55,8 @@ RECONNECT_SECONDS = 5
 # Devices found in the first seconds are the room as it is; only later ones
 # get the message "is new" / "was restarted".
 SETTLE_SECONDS = 4
+# A large view that ended while it is shown is opened again after this.
+VIEW_RETRY_SECONDS = 3
 
 CSS = """
 .classroom-tile { padding: 0; }
@@ -91,7 +100,6 @@ class Device:
         self.locked = False
         self.picture = "starting"
         self.texture = None
-        self.live_texture = None
         self.mark = None                 # None, "new", "restarted"
         self.tile = None
         self.retry_id = 0
@@ -207,9 +215,9 @@ class Link:
         self.process.wait(None)
         GLib.idle_add(self.on_end, self.process.get_exit_status())
 
-    def send(self, header):
+    def send(self, header, payload=None):
         try:
-            self.stdin.write_all(gc.encode(header), None)
+            self.stdin.write_all(gc.encode(header, payload), None)
         except GLib.Error:
             pass
 
@@ -231,7 +239,7 @@ class SimulatedLink:
 
     def __init__(self, on_message):
         self.on_message = on_message
-        self.live = set()
+        self.views = {}     # name -> (id, rfb.Server)
         GLib.idle_add(self.on_message, {"type": "ready"}, None)
         GLib.timeout_add_seconds(2, self.tick)
 
@@ -250,15 +258,23 @@ class SimulatedLink:
         if message["cmd"] in ("lock", "unlock"):
             self.on_message({"type": "state", "name": device.name, "locked": message["cmd"] == "lock",
                              "picture": device.picture}, None)
-        elif message["cmd"] == "live":
-            (self.live.add if message["on"] else self.live.discard)(device.name)
-            if message["on"]:
-                self.on_message({"type": "frame", "kind": "live", "name": device.name},
-                                draw_screen(device, 1280))
 
-    def send(self, header):
-        if header.get("cmd") == "disconnect":
-            self.live.discard(header.get("name"))
+    def send(self, header, payload=None):
+        """A large view of a made-up screen, served by goldfish_rfb.Server."""
+        name, cmd = header.get("name"), header.get("cmd")
+        if cmd == "view":
+            def write(data, view_id=header["id"]):
+                GLib.idle_add(self.on_message, {"type": "rfb", "name": name, "id": view_id}, data)
+            server = rfb.Server(write, name=name)
+            surface = draw_surface(name, 1280)
+            surface.flush()
+            server.set_frame(bytes(surface.get_data()), surface.get_width(), surface.get_height())
+            self.views[name] = (header["id"], server)
+        elif cmd == "rfb" and name in self.views:
+            self.views[name][1].feed(payload)
+            self.views[name][1].pump()
+        elif cmd in ("endview", "disconnect"):
+            self.views.pop(name, None)
 
     def tick(self):
         return True
@@ -270,10 +286,16 @@ class SimulatedLink:
 def draw_screen(device, width=480):
     """TEST ONLY: a made-up screen (wallpaper, a window, the taskbar) as PNG."""
     import io
+    out = io.BytesIO()
+    draw_surface(device.name, width).write_to_png(out)
+    return out.getvalue()
 
+
+def draw_surface(name, width):
+    """TEST ONLY: the made-up screen of draw_screen() as a cairo surface (BGRx)."""
     import cairo
     height = width * 10 // 16
-    rnd = random.Random(device.name)
+    rnd = random.Random(name)
     surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
     cr = cairo.Context(surface)
     gradient = cairo.LinearGradient(0, 0, width, height)
@@ -301,9 +323,96 @@ def draw_screen(device, width=480):
         cr.set_source_rgb(*[rnd.uniform(0.4, 1) for _ in range(3)])
         cr.arc((20 + icon * 24) * s, height - 10 * s, 6 * s, 0, 2 * math.pi)
         cr.fill()
-    out = io.BytesIO()
-    surface.write_to_png(out)
-    return out.getvalue()
+    return surface
+
+
+# --- The large view ----------------------------------------------------------------------
+
+def decode_jpeg(data):
+    """A JPEG of the large view as RGB bytes (GTK's own loader)."""
+    texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(data))
+    downloader = Gdk.TextureDownloader.new(texture)
+    downloader.set_format(Gdk.MemoryFormat.R8G8B8)
+    pixels, stride = downloader.download_bytes()
+    width, height = texture.get_width(), texture.get_height()
+    pixels = pixels.get_data()
+    if stride != width * 3:
+        pixels = b"".join(pixels[y * stride:y * stride + width * 3] for y in range(height))
+    return pixels, width, height
+
+
+class RemoteView:
+    """One large view: the RFB client and the picture it shows, and in mode
+    control the input over the picture."""
+
+    def __init__(self, window, device, mode, view_id):
+        self.window, self.device, self.mode, self.id = window, device, mode, view_id
+        self.texture = None
+        self.ended = False
+        self.keys = {}      # keysyms held, by evdev keycode
+        self.mask = 0
+        self.position = (0, 0)
+        self.client = rfb.Client(self.write, decode_jpeg, on_update=self.on_update)
+        window.link.send({"cmd": "view", "name": device.name, "mode": mode, "id": view_id})
+
+    def write(self, data):
+        if not self.ended and self.window.link:
+            self.window.link.send({"cmd": "rfb", "name": self.device.name}, data)
+
+    def feed(self, data):
+        try:
+            self.client.feed(data)
+        except rfb.ProtocolError as error:
+            print(f"large view of {self.device.name}: {error}", file=sys.stderr)
+            self.end()
+
+    def on_update(self):
+        c = self.client
+        self.texture = Gdk.MemoryTexture.new(c.width, c.height, Gdk.MemoryFormat.B8G8R8X8,
+                                             GLib.Bytes.new(bytes(c.framebuffer)), c.width * 4)
+        if self.window.view is self:
+            self.window.update_device_page()
+
+    def end(self):
+        if not self.ended:
+            self.release()
+            self.ended = True
+            if self.window.link:
+                self.window.link.send({"cmd": "endview", "name": self.device.name})
+
+    # Input (mode control) ------------------------------------------------------------
+
+    def usable(self):
+        return self.mode == "control" and not self.ended and self.client.width > 0
+
+    def key(self, down, keyval, keycode):
+        if not self.usable():
+            return
+        evdev = keycode - 8 if keycode >= 8 else None   # Wayland: evdev + 8
+        if down:
+            self.keys[evdev] = keyval
+        elif evdev in self.keys:
+            keyval = self.keys.pop(evdev)               # the keysym it went down with
+        self.client.key(down, keyval, evdev)
+
+    def pointer(self, x, y, mask=None):
+        if not self.usable():
+            return
+        if mask is not None:
+            self.mask = mask
+        self.position = (x, y)
+        self.client.pointer(self.mask, x, y)
+
+    def release(self):
+        """Lets go of keys and buttons still held."""
+        if self.ended or not self.client.width:
+            return
+        for evdev, keyval in list(self.keys.items()):
+            self.client.key(False, keyval, evdev)
+        self.keys.clear()
+        if self.mask:
+            self.mask = 0
+            self.client.pointer(0, 0, 0)
 
 
 # --- The window -------------------------------------------------------------------------
@@ -411,6 +520,10 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.link = None
         self.ready = False
         self.open = None    # the device in the large view
+        self.view = None    # its RemoteView
+        self.page = None    # its page
+        self.view_ids = 0
+        self.view_retry = 0
         self.room = config.device_room() or socket.gethostname().rsplit("-", 1)[0]
         if simulate and not config.device_room():
             self.room = "r204"
@@ -539,15 +652,30 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
     def device_page(self, device):
         self.live_picture = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, css_classes=["classroom-picture"],
-                                        hexpand=True, vexpand=True)
+                                        hexpand=True, vexpand=True, can_shrink=True)
         self.live_state = Gtk.Label(css_classes=["classroom-state", "title-3"], halign=Gtk.Align.CENTER,
                                     valign=Gtk.Align.CENTER)
         overlay = Gtk.Overlay(child=self.live_picture)
         overlay.add_overlay(self.live_state)
+        self.add_input(self.live_picture)
         header = Adw.HeaderBar()
+        self.mode_toggle = Adw.ToggleGroup(css_classes=["round"])
+        self.mode_toggle.add(Adw.Toggle(name="watch", label=tr("View", "Ansehen")))
+        self.mode_toggle.add(Adw.Toggle(name="control", label=tr("Control", "Steuern"),
+                                        tooltip=tr("Keyboard and mouse go to this device",
+                                                   "Tastatur und Maus steuern dieses Gerät")))
+        self.mode_toggle.set_active_name("watch")
+        self.mode_toggle.connect("notify::active-name", self.on_mode)
+        header.pack_start(self.mode_toggle)
         self.live_lock = Gtk.Button()
         self.live_lock.connect("clicked", lambda _b: self.lock([device], not device.locked))
         header.pack_end(self.live_lock)
+        # The neighbours by seat, without going back to the overview.
+        for icon, step, text in (("go-next-symbolic", 1, tr("Next seat", "Nächster Platz")),
+                                 ("go-previous-symbolic", -1, tr("Previous seat", "Vorheriger Platz"))):
+            button = Gtk.Button(icon_name=icon, tooltip_text=text, css_classes=["flat"])
+            button.connect("clicked", lambda _b, step=step: self.open_neighbour(step))
+            header.pack_end(button)
         toolbar = Adw.ToolbarView(content=overlay)
         toolbar.add_top_bar(header)
         title = tr("Seat {} · {}", "Platz {} · {}").format(device.seat, device.name)
@@ -557,14 +685,30 @@ class ClassroomWindow(Adw.ApplicationWindow):
         device = self.open
         if not device:
             return
-        self.live_picture.set_paintable((device.live_texture or device.texture)
-                                        if device.connection == "connected" else None)
-        text = state_text(device) if not device.live_texture or device.picture != "ok" else None
+        view = self.view if self.view and self.view.texture and not self.view.ended else None
+        if device.connection != "connected":
+            paintable = None
+        else:
+            paintable = view.texture if view else device.texture
+        self.live_picture.set_paintable(paintable)
+        text = state_text(device) if not view else None
+        if not text and not view and device.connection == "connected":
+            text = tr("Opening the large view …", "Große Ansicht wird geöffnet …")
         self.live_state.set_label(text or "")
         self.live_state.set_visible(bool(text))
         self.live_lock.set_label(tr("Unlock", "Entsperren") if device.locked else tr("Lock", "Sperren"))
         self.live_lock.set_css_classes([] if device.locked else ["destructive-action"])
         self.live_lock.set_sensitive(device.connection == "connected")
+        # No control while the device is locked.
+        control = self.mode_toggle.get_toggle_by_name("control")
+        control.set_enabled(device.connection == "connected" and not device.locked)
+        if device.locked and self.mode_toggle.get_active_name() == "control":
+            self.mode_toggle.set_active_name("watch")
+        if self.view and self.view.mode == "control":
+            self.live_picture.set_cursor_from_name("default")
+            self.live_picture.set_focusable(True)
+        else:
+            self.live_picture.set_cursor_from_name(None)
 
     def open_device(self, device):
         if device.mark:
@@ -573,18 +717,139 @@ class ClassroomWindow(Adw.ApplicationWindow):
         if self.open:
             self.navigation.pop()
         self.open = device
-        device.live_texture = None
-        self.navigation.push(self.device_page(device))
+        self.page = self.device_page(device)
+        self.navigation.push(self.page)
+        self.start_view()
         self.update_device_page()
-        if self.link and device.connection == "connected":
-            self.link.command(device, {"cmd": "live", "on": True})
+
+    def on_mode(self, toggle, _param):
+        mode = toggle.get_active_name()
+        if self.open and (not self.view or self.view.mode != mode):
+            self.start_view(mode)
+            self.update_device_page()
+            if mode == "control":
+                self.live_picture.grab_focus()
+            else:
+                self.restore_system_shortcuts()
+
+    # --- Input over the large view (mode control) ------------------------------------------
+
+    def add_input(self, picture):
+        picture.set_focusable(True)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda _c, keyval, keycode, _s: self.on_key(True, keyval, keycode))
+        keys.connect("key-released", lambda _c, keyval, keycode, _s: self.on_key(False, keyval, keycode))
+        picture.add_controller(keys)
+        focus = Gtk.EventControllerFocus()
+        focus.connect("leave", lambda _c: self.view and self.view.release())
+        picture.add_controller(focus)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", lambda _c, x, y: self.on_pointer(x, y))
+        picture.add_controller(motion)
+        click = Gtk.GestureClick(button=0)
+        click.connect("pressed", lambda g, _n, x, y: self.on_button(g, x, y, True))
+        click.connect("released", lambda g, _n, x, y: self.on_button(g, x, y, False))
+        picture.add_controller(click)
+        scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.BOTH_AXES
+                                           | Gtk.EventControllerScrollFlags.DISCRETE)
+        scroll.connect("scroll", lambda _c, dx, dy: self.on_scroll(dx, dy))
+        picture.add_controller(scroll)
+
+    def controlling(self):
+        return self.view is not None and self.view.usable()
+
+    def to_screen(self, x, y):
+        """Widget coordinates to the device's screen (the picture is scaled
+        to fit and centred)."""
+        c = self.view.client
+        w, h = self.live_picture.get_width(), self.live_picture.get_height()
+        scale = min(w / c.width, h / c.height) if c.width and c.height else 1
+        return (x - (w - c.width * scale) / 2) / scale, (y - (h - c.height * scale) / 2) / scale
+
+    def on_key(self, down, keyval, keycode):
+        if not self.controlling():
+            return False
+        self.view.key(down, keyval, keycode)
+        return True
+
+    def on_pointer(self, x, y):
+        if self.controlling():
+            self.view.pointer(*self.to_screen(x, y))
+
+    def on_button(self, gesture, x, y, down):
+        if not self.controlling():
+            return
+        if down:
+            self.live_picture.grab_focus()
+            self.inhibit_system_shortcuts()
+        bit = {1: 0, 2: 1, 3: 2}.get(gesture.get_current_button())
+        if bit is None:
+            return
+        mask = self.view.mask | (1 << bit) if down else self.view.mask & ~(1 << bit)
+        self.view.pointer(*self.to_screen(x, y), mask=mask)
+
+    def on_scroll(self, dx, dy):
+        if not self.controlling():
+            return False
+        for amount, less, more in ((dy, 3, 4), (dx, 5, 6)):
+            for _ in range(min(10, abs(round(amount)))):
+                bit = more if amount > 0 else less
+                mask = self.view.mask
+                self.view.pointer(*self.view.position, mask=mask | (1 << bit))
+                self.view.pointer(*self.view.position, mask=mask)
+        return True
+
+    def inhibit_system_shortcuts(self):
+        """Super, Alt+Tab and the like go to the device while controlling
+        (GNOME asks once whether the app may)."""
+        surface = self.get_surface()
+        if isinstance(surface, Gdk.Toplevel):
+            surface.inhibit_system_shortcuts(None)
+
+    def restore_system_shortcuts(self):
+        surface = self.get_surface()
+        if isinstance(surface, Gdk.Toplevel):
+            surface.restore_system_shortcuts()
+
+    def open_neighbour(self, step):
+        devices = sorted(self.devices.values(), key=lambda d: gc.seat_key(d.seat))
+        if self.open in devices and len(devices) > 1:
+            self.open_device(devices[(devices.index(self.open) + step) % len(devices)])
+
+    def start_view(self, mode=None):
+        """Opens the large view of the open device (again), in the mode of
+        the toggle unless MODE says."""
+        mode = mode or self.mode_toggle.get_active_name() or "watch"
+        self.end_view()
+        device = self.open
+        if device and self.link and device.connection == "connected":
+            self.view_ids += 1
+            self.view = RemoteView(self, device, mode, self.view_ids)
+
+    def end_view(self):
+        if self.view_retry:
+            GLib.source_remove(self.view_retry)
+            self.view_retry = 0
+        if self.view:
+            self.view.end()
+            self.view = None
+
+    def view_ended(self):
+        """The large view's connection ended while it is shown: open it again soon."""
+        def again():
+            self.view_retry = 0
+            if self.view and self.view.ended:
+                self.start_view(self.view.mode)
+            return False
+        if not self.view_retry:
+            self.view_retry = GLib.timeout_add_seconds(VIEW_RETRY_SECONDS, again)
 
     def on_popped(self, _view, page):
-        if page.get_tag() == "device" and self.open:
-            device, self.open = self.open, None
-            device.live_texture = None
-            if self.link and device.connection == "connected":
-                self.link.command(device, {"cmd": "live", "on": False})
+        # Not when another device's page has already taken its place.
+        if page is self.page:
+            self.restore_system_shortcuts()
+            self.end_view()
+            self.open = self.page = None
 
     # --- Commands ----------------------------------------------------------------------
 
@@ -647,10 +912,25 @@ class ClassroomWindow(Adw.ApplicationWindow):
         device = self.devices.get(header.get("name"))
         if not device:
             return False
+        view = self.view if self.view and self.view.device is device and header.get("id") == self.view.id else None
+        if kind == "rfb":
+            if view and payload:
+                view.feed(payload)
+            return False
+        if kind == "viewclosed":
+            if view:
+                view.ended = True
+                self.update_device_page()
+                self.view_ended()
+            return False
         if kind == "connected":
             device.connection = "connected"
+            if device is self.open and not self.view:
+                self.start_view()
         elif kind == "closed":
-            device.texture = device.live_texture = None
+            device.texture = None
+            if device is self.open:
+                self.end_view()
             if device.connection != "gone":
                 device.connection = "unreachable"
                 self.schedule_reconnect(device)
@@ -662,10 +942,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload))
             except GLib.Error:
                 return False
-            if header.get("kind") == "live":
-                device.live_texture = texture
-            else:
-                device.texture = texture
+            device.texture = texture
         device.tile.update()
         if device is self.open:
             self.update_device_page()
@@ -710,7 +987,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         device = self.devices.get(name)
         if device:
             device.connection = "gone"
-            device.texture = device.live_texture = None
+            device.texture = None
             device.tile.update()
 
     def connect_device(self, device):
@@ -747,6 +1024,13 @@ class ClassroomWindow(Adw.ApplicationWindow):
                  "devices": {name: {"seat": d.seat, "label": d.seat or "?", "connection": d.connection,
                                     "mark": d.mark, "locked": d.locked, "picture": d.texture is not None}
                              for name, d in self.devices.items()}}
+        view = self.view
+        state["view"] = view and {
+            "device": view.device.name, "mode": view.mode, "ended": view.ended,
+            "width": view.client.width, "height": view.client.height, "updates": view.client.updates,
+            "bytes": view.client.bytes_received, "shown": self.live_picture.get_paintable() is view.texture
+            and view.texture is not None,
+            "widget": [self.live_picture.get_width(), self.live_picture.get_height()]}
         try:
             with open(self.test_state + ".new", "w", encoding="utf-8") as f:
                 json.dump(state, f)

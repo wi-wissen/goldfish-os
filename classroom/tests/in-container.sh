@@ -30,7 +30,8 @@ for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd go
     goldfish-classroom-session goldfish-classroom-prepare; do
     install -m 0755 "$src/classroom/$program" "$libexec/$program"
 done
-install -m 0644 "$src/classroom/goldfish_classroom.py" "$src"/system/usr/lib/goldfish/*.py /usr/lib/goldfish/
+install -m 0644 "$src/classroom/goldfish_classroom.py" "$src/classroom/goldfish_rfb.py" \
+    "$src"/system/usr/lib/goldfish/*.py /usr/lib/goldfish/
 install -D -m 0644 "$src/classroom/system/goldfish-classroom.pam" /usr/lib/pam.d/goldfish-classroom
 install -m 0644 "$src/classroom/system/sshd_config" /usr/share/goldfish-classroom/sshd_config
 install -D -m 0644 "$src/classroom/system/io.github.wi_wissen.GoldfishOS.Classroom.conf" \
@@ -99,15 +100,15 @@ else
 fi
 
 echo "== viewing"
-peer view wait:4 live wait:5 nolive wait:2 &
+peer view wait:11 &
 viewer=$!
 sleep 7
 viewed=$(prop Viewed)
 wait "$viewer" || true
 sleep 3
 summary=$(tail -n 1 "$out/view.txt")
-if python3 -c 'import json, sys; s = json.loads(sys.argv[1])["summary"]; sys.exit(0 if s["thumbs"] >= 1 and s["live"] >= 1 and "ok" in s["pictures"] else 1)' "$summary"; then
-    pass "with the school key: small and live pictures ($summary)"
+if python3 -c 'import json, sys; s = json.loads(sys.argv[1])["summary"]; sys.exit(0 if s["thumbs"] >= 1 and "ok" in s["pictures"] else 1)' "$summary"; then
+    pass "with the school key: overview pictures ($summary)"
 else
     fail "no pictures: $summary ($out/view.txt)"
 fi
@@ -225,6 +226,8 @@ sys.exit(0 if d["room"] == "r205" and list(d["devices"]) == ["r205-03"]
 else
     fail "room selector: $devices ($out/app.log)"
 fi
+
+. "$src/classroom/tests/liveview-test.sh"
 
 echo "== teacher PC and back"
 echo '{"version": 1, "room": "r204", "number": "07", "role": "teacher"}' > /etc/goldfish/config/device.json

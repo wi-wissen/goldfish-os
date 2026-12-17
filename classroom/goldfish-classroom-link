@@ -11,9 +11,18 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
     from the app  {"cmd": "connect", "name": "r204-07", "address": "192.168.1.7", "port": 47100}
                   {"cmd": "disconnect", "name": ...}
                   {"cmd": "send", "name": ..., "message": {"cmd": "lock"}}
+                  {"cmd": "view", "name": ..., "mode": "watch", "id": n}   a large view
+                  {"cmd": "rfb", "name": ..., "size": n} + bytes for it
+                  {"cmd": "endview", "name": ...}
     to the app    {"type": "ready"}
                   {"type": "connected"|"closed", "name": ..., "reason": ...}
                   a message of the device with "name" added (state, frame)
+                  {"type": "rfb", "name": ..., "id": n, "size": n} + bytes of the large view
+                  {"type": "viewclosed", "name": ..., "id": n, "reason": ...}
+
+A large view is an SSH connection of its own to the device (command
+"view <mode>"), so that its pictures never wait behind the overview's; its
+bytes (RFB, goldfish_rfb.py) pass through here unchanged.
 
 The connections use OpenSSH with the options below: the device must show a
 host certificate for its name, signed with the school's key
@@ -55,7 +64,7 @@ def valid_address(text):
     return not scope or bool(IFACE.match(scope))
 
 
-def ssh_command(name, address, port):
+def ssh_command(name, address, port, command=()):
     return ["ssh", "-F", "none", "-T", "-x", "-a",
             "-i", gc.KEY,
             "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
@@ -64,12 +73,13 @@ def ssh_command(name, address, port):
             "-o", "CheckHostIP=no", "-o", "UpdateHostKeys=no",
             "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
             "-o", "LogLevel=ERROR",
-            "-p", str(port), "-l", gc.SSH_USER, "--", address]
+            "-p", str(port), "-l", gc.SSH_USER, "--", address, *command]
 
 
 class Connection:
     def __init__(self, name, address, port):
-        self.name = name
+        self.name, self.address, self.port = name, address, port
+        self.view = None
         self.process = subprocess.Popen(ssh_command(name, address, port), stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.lock = threading.Lock()
@@ -99,6 +109,8 @@ class Connection:
         with connections_lock:
             if connections.get(self.name) is self:
                 del connections[self.name]
+            if self.view:
+                self.view.close()
         emit({"type": "closed", "name": self.name, "reason": reason})
 
     def send(self, message):
@@ -117,19 +129,63 @@ class Connection:
         self.process.terminate()
 
 
+class View:
+    """The large view of a device: RFB over an SSH connection of its own."""
+
+    def __init__(self, name, address, port, mode, view_id):
+        self.name, self.id = name, view_id
+        self.process = subprocess.Popen(ssh_command(name, address, port, ("view", mode)),
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.lock = threading.Lock()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        while True:
+            try:
+                data = self.process.stdout.read1(1 << 20)
+            except OSError:
+                data = b""
+            if not data:
+                break
+            emit({"type": "rfb", "name": self.name, "id": self.id}, data)
+        self.process.kill()
+        self.process.wait()
+        reason = self.process.stderr.read().decode(errors="replace").strip()[-300:]
+        with connections_lock:
+            connection = connections.get(self.name)
+            if connection and connection.view is self:
+                connection.view = None
+        emit({"type": "viewclosed", "name": self.name, "id": self.id, "reason": reason})
+
+    def send(self, data):
+        with self.lock:
+            try:
+                self.process.stdin.write(data)
+                self.process.stdin.flush()
+            except OSError:
+                pass
+
+    def close(self):
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+        self.process.terminate()
+
+
 connections = {}
 connections_lock = threading.Lock()
 
 
-def handle(header):
+def handle(header, payload):
     name = header.get("name")
     if not isinstance(name, str) or not NAME.match(name):
         return
     with connections_lock:
-        handle_locked(name, header)
+        handle_locked(name, header, payload)
 
 
-def handle_locked(name, header):
+def handle_locked(name, header, payload):
     cmd = header.get("cmd")
     if cmd == "connect":
         port = header.get("port")
@@ -141,8 +197,18 @@ def handle_locked(name, header):
         connections.pop(name).close()
     elif cmd == "send" and name in connections:
         message = header.get("message")
-        if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock", "live"):
-            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on")})
+        if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock"):
+            connections[name].send({"cmd": message["cmd"]})
+    elif cmd == "view" and name in connections and header.get("mode") in gc.VIEW_MODES \
+            and isinstance(header.get("id"), int):
+        connection = connections[name]
+        if connection.view:
+            connection.view.close()
+        connection.view = View(name, connection.address, connection.port, header["mode"], header["id"])
+    elif cmd == "rfb" and name in connections and connections[name].view and payload:
+        connections[name].view.send(payload)
+    elif cmd == "endview" and name in connections and connections[name].view:
+        connections[name].view.close()
 
 
 def main():
@@ -159,8 +225,8 @@ def main():
             data = sys.stdin.buffer.read1(65536)
             if not data:
                 break
-            for header, _payload in reader.feed(data):
-                handle(header)
+            for header, payload in reader.feed(data):
+                handle(header, payload)
     except gc.ProtocolError:
         pass
     for connection in list(connections.values()):

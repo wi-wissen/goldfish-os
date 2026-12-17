@@ -13,7 +13,9 @@ Runs as root (goldfish-classroomd.service) on every device with
   io.github.wi_wissen.GoldfishOS.Classroom.conf). The GNOME Shell extension
   shows the cover while it is true. The property Viewed is true while a
   controlling device is connected (the extension's indicator "Fernansicht
-  aktiv"). The state lives in memory only: after a restart the device is
+  aktiv"), Controlled is true while a large view in mode control has the
+  keyboard and mouse (the indicator says "Lehrkraft steuert"). The state
+  lives in memory only: after a restart the device is
   unlocked, and the controlling device reports the restart.
 - Accepts the connections of controlling devices on its control socket.
   They arrive over SSH (goldfish-classroom-ssh.socket, sshd with the
@@ -21,19 +23,33 @@ Runs as root (goldfish-classroomd.service) on every device with
   goldfish-classroom-session as the system user goldfish-classroom, which
   connects here. Connections of any other user are closed at once
   (SO_PEERCRED).
+- Accepts the large views on its view socket, from the same system user
+  only: SSH connections with the command "view <mode>". After the first
+  line ({"cmd": "view", "mode": ...}) such a connection carries RFB; this
+  service hands the socket itself to the capture agent (SCM_RIGHTS), which
+  serves it (goldfish_rfb.py). Nothing else can open a large view: the
+  capture agent listens on no socket of its own. Mode control ("Steuern")
+  is logged; while the device is locked, no input reaches the screen (the
+  capture agent ends its remote desktop session until it is unlocked).
 - Runs goldfish-classroom-capture as schule while a controlling device is
-  connected and starts it again if it ends (the pupil can end it: it is
-  the pupil's own process).
+  connected or a large view is open, and starts it again if it ends (the
+  pupil can end it: it is the pupil's own process).
 
 Messages (goldfish_classroom.py) from a controlling device:
-    {"cmd": "lock"}  {"cmd": "unlock"}  {"cmd": "live", "on": true|false}
+    {"cmd": "lock"}  {"cmd": "unlock"}
 to it:
     {"type": "state", "locked": bool, "picture": "ok"|"off"|"starting"|"none"}
-    {"type": "frame", "kind": "thumb"|"live", "size": n} + WebP|JPEG
+    {"type": "frame", "kind": "thumb", "size": n} + WebP
 The capture agent sends an overview picture only when the screen changed;
 a newly connected device gets the last one at once.
+To the capture agent: {"cmd": "view", "mode": ..., "size": n} + bytes that
+came after the first line, with the socket (SCM_RIGHTS);
+{"cmd": "locked", "on": bool}. From it: {"type": "views", "count": n,
+"control": bool}.
 """
 
+import array
+import json
 import os
 import pwd
 import socket
@@ -51,11 +67,14 @@ CAPTURE = gc.LIBEXEC + "/goldfish-classroom-capture"
 CAPTURE_RESTART_SECONDS = 2
 # A connection that cannot take pictures this fast gets fewer of them.
 MAX_QUEUED = 2 * 1024 * 1024
+# The first line of a large view's connection must come this soon.
+VIEW_HEADER_SECONDS = 5
 
 INTROSPECTION = f"""<node>
   <interface name="{gc.INTERFACE}">
     <property name="Locked" type="b" access="read"/>
     <property name="Viewed" type="b" access="read"/>
+    <property name="Controlled" type="b" access="read"/>
   </interface>
 </node>"""
 
@@ -76,7 +95,6 @@ class Viewer:
         self.daemon, self.sock = daemon, sock
         self.reader = gc.Reader()
         self.out = bytearray()
-        self.live = False
         self.write_id = 0
         sock.setblocking(False)
         self.read_id = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT,
@@ -141,6 +159,9 @@ class Daemon:
         self.loop = GLib.MainLoop()
         self.locked = False
         self.viewers = []
+        self.views = 0               # large views the capture agent serves
+        self.controlled = False      # one of them has keyboard and mouse
+        self.pending_views = []      # (socket, mode, bytes) until it runs
         self.viewed = False
         self.picture = "none"
         self.last_thumb = None       # the last overview picture, for a new connection
@@ -163,16 +184,23 @@ class Daemon:
         connection.register_object(gc.OBJECT_PATH, info, None, self.get_property, None)
 
     def get_property(self, _connection, _sender, _path, _interface, name):
-        return GLib.Variant("b", self.locked if name == "Locked" else self.viewed)
+        return GLib.Variant("b", {"Locked": self.locked, "Viewed": self.viewed,
+                                  "Controlled": self.controlled}.get(name, False))
 
     def sync_viewed(self):
         # Viewed stays true until the capture agent has ended, so that the
         # indicator never disappears while the screen is still being recorded
         # (and GNOME's own dot does not flash up in between).
-        viewed = bool(self.viewers) or self.capture is not None
+        viewed = bool(self.viewers) or bool(self.views) or self.capture is not None
         if viewed != self.viewed:
             self.viewed = viewed
             self.properties_changed(Viewed=viewed)
+
+    def set_controlled(self, controlled):
+        if controlled != self.controlled:
+            self.controlled = controlled
+            log("controlled: keyboard and mouse of a controlling device" if controlled else "no longer controlled")
+            self.properties_changed(Controlled=controlled)
 
     def properties_changed(self, **values):
         if self.connection:
@@ -204,26 +232,35 @@ class Daemon:
 
     # --- Connections of controlling devices ----------------------------------------------
 
-    def listen(self):
+    def listen(self, path, callback):
         try:
-            os.unlink(gc.CONTROL_SOCKET)
+            os.unlink(path)
         except FileNotFoundError:
             pass
-        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.server.bind(gc.CONTROL_SOCKET)
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(path)
         # Everyone may connect; only the system user of the SSH sessions is
-        # served (checked with SO_PEERCRED below).
-        os.chmod(gc.CONTROL_SOCKET, 0o666)
-        self.server.listen(8)
-        GLib.io_add_watch(self.server.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.on_accept)
+        # served (checked with SO_PEERCRED in accept).
+        os.chmod(path, 0o666)
+        server.listen(8)
+        GLib.io_add_watch(server.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, callback, server)
+        return server
 
-    def on_accept(self, _fd, _condition):
-        sock, _ = self.server.accept()
+    def accept(self, server):
+        """The next connection on SERVER, or None if it is not of the SSH
+        sessions' system user."""
+        sock, _ = server.accept()
         pid, uid, _gid = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
                                                              struct.calcsize("3i")))
         if uid != self.session_uid:
             log(f"connection of uid {uid} (pid {pid}) refused")
             sock.close()
+            return None
+        return sock
+
+    def on_accept(self, _fd, _condition, server):
+        sock = self.accept(server)
+        if not sock:
             return True
         viewer = Viewer(self, sock)
         self.viewers.append(viewer)
@@ -239,11 +276,86 @@ class Daemon:
         if viewer in self.viewers:
             self.viewers.remove(viewer)
             log(f"controlling device disconnected ({len(self.viewers)} left)")
-        if not self.viewers:
+        self.stop_capture_if_unused()
+
+    def stop_capture_if_unused(self):
+        if not self.viewers and not self.views and not self.pending_views:
             self.stop_capture()
             self.sync_viewed()
-        else:
-            self.send_live()
+
+    # --- Large views ------------------------------------------------------------------
+
+    def on_view_accept(self, _fd, _condition, server):
+        sock = self.accept(server)
+        if not sock:
+            return True
+        sock.setblocking(False)
+        header = bytearray()
+        state = {}
+
+        def refuse(reason):
+            log(f"large view refused: {reason}")
+            sock.close()
+
+        def on_timeout():
+            GLib.source_remove(state["watch"])
+            refuse("no first line")
+            return False
+
+        def on_data(_fd, _condition):
+            try:
+                data = sock.recv(4096)
+            except BlockingIOError:
+                return True
+            except OSError:
+                data = b""
+            header.extend(data)
+            end = header.find(b"\n")
+            if end < 0 and data and len(header) <= 1024:
+                return True
+            GLib.source_remove(state["timer"])
+            try:
+                request = json.loads(bytes(header[:end])) if end >= 0 else None
+            except ValueError:
+                request = None
+            mode = request.get("mode") if isinstance(request, dict) and request.get("cmd") == "view" else None
+            if mode in gc.VIEW_MODES:
+                self.open_view(sock, mode, bytes(header[end + 1:]))
+            else:
+                refuse(f"first line {bytes(header[:max(end, 0) or 80])[:80]!r}")
+            return False
+
+        state["watch"] = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT,
+                                           GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, on_data)
+        state["timer"] = GLib.timeout_add_seconds(VIEW_HEADER_SECONDS, on_timeout)
+        return True
+
+    def open_view(self, sock, mode, rest):
+        log(f"large view opened ({mode})" + (" while locked: no input until unlocked"
+                                            if mode == "control" and self.locked else ""))
+        self.pending_views.append((sock, mode, rest))
+        self.sync_viewed()
+        self.ensure_capture()
+        self.hand_over_views()
+
+    def hand_over_views(self):
+        """Gives the waiting large views to the running capture agent."""
+        while self.capture and self.pending_views:
+            sock, mode, rest = self.pending_views.pop(0)
+            fds = array.array("i", [sock.fileno()])
+            try:
+                self.capture["sock"].sendmsg([gc.encode({"cmd": "view", "mode": mode}, rest)],
+                                              [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
+            except OSError as error:
+                log(f"large view not handed over: {error}")
+            sock.close()
+
+    def send_capture(self, message):
+        if self.capture:
+            try:
+                self.capture["sock"].send(gc.encode(message))
+            except OSError:
+                pass
 
     def state(self):
         return {"type": "state", "locked": self.locked, "picture": self.picture}
@@ -260,10 +372,8 @@ class Daemon:
                 self.locked = locked
                 log("locked" if locked else "unlocked")
                 self.properties_changed(Locked=locked)
+                self.send_capture({"cmd": "locked", "on": locked})
             self.broadcast_state()
-        elif cmd == "live":
-            viewer.live = bool(header.get("on"))
-            self.send_live()
 
     # --- The capture agent ---------------------------------------------------------------
 
@@ -288,7 +398,7 @@ class Daemon:
                       "LANG": "C.UTF-8"}
 
     def ensure_capture(self):
-        if self.capture or not self.viewers or self.capture_timer:
+        if self.capture or not (self.viewers or self.pending_views) or self.capture_timer:
             return False
         session = self.session_environment()
         if not session:
@@ -319,21 +429,14 @@ class Daemon:
         self.capture = {"pid": pid, "process": process, "sock": ours, "reader": reader, "watch": watch}
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, self.on_capture_exit)
         log(f"capture started (pid {pid})")
-        self.send_live()
+        self.send_capture({"cmd": "locked", "on": self.locked})
+        self.hand_over_views()
         return False
 
     def capture_timer_done(self):
         self.capture_timer = 0
         self.ensure_capture()
         return False
-
-    def send_live(self):
-        if self.capture:
-            live = any(v.live for v in self.viewers)
-            try:
-                self.capture["sock"].send(gc.encode({"cmd": "live", "on": live}))
-            except OSError:
-                pass
 
     def on_capture_data(self, _fd, _condition):
         capture = self.capture
@@ -357,14 +460,21 @@ class Daemon:
         for header, payload in messages:
             if header.get("type") == "picture" and header.get("state") in ("ok", "off", "starting"):
                 self.set_picture(header["state"])
-            elif header.get("type") == "frame" and payload is not None:
-                kind = "live" if header.get("kind") == "live" else "thumb"
-                if kind == "thumb":
-                    self.last_thumb = payload
+            elif header.get("type") == "frame" and header.get("kind") == "thumb" and payload is not None:
+                self.last_thumb = payload
                 for viewer in list(self.viewers):
-                    if kind == "thumb" or viewer.live:
-                        viewer.send({"type": "frame", "kind": kind}, payload, droppable=True)
+                    viewer.send({"type": "frame", "kind": "thumb"}, payload, droppable=True)
+            elif header.get("type") == "views" and isinstance(header.get("count"), int):
+                self.set_views(header["count"], bool(header.get("control")))
         return True
+
+    def set_views(self, count, controlled=False):
+        if count != self.views:
+            self.views = count
+            log(f"large views: {count}")
+        self.set_controlled(controlled)
+        self.sync_viewed()
+        self.stop_capture_if_unused()
 
     def on_capture_exit(self, pid, status):
         capture = self.capture
@@ -376,8 +486,10 @@ class Daemon:
         capture["process"].returncode = status   # reaped by GLib, not by subprocess
         self.capture = None
         log(f"capture ended (pid {pid}, status {status})")
+        self.views = 0      # its large views ended with it
+        self.set_controlled(False)
         self.sync_viewed()
-        if self.viewers:
+        if self.viewers or self.pending_views:
             self.set_picture("starting")
             self.capture_timer = GLib.timeout_add_seconds(CAPTURE_RESTART_SECONDS, self.capture_timer_done)
 
@@ -397,7 +509,8 @@ class Daemon:
     # --- Main ------------------------------------------------------------------------
 
     def run(self):
-        self.listen()
+        self.servers = [self.listen(gc.CONTROL_SOCKET, self.on_accept),
+                        self.listen(gc.VIEW_SOCKET, self.on_view_accept)]
         Gio.bus_own_name(Gio.BusType.SYSTEM, gc.BUS_NAME, Gio.BusNameOwnerFlags.NONE,
                          self.on_bus, None, lambda *_a: self.loop.quit())
         Gio.bus_watch_name(Gio.BusType.SYSTEM, "org.freedesktop.Avahi", Gio.BusNameWatcherFlags.NONE,

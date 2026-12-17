@@ -7,13 +7,15 @@ Paths, names and the message format between the programs:
                                 the SSH connections to the devices
     goldfish-classroomd         the root service on every other device
                                 (pupil side)
-    goldfish-classroom-capture  takes the pictures of the screen, as schule
+    goldfish-classroom-capture  takes the pictures of the screen, as schule,
+                                and serves the large view (RFB, goldfish_rfb.py)
     goldfish-classroom-session  what sshd runs for a connection (as the
                                 system user goldfish-classroom)
 
 Every connection between them carries messages: a JSON object on one line
-(UTF-8), followed by "size" bytes of data if the object has "size" (the
-JPEG of a picture). Nothing else is ever sent.
+(UTF-8), followed by "size" bytes of data if the object has "size" (a
+picture, or bytes of the large view). Nothing else is ever sent, except on
+the large view's own SSH connection: after its first line it carries RFB.
 """
 
 import json
@@ -33,6 +35,7 @@ TEACHER_MARK = RUN_DIR + "/teacher"         # this device is the teacher PC
 TEACHER_RULE = "/etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules"
 APP_LINK = RUN_DIR + "/goldfish-classroom"  # TryExec of the menu entry
 CONTROL_SOCKET = RUN_DIR + "/control.sock"  # goldfish-classroomd <- sessions
+VIEW_SOCKET = RUN_DIR + "/view.sock"        # goldfish-classroomd <- large views
 # Public parts, for sshd (it reads them as the system user):
 STATE_DIR = "/etc/goldfish/classroom"
 SCHOOL_PUB = STATE_DIR + "/school.pub"
@@ -44,6 +47,9 @@ SSH_USER = "goldfish-classroom"
 SSH_PORT = 47100
 SERVICE_TYPE = "_goldfish-classroom._tcp"
 SHARED_USER = "schule"
+# The large view: watch only, or with the controlling device's keyboard and
+# mouse. The SSH command of its connection is "view <mode>".
+VIEW_MODES = ("watch", "control")
 
 BUS_NAME = "io.github.wi_wissen.GoldfishOS.Classroom"
 OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/Classroom"

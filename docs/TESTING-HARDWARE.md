@@ -107,13 +107,28 @@ On the teacher's device only:
 
 ## 8. Large view
 
-- [ ] Click a tile: a larger, live picture of that screen opens (with the pointer).
+- [ ] Click a tile: the large view of that screen opens (with the pointer).
       Movement on the pupil device shows with little delay; note the delay: ______
 - [ ] The button there locks and unlocks just this device.
 - [ ] The back arrow returns to the overview.
 
-<!-- TODO(classroom-liveview): checks for the improved large view and remote control
-     (Steuern: mouse and keyboard of one device, what the pupil sees meanwhile) go here. -->
+- [ ] The large view is sharp: text on the pupil screen is readable at full window size.
+- [ ] The arrows in the header bar go to the previous and next seat.
+- [ ] Play a video on the pupil device: the large view follows, coarser but smooth
+      enough to see what plays. Note how it looks: ______
+- [ ] With the large view open, the pupil top bar still shows only **Fernansicht aktiv**;
+      clicks and keys in the app's window do nothing on the pupil device.
+- [ ] **Steuern**: click into the picture and type; the text appears on the pupil device
+      where you clicked. Try a right click, scrolling, Shift and an umlaut (ä), and Super
+      or Alt+Tab (they should go to the pupil device, not the teacher PC; note whether
+      the teacher PC asks to allow it): ______
+- [ ] Meanwhile the pupil top bar shows an orange **Lehrkraft steuert**, and GNOME shows
+      no other sharing indicator or stop button. The pupil can still use mouse and keyboard.
+- [ ] **Steuern** is greyed out while the device is locked; locking it while controlling
+      switches back to *Ansehen* and the orange indicator disappears.
+- [ ] Back arrow or *Ansehen*: no key stays held on the pupil device (type there to check).
+- [ ] Optional, with a second PC: the network traffic of one large view stays at or
+      below about 1 Mbit/s, also with a video. Note it: ______
 
 ## 9. Devices coming and going
 

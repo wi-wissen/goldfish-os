@@ -99,11 +99,12 @@
           </div>
           <div class="card">
             <h3>Ansehen</h3>
-            <p>Ein Klick auf eine Kachel (oder <em>Ansehen</em> in ihrem Menü) öffnet ein größeres Live-Bild dieses Bildschirms, mit einem Knopf, der nur dieses Gerät sperrt oder entsperrt. Der Pfeil zurück führt wieder zur Übersicht.</p>
+            <p>Ein Klick auf eine Kachel (oder <em>Ansehen</em> in ihrem Menü) öffnet die große Ansicht: den ganzen Bildschirm, scharf genug zum Lesen, mit einem Knopf, der nur dieses Gerät sperrt oder entsperrt, und Pfeilen zum vorigen und nächsten Platz. Der Pfeil zurück führt wieder zur Übersicht.</p>
           </div>
-          <!-- TODO(classroom-liveview): hier eine Karte für die große Ansicht eines Bildschirms und die
-               Fernsteuerung ("Steuern": Maus und Tastatur eines Geräts) ergänzen, sobald dieser Branch
-               gemergt ist; "Ansehen" oben anpassen, falls sich die große Ansicht ändert. -->
+          <div class="card">
+            <h3>Steuern</h3>
+            <p><em>Steuern</em> oben in der großen Ansicht gibt Maus und Tastatur des Geräts an den Lehrerrechner, etwa um bei einer Einstellung zu helfen. Das geht nur, solange das Gerät nicht gesperrt ist; <em>Ansehen</em> oder der Pfeil zurück beendet es. Eine große Ansicht braucht höchstens etwa 1&nbsp;Mbit/s; ändert sich viel auf dem Bildschirm, etwa bei einem Video, wird das Bild kurz gröber.</p>
+          </div>
           <!-- TODO(classroom-stage2): hier Karten für Ein-, Ausschalten und Neustarten, die Internetsperre,
                die Laufwerksperre (USB-Sticks) und "Melden" ergänzen, sobald dieser Branch gemergt ist. -->
         </div>
@@ -159,7 +160,7 @@
             <li>Auf dem Lehrerrechner <strong>Klassenraum</strong> im Startmenü öffnen (<em>Alle Apps</em>). Auf einem anderen Gerät der Schule fragt die App zuerst nach dem Admin-Passwort.</li>
             <li>Oben den Raum prüfen. Die Geräte der Schülerinnen und Schüler erscheinen, sobald sie eingeschaltet sind und eine Sitzung läuft.</li>
             <li>Für die Aufmerksamkeit aller <strong>Alle sperren</strong> drücken; <strong>Alle entsperren</strong> beendet es. Ein Klick auf eine Kachel zeigt diesen Bildschirm groß.</li>
-            <!-- TODO(classroom-liveview): hier die Schritte für die Fernsteuerung ("Steuern"). -->
+            <li>Um an einem Gerät zu helfen, seine große Ansicht öffnen, auf <strong>Steuern</strong> umschalten und ins Bild klicken: Maus und Tastatur wirken dann auf diesem Gerät. <strong>Ansehen</strong> oder der Pfeil zurück gibt sie wieder ab.</li>
             <!-- TODO(classroom-stage2): hier die Schritte für Ein/Aus, Internetsperre, Laufwerksperre und "Melden". -->
           </ol>
         </div>
@@ -185,7 +186,10 @@
             <h3>Sonst nichts</h3>
             <p>Ohne den Schulschlüssel hat ein Gerät nichts davon: keine App, keine Anmeldung im Netz, keine Anzeige. Der Lehrerrechner wird nie angezeigt oder von anderen gesperrt.</p>
           </div>
-          <!-- TODO(classroom-liveview): was die Klasse sieht, während ihr Gerät gesteuert wird. -->
+          <div class="card">
+            <h3>Lehrkraft steuert</h3>
+            <p>Solange die Lehrkraft das Gerät steuert, wird die Anzeige orange und sagt <em>Lehrkraft steuert</em>. Maus und Tastatur funktionieren für die Schülerin oder den Schüler weiter; hört die Lehrkraft auf, steht dort wieder <em>Fernansicht aktiv</em>.</p>
+          </div>
           <!-- TODO(classroom-stage2): was die Klasse bei Internetsperre und Laufwerksperre, vor dem Ausschalten
                und beim Knopf "Melden" sieht. -->
         </div>

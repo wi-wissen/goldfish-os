@@ -1,8 +1,9 @@
 #!/usr/bin/python3 -I
-"""Takes the pictures of the screen for the classroom management. Started
-by goldfish-classroomd (root) as the shared account schule, with the
-session bus of schule's graphical session, and only while a controlling
-device is connected; it ends when goldfish-classroomd closes its socket.
+"""Takes the pictures of the screen for the classroom management and serves
+the large view. Started by goldfish-classroomd (root) as the shared account
+schule, with the session bus of schule's graphical session, and only while
+a controlling device is connected; it ends when goldfish-classroomd closes
+its socket.
 
 How: GNOME's own screen cast interface org.gnome.Mutter.ScreenCast (on the
 session bus; the desktop portal is not involved, so no dialog asks) records
@@ -15,8 +16,23 @@ pictures:
                  pointer is not recorded (moving it changes nothing), and a
                  picture the same as the last one sent is not sent again. A
                  still screen sends nothing; the app keeps the last picture.
-    large view   ("live" on) JPEG, 1280 pixels at up to 5 frames per second,
-                 with the pointer, plus the overview pictures
+    large view   RFB (goldfish_rfb.py) on a socket goldfish-classroomd hands
+                 over: the full resolution with the pointer, at most 5
+                 frames a second, only the tiles that changed, within a
+                 budget of about 1 Mbit/s per view. This program listens on
+                 no socket: a large view exists only through goldfish-classroomd,
+                 that is through the SSH connection of a controlling device.
+    control      a large view in mode "control" ("Steuern"): its keys and
+                 pointer go to GNOME's own remote desktop interface
+                 org.gnome.Mutter.RemoteDesktop (no dialog either), in a
+                 remote desktop session to which the screen cast belongs.
+                 That session exists only while a view in mode control is
+                 open and the screen is not locked by the classroom
+                 management; otherwise every input event is dropped (mode
+                 watch always). Keys and buttons still held are released
+                 when the session ends. GNOME Shell's "screen sharing"
+                 button, which such a session brings, is hidden by the
+                 classroom extension, which shows "Lehrkraft steuert".
 
 The stream is marked as a recording (is-recording): GNOME Shell then shows
 its small red dot instead of the "screen sharing" button with which the
@@ -27,14 +43,21 @@ so and starts a new one every 3 seconds until the screen is on again.
 
 The socket to goldfish-classroomd is an end of a socket pair it made; its
 file descriptor number is in GOLDFISH_CLASSROOM_FD. Messages as in goldfish_classroom.py:
-    out: {"type": "frame", "kind": "thumb"|"live", "size": n} + WebP|JPEG
+    out: {"type": "frame", "kind": "thumb", "size": n} + WebP
          {"type": "picture", "state": "ok"|"off"|"starting"}
-    in:  {"cmd": "live", "on": true|false}
+         {"type": "views", "count": n, "control": bool}  (control: input
+         goes to the screen now)
+    in:  {"cmd": "view", "mode": "watch"|"control", "size": n} + bytes already received,
+         with the large view's socket (SCM_RIGHTS)
+         {"cmd": "locked", "on": true|false}
 """
 
+import collections
 import os
+import signal
 import socket
 import sys
+import threading
 import time
 
 import gi
@@ -42,16 +65,33 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gst  # noqa: E402
 
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf  # noqa: E402
+
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_rfb as rfb  # noqa: E402
 
 SC = "org.gnome.Mutter.ScreenCast"
 SC_PATH = "/org/gnome/Mutter/ScreenCast"
+RD = "org.gnome.Mutter.RemoteDesktop"
+RD_PATH = "/org/gnome/Mutter/RemoteDesktop"
+# RFB's pointer buttons 1-3 (bits 0-2) as evdev codes: BTN_LEFT, BTN_MIDDLE,
+# BTN_RIGHT; the wheel (bits 3-6) as discrete steps (axis 0 vertical, 1
+# horizontal, negative up or left).
+BUTTONS = ((0, 0x110), (1, 0x112), (2, 0x111))
+WHEEL = ((3, 0, -1), (4, 0, 1), (5, 1, -1), (6, 1, 1))
+# Mutter makes the virtual pointer and keyboard of a remote desktop session
+# with their first event and drops events that come before they are ready,
+# and it drops absolute pointer motion before the stream's first frame
+# (which it sends only on a change of the screen): a session starts with a
+# pointer nudge of one pixel there and back and a tap of Shift, and input
+# waits this long and for the first frame.
+PRIME_MS = 300
 DISPLAY_CONFIG = "org.gnome.Mutter.DisplayConfig"
 RETRY_SECONDS = 3
 
 THUMB_WIDTH = 480
-LIVE_WIDTH = 1280
 # Both width and height are given: with the width alone videoscale keeps the
 # height and stretches the pixels instead.
 # At most one overview picture a second: Mutter is asked for no more (and
@@ -61,12 +101,158 @@ THUMB_SECONDS = 1.0
 THUMB = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
          "webpenc quality=60 ! "
          "appsink name=thumb emit-signals=true sync=false max-buffers=1 drop=true")
-LIVE = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
-        "jpegenc quality=70 ! appsink name=live emit-signals=true sync=false max-buffers=1 drop=true")
+# The large view: the full picture as BGRx (what Mutter delivers).
+RAW = ("videoconvert ! video/x-raw,format=BGRx ! "
+       "appsink name=raw emit-signals=true sync=false max-buffers=1 drop=true")
+# How often a large view looks whether the budget allows the next update.
+PUMP_MS = 100
 
 
 def log(text):
     print(text, file=sys.stderr, flush=True)
+
+
+def jpeg(rgb, width, height, quality):
+    pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(rgb), GdkPixbuf.Colorspace.RGB, False, 8,
+                                             width, height, width * 3)
+    return pixbuf.save_to_bufferv("jpeg", ["quality"], [str(quality)])[1]
+
+
+class View:
+    """One large view: RFB on a socket that goldfish-classroomd handed over."""
+
+    def __init__(self, capture, sock, mode, rest):
+        self.capture, self.sock, self.mode = capture, sock, mode
+        self.out = bytearray()
+        self.write_id = 0
+        self.dropped = 0            # input events dropped (mode watch, locked)
+        self.keys = set()           # held: ("code", evdev) or ("sym", keysym)
+        self.mask = 0               # RFB button mask
+        self.position = None
+        self.server = rfb.Server(self.write, name=socket.gethostname(), jpeg=jpeg)
+        self.server.on_key = self.on_key
+        self.server.on_pointer = self.on_pointer
+        sock.setblocking(False)
+        self.read_id = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT,
+                                         GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_read)
+        self.timer = GLib.timeout_add(PUMP_MS, self.pump)
+        if capture.last_raw:
+            self.server.set_frame(*capture.last_raw)
+        self.feed(rest)
+
+    def on_key(self, down, keysym, keycode):
+        if self.mode != "control" or not self.capture.remote:
+            self.dropped += 1
+            return
+        evdev = rfb.xt_to_evdev(keycode) if keycode else None
+        key = ("code", evdev) if evdev else ("sym", keysym)
+        if down:
+            self.keys.add(key)
+        else:
+            self.keys.discard(key)
+        self.capture.key(key, down)
+
+    def on_pointer(self, mask, x, y):
+        if self.mode != "control" or not self.capture.remote:
+            self.dropped += 1
+            return
+        # The position again with every change of the buttons: a click lands
+        # where the client sees the pointer.
+        if (x, y) != self.position or mask != self.mask:
+            self.position = (x, y)
+            self.capture.notify("NotifyPointerMotionAbsolute", "(sdd)", (self.capture.stream, x, y))
+        for bit, button in BUTTONS:
+            if (mask ^ self.mask) & (1 << bit):
+                self.capture.notify("NotifyPointerButton", "(ib)", (button, bool(mask & (1 << bit))))
+        for bit, axis, steps in WHEEL:
+            if mask & ~self.mask & (1 << bit):
+                self.capture.notify("NotifyPointerAxisDiscrete", "(ui)", (axis, steps))
+        self.mask = mask
+
+    def release(self):
+        """Lets go of every key and button this view holds."""
+        if self.capture.remote:
+            for key in sorted(self.keys):
+                self.capture.key(key, False)
+            for bit, button in BUTTONS:
+                if self.mask & (1 << bit):
+                    self.capture.notify("NotifyPointerButton", "(ib)", (button, False))
+        self.keys.clear()
+        self.mask = 0
+        self.position = None
+
+    def feed(self, data):
+        try:
+            self.server.feed(data)
+        except rfb.ProtocolError as error:
+            log(f"large view closed: {error}")
+            self.close()
+
+    def write(self, data):
+        self.out += data
+        if not self.write_id:
+            self.write_id = GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_OUT,
+                                              self.on_write)
+
+    def on_write(self, _fd, _condition):
+        try:
+            sent = self.sock.send(self.out)
+        except BlockingIOError:
+            return True
+        except OSError:
+            self.write_id = 0
+            self.close()
+            return False
+        del self.out[:sent]
+        if self.out:
+            return True
+        self.write_id = 0
+        self.pump()
+        return False
+
+    def on_read(self, _fd, _condition):
+        try:
+            data = self.sock.recv(65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if not data:
+            self.read_id = 0
+            self.close()
+            return False
+        self.feed(data)
+        return self.read_id != 0
+
+    def frame(self, frame, width, height):
+        self.server.set_frame(frame, width, height)
+        self.pump()
+
+    def pump(self):
+        # A new update only when the last one is written: never more than
+        # the connection carries.
+        if self.read_id and not self.out:
+            try:
+                self.server.pump()
+            except rfb.ProtocolError as error:
+                log(f"large view closed: {error}")
+                self.close()
+        return self.read_id != 0
+
+    def close(self):
+        if not self.read_id and not self.timer:
+            return
+        for source in (self.read_id, self.write_id):
+            if source:
+                GLib.source_remove(source)
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self.read_id = self.write_id = self.timer = 0
+        self.release()
+        self.sock.close()
+        log(f"large view ended: {self.server.bytes_sent} bytes in {self.server.updates} updates, "
+            f"{self.dropped} input events dropped")
+        self.capture.view_closed(self)
 
 
 class Capture:
@@ -75,7 +261,17 @@ class Capture:
         self.loop = GLib.MainLoop()
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.reader = gc.Reader()
-        self.live = False
+        self.fds = collections.deque()   # sockets received, in order
+        self.views = []
+        self.locked = False
+        self.raw_lock = threading.Lock()
+        self.raw_pending = None     # the newest full picture from GStreamer's thread
+        self.last_raw = None        # (BGRx, width, height) for a new view
+        self.remote = None          # the remote desktop session (control)
+        self.remote_ready = False
+        self.remote_primed = False  # PRIME_MS passed
+        self.remote_frame = False   # a frame came since the session started
+        self.remote_pending = []    # input until the virtual devices are ready
         self.session = self.stream = self.node = None
         self.pipeline = None
         self.subscriptions = []
@@ -101,9 +297,10 @@ class Capture:
 
     def on_command(self, _fd, _condition):
         try:
-            data = self.sock.recv(65536)
+            data, fds, _flags, _address = socket.recv_fds(self.sock, 65536, 8)
         except OSError:
-            data = b""
+            data, fds = b"", []
+        self.fds.extend(fds)
         if not data:
             self.quit()
             return False
@@ -112,22 +309,97 @@ class Capture:
         except gc.ProtocolError:
             self.quit()
             return False
-        for header, _payload in messages:
-            if header.get("cmd") == "live":
-                live = bool(header.get("on"))
-                if live != self.live:
-                    self.live = live
-                    # The pointer is recorded for the large view only: a new
-                    # screen cast with the other cursor mode.
-                    if self.session:
-                        self.end_session()
-                        self.start_session()
+        for header, payload in messages:
+            if header.get("cmd") == "view" and self.fds:
+                self.open_view(socket.socket(fileno=self.fds.popleft()), header.get("mode"), payload or b"")
+            elif header.get("cmd") == "locked":
+                was = self.wants_control
+                self.locked = bool(header.get("on"))
+                self.restart_if(was != self.wants_control)
         return True
+
+    # --- Large views ----------------------------------------------------------------
+
+    @property
+    def live(self):
+        return bool(self.views)
+
+    @property
+    def wants_control(self):
+        return not self.locked and any(view.mode == "control" for view in self.views)
+
+    def open_view(self, sock, mode, rest):
+        if mode not in gc.VIEW_MODES:
+            sock.close()
+            return
+        was = (self.live, self.wants_control)
+        self.views.append(View(self, sock, mode, rest))
+        self.views_changed(was)
+
+    def view_closed(self, view):
+        was = (self.live, self.wants_control)
+        if view in self.views:
+            self.views.remove(view)
+        self.views_changed(was)
+
+    def views_changed(self, was):
+        self.report()
+        # The pointer and the full picture are recorded for large views only,
+        # the remote desktop session exists for control only: a new screen
+        # cast when that changes.
+        self.restart_if(was != (self.live, self.wants_control))
+        if not self.live:
+            self.last_raw = None
+
+    def restart_if(self, changed):
+        if changed and (self.session or self.remote):
+            self.end_session()
+            self.start_session()
+
+    def report(self):
+        self.send({"type": "views", "count": len(self.views), "control": self.remote is not None})
+
+    def notify(self, method, signature, values, prime=False):
+        """An input event for Mutter, in order and without waiting."""
+        if not self.remote:
+            return
+        if not self.remote_ready and not prime:
+            self.remote_pending.append((method, signature, values))
+            return
+        self.bus.call(RD, self.remote, RD + ".Session", method, GLib.Variant(signature, values), None,
+                      Gio.DBusCallFlags.NONE, -1, None, None, None)
+
+    def prime(self):
+        for dx in (1.0, -1.0):
+            self.notify("NotifyPointerMotionRelative", "(dd)", (dx, 0.0), prime=True)
+        for down in (True, False):
+            self.notify("NotifyKeyboardKeysym", "(ub)", (0xffe1, down), prime=True)
+        GLib.timeout_add(PRIME_MS, self.primed, self.remote)
+
+    def primed(self, remote):
+        if remote == self.remote:
+            self.remote_primed = True
+            self.maybe_ready()
+        return False
+
+    def maybe_ready(self):
+        if self.remote and self.remote_primed and self.remote_frame and not self.remote_ready:
+            self.remote_ready = True
+            pending, self.remote_pending = self.remote_pending, []
+            for event in pending:
+                self.notify(*event)
+
+    def key(self, key, down):
+        kind, value = key
+        if kind == "code":
+            self.notify("NotifyKeyboardKeycode", "(ub)", (value, down))
+        else:
+            self.notify("NotifyKeyboardKeysym", "(ub)", (value, down))
 
     # --- The screen cast ------------------------------------------------------------
 
-    def call(self, path, interface, method, parameters=None, reply=None):
-        return self.bus.call_sync(SC, path, interface, method, parameters,
+    def call(self, path, interface, method, parameters=None, reply=None, service=SC):
+        return self.bus.call_sync(service, path, interface, method, parameters,
                                   GLib.VariantType(reply) if reply else None,
                                   Gio.DBusCallFlags.NONE, 10000, None)
 
@@ -145,8 +417,18 @@ class Capture:
     def start_session(self):
         self.retry_id = 0
         try:
+            options = {}
+            if self.wants_control:
+                # The screen cast belongs to a remote desktop session, which
+                # starts and stops it; pointer positions refer to its stream.
+                self.remote = self.call(RD_PATH, RD, "CreateSession", None, "(o)", service=RD)[0]
+                self.subscribe(RD + ".Session", "Closed", self.remote, self.on_closed, RD)
+                remote_id = self.call(self.remote, "org.freedesktop.DBus.Properties", "Get",
+                                      GLib.Variant("(ss)", (RD + ".Session", "SessionId")), "(v)",
+                                      service=RD)[0]
+                options["remote-desktop-session-id"] = GLib.Variant("s", remote_id)
             self.session = self.call(SC_PATH, SC, "CreateSession",
-                                     GLib.Variant("(a{sv})", ({},)), "(o)")[0]
+                                     GLib.Variant("(a{sv})", (options,)), "(o)")[0]
             self.subscribe(SC + ".Session", "Closed", self.session, self.on_closed)
             # The pointer: embedded in the picture for the large view (1),
             # left out for the overview (0, hidden).
@@ -155,7 +437,13 @@ class Capture:
             self.stream = self.call(self.session, SC + ".Session", "RecordMonitor",
                                     GLib.Variant("(sa{sv})", ("", properties)), "(o)")[0]
             self.subscribe(SC + ".Stream", "PipeWireStreamAdded", self.stream, self.on_stream_added)
-            self.call(self.session, SC + ".Session", "Start")
+            if self.remote:
+                self.call(self.remote, RD + ".Session", "Start", service=RD)
+                self.prime()
+                log("control: input goes to the screen")
+                self.report()
+            else:
+                self.call(self.session, SC + ".Session", "Start")
         except GLib.Error as error:
             log(f"no screen cast: {error.message}")
             self.end_session()
@@ -163,9 +451,9 @@ class Capture:
             self.retry()
         return False
 
-    def subscribe(self, interface, member, path, callback):
+    def subscribe(self, interface, member, path, callback, service=SC):
         self.subscriptions.append(self.bus.signal_subscribe(
-            SC, interface, member, path, None, Gio.DBusSignalFlags.NONE,
+            service, interface, member, path, None, Gio.DBusSignalFlags.NONE,
             lambda _c, _s, _p, _i, _m, parameters: callback(parameters.unpack())))
 
     def retry(self):
@@ -177,12 +465,23 @@ class Capture:
             self.bus.signal_unsubscribe(subscription)
         self.subscriptions = []
         self.stop_pipeline()
-        if stop and self.session:
+        if self.remote:
+            for view in self.views:
+                view.release()
+        if stop and (self.remote or self.session):
             try:
-                self.call(self.session, SC + ".Session", "Stop")
+                if self.remote:
+                    self.call(self.remote, RD + ".Session", "Stop", service=RD)
+                else:
+                    self.call(self.session, SC + ".Session", "Stop")
             except GLib.Error:
                 pass
-        self.session = self.stream = self.node = None
+        had_remote = self.remote is not None
+        self.remote = self.session = self.stream = self.node = None
+        self.remote_ready, self.remote_primed, self.remote_frame, self.remote_pending = False, False, False, []
+        if had_remote:
+            log("control: input ends")
+            self.report()
 
     def on_closed(self, _parameters):
         # Mutter ended the screen cast: the screen was blanked, or the session
@@ -218,26 +517,25 @@ class Capture:
 
     def start_pipeline(self):
         self.stop_pipeline()
-        # keepalive-time repeats the last frame while the screen is still:
-        # wanted for the large view only.
-        source = (f"pipewiresrc path={self.node} do-timestamp=true keepalive-time=1000 "
-                  "! video/x-raw,max-framerate=5/1" if self.live else
+        source = (f"pipewiresrc path={self.node} do-timestamp=true ! video/x-raw,max-framerate=5/1"
+                  if self.live else
                   f"pipewiresrc path={self.node} do-timestamp=true ! video/x-raw,max-framerate=1/1")
         description = (f"{source} ! tee name=t "
                        f"t. ! queue leaky=downstream max-size-buffers=1 ! {self.scaled(THUMB, THUMB_WIDTH)}")
         if self.live:
-            description += (" t. ! queue leaky=downstream max-size-buffers=1 ! "
-                            + self.scaled(LIVE, LIVE_WIDTH))
+            description += " t. ! queue leaky=downstream max-size-buffers=1 ! " + RAW
         self.pipeline = Gst.parse_launch(description)
         self.pipeline.get_by_name("thumb").connect("new-sample", self.on_sample, "thumb")
         if self.live:
-            self.pipeline.get_by_name("live").connect("new-sample", self.on_sample, "live")
+            self.pipeline.get_by_name("raw").connect("new-sample", self.on_raw)
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message::error", self.on_error)
         self.pipeline.set_state(Gst.State.PLAYING)
 
     def stop_pipeline(self):
+        with self.raw_lock:
+            self.raw_pending = None     # a frame of the old stream
         if self.pipeline:
             self.pipeline.get_bus().remove_signal_watch()
             self.pipeline.set_state(Gst.State.NULL)
@@ -257,10 +555,39 @@ class Capture:
 
     def deliver(self, kind, data):
         self.set_picture("ok")
-        if kind == "thumb":
-            self.offer_thumb(data)
-        else:
-            self.send({"type": "frame", "kind": kind}, data)
+        self.offer_thumb(data)
+        return False
+
+    def on_raw(self, sink):
+        sample = sink.emit("pull-sample")
+        structure = sample.get_caps().get_structure(0)
+        width, height = structure.get_value("width"), structure.get_value("height")
+        buffer = sample.get_buffer()
+        ok, info = buffer.map(Gst.MapFlags.READ)
+        if ok:
+            data = bytes(info.data)
+            buffer.unmap(info)
+            stride = len(data) // height if height else 0
+            if stride != width * 4:
+                data = b"".join(data[y * stride:y * stride + width * 4] for y in range(height))
+            # Only the newest picture waits for the main loop.
+            with self.raw_lock:
+                first = self.raw_pending is None
+                self.raw_pending = (data, width, height)
+            if first:
+                GLib.idle_add(self.deliver_raw)
+        return Gst.FlowReturn.OK
+
+    def deliver_raw(self):
+        with self.raw_lock:
+            frame, self.raw_pending = self.raw_pending, None
+        if frame and self.live:
+            self.remote_frame = True
+            self.maybe_ready()
+            self.set_picture("ok")
+            self.last_raw = frame
+            for view in list(self.views):
+                view.frame(*frame)
         return False
 
     def offer_thumb(self, data):
@@ -294,13 +621,20 @@ class Capture:
     def run(self):
         GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                           self.on_command)
+        # The root service ends the agent with SIGTERM: stop the sessions
+        # first, so Mutter drops the remote desktop session (and GNOME its
+        # sharing indicator) at once.
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self.quit)
         self.set_picture("starting")
         self.start_session()
         self.loop.run()
+        for view in list(self.views):
+            view.close()
         self.end_session()
 
     def quit(self):
         self.loop.quit()
+        return GLib.SOURCE_REMOVE
 
 
 def main():

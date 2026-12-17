@@ -19,7 +19,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out=${1:-$(mktemp -d)}
 mkdir -p "$out"
-image=localhost/goldfish-classroom-test
+# Another tag (and container name) for runs side by side: CONTAINER_TEST_IMAGE.
+image=${CONTAINER_TEST_IMAGE:-localhost/goldfish-classroom-test}
 
 build=(podman build -t "$image" -f "$here/Containerfile")
 if [ -n "${CONTAINER_TEST_BASE:-}" ]; then
@@ -32,5 +33,5 @@ fi
 "${build[@]}" "$here" > "$out/build.log" 2>&1 || { tail -n 20 "$out/build.log"; exit 1; }
 
 echo "Output in $out"
-podman run --rm --privileged --hostname r204-07 --network slirp4netns \
+podman run --rm --name "$(basename "${image%%:*}")-$$" --privileged --hostname r204-07 --network slirp4netns \
     -v "$repo:/src:ro,Z" -v "$out:/out:Z" "$image" bash /src/classroom/tests/in-container.sh
