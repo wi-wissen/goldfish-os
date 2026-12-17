@@ -482,9 +482,9 @@ stick's `GOLDFISH` drive, one file per topic. **Every file is optional**: withou
 the default applies, or the feature is off. Only files at the top level of the drive
 count (also when Windows saved them as `name.json.txt`; the letter case does not
 matter); other files are ignored. The folder `examples` on every stick holds the files
-below. The website has the same reference for schools
-([site/config/](site/config/index.html), in English and German); this section is its
-source. `build/check-config-docs.py` (run by the stick workflow and before every site
+below. The website explains each file for schools, one page per file in English and
+German ([site/config/](site/config/index.html)), written by `build/site-docs.py` from
+the example files; this section is the technical reference. `build/check-config-docs.py` (run by the stick workflow and before every site
 deployment) checks that both document the same keys, carry exactly the example files of
 `installer/stick/examples/`, and that every example passes the device's checks.
 
@@ -535,6 +535,9 @@ What happens to the files:
 
 ### device.json
 
+For schools, explained step by step: [goldfish-os.wi7.net/config/device/](https://goldfish-os.wi7.net/config/device/)
+([German](https://goldfish-os.wi7.net/de/config/device/)).
+
 Room and number of **one** device; the device is named `<room>-<number>`. Without it
 the installer asks (or takes the kernel arguments `goldfish.room=` and
 `goldfish.number=`, which win over the file). Use it only on a stick for one device.
@@ -554,6 +557,9 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 ```
 
 ### network.json
+
+For schools, explained step by step: [goldfish-os.wi7.net/config/network/](https://goldfish-os.wi7.net/config/network/)
+([German](https://goldfish-os.wi7.net/de/config/network/)).
 
 The Wi-Fi network the devices join (WPA2/WPA3 personal or open; enterprise Wi-Fi with
 user names is not supported). Without the file, or without `wifi`: network cable
@@ -577,6 +583,9 @@ only.
 
 ### secrets.json
 
+For schools, explained step by step: [goldfish-os.wi7.net/config/secrets/](https://goldfish-os.wi7.net/config/secrets/)
+([German](https://goldfish-os.wi7.net/de/config/secrets/)).
+
 Passwords. Without the file the installer asks for the admin password on every
 device, and for the Wi-Fi password if `network.json` names a network. **Never stored on
 the device and never shown or logged; keep the stick in a safe place.**
@@ -596,6 +605,9 @@ the device and never shown or logged; keep the stick in a safe place.**
 ```
 
 ### apps.json
+
+For schools, explained step by step: [goldfish-os.wi7.net/config/apps/](https://goldfish-os.wi7.net/config/apps/)
+([German](https://goldfish-os.wi7.net/de/config/apps/)).
 
 Changes the app list of the image (`config/flatpaks.list`) for the devices of this
 stick. Without it: the image's list. Either `add` and `remove`, or `apps`, which
@@ -620,6 +632,9 @@ whose source it trusts. Apps no longer in the list are uninstalled at the next r
 ```
 
 ### desktop.json
+
+For schools, explained step by step: [goldfish-os.wi7.net/config/desktop/](https://goldfish-os.wi7.net/config/desktop/)
+([German](https://goldfish-os.wi7.net/de/config/desktop/)).
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
@@ -647,6 +662,9 @@ The pointer speeds apply to the shared account from its next login.
 ```
 
 ### rooms.json
+
+For schools, explained step by step: [goldfish-os.wi7.net/config/rooms/](https://goldfish-os.wi7.net/config/rooms/)
+([German](https://goldfish-os.wi7.net/de/config/rooms/)).
 
 The school's rooms and their printers. Without it, the installer asks for the room as
 free text and printers are found in the network automatically (cups-browsed, driverless
@@ -702,6 +720,9 @@ lists no printers.
 ```
 
 ### netdrives.json
+
+For schools, explained step by step: [goldfish-os.wi7.net/config/netdrives/](https://goldfish-os.wi7.net/config/netdrives/)
+([German](https://goldfish-os.wi7.net/de/config/netdrives/)).
 
 Network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)):
 stored as `/etc/goldfish/config/netdrives.json` (readable for everyone), where the window
