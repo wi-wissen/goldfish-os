@@ -2669,6 +2669,18 @@ done
 ocr device-setup-network.png > /dev/null
 grep -q -F test-wifi-password "$artifacts/device-setup-network.txt" && fail "Device setup shows the Wi-Fi password"
 grep -q "Goldfish Test" "$artifacts/device-setup-network.txt" || echo "note: OCR did not find the Wi-Fi name on device-setup-network.png"
+# The bookmarks are a list: one row per bookmark with its title and address
+# (no "Title|URL; ..." text), and a row to add one.
+ocr device-setup-desktop.png > /dev/null
+# (The first title may be selected, as the field has the focus; its address
+# stands for the row.)
+for text in "lernsax.de" "Example" "example.org" "Lesezeichen hinzuf"; do
+    grep -q -F "$text" "$artifacts/device-setup-desktop.txt" ||
+        fail "Device setup's page Desktop does not show ${text} (device-setup-desktop.png)"
+done
+grep -q -F "LernSax|" "$artifacts/device-setup-desktop.txt" &&
+    fail "Device setup shows the bookmarks as one text 'Title|URL' (device-setup-desktop.png)"
+pass "Device setup's page Desktop lists the two bookmarks as rows with title and address and offers 'Lesezeichen hinzufügen' (device-setup-desktop.png)"
 
 log "Device setup applies new answers (same script and stdin interface as the tool)"
 apply_json '{"device": {"version": 1, "room": "test", "number": "02"},
