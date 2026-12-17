@@ -43,8 +43,10 @@ cr_peer() { # output-name actions... (the runner as controlling device)
 }
 cr_summary() { tail -n 1 "$artifacts/$1.txt"; }
 cr_locked() { vm_ssh "busctl get-property ${cr_bus} Locked"; }
+# True if schule's menu has the app (GLib leaves out an entry whose TryExec
+# is missing; Gio.DesktopAppInfo.new would raise for it in Python).
 cr_menu_entry() {
-    as_schule "python3 -c 'from gi.repository import Gio; print(Gio.DesktopAppInfo.new(\"${cr_desktop}\") is not None)'"
+    as_schule "python3 -c 'from gi.repository import Gio; print(any(a.get_id() == \"${cr_desktop}\" for a in Gio.AppInfo.get_all()))'"
 }
 cr_discover() { vm_ssh "python3 /tmp/classroom-probe.py discover 8" | tee "$artifacts/$1"; }
 # Share of a screenshot in the lock cover's navy (#1B2B4B).
