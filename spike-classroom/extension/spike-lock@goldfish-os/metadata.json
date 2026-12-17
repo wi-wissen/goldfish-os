@@ -1,0 +1,7 @@
+{
+  "uuid": "spike-lock@goldfish-os",
+  "name": "Goldfish classroom lock (spike)",
+  "description": "Throwaway experiment: covers all monitors and swallows input on request.",
+  "shell-version": ["51"],
+  "url": "https://github.com/wi-wissen/goldfish-os"
+}
