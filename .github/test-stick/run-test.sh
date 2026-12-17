@@ -337,16 +337,19 @@ if [ "$mode" = stick ]; then
   "version": 1,
   "rooms": [ { "name": "r101" }, { "name": "r102" } ]
 }'
-    put_config netdrives.json '[
-  {
-    "name": "Schulserver",
-    "domain": "LOPSGY",
-    "drives": [
-      { "name": "Eigene Dateien", "url": "smb://server/{user}$" },
-      { "name": "Tausch", "url": "smb://server/tausch" }
-    ]
-  }
-]'
+    put_config netdrives.json '{
+  "version": 1,
+  "services": [
+    {
+      "name": "Schulserver",
+      "domain": "LOPSGY",
+      "drives": [
+        { "name": "Eigene Dateien", "url": "smb://server/{user}$" },
+        { "name": "Tausch", "url": "smb://server/tausch" }
+      ]
+    }
+  ]
+}'
     # A wallpaper that cannot be mistaken for the image's default: plain
     # magenta. Its checksum is compared with the installed copy, and the
     # desktop screenshot must show its colour.
@@ -829,7 +832,7 @@ if [ "$mode" = stick ]; then
     [ "$(sudo jq -r '.wifi | has("password")' "$config_dir/network.json")" = false ] ||
         fail "network.json was stored with the Wi-Fi password"
     [ "$(sudo stat -c %a "$config_dir/netdrives.json")" = 644 ] || fail "netdrives.json is not readable by everyone"
-    [ "$(sudo jq -r '.[0].drives[0].url' "$config_dir/netdrives.json")" = 'smb://server/{user}$' ] ||
+    [ "$(sudo jq -r '.services[0].drives[0].url' "$config_dir/netdrives.json")" = 'smb://server/{user}$' ] ||
         fail "netdrives.json is not the stick's"
     if sudo grep -r -l -F -e "$admin_password" -e test-wifi-password "$config_dir"; then
         fail "a password from admin.json or network.json is stored in /etc/goldfish/config"

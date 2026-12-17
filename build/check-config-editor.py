@@ -10,7 +10,9 @@ set of files and fails on any difference:
 - every file: the problems (file, line, English and German text) of the
   page and of goldfish_config.parse/check_document are the same;
 - every file the page can read: the file the page writes from it holds the
-  same data (key order and number types included), and the Python checks
+  same data (key order and number types included; netdrives.json as the
+  bare list of the time before "version" is written as {"version": 1,
+  "services": [...]}), and the Python checks
   find exactly the problems the page finds in it;
 - every example in installer/stick/examples/: opened and written again
   unchanged, byte for byte;
@@ -171,6 +173,12 @@ CASES = [
                          ' {"name": "i", "url": "dav://h:8080/{user}/"}, {"name": "j", "url": "SMB://H/{user}$"},'
                          ' {"name": "k", "url": "smb:///x"}, {"name": "l", "url": "smb://h/x\\u2003"}]}]')),
     ("netdrives.json", j('[{"name": "S", "domain": "' + "d" * 65 + '", "drives": [{"name": "a", "url": "smb://h/a"}]}]')),
+    # netdrives.json with "version" (the lists above: the form before it)
+    ("netdrives.json", j('{"version": 1, "services": [{"name": "S", "drives": [{"name": "a", "url": "smb://h/{user}$"}]}]}')),
+    ("netdrives.json", j('{"version": 1, "services": []}')),
+    ("netdrives.json", j('{"version": 1, "services": {}, "drives": []}')),
+    ("netdrives.json", j('{"version": 2}')),
+    ("netdrives.json", j('{"services": [5, {"name": "A"}, {"name": "A", "domain": "-bad", "drives": [{"name": "b", "url": "ftp://x"}]}]}')),
     # Syntax, encoding and lines
     ("rooms.json", j('{\n  "version": 1,\n  "rooms": [\n    {"name": "a"},\n  ]\n}\n')),
     ("rooms.json", j('{\n  "version": 1,\n  "rooms": [],\n}\n')),
@@ -276,8 +284,8 @@ const out = cases.map(([name, b64]) => {
   const result = C.checkFile(topic, name, bytes);
   const entry = { topic, problems: plain(result.problems), written: null };
   if (result.data !== null) {
-    entry.written = C.dumps(result.data);
-    entry.writtenProblems = plain(C.checkData(topic, result.data));
+    entry.written = C.dumps(C.upgrade(topic, result.data));
+    entry.writtenProblems = plain(C.checkData(topic, C.upgrade(topic, result.data)));
   }
   return entry;
 });
@@ -345,8 +353,11 @@ for index, ((name, raw), js) in enumerate(zip(CASES, result["out"])):
         continue
     written = js["written"].encode()
     again, data_again = python_problems(topic, f"{topic}.json", written)
-    if data_again is None or canonical(json.loads(written, object_pairs_hook=dict)) != canonical(
-            json.loads(gc.decode(name, raw).replace("\r\n", "\n"), object_pairs_hook=dict)):
+    original = json.loads(gc.decode(name, raw).replace("\r\n", "\n"), object_pairs_hook=dict)
+    if topic == "netdrives" and isinstance(original, list):
+        # The form before "version" 1 is written in today's form.
+        original = {"version": 1, "services": original}
+    if data_again is None or canonical(json.loads(written, object_pairs_hook=dict)) != canonical(original):
         problems.append(f"{label}: the file the page writes holds other data:\n{js['written']}")
     if plain(again) != js["writtenProblems"]:
         problems.append(f"{label}: the file the page writes:\n  python: {plain(again)}\n"

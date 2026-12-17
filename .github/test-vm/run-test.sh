@@ -588,8 +588,8 @@ put_file "$setup_dir/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid
 put_file "$setup_dir/desktop.json" 0600 var_lib_t '{"version": 1,
   "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}, {"title": "Example", "url": "https://example.org"}],
   "pointer": {"touchpad_speed": -0.3}}'
-put_file "$setup_dir/netdrives.json" 0600 var_lib_t '[{"name": "Schulserver", "domain": "LOPSGY", "drives": [
-  {"name": "Eigene Dateien", "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example.org/tausch"}]}]'
+put_file "$setup_dir/netdrives.json" 0600 var_lib_t '{"version": 1, "services": [{"name": "Schulserver", "domain": "LOPSGY", "drives": [
+  {"name": "Eigene Dateien", "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example.org/tausch"}]}]}'
 sudo chmod 0700 "$stateroot_var/lib/goldfish/setup"
 sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$stateroot_var/lib/goldfish"
 # SSH for the test only: enable sshd the way "systemctl enable" would.
@@ -673,8 +673,7 @@ pass "device setup from the installer's package applied (name test-01, admin in 
 log "check 29a: the applied package in /etc/goldfish/config"
 vm_root "ls -la /etc/goldfish/config; ls -la /etc/goldfish" | tee "$artifacts/etc-goldfish-config.txt"
 for file in device network desktop netdrives; do
-    vm_ssh "jq -e .version /etc/goldfish/config/${file}.json" > /dev/null 2>&1 ||
-        vm_ssh "jq -e '.[0].drives' /etc/goldfish/config/${file}.json" > /dev/null ||
+    vm_ssh "jq -e .version /etc/goldfish/config/${file}.json" > /dev/null ||
         fail "/etc/goldfish/config/${file}.json is missing or not JSON"
 done
 [ "$(vm_ssh "jq -r '.room + \"-\" + .number' /etc/goldfish/config/device.json")" = test-01 ] || fail "device.json does not name test-01"
@@ -688,7 +687,7 @@ done
 [ "$(vm_root_succeeds "test -e /etc/goldfish/device.env")" = no ] || fail "/etc/goldfish/device.env (version 1) was written"
 # The network drive tool runs in the users' sessions: schule must read it.
 [ "$(vm_ssh stat -c %a /etc/goldfish/config/netdrives.json)" = 644 ] || fail "netdrives.json is not mode 644"
-[ "$(as_schule "jq -r '.[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
+[ "$(as_schule "jq -r '.services[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
     fail "schule cannot read netdrives.json"
 pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; network.json without the Wi-Fi password, no admin.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
 # With netdrives.json, My files (netdrives/) opens its sign-in window at every
@@ -2356,7 +2355,7 @@ vm_root "rm -rf /root/stick"
 vm_ssh "test -s /etc/goldfish/config/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/config/wallpaper.jpg"
 [ "$(vm_ssh "jq -r .wallpaper /etc/goldfish/config/desktop.json")" = wallpaper.jpg ] || fail "desktop.json does not name the wallpaper"
 vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null || fail "Read from stick lost the bookmarks"
-[ "$(vm_ssh "jq -r '.[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "Read from stick lost netdrives.json"
+[ "$(vm_ssh "jq -r '.services[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "Read from stick lost netdrives.json"
 # Without My files again before the next session starts (see check 29a).
 vm_root "rm /etc/goldfish/config/netdrives.json"
 [ "$(vm_ssh hostname)" = test-01 ] || fail "Read from stick changed the device name"
@@ -2914,9 +2913,9 @@ cat > "$work/site-config/rooms.json" <<'JSON'
  "default_printers": ["Lehrerzimmer"]}
 JSON
 cat > "$work/site-config/netdrives.json" <<'JSON'
-[{"name": "Schulserver", "domain": "SCHULE", "drives": [
+{"version": 1, "services": [{"name": "Schulserver", "domain": "SCHULE", "drives": [
   {"name": "Eigene Dateien", "url": "smb://schulserver/{user}$"},
-  {"name": "Tauschordner", "url": "smb://schulserver/tausch"}]}]
+  {"name": "Tauschordner", "url": "smb://schulserver/tausch"}]}]}
 JSON
 tar -C "$work/site-config" -cf - . | vm_ssh "rm -rf /tmp/site-config && mkdir /tmp/site-config && tar -C /tmp/site-config -xf -"
 vm_root "cp -a /etc/goldfish/config /root/config.site && hostname > /root/hostname.site &&

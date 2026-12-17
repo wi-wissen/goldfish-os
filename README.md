@@ -504,7 +504,7 @@ Rules for every file: UTF-8 with or without byte order mark (Notepad's default),
 UTF-16 with byte order mark (Notepad's "Unicode"; UTF-16 without byte order mark is
 refused), CRLF or LF line ends, standard JSON (texts in
 double quotes, `true`/`false` and numbers without quotes, no comma after the last entry,
-no comments). Every file except `netdrives.json` is an object with `"version": 1`.
+no comments). Every file is an object with `"version": 1`.
 Unknown keys are refused, so that a typing error does not go unnoticed. The installer
 checks all files before it erases anything, *Read from stick* before it changes
 anything, and both name each problem with file, line and reason, in the installer's
@@ -749,39 +749,42 @@ For schools, explained step by step: [goldfish-os.wi7.net/config/netdrives/](htt
 
 Network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)):
 stored as `/etc/goldfish/config/netdrives.json` (readable for everyone), where the window
-reads it at the start of the session. A list of servers, each with drives; no
-`"version"`. Without it: no network drives, and nothing of *Meine Dateien* starts or
-shows.
+reads it at the start of the session. `services` lists the servers, each with its
+drives. Without it: no network drives, and nothing of *Meine Dateien* starts or shows.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
-| `[].name` | text | the server's name in the window | required |
-| `[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
-| `[].drives[].name` | text | the drive's name | required |
-| `[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
+| `services[].name` | text | the server's name in the window | required |
+| `services[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
+| `services[].drives[].name` | text | the drive's name | required |
+| `services[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
 
 A `url` has no spaces (write `%20`), no user name before the server and no `?` or `#`;
-the services' names differ. The checks are the same as those of *Meine Dateien*
+the services' names differ. A share name ending in `$` (`smb://server/{user}$`) is a
+hidden Windows share, often a user's home folder shared under the user's name. The checks are the same as those of *Meine Dateien*
 (`goldfish-netdrives --check`), so that a file the device accepts is also used.
 
 <!-- example: netdrives.json -->
 ```json
-[
-  {
-    "name": "School server",
-    "domain": "SCHOOL",
-    "drives": [
-      { "name": "My files", "url": "smb://server.school.example/{user}$" },
-      { "name": "Shared", "url": "smb://server.school.example/shared" }
-    ]
-  },
-  {
-    "name": "School cloud",
-    "drives": [
-      { "name": "Cloud", "url": "davs://cloud.school.example/remote.php/dav/files/{user}/" }
-    ]
-  }
-]
+{
+  "version": 1,
+  "services": [
+    {
+      "name": "School server",
+      "domain": "SCHOOL",
+      "drives": [
+        { "name": "My files", "url": "smb://server.school.example/{user}$" },
+        { "name": "Shared", "url": "smb://server.school.example/shared" }
+      ]
+    },
+    {
+      "name": "School cloud",
+      "drives": [
+        { "name": "Cloud", "url": "davs://cloud.school.example/remote.php/dav/files/{user}/" }
+      ]
+    }
+  ]
+}
 ```
 
 

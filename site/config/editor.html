@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-suDDvCaX+DXfer8TfepkoHJKAVB5zhtPHqKKRjgOqyA=' 'sha256-QnWt1P24zzrwVBf9e3SoG8JgbGGsOTKq+YlkNv/Zg2Q='; style-src 'sha256-E8PEsfXP35hGnEoBuYSgZjrtjgzROckxSOd4sF/1xLU='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kOp0EmbxD5aNnfTFyKdIizhEKwmzGqVt7fbdak7S7xk=' 'sha256-mh3GKohmZ6ZpineOftqWabJHpJB6XqTPSxJRLhlmZsY='; style-src 'sha256-E8PEsfXP35hGnEoBuYSgZjrtjgzROckxSOd4sF/1xLU='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -782,15 +782,21 @@ var GoldfishCore = (function () {
     }
   }
 
-  function checkNetdrives(c, data) {
-    if (!c.isType([], data, "list")) return;
+  function checkNetdrives(c, obj) {
+    c.keys([], obj, ["version", "services"], ["services"]);
+    if (obj.has("services") && c.isType(["services"], obj.get("services"), "list")) {
+      checkNetdriveServices(c, ["services"], obj.get("services"));
+    }
+  }
+
+  function checkNetdriveServices(c, root, data) {
     if (!data.length) {
-      c.add([], "the list is empty (leave the file out for no network drives).",
-        "die Liste ist leer (ohne Netzlaufwerke die Datei weglassen).");
+      c.add(root, (root.length ? '"services"' : "the list") + " is empty (leave the file out for no network drives).",
+        (root.length ? '"services"' : "die Liste") + " ist leer (ohne Netzlaufwerke die Datei weglassen).");
     }
     var names = [];
     data.forEach(function (service, index) {
-      var path = [index];
+      var path = root.concat([index]);
       if (!c.isType(path, service, "dict")) return;
       c.keys(path, service, ["name", "domain", "drives"], ["name", "drives"]);
       var name = c.text(path, service, "name");
@@ -821,12 +827,13 @@ var GoldfishCore = (function () {
   }
 
   var CHECKS = { device: checkDevice, network: checkNetwork, admin: checkAdmin, apps: checkApps,
-    desktop: checkDesktop, rooms: checkRooms };
+    desktop: checkDesktop, rooms: checkRooms, netdrives: checkNetdrives };
 
   function checkDocument(topic, doc) {
     var c = new Checker(doc);
     try {
-      if (topic === "netdrives") checkNetdrives(c, doc.data);
+      // netdrives.json before "version" 1: the list of services alone.
+      if (topic === "netdrives" && Array.isArray(doc.data)) checkNetdriveServices(c, [], doc.data);
       else if (c.isType([], doc.data, "dict")) {
         c.version(doc.data);
         CHECKS[topic](c, doc.data);
@@ -963,8 +970,16 @@ var GoldfishCore = (function () {
     if (topic === "device") { m.set("room", ""); m.set("number", ""); }
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
     if (topic === "admin") m.set("password", "");
-    if (topic === "netdrives") return [new Map([["name", ""], ["drives", [new Map([["name", ""], ["url", ""]])]]])];
+    if (topic === "netdrives") m.set("services", [newService()]);
     return m;
+  }
+  function newService() { return new Map([["name", ""], ["drives", [new Map([["name", ""], ["url", ""]])]]]); }
+
+  // The data of an opened file in today's form: netdrives.json as the bare
+  // list of services (before "version" 1) becomes {"version": 1, "services"}.
+  function upgrade(topic, data) {
+    if (topic === "netdrives" && Array.isArray(data)) return new Map([["version", VERSION], ["services", data]]);
+    return data;
   }
 
   // --- ZIP (stored, without compression) ------------------------------------------
@@ -1044,7 +1059,7 @@ var GoldfishCore = (function () {
   return {
     TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
     checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
-    newModel: newModel, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri
+    newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri
   };
 })();
   </script>
@@ -1123,7 +1138,7 @@ var GoldfishCore = (function () {
       service: "Service", sName: "Name", sNameHint: "Shown in the sign-in window, for example School server",
       domain: "Domain", domainHint: "Optional: the Windows domain of the sign-in.",
       drives: "Drives", drive: "Drive", dName: "Name", dUrl: "Address",
-      dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in.",
+      dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in. A share name ending in $ is a hidden Windows share: smb://server/{user}$ becomes smb://server/anna.muster$ for anna.muster.",
       addDrive: "Add drive", addService: "Add service"
     },
     de: {
@@ -1187,7 +1202,7 @@ var GoldfishCore = (function () {
       service: "Dienst", sName: "Name", sNameHint: "Steht im Anmeldefenster, zum Beispiel Schulserver",
       domain: "Domäne", domainHint: "Optional: die Windows-Domäne der Anmeldung.",
       drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dUrl: "Adresse",
-      dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen.",
+      dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen. Ein Freigabename mit $ am Ende ist eine versteckte Windows-Freigabe: Aus smb://server/{user}$ wird für anna.muster smb://server/anna.muster$.",
       addDrive: "Laufwerk hinzufügen", addService: "Dienst hinzufügen"
     }
   };
@@ -1219,7 +1234,7 @@ var GoldfishCore = (function () {
     apps: ["version", "apps", "add", "remove"],
     desktop: ["version", "bookmarks", "wallpaper", "pointer"], pointer: ["touchpad_speed", "mouse_speed"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
-    service: ["name", "domain", "drives"]
+    service: ["name", "domain", "drives"], netdrives: ["version", "services"]
   };
 
   var lang = "en";
@@ -1550,9 +1565,14 @@ var GoldfishCore = (function () {
   };
 
   FORMS.netdrives = function (topic, m) {
-    var services = m.map(function (s, i) {
-      var remove = function () { m.splice(i, 1); restructure(topic); };
-      if (!isMap(s)) return item(t("service") + " " + (i + 1), remove, [wrongPart(topic, function () { m[i] = C.newModel("netdrives")[0]; })]);
+    var note = el("p", { cls: "note", text: t("netNote") });
+    if (m.has("services") && !Array.isArray(m.get("services"))) {
+      return [note, wrongPart(topic, function () { m.set("services", [C.newService()]); })];
+    }
+    var all = list(m, "services", ORDER.netdrives);
+    var services = all.map(function (s, i) {
+      var remove = function () { all.splice(i, 1); restructure(topic); };
+      if (!isMap(s)) return item(t("service") + " " + (i + 1), remove, [wrongPart(topic, function () { all[i] = C.newService(); })]);
       var drives = s.get("drives"), driveItems = [];
       if (s.has("drives") && !Array.isArray(drives)) driveItems.push(wrongPart(topic, function () { s.set("drives", []); }));
       else (drives || []).forEach(function (d, j) {
@@ -1572,8 +1592,8 @@ var GoldfishCore = (function () {
           field(t("domain"), text(topic, s, "domain", { order: ORDER.service, emptyDeletes: true }), t("domainHint"))] }),
         el("fieldset", { kids: [el("legend", { text: t("drives") })].concat(driveItems) })]);
     });
-    return [el("p", { cls: "note", text: t("netNote") })].concat(services, [button(t("addService"), function () {
-      m.push(C.newModel("netdrives")[0]);
+    return [note].concat(services, [button(t("addService"), function () {
+      all.push(C.newService());
       restructure(topic);
     })]);
   };
@@ -1582,7 +1602,7 @@ var GoldfishCore = (function () {
 
   function section(topic) { return document.getElementById("t-" + topic); }
 
-  function rootOk(topic, data) { return topic === "netdrives" ? Array.isArray(data) : isMap(data); }
+  function rootOk(topic, data) { return isMap(data); }
 
   function render(topic) {
     var sec = section(topic), body = sec.querySelector(".topic-body");
@@ -1721,7 +1741,7 @@ var GoldfishCore = (function () {
         if (!result.data) { report.push({ name: entry.name, key: "notLoaded", problems: result.problems }); return; }
         if (seen[topic]) report.push({ name: seen[topic], key: "replacedBy" });
         seen[topic] = entry.name;
-        state[topic] = views[topic] = result.data;
+        state[topic] = views[topic] = C.upgrade(topic, result.data);
         report.push({ name: entry.name, key: result.problems.length ? "loadedProblems" : "loaded", problems: result.problems });
         render(topic);
       });

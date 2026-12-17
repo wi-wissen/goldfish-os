@@ -144,7 +144,7 @@ class SetupWindow(Adw.ApplicationWindow):
         self.desktop = config.load_applied("desktop") or {}
         self.apps = config.load_applied("apps")
         self.rooms = config.load_applied("rooms")
-        self.netdrives = config.load_applied("netdrives")
+        self.netdrives = config.netdrive_services(config.load_applied("netdrives"))
 
     def build(self):
         self.load()

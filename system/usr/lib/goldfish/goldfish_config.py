@@ -29,8 +29,9 @@ mark, UTF-16 with a byte order mark ("Unicode" in Notepad) and CRLF line
 ends are accepted; UTF-16 without a byte order mark is refused. Every
 problem names the file, the line and the reason, in English and German.
 
-Each file that is an object has "version": 1. netdrives.json is an array
-(the format of "My files", netdrives/goldfish-netdrives) and has no version.
+Every file is an object with "version": 1. netdrives.json was a bare list
+of services before it had a version; that form is still read (see
+netdrive_services).
 The schemas are described in README.md ("The configuration package").
 """
 
@@ -485,38 +486,45 @@ def check_rooms(c, obj):
         printer_list(("default_printers",), obj["default_printers"])
 
 
-def check_netdrives(c, data):
-    """The format of "My files" (netdrives/goldfish-netdrives), which reads
-    the stored file: a list of services [{"name", "domain" (optional),
-    "drives": [{"name", "url"}]}]. The rules are the same as that tool's
-    own check, so that a file accepted here is not refused there."""
-    if not c.is_type((), data, list):
-        return
-    if not data:
-        c.add((), "the list is empty (leave the file out for no network drives).",
-              "die Liste ist leer (ohne Netzlaufwerke die Datei weglassen).")
+def check_netdrives(c, obj):
+    """netdrives.json: {"version": 1, "services": [...]}, read by "My files"
+    (netdrives/goldfish-netdrives) from the stored file."""
+    c.keys((), obj, ("version", "services"), ("services",))
+    if "services" in obj and c.is_type(("services",), obj["services"], list):
+        check_netdrive_services(c, ("services",), obj["services"])
+
+
+def check_netdrive_services(c, path, services):
+    """The list of services [{"name", "domain" (optional), "drives":
+    [{"name", "url"}]}] at PATH. The rules are the same as the check of "My
+    files", so that a file accepted here is not refused there."""
+    if not services:
+        where = '"services"' if path else "the list"
+        where_de = '"services"' if path else "die Liste"
+        c.add(path, f"{where} is empty (leave the file out for no network drives).",
+              f"{where_de} ist leer (ohne Netzlaufwerke die Datei weglassen).")
     names = []
-    for index, service in enumerate(data):
-        path = (index,)
-        if not c.is_type(path, service, dict):
+    for index, service in enumerate(services):
+        path_ = path + (index,)
+        if not c.is_type(path_, service, dict):
             continue
-        c.keys(path, service, ("name", "domain", "drives"), ("name", "drives"))
-        name = c.text(path, service, "name")
+        c.keys(path_, service, ("name", "domain", "drives"), ("name", "drives"))
+        name = c.text(path_, service, "name")
         if name is not None:
             if name in names:
-                c.add(path + ("name",), f"the service \"{name}\" is listed twice.",
+                c.add(path_ + ("name",), f"the service \"{name}\" is listed twice.",
                       f"der Dienst \"{name}\" steht doppelt in der Liste.")
             names.append(name)
-        domain = c.text(path, service, "domain")
+        domain = c.text(path_, service, "domain")
         if domain is not None and not DOMAIN.match(domain):
-            c.add(path + ("domain",), f"\"{domain}\" is not a domain name (letters, digits, \".\", \"-\").",
+            c.add(path_ + ("domain",), f"\"{domain}\" is not a domain name (letters, digits, \".\", \"-\").",
                   f"\"{domain}\" ist kein Domänenname (Buchstaben, Ziffern, \".\", \"-\").")
-        if "drives" not in service or not c.is_type(path + ("drives",), service["drives"], list):
+        if "drives" not in service or not c.is_type(path_ + ("drives",), service["drives"], list):
             continue
         if not service["drives"]:
-            c.add(path + ("drives",), "\"drives\" is empty.", "\"drives\" ist leer.")
+            c.add(path_ + ("drives",), "\"drives\" is empty.", "\"drives\" ist leer.")
         for number, drive in enumerate(service["drives"]):
-            dpath = path + ("drives", number)
+            dpath = path_ + ("drives", number)
             if not c.is_type(dpath, drive, dict):
                 continue
             c.keys(dpath, drive, ("name", "url"), ("name", "url"))
@@ -524,6 +532,15 @@ def check_netdrives(c, data):
             url = c.text(dpath, drive, "url")
             if url is not None:
                 check_netdrive_url(c, dpath + ("url",), url)
+
+
+def netdrive_services(data):
+    """The services of netdrives.json: "services" of the object, or the
+    file itself if it is a bare list (the form before "version" 1, still
+    accepted). [] for None."""
+    if isinstance(data, list):
+        return data
+    return (data or {}).get("services", [])
 
 
 def check_netdrive_url(c, path, url):
@@ -556,14 +573,15 @@ def check_netdrive_url(c, path, url):
 
 
 CHECKS = {"device": check_device, "network": check_network, "admin": check_admin,
-          "apps": check_apps, "rooms": check_rooms}
+          "apps": check_apps, "rooms": check_rooms, "netdrives": check_netdrives}
 
 
 def check_document(topic, doc, package_dir=None):
     """The problems of one parsed file."""
     c = Checker(doc)
-    if topic == "netdrives":
-        check_netdrives(c, doc.data)
+    if topic == "netdrives" and isinstance(doc.data, list):
+        # The form before "version" 1: the list of services alone.
+        check_netdrive_services(c, (), doc.data)
     elif c.is_type((), doc.data, dict):
         c.version(doc.data)
         if topic == "desktop":

@@ -89,13 +89,13 @@ curl -sf -u "${nd_user}:${nd_password}" -X PROPFIND -H "Depth: 0" "http://127.0.
     fail "the WebDAV test server does not answer"
 vm_root "echo '10.0.2.2 schulserver' >> /etc/hosts"
 
-nd_config='[
+nd_config='{"version": 1, "services": [
   {"name": "Schulserver", "domain": "GOLDTEST", "drives": [
     {"name": "Eigene Dateien", "url": "smb://schulserver/{user}$"},
     {"name": "Tauschlaufwerk", "url": "smb://schulserver/tausch"}]},
   {"name": "Schulcloud", "drives": [
     {"name": "Schulcloud", "url": "dav://schulserver:8088/dav/{user}/"}]}
-]'
+]}'
 
 nd_state() { as_schule "gdbus call ${nd_bus} --method ${nd_iface}.GetState" 2> /dev/null || true; }
 nd_mounts() { as_schule "gio mount -l 2> /dev/null | grep -F -- '-> ' | grep -F schulserver" || true; }

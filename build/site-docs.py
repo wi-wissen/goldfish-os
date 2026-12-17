@@ -389,11 +389,12 @@ T["netdrives"] = {
         "lead": "The drives of the school server or a school cloud, after a sign-in at the start of the session.",
         "purpose": [
             "With this file a small window <strong>Meine Dateien</strong> opens at the start of the session. A pupil or teacher types their user name and password and presses <em>Anmelden</em>: the drives appear in Files and in the file dialogs of the apps (LibreOffice saves to them directly) until they press <em>Abmelden</em> next to the clock or the device restarts. <em>Ohne Anmeldung weiter</em> closes the window. The password is never saved.",
-            "The file is a list of services (a school server, a cloud); each has a name and its drives. Unlike the other files it has no <code>\"version\"</code>.",
+            "The file lists services (a school server, a cloud) under <code>services</code>; each has a name and its drives.",
         ],
         "sections": [
             ("Typical cases", [
                 "<strong>Windows school server (SMB).</strong> <code>smb://server.school.example/{user}$</code> for the home share of each user (<code>{user}</code> is replaced by the user name typed in), <code>smb://server.school.example/shared</code> for a share of all. Put the Windows domain in <code>domain</code>.",
+                "<strong>The <code>$</code> at the end</strong> belongs to the share's name, as Windows file servers use it: a share whose name ends with <code>$</code> is hidden, it does not show when you browse the server but opens by its exact name. Home folders are often shared this way under the user's name. Then <code>smb://server.school.example/{user}$</code> becomes <code>smb://server.school.example/anna.muster$</code> when anna.muster signs in. If your server keeps all home folders in one hidden share instead, for example <code>home$</code>, the address is <code>smb://server.school.example/home$/{user}</code>.",
                 "<strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; the user name is the LernSax e-mail address. Deleting over WebDAV is off in LernSax by default and can be allowed in the settings of each file storage.",
                 "<strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Accounts with two-factor authentication need an app password (Nextcloud: <em>Settings, Security, Devices &amp; sessions</em>).",
                 "<code>davs://</code> is encrypted; <code>dav://</code> is not and belongs only inside the school network.",
@@ -401,10 +402,10 @@ T["netdrives"] = {
         ],
         "without": "No network drives; the window does not start.",
         "keys": [
-            ("[].name", "text", "The server's name in the window.", "required"),
-            ("[].domain", "text", "Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>).", "none"),
-            ("[].drives[].name", "text", "The drive's name.", "required"),
-            ("[].drives[].url", "text", "<code>smb://</code>, <code>dav://</code> or <code>davs://</code> address; <code>{user}</code> is replaced by the user name given at sign-in.", "required"),
+            ("services[].name", "text", "The server's name in the window.", "required"),
+            ("services[].domain", "text", "Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>).", "none"),
+            ("services[].drives[].name", "text", "The drive's name.", "required"),
+            ("services[].drives[].url", "text", "<code>smb://</code>, <code>dav://</code> or <code>davs://</code> address; <code>{user}</code> is replaced by the user name given at sign-in.", "required"),
         ],
     },
     "de": {
@@ -412,11 +413,12 @@ T["netdrives"] = {
         "lead": "Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.",
         "purpose": [
             "Mit dieser Datei öffnet sich zu Beginn der Sitzung ein kleines Fenster <strong>Meine Dateien</strong>. Schülerinnen, Schüler und Lehrkräfte geben Benutzername und Passwort ein und drücken <em>Anmelden</em>: Die Laufwerke erscheinen in Dateien und in den Dateidialogen der Apps (LibreOffice speichert direkt darauf), bis sie neben der Uhr <em>Abmelden</em> drücken oder das Gerät neu startet. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.",
-            "Die Datei ist eine Liste von Diensten (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke. Anders als die übrigen Dateien hat sie kein <code>\"version\"</code>.",
+            "Die Datei nennt unter <code>services</code> die Dienste (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke.",
         ],
         "sections": [
             ("Typische Fälle", [
                 "<strong>Windows-Schulserver (SMB).</strong> <code>smb://server.schule.example/{user}$</code> für das Home-Laufwerk jedes Benutzers (<code>{user}</code> wird durch den eingegebenen Benutzernamen ersetzt), <code>smb://server.schule.example/tausch</code> für eine Freigabe aller. Die Windows-Domäne gehört in <code>domain</code>.",
+                "<strong>Das <code>$</code> am Ende</strong> gehört zum Namen der Freigabe, wie Windows-Dateiserver ihn verwenden: Eine Freigabe, deren Name auf <code>$</code> endet, ist versteckt; sie erscheint nicht, wenn man den Server durchsucht, öffnet sich aber über ihren genauen Namen. Home-Laufwerke werden oft so unter dem Benutzernamen freigegeben. Dann wird aus <code>smb://server.schule.example/{user}$</code> bei der Anmeldung von anna.muster <code>smb://server.schule.example/anna.muster$</code>. Liegen alle Home-Laufwerke stattdessen in einer versteckten Freigabe, zum Beispiel <code>home$</code>, lautet die Adresse <code>smb://server.schule.example/home$/{user}</code>.",
                 "<strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; der Benutzername ist die LernSax-E-Mail-Adresse. Löschen über WebDAV ist in LernSax zunächst aus und lässt sich in den Einstellungen jeder Dateiablage erlauben.",
                 "<strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Konten mit Zwei-Faktor-Anmeldung brauchen ein App-Passwort (Nextcloud: <em>Einstellungen, Sicherheit, Geräte &amp; Sitzungen</em>).",
                 "<code>davs://</code> ist verschlüsselt; <code>dav://</code> nicht und gehört nur ins Schulnetz.",
@@ -424,22 +426,23 @@ T["netdrives"] = {
         ],
         "without": "Keine Netzlaufwerke; das Fenster startet nicht.",
         "keys": [
-            ("[].name", "Text", "Name des Servers im Fenster.", "Pflicht"),
-            ("[].domain", "Text", "Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>).", "keine"),
-            ("[].drives[].name", "Text", "Name des Laufwerks.", "Pflicht"),
-            ("[].drives[].url", "Text", "<code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt.", "Pflicht"),
+            ("services[].name", "Text", "Name des Servers im Fenster.", "Pflicht"),
+            ("services[].domain", "Text", "Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>).", "keine"),
+            ("services[].drives[].name", "Text", "Name des Laufwerks.", "Pflicht"),
+            ("services[].drives[].url", "Text", "<code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt.", "Pflicht"),
         ],
     },
-    "minimal": '[\n  {\n    "name": "LernSax",\n    "drives": [\n      { "name": "LernSax", "url": "davs://www.lernsax.de/webdav.php" }\n    ]\n  }\n]\n',
+    "minimal": '{\n  "version": 1,\n  "services": [\n    {\n      "name": "LernSax",\n      "drives": [\n        { "name": "LernSax", "url": "davs://www.lernsax.de/webdav.php" }\n      ]\n    }\n  ]\n}\n',
     "mistakes": [
         ({"en": "A space in the address", "de": "Ein Leerzeichen in der Adresse"},
-         '[\n  {\n    "name": "School server",\n    "drives": [\n      { "name": "Shared", "url": "smb://server.school.example/shared files" }\n    ]\n  }\n]\n'),
+         '{\n  "version": 1,\n  "services": [\n    {\n      "name": "School server",\n      "drives": [\n        { "name": "Shared", "url": "smb://server.school.example/shared files" }\n      ]\n    }\n  ]\n}\n'),
         ({"en": "A user name in the address", "de": "Ein Benutzername in der Adresse"},
-         '[\n  {\n    "name": "School cloud",\n    "drives": [\n      { "name": "Cloud", "url": "davs://anna@cloud.school.example/remote.php/dav/files/anna/" }\n    ]\n  }\n]\n'),
+         '{\n  "version": 1,\n  "services": [\n    {\n      "name": "School cloud",\n      "drives": [\n        { "name": "Cloud", "url": "davs://anna@cloud.school.example/remote.php/dav/files/anna/" }\n      ]\n    }\n  ]\n}\n'),
         ({"en": "https:// instead of davs://", "de": "https:// statt davs://"},
-         '[\n  {\n    "name": "LernSax",\n    "drives": [\n      { "name": "LernSax", "url": "https://www.lernsax.de/webdav.php" }\n    ]\n  }\n]\n'),
+         '{\n  "version": 1,\n  "services": [\n    {\n      "name": "LernSax",\n      "drives": [\n        { "name": "LernSax", "url": "https://www.lernsax.de/webdav.php" }\n      ]\n    }\n  ]\n}\n'),
     ],
 }
+
 
 # The names of the apps of config/flatpaks.list, for the default list on the
 # page of apps.json (Flathub's names, English and German). The page is built
@@ -516,7 +519,7 @@ OVERVIEW = {
         "rules": [
             "Only files at the top level of the GOLDFISH drive count; other files and folders are ignored.",
             "Texts in double quotes, <code>true</code>/<code>false</code> and numbers without quotes, a comma between entries but none after the last one, no comments.",
-            "Every file except <code>netdrives.json</code> starts with <code>\"version\": 1</code>.",
+            "Every file starts with <code>\"version\": 1</code>.",
             "Unknown keys are refused, so that a typing error does not go unnoticed.",
             "The installer checks all files before it asks or erases anything. If a file cannot be used, it names the file, the line and the reason, and stops.",
         ],
@@ -550,7 +553,7 @@ OVERVIEW = {
         "rules": [
             "Nur Dateien auf der obersten Ebene des Laufwerks GOLDFISH zählen; andere Dateien und Ordner werden nicht beachtet.",
             "Texte in doppelten Anführungszeichen, <code>true</code>/<code>false</code> und Zahlen ohne, ein Komma zwischen den Einträgen, aber keins nach dem letzten, keine Kommentare.",
-            "Jede Datei außer <code>netdrives.json</code> beginnt mit <code>\"version\": 1</code>.",
+            "Jede Datei beginnt mit <code>\"version\": 1</code>.",
             "Unbekannte Schlüssel werden abgelehnt, damit ein Tippfehler nicht unbemerkt bleibt.",
             "Der Installer prüft alle Dateien, bevor er etwas fragt oder löscht. Lässt sich eine Datei nicht verwenden, nennt er Datei, Zeile und Grund und hält an.",
         ],

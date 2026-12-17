@@ -24,13 +24,15 @@ nothing.
     goldfish-netdrives --check [FILE]  check a configuration file and print
                                        what is wrong with it (exit status 1)
 
-The configuration, a JSON array of services:
-    [{"name": "Schulserver", "domain": "SCHULE",
-      "drives": [{"name": "Eigene Dateien", "url": "smb://srv/{user}$"},
-                 {"name": "Tauschlaufwerk", "url": "smb://srv/tausch"}]},
-     {"name": "LernSax",
-      "drives": [{"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}]}]
-"domain" is optional and used for smb only; {user} is replaced by the typed
+The configuration, an object with "version": 1 and a list of services:
+    {"version": 1,
+     "services": [{"name": "Schulserver", "domain": "SCHULE",
+                   "drives": [{"name": "Eigene Dateien", "url": "smb://srv/{user}$"},
+                              {"name": "Tauschlaufwerk", "url": "smb://srv/tausch"}]},
+                  {"name": "LernSax",
+                   "drives": [{"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}]}]}
+The list of services alone, without "version" (the format before version
+1 of the file), is read the same way. "domain" is optional and used for smb only; {user} is replaced by the typed
 username. Schemes: smb, dav, davs.
 """
 
@@ -107,11 +109,27 @@ def load_config(path=CONFIG):
     if not text.strip():
         return None
     try:
-        services = json.loads(text)
+        data = json.loads(text)
     except json.JSONDecodeError as error:
         raise ConfigError(f"{path} is not valid JSON: {error}") from None
+    services = services_of(data, path)
     check_services(services, path)
     return services
+
+
+def services_of(data, path):
+    """The list of services: "services" of the file's object, or the file
+    itself if it is a bare list (the format before version 1)."""
+    if isinstance(data, list):
+        return data
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: must be a JSON object with \"version\": 1 and \"services\"")
+    unknown = set(data) - {"version", "services"}
+    if unknown:
+        raise ConfigError(f"{path}: unknown key(s) {', '.join(sorted(unknown))} (allowed: version, services)")
+    if data.get("version") != 1:
+        raise ConfigError(f"{path}: \"version\" must be 1")
+    return data.get("services")
 
 
 def check_services(services, path):
@@ -126,7 +144,7 @@ def check_services(services, path):
             fail(f"{where}: \"{key}\" must be a non-empty text")
 
     if not isinstance(services, list) or not services:
-        fail("must be a JSON array with at least one service")
+        fail("\"services\" must be an array with at least one service")
     names = set()
     for number, service in enumerate(services, 1):
         where = f"service {number}"
