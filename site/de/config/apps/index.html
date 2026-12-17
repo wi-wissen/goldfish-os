@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>apps.json – Apps hinzufügen, entfernen oder ersetzen – Goldfish OS</title>
+  <meta name="description" content="Welche Apps die Geräte installieren: mehr, weniger oder eine eigene Liste.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/apps/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/apps/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/apps/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/apps/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../config/apps/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>apps.json</code> Apps hinzufügen, entfernen oder ersetzen</h1>
+      <p class="lead">Welche Apps die Geräte installieren: mehr, weniger oder eine eigene Liste.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../../de/config/apps/" aria-current="page"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">apps.json</span>
+          <h2 id="purpose-title">Wofür</h2>
+        </div>
+        <div class="card prose">
+          <p>Jedes Gerät installiert beim ersten Start eine Liste von Apps (Firefox, LibreOffice und mehr). <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks: <code>add</code> fügt Apps hinzu, <code>remove</code> nimmt vorinstallierte weg, und <code>apps</code> ersetzt die ganze Liste durch eine eigene.</p>
+          <p class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-1" aria-labelledby="more-1-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-1-title">Flatpak und Flathub</h2>
+        </div>
+        <div class="card prose">
+          <p>Die Apps kommen als <strong>Flatpaks</strong>: eine Art, unter Linux Apps zu installieren, die auf jedem System gleich funktioniert und die App vom übrigen System trennt. Die meisten Flatpaks kommen von <a href="https://flathub.org"><strong>Flathub</strong></a>, dem zentralen App-Store für Linux, mit über 3.000 Apps, die kostenlos installiert werden können, von Schulsoftware über Grafik und Musik bis zum Programmieren. Goldfish OS kann jede App von Flathub installieren und beschränkt Flathub nicht auf eine Auswahl.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-2" aria-labelledby="more-2-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-2-title">Eine App und ihre ID finden</h2>
+        </div>
+        <div class="card prose">
+          <p>Die App auf <a href="https://flathub.org">flathub.org</a> suchen und ihre Seite öffnen. Ihre <strong>App-ID</strong> ist der letzte Teil der Adresse der Seite: Beim GNOME-Taschenrechner heißt die Seite <code>flathub.org/apps/org.gnome.Calculator</code>, die ID ist also <code>org.gnome.Calculator</code>. Die ID genau abschreiben, mit Groß- und Kleinschreibung.</p>
+          <p>Die vorinstallierten Apps und ihre IDs stehen in <a href="https://github.com/wi-wissen/goldfish-os/blob/main/config/flatpaks.list"><code>config/flatpaks.list</code></a>; diese IDs bei <code>remove</code> verwenden.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-3" aria-labelledby="more-3-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-3-title">Apps außerhalb von Flathub</h2>
+        </div>
+        <div class="card prose">
+          <p>Manche Apps werden anderswo veröffentlicht, mit einer <code>.flatpakref</code>-Datei. Dann statt einer ID deren <code>https://</code>-Adresse in die Liste schreiben, zum Beispiel <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, so vorinstalliert).</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-4" aria-labelledby="more-4-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-4-title">Gut zu wissen</h2>
+        </div>
+        <div class="card prose">
+          <p>Apps, die nicht mehr in der Liste stehen, werden deinstalliert. Bevor er etwas löscht, prüft der Installer, ob Flathub und jede <code>.flatpakref</code>-Adresse erreichbar sind. Die Apps werden beim ersten Start des Geräts heruntergeladen (etwa 2,5 GB für die Standardliste); viele Geräte daher in Gruppen einschalten.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">Die kleinste sinnvolle Datei</h2>
+        </div>
+        <pre class="code" data-minimal="apps.json">{
+  &quot;version&quot;: 1,
+  &quot;add&quot;: [&quot;org.gimp.GIMP&quot;]
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Alle Schlüssel</h2>
+        </div>
+        <dl class="keys" data-file="apps.json">
+          <div><dt><code>add</code> <span class="type">Liste von Texten</span></dt><dd>App-IDs oder <code>.flatpakref</code>-Adressen, die zur Liste des Systems kommen. <span class="default">Voreinstellung: keine</span></dd></div>
+          <div><dt><code>remove</code> <span class="type">Liste von Texten</span></dt><dd>Einträge, die aus der Liste des Systems entfernt werden. <span class="default">Voreinstellung: keine</span></dd></div>
+          <div><dt><code>apps</code> <span class="type">Liste von Texten</span></dt><dd>Die ganze Liste statt der des Systems; nicht zusammen mit <code>add</code> oder <code>remove</code>. <span class="default">Voreinstellung: die Liste des Systems</span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Vollständiges Beispiel</h2>
+        </div>
+        <p class="note">Auf dem Stick: <code>examples/apps.json</code></p>
+        <pre class="code" data-example="apps.json">{
+  &quot;version&quot;: 1,
+  &quot;add&quot;: [&quot;org.gnome.Characters&quot;],
+  &quot;remove&quot;: [&quot;org.nickvision.tubeconverter&quot;]
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Häufige Fehler</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>Der Name der App statt ihrer ID</h3>
+            <pre class="code" data-mistake="apps.json">{
+  &quot;version&quot;: 1,
+  &quot;add&quot;: [&quot;GIMP&quot;]
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>apps.json, Zeile 3: &quot;GIMP&quot; ist keine Flatpak-App-ID (zum Beispiel org.gnome.Calculator).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>Die Adresse der Flathub-Seite statt der ID</h3>
+            <pre class="code" data-mistake="apps.json">{
+  &quot;version&quot;: 1,
+  &quot;add&quot;: [&quot;https://flathub.org/apps/org.gimp.GIMP&quot;]
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>apps.json, Zeile 3: &quot;https://flathub.org/apps/org.gimp.GIMP&quot; ist keine https://-Adresse einer .flatpakref-Datei.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>&quot;apps&quot; zusammen mit &quot;add&quot;</h3>
+            <pre class="code" data-mistake="apps.json">{
+  &quot;version&quot;: 1,
+  &quot;apps&quot;: [&quot;org.mozilla.firefox&quot;],
+  &quot;add&quot;: [&quot;org.gimp.GIMP&quot;]
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>apps.json, Zeile 3: &quot;apps&quot; ersetzt die ganze Liste: entweder &quot;apps&quot; oder &quot;add&quot; und &quot;remove&quot; verwenden.</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">Alle Dateien</a> · Weiter: <a href="../desktop/"><code>desktop.json</code></a></p>
+      <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../config/apps/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

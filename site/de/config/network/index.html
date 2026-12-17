@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>network.json – WLAN – Goldfish OS</title>
+  <meta name="description" content="Das WLAN, mit dem sich die Geräte verbinden. Ohne die Datei nutzen sie ein Netzwerkkabel.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/network/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/network/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/network/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/network/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../config/network/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>network.json</code> WLAN</h1>
+      <p class="lead">Das WLAN, mit dem sich die Geräte verbinden. Ohne die Datei nutzen sie ein Netzwerkkabel.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/" aria-current="page"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">network.json</span>
+          <h2 id="purpose-title">Wofür</h2>
+        </div>
+        <div class="card prose">
+          <p>Der Name des WLANs, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.</p>
+          <p>Das WLAN-Passwort gehört nicht hierher, sondern in <a href="../secrets/"><code>secrets.json</code></a>; ohne es fragt der Installer auf jedem Gerät danach.</p>
+          <p class="without"><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">Die kleinste sinnvolle Datei</h2>
+        </div>
+        <pre class="code" data-minimal="network.json">{
+  &quot;version&quot;: 1,
+  &quot;wifi&quot;: { &quot;ssid&quot;: &quot;School Wi-Fi&quot; }
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Alle Schlüssel</h2>
+        </div>
+        <dl class="keys" data-file="network.json">
+          <div><dt><code>wifi.ssid</code> <span class="type">Text</span></dt><dd>Der Name des Netzes, höchstens 32 Byte. <span class="default">Voreinstellung: Pflicht in <code>wifi</code></span></dd></div>
+          <div><dt><code>wifi.hidden</code> <span class="type"><code>true</code> oder <code>false</code></span></dt><dd><code>true</code>, wenn das Netz seinen Namen nicht anzeigt. <span class="default">Voreinstellung: <code>false</code></span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Vollständiges Beispiel</h2>
+        </div>
+        <p class="note">Auf dem Stick: <code>examples/network.json</code></p>
+        <pre class="code" data-example="network.json">{
+  &quot;version&quot;: 1,
+  &quot;wifi&quot;: {
+    &quot;ssid&quot;: &quot;School Wi-Fi&quot;,
+    &quot;hidden&quot;: false
+  }
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Häufige Fehler</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>Das Passwort in network.json</h3>
+            <pre class="code" data-mistake="network.json">{
+  &quot;version&quot;: 1,
+  &quot;wifi&quot;: { &quot;ssid&quot;: &quot;School Wi-Fi&quot;, &quot;password&quot;: &quot;secret123&quot; }
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>network.json, Zeile 3: unbekannter Schlüssel &quot;password&quot; (erlaubt: ssid, hidden).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>&quot;yes&quot; statt true</h3>
+            <pre class="code" data-mistake="network.json">{
+  &quot;version&quot;: 1,
+  &quot;wifi&quot;: { &quot;ssid&quot;: &quot;School Wi-Fi&quot;, &quot;hidden&quot;: &quot;yes&quot; }
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>network.json, Zeile 3: &quot;hidden&quot; muss true oder false sein.</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">Alle Dateien</a> · Weiter: <a href="../secrets/"><code>secrets.json</code></a></p>
+      <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../config/network/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

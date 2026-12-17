@@ -1,0 +1,791 @@
+#!/usr/bin/python3
+"""Writes the configuration part of the website documentation.
+
+The pages site/config/ (overview), site/config/<file>/ (one per file of the
+configuration package) and their German counterparts under site/de/config/
+are generated from this script, so that the 16 pages share one layout and
+one navigation. It also writes the documentation navigation into the
+marked part of the install pages (<!-- docs-nav --> ... <!-- /docs-nav -->).
+
+The full example on each file's page is the file in installer/stick/examples/
+(the source of truth). The messages under "Common mistakes" are the real
+messages of the installer's checks (goldfish_config), computed here, so they
+cannot drift from what a user sees.
+
+    python3 build/site-docs.py           write the pages
+    python3 build/site-docs.py --check   fail if a page is not up to date
+
+The site itself stays plain HTML without a build step; run this script after
+changing it and commit the pages. build/check-config-docs.py runs --check.
+
+To add a group to the navigation (for example a later part of the
+documentation), add it to NAV below.
+"""
+
+import html
+import os
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXAMPLES = os.path.join(REPO, "installer/stick/examples")
+sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
+import goldfish_config  # noqa: E402
+
+TOPICS = ["device", "network", "secrets", "apps", "desktop", "rooms", "netdrives"]
+SITE = "https://goldfish-os.wi7.net/"
+REPO_URL = "https://github.com/wi-wissen/goldfish-os"
+E = html.escape
+
+
+def code(text):
+    return "<code>" + E(text) + "</code>"
+
+
+# --- Texts ---------------------------------------------------------------------------
+
+UI = {
+    "en": {
+        "skip": "Skip to content", "home": "Goldfish OS home", "docs": "Documentation", "download": "Download",
+        "language": "Language", "main_nav": "Main", "docs_nav": "Documentation",
+        "group_install": "Installation", "group_config": "Configuration",
+        "install": "Step by step", "overview": "Overview", "editor": "Editor",
+        "purpose": "What it is for", "minimal": "The smallest useful file", "full": "Full example",
+        "keys": "Every key", "mistakes": "Common mistakes", "message": "The message",
+        "without": "Without the file:", "default": "Default:", "on_stick": "On the stick",
+        "next": "Next:", "back": "All files",
+        "footer_licence": "Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.",
+        "footer_photo": 'Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).',
+        "footer_privacy": "This website uses no cookies, no tracking and no external services.",
+        "spec": "Specification", "other": "Deutsche Version",
+        "readme_note": 'Technical details are in the <a href="' + REPO_URL + '#the-configuration-package">README on GitHub</a>.',
+    },
+    "de": {
+        "skip": "Zum Inhalt springen", "home": "Goldfish OS – Startseite", "docs": "Dokumentation", "download": "Download",
+        "language": "Sprache", "main_nav": "Hauptmenü", "docs_nav": "Dokumentation",
+        "group_install": "Installation", "group_config": "Konfiguration",
+        "install": "Schritt für Schritt", "overview": "Überblick", "editor": "Editor",
+        "purpose": "Wofür", "minimal": "Die kleinste sinnvolle Datei", "full": "Vollständiges Beispiel",
+        "keys": "Alle Schlüssel", "mistakes": "Häufige Fehler", "message": "Die Meldung",
+        "without": "Ohne die Datei:", "default": "Voreinstellung:", "on_stick": "Auf dem Stick",
+        "next": "Weiter:", "back": "Alle Dateien",
+        "footer_licence": "Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.",
+        "footer_photo": 'Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).',
+        "footer_privacy": "Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.",
+        "spec": "Spezifikation (Englisch)", "other": "English version",
+        "readme_note": 'Technische Einzelheiten stehen in der <a href="' + REPO_URL + '#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).',
+    },
+}
+
+# The documentation navigation: groups of (key, label key or text). A later
+# part of the documentation is one more group here.
+NAV = [
+    ("group_install", [("install", None)]),
+    ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS] + [("editor", None)]),
+]
+
+# Per file: short title, purpose (HTML), without, the smallest useful file,
+# the keys (key, type, description, default), extra sections, mistakes.
+T = {}
+
+T["device"] = {
+    "en": {
+        "title": "Room and number of one device",
+        "lead": "Gives one device its name, so that the installer asks nothing about it.",
+        "purpose": [
+            "The device is named <code>&lt;room&gt;-&lt;number&gt;</code>, for example <code>r204-07</code>. With <code>device.json</code> on the stick the installer takes room and number from the file and asks nothing.",
+            "<strong>Use it only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out: the installer then asks for room and number on every device, and with <a href=\"../rooms/\"><code>rooms.json</code></a> it offers the rooms as a list.",
+        ],
+        "without": "The installer asks for room and number on every device.",
+        "keys": [
+            ("room", "text", "Letters a-z and digits; upper case becomes lower case.", "required"),
+            ("number", "text", "Letters a-z and digits; room and number together at most 62 characters.", "required"),
+        ],
+    },
+    "de": {
+        "title": "Raum und Nummer eines Geräts",
+        "lead": "Gibt einem Gerät seinen Namen, damit der Installer nicht danach fragt.",
+        "purpose": [
+            "Das Gerät heißt <code>&lt;Raum&gt;-&lt;Nummer&gt;</code>, zum Beispiel <code>r204-07</code>. Mit <code>device.json</code> auf dem Stick nimmt der Installer Raum und Nummer aus der Datei und fragt nicht.",
+            "<strong>Nur auf einem Stick für ein einzelnes Gerät verwenden.</strong> Jedes Gerät, das von diesem Stick installiert wird, bekommt denselben Namen. Für einen ganzen Raum die Datei weglassen: Dann fragt der Installer auf jedem Gerät nach Raum und Nummer, und mit <a href=\"../rooms/\"><code>rooms.json</code></a> bietet er die Räume als Liste an.",
+        ],
+        "without": "Der Installer fragt auf jedem Gerät nach Raum und Nummer.",
+        "keys": [
+            ("room", "Text", "Buchstaben a-z und Ziffern; Großbuchstaben werden klein.", "Pflicht"),
+            ("number", "Text", "Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen.", "Pflicht"),
+        ],
+    },
+    "minimal": '{\n  "version": 1,\n  "room": "r204",\n  "number": "07"\n}\n',
+    "mistakes": [
+        ({"en": "A space or a dash in the room", "de": "Ein Leerzeichen oder Bindestrich im Raum"},
+         '{\n  "version": 1,\n  "room": "Raum 204",\n  "number": "07"\n}\n'),
+        ({"en": "The number without quotation marks", "de": "Die Nummer ohne Anführungszeichen"},
+         '{\n  "version": 1,\n  "room": "r204",\n  "number": 7\n}\n'),
+        ({"en": "A comma after the last entry", "de": "Ein Komma nach dem letzten Eintrag"},
+         '{\n  "version": 1,\n  "room": "r204",\n  "number": "07",\n}\n'),
+    ],
+}
+
+T["network"] = {
+    "en": {
+        "title": "Wi-Fi network",
+        "lead": "The Wi-Fi the devices join. Without it they use a network cable.",
+        "purpose": [
+            "The name of the Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, \"Enterprise\") is not supported.",
+            "The Wi-Fi password does not belong here but in <a href=\"../secrets/\"><code>secrets.json</code></a>; without it the installer asks for it on every device.",
+        ],
+        "without": "Network cable only (the same without <code>wifi</code>).",
+        "keys": [
+            ("wifi.ssid", "text", "The network's name, at most 32 bytes.", "required in <code>wifi</code>"),
+            ("wifi.hidden", "<code>true</code> or <code>false</code>", "<code>true</code> if the network does not show its name.", "<code>false</code>"),
+        ],
+    },
+    "de": {
+        "title": "WLAN",
+        "lead": "Das WLAN, mit dem sich die Geräte verbinden. Ohne die Datei nutzen sie ein Netzwerkkabel.",
+        "purpose": [
+            "Der Name des WLANs, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.",
+            "Das WLAN-Passwort gehört nicht hierher, sondern in <a href=\"../secrets/\"><code>secrets.json</code></a>; ohne es fragt der Installer auf jedem Gerät danach.",
+        ],
+        "without": "Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).",
+        "keys": [
+            ("wifi.ssid", "Text", "Der Name des Netzes, höchstens 32 Byte.", "Pflicht in <code>wifi</code>"),
+            ("wifi.hidden", "<code>true</code> oder <code>false</code>", "<code>true</code>, wenn das Netz seinen Namen nicht anzeigt.", "<code>false</code>"),
+        ],
+    },
+    "minimal": '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi" }\n}\n',
+    "mistakes": [
+        ({"en": "The password in network.json", "de": "Das Passwort in network.json"},
+         '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "password": "secret123" }\n}\n'),
+        ({"en": "\"yes\" instead of true", "de": "\"yes\" statt true"},
+         '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "hidden": "yes" }\n}\n'),
+    ],
+}
+
+T["secrets"] = {
+    "en": {
+        "title": "Admin password, Wi-Fi password",
+        "lead": "The passwords, so that the installer does not ask for them on every device.",
+        "purpose": [
+            "<code>admin_password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu. <code>wifi_password</code> is the password of the Wi-Fi in <a href=\"../network/\"><code>network.json</code></a>.",
+            "The passwords are never stored on the device as a file, never shown and never logged. They are only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.",
+        ],
+        "without": "The installer asks for the admin password on every device, and for the Wi-Fi password if <code>network.json</code> names a network.",
+        "keys": [
+            ("admin_password", "text", "Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>.", "asked"),
+            ("wifi_password", "text", "8 to 63 characters, or <code>\"\"</code> for an open network.", "asked (only with a Wi-Fi network)"),
+        ],
+    },
+    "de": {
+        "title": "Admin-Passwort, WLAN-Passwort",
+        "lead": "Die Passwörter, damit der Installer nicht auf jedem Gerät danach fragt.",
+        "purpose": [
+            "<code>admin_password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs. <code>wifi_password</code> ist das Passwort des WLANs aus <a href=\"../network/\"><code>network.json</code></a>.",
+            "Die Passwörter werden auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Sie stehen nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.",
+        ],
+        "without": "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.",
+        "keys": [
+            ("admin_password", "Text", "Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>.", "wird gefragt"),
+            ("wifi_password", "Text", "8 bis 63 Zeichen, oder <code>\"\"</code> für ein offenes Netz.", "wird gefragt (nur mit WLAN)"),
+        ],
+    },
+    "minimal": '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42"\n}\n',
+    "mistakes": [
+        ({"en": "The example password left in", "de": "Das Beispielpasswort nicht geändert"},
+         '{\n  "version": 1,\n  "admin_password": "change-me"\n}\n'),
+        ({"en": "A Wi-Fi password that is too short", "de": "Ein zu kurzes WLAN-Passwort"},
+         '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42",\n  "wifi_password": "1234"\n}\n'),
+    ],
+}
+
+T["apps"] = {
+    "en": {
+        "title": "Apps added, removed or replaced",
+        "lead": "Which apps the devices install: more of them, fewer, or a list of your own.",
+        "purpose": [
+            "Every device installs a list of apps at its first start (Firefox, LibreOffice and more). <code>apps.json</code> changes that list for the devices of this stick: <code>add</code> adds apps, <code>remove</code> takes preinstalled ones away, and <code>apps</code> replaces the whole list with your own.",
+        ],
+        "sections": [
+            ("Flatpak and Flathub", [
+                "The apps come as <strong>Flatpaks</strong>: a way to install an app on Linux that works the same on every system and keeps the app apart from the rest of the system. Most Flatpaks come from <a href=\"https://flathub.org\"><strong>Flathub</strong></a>, the central app store for Linux, with more than 3,000 apps that are free to install, from school software to graphics, music and programming. Goldfish OS can install any app from Flathub; it does not limit it to a subset.",
+            ]),
+            ("Finding an app and its ID", [
+                "Search for the app on <a href=\"https://flathub.org\">flathub.org</a> and open its page. Its <strong>app ID</strong> is the last part of the page's address: for the GNOME calculator the page is <code>flathub.org/apps/org.gnome.Calculator</code>, so the ID is <code>org.gnome.Calculator</code>. Copy the ID exactly, with upper and lower case.",
+                "The preinstalled apps and their IDs are in <a href=\"" + REPO_URL + "/blob/main/config/flatpaks.list\"><code>config/flatpaks.list</code></a>; use those IDs with <code>remove</code>.",
+            ]),
+            ("Apps from outside Flathub", [
+                "Some apps are published elsewhere, with a <code>.flatpakref</code> file. Put its <code>https://</code> address in the list instead of an ID, for example <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, preinstalled this way).",
+            ]),
+            ("Good to know", [
+                "Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the standard list), so switch many devices on in batches.",
+            ]),
+        ],
+        "without": "The system's app list.",
+        "keys": [
+            ("add", "list of texts", "App IDs or <code>.flatpakref</code> addresses added to the system's list.", "none"),
+            ("remove", "list of texts", "Entries removed from the system's list.", "none"),
+            ("apps", "list of texts", "The whole list instead of the system's; not together with <code>add</code> or <code>remove</code>.", "the system's list"),
+        ],
+    },
+    "de": {
+        "title": "Apps hinzufügen, entfernen oder ersetzen",
+        "lead": "Welche Apps die Geräte installieren: mehr, weniger oder eine eigene Liste.",
+        "purpose": [
+            "Jedes Gerät installiert beim ersten Start eine Liste von Apps (Firefox, LibreOffice und mehr). <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks: <code>add</code> fügt Apps hinzu, <code>remove</code> nimmt vorinstallierte weg, und <code>apps</code> ersetzt die ganze Liste durch eine eigene.",
+        ],
+        "sections": [
+            ("Flatpak und Flathub", [
+                "Die Apps kommen als <strong>Flatpaks</strong>: eine Art, unter Linux Apps zu installieren, die auf jedem System gleich funktioniert und die App vom übrigen System trennt. Die meisten Flatpaks kommen von <a href=\"https://flathub.org\"><strong>Flathub</strong></a>, dem zentralen App-Store für Linux, mit über 3.000 Apps, die kostenlos installiert werden können, von Schulsoftware über Grafik und Musik bis zum Programmieren. Goldfish OS kann jede App von Flathub installieren und beschränkt Flathub nicht auf eine Auswahl.",
+            ]),
+            ("Eine App und ihre ID finden", [
+                "Die App auf <a href=\"https://flathub.org\">flathub.org</a> suchen und ihre Seite öffnen. Ihre <strong>App-ID</strong> ist der letzte Teil der Adresse der Seite: Beim GNOME-Taschenrechner heißt die Seite <code>flathub.org/apps/org.gnome.Calculator</code>, die ID ist also <code>org.gnome.Calculator</code>. Die ID genau abschreiben, mit Groß- und Kleinschreibung.",
+                "Die vorinstallierten Apps und ihre IDs stehen in <a href=\"" + REPO_URL + "/blob/main/config/flatpaks.list\"><code>config/flatpaks.list</code></a>; diese IDs bei <code>remove</code> verwenden.",
+            ]),
+            ("Apps außerhalb von Flathub", [
+                "Manche Apps werden anderswo veröffentlicht, mit einer <code>.flatpakref</code>-Datei. Dann statt einer ID deren <code>https://</code>-Adresse in die Liste schreiben, zum Beispiel <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, so vorinstalliert).",
+            ]),
+            ("Gut zu wissen", [
+                "Apps, die nicht mehr in der Liste stehen, werden deinstalliert. Bevor er etwas löscht, prüft der Installer, ob Flathub und jede <code>.flatpakref</code>-Adresse erreichbar sind. Die Apps werden beim ersten Start des Geräts heruntergeladen (etwa 2,5 GB für die Standardliste); viele Geräte daher in Gruppen einschalten.",
+            ]),
+        ],
+        "without": "Die App-Liste des Systems.",
+        "keys": [
+            ("add", "Liste von Texten", "App-IDs oder <code>.flatpakref</code>-Adressen, die zur Liste des Systems kommen.", "keine"),
+            ("remove", "Liste von Texten", "Einträge, die aus der Liste des Systems entfernt werden.", "keine"),
+            ("apps", "Liste von Texten", "Die ganze Liste statt der des Systems; nicht zusammen mit <code>add</code> oder <code>remove</code>.", "die Liste des Systems"),
+        ],
+    },
+    "minimal": '{\n  "version": 1,\n  "add": ["org.gimp.GIMP"]\n}\n',
+    "mistakes": [
+        ({"en": "The app's name instead of its ID", "de": "Der Name der App statt ihrer ID"},
+         '{\n  "version": 1,\n  "add": ["GIMP"]\n}\n'),
+        ({"en": "The address of the Flathub page instead of the ID", "de": "Die Adresse der Flathub-Seite statt der ID"},
+         '{\n  "version": 1,\n  "add": ["https://flathub.org/apps/org.gimp.GIMP"]\n}\n'),
+        ({"en": "\"apps\" together with \"add\"", "de": "\"apps\" zusammen mit \"add\""},
+         '{\n  "version": 1,\n  "apps": ["org.mozilla.firefox"],\n  "add": ["org.gimp.GIMP"]\n}\n'),
+    ],
+}
+
+T["desktop"] = {
+    "en": {
+        "title": "Bookmarks, wallpaper, pointer speeds",
+        "lead": "Firefox bookmarks, the desktop background and the speed of mouse and touchpad.",
+        "purpose": [
+            "The bookmarks appear in the Firefox toolbar of the shared account. The wallpaper is a JPEG or PNG picture that you copy next to <code>desktop.json</code> on the stick. The pointer speeds apply from the next login.",
+        ],
+        "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.",
+        "keys": [
+            ("bookmarks", "list of <code>{\"title\", \"url\"}</code>", "Bookmarks in the Firefox toolbar; <code>url</code> starts with <code>http://</code> or <code>https://</code>.", "none"),
+            ("wallpaper", "text", "File name of a JPEG or PNG picture next to <code>desktop.json</code>, at most 20 MB.", "the system's wallpaper"),
+            ("pointer.touchpad_speed", "number", "-1.0 (slow) to 1.0 (fast).", "<code>TOUCHPAD_SPEED</code> of <code>school.env</code>"),
+            ("pointer.mouse_speed", "number", "-1.0 to 1.0.", "<code>MOUSE_SPEED</code> of <code>school.env</code>"),
+        ],
+    },
+    "de": {
+        "title": "Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit",
+        "lead": "Firefox-Lesezeichen, das Hintergrundbild und die Geschwindigkeit von Maus und Touchpad.",
+        "purpose": [
+            "Die Lesezeichen erscheinen in der Firefox-Leiste des gemeinsamen Kontos. Das Hintergrundbild ist ein JPEG- oder PNG-Bild, das neben <code>desktop.json</code> auf den Stick kopiert wird. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.",
+        ],
+        "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.",
+        "keys": [
+            ("bookmarks", "Liste von <code>{\"title\", \"url\"}</code>", "Lesezeichen in der Firefox-Leiste; <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>.", "keine"),
+            ("wallpaper", "Text", "Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB.", "Hintergrundbild des Systems"),
+            ("pointer.touchpad_speed", "Zahl", "-1.0 (langsam) bis 1.0 (schnell).", "<code>TOUCHPAD_SPEED</code> aus <code>school.env</code>"),
+            ("pointer.mouse_speed", "Zahl", "-1.0 bis 1.0.", "<code>MOUSE_SPEED</code> aus <code>school.env</code>"),
+        ],
+    },
+    "minimal": '{\n  "version": 1,\n  "bookmarks": [\n    { "title": "LernSax", "url": "https://www.lernsax.de" }\n  ]\n}\n',
+    "mistakes": [
+        ({"en": "An address without https://", "de": "Eine Adresse ohne https://"},
+         '{\n  "version": 1,\n  "bookmarks": [\n    { "title": "LernSax", "url": "www.lernsax.de" }\n  ]\n}\n'),
+        ({"en": "A decimal comma", "de": "Ein Dezimalkomma"},
+         '{\n  "version": 1,\n  "pointer": { "mouse_speed": 0,5 }\n}\n'),
+        ({"en": "A speed outside -1.0 to 1.0", "de": "Eine Geschwindigkeit außerhalb von -1.0 bis 1.0"},
+         '{\n  "version": 1,\n  "pointer": { "mouse_speed": 5 }\n}\n'),
+    ],
+}
+
+T["rooms"] = {
+    "en": {
+        "title": "Rooms and their printers",
+        "lead": "The school's rooms, offered as a list in the installer, and the printers of each room.",
+        "purpose": [
+            "With <code>rooms.json</code> the installer shows the rooms as a numbered list: type the number of the room, or 0 for another room and then its name. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
+            "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.",
+            "<strong>With this file the automatic search for printers in the network is off</strong>, also when the file lists no printers. Without the file every printer that announces itself in the network appears.",
+        ],
+        "without": "The room is typed during the installation; printers are found in the network automatically.",
+        "keys": [
+            ("rooms[].name", "text", "The room as in the device name: letters a-z and digits; unique.", "required"),
+            ("rooms[].printers", "list of printer names", "The room's printers; the first is the default printer. Each must be in <code>printers</code>.", "no printer"),
+            ("printers[].name", "text", "Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces; unique.", "required"),
+            ("printers[].uri", "text", "<code>ipp://</code> or <code>ipps://</code> address of the printer.", "required"),
+            ("printers[].description", "text", "Name shown in print dialogs.", "the queue name"),
+            ("printers[].location", "text", "Location shown in print dialogs.", "empty"),
+            ("default_printers", "list of printer names", "The printers of a device whose room is not in <code>rooms</code>.", "no printer"),
+        ],
+        "extra_keys": "Other keys in a room are ignored, so that later versions can add to a room.",
+    },
+    "de": {
+        "title": "Räume und ihre Drucker",
+        "lead": "Die Räume der Schule, im Installer als Liste angeboten, und die Drucker jedes Raums.",
+        "purpose": [
+            "Mit <code>rooms.json</code> zeigt der Installer die Räume als nummerierte Liste: die Nummer des Raums eintippen, oder 0 für einen anderen Raum und dann seinen Namen. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
+            "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.",
+            "<strong>Mit dieser Datei ist die automatische Suche nach Druckern im Netz aus</strong>, auch wenn die Datei keine Drucker nennt. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
+        ],
+        "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
+        "keys": [
+            ("rooms[].name", "Text", "Der Raum wie im Gerätenamen: Buchstaben a-z und Ziffern; eindeutig.", "Pflicht"),
+            ("rooms[].printers", "Liste von Druckernamen", "Die Drucker des Raums; der erste ist der Standarddrucker. Jeder muss in <code>printers</code> stehen.", "kein Drucker"),
+            ("printers[].name", "Text", "Name der Warteschlange: Buchstaben, Ziffern, <code>-</code>, <code>_</code>, <code>.</code>, keine Leerzeichen; eindeutig.", "Pflicht"),
+            ("printers[].uri", "Text", "<code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers.", "Pflicht"),
+            ("printers[].description", "Text", "Name in den Druckdialogen.", "der Name der Warteschlange"),
+            ("printers[].location", "Text", "Standort in den Druckdialogen.", "leer"),
+            ("default_printers", "Liste von Druckernamen", "Die Drucker eines Geräts, dessen Raum nicht in <code>rooms</code> steht.", "kein Drucker"),
+        ],
+        "extra_keys": "Weitere Schlüssel in einem Raum werden ignoriert, damit spätere Versionen einem Raum etwas hinzufügen können.",
+    },
+    "minimal": ('{\n  "version": 1,\n  "rooms": [\n    { "name": "r204", "printers": ["Room-204"] },\n    { "name": "r205", "printers": ["Room-204"] }\n  ],\n'
+                '  "printers": [\n    { "name": "Room-204", "uri": "ipp://192.168.10.25/ipp/print" }\n  ]\n}\n'),
+    "mistakes": [
+        ({"en": "A room names a printer that is not in \"printers\"", "de": "Ein Raum nennt einen Drucker, der nicht in \"printers\" steht"},
+         '{\n  "version": 1,\n  "rooms": [\n    { "name": "r204", "printers": ["Room-205"] }\n  ],\n  "printers": [\n    { "name": "Room-204", "uri": "ipp://192.168.10.25/ipp/print" }\n  ]\n}\n'),
+        ({"en": "The address of the printer's web page instead of ipp://", "de": "Die Adresse der Webseite des Druckers statt ipp://"},
+         '{\n  "version": 1,\n  "printers": [\n    { "name": "Room-204", "uri": "http://192.168.10.25" }\n  ]\n}\n'),
+        ({"en": "A space in the printer's name", "de": "Ein Leerzeichen im Druckernamen"},
+         '{\n  "version": 1,\n  "printers": [\n    { "name": "Room 204", "uri": "ipp://192.168.10.25/ipp/print" }\n  ]\n}\n'),
+    ],
+}
+
+T["netdrives"] = {
+    "en": {
+        "title": "Network drives for \u201cMeine Dateien\u201d",
+        "lead": "The drives of the school server or a school cloud, after a sign-in at the start of the session.",
+        "purpose": [
+            "With this file a small window <strong>Meine Dateien</strong> opens at the start of the session. A pupil or teacher types their user name and password and presses <em>Anmelden</em>: the drives appear in Files and in the file dialogs of the apps (LibreOffice saves to them directly) until they press <em>Abmelden</em> next to the clock or the device restarts. <em>Ohne Anmeldung weiter</em> closes the window. The password is never saved.",
+            "The file is a list of services (a school server, a cloud); each has a name and its drives. Unlike the other files it has no <code>\"version\"</code>.",
+        ],
+        "sections": [
+            ("Typical cases", [
+                "<strong>Windows school server (SMB).</strong> <code>smb://server.school.example/{user}$</code> for the home share of each user (<code>{user}</code> is replaced by the user name typed in), <code>smb://server.school.example/shared</code> for a share of all. Put the Windows domain in <code>domain</code>.",
+                "<strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; the user name is the LernSax e-mail address. Deleting over WebDAV is off in LernSax by default and can be allowed in the settings of each file storage.",
+                "<strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Accounts with two-factor authentication need an app password (Nextcloud: <em>Settings, Security, Devices &amp; sessions</em>).",
+                "<code>davs://</code> is encrypted; <code>dav://</code> is not and belongs only inside the school network.",
+            ]),
+        ],
+        "without": "No network drives; the window does not start.",
+        "keys": [
+            ("[].name", "text", "The server's name in the window.", "required"),
+            ("[].domain", "text", "Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>).", "none"),
+            ("[].drives[].name", "text", "The drive's name.", "required"),
+            ("[].drives[].url", "text", "<code>smb://</code>, <code>dav://</code> or <code>davs://</code> address; <code>{user}</code> is replaced by the user name given at sign-in.", "required"),
+        ],
+    },
+    "de": {
+        "title": "Netzlaufwerke für \u201eMeine Dateien\u201c",
+        "lead": "Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.",
+        "purpose": [
+            "Mit dieser Datei öffnet sich zu Beginn der Sitzung ein kleines Fenster <strong>Meine Dateien</strong>. Schülerinnen, Schüler und Lehrkräfte geben Benutzername und Passwort ein und drücken <em>Anmelden</em>: Die Laufwerke erscheinen in Dateien und in den Dateidialogen der Apps (LibreOffice speichert direkt darauf), bis sie neben der Uhr <em>Abmelden</em> drücken oder das Gerät neu startet. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.",
+            "Die Datei ist eine Liste von Diensten (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke. Anders als die übrigen Dateien hat sie kein <code>\"version\"</code>.",
+        ],
+        "sections": [
+            ("Typische Fälle", [
+                "<strong>Windows-Schulserver (SMB).</strong> <code>smb://server.schule.example/{user}$</code> für das Home-Laufwerk jedes Benutzers (<code>{user}</code> wird durch den eingegebenen Benutzernamen ersetzt), <code>smb://server.schule.example/tausch</code> für eine Freigabe aller. Die Windows-Domäne gehört in <code>domain</code>.",
+                "<strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; der Benutzername ist die LernSax-E-Mail-Adresse. Löschen über WebDAV ist in LernSax zunächst aus und lässt sich in den Einstellungen jeder Dateiablage erlauben.",
+                "<strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Konten mit Zwei-Faktor-Anmeldung brauchen ein App-Passwort (Nextcloud: <em>Einstellungen, Sicherheit, Geräte &amp; Sitzungen</em>).",
+                "<code>davs://</code> ist verschlüsselt; <code>dav://</code> nicht und gehört nur ins Schulnetz.",
+            ]),
+        ],
+        "without": "Keine Netzlaufwerke; das Fenster startet nicht.",
+        "keys": [
+            ("[].name", "Text", "Name des Servers im Fenster.", "Pflicht"),
+            ("[].domain", "Text", "Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>).", "keine"),
+            ("[].drives[].name", "Text", "Name des Laufwerks.", "Pflicht"),
+            ("[].drives[].url", "Text", "<code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt.", "Pflicht"),
+        ],
+    },
+    "minimal": '[\n  {\n    "name": "LernSax",\n    "drives": [\n      { "name": "LernSax", "url": "davs://www.lernsax.de/webdav.php" }\n    ]\n  }\n]\n',
+    "mistakes": [
+        ({"en": "A space in the address", "de": "Ein Leerzeichen in der Adresse"},
+         '[\n  {\n    "name": "School server",\n    "drives": [\n      { "name": "Shared", "url": "smb://server.school.example/shared files" }\n    ]\n  }\n]\n'),
+        ({"en": "A user name in the address", "de": "Ein Benutzername in der Adresse"},
+         '[\n  {\n    "name": "School cloud",\n    "drives": [\n      { "name": "Cloud", "url": "davs://anna@cloud.school.example/remote.php/dav/files/anna/" }\n    ]\n  }\n]\n'),
+        ({"en": "https:// instead of davs://", "de": "https:// statt davs://"},
+         '[\n  {\n    "name": "LernSax",\n    "drives": [\n      { "name": "LernSax", "url": "https://www.lernsax.de/webdav.php" }\n    ]\n  }\n]\n'),
+    ],
+}
+
+OVERVIEW = {
+    "en": {
+        "title": "The configuration files – Goldfish OS",
+        "description": "How to set up the Goldfish OS installer stick: one small text file per topic, every file optional, with examples and an editor.",
+        "h1": "The configuration files, <em>one per topic</em>.",
+        "lead": "What you put on the installer stick: Wi-Fi, passwords, apps, bookmarks, wallpaper, rooms, printers and network drives. Every file is optional.",
+        "intro_head": "One small file per topic, all optional",
+        "intro": [
+            "The settings for the devices are small text files (JSON) on the stick's drive <strong>GOLDFISH</strong>, one per topic. <strong>Every file is optional</strong>: without a file the default applies, or the feature stays off.",
+            "The folder <code>examples</code> on every stick holds an example of each file. Copy the ones you need to the <strong>top level</strong> of the drive, next to <code>inventory.csv</code>, and change them with Notepad, TextEdit or any other text editor.",
+        ],
+        "editor_head": "Easier: the configuration editor",
+        "editor": "The <a href=\"editor.html#en\"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>.",
+        "files_head": "The files",
+        "rules_head": "Rules for every file",
+        "rules": [
+            "Only files at the top level of the GOLDFISH drive count; other files and folders are ignored.",
+            "Texts in double quotes, <code>true</code>/<code>false</code> and numbers without quotes, a comma between entries but none after the last one, no comments.",
+            "Every file except <code>netdrives.json</code> starts with <code>\"version\": 1</code>.",
+            "Unknown keys are refused, so that a typing error does not go unnoticed.",
+            "The installer checks all files before it asks or erases anything. If a file cannot be used, it names the file, the line and the reason, and stops.",
+        ],
+        "later_head": "Changing the settings of installed devices",
+        "later": [
+            "Each device keeps its files, without <code>secrets.json</code>. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.",
+            "Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> or <code>secrets.json</code> the device keeps its Wi-Fi and passwords.",
+            "Devices installed with an earlier stick (with the file <code>goldfish.env</code>) convert their settings once by themselves at the first start after the update. An earlier stick with <code>goldfish.env</code> no longer works with the current installer: use the files on these pages instead.",
+        ],
+        "windows_head": "Editing the files on Windows",
+        "windows": [
+            "Open the files with Notepad (right-click, <em>Open with</em>). Save them as <strong>UTF-8</strong>, Notepad's default; a file saved as \u201cUnicode\u201d (UTF-16) is refused with a message.",
+            "If Windows hides file extensions, a copy may end up as <code>apps.json.txt</code>. That is fine: the installer reads it as <code>apps.json</code>. Upper or lower case in the name does not matter either.",
+            "The wallpaper picture goes next to <code>desktop.json</code>, under the name the file gives, for example <code>wallpaper.jpg</code>.",
+            "Eject the stick in Windows before you pull it, so that the files are written completely.",
+        ],
+    },
+    "de": {
+        "title": "Die Konfigurationsdateien – Goldfish OS",
+        "description": "So wird der Installations-Stick von Goldfish OS eingerichtet: eine kleine Textdatei pro Thema, jede optional, mit Beispielen und einem Editor.",
+        "h1": "Die Konfigurations&shy;dateien, <em>eine pro Thema</em>.",
+        "lead": "Was auf den Installations-Stick gehört: WLAN, Passwörter, Apps, Lesezeichen, Hintergrundbild, Räume, Drucker und Netzlaufwerke. Jede Datei ist optional.",
+        "intro_head": "Eine kleine Datei pro Thema, alle optional",
+        "intro": [
+            "Die Einstellungen für die Geräte sind kleine Textdateien (JSON) auf dem Laufwerk <strong>GOLDFISH</strong> des Sticks, eine pro Thema. <strong>Jede Datei ist optional</strong>: Ohne Datei gilt die Voreinstellung, oder die Funktion bleibt aus.",
+            "Im Ordner <code>examples</code> auf jedem Stick liegt ein Beispiel jeder Datei. Die benötigten auf die <strong>oberste Ebene</strong> des Laufwerks kopieren, neben <code>inventory.csv</code>, und mit dem Editor, TextEdit oder einem anderen Texteditor anpassen.",
+        ],
+        "editor_head": "Einfacher: der Konfigurations-Editor",
+        "editor": "Der <a href=\"../../config/editor.html#de\"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>.",
+        "files_head": "Die Dateien",
+        "rules_head": "Regeln für jede Datei",
+        "rules": [
+            "Nur Dateien auf der obersten Ebene des Laufwerks GOLDFISH zählen; andere Dateien und Ordner werden nicht beachtet.",
+            "Texte in doppelten Anführungszeichen, <code>true</code>/<code>false</code> und Zahlen ohne, ein Komma zwischen den Einträgen, aber keins nach dem letzten, keine Kommentare.",
+            "Jede Datei außer <code>netdrives.json</code> beginnt mit <code>\"version\": 1</code>.",
+            "Unbekannte Schlüssel werden abgelehnt, damit ein Tippfehler nicht unbemerkt bleibt.",
+            "Der Installer prüft alle Dateien, bevor er etwas fragt oder löscht. Lässt sich eine Datei nicht verwenden, nennt er Datei, Zeile und Grund und hält an.",
+        ],
+        "later_head": "Die Einstellungen installierter Geräte ändern",
+        "later": [
+            "Jedes Gerät behält seine Dateien, ohne <code>secrets.json</code>. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.",
+            "Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> oder <code>secrets.json</code> behält das Gerät sein WLAN und seine Passwörter.",
+            "Geräte, die mit einem früheren Stick installiert wurden (mit der Datei <code>goldfish.env</code>), stellen ihre Einstellungen beim ersten Start nach dem Update einmal von selbst um. Ein früherer Stick mit <code>goldfish.env</code> funktioniert mit dem aktuellen Installer nicht mehr: stattdessen die Dateien dieser Seiten verwenden.",
+        ],
+        "windows_head": "Die Dateien unter Windows bearbeiten",
+        "windows": [
+            "Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als \u201eUnicode\u201c (UTF-16) gespeicherte Datei wird mit einer Meldung abgelehnt.",
+            "Blendet Windows Dateiendungen aus, heißt eine Kopie womöglich <code>apps.json.txt</code>. Das ist in Ordnung: Der Installer liest sie als <code>apps.json</code>. Groß- und Kleinschreibung im Namen spielen ebenfalls keine Rolle.",
+            "Das Hintergrundbild gehört neben <code>desktop.json</code>, unter dem Namen, den die Datei nennt, zum Beispiel <code>wallpaper.jpg</code>.",
+            "Den Stick in Windows auswerfen, bevor er abgezogen wird, damit die Dateien vollständig geschrieben sind.",
+        ],
+    },
+}
+
+# --- Layout ------------------------------------------------------------------------
+
+CSP = ("default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; "
+       "base-uri 'none'; form-action 'none'")
+
+
+def page_path(lang, topic):
+    """The site path of a page: "config/", "de/config/apps/"."""
+    return ("de/" if lang == "de" else "") + "config/" + (topic + "/" if topic else "")
+
+
+def rel(from_path, to_path):
+    """A relative link from the page at FROM_PATH to the site path TO_PATH."""
+    depth = from_path.count("/")
+    return "../" * depth + to_path if to_path or depth else "./"
+
+
+def docs_nav(lang, here, current):
+    """The documentation navigation for the page at site path HERE; CURRENT
+    is the key of the page (install, overview, a topic, editor)."""
+    ui = UI[lang]
+    prefix = "de/" if lang == "de" else ""
+    target = {"install": prefix + "install/", "overview": prefix + "config/",
+              "editor": "config/editor.html#" + lang}
+    for t in TOPICS:
+        target[t] = prefix + "config/" + t + "/"
+    out = ['<nav class="docs-nav" aria-label="' + ui["docs_nav"] + '">', '  <div class="wrap">']
+    for group, items in NAV:
+        out.append('    <div class="docs-group">')
+        out.append('      <span class="docs-group-title">' + ui[group] + "</span>")
+        out.append("      <ul>")
+        for key, label in items:
+            text = code(label) if label else ui[key]
+            href = rel(here, target[key])
+            if key == current:
+                out.append('        <li><a href="' + href + '" aria-current="page">' + text + "</a></li>")
+            else:
+                out.append('        <li><a href="' + href + '">' + text + "</a></li>")
+        out.append("      </ul>")
+        out.append("    </div>")
+    out += ["  </div>", "</nav>"]
+    return "\n".join(out)
+
+
+def page(lang, topic, title, description, h1, lead, body):
+    ui = UI[lang]
+    here = page_path(lang, topic)
+    other = page_path("en" if lang == "de" else "de", topic)
+    root = rel(here, "")
+    home = rel(here, "de/" if lang == "de" else "")
+    en_path, de_path = page_path("en", topic), page_path("de", topic)
+    head = [
+        "<!DOCTYPE html>",
+        '<html lang="' + lang + '" data-page-lang="' + lang + '"'
+        + ('' if lang == "de" else ' data-de-href="' + rel(here, de_path) + '"') + ">",
+        "<head>",
+        '  <meta charset="utf-8">',
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+        '  <meta http-equiv="Content-Security-Policy" content="' + CSP + '">',
+        '  <meta name="referrer" content="no-referrer">',
+        "  <title>" + title + "</title>",
+        '  <meta name="description" content="' + description + '">',
+        '  <link rel="canonical" href="' + SITE + here + '">',
+        '  <link rel="alternate" hreflang="en" href="' + SITE + en_path + '">',
+        '  <link rel="alternate" hreflang="de" href="' + SITE + de_path + '">',
+        '  <link rel="alternate" hreflang="x-default" href="' + SITE + en_path + '">',
+        '  <link rel="icon" href="' + root + 'favicon.svg" type="image/svg+xml">',
+        '  <link rel="icon" href="' + root + 'favicon-32.png" sizes="32x32" type="image/png">',
+        '  <link rel="apple-touch-icon" href="' + root + 'apple-touch-icon.png">',
+        '  <meta name="theme-color" content="#1B2B4B">',
+        '  <link rel="stylesheet" href="' + root + 'assets/style.css">',
+        '  <script src="' + root + 'assets/lang.js"></script>',
+        "</head>",
+        "<body>",
+        '  <a class="skip-link" href="#main">' + ui["skip"] + "</a>",
+        "",
+        '  <div class="top">',
+        '    <header class="wrap site-header">',
+        '      <a class="brand" href="' + home + '" aria-label="' + ui["home"] + '">',
+        '        <img src="' + root + 'img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">',
+        "      </a>",
+        '      <div class="header-links">',
+        '        <nav class="site-nav" aria-label="' + ui["main_nav"] + '">',
+        '          <a href="' + rel(here, ("de/" if lang == "de" else "") + "install/") + '" aria-current="true">' + ui["docs"] + "</a>",
+        '          <a href="' + home + '#download">' + ui["download"] + "</a>",
+        "        </nav>",
+        '        <nav class="lang-switch" aria-label="' + ui["language"] + '">',
+    ]
+    if lang == "en":
+        head += ['          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>',
+                 '          <a href="' + rel(here, other) + '" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>']
+    else:
+        head += ['          <a href="' + rel(here, other) + '" hreflang="en" lang="en" data-set-lang="en">English</a>',
+                 '          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>']
+    head += [
+        "        </nav>",
+        "      </div>",
+        "    </header>",
+        "",
+        '    <div class="wrap page-hero">',
+        "      <h1>" + h1 + "</h1>",
+        '      <p class="lead">' + lead + "</p>",
+        "    </div>",
+        "",
+        '    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>',
+        "  </div>",
+        "",
+        indent(docs_nav(lang, here, topic or "overview"), 2),
+        "",
+        '  <main id="main">',
+    ]
+    foot = [
+        "  </main>",
+        "",
+        '  <footer class="site-footer">',
+        '    <div class="wrap footer-grid">',
+        "      <div>",
+        '        <a class="brand" href="' + home + '" aria-label="' + ui["home"] + '">',
+        "          <picture>",
+        '            <source srcset="' + root + 'img/logo-dark.svg" media="(prefers-color-scheme: dark)">',
+        '            <img src="' + root + 'img/logo.svg" alt="Goldfish OS" width="117" height="32">',
+        "          </picture>",
+        "        </a>",
+        "        <p>" + ui["footer_licence"] + "</p>",
+        "        <p>" + ui["footer_photo"] + "</p>",
+        "        <p>" + ui["footer_privacy"] + "</p>",
+        "      </div>",
+        "      <ul>",
+        '        <li><a href="' + REPO_URL + '">Repository</a></li>',
+        '        <li><a href="' + REPO_URL + '/blob/main/docs/SPEC.md"' + (' hreflang="en"' if lang == "de" else "") + ">" + ui["spec"] + "</a></li>",
+        '        <li><a href="' + REPO_URL + '/releases">Releases</a></li>',
+        '        <li><a href="' + rel(here, other) + '" hreflang="' + ("en" if lang == "de" else "de") + '" lang="'
+        + ("en" if lang == "de" else "de") + '" data-set-lang="' + ("en" if lang == "de" else "de") + '">' + ui["other"] + "</a></li>",
+        "      </ul>",
+        "    </div>",
+        "  </footer>",
+        "</body>",
+        "</html>",
+        "",
+    ]
+    return "\n".join(head) + "\n" + indent(body, 4) + "\n" + "\n".join(foot)
+
+
+def indent(text, n):
+    """TEXT indented by N spaces, except the lines inside <pre> (its
+    content is shown as it is)."""
+    pad, out, inside = " " * n, [], False
+    for line in text.split("\n"):
+        out.append(pad + line if line and not inside else line)
+        if "<pre" in line and "</pre>" not in line:
+            inside = True
+        elif "</pre>" in line:
+            inside = False
+    return "\n".join(out)
+
+
+def section(sid, eyebrow, heading, inner, cls="page-section"):
+    return "\n".join([
+        '<section class="' + cls + '" id="' + sid + '" aria-labelledby="' + sid + '-title">',
+        '  <div class="wrap">',
+        '    <div class="section-head">',
+        ('      <span class="eyebrow">' + eyebrow + "</span>") if eyebrow else "",
+        '      <h2 id="' + sid + '-title">' + heading + "</h2>",
+        "    </div>",
+        indent(inner, 4),
+        "  </div>",
+        "</section>",
+    ]).replace("\n\n", "\n")
+
+
+def paragraphs(items):
+    return "\n".join("<p>" + p + "</p>" for p in items)
+
+
+def pre(text, attr):
+    return '<pre class="code" ' + attr + ">" + E(text.rstrip("\n"), quote=True) + "</pre>"
+
+
+# --- The pages ---------------------------------------------------------------------
+
+def message(topic, text, lang):
+    """The installer's message for TEXT as TOPIC.json, in LANG."""
+    name = topic + ".json"
+    try:
+        doc = goldfish_config.parse(name, text.encode())
+        problems = goldfish_config.check_document(topic, doc)
+    except goldfish_config.ConfigError as error:
+        problems = error.problems
+    if not problems:
+        raise SystemExit(f"site-docs: the mistake for {name} is no mistake:\n{text}")
+    return problems[0].text(lang == "de")
+
+
+def example(topic):
+    with open(os.path.join(EXAMPLES, topic + ".json"), encoding="utf-8") as f:
+        return f.read()
+
+
+def topic_page(lang, topic):
+    ui, t = UI[lang], T[topic][lang]
+    name = topic + ".json"
+    parts = []
+    purpose = paragraphs(t["purpose"]) + '\n<p class="without"><b>' + ui["without"] + "</b> " + t["without"] + "</p>"
+    parts.append(section("purpose", name, ui["purpose"], '<div class="card prose">\n' + indent(purpose, 2) + "\n</div>"))
+    for number, (heading, items) in enumerate(t.get("sections", [])):
+        parts.append(section("more-" + str(number + 1), "", heading, '<div class="card prose">\n' + indent(paragraphs(items), 2) + "\n</div>"))
+    parts.append(section("minimal", "", ui["minimal"], pre(T[topic]["minimal"], 'data-minimal="' + name + '"')))
+    rows = []
+    for key, kind, desc, default in t["keys"]:
+        rows.append('  <div><dt><code>' + E(key) + '</code> <span class="type">' + kind + "</span></dt><dd>" + desc
+                    + ' <span class="default">' + ui["default"] + " " + default + "</span></dd></div>")
+    keys = '<dl class="keys" data-file="' + name + '">\n' + "\n".join(rows) + "\n</dl>"
+    if t.get("extra_keys"):
+        keys += '\n<p class="note">' + t["extra_keys"] + "</p>"
+    parts.append(section("keys", "", ui["keys"], keys))
+    parts.append(section("example", "", ui["full"],
+                         '<p class="note">' + ui["on_stick"] + ": <code>examples/" + name + "</code></p>\n"
+                         + pre(example(topic), 'data-example="' + name + '"')))
+    mistakes = []
+    for words, text in T[topic]["mistakes"]:
+        mistakes += ['<div class="mistake card">', "  <h3>" + E(words[lang]) + "</h3>",
+                     "  " + pre(text, 'data-mistake="' + name + '"'),
+                     '  <p class="message"><b>' + ui["message"] + ":</b> <samp>" + E(message(topic, text, lang)) + "</samp></p>",
+                     "</div>"]
+    parts.append(section("mistakes", "", ui["mistakes"], '<div class="mistakes">\n' + indent("\n".join(mistakes), 2) + "\n</div>"))
+    index = TOPICS.index(topic)
+    nxt = TOPICS[index + 1] if index + 1 < len(TOPICS) else None
+    links = ['<a href="../">' + ui["back"] + "</a>"]
+    if nxt:
+        links.append(ui["next"] + ' <a href="../' + nxt + '/">' + code(nxt + ".json") + "</a>")
+    parts.append('<div class="wrap docs-pager">\n  <p>' + " · ".join(links) + "</p>\n  <p class=\"note\">" + ui["readme_note"] + "</p>\n</div>")
+    title = name + " – " + t["title"] + " – Goldfish OS"
+    return page(lang, topic, E(title), E(t["lead"], quote=True), "<code>" + name + "</code> " + t["title"], t["lead"], "\n\n".join(parts))
+
+
+def overview_page(lang):
+    ui, o = UI[lang], OVERVIEW[lang]
+    parts = []
+    intro = paragraphs(o["intro"])
+    parts.append(section("package", "", o["intro_head"], '<div class="card prose">\n' + indent(intro, 2) + "\n</div>"))
+    parts.append(section("editor", "", o["editor_head"], '<div class="callout">\n  <p>' + o["editor"] + "</p>\n</div>"))
+    cards = []
+    for topic in TOPICS:
+        t = T[topic][lang]
+        cards.append('<li class="card" id="' + topic + '"><a href="' + topic + '/"><code>' + topic + '.json</code></a><span>' + t["title"]
+                     + '</span><span class="without"><b>' + ui["without"] + "</b> " + t["without"] + "</span></li>")
+    parts.append(section("files", "", o["files_head"], '<ul class="config-overview">\n' + indent("\n".join(cards), 2) + "\n</ul>\n"
+                         + '<div class="callout">\n  <h3>' + o["rules_head"] + "</h3>\n  <ul>\n"
+                         + "\n".join("    <li>" + r + "</li>" for r in o["rules"]) + "\n  </ul>\n</div>"))
+    parts.append(section("later", "", o["later_head"], '<div class="card prose">\n' + indent(paragraphs(o["later"]), 2) + "\n</div>"))
+    parts.append(section("windows", "", o["windows_head"], '<div class="card prose">\n  <ul>\n'
+                         + "\n".join("    <li>" + w + "</li>" for w in o["windows"]) + "\n  </ul>\n</div>\n<p class=\"note\">"
+                         + ui["readme_note"] + "</p>", cls="page-section fork"))
+    return page(lang, None, o["title"], o["description"], o["h1"], o["lead"], "\n\n".join(parts))
+
+
+def outputs():
+    """{path: text} of every page this script writes."""
+    files = {}
+    for lang in ("en", "de"):
+        base = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), "config")
+        files[os.path.join(base, "index.html")] = overview_page(lang)
+        for topic in TOPICS:
+            files[os.path.join(base, topic, "index.html")] = topic_page(lang, topic)
+        install = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), "install", "index.html")
+        with open(install, encoding="utf-8") as f:
+            text = f.read()
+        start, end = "<!-- docs-nav -->\n", "  <!-- /docs-nav -->"
+        a, b = text.find(start), text.find(end)
+        if a < 0 or b < 0:
+            raise SystemExit(f"site-docs: {install} has no <!-- docs-nav --> ... <!-- /docs-nav --> part.")
+        nav = indent(docs_nav(lang, ("de/" if lang == "de" else "") + "install/", "install"), 2) + "\n"
+        files[install] = text[:a + len(start)] + nav + text[b:]
+    return files
+
+
+def main():
+    check = "--check" in sys.argv[1:]
+    stale = []
+    for path, text in outputs().items():
+        try:
+            with open(path, encoding="utf-8") as f:
+                current = f.read()
+        except FileNotFoundError:
+            current = None
+        if current == text:
+            continue
+        if check:
+            stale.append(os.path.relpath(path, REPO))
+        else:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            print("wrote", os.path.relpath(path, REPO))
+    if stale:
+        sys.exit("These pages are not up to date; run python3 build/site-docs.py:\n  " + "\n  ".join(stale))
+
+
+if __name__ == "__main__":
+    main()

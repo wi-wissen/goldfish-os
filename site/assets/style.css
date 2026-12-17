@@ -229,7 +229,8 @@ code {
   background: rgba(242, 244, 248, 0.1);
 }
 
-.site-nav a[aria-current="page"] {
+.site-nav a[aria-current="page"],
+.site-nav a[aria-current="true"] {
   color: var(--hero-text);
   text-decoration: underline;
   text-decoration-color: var(--amber);
@@ -259,6 +260,12 @@ code {
 /* German headline: slightly smaller so "Der Schulrechner," stays on one line. */
 html[lang="de"] .hero h1 {
   font-size: clamp(2rem, -0.7rem + 6.1vw, 3.9rem);
+}
+
+/* A file name in a page heading: amber on the navy hero, like the headline accents. */
+.page-hero h1 code {
+  color: var(--amber);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .hero .lead {
@@ -1372,6 +1379,102 @@ pre.code {
   .keys > div {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Documentation: navigation, pages of the configuration files */
+
+.docs-nav {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+
+.docs-nav .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.docs-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+}
+
+.docs-group-title {
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.docs-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+}
+
+.docs-group a {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+
+.docs-group a:hover {
+  background: var(--surface-2);
+}
+
+.docs-group a[aria-current="page"] {
+  background: var(--navy);
+  color: var(--light);
+}
+
+.docs-group a[aria-current="page"] code {
+  background: none;
+  color: inherit;
+}
+
+.docs-group code {
+  background: none;
+  padding: 0;
+  font-size: 0.92em;
+}
+
+.prose .without {
+  color: var(--muted);
+}
+
+.mistakes {
+  display: grid;
+  gap: 1rem;
+}
+
+.mistake h3 {
+  font-size: 1.05rem;
+  margin: 0 0 0.5rem;
+}
+
+.mistake .message {
+  margin: 0;
+}
+
+.mistake samp {
+  font-family: ui-monospace, "Cascadia Mono", "Liberation Mono", Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.docs-pager {
+  padding-bottom: 2rem;
 }
 
 /* Footer */

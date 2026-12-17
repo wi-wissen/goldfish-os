@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/config/rooms/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>rooms.json – Rooms and their printers – Goldfish OS</title>
+  <meta name="description" content="The school&#x27;s rooms, offered as a list in the installer, and the printers of each room.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/config/rooms/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/rooms/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/rooms/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/rooms/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/config/rooms/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>rooms.json</code> Rooms and their printers</h1>
+      <p class="lead">The school's rooms, offered as a list in the installer, and the printers of each room.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/" aria-current="page"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">rooms.json</span>
+          <h2 id="purpose-title">What it is for</h2>
+        </div>
+        <div class="card prose">
+          <p>With <code>rooms.json</code> the installer shows the rooms as a numbered list: type the number of the room, or 0 for another room and then its name. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.</p>
+          <p>Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.</p>
+          <p><strong>With this file the automatic search for printers in the network is off</strong>, also when the file lists no printers. Without the file every printer that announces itself in the network appears.</p>
+          <p class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">The smallest useful file</h2>
+        </div>
+        <pre class="code" data-minimal="rooms.json">{
+  &quot;version&quot;: 1,
+  &quot;rooms&quot;: [
+    { &quot;name&quot;: &quot;r204&quot;, &quot;printers&quot;: [&quot;Room-204&quot;] },
+    { &quot;name&quot;: &quot;r205&quot;, &quot;printers&quot;: [&quot;Room-204&quot;] }
+  ],
+  &quot;printers&quot;: [
+    { &quot;name&quot;: &quot;Room-204&quot;, &quot;uri&quot;: &quot;ipp://192.168.10.25/ipp/print&quot; }
+  ]
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Every key</h2>
+        </div>
+        <dl class="keys" data-file="rooms.json">
+          <div><dt><code>rooms[].name</code> <span class="type">text</span></dt><dd>The room as in the device name: letters a-z and digits; unique. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>rooms[].printers</code> <span class="type">list of printer names</span></dt><dd>The room's printers; the first is the default printer. Each must be in <code>printers</code>. <span class="default">Default: no printer</span></dd></div>
+          <div><dt><code>printers[].name</code> <span class="type">text</span></dt><dd>Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces; unique. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>printers[].uri</code> <span class="type">text</span></dt><dd><code>ipp://</code> or <code>ipps://</code> address of the printer. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>printers[].description</code> <span class="type">text</span></dt><dd>Name shown in print dialogs. <span class="default">Default: the queue name</span></dd></div>
+          <div><dt><code>printers[].location</code> <span class="type">text</span></dt><dd>Location shown in print dialogs. <span class="default">Default: empty</span></dd></div>
+          <div><dt><code>default_printers</code> <span class="type">list of printer names</span></dt><dd>The printers of a device whose room is not in <code>rooms</code>. <span class="default">Default: no printer</span></dd></div>
+        </dl>
+        <p class="note">Other keys in a room are ignored, so that later versions can add to a room.</p>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Full example</h2>
+        </div>
+        <p class="note">On the stick: <code>examples/rooms.json</code></p>
+        <pre class="code" data-example="rooms.json">{
+  &quot;version&quot;: 1,
+  &quot;rooms&quot;: [
+    { &quot;name&quot;: &quot;r204&quot;, &quot;printers&quot;: [&quot;Room-204&quot;, &quot;Staff-Room&quot;] },
+    { &quot;name&quot;: &quot;r205&quot;, &quot;printers&quot;: [&quot;Room-204&quot;] },
+    { &quot;name&quot;: &quot;library&quot; }
+  ],
+  &quot;printers&quot;: [
+    {
+      &quot;name&quot;: &quot;Room-204&quot;,
+      &quot;uri&quot;: &quot;ipp://192.168.10.25/ipp/print&quot;,
+      &quot;description&quot;: &quot;Printer in room 204&quot;,
+      &quot;location&quot;: &quot;Room 204&quot;
+    },
+    {
+      &quot;name&quot;: &quot;Staff-Room&quot;,
+      &quot;uri&quot;: &quot;ipps://printer-staff.school.example/ipp/print&quot;,
+      &quot;description&quot;: &quot;Printer in the staff room&quot;,
+      &quot;location&quot;: &quot;Staff room&quot;
+    }
+  ],
+  &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Common mistakes</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>A room names a printer that is not in &quot;printers&quot;</h3>
+            <pre class="code" data-mistake="rooms.json">{
+  &quot;version&quot;: 1,
+  &quot;rooms&quot;: [
+    { &quot;name&quot;: &quot;r204&quot;, &quot;printers&quot;: [&quot;Room-205&quot;] }
+  ],
+  &quot;printers&quot;: [
+    { &quot;name&quot;: &quot;Room-204&quot;, &quot;uri&quot;: &quot;ipp://192.168.10.25/ipp/print&quot; }
+  ]
+}</pre>
+            <p class="message"><b>The message:</b> <samp>rooms.json, line 4: there is no printer &quot;Room-205&quot; in &quot;printers&quot;.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>The address of the printer&#x27;s web page instead of ipp://</h3>
+            <pre class="code" data-mistake="rooms.json">{
+  &quot;version&quot;: 1,
+  &quot;printers&quot;: [
+    { &quot;name&quot;: &quot;Room-204&quot;, &quot;uri&quot;: &quot;http://192.168.10.25&quot; }
+  ]
+}</pre>
+            <p class="message"><b>The message:</b> <samp>rooms.json, line 4: &quot;http://192.168.10.25&quot; is not an ipp:// or ipps:// address (driverless printing, for example ipp://192.168.10.25/ipp/print).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>A space in the printer&#x27;s name</h3>
+            <pre class="code" data-mistake="rooms.json">{
+  &quot;version&quot;: 1,
+  &quot;printers&quot;: [
+    { &quot;name&quot;: &quot;Room 204&quot;, &quot;uri&quot;: &quot;ipp://192.168.10.25/ipp/print&quot; }
+  ]
+}</pre>
+            <p class="message"><b>The message:</b> <samp>rooms.json, line 4: &quot;name&quot; may only contain letters, digits, &quot;-&quot;, &quot;_&quot; and &quot;.&quot; (no spaces).</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">All files</a> · Next: <a href="../netdrives/"><code>netdrives.json</code></a></p>
+      <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package">README on GitHub</a>.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/config/rooms/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

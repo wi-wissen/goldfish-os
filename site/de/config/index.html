@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Die Konfigurationsdateien – Goldfish OS</title>
-  <meta name="description" content="Referenz der Konfigurationsdateien auf dem Installations-Stick von Goldfish OS: eine optionale JSON-Datei pro Thema, jeder Schlüssel, vollständige Beispiele.">
+  <meta name="description" content="So wird der Installations-Stick von Goldfish OS eingerichtet: eine kleine Textdatei pro Thema, jede optional, mit Beispielen und einem Editor.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/">
@@ -23,14 +23,13 @@
 
   <div class="top">
     <header class="wrap site-header">
-      <a class="brand" href="../" aria-label="Goldfish OS – Startseite">
+      <a class="brand" href="../../de/" aria-label="Goldfish OS – Startseite">
         <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
-          <a href="../install/">Installation</a>
-          <a href="./" aria-current="page">Konfiguration</a>
-          <a href="../#download">Download</a>
+          <a href="../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
           <a href="../../config/" hreflang="en" lang="en" data-set-lang="en">English</a>
@@ -47,23 +46,68 @@
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
   </div>
 
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../de/config/" aria-current="page">Überblick</a></li>
+          <li><a href="../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../de/config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
   <main id="main">
     <section class="page-section" id="package" aria-labelledby="package-title">
       <div class="wrap">
         <div class="section-head">
-          <span class="eyebrow">Das Paket</span>
-          <h2 id="package-title">Eine Datei pro Thema, alle optional</h2>
-          <p>Die Einstellungen für die Geräte, die von einem Stick installiert werden, sind JSON-Dateien auf seinem Laufwerk <strong>GOLDFISH</strong>. Jede Datei regelt ein Thema. <strong>Jede Datei ist optional</strong>: Ohne Datei gilt die Voreinstellung, oder die Funktion bleibt aus. Im Ordner <code>examples</code> auf jedem Stick liegt ein Beispiel jeder Datei; die benötigten auf die oberste Ebene des Laufwerks kopieren, neben <code>inventory.csv</code>, und anpassen.</p>
-          <p>Oder den <a href="../../config/editor.html#de"><strong>Konfigurations-Editor</strong></a> verwenden: Er füllt die Dateien im Browser aus und prüft sie mit denselben Regeln wie der Installer, und nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>.</p>
+          <h2 id="package-title">Eine kleine Datei pro Thema, alle optional</h2>
+        </div>
+        <div class="card prose">
+          <p>Die Einstellungen für die Geräte sind kleine Textdateien (JSON) auf dem Laufwerk <strong>GOLDFISH</strong> des Sticks, eine pro Thema. <strong>Jede Datei ist optional</strong>: Ohne Datei gilt die Voreinstellung, oder die Funktion bleibt aus.</p>
+          <p>Im Ordner <code>examples</code> auf jedem Stick liegt ein Beispiel jeder Datei. Die benötigten auf die <strong>oberste Ebene</strong> des Laufwerks kopieren, neben <code>inventory.csv</code>, und mit dem Editor, TextEdit oder einem anderen Texteditor anpassen.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="editor" aria-labelledby="editor-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="editor-title">Einfacher: der Konfigurations-Editor</h2>
+        </div>
+        <div class="callout">
+          <p>Der <a href="../../config/editor.html#de"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="files" aria-labelledby="files-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="files-title">Die Dateien</h2>
         </div>
         <ul class="config-overview">
-          <li class="card"><a href="#device"><code>device.json</code></a><span>Raum und Nummer eines Geräts</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach Raum und Nummer.</span></li>
-          <li class="card"><a href="#network"><code>network.json</code></a><span>WLAN</span><span class="without"><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</span></li>
-          <li class="card"><a href="#secrets"><code>secrets.json</code></a><span>Admin-Passwort, WLAN-Passwort</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.</span></li>
-          <li class="card"><a href="#apps"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</span></li>
-          <li class="card"><a href="#desktop"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
-          <li class="card"><a href="#rooms"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden.</span></li>
-          <li class="card"><a href="#netdrives"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke, kein Anmeldefenster.</span></li>
+          <li class="card" id="device"><a href="device/"><code>device.json</code></a><span>Raum und Nummer eines Geräts</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach Raum und Nummer.</span></li>
+          <li class="card" id="network"><a href="network/"><code>network.json</code></a><span>WLAN</span><span class="without"><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</span></li>
+          <li class="card" id="secrets"><a href="secrets/"><code>secrets.json</code></a><span>Admin-Passwort, WLAN-Passwort</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.</span></li>
+          <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</span></li>
+          <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
+          <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</span></li>
+          <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</span></li>
         </ul>
         <div class="callout">
           <h3>Regeln für jede Datei</h3>
@@ -78,187 +122,15 @@
       </div>
     </section>
 
-    <section class="page-section" id="reference" aria-labelledby="reference-title">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="eyebrow">Referenz</span>
-          <h2 id="reference-title">Jede Datei und jeder Schlüssel</h2>
-        </div>
-        <div class="config-files">
-          <article class="card" id="device">
-            <h3><code>device.json</code></h3>
-            <p>Raum und Nummer <strong>eines</strong> Geräts. Das Gerät heißt <code>&lt;Raum&gt;-&lt;Nummer&gt;</code>, zum Beispiel <code>r204-07</code>. Nur auf einem Stick für ein einzelnes Gerät verwenden.</p>
-            <p><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach Raum und Nummer.</p>
-            <h4>Schlüssel</h4>
-            <dl class="keys">
-              <div><dt><code>room</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Großbuchstaben werden klein. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-              <div><dt><code>number</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-            </dl>
-            <h4>Beispiel</h4>
-            <pre class="code" data-example="device.json">{
-  &quot;version&quot;: 1,
-  &quot;room&quot;: &quot;r204&quot;,
-  &quot;number&quot;: &quot;07&quot;
-}</pre>
-          </article>
-          <article class="card" id="network">
-            <h3><code>network.json</code></h3>
-            <p>Das WLAN, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal oder ein offenes Netz. WLAN mit Benutzernamen (802.1X, Enterprise) wird nicht unterstützt.</p>
-            <p><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</p>
-            <h4>Schlüssel</h4>
-            <dl class="keys">
-              <div><dt><code>wifi.ssid</code> <span class="type">Text</span></dt><dd>Der Name des Netzes, höchstens 32 Byte. <span class="default">Voreinstellung: Pflicht in <code>wifi</code></span></dd></div>
-              <div><dt><code>wifi.hidden</code> <span class="type"><code>true</code> oder <code>false</code></span></dt><dd><code>true</code>, wenn das Netz seinen Namen nicht anzeigt. <span class="default">Voreinstellung: <code>false</code></span></dd></div>
-            </dl>
-            <h4>Beispiel</h4>
-            <pre class="code" data-example="network.json">{
-  &quot;version&quot;: 1,
-  &quot;wifi&quot;: {
-    &quot;ssid&quot;: &quot;School Wi-Fi&quot;,
-    &quot;hidden&quot;: false
-  }
-}</pre>
-          </article>
-          <article class="card" id="secrets">
-            <h3><code>secrets.json</code></h3>
-            <p>Die Passwörter. Sie werden auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert; sie setzen nur das Konto <code>admin</code>, das Passwort des Bootmenüs und die WLAN-Verbindung. <strong>Den Stick sicher aufbewahren.</strong></p>
-            <p><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.</p>
-            <h4>Schlüssel</h4>
-            <dl class="keys">
-              <div><dt><code>admin_password</code> <span class="type">Text</span></dt><dd>Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>. <span class="default">Voreinstellung: wird gefragt</span></dd></div>
-              <div><dt><code>wifi_password</code> <span class="type">Text</span></dt><dd>8 bis 63 Zeichen, oder <code>""</code> für ein offenes Netz. <span class="default">Voreinstellung: wird gefragt (nur mit WLAN)</span></dd></div>
-            </dl>
-            <h4>Beispiel</h4>
-            <pre class="code" data-example="secrets.json">{
-  &quot;version&quot;: 1,
-  &quot;admin_password&quot;: &quot;change-me&quot;,
-  &quot;wifi_password&quot;: &quot;wifi-password&quot;
-}</pre>
-          </article>
-          <article class="card" id="apps">
-            <h3><code>apps.json</code></h3>
-            <p>Ändert die App-Liste des Systems für die Geräte dieses Sticks: <code>add</code> und <code>remove</code>, oder <code>apps</code>, das die ganze Liste ersetzt. Ein Eintrag ist eine Flatpak-App-ID von Flathub (zum Beispiel <code>org.gnome.Calculator</code>) oder die <code>https://</code>-Adresse einer <code>.flatpakref</code>-Datei. Apps, die nicht mehr in der Liste stehen, werden deinstalliert. Bevor er etwas löscht, prüft der Installer auch, ob die Quellen dieser Apps erreichbar sind.</p>
-            <p><b>Ohne die Datei:</b> Die App-Liste des Systems.</p>
-            <h4>Schlüssel</h4>
-            <dl class="keys">
-              <div><dt><code>add</code> <span class="type">Liste von Texten</span></dt><dd>App-IDs oder <code>.flatpakref</code>-Adressen, die zur Liste des Systems kommen. <span class="default">Voreinstellung: keine</span></dd></div>
-              <div><dt><code>remove</code> <span class="type">Liste von Texten</span></dt><dd>Einträge, die aus der Liste des Systems entfernt werden. <span class="default">Voreinstellung: keine</span></dd></div>
-              <div><dt><code>apps</code> <span class="type">Liste von Texten</span></dt><dd>Die ganze Liste statt der des Systems; nicht zusammen mit <code>add</code> oder <code>remove</code>. <span class="default">Voreinstellung: die Liste des Systems</span></dd></div>
-            </dl>
-            <h4>Beispiel</h4>
-            <pre class="code" data-example="apps.json">{
-  &quot;version&quot;: 1,
-  &quot;add&quot;: [&quot;org.gnome.Characters&quot;],
-  &quot;remove&quot;: [&quot;org.nickvision.tubeconverter&quot;]
-}</pre>
-          </article>
-          <article class="card" id="desktop">
-            <h3><code>desktop.json</code></h3>
-            <p>Firefox-Lesezeichen, Hintergrundbild und Zeigergeschwindigkeiten des gemeinsamen Kontos. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.</p>
-            <p><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</p>
-            <h4>Schlüssel</h4>
-            <dl class="keys">
-              <div><dt><code>bookmarks</code> <span class="type">Liste von <code>{"title", "url"}</code></span></dt><dd>Lesezeichen in der Firefox-Leiste; <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>. <span class="default">Voreinstellung: keine</span></dd></div>
-              <div><dt><code>wallpaper</code> <span class="type">Text</span></dt><dd>Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB. <span class="default">Voreinstellung: Hintergrundbild des Systems</span></dd></div>
-              <div><dt><code>pointer.touchpad_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 (langsam) bis 1.0 (schnell). <span class="default">Voreinstellung: <code>TOUCHPAD_SPEED</code> aus <code>school.env</code></span></dd></div>
-              <div><dt><code>pointer.mouse_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 bis 1.0. <span class="default">Voreinstellung: <code>MOUSE_SPEED</code> aus <code>school.env</code></span></dd></div>
-            </dl>
-            <h4>Beispiel</h4>
-            <pre class="code" data-example="desktop.json">{
-  &quot;version&quot;: 1,
-  &quot;bookmarks&quot;: [
-    { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de&quot; },
-    { &quot;title&quot;: &quot;Timetable&quot;, &quot;url&quot;: &quot;https://example.org/plan&quot; }
-  ],
-  &quot;wallpaper&quot;: &quot;wallpaper.jpg&quot;,
-  &quot;pointer&quot;: {
-    &quot;touchpad_speed&quot;: 0.3,
-    &quot;mouse_speed&quot;: 0.0
-  }
-}</pre>
-          </article>
-          <article class="card" id="rooms">
-            <h3><code>rooms.json</code></h3>
-            <p>Die Räume der Schule und ihre Drucker. Mit dieser Datei bietet die Installation die Räume als Liste an (mit „anderer Raum“ für freie Eingabe), ein Gerät richtet nur die Drucker seines Raums ein, und die automatische Suche nach Druckern im Netz ist aus. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören. Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria, das kann fast jeder Netzwerkdrucker seit etwa 2015) und erreichbar sein: Das Gerät fragt ihn nach seinen Fähigkeiten und versucht es später noch einmal, wenn er nicht erreichbar ist. Weitere Schlüssel in einem Raum werden ignoriert, damit spätere Versionen einem Raum etwas hinzufügen können.</p>
-            <p><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</p>
-            <h4>Schlüssel</h4>
-            <dl class="keys">
-              <div><dt><code>rooms[].name</code> <span class="type">Text</span></dt><dd>Der Raum wie im Gerätenamen: Buchstaben a-z und Ziffern; eindeutig. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-              <div><dt><code>rooms[].printers</code> <span class="type">Liste von Druckernamen</span></dt><dd>Die Drucker des Raums; der erste ist der Standarddrucker. Jeder muss in <code>printers</code> stehen. <span class="default">Voreinstellung: kein Drucker</span></dd></div>
-              <div><dt><code>printers[].name</code> <span class="type">Text</span></dt><dd>Name der Warteschlange: Buchstaben, Ziffern, <code>-</code>, <code>_</code>, <code>.</code>, keine Leerzeichen; eindeutig. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-              <div><dt><code>printers[].uri</code> <span class="type">Text</span></dt><dd><code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-              <div><dt><code>printers[].description</code> <span class="type">Text</span></dt><dd>Name in den Druckdialogen. <span class="default">Voreinstellung: der Name der Warteschlange</span></dd></div>
-              <div><dt><code>printers[].location</code> <span class="type">Text</span></dt><dd>Standort in den Druckdialogen. <span class="default">Voreinstellung: leer</span></dd></div>
-              <div><dt><code>default_printers</code> <span class="type">Liste von Druckernamen</span></dt><dd>Die Drucker eines Geräts, dessen Raum nicht in <code>rooms</code> steht. <span class="default">Voreinstellung: kein Drucker</span></dd></div>
-            </dl>
-            <h4>Beispiel</h4>
-            <pre class="code" data-example="rooms.json">{
-  &quot;version&quot;: 1,
-  &quot;rooms&quot;: [
-    { &quot;name&quot;: &quot;r204&quot;, &quot;printers&quot;: [&quot;Room-204&quot;, &quot;Staff-Room&quot;] },
-    { &quot;name&quot;: &quot;r205&quot;, &quot;printers&quot;: [&quot;Room-204&quot;] },
-    { &quot;name&quot;: &quot;library&quot; }
-  ],
-  &quot;printers&quot;: [
-    {
-      &quot;name&quot;: &quot;Room-204&quot;,
-      &quot;uri&quot;: &quot;ipp://192.168.10.25/ipp/print&quot;,
-      &quot;description&quot;: &quot;Printer in room 204&quot;,
-      &quot;location&quot;: &quot;Room 204&quot;
-    },
-    {
-      &quot;name&quot;: &quot;Staff-Room&quot;,
-      &quot;uri&quot;: &quot;ipps://printer-staff.school.example/ipp/print&quot;,
-      &quot;description&quot;: &quot;Printer in the staff room&quot;,
-      &quot;location&quot;: &quot;Staff room&quot;
-    }
-  ],
-  &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
-}</pre>
-          </article>
-          <article class="card" id="netdrives">
-            <h3><code>netdrives.json</code></h3>
-            <p>Netzlaufwerke für das Anmeldefenster „Meine Dateien“: Zu Beginn der Sitzung melden sich Schüler und Lehrkräfte mit Benutzername und Passwort an, und die Laufwerke des Schulservers (SMB, Windows-Freigaben) oder einer WebDAV-Cloud erscheinen in Dateien und in den Dateidialogen der Apps, bis sie sich abmelden oder das Gerät neu startet. Das Passwort wird nie gespeichert. Anders als die übrigen Dateien ist sie eine Liste von Servern und hat kein <code>"version"</code>. Eine <code>url</code> enthält keine Leerzeichen (<code>%20</code> schreiben), keinen Benutzernamen vor dem Server und kein <code>?</code> oder <code>#</code>.</p>
-            <p><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</p>
-            <h4>Schlüssel</h4>
-            <dl class="keys">
-              <div><dt><code>[].name</code> <span class="type">Text</span></dt><dd>Name des Servers im Fenster. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-              <div><dt><code>[].domain</code> <span class="type">Text</span></dt><dd>Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>). <span class="default">Voreinstellung: keine</span></dd></div>
-              <div><dt><code>[].drives[].name</code> <span class="type">Text</span></dt><dd>Name des Laufwerks. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-              <div><dt><code>[].drives[].url</code> <span class="type">Text</span></dt><dd><code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-            </dl>
-            <h4>Beispiel</h4>
-            <pre class="code" data-example="netdrives.json">[
-  {
-    &quot;name&quot;: &quot;School server&quot;,
-    &quot;domain&quot;: &quot;SCHOOL&quot;,
-    &quot;drives&quot;: [
-      { &quot;name&quot;: &quot;My files&quot;, &quot;url&quot;: &quot;smb://server.school.example/{user}$&quot; },
-      { &quot;name&quot;: &quot;Shared&quot;, &quot;url&quot;: &quot;smb://server.school.example/shared&quot; }
-    ]
-  },
-  {
-    &quot;name&quot;: &quot;School cloud&quot;,
-    &quot;drives&quot;: [
-      { &quot;name&quot;: &quot;Cloud&quot;, &quot;url&quot;: &quot;davs://cloud.school.example/remote.php/dav/files/{user}/&quot; }
-    ]
-  }
-]</pre>
-          </article>
-        </div>
-      </div>
-    </section>
-
     <section class="page-section" id="later" aria-labelledby="later-title">
       <div class="wrap">
         <div class="section-head">
-          <span class="eyebrow">Später</span>
-          <h2 id="later-title">Einstellungen installierter Geräte ändern</h2>
+          <h2 id="later-title">Die Einstellungen installierter Geräte ändern</h2>
         </div>
         <div class="card prose">
-          <p>Jedes Gerät behält seine angewendeten Dateien, ohne <code>secrets.json</code>, in <code>/etc/goldfish/config/</code>. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema; Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild ändert es direkt.</p>
+          <p>Jedes Gerät behält seine Dateien, ohne <code>secrets.json</code>. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.</p>
           <p>Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> oder <code>secrets.json</code> behält das Gerät sein WLAN und seine Passwörter.</p>
-          <p>Geräte, die mit einem früheren Stick installiert wurden (mit der Datei <code>goldfish.env</code>), stellen ihre Einstellungen beim ersten Start nach dem Update einmal von selbst um; für sie ändert sich nichts. Ein früherer Stick mit <code>goldfish.env</code> funktioniert mit dem aktuellen Installer nicht mehr: stattdessen die Dateien auf dieser Seite verwenden.</p>
+          <p>Geräte, die mit einem früheren Stick installiert wurden (mit der Datei <code>goldfish.env</code>), stellen ihre Einstellungen beim ersten Start nach dem Update einmal von selbst um. Ein früherer Stick mit <code>goldfish.env</code> funktioniert mit dem aktuellen Installer nicht mehr: stattdessen die Dateien dieser Seiten verwenden.</p>
         </div>
       </div>
     </section>
@@ -266,7 +138,6 @@
     <section class="page-section fork" id="windows" aria-labelledby="windows-title">
       <div class="wrap">
         <div class="section-head">
-          <span class="eyebrow">Windows</span>
           <h2 id="windows-title">Die Dateien unter Windows bearbeiten</h2>
         </div>
         <div class="card prose">
@@ -277,7 +148,7 @@
             <li>Den Stick in Windows auswerfen, bevor er abgezogen wird, damit die Dateien vollständig geschrieben sind.</li>
           </ul>
         </div>
-        <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package">README auf GitHub</a> (Englisch).</p>
+        <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).</p>
       </div>
     </section>
   </main>
@@ -285,7 +156,7 @@
   <footer class="site-footer">
     <div class="wrap footer-grid">
       <div>
-        <a class="brand" href="../" aria-label="Goldfish OS – Startseite">
+        <a class="brand" href="../../de/" aria-label="Goldfish OS – Startseite">
           <picture>
             <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
             <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">

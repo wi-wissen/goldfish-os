@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>netdrives.json – Netzlaufwerke für „Meine Dateien“ – Goldfish OS</title>
+  <meta name="description" content="Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/netdrives/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/netdrives/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/netdrives/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/netdrives/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../config/netdrives/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>netdrives.json</code> Netzlaufwerke für „Meine Dateien“</h1>
+      <p class="lead">Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/" aria-current="page"><code>netdrives.json</code></a></li>
+          <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">netdrives.json</span>
+          <h2 id="purpose-title">Wofür</h2>
+        </div>
+        <div class="card prose">
+          <p>Mit dieser Datei öffnet sich zu Beginn der Sitzung ein kleines Fenster <strong>Meine Dateien</strong>. Schülerinnen, Schüler und Lehrkräfte geben Benutzername und Passwort ein und drücken <em>Anmelden</em>: Die Laufwerke erscheinen in Dateien und in den Dateidialogen der Apps (LibreOffice speichert direkt darauf), bis sie neben der Uhr <em>Abmelden</em> drücken oder das Gerät neu startet. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.</p>
+          <p>Die Datei ist eine Liste von Diensten (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke. Anders als die übrigen Dateien hat sie kein <code>"version"</code>.</p>
+          <p class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-1" aria-labelledby="more-1-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-1-title">Typische Fälle</h2>
+        </div>
+        <div class="card prose">
+          <p><strong>Windows-Schulserver (SMB).</strong> <code>smb://server.schule.example/{user}$</code> für das Home-Laufwerk jedes Benutzers (<code>{user}</code> wird durch den eingegebenen Benutzernamen ersetzt), <code>smb://server.schule.example/tausch</code> für eine Freigabe aller. Die Windows-Domäne gehört in <code>domain</code>.</p>
+          <p><strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; der Benutzername ist die LernSax-E-Mail-Adresse. Löschen über WebDAV ist in LernSax zunächst aus und lässt sich in den Einstellungen jeder Dateiablage erlauben.</p>
+          <p><strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Konten mit Zwei-Faktor-Anmeldung brauchen ein App-Passwort (Nextcloud: <em>Einstellungen, Sicherheit, Geräte &amp; Sitzungen</em>).</p>
+          <p><code>davs://</code> ist verschlüsselt; <code>dav://</code> nicht und gehört nur ins Schulnetz.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">Die kleinste sinnvolle Datei</h2>
+        </div>
+        <pre class="code" data-minimal="netdrives.json">[
+  {
+    &quot;name&quot;: &quot;LernSax&quot;,
+    &quot;drives&quot;: [
+      { &quot;name&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;davs://www.lernsax.de/webdav.php&quot; }
+    ]
+  }
+]</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Alle Schlüssel</h2>
+        </div>
+        <dl class="keys" data-file="netdrives.json">
+          <div><dt><code>[].name</code> <span class="type">Text</span></dt><dd>Name des Servers im Fenster. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>[].domain</code> <span class="type">Text</span></dt><dd>Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>). <span class="default">Voreinstellung: keine</span></dd></div>
+          <div><dt><code>[].drives[].name</code> <span class="type">Text</span></dt><dd>Name des Laufwerks. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>[].drives[].url</code> <span class="type">Text</span></dt><dd><code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Vollständiges Beispiel</h2>
+        </div>
+        <p class="note">Auf dem Stick: <code>examples/netdrives.json</code></p>
+        <pre class="code" data-example="netdrives.json">[
+  {
+    &quot;name&quot;: &quot;School server&quot;,
+    &quot;domain&quot;: &quot;SCHOOL&quot;,
+    &quot;drives&quot;: [
+      { &quot;name&quot;: &quot;My files&quot;, &quot;url&quot;: &quot;smb://server.school.example/{user}$&quot; },
+      { &quot;name&quot;: &quot;Shared&quot;, &quot;url&quot;: &quot;smb://server.school.example/shared&quot; }
+    ]
+  },
+  {
+    &quot;name&quot;: &quot;School cloud&quot;,
+    &quot;drives&quot;: [
+      { &quot;name&quot;: &quot;Cloud&quot;, &quot;url&quot;: &quot;davs://cloud.school.example/remote.php/dav/files/{user}/&quot; }
+    ]
+  }
+]</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Häufige Fehler</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>Ein Leerzeichen in der Adresse</h3>
+            <pre class="code" data-mistake="netdrives.json">[
+  {
+    &quot;name&quot;: &quot;School server&quot;,
+    &quot;drives&quot;: [
+      { &quot;name&quot;: &quot;Shared&quot;, &quot;url&quot;: &quot;smb://server.school.example/shared files&quot; }
+    ]
+  }
+]</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>netdrives.json, Zeile 5: &quot;smb://server.school.example/shared files&quot; enthält ein Leerzeichen (als %20 schreiben).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>Ein Benutzername in der Adresse</h3>
+            <pre class="code" data-mistake="netdrives.json">[
+  {
+    &quot;name&quot;: &quot;School cloud&quot;,
+    &quot;drives&quot;: [
+      { &quot;name&quot;: &quot;Cloud&quot;, &quot;url&quot;: &quot;davs://anna@cloud.school.example/remote.php/dav/files/anna/&quot; }
+    ]
+  }
+]</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>netdrives.json, Zeile 5: &quot;davs://anna@cloud.school.example/remote.php/dav/files/anna/&quot; enthält einen Benutzernamen ({user} im Pfad verwenden).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>https:// statt davs://</h3>
+            <pre class="code" data-mistake="netdrives.json">[
+  {
+    &quot;name&quot;: &quot;LernSax&quot;,
+    &quot;drives&quot;: [
+      { &quot;name&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de/webdav.php&quot; }
+    ]
+  }
+]</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>netdrives.json, Zeile 5: &quot;https://www.lernsax.de/webdav.php&quot; ist keine smb://-, dav://- oder davs://-Adresse mit Server.</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">Alle Dateien</a></p>
+      <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../config/netdrives/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

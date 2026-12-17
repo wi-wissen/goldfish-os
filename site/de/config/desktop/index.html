@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>desktop.json – Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit – Goldfish OS</title>
+  <meta name="description" content="Firefox-Lesezeichen, das Hintergrundbild und die Geschwindigkeit von Maus und Touchpad.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/desktop/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/desktop/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/desktop/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/desktop/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../config/desktop/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>desktop.json</code> Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</h1>
+      <p class="lead">Firefox-Lesezeichen, das Hintergrundbild und die Geschwindigkeit von Maus und Touchpad.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/" aria-current="page"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">desktop.json</span>
+          <h2 id="purpose-title">Wofür</h2>
+        </div>
+        <div class="card prose">
+          <p>Die Lesezeichen erscheinen in der Firefox-Leiste des gemeinsamen Kontos. Das Hintergrundbild ist ein JPEG- oder PNG-Bild, das neben <code>desktop.json</code> auf den Stick kopiert wird. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.</p>
+          <p class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">Die kleinste sinnvolle Datei</h2>
+        </div>
+        <pre class="code" data-minimal="desktop.json">{
+  &quot;version&quot;: 1,
+  &quot;bookmarks&quot;: [
+    { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de&quot; }
+  ]
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Alle Schlüssel</h2>
+        </div>
+        <dl class="keys" data-file="desktop.json">
+          <div><dt><code>bookmarks</code> <span class="type">Liste von <code>{"title", "url"}</code></span></dt><dd>Lesezeichen in der Firefox-Leiste; <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>. <span class="default">Voreinstellung: keine</span></dd></div>
+          <div><dt><code>wallpaper</code> <span class="type">Text</span></dt><dd>Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB. <span class="default">Voreinstellung: Hintergrundbild des Systems</span></dd></div>
+          <div><dt><code>pointer.touchpad_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 (langsam) bis 1.0 (schnell). <span class="default">Voreinstellung: <code>TOUCHPAD_SPEED</code> aus <code>school.env</code></span></dd></div>
+          <div><dt><code>pointer.mouse_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 bis 1.0. <span class="default">Voreinstellung: <code>MOUSE_SPEED</code> aus <code>school.env</code></span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Vollständiges Beispiel</h2>
+        </div>
+        <p class="note">Auf dem Stick: <code>examples/desktop.json</code></p>
+        <pre class="code" data-example="desktop.json">{
+  &quot;version&quot;: 1,
+  &quot;bookmarks&quot;: [
+    { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de&quot; },
+    { &quot;title&quot;: &quot;Timetable&quot;, &quot;url&quot;: &quot;https://example.org/plan&quot; }
+  ],
+  &quot;wallpaper&quot;: &quot;wallpaper.jpg&quot;,
+  &quot;pointer&quot;: {
+    &quot;touchpad_speed&quot;: 0.3,
+    &quot;mouse_speed&quot;: 0.0
+  }
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Häufige Fehler</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>Eine Adresse ohne https://</h3>
+            <pre class="code" data-mistake="desktop.json">{
+  &quot;version&quot;: 1,
+  &quot;bookmarks&quot;: [
+    { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;www.lernsax.de&quot; }
+  ]
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>desktop.json, Zeile 4: &quot;www.lernsax.de&quot; ist keine http://- oder https://-Adresse.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>Ein Dezimalkomma</h3>
+            <pre class="code" data-mistake="desktop.json">{
+  &quot;version&quot;: 1,
+  &quot;pointer&quot;: { &quot;mouse_speed&quot;: 0,5 }
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>desktop.json, Zeile 3: das JSON ist in Spalte 33 ungültig: hier fehlt ein Name in Anführungszeichen (ein Komma zu viel?).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>Eine Geschwindigkeit außerhalb von -1.0 bis 1.0</h3>
+            <pre class="code" data-mistake="desktop.json">{
+  &quot;version&quot;: 1,
+  &quot;pointer&quot;: { &quot;mouse_speed&quot;: 5 }
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>desktop.json, Zeile 3: &quot;mouse_speed&quot; ist eine Zahl von -1.0 bis 1.0.</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">Alle Dateien</a> · Weiter: <a href="../rooms/"><code>rooms.json</code></a></p>
+      <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../config/desktop/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

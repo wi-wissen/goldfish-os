@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/config/device/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>device.json – Room and number of one device – Goldfish OS</title>
+  <meta name="description" content="Gives one device its name, so that the installer asks nothing about it.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/config/device/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/device/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/device/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/device/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/config/device/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>device.json</code> Room and number of one device</h1>
+      <p class="lead">Gives one device its name, so that the installer asks nothing about it.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/" aria-current="page"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">device.json</span>
+          <h2 id="purpose-title">What it is for</h2>
+        </div>
+        <div class="card prose">
+          <p>The device is named <code>&lt;room&gt;-&lt;number&gt;</code>, for example <code>r204-07</code>. With <code>device.json</code> on the stick the installer takes room and number from the file and asks nothing.</p>
+          <p><strong>Use it only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out: the installer then asks for room and number on every device, and with <a href="../rooms/"><code>rooms.json</code></a> it offers the rooms as a list.</p>
+          <p class="without"><b>Without the file:</b> The installer asks for room and number on every device.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">The smallest useful file</h2>
+        </div>
+        <pre class="code" data-minimal="device.json">{
+  &quot;version&quot;: 1,
+  &quot;room&quot;: &quot;r204&quot;,
+  &quot;number&quot;: &quot;07&quot;
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Every key</h2>
+        </div>
+        <dl class="keys" data-file="device.json">
+          <div><dt><code>room</code> <span class="type">text</span></dt><dd>Letters a-z and digits; upper case becomes lower case. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>number</code> <span class="type">text</span></dt><dd>Letters a-z and digits; room and number together at most 62 characters. <span class="default">Default: required</span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Full example</h2>
+        </div>
+        <p class="note">On the stick: <code>examples/device.json</code></p>
+        <pre class="code" data-example="device.json">{
+  &quot;version&quot;: 1,
+  &quot;room&quot;: &quot;r204&quot;,
+  &quot;number&quot;: &quot;07&quot;
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Common mistakes</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>A space or a dash in the room</h3>
+            <pre class="code" data-mistake="device.json">{
+  &quot;version&quot;: 1,
+  &quot;room&quot;: &quot;Raum 204&quot;,
+  &quot;number&quot;: &quot;07&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>device.json, line 3: &quot;room&quot; may only contain letters a-z and digits.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>The number without quotation marks</h3>
+            <pre class="code" data-mistake="device.json">{
+  &quot;version&quot;: 1,
+  &quot;room&quot;: &quot;r204&quot;,
+  &quot;number&quot;: 7
+}</pre>
+            <p class="message"><b>The message:</b> <samp>device.json, line 4: &quot;number&quot; must be a text in quotation marks.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>A comma after the last entry</h3>
+            <pre class="code" data-mistake="device.json">{
+  &quot;version&quot;: 1,
+  &quot;room&quot;: &quot;r204&quot;,
+  &quot;number&quot;: &quot;07&quot;,
+}</pre>
+            <p class="message"><b>The message:</b> <samp>device.json, line 4: the JSON is not valid in column 17: a comma too many before } or ].</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">All files</a> · Next: <a href="../network/"><code>network.json</code></a></p>
+      <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package">README on GitHub</a>.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/config/device/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
