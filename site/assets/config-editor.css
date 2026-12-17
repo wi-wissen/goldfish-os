@@ -1,0 +1,100 @@
+/* The configuration editor's form, shared by the editor with all files
+   (site/config/editor.html, where build/site-docs.py inlines this file) and
+   the editor of one file on each file's documentation page. Everything is
+   inside an element with the class gf-editor, so that it does not touch the
+   rest of a page. Plain CSS, no external resources. */
+
+.gf-editor {
+  --ge-navy: #1b2b4b;
+  --ge-light: #f2f4f8;
+  --ge-amber: #ffb000;
+  --ge-orange: #f5821f;
+  --ge-surface: #fff;
+  --ge-text: #1b2b4b;
+  --ge-muted: #4a5878;
+  --ge-line: #d3d9e6;
+  --ge-bad: #b3261e;
+  --ge-bad-bg: #fdecea;
+  --ge-ok: #1e6b3a;
+  --ge-accent: #a34a07;
+  color: var(--ge-text);
+  line-height: 1.5;
+}
+
+.gf-editor *,
+.gf-editor *::before,
+.gf-editor *::after {
+  box-sizing: border-box;
+}
+
+.gf-editor [hidden] { display: none !important; }
+.gf-editor .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
+.gf-editor .toolbar .grow { flex: 1 1 12rem; color: var(--ge-muted); font-size: .9rem; }
+.gf-editor button,
+.gf-editor .ge-button { font: inherit; font-size: 1rem; border: 1px solid var(--ge-navy); background: var(--ge-surface); color: var(--ge-navy); border-radius: 10px; padding: .45rem .9rem; cursor: pointer; display: inline-block; line-height: 1.4; }
+.gf-editor button.primary,
+.gf-editor .ge-button.primary { background: var(--ge-navy); color: var(--ge-light); }
+.gf-editor button:disabled { opacity: .45; cursor: not-allowed; }
+.gf-editor button.small { padding: .2rem .6rem; font-size: .9rem; }
+.gf-editor button:focus-visible,
+.gf-editor input:focus-visible,
+.gf-editor textarea:focus-visible,
+.gf-editor .ge-button:focus-within { outline: 3px solid var(--ge-amber); outline-offset: 2px; }
+.gf-editor .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gf-editor .report { margin: 0 0 1rem; }
+.gf-editor .report:empty { display: none; }
+.gf-editor .report > div { background: var(--ge-surface); border: 1px solid var(--ge-line); border-radius: 12px; padding: .6rem 1rem; }
+.gf-editor .report h2,
+.gf-editor .report h3 { font-size: 1rem; margin: 0 0 .25rem; }
+.gf-editor .report ul { margin: 0; padding-left: 1.2rem; }
+.gf-editor .topic { background: var(--ge-surface); border: 1px solid var(--ge-line); border-radius: 16px; padding: 1rem; margin: 0 0 1rem; }
+.gf-editor .topic.is-written { border-color: var(--ge-orange); box-shadow: 0 0 0 1px var(--ge-orange); }
+.gf-editor .topic > h2,
+.gf-editor .topic > h3 { font-size: 1.15rem; margin: 0; line-height: 1.3; }
+.gf-editor .topic > h2 code,
+.gf-editor .topic > h3 code { font-size: 1.1rem; background: none; padding: 0; }
+.gf-editor .topic > h2 span,
+.gf-editor .topic > h3 span { font-weight: 400; color: var(--ge-muted); }
+.gf-editor .state { font-size: .9rem; color: var(--ge-muted); margin: .2rem 0 .75rem; }
+.gf-editor .is-written .state { color: var(--ge-ok); font-weight: 600; }
+.gf-editor .ge-note { font-size: .9rem; color: var(--ge-muted); margin: 0 0 .75rem; }
+.gf-editor .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem .9rem; }
+.gf-editor .field { display: flex; flex-direction: column; gap: .15rem; margin: 0 0 .5rem; min-width: 0; }
+.gf-editor .field > .label { font-weight: 600; font-size: .95rem; }
+.gf-editor .hint { font-size: .85rem; color: var(--ge-muted); margin: 0; }
+.gf-editor .field.wide { grid-column: 1 / -1; }
+.gf-editor .result { font-size: .85rem; overflow-wrap: anywhere; }
+.gf-editor .result code { font-size: .85rem; }
+.gf-editor input[type="text"],
+.gf-editor input[type="password"],
+.gf-editor textarea { font: inherit; font-size: 1rem; width: 100%; min-width: 0; border: 1px solid #8a96b0; border-radius: 8px; padding: .4rem .55rem; background: #fff; color: var(--ge-navy); }
+.gf-editor textarea { min-height: 6rem; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .9rem; }
+.gf-editor .check { display: flex; gap: .45rem; align-items: flex-start; margin: .2rem 0 .5rem; }
+.gf-editor .check input { margin-top: .3rem; }
+.gf-editor .checks { display: flex; flex-wrap: wrap; gap: .1rem 1rem; }
+.gf-editor fieldset { border: 1px solid var(--ge-line); border-radius: 12px; padding: .5rem .8rem .3rem; margin: 0 0 .75rem; min-width: 0; }
+.gf-editor legend { font-weight: 700; padding: 0 .3rem; }
+.gf-editor .item { border-top: 1px dashed var(--ge-line); padding: .6rem 0 .2rem; }
+.gf-editor .item:first-of-type { border-top: 0; }
+.gf-editor .item-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.gf-editor .item-head b { font-size: .95rem; }
+.gf-editor .problems { margin: .5rem 0 0; padding: .5rem .8rem .5rem 1.8rem; background: var(--ge-bad-bg); color: var(--ge-bad); border-radius: 10px; overflow-wrap: anywhere; }
+.gf-editor .problems:empty { display: none; }
+.gf-editor .ok-line { color: var(--ge-ok); font-size: .9rem; margin: .4rem 0 0; }
+.gf-editor .ge-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; align-items: center; }
+.gf-editor details.preview { margin-top: .6rem; }
+.gf-editor details.preview summary { cursor: pointer; color: var(--ge-accent); }
+.gf-editor pre.file { margin: .4rem 0 0; padding: .5rem .6rem; background: #0f1a30; color: #f2f4f8; border-radius: 10px; overflow-x: auto; font-size: .85rem; counter-reset: line; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+.gf-editor pre.file span { display: block; }
+.gf-editor pre.file span::before { counter-increment: line; content: counter(line); display: inline-block; width: 2.2em; margin-right: .6em; text-align: right; color: #8a96b0; }
+.gf-editor .wrongpart { background: var(--ge-bad-bg); color: var(--ge-bad); border-radius: 10px; padding: .5rem .8rem; margin: 0 0 .6rem; }
+.ge-drop { position: fixed; inset: 0; background: rgba(27, 43, 75, .85); color: #f2f4f8; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; text-align: center; padding: 2rem; z-index: 10; border: 6px dashed #f5821f; }
+.ge-drop[hidden] { display: none; }
+.gf-editor.ge-load { margin: -0.5rem 0 1rem; }
+.gf-editor.ge-panel { background: var(--ge-light); border: 1px solid var(--ge-line); border-radius: 20px; padding: 1rem 1rem .25rem; }
+.gf-editor.ge-panel > .ge-intro { margin: 0; }
+
+@media (max-width: 30rem) {
+  .gf-editor .topic { padding: .8rem; }
+  .gf-editor fieldset { padding: .4rem .5rem .2rem; }
+}

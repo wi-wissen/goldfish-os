@@ -52,6 +52,7 @@ on:
       - ".github/workflows/build-stick.yml"
       - "site/config/editor.html"
       - "build/check-config-editor.py"
+      - "build/check-site-editor.js"
   workflow_dispatch:
     inputs:
       version:
@@ -139,6 +140,19 @@ jobs:
         run: |
           node --version
           python3 -B build/check-config-editor.py
+
+      # The editor on the documentation pages and the one with all files,
+      # in a browser (build/check-site-editor.js).
+      - name: Configuration editor in a browser
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
+          chrome=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)
+          if [ -z "$chrome" ]; then
+            "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install chromium
+          fi
+          echo "Browser: ${chrome:-Playwright's Chromium}"
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHROME_PATH="$chrome" node build/check-site-editor.js
 
   build:
     name: Build stick image

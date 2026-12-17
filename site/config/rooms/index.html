@@ -17,6 +17,10 @@
   <meta name="theme-color" content="#1B2B4B">
   <link rel="stylesheet" href="../../assets/style.css">
   <script src="../../assets/lang.js"></script>
+  <link rel="stylesheet" href="../../assets/config-editor.css">
+  <script src="../../assets/config-core.js" defer></script>
+  <script src="../../assets/config-editor.js" defer></script>
+  <script src="../../assets/config-page.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -95,7 +99,7 @@
           <p>Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria); nearly every network printer since about 2015 does.</p>
           <p><strong>The printer has a fixed IP address:</strong> <code>ipp://192.168.10.25/ipp/print</code>.</p>
           <p><strong>It has no fixed IP address:</strong> use its Bonjour name, the name the printer announces itself with in the network. It is on the printer's network status page (print it from the printer's menu). Add <code>.local</code>: the name <code>hp-lehrerzimmer</code> becomes <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour names only work when the printer and the devices are in the same network segment.</p>
-          <p>In the configuration editor type only the IP address or the Bonjour name; it builds the address.</p>
+          <p>In the <a href="#editor">editor on this page</a> type only the IP address or the Bonjour name; it builds the address.</p>
         </div>
       </div>
     </section>
@@ -165,6 +169,9 @@
   ],
   &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
 }</pre>
+        <h3 id="editor">Change it in the editor</h3>
+        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser. All files at once: the <a href="../editor.html#en">editor with all files</a>.</p>
+        <div class="gf-editor ge-panel" data-editor="rooms"></div>
       </div>
     </section>
 

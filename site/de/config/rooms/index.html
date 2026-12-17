@@ -17,6 +17,10 @@
   <meta name="theme-color" content="#1B2B4B">
   <link rel="stylesheet" href="../../../assets/style.css">
   <script src="../../../assets/lang.js"></script>
+  <link rel="stylesheet" href="../../../assets/config-editor.css">
+  <script src="../../../assets/config-core.js" defer></script>
+  <script src="../../../assets/config-editor.js" defer></script>
+  <script src="../../../assets/config-page.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Zum Inhalt springen</a>
@@ -95,7 +99,7 @@
           <p>Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria); das kann fast jeder Netzwerkdrucker seit etwa 2015.</p>
           <p><strong>Der Drucker hat eine feste IP-Adresse:</strong> <code>ipp://192.168.10.25/ipp/print</code>.</p>
           <p><strong>Er hat keine feste IP-Adresse:</strong> seinen Bonjour-Namen verwenden, also den Namen, mit dem sich der Drucker im Netz meldet. Er steht auf der Netzwerk-Statusseite des Druckers (über das Menü des Druckers ausdrucken). Dahinter kommt <code>.local</code>: Aus dem Namen <code>hp-lehrerzimmer</code> wird <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour-Namen funktionieren nur, wenn Drucker und Geräte im selben Netzwerksegment sind.</p>
-          <p>Im Konfigurations-Editor nur die IP-Adresse oder den Bonjour-Namen eintippen; er setzt die Adresse zusammen.</p>
+          <p>Im <a href="#editor">Editor auf dieser Seite</a> nur die IP-Adresse oder den Bonjour-Namen eintippen; er setzt die Adresse zusammen.</p>
         </div>
       </div>
     </section>
@@ -165,6 +169,9 @@
   ],
   &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
 }</pre>
+        <h3 id="editor">Im Editor ändern</h3>
+        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser. Alle Dateien auf einmal: der <a href="../../../config/editor.html#de">Editor mit allen Dateien</a>.</p>
+        <div class="gf-editor ge-panel" data-editor="rooms"></div>
       </div>
     </section>
 

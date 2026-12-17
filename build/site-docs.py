@@ -15,15 +15,26 @@ cannot drift from what a user sees.
     python3 build/site-docs.py           write the pages
     python3 build/site-docs.py --check   fail if a page is not up to date
 
+It also writes the configuration editor with all files, site/config/editor.html,
+from build/config-editor.html.in with the shared parts inlined
+(site/assets/config-core.js, config-editor.js and config-editor.css, which the
+file pages load as they are), so that the editor stays one file that works
+without a network, also on the stick (examples/config-editor.html), with a
+Content-Security-Policy that allows exactly its inline script and style.
+
 The site itself stays plain HTML without a build step; run this script after
-changing it and commit the pages. build/check-config-docs.py runs --check.
+changing it or the editor's parts and commit the result.
+build/check-config-docs.py runs --check.
 
 To add a group to the navigation (for example a later part of the
 documentation), add it to NAV below.
 """
 
+import base64
+import hashlib
 import html
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,6 +43,8 @@ sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
 TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
+EDITOR_TEMPLATE = os.path.join(REPO, "build/config-editor.html.in")
+EDITOR_PAGE = os.path.join(REPO, "site/config/editor.html")
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
@@ -54,6 +67,8 @@ UI = {
         "keys": "Every key", "mistakes": "Common mistakes", "message": "The message",
         "without": "Without the file:", "default": "Default:", "on_stick": "On the stick",
         "next": "Next:", "back": "All files",
+        "editor_head": "Change it in the editor",
+        "editor_intro": "Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser. All files at once: the <a href=\"../editor.html#en\">editor with all files</a>.",
         "footer_licence": "Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.",
         "footer_photo": 'Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).',
         "footer_privacy": "This website uses no cookies, no tracking and no external services.",
@@ -69,6 +84,8 @@ UI = {
         "keys": "Alle Schlüssel", "mistakes": "Häufige Fehler", "message": "Die Meldung",
         "without": "Ohne die Datei:", "default": "Voreinstellung:", "on_stick": "Auf dem Stick",
         "next": "Weiter:", "back": "Alle Dateien",
+        "editor_head": "Im Editor ändern",
+        "editor_intro": "Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser. Alle Dateien auf einmal: der <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>.",
         "footer_licence": "Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.",
         "footer_photo": 'Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).',
         "footer_privacy": "Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.",
@@ -329,7 +346,7 @@ T["rooms"] = {
                 "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria); nearly every network printer since about 2015 does.",
                 "<strong>The printer has a fixed IP address:</strong> <code>ipp://192.168.10.25/ipp/print</code>.",
                 "<strong>It has no fixed IP address:</strong> use its Bonjour name, the name the printer announces itself with in the network. It is on the printer's network status page (print it from the printer's menu). Add <code>.local</code>: the name <code>hp-lehrerzimmer</code> becomes <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour names only work when the printer and the devices are in the same network segment.",
-                "In the configuration editor type only the IP address or the Bonjour name; it builds the address.",
+                "In the <a href=\"#editor\">editor on this page</a> type only the IP address or the Bonjour name; it builds the address.",
             ]),
         ],
         "without": "The room is typed during the installation; printers are found in the network automatically.",
@@ -356,7 +373,7 @@ T["rooms"] = {
                 "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria); das kann fast jeder Netzwerkdrucker seit etwa 2015.",
                 "<strong>Der Drucker hat eine feste IP-Adresse:</strong> <code>ipp://192.168.10.25/ipp/print</code>.",
                 "<strong>Er hat keine feste IP-Adresse:</strong> seinen Bonjour-Namen verwenden, also den Namen, mit dem sich der Drucker im Netz meldet. Er steht auf der Netzwerk-Statusseite des Druckers (über das Menü des Druckers ausdrucken). Dahinter kommt <code>.local</code>: Aus dem Namen <code>hp-lehrerzimmer</code> wird <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour-Namen funktionieren nur, wenn Drucker und Geräte im selben Netzwerksegment sind.",
-                "Im Konfigurations-Editor nur die IP-Adresse oder den Bonjour-Namen eintippen; er setzt die Adresse zusammen.",
+                "Im <a href=\"#editor\">Editor auf dieser Seite</a> nur die IP-Adresse oder den Bonjour-Namen eintippen; er setzt die Adresse zusammen.",
             ]),
         ],
         "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
@@ -513,7 +530,7 @@ OVERVIEW = {
             "The folder <code>examples</code> on every stick holds an example of each file. Copy the ones you need to the <strong>top level</strong> of the drive, next to <code>inventory.csv</code>, and change them with Notepad, TextEdit or any other text editor.",
         ],
         "editor_head": "Easier: the configuration editor",
-        "editor": "The <a href=\"editor.html#en\"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>.",
+        "editor": "The <a href=\"editor.html#en\"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>. Each file's page below has the same editor for that one file, next to its example.",
         "files_head": "The files",
         "rules_head": "Rules for every file",
         "rules": [
@@ -547,7 +564,7 @@ OVERVIEW = {
             "Im Ordner <code>examples</code> auf jedem Stick liegt ein Beispiel jeder Datei. Die benötigten auf die <strong>oberste Ebene</strong> des Laufwerks kopieren, neben <code>inventory.csv</code>, und mit dem Editor, TextEdit oder einem anderen Texteditor anpassen.",
         ],
         "editor_head": "Einfacher: der Konfigurations-Editor",
-        "editor": "Der <a href=\"../../config/editor.html#de\"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>.",
+        "editor": "Der <a href=\"../../config/editor.html#de\"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>. Jede Seite einer Datei unten hat denselben Editor für diese eine Datei, neben ihrem Beispiel.",
         "files_head": "Die Dateien",
         "rules_head": "Regeln für jede Datei",
         "rules": [
@@ -616,7 +633,7 @@ def docs_nav(lang, here, current):
     return "\n".join(out)
 
 
-def page(lang, topic, title, description, h1, lead, body):
+def page(lang, topic, title, description, h1, lead, body, editor=False):
     ui = UI[lang]
     here = page_path(lang, topic)
     other = page_path("en" if lang == "de" else "de", topic)
@@ -644,6 +661,17 @@ def page(lang, topic, title, description, h1, lead, body):
         '  <meta name="theme-color" content="#1B2B4B">',
         '  <link rel="stylesheet" href="' + root + 'assets/style.css">',
         '  <script src="' + root + 'assets/lang.js"></script>',
+    ]
+    if editor:
+        # The editor of this page's file (see build/config-editor.html.in for
+        # the one with all files).
+        head += [
+            '  <link rel="stylesheet" href="' + root + 'assets/config-editor.css">',
+            '  <script src="' + root + 'assets/config-core.js" defer></script>',
+            '  <script src="' + root + 'assets/config-editor.js" defer></script>',
+            '  <script src="' + root + 'assets/config-page.js" defer></script>',
+        ]
+    head += [
         "</head>",
         "<body>",
         '  <a class="skip-link" href="#main">' + ui["skip"] + "</a>",
@@ -791,7 +819,10 @@ def topic_page(lang, topic):
     parts.append(section("keys", "", ui["keys"], keys))
     parts.append(section("example", "", ui["full"],
                          '<p class="note">' + ui["on_stick"] + ": <code>examples/" + name + "</code></p>\n"
-                         + pre(example(topic), 'data-example="' + name + '"')))
+                         + pre(example(topic), 'data-example="' + name + '"') + "\n"
+                         + '<h3 id="editor">' + ui["editor_head"] + "</h3>\n"
+                         + "<p>" + ui["editor_intro"] + "</p>\n"
+                         + '<div class="gf-editor ge-panel" data-editor="' + topic + '"></div>'))
     mistakes = []
     for words, text in T[topic]["mistakes"]:
         mistakes += ['<div class="mistake card">', "  <h3>" + E(words[lang]) + "</h3>",
@@ -806,7 +837,8 @@ def topic_page(lang, topic):
         links.append(ui["next"] + ' <a href="../' + nxt + '/">' + code(nxt + ".json") + "</a>")
     parts.append('<div class="wrap docs-pager">\n  <p>' + " · ".join(links) + "</p>\n  <p class=\"note\">" + ui["readme_note"] + "</p>\n</div>")
     title = name + " – " + t["title"] + " – Goldfish OS"
-    return page(lang, topic, E(title), E(t["lead"], quote=True), "<code>" + name + "</code> " + t["title"], t["lead"], "\n\n".join(parts))
+    return page(lang, topic, E(title), E(t["lead"], quote=True), "<code>" + name + "</code> " + t["title"], t["lead"],
+                "\n\n".join(parts), editor=True)
 
 
 def overview_page(lang):
@@ -830,9 +862,41 @@ def overview_page(lang):
     return page(lang, None, o["title"], o["description"], o["h1"], o["lead"], "\n\n".join(parts))
 
 
+def csp_of(page_text):
+    """The Content-Security-Policy of the editor with all files: nothing but
+    its own inline scripts and styles, by their hashes."""
+    def hashes(blocks):
+        return " ".join("'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'" for b in blocks)
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", page_text, re.S)
+    styles = re.findall(r"<style[^>]*>(.*?)</style>", page_text, re.S)
+    return (f"default-src 'none'; script-src {hashes(scripts)}; style-src {hashes(styles)}; "
+            "img-src data:; base-uri 'none'; form-action 'none'")
+
+
+def editor_page():
+    """site/config/editor.html: build/config-editor.html.in with the shared
+    parts inlined (<!-- inline: PATH --> becomes the file in a <script> or
+    <style> element) and its Content-Security-Policy."""
+    with open(EDITOR_TEMPLATE, encoding="utf-8") as f:
+        text = f.read()
+
+    def inline(match):
+        path = match.group(1)
+        with open(os.path.join(REPO, path), encoding="utf-8") as f:
+            content = f.read()
+        if "</script" in content or "</style" in content:
+            raise SystemExit(f"site-docs: {path} cannot be inlined (it contains </script or </style).")
+        name = os.path.splitext(os.path.basename(path))[0].replace("config-", "goldfish-")
+        if path.endswith(".css"):
+            return '<style id="' + name + '-css">\n' + content + "  </style>"
+        return '<script id="' + name + '">\n' + content + "  </script>"
+    text = re.sub(r"<!-- inline: (\S+) -->", inline, text)
+    return text.replace("@CSP@", csp_of(text))
+
+
 def outputs():
     """{path: text} of every page this script writes."""
-    files = {}
+    files = {EDITOR_PAGE: editor_page()}
     for lang in ("en", "de"):
         base = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), "config")
         files[os.path.join(base, "index.html")] = overview_page(lang)

@@ -489,11 +489,19 @@ the example files; this section is the technical reference. `build/check-config-
 deployment) checks that both document the same keys, carry exactly the example files of
 `installer/stick/examples/`, and that every example passes the device's checks.
 
-The configuration editor `site/config/editor.html` is one self-contained page (plain
-JavaScript, no external scripts, fonts or requests, enforced by its
-Content-Security-Policy) that fills in, opens and checks these files in the browser and
-downloads them one by one or as a ZIP built in the page. It is published on the website
-and copied to the stick as `examples/config-editor.html`. Its checks are a JavaScript
+Each file's page on the website ends with its complete example and an editor for that
+file: it opens the example, the default list or the school's own file (button or drag and
+drop), checks it while typing and downloads it. The same editor for all files at once,
+`site/config/editor.html`, is one self-contained page (plain JavaScript, no external
+scripts, fonts or requests, enforced by its Content-Security-Policy) that fills in, opens
+and checks these files in the browser and downloads them one by one or as a ZIP built in
+the page. `build/site-docs.py` writes it from `build/config-editor.html.in` by inlining
+the shared `site/assets/config-core.js`, `config-editor.js` and `config-editor.css`, which
+the file pages load directly; `--check` fails when it is stale. It is published on the
+website and copied to the stick as `examples/config-editor.html`.
+`build/check-site-editor.js` opens the pages for `apps.json`, `rooms.json` and
+`netdrives.json` in Chromium, in both languages at 1280 and 390 pixels wide, and the
+all-in-one editor offline, and checks layout, examples, downloads and messages. Its checks are a JavaScript
 port of `goldfish_config.py`; `build/check-config-editor.py` (next to
 `check-config-docs.py` in the same workflows) runs the page's script in Node on about a
 hundred files and fails on any difference in the problems (file, line, English and

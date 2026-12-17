@@ -1,11 +1,14 @@
 #!/usr/bin/python3
-"""Checks the configuration editor site/config/editor.html against the
-installer's own checks (system/usr/lib/goldfish/goldfish_config.py).
+"""Checks the configuration editor against the installer's own checks
+(system/usr/lib/goldfish/goldfish_config.py).
 
-The page carries a JavaScript port of the Python checks, so that it can
-show the problems of a file while it is filled in. This check runs the
-page's own script (the <script id="goldfish-core"> block) in Node with a
-set of files and fails on any difference:
+The editor carries a JavaScript port of the Python checks
+(site/assets/config-core.js), so that it can show the problems of a file
+while it is filled in: in the editor with all files, site/config/editor.html
+(where build/site-docs.py inlines it), and in the editor of each file's
+documentation page. This check runs the script as the editor page carries
+it (the <script id="goldfish-core"> block) in Node with a set of files and
+fails on any difference:
 
 - every file: the problems (file, line, English and German text) of the
   page and of goldfish_config.parse/check_document are the same;
@@ -18,11 +21,12 @@ set of files and fails on any difference:
   unchanged, byte for byte;
 - a ZIP the page builds holds the files unchanged.
 
-It also checks that the page makes no request of any kind: no external
-script, style, font or picture, no network call in the script, and a
-Content-Security-Policy whose hashes match the inline script and style.
-"python3 build/check-config-editor.py --write-csp" writes that policy
-after a change of the page.
+It also checks that the editor makes no request of any kind: no external
+script, style, font or picture in site/config/editor.html, no network call
+in its script or in the scripts of the documentation pages
+(site/assets/config-*.js), and a Content-Security-Policy whose hashes match
+the inline scripts and styles (written by build/site-docs.py, which also
+checks that the page is the current build of its parts).
 
 Needs node. Run from anywhere: python3 build/check-config-editor.py
 """
@@ -61,15 +65,9 @@ def csp_of(page):
 with open(PAGE, encoding="utf-8") as f:
     page = f.read()
 policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', page)
-if "--write-csp" in sys.argv[1:]:
-    page = page.replace(policy.group(0), policy.group(0).replace(policy.group(1), csp_of(page)))
-    with open(PAGE, "w", encoding="utf-8") as f:
-        f.write(page)
-    print("Wrote the Content-Security-Policy of", os.path.relpath(PAGE, REPO))
-    sys.exit(0)
 if not policy or policy.group(1) != csp_of(page):
     problems.append("the Content-Security-Policy does not match the inline script and style; "
-                    "run python3 build/check-config-editor.py --write-csp")
+                    "run python3 build/site-docs.py")
 for tag in re.findall(r"<(?:script|link|img|iframe|object|embed|source|audio|video)\b[^>]*>", page):
     if re.search(r"\b(?:src|href|srcset)\s*=", tag) and tag != '<link rel="icon" href="data:,">':
         problems.append(f"the page loads something: {tag}")
@@ -78,6 +76,10 @@ for word in ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon
              "indexedDB", "document.cookie", "showSaveFilePicker", "showOpenFilePicker"):
     if word in page:
         problems.append(f"the page uses {word}")
+    for script in ("config-core.js", "config-editor.js", "config-page.js"):
+        with open(os.path.join(REPO, "site/assets", script), encoding="utf-8") as f:
+            if word in f.read():
+                problems.append(f"site/assets/{script} uses {word}")
 core = re.search(r'<script id="goldfish-core">(.*?)</script>', page, re.S).group(1)
 
 
