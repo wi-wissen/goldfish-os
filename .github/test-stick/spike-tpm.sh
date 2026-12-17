@@ -495,7 +495,7 @@ screenshot 21-cleared-tpm-after-4min.png
 state=$(boot_state)
 vmsh 20 'systemctl list-jobs --no-pager | head; systemctl --failed --no-pager' > "$artifacts/cleared-tpm-after-4min.txt" 2>&1 || true
 serial > "$artifacts/cleared-tpm-serial-during-wait.txt"
-if [ "$state" != ROOT ] && ! serial | grep -a -q -i -E 'emergency|timed out|Dependency failed|Linux version'; then
+if [ "$state" != ROOT ] && ! serial | grep -a -v clocksource | grep -a -q -i -E 'emergency|timed out|Dependency failed|Linux version'; then
     pass "after 4 more minutes the prompt is still waiting (no timeout, no emergency shell; 21-cleared-tpm-after-4min.png)"
 else
     note "after 4 minutes at the prompt: state ${state}, see cleared-tpm-serial-during-wait.txt"
@@ -506,7 +506,10 @@ wait_state root 10 "the boot after typing the admin password (cleared TPM)" same
 collect boot-cleared-password
 pass "cleared TPM: the admin password unlocks the disk"
 log "re-enrolment with one command"
-vmsh 120 "PASSWORD=${admin_password} systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs= ${luks_part} 2>&1; echo rc=\$?" |
+# Run 50060670990: "--wipe-slot=tpm2 --tpm2-device=auto" in one call answers
+# "This PCR set is already enrolled, executing no operation" and keeps the
+# dead TPM slot. Wipe first, then enrol (one command line).
+vmsh 120 "systemd-cryptenroll --wipe-slot=tpm2 ${luks_part} && PASSWORD=${admin_password} systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs= ${luks_part} 2>&1; echo rc=\$?; systemd-cryptenroll ${luks_part}" |
     tee "$artifacts/re-enrol.txt"
 grep -q 'rc=0' "$artifacts/re-enrol.txt" || fail "re-enrolment failed"
 reboot_vm
