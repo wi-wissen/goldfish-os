@@ -33,6 +33,7 @@ for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd go
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
 install -D -m 0644 "$src/goldfish_classroom.py" /usr/lib/goldfish/goldfish_classroom.py
+install -D -m 0644 "$src/goldfish_rfb.py" /usr/lib/goldfish/goldfish_rfb.py
 
 # The pictures need GStreamer's pipewiresrc, webpenc (overview), jpegenc
 # (large view) and appsink.

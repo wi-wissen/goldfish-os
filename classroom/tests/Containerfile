@@ -14,3 +14,6 @@ RUN update-ca-trust && dnf -y --setopt=install_weak_deps=False install \
         gstreamer1-plugins-bad-free glycin-loaders \
         glibc-langpack-de adwaita-fonts-all && \
     dnf clean all
+# A VNC client of its own for the large view's interoperability check
+# (gvnccapture of gtk-vnc); in the test container only, not in the image.
+RUN dnf -y --setopt=install_weak_deps=False install gvnc-tools && dnf clean all
