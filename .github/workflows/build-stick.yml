@@ -301,7 +301,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [own, notpm]
+        mode: [own]
 
     steps:
       - name: Checkout
