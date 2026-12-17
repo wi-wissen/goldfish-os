@@ -382,19 +382,15 @@ as_schule "gdbus call ${nd_bus} --method ${nd_iface}.SignOut"
 sleep 8
 screenshot netdrives-busy.png
 mounts=$(nd_mounts)
-if nd_shows abgemeldet netdrives-busy.png; then
-    grep -q -F "/${nd_user}\$/" <<< "$mounts" || fail "the dialog says 'Nicht abgemeldet', but the drive with the open file is gone"
-    busy_result="the dialog 'Nicht abgemeldet' names the drive in use and offers 'Trotzdem trennen'; the drive stays mounted"
-    press esc
-    sleep 2
-elif [ -z "$mounts" ] && grep -q "'signed-in': <false>" <<< "$(nd_state)"; then
-    busy_result="gvfs unmounted the drive although a file was open on it through its FUSE path (no 'busy' reported)"
-    echo "note: ${busy_result}"
-else
-    fail "signing out with an open file neither unmounted nor said why (netdrives-busy.png): ${mounts}"
-fi
+echo "$mounts"
+nd_shows abgemeldet netdrives-busy.png || fail "signing out with an open file did not say 'Nicht abgemeldet' (netdrives-busy.png)"
+nd_shows Trotzdem netdrives-busy.png || fail "the dialog does not offer 'Trotzdem trennen' (netdrives-busy.png)"
+grep -q -F "/${nd_user}\$/" <<< "$mounts" || fail "the dialog says 'Nicht abgemeldet', but the drive with the open file is gone"
+grep -q "'signed-in': <true>" <<< "$(nd_state)" || fail "signed out although a file is open"
+press esc
+sleep 2
 vm_root "pkill -u schule -f 'exec sleep 600'; pkill -u schule -x sleep" || true
-pass "check 27d: with a file open: ${busy_result} (netdrives-busy.png)"
+pass "check 27d: with a file open, 'Abmelden' says 'Nicht abgemeldet', names the drive and the program, offers 'Trotzdem trennen' and keeps the drive (netdrives-busy.png)"
 
 log "check 27d: 'Abmelden' in the menu"
 if grep -q "'signed-in': <true>" <<< "$(nd_state)"; then

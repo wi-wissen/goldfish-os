@@ -682,6 +682,18 @@ def run(services):
                 if mount is None:
                     next_mount()
                     return
+                if not force:
+                    # gvfs unmounts even while a program has a file open
+                    # through the FUSE path (/run/user/<uid>/gvfs/...); it
+                    # reports "busy" only for its own handles. Look for such
+                    # programs first, as lsof would.
+                    root = mount.get_root().get_path()
+                    users = processes_using(root) if root else []
+                    if users:
+                        detail = ", ".join(sorted(set(filter(None, map(process_name, users)))))
+                        blocked.append((name, uri, detail or tr("a program", "ein Programm")))
+                        next_mount()
+                        return
                 apps = []
                 operation = Gio.MountOperation()
 
@@ -752,6 +764,23 @@ def run(services):
             dialog.connect("response", on_response)
             self.alert = dialog
             dialog.present(None)
+
+    def processes_using(path):
+        """The processes of this user with a file (or their working folder)
+        under path."""
+        prefix = path.rstrip("/") + "/"
+        found = []
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit() or int(pid) == os.getpid():
+                continue
+            try:
+                links = [os.readlink(f"/proc/{pid}/cwd")]
+                links += [os.readlink(f"/proc/{pid}/fd/{fd}") for fd in os.listdir(f"/proc/{pid}/fd")]
+            except OSError:
+                continue  # gone, or not ours
+            if any(link == path or link.startswith(prefix) for link in links):
+                found.append(int(pid))
+        return found
 
     def process_name(pid):
         """A readable name of a process that has a file open: the Flatpak
