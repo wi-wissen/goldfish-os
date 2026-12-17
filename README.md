@@ -283,6 +283,11 @@ the network, no app in the menu.
   directory, `build/86-classroom.sh`, the line `COPY classroom /classroom` in the
   `Containerfile` and the rules for port 47100 in
   `system/usr/lib/firewalld/zones/goldfish.xml`.
+- **Testing it quickly.** `classroom/tests/container-test.sh` checks the classroom
+  parts in a container with a headless GNOME Shell, without building the image, in
+  about a minute once the container is built: announcement, pictures, lock, what is
+  refused, the app, and the roles. What only a real system shows (the cover on screen,
+  polkit, the firewall, Device setup) is in the VM test (check 32).
 
 ## For a forking school
 

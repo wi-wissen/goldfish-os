@@ -1,0 +1,15 @@
+# Container for classroom/tests/container-test.sh: Fedora with GNOME Shell
+# (headless), PipeWire, Avahi and OpenSSH, the parts of Goldfish OS the
+# classroom management uses. The repository's files are mounted at run time,
+# so a change needs no new build of this container or of the image.
+# BASE: another Fedora 45 image to start from (container-test.sh passes
+# CONTAINER_TEST_BASE); dnf then installs only what is missing.
+ARG BASE=quay.io/fedora/fedora:45
+FROM ${BASE}
+RUN update-ca-trust && dnf -y --setopt=install_weak_deps=False install \
+        gnome-shell gjs python3-gobject gtk4 libadwaita mesa-dri-drivers \
+        dbus-daemon dbus-tools python3-dbusmock procps-ng util-linux iproute \
+        openssh-server openssh-clients avahi avahi-tools \
+        pipewire wireplumber pipewire-gstreamer gstreamer1-plugins-good gstreamer1-plugins-base \
+        glibc-langpack-de adwaita-fonts-all && \
+    dnf clean all
