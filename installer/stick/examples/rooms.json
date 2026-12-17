@@ -1,5 +1,10 @@
 {
   "version": 1,
+  "rooms": [
+    { "name": "r204", "printers": ["Room-204", "Staff-Room"] },
+    { "name": "r205", "printers": ["Room-204"] },
+    { "name": "library" }
+  ],
   "printers": [
     {
       "name": "Room-204",
@@ -14,8 +19,5 @@
       "location": "Staff room"
     }
   ],
-  "rooms": {
-    "r204": ["Room-204", "Staff-Room"],
-    "default": ["Staff-Room"]
-  }
+  "default_printers": ["Staff-Room"]
 }

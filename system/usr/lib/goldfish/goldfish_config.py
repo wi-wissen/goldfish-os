@@ -11,7 +11,8 @@ server) can carry topics an older image does not know yet.
                     on the device)
     apps.json       the Flatpak apps (instead of, or changing, the image's list)
     desktop.json    Firefox bookmarks, wallpaper, pointer speeds
-    printers.json   the printers to set up, by room (absent: automatic
+    rooms.json      the school's rooms and the printers of each room
+                    (absent: free input of the room, automatic printer
                     discovery in the network)
     netdrives.json  network drives for the sign-in window "My files"
 
@@ -42,9 +43,9 @@ IMAGE_APP_LIST = "/usr/share/goldfish/flatpaks.list"
 VERSION = 1
 WALLPAPER_MAX_BYTES = 20 * 1024 * 1024
 
-TOPICS = ("device", "network", "secrets", "apps", "desktop", "printers", "netdrives")
+TOPICS = ("device", "network", "secrets", "apps", "desktop", "rooms", "netdrives")
 # Topics written to CONFIG_DIR (secrets never are).
-STORED_TOPICS = ("device", "network", "apps", "desktop", "printers", "netdrives")
+STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives")
 # The placeholder of the example secrets.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 
@@ -385,8 +386,17 @@ def check_desktop(c, obj, package_dir=None):
                           f"\"{key}\" ist eine Zahl von -1.0 bis 1.0.")
 
 
-def check_printers(c, obj):
-    c.keys((), obj, ("version", "printers", "rooms"), ("printers",))
+def check_rooms(c, obj):
+    """rooms.json: the rooms of the school and the printers.
+
+    {"version": 1,
+     "rooms": [{"name": "r204", "printers": ["Room-204"]}, ...],
+     "printers": [{"name", "uri", "description", "location"}, ...],
+     "default_printers": [...]}
+
+    Every key is optional. A room object may carry keys this image does not
+    know (later versions add to rooms); they are ignored, not refused."""
+    c.keys((), obj, ("version", "rooms", "printers", "default_printers"))
     names = []
     if "printers" in obj and c.is_type(("printers",), obj["printers"], list):
         for index, printer in enumerate(obj["printers"]):
@@ -415,18 +425,35 @@ def check_printers(c, obj):
                           "zum Beispiel ipp://192.168.10.25/ipp/print).")
             for key in ("description", "location"):
                 c.text(path, printer, key, empty=True)
-    if "rooms" in obj and c.is_type(("rooms",), obj["rooms"], dict):
-        for room, chosen in obj["rooms"].items():
-            path = ("rooms", room)
-            if room != "default" and not NAME_PART.match(room.lower()):
-                c.add(path, f"\"{room}\" is neither a room (letters a-z and digits) nor \"default\".",
-                      f"\"{room}\" ist weder ein Raum (Buchstaben a-z und Ziffern) noch \"default\".")
-            if not c.is_type(path, chosen, list):
+
+    def printer_list(path, chosen):
+        if not c.is_type(path, chosen, list):
+            return
+        for index, name in enumerate(chosen):
+            if c.is_type(path + (index,), name, str) and name.lower() not in names:
+                c.add(path + (index,), f"there is no printer \"{name}\" in \"printers\".",
+                      f"in \"printers\" gibt es keinen Drucker \"{name}\".")
+
+    if "rooms" in obj and c.is_type(("rooms",), obj["rooms"], list):
+        rooms = []
+        for index, room in enumerate(obj["rooms"]):
+            path = ("rooms", index)
+            if not c.is_type(path, room, dict):
                 continue
-            for index, name in enumerate(chosen):
-                if c.is_type(path + (index,), name, str) and name.lower() not in names:
-                    c.add(path + (index,), f"there is no printer \"{name}\" in \"printers\".",
-                          f"in \"printers\" gibt es keinen Drucker \"{name}\".")
+            c.keys(path, room, None, ("name",))
+            name = c.text(path, room, "name")
+            if name is not None:
+                if not NAME_PART.match(name.strip().lower()):
+                    c.add(path + ("name",), f"the room \"{name}\" may only contain letters a-z and digits.",
+                          f"der Raum \"{name}\" darf nur Buchstaben a-z und Ziffern enthalten.")
+                elif name.strip().lower() in rooms:
+                    c.add(path + ("name",), f"the room \"{name}\" is listed twice.",
+                          f"der Raum \"{name}\" steht doppelt in der Liste.")
+                rooms.append(name.strip().lower())
+            if "printers" in room:
+                printer_list(path + ("printers",), room["printers"])
+    if "default_printers" in obj:
+        printer_list(("default_printers",), obj["default_printers"])
 
 
 def check_netdrives(c, data):
@@ -500,7 +527,7 @@ def check_netdrive_url(c, path, url):
 
 
 CHECKS = {"device": check_device, "network": check_network, "secrets": check_secrets,
-          "apps": check_apps, "printers": check_printers}
+          "apps": check_apps, "rooms": check_rooms}
 
 
 def check_document(topic, doc, package_dir=None):
@@ -630,19 +657,23 @@ def effective_app_entries(apps=None, image_list=IMAGE_APP_LIST):
     return entries, "apps.json+image"
 
 
-def printers_for_room(printers, room):
-    """The printers (dicts) of printers.json for ROOM, in order: the first
-    one becomes the default printer. Without "rooms" every device gets every
-    printer; a room that "rooms" does not name gets those of "default"
-    (none if there is no "default")."""
-    if not printers:
+def room_names(rooms):
+    """The room names of rooms.json (lower case, in order)."""
+    return [r["name"].strip().lower() for r in (rooms or {}).get("rooms", [])]
+
+
+def printers_for_room(rooms, room):
+    """The printers (dicts) of rooms.json for ROOM, in order: the first one
+    becomes the default printer. A room that is not in "rooms" gets
+    "default_printers" (none if there are none)."""
+    if not rooms:
         return []
-    by_name = {p["name"].lower(): p for p in printers.get("printers", [])}
-    rooms = printers.get("rooms")
-    if rooms is None:
-        return list(printers.get("printers", []))
-    rooms = {key.lower(): value for key, value in rooms.items()}
-    chosen = rooms.get(room.lower(), rooms.get("default", []))
+    by_name = {p["name"].lower(): p for p in rooms.get("printers", [])}
+    chosen = rooms.get("default_printers", [])
+    for entry in rooms.get("rooms", []):
+        if entry["name"].strip().lower() == room.strip().lower():
+            chosen = entry.get("printers", [])
+            break
     return [by_name[name.lower()] for name in chosen if name.lower() in by_name]
 
 

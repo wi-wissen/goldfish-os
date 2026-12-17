@@ -19,7 +19,7 @@ and README.md, "The configuration package"). Run as root.
                                          a device installed before version 2,
                                          the Firefox policy and the pointer
                                          speeds of the shared account
-    goldfish-apply-setup --printers      sets up the printers of printers.json
+    goldfish-apply-setup --printers      sets up the printers of rooms.json
                                          for this device's room
                                          (goldfish-printers.service)
     goldfish-apply-setup --firefox-policy-only
@@ -41,9 +41,10 @@ What a topic does when it is in the package, and when it is not:
     desktop.json    bookmarks (Firefox policy), the wallpaper (a picture next
                     to the file, copied to /etc/goldfish/config/wallpaper.jpg),
                     pointer speeds. Not in the package: the image's defaults.
-    printers.json   stored; goldfish-printers.service sets the printers up and
-                    automatic discovery (cups-browsed) stays off. Not in the
-                    package: automatic discovery.
+    rooms.json      stored; goldfish-printers.service sets up the printers of
+                    the device's room (or "default_printers") and automatic
+                    discovery (cups-browsed) stays off. Not in the package:
+                    automatic discovery.
     netdrives.json  stored world-readable for the network drive tool. Not in
                     the package: none.
 
@@ -420,20 +421,20 @@ def save_printers_state(names):
 
 
 def sync_printers():
-    """Sets up the printers of printers.json for this device's room with
+    """Sets up the printers of rooms.json for this device's room with
     driverless IPP (lpadmin -m everywhere, which asks the printer for its
     capabilities, so it must be reachable) and removes the queues this
     script set up earlier that are no longer wanted. Queues the admin added
-    by hand stay. With printers.json, automatic discovery (cups-browsed) is
+    by hand stay. With rooms.json, automatic discovery (cups-browsed) is
     off: its unit does not start (ConditionPathExists in its drop-in), and a
     running one is stopped (it removes the queues it made). Without
-    printers.json it is started again. Returns 1 if a printer could not be
+    rooms.json it is started again. Returns 1 if a printer could not be
     set up (the service then tries again later)."""
-    printers = config.load_applied("printers")
+    rooms = config.load_applied("rooms")
     room = config.device_room()
-    wanted = config.printers_for_room(printers, room)
+    wanted = config.printers_for_room(rooms, room)
     managed = load_printers_state()
-    if printers is not None:
+    if rooms is not None:
         subprocess.run(["systemctl", "stop", "cups-browsed.service"], capture_output=True)
     existing = queues()
     failed = []
@@ -441,7 +442,7 @@ def sync_printers():
     for name in [n for n in managed if n not in names]:
         if name in existing:
             subprocess.run(["lpadmin", "-x", name], env=lp_env(), check=False)
-            print(f"Printer {name} removed (no longer in printers.json for room {room or '?'}).")
+            print(f"Printer {name} removed (no longer in rooms.json for room {room or '?'}).")
         managed.remove(name)
     for printer in wanted:
         name = printer["name"]
@@ -463,9 +464,9 @@ def sync_printers():
     if wanted and wanted[0]["name"] not in failed:
         subprocess.run(["lpadmin", "-d", wanted[0]["name"]], env=lp_env(), check=False)
     save_printers_state(managed)
-    if printers is None:
+    if rooms is None:
         subprocess.run(["systemctl", "start", "--no-block", "cups-browsed.service"], capture_output=True)
-        print("No printers.json: printers are found automatically in the network.")
+        print("No rooms.json: printers are found automatically in the network.")
     else:
         print(f"Room {room or '?'}: printers {', '.join(names) or 'none'}; automatic discovery is off.")
     return 1 if failed else 0
@@ -521,9 +522,9 @@ def apply(package, package_dir, reset=(), first_boot=False):
     if "netdrives" in package or "netdrives" in reset:
         # World-readable: the network drive tool runs in the users' sessions.
         write_or_remove("netdrives", package.get("netdrives"))
-    if "printers" in package or "printers" in reset or "device" in package:
-        if "printers" in package or "printers" in reset:
-            write_or_remove("printers", package.get("printers"))
+    if "rooms" in package or "rooms" in reset or "device" in package:
+        if "rooms" in package or "rooms" in reset:
+            write_or_remove("rooms", package.get("rooms"))
         if not first_boot:
             # A new room may mean other printers.
             start_unit("goldfish-printers.service", restart=True)
@@ -629,7 +630,7 @@ def main(args):
             skipped = [t for t in ("device",) if t in package]
             for topic in skipped:
                 del package[topic]
-            apply(package, args[1], reset=[t for t in ("apps", "desktop", "printers", "netdrives")
+            apply(package, args[1], reset=[t for t in ("apps", "desktop", "rooms", "netdrives")
                                            if t not in package])
             if skipped:
                 print("device.json on the stick was not applied: the device keeps its name.")
