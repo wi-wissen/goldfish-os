@@ -1087,6 +1087,9 @@ A local build carries the version `dev`.
 
 ## Licence and credits
 
-Goldfish OS is licensed under the [Apache License 2.0](LICENSE). The build workflow is
-based on the Universal Blue [image-template](https://github.com/ublue-os/image-template).
+From version 2 on, Goldfish OS is licensed under the
+[GNU General Public License, version 3 or any later version](LICENSE) (GPL-3.0-or-later),
+so that schools that change it give their changes back. Releases up to v1.0-rc6 were
+published under the Apache License 2.0 and stay so. The build workflow is based on the
+Universal Blue [image-template](https://github.com/ublue-os/image-template) (Apache-2.0).
 The wallpaper credit is in [config/WALLPAPER-CREDITS.md](config/WALLPAPER-CREDITS.md).

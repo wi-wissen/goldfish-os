@@ -55,7 +55,7 @@ The school network needs nothing from the project: devices get their address fro
 
 ## Repository layout and school configuration
 
-Everything a school changes lives in `config/`; everything else is identical for all forks. The build workflows start from the Universal Blue `image-template`, and the repository carries the same licence, Apache-2.0.
+Everything a school changes lives in `config/`; everything else is identical for all forks. The build workflows start from the Universal Blue `image-template` (Apache-2.0). *Changed on 17 Dec 2026 (maintainer's decision):* from version 2 on, Goldfish OS is licensed under GPL-3.0-or-later, so that forks give their changes back; releases up to v1.0-rc6 were published under Apache-2.0 and stay so.
 
 ```
 goldfish-os/

@@ -51,7 +51,7 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 
 LABEL org.opencontainers.image.title="Goldfish OS" \
       org.opencontainers.image.description="Linux image for shared school computers that resets the user session at every boot" \
-      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.opencontainers.image.version="${GOLDFISH_VERSION}" \
       org.opencontainers.image.created="${GOLDFISH_BUILD_DATE}" \
       org.opencontainers.image.revision="${GOLDFISH_GIT_COMMIT}"

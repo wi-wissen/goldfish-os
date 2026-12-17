@@ -33,4 +33,4 @@ before doing anything else; it is the source of truth for scope and behaviour.
 ## Things the maintainer decides, not you
 
 - Anything listed under "Not part of version 1" in the specification stays out.
-- Changes to the app list, the licence (Apache-2.0) or the project name.
+- Changes to the app list, the licence (GPL-3.0-or-later) or the project name.
