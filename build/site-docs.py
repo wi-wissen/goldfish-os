@@ -93,7 +93,7 @@ T["device"] = {
         "lead": "Gives one device its name, so that the installer asks nothing about it.",
         "purpose": [
             "The device is named <code>&lt;room&gt;-&lt;number&gt;</code>, for example <code>r204-07</code>. With <code>device.json</code> on the stick the installer takes room and number from the file and asks nothing.",
-            "<strong>Use it only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out: the installer then asks for room and number on every device, and with <a href=\"../rooms/\"><code>rooms.json</code></a> it offers the rooms as a list.",
+            "<strong>Use it only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out: the installer then asks for room and number on every device, and with <a href=\"../rooms/\"><code>rooms.json</code></a> it shows the school's rooms above the question.",
         ],
         "without": "The installer asks for room and number on every device.",
         "keys": [
@@ -106,7 +106,7 @@ T["device"] = {
         "lead": "Gibt einem Gerät seinen Namen, damit der Installer nicht danach fragt.",
         "purpose": [
             "Das Gerät heißt <code>&lt;Raum&gt;-&lt;Nummer&gt;</code>, zum Beispiel <code>r204-07</code>. Mit <code>device.json</code> auf dem Stick nimmt der Installer Raum und Nummer aus der Datei und fragt nicht.",
-            "<strong>Nur auf einem Stick für ein einzelnes Gerät verwenden.</strong> Jedes Gerät, das von diesem Stick installiert wird, bekommt denselben Namen. Für einen ganzen Raum die Datei weglassen: Dann fragt der Installer auf jedem Gerät nach Raum und Nummer, und mit <a href=\"../rooms/\"><code>rooms.json</code></a> bietet er die Räume als Liste an.",
+            "<strong>Nur auf einem Stick für ein einzelnes Gerät verwenden.</strong> Jedes Gerät, das von diesem Stick installiert wird, bekommt denselben Namen. Für einen ganzen Raum die Datei weglassen: Dann fragt der Installer auf jedem Gerät nach Raum und Nummer, und mit <a href=\"../rooms/\"><code>rooms.json</code></a> zeigt er die Räume der Schule über der Frage an.",
         ],
         "without": "Der Installer fragt auf jedem Gerät nach Raum und Nummer.",
         "keys": [
@@ -308,11 +308,11 @@ T["desktop"] = {
 T["rooms"] = {
     "en": {
         "title": "Rooms and their printers",
-        "lead": "The school's rooms, offered as a list in the installer, and the printers of each room.",
+        "lead": "The school's rooms, shown in the installer, and the printers of each room.",
         "purpose": [
-            "With <code>rooms.json</code> the installer shows the rooms as a numbered list: type the number of the room, or 0 for another room and then its name. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
+            "With <code>rooms.json</code> the installer shows its rooms above the room question, for example <em>Preconfigured rooms (rooms.json): lab, test, r204</em>. The room is typed as always: a room of the list gets its printers, any other name in letters and digits is accepted as another room. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
             "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.",
-            "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only offers the room list and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
+            "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only shows its rooms in the installer and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
         ],
         "without": "The room is typed during the installation; printers are found in the network automatically.",
         "keys": [
@@ -328,11 +328,11 @@ T["rooms"] = {
     },
     "de": {
         "title": "Räume und ihre Drucker",
-        "lead": "Die Räume der Schule, im Installer als Liste angeboten, und die Drucker jedes Raums.",
+        "lead": "Die Räume der Schule, im Installer angezeigt, und die Drucker jedes Raums.",
         "purpose": [
-            "Mit <code>rooms.json</code> zeigt der Installer die Räume als nummerierte Liste: die Nummer des Raums eintippen, oder 0 für einen anderen Raum und dann seinen Namen. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
+            "Mit <code>rooms.json</code> zeigt der Installer die Räume über der Frage nach dem Raum an, zum Beispiel <em>Vorkonfigurierte Räume (rooms.json): lab, test, r204</em>. Der Raum wird wie immer eingetippt: Ein Raum aus der Liste bekommt seine Drucker, jeder andere Name aus Buchstaben und Ziffern gilt als anderer Raum. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
             "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.",
-            "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen bietet die Raumliste an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
+            "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen zeigt ihre Räume im Installer an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
         ],
         "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
         "keys": [

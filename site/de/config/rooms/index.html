@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>rooms.json – Räume und ihre Drucker – Goldfish OS</title>
-  <meta name="description" content="Die Räume der Schule, im Installer als Liste angeboten, und die Drucker jedes Raums.">
+  <meta name="description" content="Die Räume der Schule, im Installer angezeigt, und die Drucker jedes Raums.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/rooms/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/rooms/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/rooms/">
@@ -40,7 +40,7 @@
 
     <div class="wrap page-hero">
       <h1><code>rooms.json</code> Räume und ihre Drucker</h1>
-      <p class="lead">Die Räume der Schule, im Installer als Liste angeboten, und die Drucker jedes Raums.</p>
+      <p class="lead">Die Räume der Schule, im Installer angezeigt, und die Drucker jedes Raums.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -79,9 +79,9 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Mit <code>rooms.json</code> zeigt der Installer die Räume als nummerierte Liste: die Nummer des Raums eintippen, oder 0 für einen anderen Raum und dann seinen Namen. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.</p>
+          <p>Mit <code>rooms.json</code> zeigt der Installer die Räume über der Frage nach dem Raum an, zum Beispiel <em>Vorkonfigurierte Räume (rooms.json): lab, test, r204</em>. Der Raum wird wie immer eingetippt: Ein Raum aus der Liste bekommt seine Drucker, jeder andere Name aus Buchstaben und Ziffern gilt als anderer Raum. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.</p>
           <p>Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.</p>
-          <p><strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen bietet die Raumliste an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.</p>
+          <p><strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen zeigt ihre Räume im Installer an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.</p>
           <p class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</p>
         </div>
       </div>

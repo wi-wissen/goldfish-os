@@ -18,8 +18,9 @@
 # MODE network: boot menu entry "Install over the network" (on the network
 #               stick its only entry; on the full stick chosen with the arrow
 #               key); of the configuration files only rooms.json on the
-#               stick, so the test types the admin password, chooses "other
-#               room" (0) in the room list, types room vr1 and number 03 on
+#               stick, so the test types the admin password, sees the rooms
+#               of rooms.json as information, types room vr1 (another room)
+#               and number 03 on
 #               the VM's keyboard (without network.json there is no Wi-Fi
 #               question). The VM has a second internal disk, so the
 #               installer asks which disk to use; the test types 1 (the NVMe
@@ -231,7 +232,7 @@ if [ "$mode" = bad-config ]; then
     test_args+=" video=efifb:640x480"
 fi
 if [ "$mode" = blocked ]; then
-    # Only the number: the room is chosen from the list of rooms.json.
+    # Only the number: the room is typed ("test", a room of rooms.json).
     test_args+=" goldfish.number=02"
 fi
 # The untrusted host (see the top of this file).
@@ -351,8 +352,8 @@ if [ "$mode" = blocked ]; then
     put_config secrets.json "{\"version\": 1, \"admin_password\": \"${admin_password}\"}"
 fi
 if [ "$mode" = blocked ] || [ "$mode" = network ]; then
-    # The room list; "test" (blocked) is chosen from it, vr1 (network) is
-    # another room. A room may carry keys this image does not know.
+    # The rooms; "test" (blocked, typed) is one of them, vr1
+    # (network) is another room. A room may carry keys this image does not know.
     put_config rooms.json '{
   "version": 1,
   "rooms": [
@@ -514,15 +515,19 @@ if [ "$mode" = network ]; then
     sleep 2
     screenshot 03a-room-list.png
     if $german; then
-        check_screen 03a-room-list.png --rule --margin --expect "Räume aus rooms.json:" \
-            --expect "1 lab" --expect "2 test" --expect "0 anderer Raum (Namen eingeben)"
+        check_screen 03a-room-list.png --rule --margin \
+            --expect "Vorkonfigurierte Räume (rooms.json): lab, test, r204" \
+            --expect "Ein anderer Raum geht auch: Er bekommt die Standarddrucker." \
+            --expect "Raum (Buchstaben und Ziffern"
     else
-        check_screen 03a-room-list.png --rule --margin --expect "Rooms of rooms.json:" \
-            --expect "1 lab" --expect "2 test" --expect "0 other room (type its name)"
+        check_screen 03a-room-list.png --rule --margin \
+            --expect "Preconfigured rooms (rooms.json): lab, test, r204" \
+            --expect "Another room is fine too: it gets the default printers." \
+            --expect "Room (letters and digits"
     fi
-    type_line 0
-    sleep 1
     type_line vr1
+    wait_for 'room: vr1 \(another room\)' 1 "the typed room, not in rooms.json"
+    sleep 1
     type_text 03
     sleep 1
     screenshot 03-questions.png
@@ -539,14 +544,14 @@ if [ "$mode" = network ]; then
 fi
 
 if [ "$mode" = blocked ]; then
-    # The room from the list of rooms.json: 2 is "test".
+    # A room of rooms.json, typed: the device is test-02.
     wait_for 'STATE questions' 3 "the room question"
     sleep 2
-    type_text 2
+    type_text test
     sleep 1
     screenshot 03-room-choice.png
     enter
-    wait_for 'room: test' 1 "the room chosen from the list"
+    wait_for 'room: test \(in rooms.json\)' 1 "the typed room, found in rooms.json"
     sleep 1
     type_text 02
     sleep 1

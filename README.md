@@ -78,7 +78,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
    | `network.json`: the Wi-Fi network | network cable only |
    | `desktop.json`: Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds | no bookmarks, the default wallpaper, the speeds of `config/school.env` |
    | `apps.json`: add apps to or remove apps from the system's app list, or replace it | the system's app list |
-   | `rooms.json`: the rooms (offered as a list by the installer) and their printers | the room is typed; printers are found in the network automatically |
+   | `rooms.json`: the rooms (shown by the installer above the room question) and their printers | the room is typed; printers are found in the network automatically |
    | `netdrives.json`: network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)) | no network drives, no sign-in window |
    | `device.json`: room and number of **one** device | the installer asks for them |
 
@@ -670,12 +670,13 @@ The pointer speeds apply to the shared account from its next login.
 For schools, explained step by step: [goldfish-os.wi7.net/config/rooms/](https://goldfish-os.wi7.net/config/rooms/)
 ([German](https://goldfish-os.wi7.net/de/config/rooms/)).
 
-The school's rooms and their printers. Without it, the installer asks for the room as
-free text and printers are found in the network automatically (cups-browsed, driverless
-IPP). With it, the installer offers the rooms as a list, with *other room* for free
-input; a device gets only the printers of its room (a room not in the list gets
-`default_printers`); while the file lists printers, automatic discovery is off. Each printer must support
-driverless printing (IPP Everywhere, AirPrint, Mopria; nearly every network printer
+The school's rooms and their printers. The installer always asks for the room as free
+text; without the file, printers are found in the network automatically (cups-browsed,
+driverless IPP). With it, the installer shows its rooms as information ("Preconfigured
+rooms: lab, test, r204") above the question; a typed room of the list gets its printers,
+any other valid name is accepted as another room. A device gets only the printers of its room (a room not in the list gets
+`default_printers`); while the file lists printers, automatic discovery is off. Each
+printer must support driverless printing (IPP Everywhere, AirPrint, Mopria; nearly every network printer
 since about 2015): it is set up with `lpadmin -m everywhere`, which asks the printer
 for its capabilities, so it must be reachable; the device retries an unreachable
 printer with growing pauses. A printer can belong to several rooms.
@@ -693,7 +694,7 @@ printer with growing pauses. A printer can belong to several rooms.
 Other keys in a room are ignored rather than refused, so that a later version can add
 to a room without breaking older devices; everywhere else unknown keys are refused.
 `device.json` (or the kernel arguments) still installs unattended, whether its room is
-in the list or not. A file with rooms but without `printers` offers the room list and
+in the list or not. A file with rooms but without `printers` shows its rooms in the installer and
 leaves automatic printer discovery on; once it lists printers, discovery is off on every
 device, also in a room without printers (that room then has none).
 

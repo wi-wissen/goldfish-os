@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g/gUcqBRhS/vcHGtuy5kb+7bKGBbIy0ROUWNkjv3xyc=' 'sha256-vkRwygs2H2pFXTIB4muUe7AEE/V1PHCQvbKb6mXLgmY='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g/gUcqBRhS/vcHGtuy5kb+7bKGBbIy0ROUWNkjv3xyc=' 'sha256-DXNYxK5Di1Lz7+ZuEHtR2XUqgHmvk6n7/jqTYYeF6cA='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -1046,7 +1046,7 @@ var GoldfishCore = (function () {
       pointer: "Pointer speed", touchpad: "Touchpad", mouse: "Mouse",
       speedHint: "From -1.0 (slow) to 1.0 (fast); empty: the default.",
       // rooms
-      roomsNote: "The installer offers the rooms as a list (and \"other room\"). A device gets the printers of its room; the first one is its default printer.",
+      roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
       pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print",
       pDesc: "Description", pLoc: "Location", addPrinter: "Add printer",
@@ -1110,7 +1110,7 @@ var GoldfishCore = (function () {
       wallpaper: "Hintergrundbild", wallpaperHint: "Dateiname eines JPEG- oder PNG-Bildes (höchstens 20 MB). Das Bild neben desktop.json auf den Stick kopieren.",
       pointer: "Zeigergeschwindigkeit", touchpad: "Touchpad", mouse: "Maus",
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
-      roomsNote: "Der Installer bietet die Räume als Liste an (und „anderer Raum“). Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
+      roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
       pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print",
       pDesc: "Beschreibung", pLoc: "Standort", addPrinter: "Drucker hinzufügen",
