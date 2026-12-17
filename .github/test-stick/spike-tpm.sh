@@ -190,7 +190,7 @@ wait_state() { # root|prompt minutes what
         state=$(boot_state)
         # The initrd's debug shell may not answer; the prompt also shows on
         # the serial console (Plymouth in text mode writes to every console).
-        if [ "$state" != ROOT ] && serial | grep -a -q 'Please enter passphrase'; then state=PROMPT; fi
+        if [ "${4:-}" != same-boot ] && [ "$state" != ROOT ] && serial | grep -a -q 'Please enter passphrase'; then state=PROMPT; fi
         case "$state" in
             INITRD) seen_initrd=true ;;
             PROMPT)
@@ -421,7 +421,9 @@ sha256sum /run/esp/EFI/fedora/grubx64.efi /run/next/grubx64-old.efi
 cp /run/next/grubx64-old.efi /run/esp/EFI/fedora/grubx64.efi
 umount /run/esp
 cur=$(grep -o "grub2-1:2.12-[0-9]*" /boot/bootupd-state.json | head -n 1); cur=${cur#grub2-1:2.12-}
+mount -o remount,rw /boot
 sed -i "s/2\.12-${cur}\.fc45/2.12-${old#2.12-}.fc45/g" /boot/bootupd-state.json
+mount -o remount,ro /boot
 cat /boot/bootupd-state.json; bootupctl status' 2>&1 | tee "$artifacts/bootloader-downgrade.txt" || note "the boot loader downgrade failed"
 reboot_vm
 wait_state root 10 "the boot with the older GRUB"
