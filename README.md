@@ -205,7 +205,9 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
 - **Known limits.** Someone who forgets to sign out leaves the drives open for the next
   person at that device until *Abmelden* or the next restart (a restart always ends
   it); there is no automatic sign-out when the screen blanks. *Abmelden* with a file
-  still open on a drive says so and offers *Trotzdem trennen*. Files (Nautilus) still
+  still open on a drive says so and offers *Trotzdem trennen*; it sees programs that
+  hold a file open, but not programs that read a file through GIO and write it back
+  only on saving (as Files does), so unsaved work should be saved first. Files (Nautilus) still
   offers its own *Connect to Server* dialog, whose "remember password" choice would
   store the password in the shared account's keyring until the next restart; use
   *Meine Dateien* instead. Only the shared account starts it; `admin` does not.
