@@ -17,12 +17,16 @@ server) can carry topics an older image does not know yet.
                     (absent: free input of the room, automatic printer
                     discovery in the network)
     netdrives.json  network drives for the sign-in window "My files"
+    classroom.json  the school's key of the classroom management (an
+                    OpenSSH Ed25519 private key without passphrase); kept on
+                    the device readable by root only
 
 Where packages come from: the GOLDFISH drive of the installer stick (the
 installer checks every file before it erases the disk), the first-boot
 directory the installer leaves (/var/lib/goldfish/setup/), and "Read from
 stick" in Device setup. The applied files, without admin.json and without
-the Wi-Fi password, are kept in /etc/goldfish/config/ in the same format.
+the Wi-Fi password, are kept in /etc/goldfish/config/ in the same format
+(classroom.json with mode 0600).
 
 The files are often edited on Windows: UTF-8 with or without a byte order
 mark, UTF-16 with a byte order mark ("Unicode" in Notepad) and CRLF line
@@ -34,6 +38,8 @@ Each file that is an object has "version": 1. netdrives.json is an array
 The schemas are described in README.md ("The configuration package").
 """
 
+import base64
+import hashlib
 import json
 import json.decoder
 import os
@@ -46,10 +52,13 @@ IMAGE_APP_LIST = "/usr/share/goldfish/flatpaks.list"
 VERSION = 1
 WALLPAPER_MAX_BYTES = 20 * 1024 * 1024
 
-TOPICS = ("device", "network", "admin", "apps", "desktop", "rooms", "netdrives")
+TOPICS = ("device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom")
 # Topics written to CONFIG_DIR (admin never is; network without the Wi-Fi
-# password, see stored_network).
-STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives")
+# password, see stored_network; classroom readable by root only).
+STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives", "classroom")
+# The roles of device.json: "teacher" marks the teacher PC of a room
+# (classroom management without a password, not shown to others).
+ROLES = ("teacher", "pupil")
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 
@@ -299,7 +308,11 @@ class Checker:
 
 
 def check_device(c, obj):
-    c.keys((), obj, ("version", "room", "number"), ("room", "number"))
+    c.keys((), obj, ("version", "room", "number", "role"), ("room", "number"))
+    role = c.text((), obj, "role")
+    if role is not None and role not in ROLES:
+        c.add(("role",), f"\"role\" is \"teacher\" or \"pupil\", not \"{role}\".",
+              f"\"role\" ist \"teacher\" oder \"pupil\", nicht \"{role}\".")
     for key in ("room", "number"):
         value = c.text((), obj, key)
         if value is not None and not NAME_PART.match(value.strip().lower()):
@@ -555,8 +568,99 @@ def check_netdrive_url(c, path, url):
               f"\"{url}\": der Port ist keine Zahl.")
 
 
+# --- classroom.json: the school's key -------------------------------------------------
+
+KEY_BEGIN = "-----BEGIN OPENSSH PRIVATE KEY-----"
+KEY_END = "-----END OPENSSH PRIVATE KEY-----"
+
+
+class KeyFormatError(ValueError):
+    def __init__(self, english, german):
+        super().__init__(english)
+        self.english, self.german = english, german
+
+
+def _ssh_string(data, pos):
+    """One string of the SSH wire format (RFC 4251): uint32 length, bytes."""
+    if pos + 4 > len(data):
+        raise KeyFormatError("the key is cut off.", "der Schlüssel ist abgeschnitten.")
+    length = int.from_bytes(data[pos:pos + 4], "big")
+    if pos + 4 + length > len(data):
+        raise KeyFormatError("the key is cut off.", "der Schlüssel ist abgeschnitten.")
+    return data[pos + 4:pos + 4 + length], pos + 4 + length
+
+
+def parse_school_key(text):
+    """The public key blob of an OpenSSH private key (the format of
+    ssh-keygen, PROTOCOL.key of OpenSSH) that is an Ed25519 key without
+    passphrase. Only the structure is read, nothing is computed: whether the
+    key works is up to OpenSSH. Raises KeyFormatError."""
+    lines = [line.strip() for line in text.replace("\r\n", "\n").strip().split("\n")]
+    if len(lines) < 3 or lines[0] != KEY_BEGIN or lines[-1] != KEY_END:
+        raise KeyFormatError(f"the key must start with {KEY_BEGIN} and end with {KEY_END}.",
+                             f"der Schlüssel muss mit {KEY_BEGIN} beginnen und mit {KEY_END} enden.")
+    body = "".join(lines[1:-1])
+    if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", body) or len(body) % 4:
+        raise KeyFormatError("the key contains characters that do not belong to it (copied completely?).",
+                             "der Schlüssel enthält Zeichen, die nicht dazugehören (vollständig kopiert?).")
+    data = base64.b64decode(body)
+    magic = b"openssh-key-v1\0"
+    if not data.startswith(magic):
+        raise KeyFormatError("this is not an OpenSSH private key.", "das ist kein privater OpenSSH-Schlüssel.")
+    cipher, pos = _ssh_string(data, len(magic))
+    kdf, pos = _ssh_string(data, pos)
+    _kdf_options, pos = _ssh_string(data, pos)
+    if cipher != b"none" or kdf != b"none":
+        raise KeyFormatError("the key is protected with a passphrase. Create it without one "
+                             "(the configuration editor does, or ssh-keygen -N \"\").",
+                             "der Schlüssel ist mit einer Passphrase geschützt. Bitte ohne erzeugen "
+                             "(der Konfigurationseditor tut das, oder ssh-keygen -N \"\").")
+    if data[pos:pos + 4] != b"\0\0\0\1":
+        raise KeyFormatError("the file must hold exactly one key.", "die Datei muss genau einen Schlüssel enthalten.")
+    public, pos = _ssh_string(data, pos + 4)
+    private, pos = _ssh_string(data, pos)
+    key_type, rest = _ssh_string(public, 0)
+    if key_type != b"ssh-ed25519":
+        raise KeyFormatError(f"the key is of the type {key_type.decode('ascii', 'replace')}, not Ed25519 "
+                             "(ssh-keygen -t ed25519).",
+                             f"der Schlüssel hat den Typ {key_type.decode('ascii', 'replace')}, nicht Ed25519 "
+                             "(ssh-keygen -t ed25519).")
+    point, _ = _ssh_string(public, rest)
+    if len(point) != 32 or pos != len(data):
+        raise KeyFormatError("the key is damaged.", "der Schlüssel ist beschädigt.")
+    if len(private) < 8 or private[:4] != private[4:8]:
+        raise KeyFormatError("the key is damaged.", "der Schlüssel ist beschädigt.")
+    inner_type, ipos = _ssh_string(private, 8)
+    inner_point, ipos = _ssh_string(private, ipos)
+    secret, ipos = _ssh_string(private, ipos)
+    if inner_type != b"ssh-ed25519" or inner_point != point or len(secret) != 64 or secret[32:] != point:
+        raise KeyFormatError("the key is damaged.", "der Schlüssel ist beschädigt.")
+    return public
+
+
+def school_public_key(text, comment="goldfish-classroom"):
+    """The public key line ("ssh-ed25519 AAAA... comment") of the school's key."""
+    return f"ssh-ed25519 {base64.b64encode(parse_school_key(text)).decode()} {comment}"
+
+
+def school_key_fingerprint(text):
+    """The fingerprint as ssh-keygen -l shows it (SHA256:...)."""
+    digest = hashlib.sha256(parse_school_key(text)).digest()
+    return "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
+
+
+def check_classroom(c, obj):
+    c.keys((), obj, ("version", "private_key"), ("private_key",))
+    key = c.text((), obj, "private_key")
+    if key is not None:
+        try:
+            parse_school_key(key)
+        except KeyFormatError as error:
+            c.add(("private_key",), f"\"private_key\": {error.english}", f"\"private_key\": {error.german}")
+
+
 CHECKS = {"device": check_device, "network": check_network, "admin": check_admin,
-          "apps": check_apps, "rooms": check_rooms}
+          "apps": check_apps, "rooms": check_rooms, "classroom": check_classroom}
 
 
 def check_document(topic, doc, package_dir=None):
@@ -653,6 +757,12 @@ def load_applied(topic, config_dir=CONFIG_DIR):
 def device_room(config_dir=CONFIG_DIR):
     device = load_applied("device", config_dir) or {}
     return str(device.get("room", "")).strip().lower()
+
+
+def device_role(config_dir=CONFIG_DIR):
+    """"teacher" for the teacher PC of a room, otherwise "pupil"."""
+    device = load_applied("device", config_dir) or {}
+    return "teacher" if device.get("role") == "teacher" else "pupil"
 
 
 def image_app_entries(path=IMAGE_APP_LIST):
