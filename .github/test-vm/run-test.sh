@@ -680,6 +680,12 @@ done
 [ "$(as_schule "jq -r '.[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
     fail "schule cannot read netdrives.json"
 pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; no secrets.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
+# With netdrives.json, My files (netdrives/) opens its sign-in window at every
+# session start. The checks run as a device without it: the file is kept
+# aside in /root and only put back for the Read from stick of check 14a;
+# check 30 (section netdrives) places its own. The window of this first
+# session is closed at check 1.
+vm_root "mv /etc/goldfish/config/netdrives.json /root/netdrives.json.firstboot"
 
 if section system; then
 log "check 7a: boot menu password from ADMIN_PASSWORD"
@@ -696,6 +702,7 @@ pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash (200000 rounds) of the adm
 fi # section system
 log "check 1: automatic login of schule"
 wait_for_desktop
+vm_root "systemctl --user --machine=schule@.host stop goldfish-netdrives.service" || true
 sleep 20
 screenshot desktop-1.png
 pass "check 1: schule is logged in automatically into a graphical (Wayland) session"
@@ -2235,6 +2242,7 @@ pass "check 16: started again with every app installed, goldfish-apps had nothin
 log "check 14a: a wallpaper from the installer stick (Read from stick)"
 # A plain orange picture stands in for the school's wallpaper.jpg on the
 # stick; desktop.json names it and keeps the bookmarks.
+vm_root "cp /root/netdrives.json.firstboot /etc/goldfish/config/netdrives.json"
 stick_from_config
 vm_root "python3 -c 'import gi; gi.require_version(\"GdkPixbuf\", \"2.0\"); from gi.repository import GdkPixbuf; p = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 1920, 1080); p.fill(0xF5821FFF); p.savev(\"/root/stick/wallpaper.jpg\", \"jpeg\", [], [])' &&
     jq '.wallpaper = \"wallpaper.jpg\"' /etc/goldfish/config/desktop.json > /root/stick/desktop.json"
@@ -2244,6 +2252,8 @@ vm_ssh "test -s /etc/goldfish/config/wallpaper.jpg" || fail "the wallpaper was n
 [ "$(vm_ssh "jq -r .wallpaper /etc/goldfish/config/desktop.json")" = wallpaper.jpg ] || fail "desktop.json does not name the wallpaper"
 vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null || fail "Read from stick lost the bookmarks"
 [ "$(vm_ssh "jq -r '.[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "Read from stick lost netdrives.json"
+# Without My files again before the next session starts (see check 29a).
+vm_root "rm /etc/goldfish/config/netdrives.json"
 [ "$(vm_ssh hostname)" = test-01 ] || fail "Read from stick changed the device name"
 # The staged update is written to /boot at the shutdown. An automount on /boot
 # (systemd-gpt-auto-generator) would take the bind mount of /boot away first.
