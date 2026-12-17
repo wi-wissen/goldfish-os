@@ -109,6 +109,9 @@ class Discovery:
         self.found, self.lost, self.settled = found, lost, settled
         self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         self.entries = {}   # name -> set of (interface, protocol)
+        # Names Avahi reported before "all for now": the devices that were
+        # there when the app started (resolving them ends later).
+        self.initial, self.all_for_now = set(), False
         try:
             path = self.call("/", "org.freedesktop.Avahi.Server2", "ServiceBrowserPrepare",
                              GLib.Variant("(iissu)", (IF_UNSPEC, PROTO_UNSPEC, gc.SERVICE_TYPE, "", 0)), "(o)")[0]
@@ -128,9 +131,12 @@ class Discovery:
 
     def on_signal(self, _connection, _sender, _path, _interface, member, parameters):
         if member == "AllForNow":
+            self.all_for_now = True
             self.settled()
             return
         interface, protocol, name, _type, domain, _flags = parameters.unpack()
+        if member == "ItemNew" and not self.all_for_now:
+            self.initial.add(name)
         entries = self.entries.setdefault(name, set())
         if member == "ItemNew":
             entries.add((interface, protocol))
@@ -615,7 +621,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         device = self.devices.get(name)
         if device is None:
             device = Device(name, self.room, txt.get("seat", ""))
-            if self.settled:
+            if self.settled and name not in self.discovery.initial:
                 device.mark = "new"
                 self.toast(tr("Device {} has been added", "Gerät {} ist neu dazugekommen").format(name))
             self.devices[name] = device
