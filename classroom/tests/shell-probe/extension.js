@@ -11,6 +11,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const UUID = 'goldfish-classroom@wi-wissen.github.io';
 const OUT = '/tmp/goldfish-shell-probe.json';
 const OPEN = '/tmp/goldfish-shell-probe-open';
+// The overview the headless session starts in hides windows (for screenshots).
+const NO_OVERVIEW = '/tmp/goldfish-shell-probe-no-overview';
 
 function texts(actor) {
     const found = [];
@@ -42,6 +44,8 @@ export default class ProbeExtension extends Extension {
         const main = Main.panel.statusArea[UUID];
         const blocks = Main.panel.statusArea[`${UUID}-blocks`];
         const state = {indicator: null, blocks: null, menu: null, open: false};
+        if (Main.overview.visible && GLib.file_test(NO_OVERVIEW, GLib.FileTest.EXISTS))
+            Main.overview.hide();
         if (main) {
             state.indicator = texts(main);
             const wantOpen = GLib.file_test(OPEN, GLib.FileTest.EXISTS);
