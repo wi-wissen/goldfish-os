@@ -356,8 +356,7 @@ if [ "$mode" = blocked ] || [ "$mode" = network ]; then
     { "name": "test", "teacher_pc": "test-01" },
     { "name": "r204" }
   ],
-  "printers": [ { "name": "Lab-Printer", "uri": "ipp://10.0.2.2:8631/ipp/print" } ],
-  "default_printers": ["Lab-Printer"]
+  "printers": [ { "name": "Lab-Printer", "uri": "ipp://10.0.2.2:8631/ipp/print" } ]
 }'
 fi
 if [ "$mode" = bad-config ]; then
