@@ -337,16 +337,19 @@ if [ "$mode" = stick ]; then
   "version": 1,
   "rooms": [ { "name": "r101" }, { "name": "r102" } ]
 }'
-    put_config netdrives.json '[
-  {
-    "name": "Schulserver",
-    "domain": "LOPSGY",
-    "drives": [
-      { "name": "Eigene Dateien", "url": "smb://server/{user}$" },
-      { "name": "Tausch", "url": "smb://server/tausch" }
-    ]
-  }
-]'
+    put_config netdrives.json '{
+  "version": 1,
+  "services": [
+    {
+      "name": "Schulserver",
+      "domain": "LOPSGY",
+      "drives": [
+        { "name": "Eigene Dateien", "url": "smb://server/{user}$" },
+        { "name": "Tausch", "url": "smb://server/tausch" }
+      ]
+    }
+  ]
+}'
     # A wallpaper that cannot be mistaken for the image's default: plain
     # magenta. Its checksum is compared with the installed copy, and the
     # desktop screenshot must show its colour.
@@ -651,12 +654,12 @@ if [ "$mode" = network ]; then
         if $german; then
             check_screen 05-image-too-old.png --rule --margin --forbid '[a-zß]Ä' \
                 --expect "Die Installation wurde abgebrochen:" \
-                --expect "ist älter als dieser Installationsstick: Es kann die Konfigurationsdateien nicht lesen" \
+                --expect "kann die Konfigurationsdateien dieses Sticks noch nicht lesen: Sie brauchen Konfigurationsversion 1" \
                 --expect "Es wurde nichts gelöscht."
         else
             check_screen 05-image-too-old.png --rule --margin \
                 --expect "The installation stopped:" \
-                --expect "is older than this installer stick: it cannot read the configuration files" \
+                --expect "cannot read the configuration files of this stick yet: they need configuration version 1" \
                 --expect "Nothing was erased."
         fi
         grep -a -E 'STATE (remove-stick-now|installing)' "$artifacts/installer.log" &&
@@ -829,7 +832,7 @@ if [ "$mode" = stick ]; then
     [ "$(sudo jq -r '.wifi | has("password")' "$config_dir/network.json")" = false ] ||
         fail "network.json was stored with the Wi-Fi password"
     [ "$(sudo stat -c %a "$config_dir/netdrives.json")" = 644 ] || fail "netdrives.json is not readable by everyone"
-    [ "$(sudo jq -r '.[0].drives[0].url' "$config_dir/netdrives.json")" = 'smb://server/{user}$' ] ||
+    [ "$(sudo jq -r '.services[0].drives[0].url' "$config_dir/netdrives.json")" = 'smb://server/{user}$' ] ||
         fail "netdrives.json is not the stick's"
     if sudo grep -r -l -F -e "$admin_password" -e test-wifi-password "$config_dir"; then
         fail "a password from admin.json or network.json is stored in /etc/goldfish/config"

@@ -605,8 +605,9 @@ image_reads_config() {
         return 0
     fi
     log "STATE image-too-old: ${image_version:-?} has configuration version ${image_config_version:-none}, needed ${needed}"
-    fail "$(t "The image ${image_version:-?} is older than this installer stick: it cannot read the configuration files (device.json and the others; Goldfish OS 2 or newer is needed). Use an installer stick of the image's version, or wait for a newer image. Nothing was erased." \
-        "Das Image ${image_version:-?} ist älter als dieser Installationsstick: Es kann die Konfigurationsdateien nicht lesen (device.json und die anderen; nötig ist Goldfish OS 2 oder neuer). Einen Installationsstick in der Version des Images verwenden oder auf ein neueres Image warten. Es wurde nichts gelöscht.")"
+    local reads=${image_config_version:-none} reads_de=${image_config_version:-keine}
+    fail "$(t "The image ${image_version:-?} cannot read the configuration files of this stick yet: they need configuration version ${needed}, the image reads ${reads}. Install from a stick of the image's release, or install later, once a newer image is published. Nothing was erased." \
+        "Das Image ${image_version:-?} kann die Konfigurationsdateien dieses Sticks noch nicht lesen: Sie brauchen Konfigurationsversion ${needed}, das Image liest ${reads_de}. Von einem Stick aus dem Release des Images installieren oder später, wenn ein neueres Image erschienen ist. Es wurde nichts gelöscht.")"
 }
 
 # Asks every host of the sources of ROLE (image: the registry; apps: Flathub

@@ -9,8 +9,8 @@ topic, and changes it.
                    key's fingerprint (classroom.json)
     Network        Wi-Fi name, hidden, password (never shown)      editable
     Apps           the app list and where it comes from            read-only
-    Desktop        bookmarks, wallpaper, pointer speeds            bookmarks and
-                                                                   wallpaper editable
+    Desktop        bookmarks (one row each), wallpaper, pointer    bookmarks and
+                   speeds                                          wallpaper editable
     Rooms          this device's room, the rooms of rooms.json and read-only
                    the printers this device gets (or automatic
                    search without rooms.json)
@@ -66,20 +66,6 @@ STICK_HINT = (
 
 def german_ui():
     return tr("en", "de") == "de"
-
-
-def bookmarks_text(bookmarks):
-    return "; ".join(f"{b['title']}|{b['url']}" for b in bookmarks or [])
-
-
-def parse_bookmarks(text):
-    """'Title|URL; Title|URL' -> [{"title", "url"}] (checked by goldfish_config)."""
-    marks = []
-    for entry in text.split(";"):
-        if entry.strip():
-            title, _, url = (part.strip() for part in entry.partition("|"))
-            marks.append({"title": title, "url": url})
-    return marks
 
 
 def installed_apps():
@@ -162,7 +148,7 @@ class SetupWindow(Adw.ApplicationWindow):
         self.desktop = config.load_applied("desktop") or {}
         self.apps = config.load_applied("apps")
         self.rooms = config.load_applied("rooms")
-        self.netdrives = config.load_applied("netdrives")
+        self.netdrives = config.netdrive_services(config.load_applied("netdrives"))
 
     def build(self):
         self.load()
@@ -322,14 +308,24 @@ class SetupWindow(Adw.ApplicationWindow):
 
     def desktop_page(self):
         page = Adw.PreferencesPage()
-        marks = group(
+        self.bookmarks_group = group(
             title=tr("Firefox bookmarks", "Firefox-Lesezeichen"),
-            description=tr("Title|URL, separated by semicolons. Empty: no bookmarks.",
-                           "Titel|URL, getrennt durch Semikolons. Leer: keine Lesezeichen."))
-        self.bookmarks = Adw.EntryRow(title=tr("Bookmarks", "Lesezeichen"),
-                                      text=bookmarks_text(self.desktop.get("bookmarks")))
-        marks.add(self.bookmarks)
-        page.add(marks)
+            description=tr("Shown in the Firefox toolbar of the shared account. The address starts with "
+                           "https:// or http://.",
+                           "Erscheinen in der Firefox-Leiste des gemeinsamen Kontos. Die Adresse beginnt mit "
+                           "https:// oder http://."))
+        self.bookmark_rows, self.bookmarks_add_row = [], None
+        for mark in self.desktop.get("bookmarks") or []:
+            self.add_bookmark_row(mark.get("title", ""), mark.get("url", ""))
+        if hasattr(Adw, "ButtonRow"):
+            add = Adw.ButtonRow(title=tr("Add bookmark", "Lesezeichen hinzufügen"), start_icon_name="list-add-symbolic")
+        else:
+            add = Adw.ActionRow(title=tr("Add bookmark", "Lesezeichen hinzufügen"), activatable=True)
+            add.add_prefix(Gtk.Image(icon_name="list-add-symbolic"))
+        add.connect("activated", lambda _row: self.add_bookmark_row("", "", focus=True))
+        self.bookmarks_group.add(add)
+        self.bookmarks_add_row = add
+        page.add(self.bookmarks_group)
 
         wallpaper = group(title=tr("Wallpaper", "Hintergrundbild"))
         self.wallpaper_default = Adw.SwitchRow(
@@ -353,6 +349,49 @@ class SetupWindow(Adw.ApplicationWindow):
             speeds.add(self.info_row(label, "", value))
         page.add(speeds)
         return page
+
+    def add_bookmark_row(self, title, url, focus=False):
+        """One bookmark: its title and address side by side, and a button that
+        removes it. New rows go above the row "Add bookmark"."""
+        title_entry = Gtk.Entry(text=title, placeholder_text=tr("Title", "Titel"), width_chars=16,
+                                valign=Gtk.Align.CENTER)
+        title_entry.update_property([Gtk.AccessibleProperty.LABEL], [tr("Title", "Titel")])
+        url_entry = Gtk.Entry(text=url, placeholder_text="https://", hexpand=True, valign=Gtk.Align.CENTER,
+                              input_purpose=Gtk.InputPurpose.URL)
+        url_entry.update_property([Gtk.AccessibleProperty.LABEL], [tr("Address", "Adresse")])
+        remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                            tooltip_text=tr("Remove bookmark", "Lesezeichen entfernen"))
+        remove.add_css_class("flat")
+        box = Gtk.Box(spacing=8, margin_top=6, margin_bottom=6, margin_start=12, margin_end=6)
+        for widget in (title_entry, url_entry, remove):
+            box.append(widget)
+        row = Adw.PreferencesRow(child=box, activatable=False, focusable=False)
+        entry = (row, title_entry, url_entry)
+        self.bookmark_rows.append(entry)
+
+        def on_remove(_button):
+            self.bookmark_rows.remove(entry)
+            self.bookmarks_group.remove(row)
+        remove.connect("clicked", on_remove)
+        # PreferencesGroup.add appends; to keep "Add bookmark" last, move it.
+        if self.bookmarks_add_row is not None:
+            self.bookmarks_group.remove(self.bookmarks_add_row)
+            self.bookmarks_group.add(row)
+            self.bookmarks_group.add(self.bookmarks_add_row)
+        else:
+            self.bookmarks_group.add(row)
+        if focus:
+            title_entry.grab_focus()
+
+    def bookmarks(self):
+        """The bookmarks of the rows (rows with neither title nor address are
+        left out; goldfish_config checks the rest)."""
+        marks = []
+        for _row, title_entry, url_entry in self.bookmark_rows:
+            title, url = title_entry.get_text().strip(), url_entry.get_text().strip()
+            if title or url:
+                marks.append({"title": title, "url": url})
+        return marks
 
     def rooms_page(self):
         page = Adw.PreferencesPage()
@@ -453,7 +492,7 @@ class SetupWindow(Adw.ApplicationWindow):
                 if password is not None:
                     package["network"]["wifi"]["password"] = password
         desktop = dict(self.desktop) or {"version": 1}
-        marks = parse_bookmarks(self.bookmarks.get_text())
+        marks = self.bookmarks()
         if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active():
             if marks:
                 desktop["bookmarks"] = marks

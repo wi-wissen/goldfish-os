@@ -90,7 +90,7 @@
           <h2 id="editor-title">Easier: the configuration editor</h2>
         </div>
         <div class="callout">
-          <p>The <a href="editor.html#en"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>.</p>
+          <p>The <a href="editor.html#en"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>. Each file's page below has the same editor for that one file, next to its example.</p>
         </div>
       </div>
     </section>
@@ -104,7 +104,7 @@
           <li class="card" id="device"><a href="device/"><code>device.json</code></a><span>Room and number of one device</span><span class="without"><b>Without the file:</b> The installer asks for room and number on every device.</span></li>
           <li class="card" id="network"><a href="network/"><code>network.json</code></a><span>Wi-Fi network and its password</span><span class="without"><b>Without the file:</b> Network cable only (the same without <code>wifi</code>).</span></li>
           <li class="card" id="admin"><a href="admin/"><code>admin.json</code></a><span>Admin password</span><span class="without"><b>Without the file:</b> The installer asks for the admin password on every device.</span></li>
-          <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps added, removed or replaced</span><span class="without"><b>Without the file:</b> The system's app list.</span></li>
+          <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps added, removed or replaced</span><span class="without"><b>Without the file:</b> The default list.</span></li>
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Bookmarks, wallpaper, pointer speeds</span><span class="without"><b>Without the file:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.</span></li>
           <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Rooms and their printers</span><span class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</span></li>
           <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Network drives for “Meine Dateien”</span><span class="without"><b>Without the file:</b> No network drives; the window does not start.</span></li>
@@ -114,7 +114,7 @@
           <ul>
             <li>Only files at the top level of the GOLDFISH drive count; other files and folders are ignored.</li>
             <li>Texts in double quotes, <code>true</code>/<code>false</code> and numbers without quotes, a comma between entries but none after the last one, no comments.</li>
-            <li>Every file except <code>netdrives.json</code> starts with <code>"version": 1</code>.</li>
+            <li>Every file starts with <code>"version": 1</code>.</li>
             <li>Unknown keys are refused, so that a typing error does not go unnoticed.</li>
             <li>The installer checks all files before it asks or erases anything. If a file cannot be used, it names the file, the line and the reason, and stops.</li>
           </ul>

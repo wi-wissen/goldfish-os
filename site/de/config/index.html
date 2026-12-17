@@ -90,7 +90,7 @@
           <h2 id="editor-title">Einfacher: der Konfigurations-Editor</h2>
         </div>
         <div class="callout">
-          <p>Der <a href="../../config/editor.html#de"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>.</p>
+          <p>Der <a href="../../config/editor.html#de"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>. Jede Seite einer Datei unten hat denselben Editor für diese eine Datei, neben ihrem Beispiel.</p>
         </div>
       </div>
     </section>
@@ -104,7 +104,7 @@
           <li class="card" id="device"><a href="device/"><code>device.json</code></a><span>Raum und Nummer eines Geräts</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach Raum und Nummer.</span></li>
           <li class="card" id="network"><a href="network/"><code>network.json</code></a><span>WLAN und sein Passwort</span><span class="without"><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</span></li>
           <li class="card" id="admin"><a href="admin/"><code>admin.json</code></a><span>Admin-Passwort</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.</span></li>
-          <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</span></li>
+          <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die Standardliste.</span></li>
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
           <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</span></li>
           <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</span></li>
@@ -114,7 +114,7 @@
           <ul>
             <li>Nur Dateien auf der obersten Ebene des Laufwerks GOLDFISH zählen; andere Dateien und Ordner werden nicht beachtet.</li>
             <li>Texte in doppelten Anführungszeichen, <code>true</code>/<code>false</code> und Zahlen ohne, ein Komma zwischen den Einträgen, aber keins nach dem letzten, keine Kommentare.</li>
-            <li>Jede Datei außer <code>netdrives.json</code> beginnt mit <code>"version": 1</code>.</li>
+            <li>Jede Datei beginnt mit <code>"version": 1</code>.</li>
             <li>Unbekannte Schlüssel werden abgelehnt, damit ein Tippfehler nicht unbemerkt bleibt.</li>
             <li>Der Installer prüft alle Dateien, bevor er etwas fragt oder löscht. Lässt sich eine Datei nicht verwenden, nennt er Datei, Zeile und Grund und hält an.</li>
           </ul>

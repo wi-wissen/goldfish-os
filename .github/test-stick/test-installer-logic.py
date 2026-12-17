@@ -173,8 +173,9 @@ GOOD_STICK = {
                   ' "printers": [{"name": "Room-204", "uri": "ipp://192.168.10.25/ipp/print"},'
                   ' {"name": "Staff", "uri": "ipps://printer.school.example/ipp/print"}],'
                   ' "default_printers": ["Staff"]}',
-    "netdrives.json": '[{"name": "Schulserver", "domain": "LOPSGY", "drives": [{"name": "Eigene Dateien",'
-                      ' "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example/tausch"}]}]',
+    "netdrives.json": '{"version": 1, "services": [{"name": "Schulserver", "domain": "LOPSGY", "drives": ['
+                      '{"name": "Eigene Dateien", "url": "smb://server/{user}$"},'
+                      ' {"name": "Tausch", "url": "davs://cloud.example/tausch"}]}]}',
     "notes.txt": "unknown files are ignored",
 }
 
@@ -212,8 +213,18 @@ BAD_FILES = {
                           "rooms.json", 2, "twice"),
     "room with a space": ({"rooms.json": '{"version": 1, "rooms": [\n{"name": "R 204"}]}'}, "rooms.json", 2, "R 204"),
     "rooms as an object (old form)": ({"rooms.json": '{"version": 1,\n"rooms": {"204": ["A"]}}'}, "rooms.json", 2, "rooms"),
-    "netdrive with ftp": ({"netdrives.json": '[{"name": "S", "drives": [\n{"name": "D", "url": "ftp://s/x"}]}]'},
+    "netdrive with ftp": ({"netdrives.json": '{"version": 1, "services": [{"name": "S", "drives": [\n'
+                                             '{"name": "D", "url": "ftp://s/x"}]}]}'},
                           "netdrives.json", 2, ""),
+    "netdrives.json without version": ({"netdrives.json": '{\n"services": [{"name": "S", "drives": ['
+                                                          '{"name": "D", "url": "smb://s/x"}]}]}'},
+                                       "netdrives.json", 1, "version"),
+    "netdrives.json without services": ({"netdrives.json": '{"version": 1,\n"drives": []}'},
+                                        "netdrives.json", 2, "drives"),
+    "netdrives.json with no service": ({"netdrives.json": '{"version": 1,\n"services": []}'},
+                                       "netdrives.json", 2, "empty"),
+    "old netdrives.json with ftp": ({"netdrives.json": '[{"name": "S", "drives": [\n{"name": "D", "url": "ftp://s/x"}]}]'},
+                                    "netdrives.json", 2, ""),
     "netdrive with unknown placeholder": ({"netdrives.json": '[{"name": "S", "drives": [\n'
                                                              '{"name": "D", "url": "smb://s/{name}"}]}]'},
                                           "netdrives.json", 2, ""),
@@ -342,6 +353,28 @@ def test_config():
     check(config.check_data("rooms", {"version": 1, "printers": [
               {"name": "Lehrerzimmer", "uri": "ipp://hp-lehrerzimmer.local/ipp/print"}]}) is None,
           "config: a printer by its Bonjour (mDNS) name ipp://NAME.local/... is accepted")
+    # netdrives.json: the bare list of services of the time before "version"
+    # is still read, by the installer, the device and My files.
+    services = json.loads(GOOD_STICK["netdrives.json"])["services"]
+    check(config.check_data("netdrives", services) is None and
+          config.netdrive_services(services) == services and
+          config.netdrive_services({"version": 1, "services": services}) == services and
+          config.netdrive_services(None) == [],
+          "config: netdrives.json as {version, services} and as the old bare list are accepted and read alike")
+    netdrives_tool = os.path.join(REPO, "netdrives/goldfish-netdrives")
+    if os.path.exists(netdrives_tool):
+        with tempfile.TemporaryDirectory() as tmp:
+            outputs = []
+            for number, data in enumerate((services, {"version": 1, "services": services},
+                                           {"version": 2, "services": services}, {"services": services})):
+                path = os.path.join(tmp, f"{number}.json")
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+                result = subprocess.run([sys.executable, "-I", netdrives_tool, "--check", path],
+                                        capture_output=True, text=True)
+                outputs.append((result.returncode, result.stdout.strip()))
+            check([code for code, _ in outputs] == [0, 0, 1, 1] and outputs[0] == outputs[1],
+                  f"My files: --check reads the old list and {{version, services}} alike, refuses another version ({outputs})")
     apps = {"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}
     with tempfile.NamedTemporaryFile("w", suffix=".list") as image_list:
         image_list.write("# image\norg.mozilla.firefox\norg.gnome.Calculator\n")

@@ -9,6 +9,8 @@ build/site-docs.py) each carry a copy of every example and a list of every
 key. This check fails when
 
 - a page written by build/site-docs.py is not up to date;
+- the default app list on the page of apps.json is not exactly the list in
+  config/flatpaks.list, or does not pass the installer's checks;
 - the smallest example on a file's page does not pass the installer's checks;
 
 - an example block in the README or on a site page differs from its file,
@@ -36,6 +38,7 @@ import tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 README = os.path.join(REPO, "README.md")
+APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
 # Files documented in the README only, not yet on the website (the classroom
 # management is new in version 3; its website pages come later).
@@ -105,6 +108,8 @@ for part in re.split(r"^### ", section.group(1), flags=re.M)[1:]:
     readme_keys[title] = set(re.findall(r"^\| `([^`]+)` \|", part, re.M))
 
 # --- Site pages ------------------------------------------------------------------------
+default_apps = [line.split("#", 1)[0].strip() for line in read(APP_LIST).splitlines()]
+default_apps = [entry for entry in default_apps if entry]
 generated = subprocess.run([sys.executable, "-B", os.path.join(REPO, "build/site-docs.py"), "--check"],
                            capture_output=True, text=True)
 if generated.returncode:
@@ -128,6 +133,16 @@ for folder in SITE_LANGUAGES:
                 goldfish_config.check_data(name[:-len(".json")], minimal)
             except goldfish_config.ConfigError as error:
                 problems.append(f"{folder}/{topic}/: the smallest example is refused: {error.text()}")
+        for name, body in re.findall(r'<pre class="code" data-default="([^"]+)">(.*?)</pre>', text, re.S):
+            shown = json.loads(html.unescape(body))
+            if shown.get("apps") != default_apps:
+                problems.append(f"{folder}/{topic}/: the default app list differs from config/flatpaks.list.")
+            try:
+                goldfish_config.check_data(name[:-len(".json")], shown)
+            except goldfish_config.ConfigError as error:
+                problems.append(f"{folder}/{topic}/: the default app list is refused: {error.text()}")
+        if topic == "apps" and 'data-default="apps.json"' not in text:
+            problems.append(f"{folder}/{topic}/: the default app list is missing.")
     site[folder + "/<file>/"] = (blocks, keys)
 
 # --- Compare ---------------------------------------------------------------------------

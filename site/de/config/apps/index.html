@@ -17,6 +17,10 @@
   <meta name="theme-color" content="#1B2B4B">
   <link rel="stylesheet" href="../../../assets/style.css">
   <script src="../../../assets/lang.js"></script>
+  <link rel="stylesheet" href="../../../assets/config-editor.css">
+  <script src="../../../assets/config-core.js" defer></script>
+  <script src="../../../assets/config-editor.js" defer></script>
+  <script src="../../../assets/config-page.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Zum Inhalt springen</a>
@@ -79,9 +83,71 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Jedes Gerät installiert beim ersten Start eine Liste von Apps (Firefox, LibreOffice und mehr). <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks: <code>add</code> fügt Apps hinzu, <code>remove</code> nimmt vorinstallierte weg, und <code>apps</code> ersetzt die ganze Liste durch eine eigene.</p>
-          <p class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</p>
+          <p>Jedes Gerät installiert beim ersten Start die <a href="#default">Standardliste der Apps</a> weiter unten. <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks, auf eine von zwei Arten:</p>
+          <p><strong>Die Standardliste behalten und ändern:</strong> <code>add</code> nennt Apps, die zusätzlich installiert werden, <code>remove</code> nennt Apps der Standardliste, die wegfallen. Alles andere bleibt Standard, auch wenn eine spätere Version von Goldfish OS die Standardliste ändert.</p>
+          <p><strong>Die ganze Liste selbst schreiben:</strong> <code>apps</code> ist die vollständige Liste, und die Geräte installieren genau diese Apps. Dafür die Standardliste unten kopieren und anpassen.</p>
+          <p class="without"><b>Ohne die Datei:</b> Die Standardliste.</p>
         </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="default" aria-labelledby="default-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="default-title">Die Standardliste</h2>
+        </div>
+        <div class="card prose">
+          <p>Ohne <code>apps.json</code> installiert jedes Gerät diese Apps. Um eine wegzulassen, ihre ID unter <code>remove</code> eintragen, zum Beispiel für Secrets: <code>"remove": ["org.gnome.World.Secrets"]</code>.</p>
+          <div class="table-scroll">
+            <table class="apps-table">
+              <thead><tr><th scope="col">App</th><th scope="col">ID</th></tr></thead>
+              <tbody>
+                <tr><td>Firefox</td><td><code>org.mozilla.firefox</code></td></tr>
+                <tr><td>LibreOffice</td><td><code>org.libreoffice.LibreOffice</code></td></tr>
+                <tr><td>Dokumentenbetrachter (Papers)</td><td><code>org.gnome.Papers</code></td></tr>
+                <tr><td>PDF Arranger</td><td><code>com.github.jeromerobert.pdfarranger</code></td></tr>
+                <tr><td>Texteditor</td><td><code>org.gnome.TextEditor</code></td></tr>
+                <tr><td>Taschenrechner</td><td><code>org.gnome.Calculator</code></td></tr>
+                <tr><td>Bildbetrachter (Loupe)</td><td><code>org.gnome.Loupe</code></td></tr>
+                <tr><td>Videowiedergabe (Showtime)</td><td><code>org.gnome.Showtime</code></td></tr>
+                <tr><td>Concat</td><td><code>https://dl.flatpark.org/app.concat.editor.flatpakref</code></td></tr>
+                <tr><td>Tonaufzeichner</td><td><code>org.gnome.SoundRecorder</code></td></tr>
+                <tr><td>Parabolic</td><td><code>org.nickvision.tubeconverter</code></td></tr>
+                <tr><td>Dokument-Scanner</td><td><code>org.gnome.SimpleScan</code></td></tr>
+                <tr><td>Secrets</td><td><code>org.gnome.World.Secrets</code></td></tr>
+                <tr><td>Ressourcen</td><td><code>net.nokyan.Resources</code></td></tr>
+                <tr><td>Impression</td><td><code>io.gitlab.adhami3310.Impression</code></td></tr>
+                <tr><td>LocalSend</td><td><code>org.localsend.localsend_app</code></td></tr>
+                <tr><td>Netzwerkbildschirme</td><td><code>org.gnome.NetworkDisplays</code></td></tr>
+                <tr><td>adw-gtk3 (Aussehen älterer Apps, keine App)</td><td><code>org.gtk.Gtk3theme.adw-gtk3</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="note">Dieselbe Liste als vollständige <code>apps.json</code> mit <code>apps</code>, zum Kopieren und Anpassen:</p>
+        <pre class="code" data-default="apps.json">{
+  &quot;version&quot;: 1,
+  &quot;apps&quot;: [
+    &quot;org.mozilla.firefox&quot;,
+    &quot;org.libreoffice.LibreOffice&quot;,
+    &quot;org.gnome.Papers&quot;,
+    &quot;com.github.jeromerobert.pdfarranger&quot;,
+    &quot;org.gnome.TextEditor&quot;,
+    &quot;org.gnome.Calculator&quot;,
+    &quot;org.gnome.Loupe&quot;,
+    &quot;org.gnome.Showtime&quot;,
+    &quot;https://dl.flatpark.org/app.concat.editor.flatpakref&quot;,
+    &quot;org.gnome.SoundRecorder&quot;,
+    &quot;org.nickvision.tubeconverter&quot;,
+    &quot;org.gnome.SimpleScan&quot;,
+    &quot;org.gnome.World.Secrets&quot;,
+    &quot;net.nokyan.Resources&quot;,
+    &quot;io.gitlab.adhami3310.Impression&quot;,
+    &quot;org.localsend.localsend_app&quot;,
+    &quot;org.gnome.NetworkDisplays&quot;,
+    &quot;org.gtk.Gtk3theme.adw-gtk3&quot;
+  ]
+}</pre>
       </div>
     </section>
 
@@ -103,7 +169,6 @@
         </div>
         <div class="card prose">
           <p>Die App auf <a href="https://flathub.org">flathub.org</a> suchen und ihre Seite öffnen. Ihre <strong>App-ID</strong> ist der letzte Teil der Adresse der Seite: Beim GNOME-Taschenrechner heißt die Seite <code>flathub.org/apps/org.gnome.Calculator</code>, die ID ist also <code>org.gnome.Calculator</code>. Die ID genau abschreiben, mit Groß- und Kleinschreibung.</p>
-          <p>Die vorinstallierten Apps und ihre IDs stehen in <a href="https://github.com/wi-wissen/goldfish-os/blob/main/config/flatpaks.list"><code>config/flatpaks.list</code></a>; diese IDs bei <code>remove</code> verwenden.</p>
         </div>
       </div>
     </section>
@@ -148,9 +213,9 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="apps.json">
-          <div><dt><code>add</code> <span class="type">Liste von Texten</span></dt><dd>App-IDs oder <code>.flatpakref</code>-Adressen, die zur Liste des Systems kommen. <span class="default">Voreinstellung: keine</span></dd></div>
-          <div><dt><code>remove</code> <span class="type">Liste von Texten</span></dt><dd>Einträge, die aus der Liste des Systems entfernt werden. <span class="default">Voreinstellung: keine</span></dd></div>
-          <div><dt><code>apps</code> <span class="type">Liste von Texten</span></dt><dd>Die ganze Liste statt der des Systems; nicht zusammen mit <code>add</code> oder <code>remove</code>. <span class="default">Voreinstellung: die Liste des Systems</span></dd></div>
+          <div><dt><code>add</code> <span class="type">Liste von Texten</span></dt><dd>App-IDs oder <code>.flatpakref</code>-Adressen, die zur Standardliste kommen. <span class="default">Voreinstellung: keine</span></dd></div>
+          <div><dt><code>remove</code> <span class="type">Liste von Texten</span></dt><dd>Einträge, die aus der Standardliste entfernt werden. <span class="default">Voreinstellung: keine</span></dd></div>
+          <div><dt><code>apps</code> <span class="type">Liste von Texten</span></dt><dd>Die ganze Liste statt der Standardliste; nicht zusammen mit <code>add</code> oder <code>remove</code>. <span class="default">Voreinstellung: die Standardliste</span></dd></div>
         </dl>
       </div>
     </section>
@@ -166,6 +231,9 @@
   &quot;add&quot;: [&quot;org.gnome.Characters&quot;],
   &quot;remove&quot;: [&quot;org.nickvision.tubeconverter&quot;]
 }</pre>
+        <h3 id="editor">Im Editor ändern</h3>
+        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser. Alle Dateien auf einmal: der <a href="../../../config/editor.html#de">Editor mit allen Dateien</a>.</p>
+        <div class="gf-editor ge-panel" data-editor="apps"></div>
       </div>
     </section>
 

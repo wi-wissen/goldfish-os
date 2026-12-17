@@ -15,15 +15,26 @@ cannot drift from what a user sees.
     python3 build/site-docs.py           write the pages
     python3 build/site-docs.py --check   fail if a page is not up to date
 
+It also writes the configuration editor with all files, site/config/editor.html,
+from build/config-editor.html.in with the shared parts inlined
+(site/assets/config-core.js, config-editor.js and config-editor.css, which the
+file pages load as they are), so that the editor stays one file that works
+without a network, also on the stick (examples/config-editor.html), with a
+Content-Security-Policy that allows exactly its inline script and style.
+
 The site itself stays plain HTML without a build step; run this script after
-changing it and commit the pages. build/check-config-docs.py runs --check.
+changing it or the editor's parts and commit the result.
+build/check-config-docs.py runs --check.
 
 To add a group to the navigation (for example a later part of the
 documentation), add it to NAV below.
 """
 
+import base64
+import hashlib
 import html
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,6 +43,9 @@ sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
 TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
+EDITOR_TEMPLATE = os.path.join(REPO, "build/config-editor.html.in")
+EDITOR_PAGE = os.path.join(REPO, "site/config/editor.html")
+APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
 E = html.escape
@@ -53,6 +67,8 @@ UI = {
         "keys": "Every key", "mistakes": "Common mistakes", "message": "The message",
         "without": "Without the file:", "default": "Default:", "on_stick": "On the stick",
         "next": "Next:", "back": "All files",
+        "editor_head": "Change it in the editor",
+        "editor_intro": "Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser. All files at once: the <a href=\"../editor.html#en\">editor with all files</a>.",
         "footer_licence": "Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.",
         "footer_photo": 'Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).',
         "footer_privacy": "This website uses no cookies, no tracking and no external services.",
@@ -68,6 +84,8 @@ UI = {
         "keys": "Alle Schlüssel", "mistakes": "Häufige Fehler", "message": "Die Meldung",
         "without": "Ohne die Datei:", "default": "Voreinstellung:", "on_stick": "Auf dem Stick",
         "next": "Weiter:", "back": "Alle Dateien",
+        "editor_head": "Im Editor ändern",
+        "editor_intro": "Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser. Alle Dateien auf einmal: der <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>.",
         "footer_licence": "Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.",
         "footer_photo": 'Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).',
         "footer_privacy": "Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.",
@@ -204,43 +222,53 @@ T["apps"] = {
         "title": "Apps added, removed or replaced",
         "lead": "Which apps the devices install: more of them, fewer, or a list of your own.",
         "purpose": [
-            "Every device installs a list of apps at its first start (Firefox, LibreOffice and more). <code>apps.json</code> changes that list for the devices of this stick: <code>add</code> adds apps, <code>remove</code> takes preinstalled ones away, and <code>apps</code> replaces the whole list with your own.",
+            "Every device installs the <a href=\"#default\">default list of apps</a> below at its first start. <code>apps.json</code> changes that list for the devices of this stick, in one of two ways:",
+            "<strong>Keep the default and change it:</strong> <code>add</code> names apps to install as well, <code>remove</code> names apps of the default list to leave out. Everything else stays the default, also when a later version of Goldfish OS changes it.",
+            "<strong>Write the whole list yourself:</strong> <code>apps</code> is the complete list, and the devices install exactly these apps. Copy the default list below as a start and change it.",
         ],
+        "default_head": "The default list",
+        "default_intro": "Without <code>apps.json</code> every device installs these apps. To leave one out, put its ID under <code>remove</code>, for example for Secrets: <code>\"remove\": [\"org.gnome.World.Secrets\"]</code>.",
+        "default_copy": "The same list as a complete <code>apps.json</code> with <code>apps</code>, to copy and change:",
+        "default_name": "App", "default_id": "ID",
         "sections": [
             ("Flatpak and Flathub", [
                 "The apps come as <strong>Flatpaks</strong>: a way to install an app on Linux that works the same on every system and keeps the app apart from the rest of the system. Most Flatpaks come from <a href=\"https://flathub.org\"><strong>Flathub</strong></a>, the central app store for Linux, with more than 3,000 apps that are free to install, from school software to graphics, music and programming. Goldfish OS can install any app from Flathub; it does not limit it to a subset.",
             ]),
             ("Finding an app and its ID", [
                 "Search for the app on <a href=\"https://flathub.org\">flathub.org</a> and open its page. Its <strong>app ID</strong> is the last part of the page's address: for the GNOME calculator the page is <code>flathub.org/apps/org.gnome.Calculator</code>, so the ID is <code>org.gnome.Calculator</code>. Copy the ID exactly, with upper and lower case.",
-                "The preinstalled apps and their IDs are in <a href=\"" + REPO_URL + "/blob/main/config/flatpaks.list\"><code>config/flatpaks.list</code></a>; use those IDs with <code>remove</code>.",
             ]),
             ("Apps from outside Flathub", [
                 "Some apps are published elsewhere, with a <code>.flatpakref</code> file. Put its <code>https://</code> address in the list instead of an ID, for example <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, preinstalled this way).",
             ]),
             ("Good to know", [
-                "Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the standard list), so switch many devices on in batches.",
+                "Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the default list), so switch many devices on in batches.",
             ]),
         ],
-        "without": "The system's app list.",
+        "without": "The default list.",
         "keys": [
-            ("add", "list of texts", "App IDs or <code>.flatpakref</code> addresses added to the system's list.", "none"),
-            ("remove", "list of texts", "Entries removed from the system's list.", "none"),
-            ("apps", "list of texts", "The whole list instead of the system's; not together with <code>add</code> or <code>remove</code>.", "the system's list"),
+            ("add", "list of texts", "App IDs or <code>.flatpakref</code> addresses added to the default list.", "none"),
+            ("remove", "list of texts", "Entries removed from the default list.", "none"),
+            ("apps", "list of texts", "The whole list instead of the default; not together with <code>add</code> or <code>remove</code>.", "the default list"),
         ],
     },
     "de": {
         "title": "Apps hinzufügen, entfernen oder ersetzen",
         "lead": "Welche Apps die Geräte installieren: mehr, weniger oder eine eigene Liste.",
         "purpose": [
-            "Jedes Gerät installiert beim ersten Start eine Liste von Apps (Firefox, LibreOffice und mehr). <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks: <code>add</code> fügt Apps hinzu, <code>remove</code> nimmt vorinstallierte weg, und <code>apps</code> ersetzt die ganze Liste durch eine eigene.",
+            "Jedes Gerät installiert beim ersten Start die <a href=\"#default\">Standardliste der Apps</a> weiter unten. <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks, auf eine von zwei Arten:",
+            "<strong>Die Standardliste behalten und ändern:</strong> <code>add</code> nennt Apps, die zusätzlich installiert werden, <code>remove</code> nennt Apps der Standardliste, die wegfallen. Alles andere bleibt Standard, auch wenn eine spätere Version von Goldfish OS die Standardliste ändert.",
+            "<strong>Die ganze Liste selbst schreiben:</strong> <code>apps</code> ist die vollständige Liste, und die Geräte installieren genau diese Apps. Dafür die Standardliste unten kopieren und anpassen.",
         ],
+        "default_head": "Die Standardliste",
+        "default_intro": "Ohne <code>apps.json</code> installiert jedes Gerät diese Apps. Um eine wegzulassen, ihre ID unter <code>remove</code> eintragen, zum Beispiel für Secrets: <code>\"remove\": [\"org.gnome.World.Secrets\"]</code>.",
+        "default_copy": "Dieselbe Liste als vollständige <code>apps.json</code> mit <code>apps</code>, zum Kopieren und Anpassen:",
+        "default_name": "App", "default_id": "ID",
         "sections": [
             ("Flatpak und Flathub", [
                 "Die Apps kommen als <strong>Flatpaks</strong>: eine Art, unter Linux Apps zu installieren, die auf jedem System gleich funktioniert und die App vom übrigen System trennt. Die meisten Flatpaks kommen von <a href=\"https://flathub.org\"><strong>Flathub</strong></a>, dem zentralen App-Store für Linux, mit über 3.000 Apps, die kostenlos installiert werden können, von Schulsoftware über Grafik und Musik bis zum Programmieren. Goldfish OS kann jede App von Flathub installieren und beschränkt Flathub nicht auf eine Auswahl.",
             ]),
             ("Eine App und ihre ID finden", [
                 "Die App auf <a href=\"https://flathub.org\">flathub.org</a> suchen und ihre Seite öffnen. Ihre <strong>App-ID</strong> ist der letzte Teil der Adresse der Seite: Beim GNOME-Taschenrechner heißt die Seite <code>flathub.org/apps/org.gnome.Calculator</code>, die ID ist also <code>org.gnome.Calculator</code>. Die ID genau abschreiben, mit Groß- und Kleinschreibung.",
-                "Die vorinstallierten Apps und ihre IDs stehen in <a href=\"" + REPO_URL + "/blob/main/config/flatpaks.list\"><code>config/flatpaks.list</code></a>; diese IDs bei <code>remove</code> verwenden.",
             ]),
             ("Apps außerhalb von Flathub", [
                 "Manche Apps werden anderswo veröffentlicht, mit einer <code>.flatpakref</code>-Datei. Dann statt einer ID deren <code>https://</code>-Adresse in die Liste schreiben, zum Beispiel <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, so vorinstalliert).",
@@ -249,11 +277,11 @@ T["apps"] = {
                 "Apps, die nicht mehr in der Liste stehen, werden deinstalliert. Bevor er etwas löscht, prüft der Installer, ob Flathub und jede <code>.flatpakref</code>-Adresse erreichbar sind. Die Apps werden beim ersten Start des Geräts heruntergeladen (etwa 2,5 GB für die Standardliste); viele Geräte daher in Gruppen einschalten.",
             ]),
         ],
-        "without": "Die App-Liste des Systems.",
+        "without": "Die Standardliste.",
         "keys": [
-            ("add", "Liste von Texten", "App-IDs oder <code>.flatpakref</code>-Adressen, die zur Liste des Systems kommen.", "keine"),
-            ("remove", "Liste von Texten", "Einträge, die aus der Liste des Systems entfernt werden.", "keine"),
-            ("apps", "Liste von Texten", "Die ganze Liste statt der des Systems; nicht zusammen mit <code>add</code> oder <code>remove</code>.", "die Liste des Systems"),
+            ("add", "Liste von Texten", "App-IDs oder <code>.flatpakref</code>-Adressen, die zur Standardliste kommen.", "keine"),
+            ("remove", "Liste von Texten", "Einträge, die aus der Standardliste entfernt werden.", "keine"),
+            ("apps", "Liste von Texten", "Die ganze Liste statt der Standardliste; nicht zusammen mit <code>add</code> oder <code>remove</code>.", "die Standardliste"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "add": ["org.gimp.GIMP"]\n}\n',
@@ -312,10 +340,16 @@ T["rooms"] = {
         "title": "Rooms and their printers",
         "lead": "The school's rooms, shown in the installer, and the printers of each room.",
         "purpose": [
-            "With <code>rooms.json</code> the installer shows its rooms above the room question, for example <em>Preconfigured rooms (rooms.json): lab, test, r204</em>. The room is typed as always: a room of the list gets its printers, any other name in letters and digits is accepted as another room. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
-            "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.",
-            "A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for example <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. The host name ending in <code>.local</code> is on the printer's network page or configuration report (often called <em>Hostname</em> or <em>mDNS name</em>); it is not the longer service name that print dialogs list. Such names work only within one network: the printer and the devices must be in the same network segment (not separated by a router or VLAN).",
-            "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only shows its rooms in the installer and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
+            "The installer shows the rooms of <code>rooms.json</code> above the room question; the room is still typed. A device in a room of the list gets that room's printers, the first one as its default printer. A device in any other room gets <code>default_printers</code>. A printer can belong to several rooms.",
+            "<strong>As soon as the file lists printers, the devices no longer search the network for printers</strong>, also in a room without printers. Without printers in the file, every printer that announces itself in the network appears.",
+        ],
+        "sections": [
+            ("The printer's address", [
+                "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria); nearly every network printer since about 2015 does.",
+                "<strong>The printer has a fixed IP address:</strong> <code>ipp://192.168.10.25/ipp/print</code>.",
+                "<strong>It has no fixed IP address:</strong> use its Bonjour name, the name the printer announces itself with in the network. It is on the printer's network status page (print it from the printer's menu). Add <code>.local</code>: the name <code>hp-lehrerzimmer</code> becomes <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour names only work when the printer and the devices are in the same network segment.",
+                "In the <a href=\"#editor\">editor on this page</a> type only the IP address or the Bonjour name; it builds the address.",
+            ]),
         ],
         "without": "The room is typed during the installation; printers are found in the network automatically.",
         "keys": [
@@ -333,10 +367,16 @@ T["rooms"] = {
         "title": "Räume und ihre Drucker",
         "lead": "Die Räume der Schule, im Installer angezeigt, und die Drucker jedes Raums.",
         "purpose": [
-            "Mit <code>rooms.json</code> zeigt der Installer die Räume über der Frage nach dem Raum an, zum Beispiel <em>Vorkonfigurierte Räume (rooms.json): lab, test, r204</em>. Der Raum wird wie immer eingetippt: Ein Raum aus der Liste bekommt seine Drucker, jeder andere Name aus Buchstaben und Ziffern gilt als anderer Raum. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
-            "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.",
-            "Ein Drucker ohne feste IP-Adresse kann über seinen Bonjour-Namen (mDNS) angegeben werden, zum Beispiel <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Der Hostname mit der Endung <code>.local</code> steht auf der Netzwerkseite des Druckers oder in seinem Konfigurationsbericht (oft <em>Hostname</em> oder <em>mDNS-Name</em>); gemeint ist nicht der längere Dienstname, den Druckdialoge anzeigen. Solche Namen gelten nur in einem Netz: Drucker und Geräte müssen im selben Netzwerksegment sein (nicht durch einen Router oder ein VLAN getrennt).",
-            "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen zeigt ihre Räume im Installer an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
+            "Der Installer zeigt die Räume aus <code>rooms.json</code> über der Frage nach dem Raum an; der Raum wird weiterhin eingetippt. Ein Gerät in einem Raum der Liste bekommt die Drucker dieses Raums, den ersten als Standarddrucker. Ein Gerät in jedem anderen Raum bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
+            "<strong>Sobald die Datei Drucker nennt, suchen die Geräte nicht mehr im Netz nach Druckern</strong>, auch in einem Raum ohne Drucker. Ohne Drucker in der Datei erscheint jeder Drucker, der sich im Netz meldet.",
+        ],
+        "sections": [
+            ("Die Adresse des Druckers", [
+                "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria); das kann fast jeder Netzwerkdrucker seit etwa 2015.",
+                "<strong>Der Drucker hat eine feste IP-Adresse:</strong> <code>ipp://192.168.10.25/ipp/print</code>.",
+                "<strong>Er hat keine feste IP-Adresse:</strong> seinen Bonjour-Namen verwenden, also den Namen, mit dem sich der Drucker im Netz meldet. Er steht auf der Netzwerk-Statusseite des Druckers (über das Menü des Druckers ausdrucken). Dahinter kommt <code>.local</code>: Aus dem Namen <code>hp-lehrerzimmer</code> wird <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour-Namen funktionieren nur, wenn Drucker und Geräte im selben Netzwerksegment sind.",
+                "Im <a href=\"#editor\">Editor auf dieser Seite</a> nur die IP-Adresse oder den Bonjour-Namen eintippen; er setzt die Adresse zusammen.",
+            ]),
         ],
         "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
         "keys": [
@@ -368,11 +408,12 @@ T["netdrives"] = {
         "lead": "The drives of the school server or a school cloud, after a sign-in at the start of the session.",
         "purpose": [
             "With this file a small window <strong>Meine Dateien</strong> opens at the start of the session. A pupil or teacher types their user name and password and presses <em>Anmelden</em>: the drives appear in Files and in the file dialogs of the apps (LibreOffice saves to them directly) until they press <em>Abmelden</em> next to the clock or the device restarts. <em>Ohne Anmeldung weiter</em> closes the window. The password is never saved.",
-            "The file is a list of services (a school server, a cloud); each has a name and its drives. Unlike the other files it has no <code>\"version\"</code>.",
+            "The file lists services (a school server, a cloud) under <code>services</code>; each has a name and its drives.",
         ],
         "sections": [
             ("Typical cases", [
                 "<strong>Windows school server (SMB).</strong> <code>smb://server.school.example/{user}$</code> for the home share of each user (<code>{user}</code> is replaced by the user name typed in), <code>smb://server.school.example/shared</code> for a share of all. Put the Windows domain in <code>domain</code>.",
+                "<strong>The <code>$</code> at the end</strong> belongs to the share's name, as Windows file servers use it: a share whose name ends with <code>$</code> is hidden, it does not show when you browse the server but opens by its exact name. Home folders are often shared this way under the user's name. Then <code>smb://server.school.example/{user}$</code> becomes <code>smb://server.school.example/anna.muster$</code> when anna.muster signs in. If your server keeps all home folders in one hidden share instead, for example <code>home$</code>, the address is <code>smb://server.school.example/home$/{user}</code>.",
                 "<strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; the user name is the LernSax e-mail address. Deleting over WebDAV is off in LernSax by default and can be allowed in the settings of each file storage.",
                 "<strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Accounts with two-factor authentication need an app password (Nextcloud: <em>Settings, Security, Devices &amp; sessions</em>).",
                 "<code>davs://</code> is encrypted; <code>dav://</code> is not and belongs only inside the school network.",
@@ -380,10 +421,10 @@ T["netdrives"] = {
         ],
         "without": "No network drives; the window does not start.",
         "keys": [
-            ("[].name", "text", "The server's name in the window.", "required"),
-            ("[].domain", "text", "Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>).", "none"),
-            ("[].drives[].name", "text", "The drive's name.", "required"),
-            ("[].drives[].url", "text", "<code>smb://</code>, <code>dav://</code> or <code>davs://</code> address; <code>{user}</code> is replaced by the user name given at sign-in.", "required"),
+            ("services[].name", "text", "The server's name in the window.", "required"),
+            ("services[].domain", "text", "Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>).", "none"),
+            ("services[].drives[].name", "text", "The drive's name.", "required"),
+            ("services[].drives[].url", "text", "<code>smb://</code>, <code>dav://</code> or <code>davs://</code> address; <code>{user}</code> is replaced by the user name given at sign-in.", "required"),
         ],
     },
     "de": {
@@ -391,11 +432,12 @@ T["netdrives"] = {
         "lead": "Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.",
         "purpose": [
             "Mit dieser Datei öffnet sich zu Beginn der Sitzung ein kleines Fenster <strong>Meine Dateien</strong>. Schülerinnen, Schüler und Lehrkräfte geben Benutzername und Passwort ein und drücken <em>Anmelden</em>: Die Laufwerke erscheinen in Dateien und in den Dateidialogen der Apps (LibreOffice speichert direkt darauf), bis sie neben der Uhr <em>Abmelden</em> drücken oder das Gerät neu startet. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.",
-            "Die Datei ist eine Liste von Diensten (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke. Anders als die übrigen Dateien hat sie kein <code>\"version\"</code>.",
+            "Die Datei nennt unter <code>services</code> die Dienste (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke.",
         ],
         "sections": [
             ("Typische Fälle", [
                 "<strong>Windows-Schulserver (SMB).</strong> <code>smb://server.schule.example/{user}$</code> für das Home-Laufwerk jedes Benutzers (<code>{user}</code> wird durch den eingegebenen Benutzernamen ersetzt), <code>smb://server.schule.example/tausch</code> für eine Freigabe aller. Die Windows-Domäne gehört in <code>domain</code>.",
+                "<strong>Das <code>$</code> am Ende</strong> gehört zum Namen der Freigabe, wie Windows-Dateiserver ihn verwenden: Eine Freigabe, deren Name auf <code>$</code> endet, ist versteckt; sie erscheint nicht, wenn man den Server durchsucht, öffnet sich aber über ihren genauen Namen. Home-Laufwerke werden oft so unter dem Benutzernamen freigegeben. Dann wird aus <code>smb://server.schule.example/{user}$</code> bei der Anmeldung von anna.muster <code>smb://server.schule.example/anna.muster$</code>. Liegen alle Home-Laufwerke stattdessen in einer versteckten Freigabe, zum Beispiel <code>home$</code>, lautet die Adresse <code>smb://server.schule.example/home$/{user}</code>.",
                 "<strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; der Benutzername ist die LernSax-E-Mail-Adresse. Löschen über WebDAV ist in LernSax zunächst aus und lässt sich in den Einstellungen jeder Dateiablage erlauben.",
                 "<strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Konten mit Zwei-Faktor-Anmeldung brauchen ein App-Passwort (Nextcloud: <em>Einstellungen, Sicherheit, Geräte &amp; Sitzungen</em>).",
                 "<code>davs://</code> ist verschlüsselt; <code>dav://</code> nicht und gehört nur ins Schulnetz.",
@@ -403,22 +445,80 @@ T["netdrives"] = {
         ],
         "without": "Keine Netzlaufwerke; das Fenster startet nicht.",
         "keys": [
-            ("[].name", "Text", "Name des Servers im Fenster.", "Pflicht"),
-            ("[].domain", "Text", "Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>).", "keine"),
-            ("[].drives[].name", "Text", "Name des Laufwerks.", "Pflicht"),
-            ("[].drives[].url", "Text", "<code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt.", "Pflicht"),
+            ("services[].name", "Text", "Name des Servers im Fenster.", "Pflicht"),
+            ("services[].domain", "Text", "Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>).", "keine"),
+            ("services[].drives[].name", "Text", "Name des Laufwerks.", "Pflicht"),
+            ("services[].drives[].url", "Text", "<code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt.", "Pflicht"),
         ],
     },
-    "minimal": '[\n  {\n    "name": "LernSax",\n    "drives": [\n      { "name": "LernSax", "url": "davs://www.lernsax.de/webdav.php" }\n    ]\n  }\n]\n',
+    "minimal": '{\n  "version": 1,\n  "services": [\n    {\n      "name": "LernSax",\n      "drives": [\n        { "name": "LernSax", "url": "davs://www.lernsax.de/webdav.php" }\n      ]\n    }\n  ]\n}\n',
     "mistakes": [
         ({"en": "A space in the address", "de": "Ein Leerzeichen in der Adresse"},
-         '[\n  {\n    "name": "School server",\n    "drives": [\n      { "name": "Shared", "url": "smb://server.school.example/shared files" }\n    ]\n  }\n]\n'),
+         '{\n  "version": 1,\n  "services": [\n    {\n      "name": "School server",\n      "drives": [\n        { "name": "Shared", "url": "smb://server.school.example/shared files" }\n      ]\n    }\n  ]\n}\n'),
         ({"en": "A user name in the address", "de": "Ein Benutzername in der Adresse"},
-         '[\n  {\n    "name": "School cloud",\n    "drives": [\n      { "name": "Cloud", "url": "davs://anna@cloud.school.example/remote.php/dav/files/anna/" }\n    ]\n  }\n]\n'),
+         '{\n  "version": 1,\n  "services": [\n    {\n      "name": "School cloud",\n      "drives": [\n        { "name": "Cloud", "url": "davs://anna@cloud.school.example/remote.php/dav/files/anna/" }\n      ]\n    }\n  ]\n}\n'),
         ({"en": "https:// instead of davs://", "de": "https:// statt davs://"},
-         '[\n  {\n    "name": "LernSax",\n    "drives": [\n      { "name": "LernSax", "url": "https://www.lernsax.de/webdav.php" }\n    ]\n  }\n]\n'),
+         '{\n  "version": 1,\n  "services": [\n    {\n      "name": "LernSax",\n      "drives": [\n        { "name": "LernSax", "url": "https://www.lernsax.de/webdav.php" }\n      ]\n    }\n  ]\n}\n'),
     ],
 }
+
+
+# The names of the apps of config/flatpaks.list, for the default list on the
+# page of apps.json (Flathub's names, English and German). The page is built
+# from config/flatpaks.list; an entry without a name here stops this script.
+APP_NAMES = {
+    "org.mozilla.firefox": ("Firefox", "Firefox"),
+    "org.libreoffice.LibreOffice": ("LibreOffice", "LibreOffice"),
+    "org.gnome.Papers": ("Document Viewer (Papers)", "Dokumentenbetrachter (Papers)"),
+    "com.github.jeromerobert.pdfarranger": ("PDF Arranger", "PDF Arranger"),
+    "org.gnome.TextEditor": ("Text Editor", "Texteditor"),
+    "org.gnome.Calculator": ("Calculator", "Taschenrechner"),
+    "org.gnome.Loupe": ("Image Viewer (Loupe)", "Bildbetrachter (Loupe)"),
+    "org.gnome.Showtime": ("Video Player (Showtime)", "Videowiedergabe (Showtime)"),
+    "https://dl.flatpark.org/app.concat.editor.flatpakref": ("Concat", "Concat"),
+    "org.gnome.SoundRecorder": ("Sound Recorder", "Tonaufzeichner"),
+    "org.nickvision.tubeconverter": ("Parabolic", "Parabolic"),
+    "org.gnome.SimpleScan": ("Document Scanner", "Dokument-Scanner"),
+    "org.gnome.World.Secrets": ("Secrets", "Secrets"),
+    "net.nokyan.Resources": ("Resources", "Ressourcen"),
+    "io.gitlab.adhami3310.Impression": ("Impression", "Impression"),
+    "org.localsend.localsend_app": ("LocalSend", "LocalSend"),
+    "org.gnome.NetworkDisplays": ("Network Displays", "Netzwerkbildschirme"),
+    "org.gtk.Gtk3theme.adw-gtk3": ("adw-gtk3 (look of older apps, not an app)", "adw-gtk3 (Aussehen älterer Apps, keine App)"),
+}
+
+
+def default_apps():
+    """The entries of config/flatpaks.list, as goldfish-apps reads them."""
+    entries = []
+    with open(APP_LIST, encoding="utf-8") as f:
+        for line in f:
+            entry = line.split("#", 1)[0].strip()
+            if entry:
+                entries.append(entry)
+    return entries
+
+
+def default_apps_json():
+    """The default list as a complete apps.json with "apps", in the layout of
+    the example files (and of the editor's files)."""
+    return '{\n  "version": 1,\n  "apps": [\n' + ",\n".join('    "' + e + '"' for e in default_apps()) + "\n  ]\n}\n"
+
+
+def default_section(lang):
+    t = T["apps"][lang]
+    rows = []
+    for entry in default_apps():
+        if entry not in APP_NAMES:
+            raise SystemExit(f"site-docs: {entry} of config/flatpaks.list has no name in APP_NAMES of build/site-docs.py.")
+        rows.append("    <tr><td>" + E(APP_NAMES[entry][0 if lang == "en" else 1]) + "</td><td><code>" + E(entry) + "</code></td></tr>")
+    table = "\n".join(['<div class="table-scroll">', '  <table class="apps-table">',
+                       '    <thead><tr><th scope="col">' + t["default_name"] + '</th><th scope="col">' + t["default_id"] + "</th></tr></thead>",
+                       "    <tbody>", *("  " + r for r in rows), "    </tbody>", "  </table>", "</div>"])
+    inner = ('<div class="card prose">\n  <p>' + t["default_intro"] + "</p>\n" + indent(table, 2) + "\n</div>\n"
+             + '<p class="note">' + t["default_copy"] + "</p>\n" + pre(default_apps_json(), 'data-default="apps.json"'))
+    return section("default", "", t["default_head"], inner)
+
 
 OVERVIEW = {
     "en": {
@@ -432,13 +532,13 @@ OVERVIEW = {
             "The folder <code>examples</code> on every stick holds an example of each file. Copy the ones you need to the <strong>top level</strong> of the drive, next to <code>inventory.csv</code>, and change them with Notepad, TextEdit or any other text editor.",
         ],
         "editor_head": "Easier: the configuration editor",
-        "editor": "The <a href=\"editor.html#en\"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>.",
+        "editor": "The <a href=\"editor.html#en\"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>. Each file's page below has the same editor for that one file, next to its example.",
         "files_head": "The files",
         "rules_head": "Rules for every file",
         "rules": [
             "Only files at the top level of the GOLDFISH drive count; other files and folders are ignored.",
             "Texts in double quotes, <code>true</code>/<code>false</code> and numbers without quotes, a comma between entries but none after the last one, no comments.",
-            "Every file except <code>netdrives.json</code> starts with <code>\"version\": 1</code>.",
+            "Every file starts with <code>\"version\": 1</code>.",
             "Unknown keys are refused, so that a typing error does not go unnoticed.",
             "The installer checks all files before it asks or erases anything. If a file cannot be used, it names the file, the line and the reason, and stops.",
         ],
@@ -466,13 +566,13 @@ OVERVIEW = {
             "Im Ordner <code>examples</code> auf jedem Stick liegt ein Beispiel jeder Datei. Die benötigten auf die <strong>oberste Ebene</strong> des Laufwerks kopieren, neben <code>inventory.csv</code>, und mit dem Editor, TextEdit oder einem anderen Texteditor anpassen.",
         ],
         "editor_head": "Einfacher: der Konfigurations-Editor",
-        "editor": "Der <a href=\"../../config/editor.html#de\"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>.",
+        "editor": "Der <a href=\"../../config/editor.html#de\"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>. Jede Seite einer Datei unten hat denselben Editor für diese eine Datei, neben ihrem Beispiel.",
         "files_head": "Die Dateien",
         "rules_head": "Regeln für jede Datei",
         "rules": [
             "Nur Dateien auf der obersten Ebene des Laufwerks GOLDFISH zählen; andere Dateien und Ordner werden nicht beachtet.",
             "Texte in doppelten Anführungszeichen, <code>true</code>/<code>false</code> und Zahlen ohne, ein Komma zwischen den Einträgen, aber keins nach dem letzten, keine Kommentare.",
-            "Jede Datei außer <code>netdrives.json</code> beginnt mit <code>\"version\": 1</code>.",
+            "Jede Datei beginnt mit <code>\"version\": 1</code>.",
             "Unbekannte Schlüssel werden abgelehnt, damit ein Tippfehler nicht unbemerkt bleibt.",
             "Der Installer prüft alle Dateien, bevor er etwas fragt oder löscht. Lässt sich eine Datei nicht verwenden, nennt er Datei, Zeile und Grund und hält an.",
         ],
@@ -535,7 +635,7 @@ def docs_nav(lang, here, current):
     return "\n".join(out)
 
 
-def page(lang, topic, title, description, h1, lead, body):
+def page(lang, topic, title, description, h1, lead, body, editor=False):
     ui = UI[lang]
     here = page_path(lang, topic)
     other = page_path("en" if lang == "de" else "de", topic)
@@ -563,6 +663,17 @@ def page(lang, topic, title, description, h1, lead, body):
         '  <meta name="theme-color" content="#1B2B4B">',
         '  <link rel="stylesheet" href="' + root + 'assets/style.css">',
         '  <script src="' + root + 'assets/lang.js"></script>',
+    ]
+    if editor:
+        # The editor of this page's file (see build/config-editor.html.in for
+        # the one with all files).
+        head += [
+            '  <link rel="stylesheet" href="' + root + 'assets/config-editor.css">',
+            '  <script src="' + root + 'assets/config-core.js" defer></script>',
+            '  <script src="' + root + 'assets/config-editor.js" defer></script>',
+            '  <script src="' + root + 'assets/config-page.js" defer></script>',
+        ]
+    head += [
         "</head>",
         "<body>",
         '  <a class="skip-link" href="#main">' + ui["skip"] + "</a>",
@@ -695,6 +806,8 @@ def topic_page(lang, topic):
     parts = []
     purpose = paragraphs(t["purpose"]) + '\n<p class="without"><b>' + ui["without"] + "</b> " + t["without"] + "</p>"
     parts.append(section("purpose", name, ui["purpose"], '<div class="card prose">\n' + indent(purpose, 2) + "\n</div>"))
+    if topic == "apps":
+        parts.append(default_section(lang))
     for number, (heading, items) in enumerate(t.get("sections", [])):
         parts.append(section("more-" + str(number + 1), "", heading, '<div class="card prose">\n' + indent(paragraphs(items), 2) + "\n</div>"))
     parts.append(section("minimal", "", ui["minimal"], pre(T[topic]["minimal"], 'data-minimal="' + name + '"')))
@@ -708,7 +821,10 @@ def topic_page(lang, topic):
     parts.append(section("keys", "", ui["keys"], keys))
     parts.append(section("example", "", ui["full"],
                          '<p class="note">' + ui["on_stick"] + ": <code>examples/" + name + "</code></p>\n"
-                         + pre(example(topic), 'data-example="' + name + '"')))
+                         + pre(example(topic), 'data-example="' + name + '"') + "\n"
+                         + '<h3 id="editor">' + ui["editor_head"] + "</h3>\n"
+                         + "<p>" + ui["editor_intro"] + "</p>\n"
+                         + '<div class="gf-editor ge-panel" data-editor="' + topic + '"></div>'))
     mistakes = []
     for words, text in T[topic]["mistakes"]:
         mistakes += ['<div class="mistake card">', "  <h3>" + E(words[lang]) + "</h3>",
@@ -723,7 +839,8 @@ def topic_page(lang, topic):
         links.append(ui["next"] + ' <a href="../' + nxt + '/">' + code(nxt + ".json") + "</a>")
     parts.append('<div class="wrap docs-pager">\n  <p>' + " · ".join(links) + "</p>\n  <p class=\"note\">" + ui["readme_note"] + "</p>\n</div>")
     title = name + " – " + t["title"] + " – Goldfish OS"
-    return page(lang, topic, E(title), E(t["lead"], quote=True), "<code>" + name + "</code> " + t["title"], t["lead"], "\n\n".join(parts))
+    return page(lang, topic, E(title), E(t["lead"], quote=True), "<code>" + name + "</code> " + t["title"], t["lead"],
+                "\n\n".join(parts), editor=True)
 
 
 def overview_page(lang):
@@ -747,9 +864,41 @@ def overview_page(lang):
     return page(lang, None, o["title"], o["description"], o["h1"], o["lead"], "\n\n".join(parts))
 
 
+def csp_of(page_text):
+    """The Content-Security-Policy of the editor with all files: nothing but
+    its own inline scripts and styles, by their hashes."""
+    def hashes(blocks):
+        return " ".join("'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'" for b in blocks)
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", page_text, re.S)
+    styles = re.findall(r"<style[^>]*>(.*?)</style>", page_text, re.S)
+    return (f"default-src 'none'; script-src {hashes(scripts)}; style-src {hashes(styles)}; "
+            "img-src data:; base-uri 'none'; form-action 'none'")
+
+
+def editor_page():
+    """site/config/editor.html: build/config-editor.html.in with the shared
+    parts inlined (<!-- inline: PATH --> becomes the file in a <script> or
+    <style> element) and its Content-Security-Policy."""
+    with open(EDITOR_TEMPLATE, encoding="utf-8") as f:
+        text = f.read()
+
+    def inline(match):
+        path = match.group(1)
+        with open(os.path.join(REPO, path), encoding="utf-8") as f:
+            content = f.read()
+        if "</script" in content or "</style" in content:
+            raise SystemExit(f"site-docs: {path} cannot be inlined (it contains </script or </style).")
+        name = os.path.splitext(os.path.basename(path))[0].replace("config-", "goldfish-")
+        if path.endswith(".css"):
+            return '<style id="' + name + '-css">\n' + content + "  </style>"
+        return '<script id="' + name + '">\n' + content + "  </script>"
+    text = re.sub(r"<!-- inline: (\S+) -->", inline, text)
+    return text.replace("@CSP@", csp_of(text))
+
+
 def outputs():
     """{path: text} of every page this script writes."""
-    files = {}
+    files = {EDITOR_PAGE: editor_page()}
     for lang in ("en", "de"):
         base = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), "config")
         files[os.path.join(base, "index.html")] = overview_page(lang)

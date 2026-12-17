@@ -11,9 +11,9 @@ The website with a step-by-step guide and screenshots is
 <https://goldfish-os.wi7.net/> ([German](https://goldfish-os.wi7.net/de/)). The full
 specification is [docs/SPEC.md](docs/SPEC.md).
 
-> **Status: release candidate.** [v1.0-rc6](https://github.com/wi-wissen/goldfish-os/releases/tag/v1.0-rc6)
+> **Status: release candidate.** [v2.0-rc2](https://github.com/wi-wissen/goldfish-os/releases/tag/v2.0-rc2)
 > is marked "Pre-release" on GitHub: it has been tested in virtual machines only (see
-> [Tested and not tested](#tested-and-not-tested)). Version 1.0 follows once the open
+> [Tested and not tested](#tested-and-not-tested)). Version 2.0 follows once the open
 > checks on real computers have passed. Try a release candidate on a few devices before
 > you install it on a whole school.
 
@@ -488,7 +488,7 @@ The version, the build date and the Git commit are recorded
 | --- | --- |
 | Shared account `schule`: logs in automatically, no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf` |
 | Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
-| Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts) |
+| Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `schule`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, Device setup, setting a password or changing accounts in *Settings → Users*) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
 | Account of `schule` restored at every boot: a password set some other way is locked again (`!*`), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
@@ -558,11 +558,19 @@ the example files; this section is the technical reference. `build/check-config-
 deployment) checks that both document the same keys, carry exactly the example files of
 `installer/stick/examples/`, and that every example passes the device's checks.
 
-The configuration editor `site/config/editor.html` is one self-contained page (plain
-JavaScript, no external scripts, fonts or requests, enforced by its
-Content-Security-Policy) that fills in, opens and checks these files in the browser and
-downloads them one by one or as a ZIP built in the page. It is published on the website
-and copied to the stick as `examples/config-editor.html`. Its checks are a JavaScript
+Each file's page on the website ends with its complete example and an editor for that
+file: it opens the example, the default list or the school's own file (button or drag and
+drop), checks it while typing and downloads it. The same editor for all files at once,
+`site/config/editor.html`, is one self-contained page (plain JavaScript, no external
+scripts, fonts or requests, enforced by its Content-Security-Policy) that fills in, opens
+and checks these files in the browser and downloads them one by one or as a ZIP built in
+the page. `build/site-docs.py` writes it from `build/config-editor.html.in` by inlining
+the shared `site/assets/config-core.js`, `config-editor.js` and `config-editor.css`, which
+the file pages load directly; `--check` fails when it is stale. It is published on the
+website and copied to the stick as `examples/config-editor.html`.
+`build/check-site-editor.js` opens the pages for `apps.json`, `rooms.json` and
+`netdrives.json` in Chromium, in both languages at 1280 and 390 pixels wide, and the
+all-in-one editor offline, and checks layout, examples, downloads and messages. Its checks are a JavaScript
 port of `goldfish_config.py`; `build/check-config-editor.py` (next to
 `check-config-docs.py` in the same workflows) runs the page's script in Node on about a
 hundred files and fails on any difference in the problems (file, line, English and
@@ -573,7 +581,7 @@ Rules for every file: UTF-8 with or without byte order mark (Notepad's default),
 UTF-16 with byte order mark (Notepad's "Unicode"; UTF-16 without byte order mark is
 refused), CRLF or LF line ends, standard JSON (texts in
 double quotes, `true`/`false` and numbers without quotes, no comma after the last entry,
-no comments). Every file except `netdrives.json` is an object with `"version": 1`.
+no comments). Every file is an object with `"version": 1`.
 Unknown keys are refused, so that a typing error does not go unnoticed. The installer
 checks all files before it erases anything, *Read from stick* before it changes
 anything, and both name each problem with file, line and reason, in the installer's
@@ -603,10 +611,13 @@ What happens to the files:
   `wifi.password` keeps the saved password). If the stick's `device.json` sets `role`,
   *Read from stick* applies that role (the device still keeps its name); otherwise the
   device keeps the role switched in *Device setup*.
-- **An image older than this format** is refused by the installer before it erases
-  anything: such an image has no label `io.github.wi-wissen.goldfish-os.config-version`
-  (read with `skopeo inspect` from the stick or the registry) and could not apply the
-  files. This matters for the network stick, which installs whatever `:latest` is.
+- **An image that cannot read the stick's files yet** is refused by the installer
+  before it erases anything. Every image carries the label
+  `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from the
+  stick or the registry), the version of the file format it reads; the installer needs
+  at least the version it writes. The number rises only with a breaking change of the
+  file format, so an older stick keeps working with newer images, and a stick only has
+  to be made anew after such a change. Images before version 2 have no label.
 
 ### device.json
 
@@ -693,6 +704,8 @@ replaces the whole list. An entry is a Flatpak app ID from Flathub or the `https
 address of a `.flatpakref` file, which the device downloads with certificate checks and
 whose source it trusts. Apps no longer in the list are uninstalled at the next run of
 `goldfish-apps`. The installer's host check also covers the sources of these apps.
+The site page shows the default list with the apps' names and as a complete `apps.json`
+with `apps`; both are generated from `config/flatpaks.list` by `build/site-docs.py`.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
@@ -759,9 +772,13 @@ growing pauses. A printer can belong to several rooms.
 A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for
 example `ipp://hp-lehrerzimmer.local/ipp/print`: the device resolves `.local` names
 with Avahi (nss-mdns), so CUPS reaches the printer at whatever address it has. The
-host name is on the printer's network page or configuration report, not the longer
-service name print dialogs show; mDNS works only within one network segment (not
-across a router or VLAN). The VM test sets up one test printer by such a name.
+host name is the name the printer announces itself, on its network status page or
+printout, not always the longer label Windows or print dialogs show; mDNS works only
+within one network segment (not across a router or VLAN). The VM test sets up one test
+printer by such a name. The configuration editor builds the address from what is typed:
+a name without a dot becomes `ipp://NAME.local/ipp/print`, a name with dots or an IP
+address `ipp://HOST/ipp/print`, and a complete `ipp://` or `ipps://` address is kept;
+it shows the address it writes.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
@@ -814,39 +831,42 @@ For schools, explained step by step: [goldfish-os.wi7.net/config/netdrives/](htt
 
 Network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)):
 stored as `/etc/goldfish/config/netdrives.json` (readable for everyone), where the window
-reads it at the start of the session. A list of servers, each with drives; no
-`"version"`. Without it: no network drives, and nothing of *Meine Dateien* starts or
-shows.
+reads it at the start of the session. `services` lists the servers, each with its
+drives. Without it: no network drives, and nothing of *Meine Dateien* starts or shows.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
-| `[].name` | text | the server's name in the window | required |
-| `[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
-| `[].drives[].name` | text | the drive's name | required |
-| `[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
+| `services[].name` | text | the server's name in the window | required |
+| `services[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
+| `services[].drives[].name` | text | the drive's name | required |
+| `services[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
 
 A `url` has no spaces (write `%20`), no user name before the server and no `?` or `#`;
-the services' names differ. The checks are the same as those of *Meine Dateien*
+the services' names differ. A share name ending in `$` (`smb://server/{user}$`) is a
+hidden Windows share, often a user's home folder shared under the user's name. The checks are the same as those of *Meine Dateien*
 (`goldfish-netdrives --check`), so that a file the device accepts is also used.
 
 <!-- example: netdrives.json -->
 ```json
-[
-  {
-    "name": "School server",
-    "domain": "SCHOOL",
-    "drives": [
-      { "name": "My files", "url": "smb://server.school.example/{user}$" },
-      { "name": "Shared", "url": "smb://server.school.example/shared" }
-    ]
-  },
-  {
-    "name": "School cloud",
-    "drives": [
-      { "name": "Cloud", "url": "davs://cloud.school.example/remote.php/dav/files/{user}/" }
-    ]
-  }
-]
+{
+  "version": 1,
+  "services": [
+    {
+      "name": "School server",
+      "domain": "SCHOOL",
+      "drives": [
+        { "name": "My files", "url": "smb://server.school.example/{user}$" },
+        { "name": "Shared", "url": "smb://server.school.example/shared" }
+      ]
+    },
+    {
+      "name": "School cloud",
+      "drives": [
+        { "name": "Cloud", "url": "davs://cloud.school.example/remote.php/dav/files/{user}/" }
+      ]
+    }
+  ]
+}
 ```
 
 ### classroom.json

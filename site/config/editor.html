@@ -3,20 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PwAw7I4YcdmNPN3+3f6jDSupr9HWZT3Ai9KhYe0AO8k=' 'sha256-4tab9opjG6Gt+vzY1im6BMt+ytRnH+IC7JZBpqi6o3U='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-af4aeGXxOvVGU/F3BhpN7Jd2s7cAXwd2PK4Ygax9QBw=' 'sha256-QY+QZ+bhBhyCMbQfgXFxgm6emdRtlXtMPTB8NmBvWc0=' 'sha256-j5eMII0EfOnI10Y2zNCTGEUiXSzUshR92BBeHfSSOJ0='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-0zkKSzifrFq1ASSQlDcxA4V2lbXIsnk3VAEHzRadXM8='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
   <style>
 :root {
-  --orange: #f5821f; --amber: #ffb000; --navy: #1b2b4b; --light: #f2f4f8;
-  --bg: var(--light); --surface: #fff; --text: var(--navy); --muted: #4a5878;
-  --line: #d3d9e6; --bad: #b3261e; --bad-bg: #fdecea; --ok: #1e6b3a; --accent: #a34a07;
+  --orange: #f5821f; --navy: #1b2b4b; --light: #f2f4f8; --muted: #4a5878;
   color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Cantarell, "Noto Sans", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+body { margin: 0; background: var(--light); color: var(--navy); line-height: 1.5; }
 .wrap { max-width: 62rem; margin: 0 auto; padding: 0 1rem; }
 header.top { background: var(--navy); color: var(--light); padding: 1rem 0 1.25rem; }
 header.top .wrap { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; justify-content: space-between; }
@@ -25,61 +23,115 @@ header.top .wrap { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-ite
 h1 { margin: .25rem 0 0; font-size: 1.6rem; line-height: 1.2; }
 .lang button { font: inherit; background: transparent; color: var(--light); border: 1px solid #c4cde0; border-radius: 999px; padding: .2rem .8rem; cursor: pointer; }
 .lang button[aria-pressed="true"] { background: var(--light); color: var(--navy); }
+.lang button:focus-visible { outline: 3px solid #ffb000; outline-offset: 2px; }
 .privacy { background: #e8f3ec; border: 1px solid #9ccfaf; border-radius: 12px; padding: .75rem 1rem; margin: 1rem 0; }
 .privacy strong { display: block; font-size: 1.05rem; }
-.toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
-.toolbar .grow { flex: 1 1 12rem; color: var(--muted); font-size: .9rem; }
-button, .button { font: inherit; border: 1px solid var(--navy); background: var(--surface); color: var(--navy); border-radius: 10px; padding: .45rem .9rem; cursor: pointer; }
-button.primary, .button.primary { background: var(--navy); color: var(--light); }
-button:disabled { opacity: .45; cursor: not-allowed; }
-button.small { padding: .2rem .6rem; font-size: .9rem; }
-button.link { border: 0; background: none; color: var(--accent); text-decoration: underline; padding: 0; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, .button:focus-within { outline: 3px solid var(--amber); outline-offset: 2px; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.report { margin: 0 0 1rem; }
-.report:empty { display: none; }
-.report > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .6rem 1rem; }
-.report h2 { font-size: 1rem; margin: 0 0 .25rem; }
-.report ul { margin: 0; padding-left: 1.2rem; }
-.topic { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 1rem; margin: 0 0 1rem; }
-.topic.is-written { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange); }
-.topic h2 { font-size: 1.15rem; margin: 0; }
-.topic h2 code { font-size: 1.1rem; }
-.topic h2 span { font-weight: 400; color: var(--muted); }
-.state { font-size: .9rem; color: var(--muted); margin: .2rem 0 .75rem; }
-.is-written .state { color: var(--ok); font-weight: 600; }
-.note { font-size: .9rem; color: var(--muted); margin: 0 0 .75rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .5rem .9rem; }
-.field { display: flex; flex-direction: column; gap: .15rem; margin: 0 0 .5rem; min-width: 0; }
-.field > .label { font-weight: 600; font-size: .95rem; }
-.hint { font-size: .85rem; color: var(--muted); }
-input[type="text"], input[type="password"], textarea { font: inherit; width: 100%; min-width: 0; border: 1px solid #8a96b0; border-radius: 8px; padding: .4rem .55rem; background: #fff; color: var(--navy); }
-textarea { min-height: 6rem; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .9rem; }
-.check { display: flex; gap: .45rem; align-items: flex-start; margin: .2rem 0 .5rem; }
-.check input { margin-top: .3rem; }
-.checks { display: flex; flex-wrap: wrap; gap: .1rem 1rem; }
-fieldset { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .8rem .3rem; margin: 0 0 .75rem; min-width: 0; }
-legend { font-weight: 700; padding: 0 .3rem; }
-.item { border-top: 1px dashed var(--line); padding: .6rem 0 .2rem; }
-.item:first-of-type { border-top: 0; }
-.item-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.item-head b { font-size: .95rem; }
-.problems { margin: .5rem 0 0; padding: .5rem .8rem .5rem 1.8rem; background: var(--bad-bg); color: var(--bad); border-radius: 10px; }
-.problems:empty { display: none; }
-.ok-line { color: var(--ok); font-size: .9rem; margin: .4rem 0 0; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; align-items: center; }
-details.preview { margin-top: .6rem; }
-details.preview summary { cursor: pointer; color: var(--accent); }
-pre.file { margin: .4rem 0 0; padding: .5rem .6rem; background: #0f1a30; color: #f2f4f8; border-radius: 10px; overflow-x: auto; font-size: .85rem; counter-reset: line; }
-pre.file span { display: block; }
-pre.file span::before { counter-increment: line; content: counter(line); display: inline-block; width: 2.2em; margin-right: .6em; text-align: right; color: #8a96b0; }
-.wrongpart { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: .5rem .8rem; margin: 0 0 .6rem; }
-.drop { position: fixed; inset: 0; background: rgba(27, 43, 75, .85); color: var(--light); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; text-align: center; padding: 2rem; z-index: 10; border: 6px dashed var(--orange); }
-.drop[hidden] { display: none; }
+.zipstate { font-size: .9rem; color: var(--muted); margin: 0 0 .75rem; }
 footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
 @media (max-width: 30rem) {
   h1 { font-size: 1.35rem; }
-  .topic { padding: .8rem; }
+}
+  </style>
+  <style id="goldfish-editor-css">
+/* The configuration editor's form, shared by the editor with all files
+   (site/config/editor.html, where build/site-docs.py inlines this file) and
+   the editor of one file on each file's documentation page. Everything is
+   inside an element with the class gf-editor, so that it does not touch the
+   rest of a page. Plain CSS, no external resources. */
+
+.gf-editor {
+  --ge-navy: #1b2b4b;
+  --ge-light: #f2f4f8;
+  --ge-amber: #ffb000;
+  --ge-orange: #f5821f;
+  --ge-surface: #fff;
+  --ge-text: #1b2b4b;
+  --ge-muted: #4a5878;
+  --ge-line: #d3d9e6;
+  --ge-bad: #b3261e;
+  --ge-bad-bg: #fdecea;
+  --ge-ok: #1e6b3a;
+  --ge-accent: #a34a07;
+  color: var(--ge-text);
+  line-height: 1.5;
+}
+
+.gf-editor *,
+.gf-editor *::before,
+.gf-editor *::after {
+  box-sizing: border-box;
+}
+
+.gf-editor [hidden] { display: none !important; }
+.gf-editor .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
+.gf-editor .toolbar .grow { flex: 1 1 12rem; color: var(--ge-muted); font-size: .9rem; }
+.gf-editor button,
+.gf-editor .ge-button { font: inherit; font-size: 1rem; border: 1px solid var(--ge-navy); background: var(--ge-surface); color: var(--ge-navy); border-radius: 10px; padding: .45rem .9rem; cursor: pointer; display: inline-block; line-height: 1.4; }
+.gf-editor button.primary,
+.gf-editor .ge-button.primary { background: var(--ge-navy); color: var(--ge-light); }
+.gf-editor button:disabled { opacity: .45; cursor: not-allowed; }
+.gf-editor button.small { padding: .2rem .6rem; font-size: .9rem; }
+.gf-editor button:focus-visible,
+.gf-editor input:focus-visible,
+.gf-editor textarea:focus-visible,
+.gf-editor .ge-button:focus-within { outline: 3px solid var(--ge-amber); outline-offset: 2px; }
+.gf-editor .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gf-editor .report { margin: 0 0 1rem; }
+.gf-editor .report:empty { display: none; }
+.gf-editor .report > div { background: var(--ge-surface); border: 1px solid var(--ge-line); border-radius: 12px; padding: .6rem 1rem; }
+.gf-editor .report h2,
+.gf-editor .report h3 { font-size: 1rem; margin: 0 0 .25rem; }
+.gf-editor .report ul { margin: 0; padding-left: 1.2rem; }
+.gf-editor .topic { background: var(--ge-surface); border: 1px solid var(--ge-line); border-radius: 16px; padding: 1rem; margin: 0 0 1rem; }
+.gf-editor .topic.is-written { border-color: var(--ge-orange); box-shadow: 0 0 0 1px var(--ge-orange); }
+.gf-editor .topic > h2,
+.gf-editor .topic > h3 { font-size: 1.15rem; margin: 0; line-height: 1.3; }
+.gf-editor .topic > h2 code,
+.gf-editor .topic > h3 code { font-size: 1.1rem; background: none; padding: 0; }
+.gf-editor .topic > h2 span,
+.gf-editor .topic > h3 span { font-weight: 400; color: var(--ge-muted); }
+.gf-editor .state { font-size: .9rem; color: var(--ge-muted); margin: .2rem 0 .75rem; }
+.gf-editor .is-written .state { color: var(--ge-ok); font-weight: 600; }
+.gf-editor .ge-note { font-size: .9rem; color: var(--ge-muted); margin: 0 0 .75rem; }
+.gf-editor .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem .9rem; }
+.gf-editor .field { display: flex; flex-direction: column; gap: .15rem; margin: 0 0 .5rem; min-width: 0; }
+.gf-editor .field > .label { font-weight: 600; font-size: .95rem; }
+.gf-editor .hint { font-size: .85rem; color: var(--ge-muted); margin: 0; }
+.gf-editor .field.wide { grid-column: 1 / -1; }
+.gf-editor .result { font-size: .85rem; overflow-wrap: anywhere; }
+.gf-editor .result code { font-size: .85rem; }
+.gf-editor input[type="text"],
+.gf-editor input[type="password"],
+.gf-editor textarea { font: inherit; font-size: 1rem; width: 100%; min-width: 0; border: 1px solid #8a96b0; border-radius: 8px; padding: .4rem .55rem; background: #fff; color: var(--ge-navy); }
+.gf-editor textarea { min-height: 6rem; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .9rem; }
+.gf-editor .check { display: flex; gap: .45rem; align-items: flex-start; margin: .2rem 0 .5rem; }
+.gf-editor .check input { margin-top: .3rem; }
+.gf-editor .checks { display: flex; flex-wrap: wrap; gap: .1rem 1rem; }
+.gf-editor fieldset { border: 1px solid var(--ge-line); border-radius: 12px; padding: .5rem .8rem .3rem; margin: 0 0 .75rem; min-width: 0; }
+.gf-editor legend { font-weight: 700; padding: 0 .3rem; }
+.gf-editor .item { border-top: 1px dashed var(--ge-line); padding: .6rem 0 .2rem; }
+.gf-editor .item:first-of-type { border-top: 0; }
+.gf-editor .item-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.gf-editor .item-head b { font-size: .95rem; }
+.gf-editor .problems { margin: .5rem 0 0; padding: .5rem .8rem .5rem 1.8rem; background: var(--ge-bad-bg); color: var(--ge-bad); border-radius: 10px; overflow-wrap: anywhere; }
+.gf-editor .problems:empty { display: none; }
+.gf-editor .ok-line { color: var(--ge-ok); font-size: .9rem; margin: .4rem 0 0; }
+.gf-editor .ge-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; align-items: center; }
+.gf-editor details.preview { margin-top: .6rem; }
+.gf-editor details.preview summary { cursor: pointer; color: var(--ge-accent); }
+.gf-editor pre.file { margin: .4rem 0 0; padding: .5rem .6rem; background: #0f1a30; color: #f2f4f8; border-radius: 10px; overflow-x: auto; font-size: .85rem; counter-reset: line; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+.gf-editor pre.file span { display: block; }
+.gf-editor pre.file span::before { counter-increment: line; content: counter(line); display: inline-block; width: 2.2em; margin-right: .6em; text-align: right; color: #8a96b0; }
+.gf-editor .wrongpart { background: var(--ge-bad-bg); color: var(--ge-bad); border-radius: 10px; padding: .5rem .8rem; margin: 0 0 .6rem; }
+.ge-drop { position: fixed; inset: 0; background: rgba(27, 43, 75, .85); color: #f2f4f8; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; text-align: center; padding: 2rem; z-index: 10; border: 6px dashed #f5821f; }
+.ge-drop[hidden] { display: none; }
+.gf-editor.ge-load { margin: -0.5rem 0 1rem; }
+.gf-editor.ge-panel { background: var(--ge-light); border: 1px solid var(--ge-line); border-radius: 20px; padding: 1rem 1rem .25rem; }
+.gf-editor.ge-panel > .ge-intro { margin: 0; }
+
+@media (max-width: 30rem) {
+  .gf-editor .topic { padding: .8rem; }
+  .gf-editor fieldset { padding: .4rem .5rem .2rem; }
 }
   </style>
 </head>
@@ -97,7 +149,7 @@ footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
     </div>
   </header>
 
-  <main class="wrap" id="main">
+  <main class="wrap gf-editor" id="main">
     <div class="privacy">
       <strong data-t="privacyHead">Nothing leaves your browser.</strong>
       <span data-t="privacy">This page works without the internet. It loads nothing and sends nothing: the files you open or fill in here stay on this computer, and only you save them, with the download buttons.</span>
@@ -105,12 +157,12 @@ footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
     <p data-t="intro">Fill in the files you need, or open existing ones to change them. A section you do not touch produces no file; without a file the default applies. Every file is checked with the same rules as the installer.</p>
 
     <div class="toolbar">
-      <label class="button primary"><span data-t="open">Open files…</span><input type="file" id="picker" class="visually-hidden" multiple accept=".json,.txt,.zip,application/json,application/zip"></label>
+      <label class="ge-button primary"><span data-t="open">Open files…</span><input type="file" id="picker" class="visually-hidden" multiple accept=".json,.txt,.zip,application/json,application/zip"></label>
       <button type="button" id="fresh" data-t="fresh">Start fresh</button>
       <button type="button" id="zip" class="primary" data-t="zipAll">Download all (ZIP)</button>
       <span class="grow" id="drophint" data-t="dropHint">Or drop the files (or a ZIP of them) anywhere on this page.</span>
     </div>
-    <p class="note" id="zipstate"></p>
+    <p class="zipstate" id="zipstate"></p>
     <div class="report" id="report" aria-live="polite"></div>
 
     <div id="topics"></div>
@@ -121,7 +173,7 @@ footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
     <p><span data-t="docs">Every key is described on</span> <a href="https://goldfish-os.wi7.net/config/" id="docs">goldfish-os.wi7.net/config</a>.</p>
   </footer>
 
-  <div class="drop" id="drop" hidden><span data-t="dropNow">Drop the files to open them.</span></div>
+  <div class="ge-drop" id="drop" hidden><span data-t="dropNow">Drop the files to open them.</span></div>
 
   <script id="goldfish-core">
 /* The configuration package of Goldfish OS: reading, checking and writing
@@ -946,15 +998,21 @@ var GoldfishCore = (function () {
     }
   }
 
-  function checkNetdrives(c, data) {
-    if (!c.isType([], data, "list")) return;
+  function checkNetdrives(c, obj) {
+    c.keys([], obj, ["version", "services"], ["services"]);
+    if (obj.has("services") && c.isType(["services"], obj.get("services"), "list")) {
+      checkNetdriveServices(c, ["services"], obj.get("services"));
+    }
+  }
+
+  function checkNetdriveServices(c, root, data) {
     if (!data.length) {
-      c.add([], "the list is empty (leave the file out for no network drives).",
-        "die Liste ist leer (ohne Netzlaufwerke die Datei weglassen).");
+      c.add(root, (root.length ? '"services"' : "the list") + " is empty (leave the file out for no network drives).",
+        (root.length ? '"services"' : "die Liste") + " ist leer (ohne Netzlaufwerke die Datei weglassen).");
     }
     var names = [];
     data.forEach(function (service, index) {
-      var path = [index];
+      var path = root.concat([index]);
       if (!c.isType(path, service, "dict")) return;
       c.keys(path, service, ["name", "domain", "drives"], ["name", "drives"]);
       var name = c.text(path, service, "name");
@@ -985,12 +1043,13 @@ var GoldfishCore = (function () {
   }
 
   var CHECKS = { device: checkDevice, network: checkNetwork, admin: checkAdmin, apps: checkApps,
-    desktop: checkDesktop, rooms: checkRooms, classroom: checkClassroom };
+    desktop: checkDesktop, rooms: checkRooms, netdrives: checkNetdrives, classroom: checkClassroom };
 
   function checkDocument(topic, doc) {
     var c = new Checker(doc);
     try {
-      if (topic === "netdrives") checkNetdrives(c, doc.data);
+      // netdrives.json before "version" 1: the list of services alone.
+      if (topic === "netdrives" && Array.isArray(doc.data)) checkNetdriveServices(c, [], doc.data);
       else if (c.isType([], doc.data, "dict")) {
         c.version(doc.data);
         CHECKS[topic](c, doc.data);
@@ -1085,6 +1144,24 @@ var GoldfishCore = (function () {
     }
   }
 
+  // The printer address a person types: a host name or an IP address
+  // becomes an ipp:// address with the usual path /ipp/print; a name
+  // without a dot is a Bonjour (mDNS) name and gets ".local". A complete
+  // address (anything with "://") and anything else is kept as typed, for
+  // the checks to judge.
+  function printerUri(value) {
+    var s = value.trim();
+    if (!s || s.indexOf("://") >= 0) return value;
+    var m = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*)\.?(:[0-9]{1,5})?$/.exec(s);
+    if (m) {
+      if (/^[0-9]+$/.test(m[1])) return value;
+      return "ipp://" + m[1] + (m[1].indexOf(".") < 0 ? ".local" : "") + (m[2] || "") + "/ipp/print";
+    }
+    if (/^[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*$/.test(s)) return "ipp://[" + s + "]/ipp/print";
+    if (/^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$/.test(s)) return "ipp://" + s + "/ipp/print";
+    return value;
+  }
+
   // The topic of a file name as the installer finds it (any case, also
   // ".json.txt"); a browser's " (1)" of a second download is accepted too.
   function topicOf(name) {
@@ -1110,8 +1187,16 @@ var GoldfishCore = (function () {
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
     if (topic === "admin") m.set("password", "");
     if (topic === "classroom") m.set("private_key", "");
-    if (topic === "netdrives") return [new Map([["name", ""], ["drives", [new Map([["name", ""], ["url", ""]])]]])];
+    if (topic === "netdrives") m.set("services", [newService()]);
     return m;
+  }
+  function newService() { return new Map([["name", ""], ["drives", [new Map([["name", ""], ["url", ""]])]]]); }
+
+  // The data of an opened file in today's form: netdrives.json as the bare
+  // list of services (before "version" 1) becomes {"version": 1, "services"}.
+  function upgrade(topic, data) {
+    if (topic === "netdrives" && Array.isArray(data)) return new Map([["version", VERSION], ["services", data]]);
+    return data;
   }
 
   // --- ZIP (stored, without compression) ------------------------------------------
@@ -1191,14 +1276,29 @@ var GoldfishCore = (function () {
   return {
     TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
     checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
-    newModel: newModel, zip: zip, unzipEntries: unzipEntries,
+    newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri,
     generateSchoolKey: generateSchoolKey, schoolKeyFingerprint: schoolKeyFingerprint
   };
 })();
   </script>
-
   <script id="goldfish-editor">
-(function () {
+/* The configuration editor's form: fills in, opens, checks and writes the
+   files of the configuration package with GoldfishCore (config-core.js).
+   Shared by the editor with all files (site/config/editor.html, where
+   build/site-docs.py inlines this file, so that the page works as one file
+   on the stick) and the editor of one file on each file's documentation
+   page (config-page.js). It loads nothing and sends nothing.
+
+     var editor = GoldfishEditor.create({
+       host: element,          the sections of the files go here
+       reportHost: element,    the report of opened files (optional)
+       topics: ["apps"],       the files shown (default: all)
+       lang: "en" or "de",
+       heading: "h2", "h3" or false (the heading of a file's section),
+       onChange: function      called after every change (optional)
+     });
+*/
+var GoldfishEditor = (function () {
   "use strict";
   var C = GoldfishCore;
 
@@ -1246,7 +1346,7 @@ var GoldfishCore = (function () {
       openWifi: "Open network without password",
       showPasswords: "Show passwords",
       // apps
-      appsModeChange: "Change the system's app list", appsModeReplace: "Replace the system's app list",
+      appsModeChange: "Keep the default list and change it", appsModeReplace: "Write the whole list yourself",
       add: "Add", addHint: "One Flatpak app ID per line (for example org.gnome.Calculator), or an https:// address of a .flatpakref file.",
       removeApps: "Remove", removeHint: "One app ID per line.",
       apps: "The complete list", appsHint: "One app ID or .flatpakref address per line; the devices install exactly these apps.",
@@ -1259,7 +1359,7 @@ var GoldfishCore = (function () {
       // rooms
       roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
-      pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print, or with the printer's Bonjour name ipp://hp-lehrerzimmer.local/ipp/print (same network segment only)",
+      pUri: "Address", pUriHint: "The printer's fixed IP address (for example 192.168.10.25) or, without one, its Bonjour name from its network status page (for example hp-lehrerzimmer; only in the same network segment). A complete ipp:// or ipps:// address is taken as it is.", pUriResult: "Written to the file as: ",
       pDesc: "Description", pLoc: "Location", addPrinter: "Add printer",
       roomsList: "Rooms", roomItem: "Room", roomName: "Name", roomNameHint: "Letters a–z and digits, for example r204",
       roomPrinters: "Printers of this room", noPrinters: "No printers yet: add them above.",
@@ -1271,7 +1371,7 @@ var GoldfishCore = (function () {
       service: "Service", sName: "Name", sNameHint: "Shown in the sign-in window, for example School server",
       domain: "Domain", domainHint: "Optional: the Windows domain of the sign-in.",
       drives: "Drives", drive: "Drive", dName: "Name", dUrl: "Address",
-      dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in.",
+      dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in. A share name ending in $ is a hidden Windows share: smb://server/{user}$ becomes smb://server/anna.muster$ for anna.muster.",
       addDrive: "Add drive", addService: "Add service",
       // classroom
       teacherPc: "Teacher PC of the room",
@@ -1280,7 +1380,12 @@ var GoldfishCore = (function () {
       generateKey: "Generate key", replaceKey: "Replace the school key? Devices installed with the old key cannot be reached with the new one until they read it from a stick.",
       noGenerator: "This browser cannot generate the key (it needs Ed25519 in the Web Crypto API: a current Firefox, Chrome, Edge or Safari).",
       schoolKey: "School key", schoolKeyHint: "An Ed25519 key in OpenSSH's format without a passphrase, from \u201cGenerate key\u201d or from ssh-keygen -t ed25519 -N \"\".",
-      fingerprint: "Fingerprint (shown in Device setup): "
+      fingerprint: "Fingerprint (shown in Device setup): ",
+      // the editor on a file's documentation page
+      openOne: "Open your file…", dropHintOne: "Or drop the file anywhere on this page.",
+      editExample: "Edit this example in the form", editDefault: "Edit this list in the form",
+      example: "the example of this page", defaultList: "the default list of this page",
+      otherFile: "a file for another page; open it on its own page or in the editor with all files."
     },
     de: {
       title: "Konfigurations-Editor",
@@ -1321,7 +1426,7 @@ var GoldfishCore = (function () {
       wifiPass: "WLAN-Passwort", wifiPassHint: "8 bis 63 Zeichen. Leer: Der Installer fragt auf jedem Gerät.",
       openWifi: "Offenes Netz ohne Passwort",
       showPasswords: "Passwörter anzeigen",
-      appsModeChange: "App-Liste des Systems ändern", appsModeReplace: "App-Liste des Systems ersetzen",
+      appsModeChange: "Standardliste behalten und ändern", appsModeReplace: "Die ganze Liste selbst schreiben",
       add: "Hinzufügen", addHint: "Eine Flatpak-App-ID pro Zeile (zum Beispiel org.gnome.Calculator) oder eine https://-Adresse einer .flatpakref-Datei.",
       removeApps: "Entfernen", removeHint: "Eine App-ID pro Zeile.",
       apps: "Die vollständige Liste", appsHint: "Eine App-ID oder .flatpakref-Adresse pro Zeile; die Geräte installieren genau diese Apps.",
@@ -1332,7 +1437,7 @@ var GoldfishCore = (function () {
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
       roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
-      pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print, oder mit dem Bonjour-Namen des Druckers ipp://hp-lehrerzimmer.local/ipp/print (nur im selben Netzwerksegment)",
+      pUri: "Adresse", pUriHint: "Die feste IP-Adresse des Druckers (zum Beispiel 192.168.10.25) oder, ohne feste Adresse, sein Bonjour-Name von seiner Netzwerk-Statusseite (zum Beispiel hp-lehrerzimmer; nur im selben Netzwerksegment). Eine vollständige ipp://- oder ipps://-Adresse wird so übernommen.", pUriResult: "In der Datei steht dann: ",
       pDesc: "Beschreibung", pLoc: "Standort", addPrinter: "Drucker hinzufügen",
       roomsList: "Räume", roomItem: "Raum", roomName: "Name", roomNameHint: "Buchstaben a–z und Ziffern, zum Beispiel r204",
       roomPrinters: "Drucker dieses Raums", noPrinters: "Noch keine Drucker: oben hinzufügen.",
@@ -1343,7 +1448,7 @@ var GoldfishCore = (function () {
       service: "Dienst", sName: "Name", sNameHint: "Steht im Anmeldefenster, zum Beispiel Schulserver",
       domain: "Domäne", domainHint: "Optional: die Windows-Domäne der Anmeldung.",
       drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dUrl: "Adresse",
-      dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen.",
+      dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen. Ein Freigabename mit $ am Ende ist eine versteckte Windows-Freigabe: Aus smb://server/{user}$ wird für anna.muster smb://server/anna.muster$.",
       addDrive: "Laufwerk hinzufügen", addService: "Dienst hinzufügen",
       teacherPc: "Lehrerrechner des Raums",
       teacherPcHint: "Die App Klassenraum eines Lehrerrechners sperrt und zeigt die Geräte ihres Raums ohne Passwort; auf jedem anderen Gerät fragt sie nach dem Admin-Passwort.",
@@ -1351,7 +1456,11 @@ var GoldfishCore = (function () {
       generateKey: "Schlüssel erzeugen", replaceKey: "Den Schulschlüssel ersetzen? Geräte mit dem alten Schlüssel sind mit dem neuen erst erreichbar, wenn sie ihn vom Stick eingelesen haben.",
       noGenerator: "Dieser Browser kann den Schlüssel nicht erzeugen (dafür braucht er Ed25519 in der Web-Crypto-API: ein aktueller Firefox, Chrome, Edge oder Safari).",
       schoolKey: "Schulschlüssel", schoolKeyHint: "Ein Ed25519-Schlüssel im Format von OpenSSH ohne Passphrase, von \u201eSchlüssel erzeugen\u201c oder von ssh-keygen -t ed25519 -N \"\".",
-      fingerprint: "Fingerabdruck (steht in der Geräte-Einrichtung): "
+      fingerprint: "Fingerabdruck (steht in der Geräte-Einrichtung): ",
+      openOne: "Eigene Datei öffnen…", dropHintOne: "Oder die Datei irgendwo auf diese Seite ziehen.",
+      editExample: "Dieses Beispiel im Formular bearbeiten", editDefault: "Diese Liste im Formular bearbeiten",
+      example: "das Beispiel dieser Seite", defaultList: "die Standardliste dieser Seite",
+      otherFile: "eine Datei für eine andere Seite; auf ihrer eigenen Seite oder im Editor mit allen Dateien öffnen."
     }
   };
 
@@ -1360,7 +1469,7 @@ var GoldfishCore = (function () {
       device: ["Room and number of one device", "the installer asks for room and number on every device."],
       network: ["Wi-Fi network and its password", "network cable only."],
       admin: ["Admin password", "the installer asks for the admin password on every device."],
-      apps: ["Apps added, removed or replaced", "the system's app list."],
+      apps: ["Apps added, removed or replaced", "the default app list."],
       desktop: ["Bookmarks, wallpaper, pointer speeds", "no bookmarks, the system's wallpaper and pointer speeds."],
       rooms: ["Rooms and their printers", "the room is typed in; printers are found in the network automatically."],
       netdrives: ["Network drives for \u201cMy files\u201d", "no network drives, no sign-in window."],
@@ -1370,7 +1479,7 @@ var GoldfishCore = (function () {
       device: ["Raum und Nummer eines Geräts", "Der Installer fragt auf jedem Gerät nach Raum und Nummer."],
       network: ["WLAN und sein Passwort", "nur Netzwerkkabel."],
       admin: ["Admin-Passwort", "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort."],
-      apps: ["Apps hinzufügen, entfernen oder ersetzen", "die App-Liste des Systems."],
+      apps: ["Apps hinzufügen, entfernen oder ersetzen", "die Standardliste der Apps."],
       desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems."],
       rooms: ["Räume und ihre Drucker", "Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden."],
       netdrives: ["Netzlaufwerke für \u201eMeine Dateien\u201c", "keine Netzlaufwerke, kein Anmeldefenster."],
@@ -1385,17 +1494,8 @@ var GoldfishCore = (function () {
     apps: ["version", "apps", "add", "remove"],
     desktop: ["version", "bookmarks", "wallpaper", "pointer"], pointer: ["touchpad_speed", "mouse_speed"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
-    service: ["name", "domain", "drives"]
+    service: ["name", "domain", "drives"], netdrives: ["version", "services"]
   };
-
-  var lang = "en";
-  var state = {};   // topic -> data that is written, or null
-  var views = {};   // topic -> data the form shows (becomes state on the first change)
-  var report = [];  // [{name, status, problems}]
-  var showPasswords = false;
-
-  function t(key) { return T[lang][key]; }
-  function german() { return lang === "de"; }
 
   function el(tag, opts) {
     var e = document.createElement(tag);
@@ -1410,444 +1510,7 @@ var GoldfishCore = (function () {
     });
     return e;
   }
-  var ids = 0;
-  function field(label, input, hint) {
-    var id = "f" + (++ids);
-    input.id = id;
-    var help = hint ? el("span", { cls: "hint", id: id + "-hint", text: hint }) : null;
-    if (help) input.setAttribute("aria-describedby", help.id);
-    return el("div", { cls: "field", kids: [el("label", { cls: "label", "for": id, text: label }), input, help] });
-  }
-  function check(label, checked, onChange, disabled) {
-    var box = el("input", { type: "checkbox", checked: !!checked, disabled: !!disabled, on: { change: function () { onChange(box.checked); } } });
-    return el("label", { cls: "check", kids: [box, el("span", { text: label })] });
-  }
-  function button(label, onClick, cls) { return el("button", { type: "button", cls: cls || "small", text: label, on: { click: onClick } }); }
-  function shown(v) {
-    if (typeof v === "string") return v;
-    if (v === undefined) return "";
-    if (v instanceof C.PyFloat || typeof v === "number") return C.dumps(v).trim();
-    return C.dumps(v).trim();
-  }
-
-  // A text input bound to KEY of the object OBJ.
-  function text(topic, obj, key, opts) {
-    opts = opts || {};
-    var input = el("input", {
-      type: opts.password && !showPasswords ? "password" : "text", value: shown(obj.get(key)),
-      autocomplete: "off", spellcheck: "false", autocapitalize: "off"
-    });
-    if (opts.inputmode) input.setAttribute("inputmode", opts.inputmode);
-    if (opts.disabled) input.disabled = true;
-    input.addEventListener("input", function () {
-      var value = opts.parse ? opts.parse(input.value) : input.value;
-      if (value === undefined || (opts.emptyDeletes && value === "")) obj.delete(key);
-      else C.put(obj, key, value, opts.order);
-      if (opts.after) opts.after(input.value);
-      changed(topic);
-    });
-    if (opts.onchange) input.addEventListener("change", opts.onchange);
-    return input;
-  }
-
-  function changed(topic) {
-    if (!state[topic]) state[topic] = views[topic];
-    refresh(topic);
-  }
-  function restructure(topic) { changed(topic); render(topic); }
-
-  function wrongPart(topic, fix) {
-    return el("div", { cls: "wrongpart", kids: [el("p", { text: t("wrongPart") }),
-      button(t("replacePart"), function () { fix(); restructure(topic); })] });
-  }
-  function isMap(v) { return v instanceof Map; }
-  function list(obj, key, order) {
-    if (!Array.isArray(obj.get(key))) C.put(obj, key, [], order);
-    return obj.get(key);
-  }
-  function item(title, onRemove, kids) {
-    return el("div", { cls: "item", kids: [el("div", { cls: "item-head", kids: [el("b", { text: title }), button(t("remove"), onRemove)] })].concat(kids) });
-  }
-
-  // --- The forms ------------------------------------------------------------------
-
-  var FORMS = {};
-
-  FORMS.device = function (topic, m) {
-    return [el("p", { cls: "note", text: t("deviceNote") }),
-      el("div", { cls: "grid", kids: [
-        field(t("room"), text(topic, m, "room"), t("roomHint")),
-        field(t("number"), text(topic, m, "number"), t("numberHint"))] }),
-      check(t("teacherPc"), m.get("role") === "teacher", function (on) {
-        // "pupil" stays written if the file had a role: the stick then sets it.
-        if (on) C.put(m, "role", "teacher", ORDER.device);
-        else if (m.has("role")) m.set("role", "pupil");
-        changed(topic);
-      }),
-      el("p", { cls: "note", text: t("teacherPcHint") })];
-  };
-
-  FORMS.classroom = function (topic, m) {
-    var area = el("textarea", { rows: "9", spellcheck: "false", autocapitalize: "off",
-      value: shown(m.get("private_key")) });
-    var print = el("p", { cls: "note" });
-    function showPrint() {
-      var key = m.get("private_key");
-      print.textContent = "";
-      if (typeof key !== "string" || !window.crypto || !window.crypto.subtle) return;
-      C.schoolKeyFingerprint(window.crypto, key).then(function (value) {
-        if (value && m.get("private_key") === key) print.textContent = t("fingerprint") + value;
-      });
-    }
-    area.addEventListener("input", function () {
-      C.put(m, "private_key", area.value.trim() ? area.value.trim() + "\n" : area.value, ORDER.classroom);
-      changed(topic);
-      showPrint();
-    });
-    var failed = el("p", { cls: "note", hidden: "" });
-    var make = button(t("generateKey"), function () {
-      if (typeof m.get("private_key") === "string" && m.get("private_key").trim() &&
-          !window.confirm(t("replaceKey"))) return;
-      C.generateSchoolKey(window.crypto).then(function (key) {
-        C.put(m, "private_key", key, ORDER.classroom);
-        restructure(topic);
-      }, function () {
-        failed.textContent = t("noGenerator");
-        failed.hidden = false;
-      });
-    });
-    if (!window.crypto || !window.crypto.subtle) make.disabled = true;
-    showPrint();
-    return [el("p", { cls: "note", text: t("classroomNote") }),
-      el("div", { cls: "toolbar", kids: [make] }), failed,
-      field(t("schoolKey"), area, t("schoolKeyHint")), print];
-  };
-
-  FORMS.network = function (topic, m) {
-    var out = [check(t("useWifi"), m.has("wifi"), function (on) {
-      if (on) C.put(m, "wifi", new Map([["ssid", ""], ["hidden", false]]), ORDER.network);
-      else m.delete("wifi");
-      restructure(topic);
-    })];
-    if (!m.has("wifi")) return out.concat([el("p", { cls: "note", text: t("noWifiNote") })]);
-    var wifi = m.get("wifi");
-    if (!isMap(wifi)) return out.concat([wrongPart(topic, function () { m.set("wifi", new Map([["ssid", ""]])); })]);
-    var open = wifi.get("password") === "";
-    return out.concat([
-      field(t("ssid"), text(topic, wifi, "ssid", { order: ORDER.wifi }), t("ssidHint")),
-      el("div", { kids: [
-        field(t("wifiPass"), text(topic, wifi, "password", { password: true, emptyDeletes: true, order: ORDER.wifi, disabled: open }), t("wifiPassHint")),
-        check(t("openWifi"), open, function (on) {
-          if (on) C.put(wifi, "password", "", ORDER.wifi); else wifi.delete("password");
-          restructure(topic);
-        })] }),
-      check(t("hidden"), wifi.get("hidden") === true, function (on) { C.put(wifi, "hidden", on, ORDER.wifi); changed(topic); }),
-      check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); }),
-      el("p", { cls: "note", text: t("wifiNote") })]);
-  };
-
-  FORMS.admin = function (topic, m) {
-    return [el("p", { cls: "note", text: t("adminNote") }),
-      field(t("admin"), text(topic, m, "password", { password: true, order: ORDER.admin }), t("adminHint")),
-      check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); })];
-  };
-
-  function lines(topic, obj, key, keepEmpty) {
-    var value = obj.get(key);
-    var area = el("textarea", { rows: "4", spellcheck: "false", autocapitalize: "off",
-      value: Array.isArray(value) ? value.map(shown).join("\n") : shown(value) });
-    area.addEventListener("input", function () {
-      var entries = area.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
-      if (entries.length || keepEmpty) C.put(obj, key, entries, ORDER.apps); else obj.delete(key);
-      changed(topic);
-    });
-    return area;
-  }
-
-  FORMS.apps = function (topic, m) {
-    var replace = m.has("apps");
-    function mode(label, value) {
-      var radio = el("input", { type: "radio", name: "apps-mode", checked: replace === value, on: { change: function () {
-        if (value) { m.delete("add"); m.delete("remove"); C.put(m, "apps", [], ORDER.apps); }
-        else m.delete("apps");
-        restructure(topic);
-      } } });
-      return el("label", { cls: "check", kids: [radio, el("span", { text: label })] });
-    }
-    var out = [el("div", { cls: "checks", kids: [mode(t("appsModeChange"), false), mode(t("appsModeReplace"), true)] })];
-    if (replace) return out.concat([field(t("apps"), lines(topic, m, "apps", true), t("appsHint"))]);
-    return out.concat([el("div", { cls: "grid", kids: [
-      field(t("add"), lines(topic, m, "add"), t("addHint")),
-      field(t("removeApps"), lines(topic, m, "remove"), t("removeHint"))] })]);
-  };
-
-  function parseSpeed(value) {
-    var s = value.trim().replace(",", ".");
-    if (!s) return undefined;
-    if (!/^-?\d+(\.\d+)?$/.test(s)) return value;
-    var v = Number(s);
-    return Number.isInteger(v) ? new C.PyFloat(v) : v;
-  }
-
-  FORMS.desktop = function (topic, m) {
-    var marks = [];
-    var bookmarks = m.get("bookmarks");
-    if (m.has("bookmarks") && !Array.isArray(bookmarks)) marks.push(wrongPart(topic, function () { m.set("bookmarks", []); }));
-    else (bookmarks || []).forEach(function (mark, i) {
-      var remove = function () { bookmarks.splice(i, 1); if (!bookmarks.length) m.delete("bookmarks"); restructure(topic); };
-      if (!isMap(mark)) { marks.push(item(t("bookmark") + " " + (i + 1), remove, [wrongPart(topic, function () { bookmarks[i] = new Map([["title", ""], ["url", ""]]); })])); return; }
-      marks.push(item(t("bookmark") + " " + (i + 1), remove, [el("div", { cls: "grid", kids: [
-        field(t("bmTitle"), text(topic, mark, "title", { order: ["title", "url"] })),
-        field(t("bmUrl"), text(topic, mark, "url", { order: ["title", "url"] }), t("bmUrlHint"))] })]));
-    });
-    marks.push(button(t("addBookmark"), function () {
-      list(m, "bookmarks", ORDER.desktop).push(new Map([["title", ""], ["url", ""]]));
-      restructure(topic);
-    }));
-    var pointerPart;
-    var pointer = m.get("pointer");
-    if (m.has("pointer") && !isMap(pointer)) pointerPart = wrongPart(topic, function () { m.delete("pointer"); });
-    else {
-      var p = isMap(pointer) ? pointer : new Map();
-      var speed = function (key) {
-        return text(topic, p, key, { parse: parseSpeed, order: ORDER.pointer, inputmode: "decimal", after: function () {
-          if (p.size && !m.has("pointer")) C.put(m, "pointer", p, ORDER.desktop);
-          if (!p.size) m.delete("pointer");
-        } });
-      };
-      pointerPart = el("div", { cls: "grid", kids: [field(t("touchpad"), speed("touchpad_speed"), t("speedHint")),
-        field(t("mouse"), speed("mouse_speed"), t("speedHint"))] });
-    }
-    return [el("fieldset", { kids: [el("legend", { text: t("bookmarks") })].concat(marks) }),
-      field(t("wallpaper"), text(topic, m, "wallpaper", { emptyDeletes: true, order: ORDER.desktop }), t("wallpaperHint")),
-      el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] })];
-  };
-
-  function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }
-
-  FORMS.rooms = function (topic, m) {
-    var printers = m.get("printers"), rooms = m.get("rooms"), defined = [];
-    function definedNames() {
-      var list = m.get("printers");
-      return Array.isArray(list) ? list.filter(isMap).map(function (p) { return p.get("name"); })
-        .filter(function (n) { return typeof n === "string" && n; }) : [];
-    }
-
-    // Every list of printer names in the file (of the rooms and the default).
-    function refLists() {
-      var all = [];
-      if (Array.isArray(m.get("rooms"))) m.get("rooms").forEach(function (r) { if (isMap(r) && Array.isArray(r.get("printers"))) all.push(r.get("printers")); });
-      if (Array.isArray(m.get("default_printers"))) all.push(m.get("default_printers"));
-      return all;
-    }
-    function renameRefs(from, to) {
-      refLists().forEach(function (l) { l.forEach(function (n, i) { if (lowerEq(n, from)) l[i] = to; }); });
-    }
-    function dropRefs(name) {
-      if (Array.isArray(m.get("rooms"))) m.get("rooms").forEach(function (r) {
-        if (isMap(r) && Array.isArray(r.get("printers"))) {
-          r.set("printers", r.get("printers").filter(function (n) { return !lowerEq(n, name); }));
-          if (!r.get("printers").length) r.delete("printers");
-        }
-      });
-      if (Array.isArray(m.get("default_printers"))) {
-        m.set("default_printers", m.get("default_printers").filter(function (n) { return !lowerEq(n, name); }));
-        if (!m.get("default_printers").length) m.delete("default_printers");
-      }
-    }
-    // Checkboxes for the printers of OWNER[KEY] (a room, or the file).
-    function choose(owner, key, order) {
-      var chosen = Array.isArray(owner.get(key)) ? owner.get(key) : [];
-      var names = defined.slice();
-      chosen.forEach(function (n) { if (typeof n === "string" && !names.some(function (d) { return lowerEq(d, n); })) names.push(n); });
-      if (!names.length) return el("p", { cls: "hint", text: t("noPrinters") });
-      var boxes = names.map(function (name) {
-        var known = defined.some(function (d) { return lowerEq(d, name); });
-        return check(name + (known ? "" : t("undefinedPrinter")), chosen.some(function (n) { return lowerEq(n, name); }), function (on) {
-          var l = Array.isArray(owner.get(key)) ? owner.get(key) : null;
-          if (on) { if (!l) { l = []; C.put(owner, key, l, order); } l.push(name); }
-          else if (l) {
-            owner.set(key, l.filter(function (n) { return !lowerEq(n, name); }));
-            if (!owner.get(key).length) owner.delete(key);
-          }
-          restructure(topic);
-        });
-      });
-      var first = chosen.length && typeof chosen[0] === "string" ? el("p", { cls: "hint", text: t("firstDefault") + chosen[0] }) : null;
-      return el("div", { kids: [el("div", { cls: "checks", kids: boxes }), first] });
-    }
-
-    var printerItems = [];
-    if (m.has("printers") && !Array.isArray(printers)) printerItems.push(wrongPart(topic, function () { m.set("printers", []); }));
-    else (printers || []).forEach(function (p, i) {
-      var remove = function () {
-        if (isMap(p)) dropRefs(p.get("name"));
-        printers.splice(i, 1);
-        if (!printers.length) m.delete("printers");
-        restructure(topic);
-      };
-      if (!isMap(p)) { printerItems.push(item(t("printer") + " " + (i + 1), remove, [wrongPart(topic, function () { printers[i] = new Map([["name", ""], ["uri", ""]]); })])); return; }
-      var order = ["name", "uri", "description", "location"], old = p.get("name");
-      printerItems.push(item(t("printer") + " " + (i + 1), remove, [el("div", { cls: "grid", kids: [
-        field(t("pName"), text(topic, p, "name", { order: order,
-          after: function (v) { renameRefs(old, v); old = v; },
-          onchange: function () { redrawRooms(); } }), t("pNameHint")),
-        field(t("pUri"), text(topic, p, "uri", { order: order }), t("pUriHint")),
-        field(t("pDesc"), text(topic, p, "description", { order: order, emptyDeletes: true })),
-        field(t("pLoc"), text(topic, p, "location", { order: order, emptyDeletes: true }))] })]));
-    });
-    printerItems.push(button(t("addPrinter"), function () {
-      list(m, "printers", ORDER.rooms).push(new Map([["name", ""], ["uri", ""]]));
-      restructure(topic);
-    }));
-
-    // The rooms and the default printers; drawn again (without the printers
-    // above, which keeps the focus) when a printer's name changes.
-    function roomParts() {
-    defined = definedNames();
-    var roomItems = [];
-    if (m.has("rooms") && !Array.isArray(rooms)) roomItems.push(wrongPart(topic, function () { m.set("rooms", []); }));
-    else (rooms || []).forEach(function (r, i) {
-      var remove = function () { rooms.splice(i, 1); if (!rooms.length) m.delete("rooms"); restructure(topic); };
-      if (!isMap(r)) { roomItems.push(item(t("roomItem") + " " + (i + 1), remove, [wrongPart(topic, function () { rooms[i] = new Map([["name", ""]]); })])); return; }
-      var extra = Array.from(r.keys()).filter(function (k) { return k !== "name" && k !== "printers"; });
-      roomItems.push(item(t("roomItem") + " " + (i + 1), remove, [
-        field(t("roomName"), text(topic, r, "name", { order: ORDER.room }), t("roomNameHint")),
-        el("div", { cls: "field", kids: [el("span", { cls: "label", text: t("roomPrinters") }),
-          r.has("printers") && !Array.isArray(r.get("printers")) ? wrongPart(topic, function () { r.delete("printers"); }) : choose(r, "printers", ORDER.room)] }),
-        extra.length ? el("p", { cls: "hint", text: t("keeps") + extra.join(", ") }) : null]));
-    });
-    roomItems.push(button(t("addRoom"), function () {
-      list(m, "rooms", ORDER.rooms).push(new Map([["name", ""]]));
-      restructure(topic);
-    }));
-
-    var defaults = m.has("default_printers") && !Array.isArray(m.get("default_printers"))
-      ? wrongPart(topic, function () { m.delete("default_printers"); }) : choose(m, "default_printers", ORDER.rooms);
-
-    return [el("fieldset", { kids: [el("legend", { text: t("roomsList") })].concat(roomItems) }),
-      el("fieldset", { kids: [el("legend", { text: t("defaults") }), el("p", { cls: "hint", text: t("defaultsHint") }), defaults] })];
-    }
-    var parts = roomParts();
-    function redrawRooms() {
-      var fresh = roomParts();
-      parts.forEach(function (old, i) { old.replaceWith(fresh[i]); });
-      parts = fresh;
-    }
-
-    return [el("p", { cls: "note", text: t("roomsNote") }),
-      el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) })].concat(parts);
-  };
-
-  FORMS.netdrives = function (topic, m) {
-    var services = m.map(function (s, i) {
-      var remove = function () { m.splice(i, 1); restructure(topic); };
-      if (!isMap(s)) return item(t("service") + " " + (i + 1), remove, [wrongPart(topic, function () { m[i] = C.newModel("netdrives")[0]; })]);
-      var drives = s.get("drives"), driveItems = [];
-      if (s.has("drives") && !Array.isArray(drives)) driveItems.push(wrongPart(topic, function () { s.set("drives", []); }));
-      else (drives || []).forEach(function (d, j) {
-        var removeDrive = function () { drives.splice(j, 1); restructure(topic); };
-        if (!isMap(d)) { driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [wrongPart(topic, function () { drives[j] = new Map([["name", ""], ["url", ""]]); })])); return; }
-        driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [el("div", { cls: "grid", kids: [
-          field(t("dName"), text(topic, d, "name", { order: ["name", "url"] })),
-          field(t("dUrl"), text(topic, d, "url", { order: ["name", "url"] }), t("dUrlHint"))] })]));
-      });
-      driveItems.push(button(t("addDrive"), function () {
-        list(s, "drives", ORDER.service).push(new Map([["name", ""], ["url", ""]]));
-        restructure(topic);
-      }));
-      return item(t("service") + " " + (i + 1), remove, [
-        el("div", { cls: "grid", kids: [
-          field(t("sName"), text(topic, s, "name", { order: ORDER.service }), t("sNameHint")),
-          field(t("domain"), text(topic, s, "domain", { order: ORDER.service, emptyDeletes: true }), t("domainHint"))] }),
-        el("fieldset", { kids: [el("legend", { text: t("drives") })].concat(driveItems) })]);
-    });
-    return [el("p", { cls: "note", text: t("netNote") })].concat(services, [button(t("addService"), function () {
-      m.push(C.newModel("netdrives")[0]);
-      restructure(topic);
-    })]);
-  };
-
-  // --- Sections ---------------------------------------------------------------------
-
-  function section(topic) { return document.getElementById("t-" + topic); }
-
-  function rootOk(topic, data) { return topic === "netdrives" ? Array.isArray(data) : isMap(data); }
-
-  function render(topic) {
-    var sec = section(topic), body = sec.querySelector(".topic-body");
-    var words = TOPIC_TEXT[lang][topic];
-    sec.querySelector("h2 span").textContent = " \u2013 " + words[0];
-    var data = views[topic], kids;
-    if (!rootOk(topic, data)) {
-      kids = [wrongPart(topic, function () { views[topic] = C.newModel(topic); state[topic] = views[topic]; })];
-    } else {
-      kids = FORMS[topic](topic, data);
-    }
-    body.replaceChildren.apply(body, kids.filter(Boolean));
-    sec.querySelector(".remove-file").textContent = t("removeFile");
-    sec.querySelector("summary").textContent = t("showFile");
-    refresh(topic);
-  }
-
-  function problemsOf(topic) { return state[topic] ? C.checkData(topic, state[topic]) : []; }
-
-  function refresh(topic) {
-    var sec = section(topic), data = state[topic], words = TOPIC_TEXT[lang][topic];
-    sec.classList.toggle("is-written", !!data);
-    sec.querySelector(".state").textContent = data ? t("written") : t("notWritten") + words[1];
-    var problems = problemsOf(topic);
-    var list = sec.querySelector(".problems");
-    list.replaceChildren.apply(list, problems.map(function (p) { return el("li", { text: p.text(german()) }); }));
-    var ok = sec.querySelector(".ok-line");
-    ok.hidden = !data || problems.length > 0;
-    ok.textContent = t("noProblems");
-    var pre = sec.querySelector("pre");
-    if (data) pre.replaceChildren.apply(pre, C.dumps(data).replace(/\n$/, "").split("\n").map(function (l) { return el("span", { text: l }); }));
-    sec.querySelector("details").hidden = !data;
-    var dl = sec.querySelector(".download");
-    dl.hidden = !data;
-    dl.disabled = problems.length > 0;
-    dl.textContent = t("download") + topic + ".json";
-    sec.querySelector(".remove-file").hidden = !data;
-    var why = sec.querySelector(".why");
-    why.hidden = !data || !problems.length;
-    why.textContent = t("fixFirst");
-    refreshZip();
-  }
-
-  function written() { return C.TOPICS.filter(function (topic) { return state[topic]; }); }
-
-  function refreshZip() {
-    var topics = written(), bad = topics.filter(function (topic) { return problemsOf(topic).length; });
-    var zipButton = document.getElementById("zip"), line = document.getElementById("zipstate");
-    zipButton.disabled = !topics.length || bad.length > 0;
-    if (!topics.length) line.textContent = t("noFiles");
-    else if (bad.length) line.textContent = t("zipBlocked") + bad.map(function (x) { return x + ".json"; }).join(", ");
-    else line.textContent = t("zipFiles") + topics.map(function (x) { return x + ".json"; }).join(", ");
-  }
-
-  function buildSections() {
-    var host = document.getElementById("topics");
-    C.TOPICS.forEach(function (topic) {
-      host.appendChild(el("section", { cls: "topic", id: "t-" + topic, "aria-labelledby": "h-" + topic, kids: [
-        el("h2", { id: "h-" + topic, kids: [el("code", { text: topic + ".json" }), el("span")] }),
-        el("p", { cls: "state" }),
-        el("div", { cls: "topic-body" }),
-        el("ul", { cls: "problems" }),
-        el("p", { cls: "ok-line" }),
-        el("details", { cls: "preview", kids: [el("summary"), el("pre", { cls: "file" })] }),
-        el("div", { cls: "actions", kids: [
-          el("button", { type: "button", cls: "primary download", on: { click: function () { downloadOne(topic); } } }),
-          el("button", { type: "button", cls: "remove-file", on: { click: function () {
-            state[topic] = null; views[topic] = C.newModel(topic); render(topic);
-          } } }),
-          el("span", { cls: "hint why" })] })] }));
-    });
-  }
-
-  // --- Saving -------------------------------------------------------------------------
-
+  // Saves BYTES as a download named NAME.
   function save(name, bytes, type) {
     var url = URL.createObjectURL(new Blob([bytes], { type: type }));
     var a = el("a", { href: url, download: name });
@@ -1857,18 +1520,6 @@ var GoldfishCore = (function () {
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
-  function bytesOf(topic) { return new TextEncoder().encode(C.dumps(state[topic])); }
-  function downloadOne(topic) {
-    if (!state[topic] || problemsOf(topic).length) return;
-    save(topic + ".json", bytesOf(topic), "application/octet-stream");
-  }
-  function downloadZip() {
-    var topics = written();
-    if (!topics.length || topics.some(function (x) { return problemsOf(x).length; })) return;
-    save("goldfish-config.zip", C.zip(topics.map(function (x) { return { name: x + ".json", data: bytesOf(x) }; }), new Date()), "application/zip");
-  }
-
-  // --- Opening --------------------------------------------------------------------------
 
   function inflate(data) {
     if (typeof DecompressionStream === "undefined") return Promise.reject(new Error("no inflate"));
@@ -1895,85 +1546,617 @@ var GoldfishCore = (function () {
     })).then(function (groups) { return [].concat.apply([], groups); });
   }
 
-  function open(files) {
-    expand(files).then(function (entries) {
-      report = [];
-      var seen = {};
-      entries.forEach(function (entry) {
-        var base = entry.name.replace(/^.*[\\/:] ?/, "");
-        if (entry.error) { report.push({ name: entry.name, key: entry.error }); return; }
-        var topic = C.topicOf(base);
-        if (!topic) {
-          report.push({ name: entry.name, key: /\.(jpe?g|png)$/i.test(base) ? "picture" : "unknownFile" });
-          return;
-        }
-        var result = C.checkFile(topic, base, entry.bytes);
-        if (!result.data) { report.push({ name: entry.name, key: "notLoaded", problems: result.problems }); return; }
-        if (seen[topic]) report.push({ name: seen[topic], key: "replacedBy" });
-        seen[topic] = entry.name;
-        state[topic] = views[topic] = result.data;
-        report.push({ name: entry.name, key: result.problems.length ? "loadedProblems" : "loaded", problems: result.problems });
-        render(topic);
-      });
-      renderReport();
+  // Shows OVERLAY while files are dragged over the page and hands dropped
+  // files to ONFILES.
+  function dropTarget(overlay, onFiles) {
+    var depth = 0;
+    function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; }
+    document.addEventListener("dragenter", function (e) { if (!hasFiles(e)) return; e.preventDefault(); depth++; overlay.hidden = false; });
+    document.addEventListener("dragover", function (e) { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    document.addEventListener("dragleave", function (e) { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) overlay.hidden = true; });
+    document.addEventListener("drop", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      overlay.hidden = true;
+      onFiles(e.dataTransfer.files);
     });
   }
 
-  function renderReport() {
-    var host = document.getElementById("report");
-    if (!report.length) { host.replaceChildren(); return; }
-    host.replaceChildren(el("div", { kids: [el("h2", { text: t("reportHead") }), el("ul", { kids: report.map(function (r) {
-      var kids = [el("b", { text: r.name }), " \u2013 " + t(r.key)];
-      if (r.problems && r.problems.length) kids.push(el("ul", { kids: r.problems.map(function (p) { return el("li", { text: p.text(german()) }); }) }));
-      return el("li", { kids: kids });
-    }) })] }));
+  function create(opts) {
+    var topics = opts.topics || C.TOPICS;
+    var lang = opts.lang || "en";
+    var state = {};   // topic -> data that is written, or null
+    var views = {};   // topic -> data the form shows (becomes state on the first change)
+    var report = [];  // [{name, status, problems}]
+    var showPasswords = false;
+    var sectionOf = {};
+    var prefix = "ge" + (++instances) + "-", ids = 0;
+
+    function t(key) { return T[lang][key]; }
+    function german() { return lang === "de"; }
+
+    function field(label, input, hint) {
+      var id = prefix + "f" + (++ids);
+      input.id = id;
+      var help = hint ? el("span", { cls: "hint", id: id + "-hint", text: hint }) : null;
+      if (help) input.setAttribute("aria-describedby", help.id);
+      return el("div", { cls: "field", kids: [el("label", { cls: "label", "for": id, text: label }), input, help] });
+    }
+    function check(label, checked, onChange, disabled) {
+      var box = el("input", { type: "checkbox", checked: !!checked, disabled: !!disabled, on: { change: function () { onChange(box.checked); } } });
+      return el("label", { cls: "check", kids: [box, el("span", { text: label })] });
+    }
+    function button(label, onClick, cls) { return el("button", { type: "button", cls: cls || "small", text: label, on: { click: onClick } }); }
+    function shown(v) {
+      if (typeof v === "string") return v;
+      if (v === undefined) return "";
+      if (v instanceof C.PyFloat || typeof v === "number") return C.dumps(v).trim();
+      return C.dumps(v).trim();
+    }
+
+    // A text input bound to KEY of the object OBJ.
+    function text(topic, obj, key, opts) {
+      opts = opts || {};
+      var input = el("input", {
+        type: opts.password && !showPasswords ? "password" : "text", value: shown(obj.get(key)),
+        autocomplete: "off", spellcheck: "false", autocapitalize: "off"
+      });
+      if (opts.inputmode) input.setAttribute("inputmode", opts.inputmode);
+      if (opts.disabled) input.disabled = true;
+      input.addEventListener("input", function () {
+        var value = opts.parse ? opts.parse(input.value) : input.value;
+        if (value === undefined || (opts.emptyDeletes && value === "")) obj.delete(key);
+        else C.put(obj, key, value, opts.order);
+        if (opts.after) opts.after(input.value);
+        changed(topic);
+      });
+      if (opts.onchange) input.addEventListener("change", opts.onchange);
+      return input;
+    }
+
+    // The printer address: typed as a host name, an IP address or a complete
+    // address (C.printerUri); the file gets the complete address, shown below.
+    function uriField(topic, p, order) {
+      var result = el("span", { cls: "result", "aria-live": "polite" });
+      function show() {
+        var uri = p.get("uri");
+        result.textContent = "";
+        if (typeof uri === "string" && uri.trim()) result.append(t("pUriResult"), el("code", { text: uri }));
+      }
+      var input = text(topic, p, "uri", { order: order, parse: C.printerUri, after: show });
+      var box = field(t("pUri"), input, t("pUriHint"));
+      result.id = input.id + "-result";
+      input.setAttribute("aria-describedby", input.id + "-result " + input.id + "-hint");
+      box.classList.add("wide");
+      box.insertBefore(result, box.lastChild);
+      show();
+      return box;
+    }
+
+    function changed(topic) {
+      if (!state[topic]) state[topic] = views[topic];
+      refresh(topic);
+    }
+    function restructure(topic) { changed(topic); render(topic); }
+
+    function wrongPart(topic, fix) {
+      return el("div", { cls: "wrongpart", kids: [el("p", { text: t("wrongPart") }),
+        button(t("replacePart"), function () { fix(); restructure(topic); })] });
+    }
+    function isMap(v) { return v instanceof Map; }
+    function list(obj, key, order) {
+      if (!Array.isArray(obj.get(key))) C.put(obj, key, [], order);
+      return obj.get(key);
+    }
+    function item(title, onRemove, kids) {
+      return el("div", { cls: "item", kids: [el("div", { cls: "item-head", kids: [el("b", { text: title }), button(t("remove"), onRemove)] })].concat(kids) });
+    }
+
+    // --- The forms ------------------------------------------------------------------
+
+    var FORMS = {};
+
+    FORMS.device = function (topic, m) {
+      return [el("p", { cls: "ge-note", text: t("deviceNote") }),
+        el("div", { cls: "grid", kids: [
+          field(t("room"), text(topic, m, "room"), t("roomHint")),
+          field(t("number"), text(topic, m, "number"), t("numberHint"))] }),
+        check(t("teacherPc"), m.get("role") === "teacher", function (on) {
+          // "pupil" stays written if the file had a role: the stick then sets it.
+          if (on) C.put(m, "role", "teacher", ORDER.device);
+          else if (m.has("role")) m.set("role", "pupil");
+          changed(topic);
+        }),
+        el("p", { cls: "ge-note", text: t("teacherPcHint") })];
+    };
+
+    FORMS.classroom = function (topic, m) {
+      var area = el("textarea", { rows: "9", spellcheck: "false", autocapitalize: "off",
+        value: shown(m.get("private_key")) });
+      var print = el("p", { cls: "ge-note" });
+      function showPrint() {
+        var key = m.get("private_key");
+        print.textContent = "";
+        if (typeof key !== "string" || !window.crypto || !window.crypto.subtle) return;
+        C.schoolKeyFingerprint(window.crypto, key).then(function (value) {
+          if (value && m.get("private_key") === key) print.textContent = t("fingerprint") + value;
+        });
+      }
+      area.addEventListener("input", function () {
+        C.put(m, "private_key", area.value.trim() ? area.value.trim() + "\n" : area.value, ORDER.classroom);
+        changed(topic);
+        showPrint();
+      });
+      var failed = el("p", { cls: "ge-note", hidden: "" });
+      var make = button(t("generateKey"), function () {
+        if (typeof m.get("private_key") === "string" && m.get("private_key").trim() &&
+            !window.confirm(t("replaceKey"))) return;
+        C.generateSchoolKey(window.crypto).then(function (key) {
+          C.put(m, "private_key", key, ORDER.classroom);
+          restructure(topic);
+        }, function () {
+          failed.textContent = t("noGenerator");
+          failed.hidden = false;
+        });
+      });
+      if (!window.crypto || !window.crypto.subtle) make.disabled = true;
+      showPrint();
+      return [el("p", { cls: "ge-note", text: t("classroomNote") }),
+        el("div", { cls: "toolbar", kids: [make] }), failed,
+        field(t("schoolKey"), area, t("schoolKeyHint")), print];
+    };
+
+    FORMS.network = function (topic, m) {
+      var out = [check(t("useWifi"), m.has("wifi"), function (on) {
+        if (on) C.put(m, "wifi", new Map([["ssid", ""], ["hidden", false]]), ORDER.network);
+        else m.delete("wifi");
+        restructure(topic);
+      })];
+      if (!m.has("wifi")) return out.concat([el("p", { cls: "ge-note", text: t("noWifiNote") })]);
+      var wifi = m.get("wifi");
+      if (!isMap(wifi)) return out.concat([wrongPart(topic, function () { m.set("wifi", new Map([["ssid", ""]])); })]);
+      var open = wifi.get("password") === "";
+      return out.concat([
+        field(t("ssid"), text(topic, wifi, "ssid", { order: ORDER.wifi }), t("ssidHint")),
+        el("div", { kids: [
+          field(t("wifiPass"), text(topic, wifi, "password", { password: true, emptyDeletes: true, order: ORDER.wifi, disabled: open }), t("wifiPassHint")),
+          check(t("openWifi"), open, function (on) {
+            if (on) C.put(wifi, "password", "", ORDER.wifi); else wifi.delete("password");
+            restructure(topic);
+          })] }),
+        check(t("hidden"), wifi.get("hidden") === true, function (on) { C.put(wifi, "hidden", on, ORDER.wifi); changed(topic); }),
+        check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); }),
+        el("p", { cls: "ge-note", text: t("wifiNote") })]);
+    };
+
+    FORMS.admin = function (topic, m) {
+      return [el("p", { cls: "ge-note", text: t("adminNote") }),
+        field(t("admin"), text(topic, m, "password", { password: true, order: ORDER.admin }), t("adminHint")),
+        check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); })];
+    };
+
+    function lines(topic, obj, key, keepEmpty) {
+      var value = obj.get(key);
+      var area = el("textarea", { rows: "4", spellcheck: "false", autocapitalize: "off",
+        value: Array.isArray(value) ? value.map(shown).join("\n") : shown(value) });
+      area.addEventListener("input", function () {
+        var entries = area.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+        if (entries.length || keepEmpty) C.put(obj, key, entries, ORDER.apps); else obj.delete(key);
+        changed(topic);
+      });
+      return area;
+    }
+
+    FORMS.apps = function (topic, m) {
+      var replace = m.has("apps");
+      function mode(label, value) {
+        var radio = el("input", { type: "radio", name: prefix + "apps-mode", checked: replace === value, on: { change: function () {
+          if (value) { m.delete("add"); m.delete("remove"); C.put(m, "apps", [], ORDER.apps); }
+          else m.delete("apps");
+          restructure(topic);
+        } } });
+        return el("label", { cls: "check", kids: [radio, el("span", { text: label })] });
+      }
+      var out = [el("div", { cls: "checks", kids: [mode(t("appsModeChange"), false), mode(t("appsModeReplace"), true)] })];
+      if (replace) return out.concat([field(t("apps"), lines(topic, m, "apps", true), t("appsHint"))]);
+      return out.concat([el("div", { cls: "grid", kids: [
+        field(t("add"), lines(topic, m, "add"), t("addHint")),
+        field(t("removeApps"), lines(topic, m, "remove"), t("removeHint"))] })]);
+    };
+
+    function parseSpeed(value) {
+      var s = value.trim().replace(",", ".");
+      if (!s) return undefined;
+      if (!/^-?\d+(\.\d+)?$/.test(s)) return value;
+      var v = Number(s);
+      return Number.isInteger(v) ? new C.PyFloat(v) : v;
+    }
+
+    FORMS.desktop = function (topic, m) {
+      var marks = [];
+      var bookmarks = m.get("bookmarks");
+      if (m.has("bookmarks") && !Array.isArray(bookmarks)) marks.push(wrongPart(topic, function () { m.set("bookmarks", []); }));
+      else (bookmarks || []).forEach(function (mark, i) {
+        var remove = function () { bookmarks.splice(i, 1); if (!bookmarks.length) m.delete("bookmarks"); restructure(topic); };
+        if (!isMap(mark)) { marks.push(item(t("bookmark") + " " + (i + 1), remove, [wrongPart(topic, function () { bookmarks[i] = new Map([["title", ""], ["url", ""]]); })])); return; }
+        marks.push(item(t("bookmark") + " " + (i + 1), remove, [el("div", { cls: "grid", kids: [
+          field(t("bmTitle"), text(topic, mark, "title", { order: ["title", "url"] })),
+          field(t("bmUrl"), text(topic, mark, "url", { order: ["title", "url"] }), t("bmUrlHint"))] })]));
+      });
+      marks.push(button(t("addBookmark"), function () {
+        list(m, "bookmarks", ORDER.desktop).push(new Map([["title", ""], ["url", ""]]));
+        restructure(topic);
+      }));
+      var pointerPart;
+      var pointer = m.get("pointer");
+      if (m.has("pointer") && !isMap(pointer)) pointerPart = wrongPart(topic, function () { m.delete("pointer"); });
+      else {
+        var p = isMap(pointer) ? pointer : new Map();
+        var speed = function (key) {
+          return text(topic, p, key, { parse: parseSpeed, order: ORDER.pointer, inputmode: "decimal", after: function () {
+            if (p.size && !m.has("pointer")) C.put(m, "pointer", p, ORDER.desktop);
+            if (!p.size) m.delete("pointer");
+          } });
+        };
+        pointerPart = el("div", { cls: "grid", kids: [field(t("touchpad"), speed("touchpad_speed"), t("speedHint")),
+          field(t("mouse"), speed("mouse_speed"), t("speedHint"))] });
+      }
+      return [el("fieldset", { kids: [el("legend", { text: t("bookmarks") })].concat(marks) }),
+        field(t("wallpaper"), text(topic, m, "wallpaper", { emptyDeletes: true, order: ORDER.desktop }), t("wallpaperHint")),
+        el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] })];
+    };
+
+    function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }
+
+    FORMS.rooms = function (topic, m) {
+      var printers = m.get("printers"), rooms = m.get("rooms"), defined = [];
+      function definedNames() {
+        var list = m.get("printers");
+        return Array.isArray(list) ? list.filter(isMap).map(function (p) { return p.get("name"); })
+          .filter(function (n) { return typeof n === "string" && n; }) : [];
+      }
+
+      // Every list of printer names in the file (of the rooms and the default).
+      function refLists() {
+        var all = [];
+        if (Array.isArray(m.get("rooms"))) m.get("rooms").forEach(function (r) { if (isMap(r) && Array.isArray(r.get("printers"))) all.push(r.get("printers")); });
+        if (Array.isArray(m.get("default_printers"))) all.push(m.get("default_printers"));
+        return all;
+      }
+      function renameRefs(from, to) {
+        refLists().forEach(function (l) { l.forEach(function (n, i) { if (lowerEq(n, from)) l[i] = to; }); });
+      }
+      function dropRefs(name) {
+        if (Array.isArray(m.get("rooms"))) m.get("rooms").forEach(function (r) {
+          if (isMap(r) && Array.isArray(r.get("printers"))) {
+            r.set("printers", r.get("printers").filter(function (n) { return !lowerEq(n, name); }));
+            if (!r.get("printers").length) r.delete("printers");
+          }
+        });
+        if (Array.isArray(m.get("default_printers"))) {
+          m.set("default_printers", m.get("default_printers").filter(function (n) { return !lowerEq(n, name); }));
+          if (!m.get("default_printers").length) m.delete("default_printers");
+        }
+      }
+      // Checkboxes for the printers of OWNER[KEY] (a room, or the file).
+      function choose(owner, key, order) {
+        var chosen = Array.isArray(owner.get(key)) ? owner.get(key) : [];
+        var names = defined.slice();
+        chosen.forEach(function (n) { if (typeof n === "string" && !names.some(function (d) { return lowerEq(d, n); })) names.push(n); });
+        if (!names.length) return el("p", { cls: "hint", text: t("noPrinters") });
+        var boxes = names.map(function (name) {
+          var known = defined.some(function (d) { return lowerEq(d, name); });
+          return check(name + (known ? "" : t("undefinedPrinter")), chosen.some(function (n) { return lowerEq(n, name); }), function (on) {
+            var l = Array.isArray(owner.get(key)) ? owner.get(key) : null;
+            if (on) { if (!l) { l = []; C.put(owner, key, l, order); } l.push(name); }
+            else if (l) {
+              owner.set(key, l.filter(function (n) { return !lowerEq(n, name); }));
+              if (!owner.get(key).length) owner.delete(key);
+            }
+            restructure(topic);
+          });
+        });
+        var first = chosen.length && typeof chosen[0] === "string" ? el("p", { cls: "hint", text: t("firstDefault") + chosen[0] }) : null;
+        return el("div", { kids: [el("div", { cls: "checks", kids: boxes }), first] });
+      }
+
+      var printerItems = [];
+      if (m.has("printers") && !Array.isArray(printers)) printerItems.push(wrongPart(topic, function () { m.set("printers", []); }));
+      else (printers || []).forEach(function (p, i) {
+        var remove = function () {
+          if (isMap(p)) dropRefs(p.get("name"));
+          printers.splice(i, 1);
+          if (!printers.length) m.delete("printers");
+          restructure(topic);
+        };
+        if (!isMap(p)) { printerItems.push(item(t("printer") + " " + (i + 1), remove, [wrongPart(topic, function () { printers[i] = new Map([["name", ""], ["uri", ""]]); })])); return; }
+        var order = ["name", "uri", "description", "location"], old = p.get("name");
+        printerItems.push(item(t("printer") + " " + (i + 1), remove, [el("div", { cls: "grid", kids: [
+          field(t("pName"), text(topic, p, "name", { order: order,
+            after: function (v) { renameRefs(old, v); old = v; },
+            onchange: function () { redrawRooms(); } }), t("pNameHint")),
+          uriField(topic, p, order),
+          field(t("pDesc"), text(topic, p, "description", { order: order, emptyDeletes: true })),
+          field(t("pLoc"), text(topic, p, "location", { order: order, emptyDeletes: true }))] })]));
+      });
+      printerItems.push(button(t("addPrinter"), function () {
+        list(m, "printers", ORDER.rooms).push(new Map([["name", ""], ["uri", ""]]));
+        restructure(topic);
+      }));
+
+      // The rooms and the default printers; drawn again (without the printers
+      // above, which keeps the focus) when a printer's name changes.
+      function roomParts() {
+      defined = definedNames();
+      var roomItems = [];
+      if (m.has("rooms") && !Array.isArray(rooms)) roomItems.push(wrongPart(topic, function () { m.set("rooms", []); }));
+      else (rooms || []).forEach(function (r, i) {
+        var remove = function () { rooms.splice(i, 1); if (!rooms.length) m.delete("rooms"); restructure(topic); };
+        if (!isMap(r)) { roomItems.push(item(t("roomItem") + " " + (i + 1), remove, [wrongPart(topic, function () { rooms[i] = new Map([["name", ""]]); })])); return; }
+        var extra = Array.from(r.keys()).filter(function (k) { return k !== "name" && k !== "printers"; });
+        roomItems.push(item(t("roomItem") + " " + (i + 1), remove, [
+          field(t("roomName"), text(topic, r, "name", { order: ORDER.room }), t("roomNameHint")),
+          el("div", { cls: "field", kids: [el("span", { cls: "label", text: t("roomPrinters") }),
+            r.has("printers") && !Array.isArray(r.get("printers")) ? wrongPart(topic, function () { r.delete("printers"); }) : choose(r, "printers", ORDER.room)] }),
+          extra.length ? el("p", { cls: "hint", text: t("keeps") + extra.join(", ") }) : null]));
+      });
+      roomItems.push(button(t("addRoom"), function () {
+        list(m, "rooms", ORDER.rooms).push(new Map([["name", ""]]));
+        restructure(topic);
+      }));
+
+      var defaults = m.has("default_printers") && !Array.isArray(m.get("default_printers"))
+        ? wrongPart(topic, function () { m.delete("default_printers"); }) : choose(m, "default_printers", ORDER.rooms);
+
+      return [el("fieldset", { kids: [el("legend", { text: t("roomsList") })].concat(roomItems) }),
+        el("fieldset", { kids: [el("legend", { text: t("defaults") }), el("p", { cls: "hint", text: t("defaultsHint") }), defaults] })];
+      }
+      var parts = roomParts();
+      function redrawRooms() {
+        var fresh = roomParts();
+        parts.forEach(function (old, i) { old.replaceWith(fresh[i]); });
+        parts = fresh;
+      }
+
+      return [el("p", { cls: "ge-note", text: t("roomsNote") }),
+        el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) })].concat(parts);
+    };
+
+    FORMS.netdrives = function (topic, m) {
+      var note = el("p", { cls: "ge-note", text: t("netNote") });
+      if (m.has("services") && !Array.isArray(m.get("services"))) {
+        return [note, wrongPart(topic, function () { m.set("services", [C.newService()]); })];
+      }
+      var all = list(m, "services", ORDER.netdrives);
+      var services = all.map(function (s, i) {
+        var remove = function () { all.splice(i, 1); restructure(topic); };
+        if (!isMap(s)) return item(t("service") + " " + (i + 1), remove, [wrongPart(topic, function () { all[i] = C.newService(); })]);
+        var drives = s.get("drives"), driveItems = [];
+        if (s.has("drives") && !Array.isArray(drives)) driveItems.push(wrongPart(topic, function () { s.set("drives", []); }));
+        else (drives || []).forEach(function (d, j) {
+          var removeDrive = function () { drives.splice(j, 1); restructure(topic); };
+          if (!isMap(d)) { driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [wrongPart(topic, function () { drives[j] = new Map([["name", ""], ["url", ""]]); })])); return; }
+          driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [el("div", { cls: "grid", kids: [
+            field(t("dName"), text(topic, d, "name", { order: ["name", "url"] })),
+            field(t("dUrl"), text(topic, d, "url", { order: ["name", "url"] }), t("dUrlHint"))] })]));
+        });
+        driveItems.push(button(t("addDrive"), function () {
+          list(s, "drives", ORDER.service).push(new Map([["name", ""], ["url", ""]]));
+          restructure(topic);
+        }));
+        return item(t("service") + " " + (i + 1), remove, [
+          el("div", { cls: "grid", kids: [
+            field(t("sName"), text(topic, s, "name", { order: ORDER.service }), t("sNameHint")),
+            field(t("domain"), text(topic, s, "domain", { order: ORDER.service, emptyDeletes: true }), t("domainHint"))] }),
+          el("fieldset", { kids: [el("legend", { text: t("drives") })].concat(driveItems) })]);
+      });
+      return [note].concat(services, [button(t("addService"), function () {
+        all.push(C.newService());
+        restructure(topic);
+      })]);
+    };
+
+    // --- Sections ---------------------------------------------------------------------
+
+    function section(topic) { return sectionOf[topic]; }
+
+    function rootOk(topic, data) { return isMap(data); }
+
+    function render(topic) {
+      var sec = section(topic), body = sec.querySelector(".topic-body");
+      var words = TOPIC_TEXT[lang][topic], span = sec.querySelector(".topic > h2 span, .topic > h3 span");
+      if (span) span.textContent = " \u2013 " + words[0];
+      var data = views[topic], kids;
+      if (!rootOk(topic, data)) {
+        kids = [wrongPart(topic, function () { views[topic] = C.newModel(topic); state[topic] = views[topic]; })];
+      } else {
+        kids = FORMS[topic](topic, data);
+      }
+      body.replaceChildren.apply(body, kids.filter(Boolean));
+      sec.querySelector(".remove-file").textContent = t("removeFile");
+      sec.querySelector("summary").textContent = t("showFile");
+      refresh(topic);
+    }
+
+    function problemsOf(topic) { return state[topic] ? C.checkData(topic, state[topic]) : []; }
+
+    function refresh(topic) {
+      var sec = section(topic), data = state[topic], words = TOPIC_TEXT[lang][topic];
+      sec.classList.toggle("is-written", !!data);
+      sec.querySelector(".state").textContent = data ? t("written") : t("notWritten") + words[1];
+      var problems = problemsOf(topic);
+      var list = sec.querySelector(".problems");
+      list.replaceChildren.apply(list, problems.map(function (p) { return el("li", { text: p.text(german()) }); }));
+      var ok = sec.querySelector(".ok-line");
+      ok.hidden = !data || problems.length > 0;
+      ok.textContent = t("noProblems");
+      var pre = sec.querySelector("pre");
+      if (data) pre.replaceChildren.apply(pre, C.dumps(data).replace(/\n$/, "").split("\n").map(function (l) { return el("span", { text: l }); }));
+      sec.querySelector("details").hidden = !data;
+      var dl = sec.querySelector(".download");
+      dl.hidden = !data;
+      dl.disabled = problems.length > 0;
+      dl.textContent = t("download") + topic + ".json";
+      sec.querySelector(".remove-file").hidden = !data;
+      var why = sec.querySelector(".why");
+      why.hidden = !data || !problems.length;
+      why.textContent = t("fixFirst");
+      if (opts.onChange) opts.onChange();
+    }
+
+    function written() { return topics.filter(function (topic) { return state[topic]; }); }
+
+    function buildSections() {
+      topics.forEach(function (topic) {
+        var head = opts.heading === false ? null
+          : el(opts.heading || "h2", { id: prefix + "h-" + topic, kids: [el("code", { text: topic + ".json" }), el("span")] });
+        var sec = el("section", { cls: "topic", "data-topic": topic, kids: [
+          head,
+          el("p", { cls: "state" }),
+          el("div", { cls: "topic-body" }),
+          el("ul", { cls: "problems" }),
+          el("p", { cls: "ok-line" }),
+          el("details", { cls: "preview", kids: [el("summary"), el("pre", { cls: "file" })] }),
+          el("div", { cls: "ge-actions", kids: [
+            el("button", { type: "button", cls: "primary download", on: { click: function () { downloadOne(topic); } } }),
+            el("button", { type: "button", cls: "remove-file", on: { click: function () {
+              state[topic] = null; views[topic] = C.newModel(topic); render(topic);
+            } } }),
+            el("span", { cls: "hint why" })] })] });
+        if (head) sec.setAttribute("aria-labelledby", head.id);
+        else sec.setAttribute("aria-label", topic + ".json");
+        sectionOf[topic] = sec;
+        opts.host.appendChild(sec);
+      });
+    }
+
+    // --- Saving -------------------------------------------------------------------------
+
+    function bytesOf(topic) { return new TextEncoder().encode(C.dumps(state[topic])); }
+    function downloadOne(topic) {
+      if (!state[topic] || problemsOf(topic).length) return;
+      save(topic + ".json", bytesOf(topic), "application/octet-stream");
+    }
+    function downloadZip() {
+      var topics = written();
+      if (!topics.length || topics.some(function (x) { return problemsOf(x).length; })) return;
+      save("goldfish-config.zip", C.zip(topics.map(function (x) { return { name: x + ".json", data: bytesOf(x) }; }), new Date()), "application/zip");
+    }
+
+    // --- Opening --------------------------------------------------------------------------
+
+    function open(files) { return expand(files).then(openEntries); }
+
+    // Opens a text as a file, for example an example shown on the page; LABEL
+    // names it in the report.
+    function openText(topic, label, text) {
+      openEntries([{ name: label, base: topic + ".json", bytes: new TextEncoder().encode(text) }]);
+    }
+
+    function openEntries(entries) {
+        report = [];
+        var seen = {};
+        entries.forEach(function (entry) {
+          var base = entry.base || entry.name.replace(/^.*[\\/:] ?/, "");
+          if (entry.error) { report.push({ name: entry.name, key: entry.error }); return; }
+          var topic = C.topicOf(base);
+          if (!topic) {
+            report.push({ name: entry.name, key: /\.(jpe?g|png)$/i.test(base) ? "picture" : "unknownFile" });
+            return;
+          }
+          if (topics.indexOf(topic) < 0) { report.push({ name: entry.name, key: "otherFile" }); return; }
+          var result = C.checkFile(topic, base, entry.bytes);
+          if (!result.data) { report.push({ name: entry.name, key: "notLoaded", problems: result.problems }); return; }
+          if (seen[topic]) report.push({ name: seen[topic], key: "replacedBy" });
+          seen[topic] = entry.name;
+          state[topic] = views[topic] = C.upgrade(topic, result.data);
+          report.push({ name: entry.name, key: result.problems.length ? "loadedProblems" : "loaded", problems: result.problems });
+          render(topic);
+        });
+        renderReport();
+    }
+
+    function renderReport() {
+      var host = opts.reportHost;
+      if (!host) return;
+      if (!report.length) { host.replaceChildren(); return; }
+      host.replaceChildren(el("div", { kids: [el(opts.heading === "h2" || !opts.heading ? "h2" : "h3", { text: t("reportHead") }), el("ul", { kids: report.map(function (r) {
+        var kids = [el("b", { text: r.name }), " \u2013 " + t(r.key)];
+        if (r.problems && r.problems.length) kids.push(el("ul", { kids: r.problems.map(function (p) { return el("li", { text: p.text(german()) }); }) }));
+        return el("li", { kids: kids });
+      }) })] }));
+    }
+
+    function setLanguage(value) {
+      lang = value;
+      topics.forEach(render);
+      renderReport();
+    }
+
+    function startFresh() {
+      topics.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
+      report = [];
+      topics.forEach(render);
+      renderReport();
+    }
+
+    topics.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
+    buildSections();
+    topics.forEach(render);
+
+    return {
+      lang: function () { return lang; }, t: t, setLanguage: setLanguage, startFresh: startFresh,
+      open: open, openText: openText, written: written, problemsOf: problemsOf,
+      downloadOne: downloadOne, downloadZip: downloadZip
+    };
   }
 
-  // --- The page -----------------------------------------------------------------------
+  var instances = 0;
+  return { T: T, create: create, el: el, save: save, dropTarget: dropTarget };
+})();
+  </script>
+  <script id="goldfish-page">
+/* The editor with all files: the toolbar, the language and the ZIP. */
+(function () {
+  "use strict";
+  var E = GoldfishEditor;
+  var editor = E.create({ host: document.getElementById("topics"), reportHost: document.getElementById("report"),
+    heading: "h2", onChange: refreshZip });
 
-  function setLanguage(value) {
-    lang = value;
+  function t(key) { return E.T[editor.lang()][key]; }
+
+  function refreshZip() {
+    if (!editor) return;  // while the editor is created
+    var topics = editor.written(), bad = topics.filter(function (topic) { return editor.problemsOf(topic).length; });
+    var zipButton = document.getElementById("zip"), line = document.getElementById("zipstate");
+    zipButton.disabled = !topics.length || bad.length > 0;
+    if (!topics.length) line.textContent = t("noFiles");
+    else if (bad.length) line.textContent = t("zipBlocked") + bad.map(function (x) { return x + ".json"; }).join(", ");
+    else line.textContent = t("zipFiles") + topics.map(function (x) { return x + ".json"; }).join(", ");
+  }
+
+  function setLanguage(lang) {
     document.documentElement.lang = lang;
+    editor.setLanguage(lang);
     document.title = t("title") + " \u2013 Goldfish OS";
     document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
     document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
     document.getElementById("docs").href = "https://goldfish-os.wi7.net/" + (lang === "de" ? "de/" : "") + "config/";
     if (history.replaceState) history.replaceState(null, "", "#" + lang);
-    C.TOPICS.forEach(render);
-    renderReport();
+    refreshZip();
   }
-
-  function startFresh() {
-    if (written().length && !window.confirm(t("confirmFresh"))) return;
-    C.TOPICS.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
-    report = [];
-    document.getElementById("picker").value = "";
-    C.TOPICS.forEach(render);
-    renderReport();
-  }
-
-  C.TOPICS.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
-  buildSections();
 
   document.querySelectorAll("[data-lang]").forEach(function (b) {
     b.addEventListener("click", function () { setLanguage(b.getAttribute("data-lang")); });
   });
-  document.getElementById("picker").addEventListener("change", function (e) { open(e.target.files); e.target.value = ""; });
-  document.getElementById("fresh").addEventListener("click", startFresh);
-  document.getElementById("zip").addEventListener("click", downloadZip);
-
-  var drop = document.getElementById("drop"), depth = 0;
-  function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; }
-  document.addEventListener("dragenter", function (e) { if (!hasFiles(e)) return; e.preventDefault(); depth++; drop.hidden = false; });
-  document.addEventListener("dragover", function (e) { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
-  document.addEventListener("dragleave", function (e) { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) drop.hidden = true; });
-  document.addEventListener("drop", function (e) {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    depth = 0;
-    drop.hidden = true;
-    open(e.dataTransfer.files);
+  document.getElementById("picker").addEventListener("change", function (e) { editor.open(e.target.files); e.target.value = ""; });
+  document.getElementById("fresh").addEventListener("click", function () {
+    if (editor.written().length && !window.confirm(t("confirmFresh"))) return;
+    editor.startFresh();
   });
+  document.getElementById("zip").addEventListener("click", editor.downloadZip);
+  E.dropTarget(document.getElementById("drop"), editor.open);
 
   var wanted = location.hash.replace("#", "");
   if (wanted !== "de" && wanted !== "en") wanted = /^de\b/i.test(navigator.language || "") ? "de" : "en";

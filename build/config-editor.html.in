@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="@CSP@">
+  <meta name="referrer" content="no-referrer">
+  <title>Configuration editor – Goldfish OS</title>
+  <link rel="icon" href="data:,">
+  <style>
+:root {
+  --orange: #f5821f; --navy: #1b2b4b; --light: #f2f4f8; --muted: #4a5878;
+  color-scheme: light;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Cantarell, "Noto Sans", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--light); color: var(--navy); line-height: 1.5; }
+.wrap { max-width: 62rem; margin: 0 auto; padding: 0 1rem; }
+header.top { background: var(--navy); color: var(--light); padding: 1rem 0 1.25rem; }
+header.top .wrap { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; justify-content: space-between; }
+.brand { font-weight: 700; font-size: 1.1rem; }
+.brand b { color: var(--orange); }
+h1 { margin: .25rem 0 0; font-size: 1.6rem; line-height: 1.2; }
+.lang button { font: inherit; background: transparent; color: var(--light); border: 1px solid #c4cde0; border-radius: 999px; padding: .2rem .8rem; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--light); color: var(--navy); }
+.lang button:focus-visible { outline: 3px solid #ffb000; outline-offset: 2px; }
+.privacy { background: #e8f3ec; border: 1px solid #9ccfaf; border-radius: 12px; padding: .75rem 1rem; margin: 1rem 0; }
+.privacy strong { display: block; font-size: 1.05rem; }
+.zipstate { font-size: .9rem; color: var(--muted); margin: 0 0 .75rem; }
+footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
+@media (max-width: 30rem) {
+  h1 { font-size: 1.35rem; }
+}
+  </style>
+  <!-- inline: site/assets/config-editor.css -->
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div>
+        <div class="brand">Goldfish <b>OS</b></div>
+        <h1 data-t="title">Configuration editor</h1>
+      </div>
+      <div class="lang" role="group" aria-label="Language / Sprache">
+        <button type="button" data-lang="en" lang="en">English</button>
+        <button type="button" data-lang="de" lang="de">Deutsch</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap gf-editor" id="main">
+    <div class="privacy">
+      <strong data-t="privacyHead">Nothing leaves your browser.</strong>
+      <span data-t="privacy">This page works without the internet. It loads nothing and sends nothing: the files you open or fill in here stay on this computer, and only you save them, with the download buttons.</span>
+    </div>
+    <p data-t="intro">Fill in the files you need, or open existing ones to change them. A section you do not touch produces no file; without a file the default applies. Every file is checked with the same rules as the installer.</p>
+
+    <div class="toolbar">
+      <label class="ge-button primary"><span data-t="open">Open files…</span><input type="file" id="picker" class="visually-hidden" multiple accept=".json,.txt,.zip,application/json,application/zip"></label>
+      <button type="button" id="fresh" data-t="fresh">Start fresh</button>
+      <button type="button" id="zip" class="primary" data-t="zipAll">Download all (ZIP)</button>
+      <span class="grow" id="drophint" data-t="dropHint">Or drop the files (or a ZIP of them) anywhere on this page.</span>
+    </div>
+    <p class="zipstate" id="zipstate"></p>
+    <div class="report" id="report" aria-live="polite"></div>
+
+    <div id="topics"></div>
+  </main>
+
+  <footer class="wrap">
+    <p data-t="footer">Copy the downloaded files to the top level of the stick's drive GOLDFISH, next to inventory.csv (unpack the ZIP first). The installer checks them again before it erases anything.</p>
+    <p><span data-t="docs">Every key is described on</span> <a href="https://goldfish-os.wi7.net/config/" id="docs">goldfish-os.wi7.net/config</a>.</p>
+  </footer>
+
+  <div class="ge-drop" id="drop" hidden><span data-t="dropNow">Drop the files to open them.</span></div>
+
+  <!-- inline: site/assets/config-core.js -->
+  <!-- inline: site/assets/config-editor.js -->
+  <script id="goldfish-page">
+/* The editor with all files: the toolbar, the language and the ZIP. */
+(function () {
+  "use strict";
+  var E = GoldfishEditor;
+  var editor = E.create({ host: document.getElementById("topics"), reportHost: document.getElementById("report"),
+    heading: "h2", onChange: refreshZip });
+
+  function t(key) { return E.T[editor.lang()][key]; }
+
+  function refreshZip() {
+    if (!editor) return;  // while the editor is created
+    var topics = editor.written(), bad = topics.filter(function (topic) { return editor.problemsOf(topic).length; });
+    var zipButton = document.getElementById("zip"), line = document.getElementById("zipstate");
+    zipButton.disabled = !topics.length || bad.length > 0;
+    if (!topics.length) line.textContent = t("noFiles");
+    else if (bad.length) line.textContent = t("zipBlocked") + bad.map(function (x) { return x + ".json"; }).join(", ");
+    else line.textContent = t("zipFiles") + topics.map(function (x) { return x + ".json"; }).join(", ");
+  }
+
+  function setLanguage(lang) {
+    document.documentElement.lang = lang;
+    editor.setLanguage(lang);
+    document.title = t("title") + " \u2013 Goldfish OS";
+    document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
+    document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
+    document.getElementById("docs").href = "https://goldfish-os.wi7.net/" + (lang === "de" ? "de/" : "") + "config/";
+    if (history.replaceState) history.replaceState(null, "", "#" + lang);
+    refreshZip();
+  }
+
+  document.querySelectorAll("[data-lang]").forEach(function (b) {
+    b.addEventListener("click", function () { setLanguage(b.getAttribute("data-lang")); });
+  });
+  document.getElementById("picker").addEventListener("change", function (e) { editor.open(e.target.files); e.target.value = ""; });
+  document.getElementById("fresh").addEventListener("click", function () {
+    if (editor.written().length && !window.confirm(t("confirmFresh"))) return;
+    editor.startFresh();
+  });
+  document.getElementById("zip").addEventListener("click", editor.downloadZip);
+  E.dropTarget(document.getElementById("drop"), editor.open);
+
+  var wanted = location.hash.replace("#", "");
+  if (wanted !== "de" && wanted !== "en") wanted = /^de\b/i.test(navigator.language || "") ? "de" : "en";
+  setLanguage(wanted);
+})();
+  </script>
+</body>
+</html>

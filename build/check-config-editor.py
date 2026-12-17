@@ -1,16 +1,21 @@
 #!/usr/bin/python3
-"""Checks the configuration editor site/config/editor.html against the
-installer's own checks (system/usr/lib/goldfish/goldfish_config.py).
+"""Checks the configuration editor against the installer's own checks
+(system/usr/lib/goldfish/goldfish_config.py).
 
-The page carries a JavaScript port of the Python checks, so that it can
-show the problems of a file while it is filled in. This check runs the
-page's own script (the <script id="goldfish-core"> block) in Node with a
-set of files and fails on any difference:
+The editor carries a JavaScript port of the Python checks
+(site/assets/config-core.js), so that it can show the problems of a file
+while it is filled in: in the editor with all files, site/config/editor.html
+(where build/site-docs.py inlines it), and in the editor of each file's
+documentation page. This check runs the script as the editor page carries
+it (the <script id="goldfish-core"> block) in Node with a set of files and
+fails on any difference:
 
 - every file: the problems (file, line, English and German text) of the
   page and of goldfish_config.parse/check_document are the same;
 - every file the page can read: the file the page writes from it holds the
-  same data (key order and number types included), and the Python checks
+  same data (key order and number types included; netdrives.json as the
+  bare list of the time before "version" is written as {"version": 1,
+  "services": [...]}), and the Python checks
   find exactly the problems the page finds in it;
 - every example in installer/stick/examples/: opened and written again
   unchanged, byte for byte;
@@ -19,11 +24,12 @@ set of files and fails on any difference:
   read by ssh-keygen, which derives the same public key, and the page's
   fingerprint is ssh-keygen's.
 
-It also checks that the page makes no request of any kind: no external
-script, style, font or picture, no network call in the script, and a
-Content-Security-Policy whose hashes match the inline script and style.
-"python3 build/check-config-editor.py --write-csp" writes that policy
-after a change of the page.
+It also checks that the editor makes no request of any kind: no external
+script, style, font or picture in site/config/editor.html, no network call
+in its script or in the scripts of the documentation pages
+(site/assets/config-*.js), and a Content-Security-Policy whose hashes match
+the inline scripts and styles (written by build/site-docs.py, which also
+checks that the page is the current build of its parts).
 
 Needs node and ssh-keygen. Run from anywhere: python3 build/check-config-editor.py
 """
@@ -62,15 +68,9 @@ def csp_of(page):
 with open(PAGE, encoding="utf-8") as f:
     page = f.read()
 policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', page)
-if "--write-csp" in sys.argv[1:]:
-    page = page.replace(policy.group(0), policy.group(0).replace(policy.group(1), csp_of(page)))
-    with open(PAGE, "w", encoding="utf-8") as f:
-        f.write(page)
-    print("Wrote the Content-Security-Policy of", os.path.relpath(PAGE, REPO))
-    sys.exit(0)
 if not policy or policy.group(1) != csp_of(page):
     problems.append("the Content-Security-Policy does not match the inline script and style; "
-                    "run python3 build/check-config-editor.py --write-csp")
+                    "run python3 build/site-docs.py")
 for tag in re.findall(r"<(?:script|link|img|iframe|object|embed|source|audio|video)\b[^>]*>", page):
     if re.search(r"\b(?:src|href|srcset)\s*=", tag) and tag != '<link rel="icon" href="data:,">':
         problems.append(f"the page loads something: {tag}")
@@ -79,6 +79,10 @@ for word in ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon
              "indexedDB", "document.cookie", "showSaveFilePicker", "showOpenFilePicker"):
     if word in page:
         problems.append(f"the page uses {word}")
+    for script in ("config-core.js", "config-editor.js", "config-page.js"):
+        with open(os.path.join(REPO, "site/assets", script), encoding="utf-8") as f:
+            if word in f.read():
+                problems.append(f"site/assets/{script} uses {word}")
 core = re.search(r'<script id="goldfish-core">(.*?)</script>', page, re.S).group(1)
 
 
@@ -192,6 +196,12 @@ CASES = [
                          '-----END OPENSSH PRIVATE KEY-----"}')),
     ("classroom.json", j('{"version": 1, "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\\nAAA\\n'
                          '-----END OPENSSH PRIVATE KEY-----"}')),
+    # netdrives.json with "version" (the lists above: the form before it)
+    ("netdrives.json", j('{"version": 1, "services": [{"name": "S", "drives": [{"name": "a", "url": "smb://h/{user}$"}]}]}')),
+    ("netdrives.json", j('{"version": 1, "services": []}')),
+    ("netdrives.json", j('{"version": 1, "services": {}, "drives": []}')),
+    ("netdrives.json", j('{"version": 2}')),
+    ("netdrives.json", j('{"services": [5, {"name": "A"}, {"name": "A", "domain": "-bad", "drives": [{"name": "b", "url": "ftp://x"}]}]}')),
     # Syntax, encoding and lines
     ("rooms.json", j('{\n  "version": 1,\n  "rooms": [\n    {"name": "a"},\n  ]\n}\n')),
     ("rooms.json", j('{\n  "version": 1,\n  "rooms": [],\n}\n')),
@@ -326,7 +336,7 @@ def canonical(value):
 HARNESS = r"""
 const fs = require("fs");
 const vm = require("vm");
-const [coreFile, casesFile] = process.argv.slice(2);
+const [coreFile, casesFile, urisFile] = process.argv.slice(2);
 const context = { TextEncoder, TextDecoder, Uint8Array, DataView, Promise };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(coreFile, "utf8") + "\nthis.GoldfishCore = GoldfishCore;", context);
@@ -339,23 +349,45 @@ const out = cases.map(([name, b64]) => {
   const result = C.checkFile(topic, name, bytes);
   const entry = { topic, problems: plain(result.problems), written: null };
   if (result.data !== null) {
-    entry.written = C.dumps(result.data);
-    entry.writtenProblems = plain(C.checkData(topic, result.data));
+    entry.written = C.dumps(C.upgrade(topic, result.data));
+    entry.writtenProblems = plain(C.checkData(topic, C.upgrade(topic, result.data)));
   }
   return entry;
 });
 const files = cases.slice(0, 3).map(([name, b64], i) => ({ name: i + "-" + name, data: new Uint8Array(Buffer.from(b64, "base64")) }));
 const zipped = C.zip(files, new Date(2026, 11, 17, 10, 30, 0));
 const back = C.unzipEntries(zipped).map((e) => [e.name, e.method, Buffer.from(e.data).toString("base64")]);
+const uris = JSON.parse(fs.readFileSync(urisFile, "utf8")).map((value) => C.printerUri(value));
 (async () => {
   const keys = [];
   for (let i = 0; i < 3; i++) {
     const key = await C.generateSchoolKey(globalThis.crypto);
     keys.push([key, await C.schoolKeyFingerprint(globalThis.crypto, key)]);
   }
-  process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, keys }));
+  process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, uris, keys }));
 })().catch((error) => { console.error(error); process.exit(1); });
 """
+
+# The printer address field: what a person types, and what the page writes
+# to rooms.json (None: kept as typed, and the checks refuse it). Every
+# address the page builds must pass the installer's check.
+PRINTER_URIS = [
+    ("hp-lehrerzimmer", "ipp://hp-lehrerzimmer.local/ipp/print"),
+    ("  HP-Lehrerzimmer ", "ipp://HP-Lehrerzimmer.local/ipp/print"),
+    ("hp-lehrerzimmer.local", "ipp://hp-lehrerzimmer.local/ipp/print"),
+    ("192.168.10.25", "ipp://192.168.10.25/ipp/print"),
+    ("192.168.10.25:631", "ipp://192.168.10.25:631/ipp/print"),
+    ("drucker-lz.schule.example", "ipp://drucker-lz.schule.example/ipp/print"),
+    ("drucker-lz.schule.example.", "ipp://drucker-lz.schule.example/ipp/print"),
+    ("fd00::25", "ipp://[fd00::25]/ipp/print"),
+    ("[fd00::25]:631", "ipp://[fd00::25]:631/ipp/print"),
+    ("ipp://192.168.10.25/ipp/print", "ipp://192.168.10.25/ipp/print"),
+    ("ipps://drucker.schule.example/printers/lz", "ipps://drucker.schule.example/printers/lz"),
+    ("http://192.168.10.25", None),
+    ("HP LaserJet", None),
+    ("2041", None),
+    ("", None),
+]
 
 node = shutil.which("node")
 if not node:
@@ -367,8 +399,11 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write(HARNESS)
     with open(os.path.join(tmp, "cases.json"), "w", encoding="utf-8") as f:
         json.dump([[name, base64.b64encode(raw).decode()] for name, raw in CASES], f)
+    with open(os.path.join(tmp, "uris.json"), "w", encoding="utf-8") as f:
+        json.dump([typed for typed, _ in PRINTER_URIS], f)
     run = subprocess.run([node, os.path.join(tmp, "harness.js"), os.path.join(tmp, "core.js"),
-                          os.path.join(tmp, "cases.json")], capture_output=True, text=True)
+                          os.path.join(tmp, "cases.json"), os.path.join(tmp, "uris.json")],
+                         capture_output=True, text=True)
     if run.returncode:
         sys.exit("check-config-editor: the page's script failed in node:\n" + run.stderr)
     result = json.loads(run.stdout)
@@ -390,8 +425,11 @@ for index, ((name, raw), js) in enumerate(zip(CASES, result["out"])):
         continue
     written = js["written"].encode()
     again, data_again = python_problems(topic, f"{topic}.json", written)
-    if data_again is None or canonical(json.loads(written, object_pairs_hook=dict)) != canonical(
-            json.loads(gc.decode(name, raw).replace("\r\n", "\n"), object_pairs_hook=dict)):
+    original = json.loads(gc.decode(name, raw).replace("\r\n", "\n"), object_pairs_hook=dict)
+    if topic == "netdrives" and isinstance(original, list):
+        # The form before "version" 1 is written in today's form.
+        original = {"version": 1, "services": original}
+    if data_again is None or canonical(json.loads(written, object_pairs_hook=dict)) != canonical(original):
         problems.append(f"{label}: the file the page writes holds other data:\n{js['written']}")
     if plain(again) != js["writtenProblems"]:
         problems.append(f"{label}: the file the page writes:\n  python: {plain(again)}\n"
@@ -433,11 +471,30 @@ for key, fingerprint in result["keys"]:
     if expected:
         problems.append(f"the checks refuse a key the page generates: {plain(expected)}")
 
+def uri_problems(uri):
+    rooms = {"version": 1, "printers": [{"name": "P", "uri": uri}]}
+    try:
+        gc.check_data("rooms", rooms)
+    except gc.ConfigError as error:
+        return error.text()
+    return None
+
+
+for (typed, expected), got in zip(PRINTER_URIS, result["uris"]):
+    want = typed if expected is None else expected
+    if got != want:
+        problems.append(f"printer address {typed!r}: the page writes {got!r}, expected {want!r}")
+    elif expected is not None and uri_problems(got):
+        problems.append(f"printer address {typed!r}: the installer refuses {got!r}: {uri_problems(got)}")
+    elif expected is None and typed.strip() and not uri_problems(got):
+        problems.append(f"printer address {typed!r}: kept as typed, but the installer accepts it")
+
 if problems:
     print("The configuration editor (site/config/editor.html) and the installer's checks disagree:\n")
     for p in problems:
         print("-", p)
     sys.exit(1)
 print(f"Configuration editor: {len(CASES)} files checked the same as the installer, "
-      f"{len(EXAMPLE_NAMES)} examples written back unchanged, {len(result['keys'])} generated school keys "
-      "read by ssh-keygen, ZIP and Content-Security-Policy fine.")
+      f"{len(EXAMPLE_NAMES)} examples written back unchanged, {len(PRINTER_URIS)} printer addresses built "
+      f"as expected, {len(result['keys'])} generated school keys read by ssh-keygen, "
+      "ZIP and Content-Security-Policy fine.")

@@ -622,8 +622,8 @@ put_file "$setup_dir/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid
 put_file "$setup_dir/desktop.json" 0600 var_lib_t '{"version": 1,
   "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}, {"title": "Example", "url": "https://example.org"}],
   "pointer": {"touchpad_speed": -0.3}}'
-put_file "$setup_dir/netdrives.json" 0600 var_lib_t '[{"name": "Schulserver", "domain": "LOPSGY", "drives": [
-  {"name": "Eigene Dateien", "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example.org/tausch"}]}]'
+put_file "$setup_dir/netdrives.json" 0600 var_lib_t '{"version": 1, "services": [{"name": "Schulserver", "domain": "LOPSGY", "drives": [
+  {"name": "Eigene Dateien", "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example.org/tausch"}]}]}'
 # The school key of the classroom management, made for this run only.
 classroom_key=$work/school-key
 ssh-keygen -q -t ed25519 -N "" -C goldfish-test -f "$classroom_key"
@@ -712,8 +712,7 @@ pass "device setup from the installer's package applied (name test-01, admin in 
 log "check 29a: the applied package in /etc/goldfish/config"
 vm_root "ls -la /etc/goldfish/config; ls -la /etc/goldfish" | tee "$artifacts/etc-goldfish-config.txt"
 for file in device network desktop netdrives; do
-    vm_ssh "jq -e .version /etc/goldfish/config/${file}.json" > /dev/null 2>&1 ||
-        vm_ssh "jq -e '.[0].drives' /etc/goldfish/config/${file}.json" > /dev/null ||
+    vm_ssh "jq -e .version /etc/goldfish/config/${file}.json" > /dev/null ||
         fail "/etc/goldfish/config/${file}.json is missing or not JSON"
 done
 [ "$(vm_ssh "jq -r '.room + \"-\" + .number' /etc/goldfish/config/device.json")" = test-01 ] || fail "device.json does not name test-01"
@@ -727,7 +726,7 @@ done
 [ "$(vm_root_succeeds "test -e /etc/goldfish/device.env")" = no ] || fail "/etc/goldfish/device.env (version 1) was written"
 # The network drive tool runs in the users' sessions: schule must read it.
 [ "$(vm_ssh stat -c %a /etc/goldfish/config/netdrives.json)" = 644 ] || fail "netdrives.json is not mode 644"
-[ "$(as_schule "jq -r '.[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
+[ "$(as_schule "jq -r '.services[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
     fail "schule cannot read netdrives.json"
 pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; network.json without the Wi-Fi password, no admin.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
 # With netdrives.json, My files (netdrives/) opens its sign-in window at every
@@ -804,11 +803,13 @@ screenshot files-downloads.png
 cp "$artifacts/files-downloads.png" "$artifacts/site-shots/files-downloads.png"
 ocr files-downloads.png > /dev/null
 grep -q "LESEN" "$artifacts/files-downloads.txt" || fail "Files does not show the note (files-downloads.png)"
+grep -q "Lokaler Ordner" "$artifacts/files-downloads.txt" || fail "Files does not name the home folder Lokaler Ordner (files-downloads.png)"
+grep -q "Persönlicher Ordner" "$artifacts/files-downloads.txt" && fail "Files still shows Persönlicher Ordner (files-downloads.png)"
 for name in Dokumente Bilder Musik Videos; do
     grep -qw "$name" "$artifacts/files-downloads.txt" && fail "Files shows ${name} in its sidebar (files-downloads.png)"
 done
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
-pass "check 31a: schule has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it (home-folders-first-boot.txt, files-downloads.png)"
+pass "check 31a: schule has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it and names the home folder Lokaler Ordner in its sidebar and path bar (home-folders-first-boot.txt, files-downloads.png)"
 # Shift+Print: GNOME Shell saves a screenshot of the whole screen at once,
 # to <Pictures>/Bildschirmfotos.
 wake_screen
@@ -1009,6 +1010,32 @@ echo "GNOME Shell of schule: LANG=${shell_lang}; user manager of schule: LANG=${
 [[ "$shell_lang" == "${system_lang}"[_.]* ]] || fail "schule's session runs with LANG=${shell_lang}"
 [[ "$manager_lang" == "${system_lang}"[_.]* ]] || fail "schule's apps start with LANG=${manager_lang}"
 pass "check 10: schule's session and the apps it starts use ${shell_lang}"
+
+# The home folder label "Lokaler Ordner" (build/home-label): LANGUAGE names
+# the variant <lang>@goldfish first, for schule's session and its apps only;
+# gettext takes the label from it and every other message from the language.
+manager_language=$(vm_root "systemctl --user --machine=schule@.host show-environment" | sed -n 's/^LANGUAGE=//p')
+# shellcheck disable=SC2016 # expanded in the VM
+admin_language=$(vm_ssh 'bash -l -c "echo \${LANGUAGE-unset}"')
+# shellcheck disable=SC2016 # expanded in the VM
+english_language=$(vm_root 'runuser -u schule -- env -i LANG=en_US.UTF-8 sh -c ". /etc/profile.d/goldfish-home-label.sh; echo \${LANGUAGE-unset}"')
+echo "LANGUAGE: schule's user manager ${manager_language:-unset}; admin ${admin_language}; schule in English ${english_language}"
+[ "$manager_language" = "${system_lang%%_*}@goldfish:${manager_lang%%.*}" ] ||
+    fail "schule's apps start with LANGUAGE=${manager_language:-unset}, not ${system_lang%%_*}@goldfish:${manager_lang%%.*}"
+[ "$admin_language" = unset ] || fail "admin's login shell has LANGUAGE=${admin_language}"
+[ "$english_language" = "en@goldfish:en_US" ] || fail "an English session of schule would get LANGUAGE=${english_language}"
+labels=$(vm_ssh "python3 -I -c 'import ctypes, os
+libc = ctypes.CDLL(\"libc.so.6\"); libc.dgettext.restype = ctypes.c_char_p; libc.setlocale.restype = ctypes.c_char_p
+for lang, language in ((\"${manager_lang}\", \"${manager_language}\"), (\"en_US.UTF-8\", \"en@goldfish:en_US\")):
+    os.environ[\"LANG\"], os.environ[\"LANGUAGE\"] = lang, language
+    libc.setlocale(6, b\"\")
+    print(\"|\".join(libc.dgettext(d, m).decode() for d, m in ((b\"nautilus\", b\"Home\"), (b\"gtk40\", b\"Home\"), (b\"nautilus\", b\"Trash\"), (b\"gtk40\", b\"_Cancel\"))))'")
+echo "$labels" | tee "$artifacts/home-label.txt"
+[ "$(sed -n 1p <<< "$labels")" = "Lokaler Ordner|Lokaler Ordner|Papierkorb|_Abbrechen" ] ||
+    fail "gettext with schule's LANGUAGE does not give the home label and German otherwise (home-label.txt)"
+[ "$(sed -n 2p <<< "$labels")" = "Local folder|Local folder|Trash|_Cancel" ] ||
+    fail "gettext in English does not give the home label Local folder and English otherwise (home-label.txt)"
+pass "check 10: schule's session has LANGUAGE=${manager_language}: Files and GTK name the home folder Lokaler Ordner, everything else stays German; in English Local folder; admin keeps the system's labels (home-label.txt)"
 
 for lang in "${langs[@]}"; do
     base=${lang%%_*}
@@ -2375,7 +2402,7 @@ vm_root "rm -rf /root/stick"
 vm_ssh "test -s /etc/goldfish/config/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/config/wallpaper.jpg"
 [ "$(vm_ssh "jq -r .wallpaper /etc/goldfish/config/desktop.json")" = wallpaper.jpg ] || fail "desktop.json does not name the wallpaper"
 vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null || fail "Read from stick lost the bookmarks"
-[ "$(vm_ssh "jq -r '.[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "Read from stick lost netdrives.json"
+[ "$(vm_ssh "jq -r '.services[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "Read from stick lost netdrives.json"
 # Without My files again before the next session starts (see check 29a).
 vm_root "rm /etc/goldfish/config/netdrives.json"
 [ "$(vm_ssh hostname)" = test-01 ] || fail "Read from stick changed the device name"
@@ -2689,6 +2716,18 @@ done
 ocr device-setup-network.png > /dev/null
 grep -q -F test-wifi-password "$artifacts/device-setup-network.txt" && fail "Device setup shows the Wi-Fi password"
 grep -q "Goldfish Test" "$artifacts/device-setup-network.txt" || echo "note: OCR did not find the Wi-Fi name on device-setup-network.png"
+# The bookmarks are a list: one row per bookmark with its title and address
+# (no "Title|URL; ..." text), and a row to add one.
+ocr device-setup-desktop.png > /dev/null
+# (The first title may be selected, as the field has the focus; its address
+# stands for the row.)
+for text in "lernsax.de" "Example" "example.org" "Lesezeichen hinzuf"; do
+    grep -q -F "$text" "$artifacts/device-setup-desktop.txt" ||
+        fail "Device setup's page Desktop does not show ${text} (device-setup-desktop.png)"
+done
+grep -q -F "LernSax|" "$artifacts/device-setup-desktop.txt" &&
+    fail "Device setup shows the bookmarks as one text 'Title|URL' (device-setup-desktop.png)"
+pass "Device setup's page Desktop lists the two bookmarks as rows with title and address and offers 'Lesezeichen hinzufügen' (device-setup-desktop.png)"
 
 log "Device setup applies new answers (same script and stdin interface as the tool)"
 apply_json '{"device": {"version": 1, "room": "test", "number": "02"},
@@ -2933,9 +2972,9 @@ cat > "$work/site-config/rooms.json" <<'JSON'
  "default_printers": ["Lehrerzimmer"]}
 JSON
 cat > "$work/site-config/netdrives.json" <<'JSON'
-[{"name": "Schulserver", "domain": "SCHULE", "drives": [
+{"version": 1, "services": [{"name": "Schulserver", "domain": "SCHULE", "drives": [
   {"name": "Eigene Dateien", "url": "smb://schulserver/{user}$"},
-  {"name": "Tauschordner", "url": "smb://schulserver/tausch"}]}]
+  {"name": "Tauschordner", "url": "smb://schulserver/tausch"}]}]}
 JSON
 tar -C "$work/site-config" -cf - . | vm_ssh "rm -rf /tmp/site-config && mkdir /tmp/site-config && tar -C /tmp/site-config -xf -"
 vm_root "cp -a /etc/goldfish/config /root/config.site && hostname > /root/hostname.site &&
