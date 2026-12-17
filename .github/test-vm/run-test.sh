@@ -740,12 +740,14 @@ home_folders_check() {
 }
 log "check 31a: only Downloads among the standard folders, with the note (netdrives.json at this boot)"
 home_folders_check first-boot "Meine Dateien"
-# The note sorts first in Files (Nautilus sorts by GLib's collation key for
-# file names, in the system language).
+# The note sorts before ordinary file names in Files (Nautilus sorts by
+# GLib's collation key for file names, in the system language). Names that
+# start with punctuation and a digit, such as "(1) Bild.png", come before
+# any name (README, "How a device works"); they are not in this list.
 order=$(vm_ssh "python3 -I -c 'import locale, gi; locale.setlocale(locale.LC_ALL, \"\"); from gi.repository import GLib
-names = [\"0 BITTE LESEN.txt\", \"Arbeitsblatt.pdf\", \"aaa.txt\", \"2026-03-01 Klassenfahrt.pdf\", \"_Entwurf.odt\", \"(1) Bild.png\", \"Ärger.txt\"]
+names = [\"0 BITTE LESEN.txt\", \"Arbeitsblatt.pdf\", \"Arbeitsblatt (1).pdf\", \"aaa.txt\", \"2026-03-01 Klassenfahrt.pdf\", \"1.jpg\", \"_Entwurf.odt\", \"Ärger.txt\", \"Bildschirmfoto vom 2026-12-17.png\"]
 print(sorted(names, key=lambda n: GLib.utf8_collate_key_for_filename(n, -1))[0])'" | tail -n 1)
-[ "$order" = "0 BITTE LESEN.txt" ] || fail "the note does not sort first in Files (first: ${order})"
+[ "$order" = "0 BITTE LESEN.txt" ] || fail "the note does not sort before ordinary names in Files (first: ${order})"
 # Files with the new sidebar and the note (picture for the website too).
 mkdir -p "$artifacts/site-shots"
 wake_screen
