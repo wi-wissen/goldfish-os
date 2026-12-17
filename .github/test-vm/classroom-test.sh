@@ -21,9 +21,12 @@
 #   check 32e the app's root helper on this device reaches the device by
 #             its announced address and locks it; the app Klassenraum (as
 #             root, under another host name: it hides its own device)
-#             finds the device and shows its picture
-#   check 32f teacher PC: with "role": "teacher" (Device setup) the app
-#             needs no password and the pupil side is off; back to pupil
+#             finds the device and shows its picture, unmarked; a device
+#             that joins later (test-02) is marked new
+#   check 32f teacher PC: with "role": "teacher" (Device setup) the polkit
+#             rule is written, the app needs no password and the pupil
+#             side is off; back to pupil by Device setup and by Read from
+#             stick, the rule is gone
 #   check 32g without classroom.json (Read from stick) nothing runs or
 #             shows: no service, no port, no announcement, no menu entry
 #
@@ -32,6 +35,7 @@
 cr_uuid=goldfish-classroom@wi-wissen.github.io
 cr_bus="io.github.wi_wissen.GoldfishOS.Classroom /io/github/wi_wissen/GoldfishOS/Classroom io.github.wi_wissen.GoldfishOS.Classroom1"
 cr_desktop=io.github.wi_wissen.GoldfishOS.Classroom.desktop
+cr_teacher_rule=/etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules
 
 cr_peer() { # output-name actions... (the runner as controlling device)
     python3 "$here/classroom-probe.py" peer "$classroom_key" test-01 47100 "$artifacts/$1" "${@:2}" \
@@ -63,6 +67,18 @@ im = Image.open(sys.argv[1]).convert("RGB")
 w, h = im.size
 bar = im.crop((0, h - 70, w, h))
 print(sum(1 for r, g, b in bar.getdata() if r > 200 and 90 < g < 170 and b < 70))
+PY
+}
+# Pixels in the orange (#F5821F) of the app's "new" mark and tile outline,
+# above the taskbar (OCR does not read the small mark reliably).
+mark_pixels() {
+    python3 - "$artifacts/$1" << 'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+w, h = im.size
+area = im.crop((0, 0, w, h - 70))
+print(sum(1 for r, g, b in area.getdata() if abs(r - 245) < 20 and abs(g - 130) < 25 and abs(b - 31) < 30))
 PY
 }
 at_least() { python3 -c "import sys; sys.exit(0 if float('${1:-0}') >= float('$2') else 1)"; }
@@ -212,9 +228,24 @@ show_as_root goldfish-test-classroom-app "unshare --uts sh /tmp/classroom-app-el
 sleep 15
 screenshot classroom-app.png
 app_text=$(ocr classroom-app.png)
+# A second device joins: test-02, announced (test only) with avahi-publish
+# at this VM's address, where the host certificate is test-01's, so the app
+# cannot connect to it ("Nicht erreichbar"); it is new, so it is marked.
+vm_root "systemd-run --quiet --unit=goldfish-test-fake-device avahi-publish-service test-02 _goldfish-classroom._tcp 47100 v=1 room=test seat=02 boot=000000000000"
+sleep 12
+screenshot classroom-app-two.png
+two_text=$(ocr classroom-app-two.png)
+vm_root "systemctl stop goldfish-test-fake-device" || true
 stop_as_root goldfish-test-classroom-app
 grep -q "test-01" <<< "$app_text" || fail "the app Klassenraum does not show test-01 (classroom-app.png)"
-pass "check 32e: goldfish-classroom-link connected to test-01 at ${address} (host certificate), locked and unlocked it; the app Klassenraum shows test-01 with its picture (classroom-link.txt, classroom-app.png)"
+marked_first=$(mark_pixels classroom-app.png)
+marked_two=$(mark_pixels classroom-app-two.png)
+echo "orange of the new mark: ${marked_first} at the start, ${marked_two} after test-02 joined"
+at_least 300 "$marked_first" || fail "test-01 was there when the app started, but its tile is marked new (classroom-app.png: ${marked_first} orange pixels)"
+grep -q "test-02" <<< "$two_text" || fail "the app Klassenraum does not show the device that joined, test-02 (classroom-app-two.png)"
+grep -q "erreichbar" <<< "$two_text" || fail "the tile of test-02 does not say that it cannot be reached (classroom-app-two.png)"
+at_least "$marked_two" 1500 || fail "the tile of test-02, which joined later, is not marked new (classroom-app-two.png: ${marked_two} orange pixels)"
+pass "check 32e: goldfish-classroom-link connected to test-01 at ${address} (host certificate), locked and unlocked it; the app Klassenraum shows test-01 with its picture and no mark, then test-02 that joined later, marked new and not reachable (classroom-link.txt, classroom-app.png, classroom-app-two.png)"
 
 log "check 32f: teacher PC (Device setup)"
 apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}}' > "$artifacts/classroom-teacher.txt" 2>&1 ||
@@ -223,19 +254,41 @@ sleep 5
 vm_ssh "test -e /run/goldfish-classroom/teacher && test ! -e /run/goldfish-classroom/pupil" ||
     fail "the teacher PC has no teacher mark or still the pupil mark"
 [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" != active ] || fail "the pupil side still runs on the teacher PC"
+[ "$(vm_root "stat -c '%U %a' ${cr_teacher_rule}")" = "root 644" ] ||
+    fail "the teacher PC has no polkit rule ${cr_teacher_rule} (root, 0644)"
 [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = yes ] ||
     fail "polkit asks for a password on the teacher PC"
 in_session goldfish-test-classroom /usr/libexec/goldfish-classroom/goldfish-classroom
 sleep 12
 screenshot classroom-app-teacher.png
-ocr classroom-app-teacher.png > /dev/null
+teacher_text=$(ocr classroom-app-teacher.png)
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-classroom" || true
+grep -q "Anmeldung erforderlich" <<< "$teacher_text" && fail "the app asks for a password on the teacher PC (classroom-app-teacher.png)"
+# Not announced itself (the pupil side is off) and no other device: the
+# empty room, which the app shows only once its root helper runs.
+grep -q "Keine Geräte gefunden" <<< "$teacher_text" ||
+    fail "the app on the teacher PC does not show the room overview (classroom-app-teacher.png)"
 apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "pupil"}}' >> "$artifacts/classroom-teacher.txt" 2>&1 ||
     fail "Device setup could not make test-01 a pupil device again"
 sleep 5
 [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "the pupil side does not run again after role pupil"
+vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is still there after role pupil (Device setup)"
 [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] || fail "polkit does not ask again after role pupil"
-pass "check 32f: as teacher PC the app starts without a password and the pupil side is off; as pupil device again the pupil side runs and polkit asks (classroom-app-teacher.png)"
+# Teacher PC again, then back to pupil with "Read from stick" and a stick
+# whose device.json sets the role.
+apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}}' >> "$artifacts/classroom-teacher.txt" 2>&1 ||
+    fail "Device setup could not make test-01 the teacher PC again"
+sleep 5
+vm_root "test -e ${cr_teacher_rule}" || fail "the teacher PC has no polkit rule the second time"
+stick_from_config
+vm_root "printf '%s\n' '{\"version\": 1, \"room\": \"test\", \"number\": \"01\", \"role\": \"pupil\"}' > /root/stick/device.json"
+read_stick read-stick-classroom-role.txt || fail "Read from stick with role pupil failed"
+vm_root "rm -rf /root/stick"
+sleep 5
+[ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "the pupil side does not run again after Read from stick with role pupil"
+vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is still there after Read from stick with role pupil"
+[ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] || fail "polkit does not ask again after Read from stick with role pupil"
+pass "check 32f: as teacher PC (Device setup) the polkit rule is there, the app opens the room overview without a password and the pupil side is off; as pupil device again, by Device setup and by Read from stick with role pupil, the rule is gone, the pupil side runs and polkit asks (classroom-app-teacher.png, classroom-teacher.txt, read-stick-classroom-role.txt)"
 
 log "check 32g: without classroom.json nothing runs (Read from stick)"
 stick_from_config
@@ -250,6 +303,7 @@ vm_root "systemctl status --no-pager goldfish-classroom-prepare.service goldfish
 vm_ssh "ss -ltn" | grep -q ":47100 " && fail "something listens on 47100 without classroom.json"
 vm_ssh "test ! -e /run/goldfish-classroom && test ! -e /etc/goldfish/classroom && test ! -e /etc/goldfish/config/classroom.json" ||
     fail "the key or the classroom files are still there without classroom.json (classroom-off.txt)"
+vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is there without classroom.json"
 cr_discover classroom-discover-off.txt
 grep -q '"found": 0' "$artifacts/classroom-discover-off.txt" || fail "test-01 is still announced without classroom.json"
 [ "$(cr_menu_entry)" = False ] || fail "the app Klassenraum is still in the menu without classroom.json"
