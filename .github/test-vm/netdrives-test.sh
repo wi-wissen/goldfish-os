@@ -263,7 +263,9 @@ grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "goldfish-netdrives doe
 pass "check 27b: at the session start the window 'Meine Dateien' asks for username and password, with both services and 'Ohne Anmeldung weiter'; the taskbar shows the guest (netdrives-window.png)"
 
 log "check 27b: a wrong password"
-# The username field has the keyboard focus; Enter moves to the password.
+# A click into the username field (it should have the keyboard focus
+# already; the click makes sure); Enter moves to the password.
+nd_click_text Benutzername netdrives-window-2.png 0 0 1920 1040
 nd_type "$nd_user"
 press ret
 nd_type falsch2026

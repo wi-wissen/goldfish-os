@@ -151,7 +151,7 @@ def check_services(services, path):
                 fail(f"{drive_where}: unknown key(s) {', '.join(sorted(unknown))} (allowed: name, url)")
             text_field(drive, "name", drive_where)
             text_field(drive, "url", drive_where)
-            check_url(drive["url"], fail, f"{where}, drive \"{drive['name']}\"")
+            check_url(drive["url"], fail, f"{where}, drive \"{drive['name']}\" (url {drive['url']})")
 
 
 def check_url(url, fail, where):
