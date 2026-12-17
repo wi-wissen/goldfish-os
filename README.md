@@ -156,10 +156,12 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   password. Starting an entry, also the previous version, needs no password. In the boot
   menu the keyboard always has the **US layout**: on a German keyboard y and z are
   swapped and most symbols are on other keys.
-- **Firmware password and USB boot.** Anyone who can start the computer from their own
-  USB stick gets past all of this. After the installation, set a firmware (BIOS/UEFI)
-  password on every device and switch off booting from USB (switch it on again to
-  reinstall).
+- **Firmware password and USB boot.** The disk is not encrypted: anyone who can start
+  the computer from their own USB stick gets past all of this and can read what is
+  stored on it, the Wi-Fi password included. Whoever cares about this sets a firmware
+  (BIOS/UEFI) password on every device once it is installed, switches off booting from
+  USB and from the network (switch it on again to reinstall) and keeps Secure Boot on.
+  This does not protect a disk that is taken out of the computer.
 - **Reinstalling** a device: boot it from the stick again. If it keeps its name, its
   line in `inventory.csv` is replaced.
 
