@@ -245,8 +245,16 @@ vm_ssh "/usr/libexec/goldfish-netdrives/goldfish-netdrives --check /etc/goldfish
 reboot_vm
 wait_for_desktop
 put_schule "$here/lo-netdrive-probe.py" "Documents/nd-test/lo-netdrive-probe.py"
-vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service" ||
+# Started with graphical-session.target, which can come a little after the
+# desktop is there.
+for _ in $(seq 30); do
+    vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service" > /dev/null && break
+    sleep 2
+done
+if ! vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service"; then
+    vm_root "systemctl --user --machine=schule@.host status goldfish-netdrives.service graphical-session.target; journalctl -b --no-pager _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true
     fail "goldfish-netdrives.service did not start in schule's session"
+fi
 # The USB tablet for nd_click, unplugged again at the end.
 monitor "device_add usb-tablet,bus=xhci.0,id=nd-tablet"
 sleep 15
