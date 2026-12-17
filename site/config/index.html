@@ -60,7 +60,7 @@
           <li><a href="../config/" aria-current="page">Overview</a></li>
           <li><a href="../config/device/"><code>device.json</code></a></li>
           <li><a href="../config/network/"><code>network.json</code></a></li>
-          <li><a href="../config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../config/admin/"><code>admin.json</code></a></li>
           <li><a href="../config/apps/"><code>apps.json</code></a></li>
           <li><a href="../config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../config/rooms/"><code>rooms.json</code></a></li>
@@ -102,8 +102,8 @@
         </div>
         <ul class="config-overview">
           <li class="card" id="device"><a href="device/"><code>device.json</code></a><span>Room and number of one device</span><span class="without"><b>Without the file:</b> The installer asks for room and number on every device.</span></li>
-          <li class="card" id="network"><a href="network/"><code>network.json</code></a><span>Wi-Fi network</span><span class="without"><b>Without the file:</b> Network cable only (the same without <code>wifi</code>).</span></li>
-          <li class="card" id="secrets"><a href="secrets/"><code>secrets.json</code></a><span>Admin password, Wi-Fi password</span><span class="without"><b>Without the file:</b> The installer asks for the admin password on every device, and for the Wi-Fi password if <code>network.json</code> names a network.</span></li>
+          <li class="card" id="network"><a href="network/"><code>network.json</code></a><span>Wi-Fi network and its password</span><span class="without"><b>Without the file:</b> Network cable only (the same without <code>wifi</code>).</span></li>
+          <li class="card" id="admin"><a href="admin/"><code>admin.json</code></a><span>Admin password</span><span class="without"><b>Without the file:</b> The installer asks for the admin password on every device.</span></li>
           <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps added, removed or replaced</span><span class="without"><b>Without the file:</b> The system's app list.</span></li>
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Bookmarks, wallpaper, pointer speeds</span><span class="without"><b>Without the file:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.</span></li>
           <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Rooms and their printers</span><span class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</span></li>
@@ -128,9 +128,8 @@
           <h2 id="later-title">Changing the settings of installed devices</h2>
         </div>
         <div class="card prose">
-          <p>Each device keeps its files, without <code>secrets.json</code>. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.</p>
-          <p>Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> or <code>secrets.json</code> the device keeps its Wi-Fi and passwords.</p>
-          <p>Devices installed with an earlier stick (with the file <code>goldfish.env</code>) convert their settings once by themselves at the first start after the update. An earlier stick with <code>goldfish.env</code> no longer works with the current installer: use the files on these pages instead.</p>
+          <p>Each device keeps its files, without <code>admin.json</code> and without the Wi-Fi password. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.</p>
+          <p>Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password.</p>
         </div>
       </div>
     </section>
@@ -142,7 +141,7 @@
         </div>
         <div class="card prose">
           <ul>
-            <li>Open the files with Notepad (right-click, <em>Open with</em>). Save them as <strong>UTF-8</strong>, Notepad's default; a file saved as “Unicode” (UTF-16) is refused with a message.</li>
+            <li>Open the files with Notepad (right-click, <em>Open with</em>). <strong>UTF-8</strong>, Notepad's default, is best; a file saved as “Unicode” (UTF-16) works too.</li>
             <li>If Windows hides file extensions, a copy may end up as <code>apps.json.txt</code>. That is fine: the installer reads it as <code>apps.json</code>. Upper or lower case in the name does not matter either.</li>
             <li>The wallpaper picture goes next to <code>desktop.json</code>, under the name the file gives, for example <code>wallpaper.jpg</code>.</li>
             <li>Eject the stick in Windows before you pull it, so that the files are written completely.</li>

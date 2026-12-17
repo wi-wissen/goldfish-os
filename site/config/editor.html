@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g/gUcqBRhS/vcHGtuy5kb+7bKGBbIy0ROUWNkjv3xyc=' 'sha256-vkRwygs2H2pFXTIB4muUe7AEE/V1PHCQvbKb6mXLgmY='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VkUOfKca8kVbfw6IYYXDEm/7pMvpJRSf67m4Uxv3Mok=' 'sha256-AnoTCBQO9J8zMNHxnX3itdE4BqjPbALk1E+xV926/G0='; style-src 'sha256-hYDvupG82UmgfVMACnjkKalSitZ9iEP76qqBeU35MQQ='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -134,7 +134,7 @@ var GoldfishCore = (function () {
   "use strict";
 
   var VERSION = 1;
-  var TOPICS = ["device", "network", "secrets", "apps", "desktop", "rooms", "netdrives"];
+  var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"];
   var EXAMPLE_ADMIN_PASSWORD = "change-me";
 
   // Python's str.isspace() and the \s of its re module.
@@ -246,11 +246,51 @@ var GoldfishCore = (function () {
     return -1;
   }
 
+  // The byte position of the first unit Python's UTF-16 decoder refuses
+  // (a lone surrogate, or an odd byte at the end), or -1.
+  function firstInvalidUtf16(b, from, little) {
+    var n = b.length, i = from;
+    function unit(at) { return little ? b[at] | (b[at + 1] << 8) : (b[at] << 8) | b[at + 1]; }
+    while (i + 1 < n) {
+      var u = unit(i);
+      if (u >= 0xd800 && u <= 0xdbff) {
+        if (i + 3 < n) {
+          var v = unit(i + 2);
+          if (v >= 0xdc00 && v <= 0xdfff) { i += 4; continue; }
+        }
+        return i - from;
+      }
+      if (u >= 0xdc00 && u <= 0xdfff) return i - from;
+      i += 2;
+    }
+    return i < n ? i - from : -1;
+  }
+
   function decode(file, b) {
-    if ((b.length >= 2 && ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff))) || b.indexOf(0) >= 0) {
+    if (b.length >= 4 && ((b[0] === 0xff && b[1] === 0xfe && b[2] === 0 && b[3] === 0) ||
+                          (b[0] === 0 && b[1] === 0 && b[2] === 0xfe && b[3] === 0xff))) {
+      throw problem(file, "the file is not saved as UTF-8. Save it again with the encoding UTF-8.",
+        "die Datei ist nicht als UTF-8 gespeichert. Bitte mit der Codierung UTF-8 neu speichern.");
+    }
+    if (b.length >= 2 && ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff))) {
+      var little = b[0] === 0xff;
+      var body = b.subarray(2);
+      var badUnit = firstInvalidUtf16(b, 2, little);
+      if (badUnit >= 0) {
+        // As Python: the line of the text decoded before the damaged unit.
+        var before = new TextDecoder(little ? "utf-16le" : "utf-16be", { ignoreBOM: true })
+          .decode(body.subarray(0, badUnit - badUnit % 2));
+        throw problem(file,
+          "the file is saved as UTF-16 but is damaged. Save it again with the encoding UTF-8.",
+          "die Datei ist als UTF-16 gespeichert, aber beschädigt. Bitte mit der Codierung UTF-8 neu speichern.",
+          before.split("\n").length);
+      }
+      return new TextDecoder(little ? "utf-16le" : "utf-16be", { ignoreBOM: true }).decode(body);
+    }
+    if (b.indexOf(0) >= 0) {
       throw problem(file,
-        "the file is saved as UTF-16 (\"Unicode\"). Open it in an editor and save it again with the encoding UTF-8.",
-        "die Datei ist als UTF-16 (\"Unicode\") gespeichert. Bitte im Editor öffnen und mit der Codierung UTF-8 neu speichern.");
+        "the file is saved as UTF-16 without a byte order mark. Open it in an editor and save it again with the encoding UTF-8.",
+        "die Datei ist als UTF-16 ohne Byte-Order-Mark gespeichert. Bitte im Editor öffnen und mit der Codierung UTF-8 neu speichern.");
     }
     var start = b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? 3 : 0;
     var bad = firstInvalidUtf8(b, start);
@@ -563,25 +603,25 @@ var GoldfishCore = (function () {
     c.keys([], obj, ["version", "wifi"]);
     if (!obj.has("wifi") || !c.isType(["wifi"], obj.get("wifi"), "dict")) return;
     var wifi = obj.get("wifi");
-    c.keys(["wifi"], wifi, ["ssid", "hidden"], ["ssid"]);
+    c.keys(["wifi"], wifi, ["ssid", "password", "hidden"], ["ssid"]);
     var ssid = c.text(["wifi"], wifi, "ssid");
     if (ssid !== null && new TextEncoder().encode(ssid).length > 32) {
       c.add(["wifi", "ssid"], "the Wi-Fi name is longer than 32 bytes.", "der WLAN-Name ist länger als 32 Byte.");
     }
+    var password = c.text(["wifi"], wifi, "password", true);
+    if (password && !(codePoints(password) >= 8 && codePoints(password) <= 63)) {
+      c.add(["wifi", "password"], 'a WPA Wi-Fi password has 8 to 63 characters ("" for an open network).',
+        'ein WPA-WLAN-Passwort hat 8 bis 63 Zeichen ("" für ein offenes Netz).');
+    }
     if (wifi.has("hidden")) c.isType(["wifi", "hidden"], wifi.get("hidden"), "bool");
   }
 
-  function checkSecrets(c, obj) {
-    c.keys([], obj, ["version", "admin_password", "wifi_password"]);
-    var admin = c.text([], obj, "admin_password");
-    if (admin === EXAMPLE_ADMIN_PASSWORD) {
-      c.add(["admin_password"], '"admin_password" is still the example value "change-me".',
-        '"admin_password" ist noch der Beispielwert "change-me".');
-    }
-    var wifi = c.text([], obj, "wifi_password", true);
-    if (wifi && !(codePoints(wifi) >= 8 && codePoints(wifi) <= 63)) {
-      c.add(["wifi_password"], 'a WPA Wi-Fi password has 8 to 63 characters ("" for an open network).',
-        'ein WPA-WLAN-Passwort hat 8 bis 63 Zeichen ("" für ein offenes Netz).');
+  function checkAdmin(c, obj) {
+    c.keys([], obj, ["version", "password"], ["password"]);
+    var password = c.text([], obj, "password");
+    if (password === EXAMPLE_ADMIN_PASSWORD) {
+      c.add(["password"], '"password" is still the example value "change-me".',
+        '"password" ist noch der Beispielwert "change-me".');
     }
   }
 
@@ -777,7 +817,7 @@ var GoldfishCore = (function () {
     });
   }
 
-  var CHECKS = { device: checkDevice, network: checkNetwork, secrets: checkSecrets, apps: checkApps,
+  var CHECKS = { device: checkDevice, network: checkNetwork, admin: checkAdmin, apps: checkApps,
     desktop: checkDesktop, rooms: checkRooms };
 
   function checkDocument(topic, doc) {
@@ -901,6 +941,7 @@ var GoldfishCore = (function () {
     var m = new Map([["version", VERSION]]);
     if (topic === "device") { m.set("room", ""); m.set("number", ""); }
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
+    if (topic === "admin") m.set("password", "");
     if (topic === "netdrives") return [new Map([["name", ""], ["drives", [new Map([["name", ""], ["url", ""]])]]])];
     return m;
   }
@@ -1028,10 +1069,11 @@ var GoldfishCore = (function () {
       useWifi: "Connect to a Wi-Fi network", ssid: "Network name (SSID)", ssidHint: "At most 32 bytes.",
       hidden: "Hidden network (does not show its name)",
       noWifiNote: "Without a Wi-Fi network: network cable only.",
-      // secrets
-      secretsNote: "This file holds passwords: keep the stick in a safe place.",
-      admin: "Admin password", adminHint: "Empty: the installer asks on every device. \"change-me\" is refused.",
-      wifiPass: "Wi-Fi password", wifiPassHint: "8 to 63 characters. Empty: the installer asks if network.json names a network.",
+      wifiNote: "With the Wi-Fi password this file holds a password: keep the stick in a safe place.",
+      // admin
+      adminNote: "This file holds the admin password: keep the stick in a safe place. Without admin.json the installer asks on every device.",
+      admin: "Admin password", adminHint: "Also the password of the boot menu. \"change-me\" is refused.",
+      wifiPass: "Wi-Fi password", wifiPassHint: "8 to 63 characters. Empty: the installer asks on every device.",
       openWifi: "Open network without password",
       showPasswords: "Show passwords",
       // apps
@@ -1046,9 +1088,9 @@ var GoldfishCore = (function () {
       pointer: "Pointer speed", touchpad: "Touchpad", mouse: "Mouse",
       speedHint: "From -1.0 (slow) to 1.0 (fast); empty: the default.",
       // rooms
-      roomsNote: "The installer offers the rooms as a list (and \"other room\"). A device gets the printers of its room; the first one is its default printer.",
+      roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
-      pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print",
+      pUri: "Address", pUriHint: "ipp:// or ipps://, for example ipp://192.168.10.25/ipp/print, or with the printer's Bonjour name ipp://hp-lehrerzimmer.local/ipp/print (same network segment only)",
       pDesc: "Description", pLoc: "Location", addPrinter: "Add printer",
       roomsList: "Rooms", roomItem: "Room", roomName: "Name", roomNameHint: "Letters a–z and digits, for example r204",
       roomPrinters: "Printers of this room", noPrinters: "No printers yet: add them above.",
@@ -1096,9 +1138,10 @@ var GoldfishCore = (function () {
       useWifi: "Mit einem WLAN verbinden", ssid: "Netzname (SSID)", ssidHint: "Höchstens 32 Byte.",
       hidden: "Verstecktes Netz (zeigt seinen Namen nicht)",
       noWifiNote: "Ohne WLAN: nur Netzwerkkabel.",
-      secretsNote: "Diese Datei enthält Passwörter: den Stick sicher aufbewahren.",
-      admin: "Admin-Passwort", adminHint: "Leer: Der Installer fragt auf jedem Gerät. \"change-me\" wird abgelehnt.",
-      wifiPass: "WLAN-Passwort", wifiPassHint: "8 bis 63 Zeichen. Leer: Der Installer fragt, wenn network.json ein Netz nennt.",
+      wifiNote: "Mit dem WLAN-Passwort enthält diese Datei ein Passwort: den Stick sicher aufbewahren.",
+      adminNote: "Diese Datei enthält das Admin-Passwort: den Stick sicher aufbewahren. Ohne admin.json fragt der Installer auf jedem Gerät.",
+      admin: "Admin-Passwort", adminHint: "Auch das Passwort des Bootmenüs. \"change-me\" wird abgelehnt.",
+      wifiPass: "WLAN-Passwort", wifiPassHint: "8 bis 63 Zeichen. Leer: Der Installer fragt auf jedem Gerät.",
       openWifi: "Offenes Netz ohne Passwort",
       showPasswords: "Passwörter anzeigen",
       appsModeChange: "App-Liste des Systems ändern", appsModeReplace: "App-Liste des Systems ersetzen",
@@ -1110,9 +1153,9 @@ var GoldfishCore = (function () {
       wallpaper: "Hintergrundbild", wallpaperHint: "Dateiname eines JPEG- oder PNG-Bildes (höchstens 20 MB). Das Bild neben desktop.json auf den Stick kopieren.",
       pointer: "Zeigergeschwindigkeit", touchpad: "Touchpad", mouse: "Maus",
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
-      roomsNote: "Der Installer bietet die Räume als Liste an (und „anderer Raum“). Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
+      roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
-      pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print",
+      pUri: "Adresse", pUriHint: "ipp:// oder ipps://, zum Beispiel ipp://192.168.10.25/ipp/print, oder mit dem Bonjour-Namen des Druckers ipp://hp-lehrerzimmer.local/ipp/print (nur im selben Netzwerksegment)",
       pDesc: "Beschreibung", pLoc: "Standort", addPrinter: "Drucker hinzufügen",
       roomsList: "Räume", roomItem: "Raum", roomName: "Name", roomNameHint: "Buchstaben a–z und Ziffern, zum Beispiel r204",
       roomPrinters: "Drucker dieses Raums", noPrinters: "Noch keine Drucker: oben hinzufügen.",
@@ -1131,8 +1174,8 @@ var GoldfishCore = (function () {
   var TOPIC_TEXT = {
     en: {
       device: ["Room and number of one device", "the installer asks for room and number on every device."],
-      network: ["Wi-Fi network", "network cable only."],
-      secrets: ["Admin password, Wi-Fi password", "the installer asks for the admin password on every device, and for the Wi-Fi password if network.json names a network."],
+      network: ["Wi-Fi network and its password", "network cable only."],
+      admin: ["Admin password", "the installer asks for the admin password on every device."],
       apps: ["Apps added, removed or replaced", "the system's app list."],
       desktop: ["Bookmarks, wallpaper, pointer speeds", "no bookmarks, the system's wallpaper and pointer speeds."],
       rooms: ["Rooms and their printers", "the room is typed in; printers are found in the network automatically."],
@@ -1140,8 +1183,8 @@ var GoldfishCore = (function () {
     },
     de: {
       device: ["Raum und Nummer eines Geräts", "Der Installer fragt auf jedem Gerät nach Raum und Nummer."],
-      network: ["WLAN", "nur Netzwerkkabel."],
-      secrets: ["Admin-Passwort, WLAN-Passwort", "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn network.json ein Netz nennt, nach dem WLAN-Passwort."],
+      network: ["WLAN und sein Passwort", "nur Netzwerkkabel."],
+      admin: ["Admin-Passwort", "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort."],
       apps: ["Apps hinzufügen, entfernen oder ersetzen", "die App-Liste des Systems."],
       desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems."],
       rooms: ["Räume und ihre Drucker", "Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden."],
@@ -1150,8 +1193,8 @@ var GoldfishCore = (function () {
   };
 
   var ORDER = {
-    network: ["version", "wifi"], wifi: ["ssid", "hidden"],
-    secrets: ["version", "admin_password", "wifi_password"],
+    network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
+    admin: ["version", "password"],
     apps: ["version", "apps", "add", "remove"],
     desktop: ["version", "bookmarks", "wallpaper", "pointer"], pointer: ["touchpad_speed", "mouse_speed"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
@@ -1259,22 +1302,23 @@ var GoldfishCore = (function () {
     if (!m.has("wifi")) return out.concat([el("p", { cls: "note", text: t("noWifiNote") })]);
     var wifi = m.get("wifi");
     if (!isMap(wifi)) return out.concat([wrongPart(topic, function () { m.set("wifi", new Map([["ssid", ""]])); })]);
+    var open = wifi.get("password") === "";
     return out.concat([
       field(t("ssid"), text(topic, wifi, "ssid", { order: ORDER.wifi }), t("ssidHint")),
-      check(t("hidden"), wifi.get("hidden") === true, function (on) { C.put(wifi, "hidden", on, ORDER.wifi); changed(topic); })]);
+      el("div", { kids: [
+        field(t("wifiPass"), text(topic, wifi, "password", { password: true, emptyDeletes: true, order: ORDER.wifi, disabled: open }), t("wifiPassHint")),
+        check(t("openWifi"), open, function (on) {
+          if (on) C.put(wifi, "password", "", ORDER.wifi); else wifi.delete("password");
+          restructure(topic);
+        })] }),
+      check(t("hidden"), wifi.get("hidden") === true, function (on) { C.put(wifi, "hidden", on, ORDER.wifi); changed(topic); }),
+      check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); }),
+      el("p", { cls: "note", text: t("wifiNote") })]);
   };
 
-  FORMS.secrets = function (topic, m) {
-    var open = m.get("wifi_password") === "";
-    return [el("p", { cls: "note", text: t("secretsNote") }),
-      el("div", { cls: "grid", kids: [
-        field(t("admin"), text(topic, m, "admin_password", { password: true, emptyDeletes: true, order: ORDER.secrets }), t("adminHint")),
-        el("div", { kids: [
-          field(t("wifiPass"), text(topic, m, "wifi_password", { password: true, emptyDeletes: true, order: ORDER.secrets, disabled: open }), t("wifiPassHint")),
-          check(t("openWifi"), open, function (on) {
-            if (on) C.put(m, "wifi_password", "", ORDER.secrets); else m.delete("wifi_password");
-            restructure(topic);
-          })] })] }),
+  FORMS.admin = function (topic, m) {
+    return [el("p", { cls: "note", text: t("adminNote") }),
+      field(t("admin"), text(topic, m, "password", { password: true, order: ORDER.admin }), t("adminHint")),
       check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); })];
   };
 

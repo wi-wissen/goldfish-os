@@ -146,11 +146,13 @@ def write_stick(directory, files):
             f.write(content if isinstance(content, bytes) else content.encode())
 
 
-# Notepad style: BOM and CRLF.
+# Notepad style: BOM and CRLF; network.json as Notepad's "Unicode" (UTF-16
+# little endian with byte order mark).
 GOOD_STICK = {
     "device.json": '\ufeff{\r\n  "version": 1,\r\n  "room": "204",\r\n  "number": "07"\r\n}\r\n',
-    "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "hidden": true}}',
-    "secrets.json": '{"version": 1, "admin_password": "Geheim 123", "wifi_password": "pass #word"}',
+    "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "password": "pass #word", "hidden": true}}'
+                    .encode("utf-16"),
+    "admin.json": '{"version": 1, "password": "Geheim 123"}',
     "apps.json.txt": '{"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}',
     "Desktop.JSON": '{"version": 1, "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}],'
                     ' "wallpaper": "wallpaper.jpg", "pointer": {"touchpad_speed": 0.3}}',
@@ -173,9 +175,13 @@ BAD_FILES = {
     "bad room": ({"device.json": '{"version": 1,\n "room": "R 2.04", "number": "07"}'}, "device.json", 2, "room"),
     "hidden as text": ({"network.json": '{"version": 1, "wifi": {\n"ssid": "Schule",\n"hidden": "yes"}}'},
                        "network.json", 3, "hidden"),
-    "Wi-Fi password too short": ({"secrets.json": '{"version": 1,\n"wifi_password": "kurz"}'}, "secrets.json", 2, ""),
-    "the example password": ({"secrets.json": '{"version": 1, "admin_password": "change-me"}'},
-                             "secrets.json", 1, "example"),
+    "Wi-Fi password too short": ({"network.json": '{"version": 1, "wifi": {"ssid": "S",\n"password": "kurz"}}'},
+                                 "network.json", 2, ""),
+    "the example password": ({"admin.json": '{"version": 1, "password": "change-me"}'},
+                             "admin.json", 1, "example"),
+    "admin.json without password": ({"admin.json": '{"version": 1}'}, "admin.json", 1, "password"),
+    "secrets.json key in admin.json": ({"admin.json": '{"version": 1,\n"admin_password": "x"}'},
+                                       "admin.json", (1, 2), ""),
     "SSID longer than 32 bytes": ({"network.json": '{"version": 1, "wifi": {"ssid": "' + "ü" * 17 + '"}}'},
                                   "network.json", 1, "32"),
     "ftp bookmark": ({"desktop.json": '{"version": 1, "bookmarks": [\n{"title": "F", "url": "ftp://x.org"}]}'},
@@ -209,8 +215,9 @@ BAD_FILES = {
                                        "netdrives.json", 2, ""),
     "version 2": ({"device.json": '{"version": 2, "room": "204", "number": "07"}'}, "device.json", 1, "version"),
     "empty file": ({"network.json": ""}, "network.json", 0, "empty"),
-    "UTF-16": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'.encode("utf-16")},
-               "device.json", 0, "UTF-16"),
+    "UTF-16 without byte order mark": ({"device.json": '{"version": 1, "room": "204", "number": "07"}'
+                                                       .encode("utf-16-le")},
+                                       "device.json", 0, "byte order mark"),
 }
 
 
@@ -223,13 +230,13 @@ def test_config():
         write_stick(stick, GOOD_STICK)
         code, out = run_config("copy", stick, target)
         files = sorted(os.listdir(target)) if os.path.isdir(target) else []
-        check(code == 0 and files == ["apps.json", "desktop.json", "device.json", "netdrives.json",
-                                      "network.json", "rooms.json", "secrets.json", "wallpaper.jpg"],
-              f"config: a package with BOM, CRLF, .json.txt and upper case names is copied ({out})")
+        check(code == 0 and files == ["admin.json", "apps.json", "desktop.json", "device.json", "netdrives.json",
+                                      "network.json", "rooms.json", "wallpaper.jpg"],
+              f"config: a package with BOM, UTF-16 with BOM, CRLF, .json.txt and upper case names is copied ({out})")
         check(all(os.stat(os.path.join(target, f)).st_mode & 0o777 == 0o600 for f in files),
               "config: the copies in memory have mode 0600")
         check(run_config("get", target, "network", "wifi.hidden")[1] == "true" and
-              run_config("get", target, "secrets", "wifi_password")[1] == "pass #word",
+              run_config("get", target, "network", "wifi.password")[1] == "pass #word",
               "config: get reads a flag and a password with # and spaces")
         check(run_config("check-final", target)[0] == 0, "config: check-final accepts the complete package")
         code, out = run_config("rooms", target)
@@ -244,6 +251,16 @@ def test_config():
         check(run_config("check-final", target)[0] == 0, "config: the installer's answers make device.json")
         run_config("set", target, "device", "number", stdin="0-3")
         check(run_config("check-final", target)[0] == 1, "config: check-final refuses a bad number")
+        run_config("set", target, "device", "number", stdin="03")
+        os.remove(os.path.join(target, "admin.json"))
+        code, out = run_config("check-final", target)
+        check(code == 1 and "admin.json" in out, "config: check-final refuses a package without admin.json")
+        run_config("set", target, "admin", "password", stdin="Typed in 1")
+        run_config("set", target, "network", "wifi.password", stdin="typed wifi")
+        check(run_config("check-final", target)[0] == 0 and
+              run_config("get", target, "network", "wifi.password")[1] == "typed wifi" and
+              run_config("get", target, "network", "wifi.ssid")[1] == "Schul WLAN",
+              "config: the typed passwords go to admin.json and network.json's wifi.password")
 
         for name, (files, file, line, part) in BAD_FILES.items():
             write_stick(stick, files)
@@ -279,12 +296,15 @@ def test_config():
                                        "BOOKMARKS": "LernSax|https://www.lernsax.de; Plan|https://example.org/plan"},
                                       "wallpaper.jpg")
     check(package["device"] == {"version": 1, "room": "r101", "number": "07"} and
-          package["network"]["wifi"] == {"ssid": "Schule", "hidden": True} and
-          package["secrets"]["wifi_password"] == "" and
+          package["network"]["wifi"] == {"ssid": "Schule", "hidden": True, "password": ""} and
+          package["admin"] == {"version": 1, "password": "Geheim123"} and
           [b["title"] for b in package["desktop"]["bookmarks"]] == ["LernSax", "Plan"] and
           package["desktop"]["wallpaper"] == "wallpaper.jpg",
-          "config: version 1 settings convert to device, network, secrets and desktop")
-    for topic in ("device", "network", "secrets"):
+          "config: version 1 settings convert to device, network (with the Wi-Fi password), admin and desktop")
+    check(config.stored_network(package["network"])["wifi"] == {"ssid": "Schule", "hidden": True} and
+          "password" in package["network"]["wifi"],
+          "config: network.json is stored on the device without the Wi-Fi password")
+    for topic in ("device", "network", "admin"):
         config.check_data(topic, package[topic])
     check(config.package_from_env({"WIFI_SSID": ""})["network"] == {"version": 1},
           "config: WIFI_SSID=\"\" converts to network.json without Wi-Fi")
@@ -300,6 +320,9 @@ def test_config():
           not config.printers_from_rooms({"version": 1, "rooms": [{"name": "r1"}]}) and
           not config.printers_from_rooms({"version": 1, "rooms": [{"name": "r1"}], "printers": []}),
           "config: printer discovery is off only while rooms.json lists printers (rooms only: on)")
+    check(config.check_data("rooms", {"version": 1, "printers": [
+              {"name": "Lehrerzimmer", "uri": "ipp://hp-lehrerzimmer.local/ipp/print"}]}) is None,
+          "config: a printer by its Bonjour (mDNS) name ipp://NAME.local/... is accepted")
     apps = {"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}
     with tempfile.NamedTemporaryFile("w", suffix=".list") as image_list:
         image_list.write("# image\norg.mozilla.firefox\norg.gnome.Calculator\n")

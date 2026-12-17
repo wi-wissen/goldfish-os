@@ -4,17 +4,17 @@
 #
 # What it does, in this order:
 #   1. Checks the configuration package on the stick's GOLDFISH drive (the
-#      JSON files device.json, network.json, secrets.json, apps.json,
+#      JSON files device.json, network.json, admin.json, apps.json,
 #      desktop.json, rooms.json, netdrives.json, all optional, see
 #      goldfish_config.py) and copies it, with the wallpaper desktop.json
 #      names, into memory. A file that cannot be used stops the installation
-#      here, with the file, the line and the reason. Without the admin
-#      password in secrets.json it asks for it, and for the Wi-Fi password if
-#      network.json names a Wi-Fi but secrets.json has no password for it.
+#      here, with the file, the line and the reason. Without admin.json it
+#      asks for the admin password, and for the Wi-Fi password if
+#      network.json names a Wi-Fi without a password.
 #   2. Asks for room and number (skipped if the kernel arguments
 #      goldfish.room= and goldfish.number= are given, or device.json). With
-#      rooms.json the room is chosen from its list, or "other room" for
-#      free input (such a room gets the default printers).
+#      rooms.json its rooms are shown as information; the room is typed
+#      either way (a room not in the list gets the default printers).
 #   3. Chooses the internal disk; if there is more than one, asks which.
 #      Shows the device name and the target disk for five seconds; any key
 #      cancels.
@@ -36,8 +36,8 @@
 #      network stick (goldfish-netinstaller-*.img) holds no image and only
 #      installs from the registry; forced to install from the stick, it stops
 #      with a message before anything is changed.
-#   7. Leaves the package (device.json with the room and number, secrets.json
-#      with the passwords) in /var/lib/goldfish/setup/ on the new system; its
+#   7. Leaves the package (device.json with the room and number, admin.json
+#      and network.json with the passwords) in /var/lib/goldfish/setup/ on the new system; its
 #      first boot applies it (goldfish-firstboot-setup.service).
 #   8. Restarts: install from the stick as soon as the stick is removed,
 #      network install right away.
@@ -359,32 +359,32 @@ ask_secret() { # prompt allow_empty
     done
 }
 
-# secrets.json is missing on the stick, or lacks a password: ask for the
-# admin password, and for the Wi-Fi password if network.json names a Wi-Fi.
+# admin.json is missing on the stick, or network.json names a Wi-Fi without
+# its password: ask for them.
 ask_missing_secrets() {
     local ssid password admin
     ssid=$(cfg get network wifi.ssid)
-    if cfg has secrets admin_password && { [ -z "$ssid" ] || cfg has secrets wifi_password; }; then
+    if cfg has admin password && { [ -z "$ssid" ] || cfg has network wifi.password; }; then
         return
     fi
     header
-    say "$(t "The stick has no secrets.json with the passwords. Please enter them for this device." \
-        "Auf dem Stick liegt keine secrets.json mit den Passwörtern. Bitte für dieses Gerät eingeben.")"
+    say "$(t "The passwords are not on the stick (admin.json, or the Wi-Fi password in network.json). Please enter them for this device." \
+        "Die Passwörter liegen nicht auf dem Stick (admin.json oder das WLAN-Passwort in network.json). Bitte für dieses Gerät eingeben.")"
     echo
-    if [ -n "$ssid" ] && ! cfg has secrets wifi_password; then
+    if [ -n "$ssid" ] && ! cfg has network wifi.password; then
         say "$(t "Wi-Fi: ${ssid}" "WLAN: ${ssid}")"
         while true; do
             password=$(ask_secret "$(t "Wi-Fi password (empty for an open network)" "WLAN-Passwort (leer für ein offenes Netz)")" yes)
             [ -z "$password" ] || { [ "${#password}" -ge 8 ] && [ "${#password}" -le 63 ]; } && break
             say "$(t "A Wi-Fi password has 8 to 63 characters." "Ein WLAN-Passwort hat 8 bis 63 Zeichen.")"
         done
-        add_setting secrets wifi_password "$password"
+        add_setting network wifi.password "$password"
     fi
-    if ! cfg has secrets admin_password; then
+    if ! cfg has admin password; then
         admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
-        add_setting secrets admin_password "$admin"
+        add_setting admin password "$admin"
     fi
-    log "passwords entered on the screen (not in secrets.json)"
+    log "passwords entered on the screen (not on the stick)"
 }
 
 valid_name_part() { [[ "$1" =~ ^[A-Za-z0-9]+$ ]]; }
@@ -399,48 +399,20 @@ load_room_list() {
     done < <(cfg rooms)
 }
 
-# With rooms.json: the rooms as a numbered list in columns, and 0 for a
-# room that is not in the list. Sets room, or leaves it empty for "other".
-choose_room() {
-    local i width=0 cell per_line line="" answer
-    for i in "${!room_list[@]}"; do
-        [ "${#room_list[i]}" -gt "$width" ] && width=${#room_list[i]}
-    done
-    cell=$((width + 7))
-    per_line=$(((columns - 1) / cell))
-    [ "$per_line" -ge 1 ] || per_line=1
-    say "$(t "Rooms of rooms.json:" "Räume aus rooms.json:")"
-    for i in "${!room_list[@]}"; do
-        line+=$(printf '%5d  %-*s' $((i + 1)) "$width" "${room_list[i]}")
-        if [ $(((i + 1) % per_line)) = 0 ]; then
-            printf '%s\n' "${line%"${line##*[! ]}"}"
-            line=""
-        fi
-    done
-    [ -z "$line" ] || printf '%s\n' "${line%"${line##*[! ]}"}"
-    printf '%5d  %s\n\n' 0 "$(t "other room (type its name)" "anderer Raum (Namen eingeben)")"
-    while true; do
-        read -r -p "$(t "Room (number from the list)" "Raum (Nummer aus der Liste)"): " answer
-        if [[ "$answer" =~ ^[0-9]+$ ]] && [ "$((10#$answer))" -le "${#room_list[@]}" ]; then
-            answer=$((10#$answer))
-            if [ "$answer" = 0 ]; then
-                room=""
-            else
-                room=${room_list[answer - 1]}
-            fi
-            return
-        fi
-        say "$(t "Please type a number from the list, or 0." "Bitte eine Nummer aus der Liste eingeben, oder 0.")"
-    done
-}
-
 ask_room_and_number() {
+    local known
     header
     log "STATE questions"
     room=""
+    # With rooms.json: its rooms as information. The room is typed either way;
+    # a room of the list gets its printers, any other valid name is "another
+    # room" (default_printers).
     if [ "${#room_list[@]}" -gt 0 ]; then
-        choose_room
-        log "room: ${room:-other room}"
+        known=$(printf '%s, ' "${room_list[@]}")
+        say "$(t "Preconfigured rooms (rooms.json): ${known%, }" "Vorkonfigurierte Räume (rooms.json): ${known%, }")"
+        say "$(t "Another room is fine too: it gets the default printers." \
+            "Ein anderer Raum geht auch: Er bekommt die Standarddrucker.")"
+        echo
     fi
     while [ -z "$room" ]; do
         read -r -p "$(t "Room (letters and digits, for example 204, vr1 or laptop)" "Raum (Buchstaben und Ziffern, zum Beispiel 204, vr1 oder laptop)"): " room
@@ -448,6 +420,13 @@ ask_room_and_number() {
         room=""
         say "$(t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern.")"
     done
+    if [ "${#room_list[@]}" -gt 0 ]; then
+        if printf '%s\n' "${room_list[@]}" | grep -q -x -i -F -- "$room"; then
+            log "room: ${room,,} (in rooms.json)"
+        else
+            log "room: ${room,,} (another room)"
+        fi
+    fi
     while true; do
         read -r -p "$(t "Number (for example 07)" "Nummer (zum Beispiel 07)"): " number
         valid_name_part "$number" && [ $((${#room} + ${#number})) -le 62 ] && break
@@ -541,7 +520,7 @@ sync_clock() {
 }
 
 # Connects: by cable if one is plugged in, otherwise with the Wi-Fi from
-# network.json (password from secrets.json). Then sets the clock and asks the registry for the digest and
+# network.json (with its password). Then sets the clock and asks the registry for the digest and
 # version of :latest. Sets clock_problem=true if the registry's certificate
 # was refused because of the date.
 connect_and_resolve() {
@@ -555,7 +534,7 @@ connect_and_resolve() {
         nm-online -q -t 60 || log "network: no connection by cable within 60 s"
     else
         ssid=$(cfg get network wifi.ssid)
-        password=$(cfg get secrets wifi_password)
+        password=$(cfg get network wifi.password)
         hidden=$(cfg get network wifi.hidden)
         if [ -z "$ssid" ]; then
             log "network: no cable and no Wi-Fi in network.json"
@@ -919,8 +898,8 @@ if [ "$source_kind" = network ]; then
             say "$(t "Set the date and time in the firmware (BIOS/UEFI) settings, or allow NTP (UDP port 123) in the network." \
                 "Datum und Uhrzeit in den Firmware-Einstellungen (BIOS/UEFI) richtig stellen oder NTP (UDP-Port 123) im Netzwerk erlauben.")"
         else
-            say "$(t "Plug in a network cable or check the Wi-Fi in network.json and secrets.json." \
-                "Netzwerkkabel einstecken oder das WLAN in network.json und secrets.json prüfen.")"
+            say "$(t "Plug in a network cable or check the Wi-Fi in network.json." \
+                "Netzwerkkabel einstecken oder das WLAN in network.json prüfen.")"
         fi
         if $stick_has_image; then
             say "$(t "Otherwise restart and choose \"Install from this stick\"." \

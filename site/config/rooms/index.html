@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>rooms.json – Rooms and their printers – Goldfish OS</title>
-  <meta name="description" content="The school&#x27;s rooms, offered as a list in the installer, and the printers of each room.">
+  <meta name="description" content="The school&#x27;s rooms, shown in the installer, and the printers of each room.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/config/rooms/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/rooms/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/rooms/">
@@ -40,7 +40,7 @@
 
     <div class="wrap page-hero">
       <h1><code>rooms.json</code> Rooms and their printers</h1>
-      <p class="lead">The school's rooms, offered as a list in the installer, and the printers of each room.</p>
+      <p class="lead">The school's rooms, shown in the installer, and the printers of each room.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -60,7 +60,7 @@
           <li><a href="../../config/">Overview</a></li>
           <li><a href="../../config/device/"><code>device.json</code></a></li>
           <li><a href="../../config/network/"><code>network.json</code></a></li>
-          <li><a href="../../config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
           <li><a href="../../config/apps/"><code>apps.json</code></a></li>
           <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../config/rooms/" aria-current="page"><code>rooms.json</code></a></li>
@@ -79,9 +79,10 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>With <code>rooms.json</code> the installer shows the rooms as a numbered list: type the number of the room, or 0 for another room and then its name. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.</p>
+          <p>With <code>rooms.json</code> the installer shows its rooms above the room question, for example <em>Preconfigured rooms (rooms.json): lab, test, r204</em>. The room is typed as always: a room of the list gets its printers, any other name in letters and digits is accepted as another room. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.</p>
           <p>Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.</p>
-          <p><strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only offers the room list and leaves the automatic search on. Without the file every printer that announces itself in the network appears.</p>
+          <p>A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for example <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. The host name ending in <code>.local</code> is on the printer's network page or configuration report (often called <em>Hostname</em> or <em>mDNS name</em>); it is not the longer service name that print dialogs list. Such names work only within one network: the printer and the devices must be in the same network segment (not separated by a router or VLAN).</p>
+          <p><strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only shows its rooms in the installer and leaves the automatic search on. Without the file every printer that announces itself in the network appears.</p>
           <p class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</p>
         </div>
       </div>
@@ -114,7 +115,7 @@
           <div><dt><code>rooms[].name</code> <span class="type">text</span></dt><dd>The room as in the device name: letters a-z and digits; unique. <span class="default">Default: required</span></dd></div>
           <div><dt><code>rooms[].printers</code> <span class="type">list of printer names</span></dt><dd>The room's printers; the first is the default printer. Each must be in <code>printers</code>. <span class="default">Default: no printer</span></dd></div>
           <div><dt><code>printers[].name</code> <span class="type">text</span></dt><dd>Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces; unique. <span class="default">Default: required</span></dd></div>
-          <div><dt><code>printers[].uri</code> <span class="type">text</span></dt><dd><code>ipp://</code> or <code>ipps://</code> address of the printer. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>printers[].uri</code> <span class="type">text</span></dt><dd><code>ipp://</code> or <code>ipps://</code> address of the printer, with its IP address or its <code>.local</code> name. <span class="default">Default: required</span></dd></div>
           <div><dt><code>printers[].description</code> <span class="type">text</span></dt><dd>Name shown in print dialogs. <span class="default">Default: the queue name</span></dd></div>
           <div><dt><code>printers[].location</code> <span class="type">text</span></dt><dd>Location shown in print dialogs. <span class="default">Default: empty</span></dd></div>
           <div><dt><code>default_printers</code> <span class="type">list of printer names</span></dt><dd>The printers of a device whose room is not in <code>rooms</code>. <span class="default">Default: no printer</span></dd></div>

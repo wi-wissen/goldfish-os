@@ -8,9 +8,10 @@ was rebuilt and before anyone can log in.
 The home is emptied at every boot, so folders such as Documents or Pictures
 would suggest a place to keep work. Only Downloads stays:
 
-- ~/.config/user-dirs.dirs points every standard folder (XDG user
-  directory) except Downloads at the home directory itself, which
-  xdg-user-dirs defines as "disabled". xdg-user-dirs-update, run at every
+- ~/.config/user-dirs.dirs points Pictures and Videos at Downloads (so that
+  GNOME's screenshots and screen recordings land there, in a subfolder of
+  their own) and every other standard folder (XDG user directory) at the
+  home directory itself, which xdg-user-dirs defines as "disabled". xdg-user-dirs-update, run at every
   login, keeps such entries and creates no folder for them; it only creates
   folders for keys missing from the file, so every key is written. The
   folders themselves are not created.
@@ -39,7 +40,13 @@ NETDRIVES_CONFIG = "/etc/goldfish/config/netdrives.json"
 NETDRIVES_TOOL = "/usr/libexec/goldfish-netdrives/goldfish-netdrives"
 # The keys of xdg-user-dirs' user-dirs.defaults (PROJECTS is new in
 # xdg-user-dirs 0.19; an older version keeps the line as it is).
-DISABLED = ("DESKTOP", "TEMPLATES", "PUBLICSHARE", "DOCUMENTS", "MUSIC", "PICTURES", "VIDEOS", "PROJECTS")
+DISABLED = ("DESKTOP", "TEMPLATES", "PUBLICSHARE", "DOCUMENTS", "MUSIC", "PROJECTS")
+# Pictures and Videos are Downloads: GNOME Shell saves screenshots to
+# <Pictures>/<"Screenshots", translated> and screen recordings to
+# <Videos>/<"Screencasts", translated> (js/ui/screenshot.js and the
+# screencast service; the subfolder is fixed, there is no setting), so they
+# land in Downloads/Bildschirmfotos and Downloads/Bildschirmaufzeichnungen.
+IN_DOWNLOADS = ("PICTURES", "VIDEOS")
 
 
 def system_locale():
@@ -89,8 +96,10 @@ def main():
         downloads = "Downloads"
 
     lines = ["# Written by goldfish-home-folders at every boot: only Downloads is a",
-             "# folder; every other standard folder is the home itself (disabled).",
+             "# folder; Pictures and Videos are Downloads (screenshots, screen",
+             "# recordings); every other standard folder is the home itself (disabled).",
              f'XDG_DOWNLOAD_DIR="$HOME/{downloads}"']
+    lines += [f'XDG_{key}_DIR="$HOME/{downloads}"' for key in IN_DOWNLOADS]
     lines += [f'XDG_{key}_DIR="$HOME/"' for key in DISABLED]
     write(os.path.join(home, ".config/user-dirs.dirs"), "\n".join(lines) + "\n")
     write(os.path.join(home, ".config/user-dirs.locale"), locale + "\n")

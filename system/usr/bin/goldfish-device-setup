@@ -397,22 +397,22 @@ class SetupWindow(Adw.ApplicationWindow):
         room, number = self.room.get_text().strip(), self.number.get_text().strip()
         if (room, number) != (self.device.get("room", ""), self.device.get("number", "")):
             package["device"] = {"version": 1, "room": room, "number": number}
-        secrets = {}
         if self.admin_password.get_text():
-            secrets["admin_password"] = self.admin_password.get_text()
+            package["admin"] = {"version": 1, "password": self.admin_password.get_text()}
         wifi = self.network.get("wifi") or {}
         ssid = self.ssid.get_text().strip()
+        password = None  # None: keep the saved password
         if self.wifi_open.get_active():
-            secrets["wifi_password"] = ""
+            password = ""
         elif self.wifi_password.get_text():
-            secrets["wifi_password"] = self.wifi_password.get_text()
-        if ("wifi_password" in secrets or ssid != wifi.get("ssid", "")
+            password = self.wifi_password.get_text()
+        if (password is not None or ssid != wifi.get("ssid", "")
                 or self.hidden.get_active() != bool(wifi.get("hidden"))):
             package["network"] = {"version": 1}
             if ssid:
                 package["network"]["wifi"] = {"ssid": ssid, "hidden": self.hidden.get_active()}
-        if secrets:
-            package["secrets"] = {"version": 1, **secrets}
+                if password is not None:
+                    package["network"]["wifi"]["password"] = password
         desktop = dict(self.desktop) or {"version": 1}
         marks = parse_bookmarks(self.bookmarks.get_text())
         if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active():
@@ -478,7 +478,7 @@ class SetupWindow(Adw.ApplicationWindow):
                        error.text(german_ui()) + "\n\n" + tr("Nothing was changed.", "Es wurde nichts verändert."))
             return
         names = {"network": tr("Wi-Fi (network.json)", "WLAN (network.json)"),
-                 "secrets": tr("passwords (secrets.json)", "Passwörter (secrets.json)"),
+                 "admin": tr("admin password (admin.json)", "Admin-Passwort (admin.json)"),
                  "apps": tr("apps (apps.json)", "Apps (apps.json)"),
                  "desktop": tr("desktop (desktop.json)", "Desktop (desktop.json)"),
                  "rooms": tr("rooms and printers (rooms.json)", "Räume und Drucker (rooms.json)"),
@@ -491,7 +491,7 @@ class SetupWindow(Adw.ApplicationWindow):
                          + ", ".join(reset) + ".")
         lines.append(tr("Kept: the device name", "Bleibt: der Gerätename")
                      + ("" if "network" in package else tr(" and the Wi-Fi", " und das WLAN"))
-                     + ("" if "secrets" in package else tr(" and the passwords", " und die Passwörter")) + ".")
+                     + ("" if "admin" in package else tr(" and the admin password", " und das Admin-Passwort")) + ".")
         dialog = Adw.AlertDialog(heading=tr("Apply the files from the stick?", "Dateien vom Stick übernehmen?"),
                                  body="\n".join(lines))
         dialog.add_response("cancel", tr("Cancel", "Abbrechen"))

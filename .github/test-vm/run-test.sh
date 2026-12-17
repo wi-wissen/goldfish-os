@@ -9,7 +9,7 @@
 #   1. Copies IMAGE into a local registry and installs it with
 #      "bootc install to-disk" into a disk image, the way the installer will.
 #      Like the installer, it leaves a configuration package (device.json,
-#      network.json, secrets.json, desktop.json with bookmarks and a pointer
+#      network.json with the Wi-Fi password, admin.json, desktop.json with bookmarks and a pointer
 #      speed, netdrives.json) in /var/lib/goldfish/setup/ for the first boot.
 #   2. Boots the disk in QEMU and checks, over SSH as admin:
 #        check 1  schule is logged in automatically into a graphical session
@@ -78,7 +78,7 @@
 #        check 28 apps.json removes an app of the image's list, and without
 #                 it the app comes back
 #        check 29 the configuration package: stored in /etc/goldfish/config
-#                 without secrets, "Read from stick" (--package), broken
+#                 without passwords, "Read from stick" (--package), broken
 #                 files are refused with file and line and change nothing
 #        check 30 "My files" (netdrives/): sign-in window, network drives from
 #                 Samba and WebDAV, panel indicator (netdrives-test.sh)
@@ -581,8 +581,8 @@ put_file() { # path mode label content
 # in a directory only root can read (mode 0700), as the installer must do.
 setup_dir=$stateroot_var/lib/goldfish/setup
 put_file "$setup_dir/device.json" 0600 var_lib_t '{"version": 1, "room": "test", "number": "01"}'
-put_file "$setup_dir/secrets.json" 0600 var_lib_t "{\"version\": 1, \"admin_password\": \"${admin_password}\", \"wifi_password\": \"test-wifi-password\"}"
-put_file "$setup_dir/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid": "Goldfish Test"}}'
+put_file "$setup_dir/admin.json" 0600 var_lib_t "{\"version\": 1, \"password\": \"${admin_password}\"}"
+put_file "$setup_dir/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid": "Goldfish Test", "password": "test-wifi-password"}}'
 # The touchpad speed of desktop.json overrides TOUCHPAD_SPEED of school.env
 # (check 11b); the mouse speed stays the school's.
 put_file "$setup_dir/desktop.json" 0600 var_lib_t '{"version": 1,
@@ -678,15 +678,19 @@ for file in device network desktop netdrives; do
         fail "/etc/goldfish/config/${file}.json is missing or not JSON"
 done
 [ "$(vm_ssh "jq -r '.room + \"-\" + .number' /etc/goldfish/config/device.json")" = test-01 ] || fail "device.json does not name test-01"
-[ "$(vm_root_succeeds "test -e /etc/goldfish/config/secrets.json")" = no ] || fail "secrets.json was stored"
+[ "$(vm_root_succeeds "test -e /etc/goldfish/config/admin.json")" = no ] || fail "admin.json was stored"
+[ "$(vm_ssh "jq -r '.wifi | has(\"password\")' /etc/goldfish/config/network.json")" = false ] ||
+    fail "network.json was stored with the Wi-Fi password"
+[ "$(vm_ssh "jq -r .wifi.ssid /etc/goldfish/config/network.json")" = "Goldfish Test" ] ||
+    fail "network.json was not stored with its Wi-Fi name"
 [ "$(vm_root_succeeds "grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish /var/lib/goldfish")" = no ] ||
-    fail "a password of secrets.json is stored in /etc/goldfish or /var/lib/goldfish"
+    fail "a password of admin.json or network.json is stored in /etc/goldfish or /var/lib/goldfish"
 [ "$(vm_root_succeeds "test -e /etc/goldfish/device.env")" = no ] || fail "/etc/goldfish/device.env (version 1) was written"
 # The network drive tool runs in the users' sessions: schule must read it.
 [ "$(vm_ssh stat -c %a /etc/goldfish/config/netdrives.json)" = 644 ] || fail "netdrives.json is not mode 644"
 [ "$(as_schule "jq -r '.[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
     fail "schule cannot read netdrives.json"
-pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; no secrets.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
+pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; network.json without the Wi-Fi password, no admin.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
 # With netdrives.json, My files (netdrives/) opens its sign-in window at every
 # session start. The checks run as a device without it: the file is kept
 # aside in /root and only put back for the Read from stick of check 14a;
@@ -725,7 +729,10 @@ home_folders_check() {
     echo "$dirs" | tee "$artifacts/home-folders-$1.txt"
     as_schule "cat ~/.config/user-dirs.dirs ~/.config/gtk-3.0/bookmarks; ls -la ~ ~/Downloads" | tee -a "$artifacts/home-folders-$1.txt"
     grep -qx "DOWNLOAD=/var/home/schule/Downloads" <<< "$dirs" || fail "Downloads is not schule's download folder (home-folders-$1.txt)"
-    [ "$(grep -c "=/var/home/schule/\?$" <<< "$dirs")" = 7 ] ||
+    # Pictures and Videos are Downloads: screenshots and screen recordings.
+    grep -qx "PICTURES=/var/home/schule/Downloads" <<< "$dirs" && grep -qx "VIDEOS=/var/home/schule/Downloads" <<< "$dirs" ||
+        fail "Pictures and Videos of schule are not Downloads (home-folders-$1.txt)"
+    [ "$(grep -c "=/var/home/schule/\?$" <<< "$dirs")" = 5 ] ||
         fail "not every other standard folder of schule is the home itself (home-folders-$1.txt)"
     listing=$(vm_root "ls -A /var/home/schule")
     for name in Desktop Schreibtisch Documents Dokumente Music Musik Pictures Bilder Public Öffentlich Templates Vorlagen Videos Projects Projekte; do
@@ -762,7 +769,18 @@ for name in Dokumente Bilder Musik Videos; do
     grep -qw "$name" "$artifacts/files-downloads.txt" && fail "Files shows ${name} in its sidebar (files-downloads.png)"
 done
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
-pass "check 31a: schule has only Downloads among its standard folders (the others are the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it (home-folders-first-boot.txt, files-downloads.png)"
+pass "check 31a: schule has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it (home-folders-first-boot.txt, files-downloads.png)"
+# Shift+Print: GNOME Shell saves a screenshot of the whole screen at once,
+# to <Pictures>/Bildschirmfotos.
+wake_screen
+press shift-print
+sleep 5
+shot=$(vm_root "find /var/home/schule -name '*.png' -newer '/var/home/schule/Downloads/0 BITTE LESEN.txt' -path '*Bildschirmfotos*'" | head -n 1)
+echo "screenshot of schule: ${shot}"
+[ "${shot%/*}" = "/var/home/schule/Downloads/Bildschirmfotos" ] ||
+    fail "GNOME's screenshot did not land in Downloads/Bildschirmfotos (${shot:-none})"
+vm_root "rm -rf /var/home/schule/Downloads/Bildschirmfotos"
+pass "check 31a: a screenshot (Shift+Print) of schule lands in Downloads/Bildschirmfotos"
 
 # --- Stage 4: installing the apps at the first boot ---------------------------
 
@@ -2674,6 +2692,20 @@ mkdir -p "$work/ipp-a" "$work/ipp-b"
 ippeveprinter -p 8631 -r off -k -d "$work/ipp-a" "Goldfish A" > "$artifacts/ippeveprinter-a.log" 2>&1 &
 ippeveprinter -p 8632 -r off -k -d "$work/ipp-b" "Goldfish B" > "$artifacts/ippeveprinter-b.log" 2>&1 &
 sleep 2
+# Goldfish-B by its Bonjour (mDNS) name, as a printer without a fixed
+# address: the VM's Avahi announces goldfish-test-b.local for 10.0.2.2
+# (mdns-publish.py), and CUPS must resolve it (nss-mdns) to set it up.
+vm_ssh "cat > /tmp/goldfish-mdns-publish.py" < "$here/mdns-publish.py"
+vm_root "systemd-run --quiet --collect --unit=goldfish-test-mdns python3 -I /tmp/goldfish-mdns-publish.py goldfish-test-b.local 10.0.2.2"
+mdns_ok=false
+for _ in $(seq 10); do
+    vm_ssh "getent hosts goldfish-test-b.local" && { mdns_ok=true; break; }
+    sleep 2
+done
+if ! $mdns_ok; then
+    vm_root "systemctl status goldfish-test-mdns.service; grep ^hosts: /etc/nsswitch.conf; rpm -q nss-mdns avahi" || true
+    fail "goldfish-test-b.local (announced by Avahi on the VM) does not resolve"
+fi
 for port in 8631 8632; do
     timeout 5 bash -c "exec 3<> /dev/tcp/127.0.0.1/${port}" || fail "ippeveprinter does not listen on port ${port} (ippeveprinter-*.log)"
 done
@@ -2685,7 +2717,7 @@ rooms_json='{"version": 1,
   ],
   "printers": [
     {"name": "Goldfish-A", "uri": "ipp://10.0.2.2:8631/ipp/print", "description": "Printer A", "location": "Room test"},
-    {"name": "Goldfish-B", "uri": "ipp://10.0.2.2:8632/ipp/print", "description": "Printer B"}
+    {"name": "Goldfish-B", "uri": "ipp://goldfish-test-b.local:8632/ipp/print", "description": "Printer B"}
   ],
   "default_printers": ["Goldfish-B"]}'
 # Waits until goldfish-printers.service has run since a moment and prints the queues.
@@ -2747,11 +2779,13 @@ apply_json '{"device": {"version": 1, "room": "lab", "number": "02"}}'
 wait_printers "$since" "room lab" > "$artifacts/printers-room-lab.log"
 queues=$(lp_queues)
 [ "$queues" = "Goldfish-B " ] || fail "in room lab the queues are '${queues}', expected only Goldfish-B"
+vm_ssh "LC_ALL=C lpstat -v Goldfish-B" | grep -q 'ipp://goldfish-test-b.local:8632/ipp/print' ||
+    fail "Goldfish-B does not print to its mDNS name ipp://goldfish-test-b.local:8632/ipp/print"
 since=$(vm_ssh date +%s)
 apply_json '{"device": {"version": 1, "room": "test", "number": "02"}}'
 wait_printers "$since" "back in room test" > /dev/null
 [ "$(lp_queues)" = "Goldfish-A " ] || fail "back in room test the queues are '$(lp_queues)', expected only Goldfish-A"
-pass "check 27: renamed into room lab (not in the list) the device has only Goldfish-B (default_printers), back in room test only Goldfish-A"
+pass "check 27: renamed into room lab (not in the list) the device has only Goldfish-B (default_printers; set up by its mDNS name goldfish-test-b.local), back in room test only Goldfish-A"
 
 log "check 27: rooms.json with rooms only (no printers): automatic discovery again"
 since=$(vm_ssh date +%s)
@@ -2778,6 +2812,7 @@ sleep 5
 [ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run without rooms.json"
 vm_root "rm -rf /root/stick"
 kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
+vm_root "systemctl stop goldfish-test-mdns.service" || true
 pass "check 27: Read from stick without rooms.json: no queues, cups-browsed runs"
 
 log "check 28: apps.json removes an app of the image's list"
@@ -2860,7 +2895,7 @@ vm_root "cp -a /etc/goldfish/config /root/config.site && hostname > /root/hostna
     install -m 0644 /tmp/site-config/*.json /etc/goldfish/config/ && rm -f /etc/goldfish/config/wallpaper.jpg &&
     hostnamectl hostname r204-07 && /usr/libexec/goldfish/goldfish-apply-setup --firefox-policy-only &&
     install -d -m 0700 /root/stick-site && cp /tmp/site-config/*.json /root/stick-site/ && rm /root/stick-site/device.json &&
-    echo '{\"version\": 1, \"admin_password\": \"placeholder-not-shown\", \"wifi_password\": \"placeholder-not-shown\"}' > /root/stick-site/secrets.json &&
+    echo '{\"version\": 1, \"password\": \"placeholder-not-shown\"}' > /root/stick-site/admin.json &&
     rm -rf /tmp/site-config" || true
 sleep 10
 wake_screen
@@ -2915,7 +2950,7 @@ vm_root "rm -rf /etc/goldfish/config && mv /root/config.site /etc/goldfish/confi
 log "Device setup: only a new admin password (the boot menu password follows)"
 new_admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${new_admin_password}"
-apply_json "{\"secrets\": {\"version\": 1, \"admin_password\": \"${new_admin_password}\"}}"
+apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}}"
 admin_password=$new_admin_password
 [ "$(vm_ssh hostname)" = test-02 ] || fail "changing only the password changed the device name"
 grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work for sudo, or user.cfg is gone"

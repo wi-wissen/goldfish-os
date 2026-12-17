@@ -31,7 +31,7 @@ EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
-TOPICS = ["device", "network", "secrets", "apps", "desktop", "rooms", "netdrives"]
+TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
 E = html.escape
@@ -93,7 +93,7 @@ T["device"] = {
         "lead": "Gives one device its name, so that the installer asks nothing about it.",
         "purpose": [
             "The device is named <code>&lt;room&gt;-&lt;number&gt;</code>, for example <code>r204-07</code>. With <code>device.json</code> on the stick the installer takes room and number from the file and asks nothing.",
-            "<strong>Use it only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out: the installer then asks for room and number on every device, and with <a href=\"../rooms/\"><code>rooms.json</code></a> it offers the rooms as a list.",
+            "<strong>Use it only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out: the installer then asks for room and number on every device, and with <a href=\"../rooms/\"><code>rooms.json</code></a> it shows the school's rooms above the question.",
         ],
         "without": "The installer asks for room and number on every device.",
         "keys": [
@@ -106,7 +106,7 @@ T["device"] = {
         "lead": "Gibt einem Gerät seinen Namen, damit der Installer nicht danach fragt.",
         "purpose": [
             "Das Gerät heißt <code>&lt;Raum&gt;-&lt;Nummer&gt;</code>, zum Beispiel <code>r204-07</code>. Mit <code>device.json</code> auf dem Stick nimmt der Installer Raum und Nummer aus der Datei und fragt nicht.",
-            "<strong>Nur auf einem Stick für ein einzelnes Gerät verwenden.</strong> Jedes Gerät, das von diesem Stick installiert wird, bekommt denselben Namen. Für einen ganzen Raum die Datei weglassen: Dann fragt der Installer auf jedem Gerät nach Raum und Nummer, und mit <a href=\"../rooms/\"><code>rooms.json</code></a> bietet er die Räume als Liste an.",
+            "<strong>Nur auf einem Stick für ein einzelnes Gerät verwenden.</strong> Jedes Gerät, das von diesem Stick installiert wird, bekommt denselben Namen. Für einen ganzen Raum die Datei weglassen: Dann fragt der Installer auf jedem Gerät nach Raum und Nummer, und mit <a href=\"../rooms/\"><code>rooms.json</code></a> zeigt er die Räume der Schule über der Frage an.",
         ],
         "without": "Der Installer fragt auf jedem Gerät nach Raum und Nummer.",
         "keys": [
@@ -127,73 +127,73 @@ T["device"] = {
 
 T["network"] = {
     "en": {
-        "title": "Wi-Fi network",
-        "lead": "The Wi-Fi the devices join. Without it they use a network cable.",
+        "title": "Wi-Fi network and its password",
+        "lead": "The Wi-Fi the devices join, with its password. Without it they use a network cable.",
         "purpose": [
-            "The name of the Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, \"Enterprise\") is not supported.",
-            "The Wi-Fi password does not belong here but in <a href=\"../secrets/\"><code>secrets.json</code></a>; without it the installer asks for it on every device.",
+            "The Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, \"Enterprise\") is not supported.",
+            "The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read.",
         ],
         "without": "Network cable only (the same without <code>wifi</code>).",
         "keys": [
             ("wifi.ssid", "text", "The network's name, at most 32 bytes.", "required in <code>wifi</code>"),
+            ("wifi.password", "text", "8 to 63 characters, or <code>\"\"</code> for an open network.", "asked"),
             ("wifi.hidden", "<code>true</code> or <code>false</code>", "<code>true</code> if the network does not show its name.", "<code>false</code>"),
         ],
     },
     "de": {
-        "title": "WLAN",
-        "lead": "Das WLAN, mit dem sich die Geräte verbinden. Ohne die Datei nutzen sie ein Netzwerkkabel.",
+        "title": "WLAN und sein Passwort",
+        "lead": "Das WLAN, mit dem sich die Geräte verbinden, mit seinem Passwort. Ohne die Datei nutzen sie ein Netzwerkkabel.",
         "purpose": [
-            "Der Name des WLANs, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.",
-            "Das WLAN-Passwort gehört nicht hierher, sondern in <a href=\"../secrets/\"><code>secrets.json</code></a>; ohne es fragt der Installer auf jedem Gerät danach.",
+            "Das WLAN, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.",
+            "Das WLAN-Passwort steht in dieser Datei, beim Netz, zu dem es gehört. Ohne <code>password</code> fragt der Installer auf jedem Gerät danach. <strong>Mit dem Passwort enthält die Datei ein Geheimnis: den Stick sicher aufbewahren.</strong> Das Gerät behält seine Kopie der Datei ohne das Passwort; das Passwort steht nur in der WLAN-Verbindung, die nur das System lesen kann.",
         ],
         "without": "Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).",
         "keys": [
             ("wifi.ssid", "Text", "Der Name des Netzes, höchstens 32 Byte.", "Pflicht in <code>wifi</code>"),
+            ("wifi.password", "Text", "8 bis 63 Zeichen, oder <code>\"\"</code> für ein offenes Netz.", "wird gefragt"),
             ("wifi.hidden", "<code>true</code> oder <code>false</code>", "<code>true</code>, wenn das Netz seinen Namen nicht anzeigt.", "<code>false</code>"),
         ],
     },
-    "minimal": '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi" }\n}\n',
+    "minimal": '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "password": "our-wifi-password" }\n}\n',
     "mistakes": [
-        ({"en": "The password in network.json", "de": "Das Passwort in network.json"},
-         '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "password": "secret123" }\n}\n'),
+        ({"en": "A Wi-Fi password that is too short", "de": "Ein zu kurzes WLAN-Passwort"},
+         '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "password": "1234" }\n}\n'),
         ({"en": "\"yes\" instead of true", "de": "\"yes\" statt true"},
          '{\n  "version": 1,\n  "wifi": { "ssid": "School Wi-Fi", "hidden": "yes" }\n}\n'),
     ],
 }
 
-T["secrets"] = {
+T["admin"] = {
     "en": {
-        "title": "Admin password, Wi-Fi password",
-        "lead": "The passwords, so that the installer does not ask for them on every device.",
+        "title": "Admin password",
+        "lead": "The password of the account admin, so that the installer does not ask for it on every device.",
         "purpose": [
-            "<code>admin_password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu. <code>wifi_password</code> is the password of the Wi-Fi in <a href=\"../network/\"><code>network.json</code></a>.",
-            "The passwords are never stored on the device as a file, never shown and never logged. They are only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.",
+            "<code>password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu.",
+            "It is never stored on the device as a file, never shown and never logged. It is only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.",
         ],
-        "without": "The installer asks for the admin password on every device, and for the Wi-Fi password if <code>network.json</code> names a network.",
+        "without": "The installer asks for the admin password on every device.",
         "keys": [
-            ("admin_password", "text", "Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>.", "asked"),
-            ("wifi_password", "text", "8 to 63 characters, or <code>\"\"</code> for an open network.", "asked (only with a Wi-Fi network)"),
+            ("password", "text", "Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>.", "required"),
         ],
     },
     "de": {
-        "title": "Admin-Passwort, WLAN-Passwort",
-        "lead": "Die Passwörter, damit der Installer nicht auf jedem Gerät danach fragt.",
+        "title": "Admin-Passwort",
+        "lead": "Das Passwort des Kontos admin, damit der Installer nicht auf jedem Gerät danach fragt.",
         "purpose": [
-            "<code>admin_password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs. <code>wifi_password</code> ist das Passwort des WLANs aus <a href=\"../network/\"><code>network.json</code></a>.",
-            "Die Passwörter werden auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Sie stehen nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.",
+            "<code>password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs.",
+            "Es wird auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Es steht nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.",
         ],
-        "without": "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.",
+        "without": "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.",
         "keys": [
-            ("admin_password", "Text", "Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>.", "wird gefragt"),
-            ("wifi_password", "Text", "8 bis 63 Zeichen, oder <code>\"\"</code> für ein offenes Netz.", "wird gefragt (nur mit WLAN)"),
+            ("password", "Text", "Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>.", "Pflicht"),
         ],
     },
-    "minimal": '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42"\n}\n',
+    "minimal": '{\n  "version": 1,\n  "password": "Choose-a-good-one-42"\n}\n',
     "mistakes": [
         ({"en": "The example password left in", "de": "Das Beispielpasswort nicht geändert"},
-         '{\n  "version": 1,\n  "admin_password": "change-me"\n}\n'),
-        ({"en": "A Wi-Fi password that is too short", "de": "Ein zu kurzes WLAN-Passwort"},
-         '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42",\n  "wifi_password": "1234"\n}\n'),
+         '{\n  "version": 1,\n  "password": "change-me"\n}\n'),
+        ({"en": "The key of an older example", "de": "Der Schlüssel eines älteren Beispiels"},
+         '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42"\n}\n'),
     ],
 }
 
@@ -308,18 +308,19 @@ T["desktop"] = {
 T["rooms"] = {
     "en": {
         "title": "Rooms and their printers",
-        "lead": "The school's rooms, offered as a list in the installer, and the printers of each room.",
+        "lead": "The school's rooms, shown in the installer, and the printers of each room.",
         "purpose": [
-            "With <code>rooms.json</code> the installer shows the rooms as a numbered list: type the number of the room, or 0 for another room and then its name. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
+            "With <code>rooms.json</code> the installer shows its rooms above the room question, for example <em>Preconfigured rooms (rooms.json): lab, test, r204</em>. The room is typed as always: a room of the list gets its printers, any other name in letters and digits is accepted as another room. Each device sets up the printers of its room; the first one is its default printer. A room that is not in the list gets <code>default_printers</code>. A printer can belong to several rooms.",
             "Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria; nearly every network printer since about 2015 does) and must be reachable from the device.",
-            "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only offers the room list and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
+            "A printer without a fixed IP address can be named by its Bonjour (mDNS) host name, for example <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. The host name ending in <code>.local</code> is on the printer's network page or configuration report (often called <em>Hostname</em> or <em>mDNS name</em>); it is not the longer service name that print dialogs list. Such names work only within one network: the printer and the devices must be in the same network segment (not separated by a router or VLAN).",
+            "<strong>As soon as the file lists printers, the automatic search for printers in the network is off</strong> on every device, also in a room without printers. A file with rooms only shows its rooms in the installer and leaves the automatic search on. Without the file every printer that announces itself in the network appears.",
         ],
         "without": "The room is typed during the installation; printers are found in the network automatically.",
         "keys": [
             ("rooms[].name", "text", "The room as in the device name: letters a-z and digits; unique.", "required"),
             ("rooms[].printers", "list of printer names", "The room's printers; the first is the default printer. Each must be in <code>printers</code>.", "no printer"),
             ("printers[].name", "text", "Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces; unique.", "required"),
-            ("printers[].uri", "text", "<code>ipp://</code> or <code>ipps://</code> address of the printer.", "required"),
+            ("printers[].uri", "text", "<code>ipp://</code> or <code>ipps://</code> address of the printer, with its IP address or its <code>.local</code> name.", "required"),
             ("printers[].description", "text", "Name shown in print dialogs.", "the queue name"),
             ("printers[].location", "text", "Location shown in print dialogs.", "empty"),
             ("default_printers", "list of printer names", "The printers of a device whose room is not in <code>rooms</code>.", "no printer"),
@@ -328,18 +329,19 @@ T["rooms"] = {
     },
     "de": {
         "title": "Räume und ihre Drucker",
-        "lead": "Die Räume der Schule, im Installer als Liste angeboten, und die Drucker jedes Raums.",
+        "lead": "Die Räume der Schule, im Installer angezeigt, und die Drucker jedes Raums.",
         "purpose": [
-            "Mit <code>rooms.json</code> zeigt der Installer die Räume als nummerierte Liste: die Nummer des Raums eintippen, oder 0 für einen anderen Raum und dann seinen Namen. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
+            "Mit <code>rooms.json</code> zeigt der Installer die Räume über der Frage nach dem Raum an, zum Beispiel <em>Vorkonfigurierte Räume (rooms.json): lab, test, r204</em>. Der Raum wird wie immer eingetippt: Ein Raum aus der Liste bekommt seine Drucker, jeder andere Name aus Buchstaben und Ziffern gilt als anderer Raum. Jedes Gerät richtet die Drucker seines Raums ein; der erste ist sein Standarddrucker. Ein Raum, der nicht in der Liste steht, bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.",
             "Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria; das kann fast jeder Netzwerkdrucker seit etwa 2015) und vom Gerät aus erreichbar sein.",
-            "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen bietet die Raumliste an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
+            "Ein Drucker ohne feste IP-Adresse kann über seinen Bonjour-Namen (mDNS) angegeben werden, zum Beispiel <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Der Hostname mit der Endung <code>.local</code> steht auf der Netzwerkseite des Druckers oder in seinem Konfigurationsbericht (oft <em>Hostname</em> oder <em>mDNS-Name</em>); gemeint ist nicht der längere Dienstname, den Druckdialoge anzeigen. Solche Namen gelten nur in einem Netz: Drucker und Geräte müssen im selben Netzwerksegment sein (nicht durch einen Router oder ein VLAN getrennt).",
+            "<strong>Sobald die Datei Drucker nennt, ist die automatische Suche nach Druckern im Netz aus</strong>, auf jedem Gerät, auch in einem Raum ohne Drucker. Eine Datei nur mit Räumen zeigt ihre Räume im Installer an und lässt die automatische Suche an. Ohne die Datei erscheint jeder Drucker, der sich im Netz meldet.",
         ],
         "without": "Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.",
         "keys": [
             ("rooms[].name", "Text", "Der Raum wie im Gerätenamen: Buchstaben a-z und Ziffern; eindeutig.", "Pflicht"),
             ("rooms[].printers", "Liste von Druckernamen", "Die Drucker des Raums; der erste ist der Standarddrucker. Jeder muss in <code>printers</code> stehen.", "kein Drucker"),
             ("printers[].name", "Text", "Name der Warteschlange: Buchstaben, Ziffern, <code>-</code>, <code>_</code>, <code>.</code>, keine Leerzeichen; eindeutig.", "Pflicht"),
-            ("printers[].uri", "Text", "<code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers.", "Pflicht"),
+            ("printers[].uri", "Text", "<code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers, mit seiner IP-Adresse oder seinem <code>.local</code>-Namen.", "Pflicht"),
             ("printers[].description", "Text", "Name in den Druckdialogen.", "der Name der Warteschlange"),
             ("printers[].location", "Text", "Standort in den Druckdialogen.", "leer"),
             ("default_printers", "Liste von Druckernamen", "Die Drucker eines Geräts, dessen Raum nicht in <code>rooms</code> steht.", "kein Drucker"),
@@ -440,13 +442,12 @@ OVERVIEW = {
         ],
         "later_head": "Changing the settings of installed devices",
         "later": [
-            "Each device keeps its files, without <code>secrets.json</code>. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.",
-            "Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> or <code>secrets.json</code> the device keeps its Wi-Fi and passwords.",
-            "Devices installed with an earlier stick (with the file <code>goldfish.env</code>) convert their settings once by themselves at the first start after the update. An earlier stick with <code>goldfish.env</code> no longer works with the current installer: use the files on these pages instead.",
+            "Each device keeps its files, without <code>admin.json</code> and without the Wi-Fi password. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.",
+            "Apps, rooms and printers, and network drives change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password.",
         ],
         "windows_head": "Editing the files on Windows",
         "windows": [
-            "Open the files with Notepad (right-click, <em>Open with</em>). Save them as <strong>UTF-8</strong>, Notepad's default; a file saved as \u201cUnicode\u201d (UTF-16) is refused with a message.",
+            "Open the files with Notepad (right-click, <em>Open with</em>). <strong>UTF-8</strong>, Notepad's default, is best; a file saved as \u201cUnicode\u201d (UTF-16) works too.",
             "If Windows hides file extensions, a copy may end up as <code>apps.json.txt</code>. That is fine: the installer reads it as <code>apps.json</code>. Upper or lower case in the name does not matter either.",
             "The wallpaper picture goes next to <code>desktop.json</code>, under the name the file gives, for example <code>wallpaper.jpg</code>.",
             "Eject the stick in Windows before you pull it, so that the files are written completely.",
@@ -475,13 +476,12 @@ OVERVIEW = {
         ],
         "later_head": "Die Einstellungen installierter Geräte ändern",
         "later": [
-            "Jedes Gerät behält seine Dateien, ohne <code>secrets.json</code>. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.",
-            "Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> oder <code>secrets.json</code> behält das Gerät sein WLAN und seine Passwörter.",
-            "Geräte, die mit einem früheren Stick installiert wurden (mit der Datei <code>goldfish.env</code>), stellen ihre Einstellungen beim ersten Start nach dem Update einmal von selbst um. Ein früherer Stick mit <code>goldfish.env</code> funktioniert mit dem aktuellen Installer nicht mehr: stattdessen die Dateien dieser Seiten verwenden.",
+            "Jedes Gerät behält seine Dateien, ohne <code>admin.json</code> und ohne das WLAN-Passwort. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.",
+            "Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort.",
         ],
         "windows_head": "Die Dateien unter Windows bearbeiten",
         "windows": [
-            "Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als \u201eUnicode\u201c (UTF-16) gespeicherte Datei wird mit einer Meldung abgelehnt.",
+            "Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Am besten als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als \u201eUnicode\u201c (UTF-16) gespeicherte Datei geht auch.",
             "Blendet Windows Dateiendungen aus, heißt eine Kopie womöglich <code>apps.json.txt</code>. Das ist in Ordnung: Der Installer liest sie als <code>apps.json</code>. Groß- und Kleinschreibung im Namen spielen ebenfalls keine Rolle.",
             "Das Hintergrundbild gehört neben <code>desktop.json</code>, unter dem Namen, den die Datei nennt, zum Beispiel <code>wallpaper.jpg</code>.",
             "Den Stick in Windows auswerfen, bevor er abgezogen wird, damit die Dateien vollständig geschrieben sind.",

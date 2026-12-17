@@ -60,7 +60,7 @@
           <li><a href="../../de/config/" aria-current="page">Überblick</a></li>
           <li><a href="../../de/config/device/"><code>device.json</code></a></li>
           <li><a href="../../de/config/network/"><code>network.json</code></a></li>
-          <li><a href="../../de/config/secrets/"><code>secrets.json</code></a></li>
+          <li><a href="../../de/config/admin/"><code>admin.json</code></a></li>
           <li><a href="../../de/config/apps/"><code>apps.json</code></a></li>
           <li><a href="../../de/config/desktop/"><code>desktop.json</code></a></li>
           <li><a href="../../de/config/rooms/"><code>rooms.json</code></a></li>
@@ -102,8 +102,8 @@
         </div>
         <ul class="config-overview">
           <li class="card" id="device"><a href="device/"><code>device.json</code></a><span>Raum und Nummer eines Geräts</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach Raum und Nummer.</span></li>
-          <li class="card" id="network"><a href="network/"><code>network.json</code></a><span>WLAN</span><span class="without"><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</span></li>
-          <li class="card" id="secrets"><a href="secrets/"><code>secrets.json</code></a><span>Admin-Passwort, WLAN-Passwort</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort und, wenn <code>network.json</code> ein Netz nennt, nach dem WLAN-Passwort.</span></li>
+          <li class="card" id="network"><a href="network/"><code>network.json</code></a><span>WLAN und sein Passwort</span><span class="without"><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</span></li>
+          <li class="card" id="admin"><a href="admin/"><code>admin.json</code></a><span>Admin-Passwort</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.</span></li>
           <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die App-Liste des Systems.</span></li>
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
           <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</span></li>
@@ -128,9 +128,8 @@
           <h2 id="later-title">Die Einstellungen installierter Geräte ändern</h2>
         </div>
         <div class="card prose">
-          <p>Jedes Gerät behält seine Dateien, ohne <code>secrets.json</code>. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.</p>
-          <p>Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> oder <code>secrets.json</code> behält das Gerät sein WLAN und seine Passwörter.</p>
-          <p>Geräte, die mit einem früheren Stick installiert wurden (mit der Datei <code>goldfish.env</code>), stellen ihre Einstellungen beim ersten Start nach dem Update einmal von selbst um. Ein früherer Stick mit <code>goldfish.env</code> funktioniert mit dem aktuellen Installer nicht mehr: stattdessen die Dateien dieser Seiten verwenden.</p>
+          <p>Jedes Gerät behält seine Dateien, ohne <code>admin.json</code> und ohne das WLAN-Passwort. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.</p>
+          <p>Apps, Räume und Drucker sowie Netzlaufwerke ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort.</p>
         </div>
       </div>
     </section>
@@ -142,7 +141,7 @@
         </div>
         <div class="card prose">
           <ul>
-            <li>Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als „Unicode“ (UTF-16) gespeicherte Datei wird mit einer Meldung abgelehnt.</li>
+            <li>Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Am besten als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als „Unicode“ (UTF-16) gespeicherte Datei geht auch.</li>
             <li>Blendet Windows Dateiendungen aus, heißt eine Kopie womöglich <code>apps.json.txt</code>. Das ist in Ordnung: Der Installer liest sie als <code>apps.json</code>. Groß- und Kleinschreibung im Namen spielen ebenfalls keine Rolle.</li>
             <li>Das Hintergrundbild gehört neben <code>desktop.json</code>, unter dem Namen, den die Datei nennt, zum Beispiel <code>wallpaper.jpg</code>.</li>
             <li>Den Stick in Windows auswerfen, bevor er abgezogen wird, damit die Dateien vollständig geschrieben sind.</li>

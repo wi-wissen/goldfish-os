@@ -4,11 +4,11 @@
 # (see goldfish-apply-setup).
 #
 # The installer writes the package's JSON files (device.json with the room
-# and number it asked for, secrets.json with the passwords) and the
-# wallpaper, if desktop.json names one, to /var/lib/goldfish/setup/. An
+# and number it asked for, admin.json and network.json with the passwords)
+# and the wallpaper, if desktop.json names one, to /var/lib/goldfish/setup/. An
 # installer stick of version 1 writes goldfish.env instead, which is
 # converted. That directory must be created with mode 0700 and owned by
-# root, because secrets.json holds passwords.
+# root, because admin.json and network.json hold passwords.
 #
 # After a successful run the directory is deleted; its files are overwritten
 # first (shred), so that the passwords do not stay readable in
