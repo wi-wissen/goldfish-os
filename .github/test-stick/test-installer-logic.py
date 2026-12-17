@@ -11,7 +11,8 @@
   file, line and reason in English and German, before anything else; a
   stick with only the goldfish.env of version 1 gets its own message.
   The device checks with the same goldfish_config.py. Also the conversion
-  of version 1 settings (migration) and the printer choice per room.
+  of version 1 settings (migration), the room list and the printer choice
+  per room of rooms.json.
 - inventory-add: header line, CRLF, the line of a failed earlier attempt is
   replaced, other lines stay.
 - Texts: every text of goldfish-installer exists in English and German (for
@@ -154,9 +155,11 @@ GOOD_STICK = {
     "Desktop.JSON": '{"version": 1, "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}],'
                     ' "wallpaper": "wallpaper.jpg", "pointer": {"touchpad_speed": 0.3}}',
     "wallpaper.jpg": b"\xff\xd8\xff\xe0" + b"\0" * 100,
-    "printers.json": '{"version": 1, "printers": [{"name": "Room-204", "uri": "ipp://192.168.10.25/ipp/print"},'
-                     ' {"name": "Staff", "uri": "ipps://printer.school.example/ipp/print"}],'
-                     ' "rooms": {"204": ["Room-204", "Staff"], "default": ["Staff"]}}',
+    "rooms.json": '{"version": 1, "rooms": [{"name": "204", "printers": ["Room-204", "Staff"]},'
+                  ' {"name": "Lab", "teacher_pc": "lab-01"}],'
+                  ' "printers": [{"name": "Room-204", "uri": "ipp://192.168.10.25/ipp/print"},'
+                  ' {"name": "Staff", "uri": "ipps://printer.school.example/ipp/print"}],'
+                  ' "default_printers": ["Staff"]}',
     "netdrives.json": '[{"name": "Schulserver", "domain": "LOPSGY", "drives": [{"name": "Eigene Dateien",'
                       ' "url": "smb://server/{user}$"}, {"name": "Tausch", "url": "davs://cloud.example/tausch"}]}]',
     "notes.txt": "unknown files are ignored",
@@ -182,11 +185,16 @@ BAD_FILES = {
     "unknown key": ({"apps.json": '{"version": 1,\n"appz": []}'}, "apps.json", 2, "appz"),
     "bad Flatpak ID": ({"apps.json": '{"version": 1, "add": [\n"firefox"]}'}, "apps.json", 2, ""),
     "http flatpakref": ({"apps.json": '{"version": 1, "add": [\n"http://x.org/a.flatpakref"]}'}, "apps.json", 2, ""),
-    "printer with http URI": ({"printers.json": '{"version": 1, "printers": [{"name": "A",\n'
-                                                '"uri": "http://10.0.0.5/"}]}'}, "printers.json", 2, ""),
-    "room rule with unknown printer": ({"printers.json": '{"version": 1, "printers": [{"name": "A", "uri": '
-                                                         '"ipp://p/ipp/print"}],\n"rooms": {"204": ["B"]}}'},
-                                       "printers.json", 2, "B"),
+    "printer with http URI": ({"rooms.json": '{"version": 1, "printers": [{"name": "A",\n'
+                                             '"uri": "http://10.0.0.5/"}]}'}, "rooms.json", 2, ""),
+    "room with unknown printer": ({"rooms.json": '{"version": 1, "printers": [{"name": "A", "uri": '
+                                                 '"ipp://p/ipp/print"}],\n"rooms": [{"name": "204", "printers": ["B"]}]}'},
+                                  "rooms.json", 2, "B"),
+    "default printer unknown": ({"rooms.json": '{"version": 1,\n"default_printers": ["B"]}'}, "rooms.json", 2, "B"),
+    "room listed twice": ({"rooms.json": '{"version": 1, "rooms": [{"name": "204"},\n{"name": "204"}]}'},
+                          "rooms.json", 2, "twice"),
+    "room with a space": ({"rooms.json": '{"version": 1, "rooms": [\n{"name": "R 204"}]}'}, "rooms.json", 2, "R 204"),
+    "rooms as an object (old form)": ({"rooms.json": '{"version": 1,\n"rooms": {"204": ["A"]}}'}, "rooms.json", 2, "rooms"),
     "netdrive with ftp": ({"netdrives.json": '[{"name": "S", "drives": [\n{"name": "D", "url": "ftp://s/x"}]}]'},
                           "netdrives.json", 2, ""),
     "netdrive with unknown placeholder": ({"netdrives.json": '[{"name": "S", "drives": [\n'
@@ -216,7 +224,7 @@ def test_config():
         code, out = run_config("copy", stick, target)
         files = sorted(os.listdir(target)) if os.path.isdir(target) else []
         check(code == 0 and files == ["apps.json", "desktop.json", "device.json", "netdrives.json",
-                                      "network.json", "printers.json", "secrets.json", "wallpaper.jpg"],
+                                      "network.json", "rooms.json", "secrets.json", "wallpaper.jpg"],
               f"config: a package with BOM, CRLF, .json.txt and upper case names is copied ({out})")
         check(all(os.stat(os.path.join(target, f)).st_mode & 0o777 == 0o600 for f in files),
               "config: the copies in memory have mode 0600")
@@ -224,6 +232,10 @@ def test_config():
               run_config("get", target, "secrets", "wifi_password")[1] == "pass #word",
               "config: get reads a flag and a password with # and spaces")
         check(run_config("check-final", target)[0] == 0, "config: check-final accepts the complete package")
+        code, out = run_config("rooms", target)
+        check(code == 0 and out.splitlines() == ["204", "lab"],
+              f"config: rooms lists the rooms of rooms.json in lower case, a room with an unknown key included ({out!r})")
+        check(run_config("rooms", tmp)[1] == "", "config: rooms prints nothing without rooms.json")
         os.remove(os.path.join(target, "device.json"))
         code, out = run_config("check-final", target)
         check(code == 1 and "device.json" in out, "config: check-final refuses a package without device.json")
@@ -247,9 +259,9 @@ def test_config():
 
         # All problems of all files at once.
         write_stick(stick, {"device.json": BAD_FILES["bad room"][0]["device.json"],
-                            "printers.json": BAD_FILES["printer with http URI"][0]["printers.json"]})
+                            "rooms.json": BAD_FILES["printer with http URI"][0]["rooms.json"]})
         code, out = run_config("copy", stick, target)
-        check(code == 1 and "device.json" in out and "printers.json" in out,
+        check(code == 1 and "device.json" in out and "rooms.json" in out,
               "config: problems of several files are listed together")
 
         write_stick(stick, {"goldfish.env": "ADMIN_PASSWORD=Geheim123\n"})
@@ -277,12 +289,13 @@ def test_config():
     check(config.package_from_env({"WIFI_SSID": ""})["network"] == {"version": 1},
           "config: WIFI_SSID=\"\" converts to network.json without Wi-Fi")
 
-    printers = json.loads(GOOD_STICK["printers.json"])
-    check([p["name"] for p in config.printers_for_room(printers, "204")] == ["Room-204", "Staff"] and
-          [p["name"] for p in config.printers_for_room(printers, "101")] == ["Staff"] and
-          [p["name"] for p in config.printers_for_room({"printers": printers["printers"]}, "101")]
-          == ["Room-204", "Staff"],
-          "config: printers per room, the default rule, and all printers without rules")
+    rooms = json.loads(GOOD_STICK["rooms.json"])
+    check([p["name"] for p in config.printers_for_room(rooms, "204")] == ["Room-204", "Staff"] and
+          [p["name"] for p in config.printers_for_room(rooms, "lab")] == [] and
+          [p["name"] for p in config.printers_for_room(rooms, "101")] == ["Staff"] and
+          [p["name"] for p in config.printers_for_room({"printers": rooms["printers"]}, "101")] == [],
+          "config: printers per room, a listed room without printers, default_printers for another room, "
+          "none without default_printers")
     apps = {"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}
     with tempfile.NamedTemporaryFile("w", suffix=".list") as image_list:
         image_list.write("# image\norg.mozilla.firefox\norg.gnome.Calculator\n")

@@ -10,14 +10,18 @@
 #               drive as Notepad saves it (BOM, CRLF): secrets.json
 #               (generated passwords), network.json (hidden Wi-Fi),
 #               desktop.json (bookmarks, wallpaper.jpg: plain magenta, unlike
-#               any default wallpaper), netdrives.json, and the examples
+#               any default wallpaper), rooms.json (a list without r204:
+#               the kernel arguments still answer the questions),
+#               netdrives.json, and the examples
 #               folder the stick ships with (ignored). The stick is pulled
 #               (QEMU monitor) when the installer asks for it.
 # MODE network: boot menu entry "Install over the network" (on the network
 #               stick its only entry; on the full stick chosen with the arrow
-#               key); no configuration files on the stick, so the test types
-#               the admin password, room vr1 and number 03 on the VM's
-#               keyboard (without network.json there is no Wi-Fi question). The VM has a second internal disk, so the
+#               key); of the configuration files only rooms.json on the
+#               stick, so the test types the admin password, chooses "other
+#               room" (0) in the room list, types room vr1 and number 03 on
+#               the VM's keyboard (without network.json there is no Wi-Fi
+#               question). The VM has a second internal disk, so the
 #               installer asks which disk to use; the test types 1 (the NVMe
 #               disk). The stick is pulled as soon as the installer says so;
 #               the image then comes from the registry (QEMU user network, by
@@ -33,7 +37,8 @@
 #               say that the source cannot be reached, why and which hosts
 #               the web filter must let through, and erase nothing.
 # MODE bad-config: (network stick) a device.json with a comma too many and
-#               a printers.json with a printer address that is not ipp:// on
+#               a rooms.json with a printer address that is not ipp:// and a
+#               room naming a printer that is not defined on
 #               the GOLDFISH drive: the installer must stop with its message
 #               (file, line, reason for both) before asking anything. The console is
 #               80 columns wide here (kernel argument video=efifb:640x480,
@@ -226,7 +231,8 @@ if [ "$mode" = bad-config ]; then
     test_args+=" video=efifb:640x480"
 fi
 if [ "$mode" = blocked ]; then
-    test_args+=" goldfish.room=test goldfish.number=02"
+    # Only the number: the room is chosen from the list of rooms.json.
+    test_args+=" goldfish.number=02"
 fi
 # The untrusted host (see the top of this file).
 untrusted_host='' untrusted_source=''
@@ -314,6 +320,11 @@ if [ "$mode" = stick ]; then
   ],
   "wallpaper": "wallpaper.jpg"
 }'
+    # r204 (from the kernel arguments) is not in the list: no question.
+    put_config rooms.json '{
+  "version": 1,
+  "rooms": [ { "name": "r101" }, { "name": "r102" } ]
+}'
     put_config netdrives.json '[
   {
     "name": "Schulserver",
@@ -335,21 +346,39 @@ fi
 if [ "$mode" = blocked ]; then
     put_config secrets.json "{\"version\": 1, \"admin_password\": \"${admin_password}\"}"
 fi
+if [ "$mode" = blocked ] || [ "$mode" = network ]; then
+    # The room list; "test" (blocked) is chosen from it, vr1 (network) is
+    # another room. A room may carry keys this image does not know.
+    put_config rooms.json '{
+  "version": 1,
+  "rooms": [
+    { "name": "lab", "printers": ["Lab-Printer"] },
+    { "name": "test", "teacher_pc": "test-01" },
+    { "name": "r204" }
+  ],
+  "printers": [ { "name": "Lab-Printer", "uri": "ipp://10.0.2.2:8631/ipp/print" } ],
+  "default_printers": ["Lab-Printer"]
+}'
+fi
 if [ "$mode" = bad-config ]; then
-    # A comma too many after the last value (line 4), and a printer address
-    # with http:// (line 6): both must be named.
+    # A comma too many after the last value (line 4), a printer address
+    # with http:// (line 6) and a room naming a printer that is not defined
+    # (line 10): all must be named.
     put_config device.json '{
   "version": 1,
   "room": "r204",
   "number": "07",
 }'
-    put_config printers.json '{
+    put_config rooms.json '{
   "version": 1,
   "printers": [
     {
       "name": "Room-204",
       "uri": "http://192.168.10.25/"
     }
+  ],
+  "rooms": [
+    { "name": "r204", "printers": ["Room-205"] }
   ]
 }'
 fi
@@ -447,21 +476,23 @@ if [ "$mode" = bad-config ]; then
     # line after it (5).
     grep -a -q -E 'STATE config-invalid: .*device\.json, (line|Zeile) [45]: ' "$artifacts/installer.log" ||
         fail "the installer did not name the comma too many in device.json"
-    grep -a -q -E 'STATE config-invalid: .*printers\.json, (line|Zeile) 6: .*http://192\.168\.10\.25/' "$artifacts/installer.log" ||
-        fail "the installer did not name the printer address in printers.json"
+    grep -a -q -E 'STATE config-invalid: .*rooms\.json, (line|Zeile) 6: .*http://192\.168\.10\.25/' "$artifacts/installer.log" ||
+        fail "the installer did not name the printer address in rooms.json"
+    grep -a -q -E 'STATE config-invalid: .*rooms\.json, (line|Zeile) 10: .*Room-205' "$artifacts/installer.log" ||
+        fail "the installer did not name the undefined printer Room-205 in rooms.json"
     grep -a -E 'STATE (questions|summary|installing)' "$artifacts/installer.log" &&
         fail "the installer went on with configuration files that cannot be used"
     if $german; then
         check_screen 02-bad-config.png --columns 80 --rule --margin --forbid 'STATE failed' --forbid '[a-zß]Ä' \
             --expect "Die Konfigurationsdateien auf dem Stick lassen sich so nicht verwenden:" \
             --expect "device.json, Zeile" --expect "ein Komma zu viel" \
-            --expect "printers.json, Zeile 6:" --expect "Es wurde nichts verändert." \
+            --expect "rooms.json, Zeile 6:" --expect "rooms.json, Zeile 10:" --expect "Es wurde nichts verändert." \
             --expect "Letzte Einträge im Protokoll:" --expect "Oder das Gerät ausschalten."
     else
         check_screen 02-bad-config.png --columns 80 --rule --margin --forbid 'STATE failed' \
             --expect "The configuration files on the stick cannot be used:" \
             --expect "device.json, line" --expect "a comma too many" \
-            --expect "printers.json, line 6:" --expect "Nothing was changed." \
+            --expect "rooms.json, line 6:" --expect "rooms.json, line 10:" --expect "Nothing was changed." \
             --expect "Last entries of the log:" --expect "or switch the device off."
     fi
     [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
@@ -478,6 +509,16 @@ if [ "$mode" = network ]; then
     type_line "$admin_password"
     wait_for 'STATE questions' 2 "the questions"
     sleep 2
+    screenshot 03a-room-list.png
+    if $german; then
+        check_screen 03a-room-list.png --rule --margin --expect "Räume aus rooms.json:" \
+            --expect "1  lab" --expect "2  test" --expect "0  anderer Raum (Namen eingeben)"
+    else
+        check_screen 03a-room-list.png --rule --margin --expect "Rooms of rooms.json:" \
+            --expect "1  lab" --expect "2  test" --expect "0  other room (type its name)"
+    fi
+    type_line 0
+    sleep 1
     type_line vr1
     type_text 03
     sleep 1
@@ -494,6 +535,21 @@ if [ "$mode" = network ]; then
     enter
 fi
 
+if [ "$mode" = blocked ]; then
+    # The room from the list of rooms.json: 2 is "test".
+    wait_for 'STATE questions' 3 "the room question"
+    sleep 2
+    type_text 2
+    sleep 1
+    screenshot 03-room-choice.png
+    enter
+    wait_for 'room: test' 1 "the room chosen from the list"
+    sleep 1
+    type_text 02
+    sleep 1
+    enter
+fi
+
 wait_for 'STATE summary' 3 "the summary"
 sleep 1
 screenshot 04-summary.png
@@ -506,7 +562,7 @@ else
 fi
 if [ "$mode" = stick ]; then
     check_screen 04-summary.png --rule --margin \
-        --expect "network.json, secrets.json, desktop.json, netdrives.json, wallpaper.jpg"
+        --expect "network.json, secrets.json, desktop.json, rooms.json, netdrives.json, wallpaper.jpg"
 fi
 
 if [ "$mode" = blocked ]; then
@@ -707,7 +763,7 @@ if [ "$mode" = stick ]; then
     [ "$installed_sum" = "$wallpaper_sum" ] ||
         fail "/etc/goldfish/config/wallpaper.jpg (${installed_sum}) is not the stick's wallpaper (${wallpaper_sum})"
     pass "/etc/goldfish/config/wallpaper.jpg is the stick's magenta wallpaper (sha256 ${installed_sum})"
-    for file in device network desktop netdrives; do
+    for file in device network desktop rooms netdrives; do
         sudo python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$config_dir/$file.json" ||
             fail "/etc/goldfish/config/$file.json is missing or not JSON"
     done
@@ -721,7 +777,7 @@ if [ "$mode" = stick ]; then
         fail "a password from secrets.json is stored in /etc/goldfish/config"
     fi
     sudo test ! -e "$config_dir/secrets.json" || fail "secrets.json was stored"
-    pass "/etc/goldfish/config holds device, network, desktop and netdrives.json (0644) from the stick; no secrets.json, no password"
+    pass "/etc/goldfish/config holds device, network, desktop, rooms and netdrives.json (0644) from the stick; no secrets.json, no password"
     share=$(python3 "$here/wallpaper-colour.py" "$artifacts/07-desktop-later.png")
     awk -v s="$share" 'BEGIN { exit !(s >= 0.6) }' ||
         fail "the desktop does not show the stick's wallpaper (magenta share ${share})"

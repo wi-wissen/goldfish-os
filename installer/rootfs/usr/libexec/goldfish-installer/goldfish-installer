@@ -5,14 +5,16 @@
 # What it does, in this order:
 #   1. Checks the configuration package on the stick's GOLDFISH drive (the
 #      JSON files device.json, network.json, secrets.json, apps.json,
-#      desktop.json, printers.json, netdrives.json, all optional, see
+#      desktop.json, rooms.json, netdrives.json, all optional, see
 #      goldfish_config.py) and copies it, with the wallpaper desktop.json
 #      names, into memory. A file that cannot be used stops the installation
 #      here, with the file, the line and the reason. Without the admin
 #      password in secrets.json it asks for it, and for the Wi-Fi password if
 #      network.json names a Wi-Fi but secrets.json has no password for it.
 #   2. Asks for room and number (skipped if the kernel arguments
-#      goldfish.room= and goldfish.number= are given, or device.json).
+#      goldfish.room= and goldfish.number= are given, or device.json). With
+#      rooms.json the room is chosen from its list, or "other room" for
+#      free input (such a room gets the default printers).
 #   3. Chooses the internal disk; if there is more than one, asks which.
 #      Shows the device name and the target disk for five seconds; any key
 #      cancels.
@@ -384,12 +386,63 @@ ask_missing_secrets() {
 
 valid_name_part() { [[ "$1" =~ ^[A-Za-z0-9]+$ ]]; }
 
+# The rooms of rooms.json on the stick (lower case), if any.
+room_list=()
+load_room_list() {
+    local name
+    room_list=()
+    while IFS= read -r name; do
+        [ -n "$name" ] && room_list+=("$name")
+    done < <(cfg rooms)
+}
+
+# With rooms.json: the rooms as a numbered list in columns, and 0 for a
+# room that is not in the list. Sets room, or leaves it empty for "other".
+choose_room() {
+    local i width=0 cell per_line line="" answer
+    for i in "${!room_list[@]}"; do
+        [ "${#room_list[i]}" -gt "$width" ] && width=${#room_list[i]}
+    done
+    cell=$((width + 7))
+    per_line=$(((columns - 1) / cell))
+    [ "$per_line" -ge 1 ] || per_line=1
+    say "$(t "Rooms of rooms.json:" "Räume aus rooms.json:")"
+    for i in "${!room_list[@]}"; do
+        line+=$(printf '%5d  %-*s' $((i + 1)) "$width" "${room_list[i]}")
+        if [ $(((i + 1) % per_line)) = 0 ]; then
+            printf '%s\n' "${line%"${line##*[! ]}"}"
+            line=""
+        fi
+    done
+    [ -z "$line" ] || printf '%s\n' "${line%"${line##*[! ]}"}"
+    printf '%5d  %s\n\n' 0 "$(t "other room (type its name)" "anderer Raum (Namen eingeben)")"
+    while true; do
+        read -r -p "$(t "Room (number from the list)" "Raum (Nummer aus der Liste)"): " answer
+        if [[ "$answer" =~ ^[0-9]+$ ]] && [ "$((10#$answer))" -le "${#room_list[@]}" ]; then
+            answer=$((10#$answer))
+            if [ "$answer" = 0 ]; then
+                room=""
+            else
+                room=${room_list[answer - 1]}
+            fi
+            return
+        fi
+        say "$(t "Please type a number from the list, or 0." "Bitte eine Nummer aus der Liste eingeben, oder 0.")"
+    done
+}
+
 ask_room_and_number() {
     header
     log "STATE questions"
-    while true; do
+    room=""
+    if [ "${#room_list[@]}" -gt 0 ]; then
+        choose_room
+        log "room: ${room:-other room}"
+    fi
+    while [ -z "$room" ]; do
         read -r -p "$(t "Room (letters and digits, for example 204, vr1 or laptop)" "Raum (Buchstaben und Ziffern, zum Beispiel 204, vr1 oder laptop)"): " room
         valid_name_part "$room" && break
+        room=""
         say "$(t "Only letters a-z and digits, please." "Bitte nur Buchstaben a-z und Ziffern.")"
     done
     while true; do
@@ -760,6 +813,7 @@ fi
 
 read_stick
 ask_missing_secrets
+load_room_list
 
 find_disks
 
