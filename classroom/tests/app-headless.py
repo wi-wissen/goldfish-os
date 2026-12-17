@@ -8,7 +8,8 @@ the devices Avahi finds and prints what it holds after a while, as JSON:
 With JOIN-NAME, a device of that name is announced (avahi-publish-service)
 after a third of the time, to see how a device that joins later is shown.
 With SWITCH_ROOM=ROOM in the environment, the room selector is set to ROOM
-after two thirds of the time.
+after two thirds of the time. With OPEN_VIEW=NAME, the large view of NAME is
+opened after a third of the time (and the report has "view").
 The container has no polkitd, so the root helper runs without pkexec; run
 this as root. The window needs a Wayland display (WAYLAND_DISPLAY).
 """
@@ -49,11 +50,22 @@ def activate(application):
         window.room_select.set_selected(window.rooms.index(os.environ["SWITCH_ROOM"]))
         return False
 
+    def open_view():
+        device = window.devices.get(os.environ["OPEN_VIEW"])
+        if device:
+            window.open_device(device)
+        return False
+
     def report():
         devices = {name: {"connection": d.connection, "mark": d.mark, "locked": d.locked,
                           "picture": d.texture is not None}
                    for name, d in window.devices.items()}
-        print(json.dumps({"room": window.room, "rooms": window.rooms, "devices": devices}), flush=True)
+        result = {"room": window.room, "rooms": window.rooms, "devices": devices}
+        if os.environ.get("OPEN_VIEW"):
+            window.write_test_state()
+            with open(os.environ["GOLDFISH_CLASSROOM_TEST_STATE"], encoding="utf-8") as f:
+                result["view"] = json.load(f).get("view")
+        print(json.dumps(result), flush=True)
         for process in joined:
             process.terminate()
         application.quit()
@@ -61,6 +73,8 @@ def activate(application):
 
     if join:
         GLib.timeout_add(int(seconds * 1000 / 3), announce)
+    if os.environ.get("OPEN_VIEW"):
+        GLib.timeout_add(int(seconds * 1000 / 3), open_view)
     if os.environ.get("SWITCH_ROOM"):
         GLib.timeout_add(int(seconds * 2000 / 3), switch)
     GLib.timeout_add(int(seconds * 1000), report)

@@ -101,3 +101,34 @@ if grep -q "answer: closed\|refused" <<< "$schule_view" && [ "$listening" = 0 ] 
 else
     fail "schule and the view socket: $schule_view; capture listening: unix $listening tcp $listening_tcp"
 fi
+
+# The app Klassenraum (as in-container.sh's app()), with the large view of
+# r204-07 opened after a third of the time.
+app_view() { # seconds mode
+    printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
+        "exec env OPEN_VIEW=r204-07 VIEW_MODE=$2 GOLDFISH_CLASSROOM_TEST_STATE=/tmp/app-state.json python3 $src/classroom/tests/app-headless.py $1" > /tmp/app-view.sh
+    XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 unshare --uts sh /tmp/app-view.sh 2> "$out/app-view.log" | tail -n 1
+}
+
+echo "== large view in the app"
+app_view 15 watch > "$out/app-view.txt" &
+app=$!
+sleep 11
+# What the screen shows meanwhile (the app runs on the same screen).
+rfbprobe client "$out/school_key" r204-07 47100 watch 1 "$out/app-view-screen" > /dev/null 2>&1 || true
+wait "$app" || true
+view=$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])).get("view")))' "$out/app-view.txt" 2>&1)
+if python3 -c '
+import json, sys
+v = json.loads(sys.argv[1])
+sys.exit(0 if v and v["mode"] == "watch" and (v["width"], v["height"]) == (1280, 800) and v["updates"] >= 1
+         and v["shown"] and not v["ended"] and 0 < v["widget"][1] < 800 else 1)' "$view"; then
+    pass "app: the large view shows r204-07 at 1280x800, scaled to the window ($view)"
+else
+    fail "app: large view $view ($out/app-view.log)"
+fi
+sleep 1
+ended=$(grep -c "large view ended" "$out/daemon.log" || true)
+opened=$(grep -c "large view opened" "$out/daemon.log" || true)
+[ "$ended" = "$opened" ] && pass "every large view ended with its page or connection ($opened opened, $ended ended)" ||
+    fail "large views still open: $opened opened, $ended ended"
