@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
 TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives"]
+APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
 E = html.escape
@@ -202,43 +203,53 @@ T["apps"] = {
         "title": "Apps added, removed or replaced",
         "lead": "Which apps the devices install: more of them, fewer, or a list of your own.",
         "purpose": [
-            "Every device installs a list of apps at its first start (Firefox, LibreOffice and more). <code>apps.json</code> changes that list for the devices of this stick: <code>add</code> adds apps, <code>remove</code> takes preinstalled ones away, and <code>apps</code> replaces the whole list with your own.",
+            "Every device installs the <a href=\"#default\">default list of apps</a> below at its first start. <code>apps.json</code> changes that list for the devices of this stick, in one of two ways:",
+            "<strong>Keep the default and change it:</strong> <code>add</code> names apps to install as well, <code>remove</code> names apps of the default list to leave out. Everything else stays the default, also when a later version of Goldfish OS changes it.",
+            "<strong>Write the whole list yourself:</strong> <code>apps</code> is the complete list, and the devices install exactly these apps. Copy the default list below as a start and change it.",
         ],
+        "default_head": "The default list",
+        "default_intro": "Without <code>apps.json</code> every device installs these apps. To leave one out, put its ID under <code>remove</code>, for example for Secrets: <code>\"remove\": [\"org.gnome.World.Secrets\"]</code>.",
+        "default_copy": "The same list as a complete <code>apps.json</code> with <code>apps</code>, to copy and change:",
+        "default_name": "App", "default_id": "ID",
         "sections": [
             ("Flatpak and Flathub", [
                 "The apps come as <strong>Flatpaks</strong>: a way to install an app on Linux that works the same on every system and keeps the app apart from the rest of the system. Most Flatpaks come from <a href=\"https://flathub.org\"><strong>Flathub</strong></a>, the central app store for Linux, with more than 3,000 apps that are free to install, from school software to graphics, music and programming. Goldfish OS can install any app from Flathub; it does not limit it to a subset.",
             ]),
             ("Finding an app and its ID", [
                 "Search for the app on <a href=\"https://flathub.org\">flathub.org</a> and open its page. Its <strong>app ID</strong> is the last part of the page's address: for the GNOME calculator the page is <code>flathub.org/apps/org.gnome.Calculator</code>, so the ID is <code>org.gnome.Calculator</code>. Copy the ID exactly, with upper and lower case.",
-                "The preinstalled apps and their IDs are in <a href=\"" + REPO_URL + "/blob/main/config/flatpaks.list\"><code>config/flatpaks.list</code></a>; use those IDs with <code>remove</code>.",
             ]),
             ("Apps from outside Flathub", [
                 "Some apps are published elsewhere, with a <code>.flatpakref</code> file. Put its <code>https://</code> address in the list instead of an ID, for example <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, preinstalled this way).",
             ]),
             ("Good to know", [
-                "Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the standard list), so switch many devices on in batches.",
+                "Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the default list), so switch many devices on in batches.",
             ]),
         ],
-        "without": "The system's app list.",
+        "without": "The default list.",
         "keys": [
-            ("add", "list of texts", "App IDs or <code>.flatpakref</code> addresses added to the system's list.", "none"),
-            ("remove", "list of texts", "Entries removed from the system's list.", "none"),
-            ("apps", "list of texts", "The whole list instead of the system's; not together with <code>add</code> or <code>remove</code>.", "the system's list"),
+            ("add", "list of texts", "App IDs or <code>.flatpakref</code> addresses added to the default list.", "none"),
+            ("remove", "list of texts", "Entries removed from the default list.", "none"),
+            ("apps", "list of texts", "The whole list instead of the default; not together with <code>add</code> or <code>remove</code>.", "the default list"),
         ],
     },
     "de": {
         "title": "Apps hinzufügen, entfernen oder ersetzen",
         "lead": "Welche Apps die Geräte installieren: mehr, weniger oder eine eigene Liste.",
         "purpose": [
-            "Jedes Gerät installiert beim ersten Start eine Liste von Apps (Firefox, LibreOffice und mehr). <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks: <code>add</code> fügt Apps hinzu, <code>remove</code> nimmt vorinstallierte weg, und <code>apps</code> ersetzt die ganze Liste durch eine eigene.",
+            "Jedes Gerät installiert beim ersten Start die <a href=\"#default\">Standardliste der Apps</a> weiter unten. <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks, auf eine von zwei Arten:",
+            "<strong>Die Standardliste behalten und ändern:</strong> <code>add</code> nennt Apps, die zusätzlich installiert werden, <code>remove</code> nennt Apps der Standardliste, die wegfallen. Alles andere bleibt Standard, auch wenn eine spätere Version von Goldfish OS die Standardliste ändert.",
+            "<strong>Die ganze Liste selbst schreiben:</strong> <code>apps</code> ist die vollständige Liste, und die Geräte installieren genau diese Apps. Dafür die Standardliste unten kopieren und anpassen.",
         ],
+        "default_head": "Die Standardliste",
+        "default_intro": "Ohne <code>apps.json</code> installiert jedes Gerät diese Apps. Um eine wegzulassen, ihre ID unter <code>remove</code> eintragen, zum Beispiel für Secrets: <code>\"remove\": [\"org.gnome.World.Secrets\"]</code>.",
+        "default_copy": "Dieselbe Liste als vollständige <code>apps.json</code> mit <code>apps</code>, zum Kopieren und Anpassen:",
+        "default_name": "App", "default_id": "ID",
         "sections": [
             ("Flatpak und Flathub", [
                 "Die Apps kommen als <strong>Flatpaks</strong>: eine Art, unter Linux Apps zu installieren, die auf jedem System gleich funktioniert und die App vom übrigen System trennt. Die meisten Flatpaks kommen von <a href=\"https://flathub.org\"><strong>Flathub</strong></a>, dem zentralen App-Store für Linux, mit über 3.000 Apps, die kostenlos installiert werden können, von Schulsoftware über Grafik und Musik bis zum Programmieren. Goldfish OS kann jede App von Flathub installieren und beschränkt Flathub nicht auf eine Auswahl.",
             ]),
             ("Eine App und ihre ID finden", [
                 "Die App auf <a href=\"https://flathub.org\">flathub.org</a> suchen und ihre Seite öffnen. Ihre <strong>App-ID</strong> ist der letzte Teil der Adresse der Seite: Beim GNOME-Taschenrechner heißt die Seite <code>flathub.org/apps/org.gnome.Calculator</code>, die ID ist also <code>org.gnome.Calculator</code>. Die ID genau abschreiben, mit Groß- und Kleinschreibung.",
-                "Die vorinstallierten Apps und ihre IDs stehen in <a href=\"" + REPO_URL + "/blob/main/config/flatpaks.list\"><code>config/flatpaks.list</code></a>; diese IDs bei <code>remove</code> verwenden.",
             ]),
             ("Apps außerhalb von Flathub", [
                 "Manche Apps werden anderswo veröffentlicht, mit einer <code>.flatpakref</code>-Datei. Dann statt einer ID deren <code>https://</code>-Adresse in die Liste schreiben, zum Beispiel <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, so vorinstalliert).",
@@ -247,11 +258,11 @@ T["apps"] = {
                 "Apps, die nicht mehr in der Liste stehen, werden deinstalliert. Bevor er etwas löscht, prüft der Installer, ob Flathub und jede <code>.flatpakref</code>-Adresse erreichbar sind. Die Apps werden beim ersten Start des Geräts heruntergeladen (etwa 2,5 GB für die Standardliste); viele Geräte daher in Gruppen einschalten.",
             ]),
         ],
-        "without": "Die App-Liste des Systems.",
+        "without": "Die Standardliste.",
         "keys": [
-            ("add", "Liste von Texten", "App-IDs oder <code>.flatpakref</code>-Adressen, die zur Liste des Systems kommen.", "keine"),
-            ("remove", "Liste von Texten", "Einträge, die aus der Liste des Systems entfernt werden.", "keine"),
-            ("apps", "Liste von Texten", "Die ganze Liste statt der des Systems; nicht zusammen mit <code>add</code> oder <code>remove</code>.", "die Liste des Systems"),
+            ("add", "Liste von Texten", "App-IDs oder <code>.flatpakref</code>-Adressen, die zur Standardliste kommen.", "keine"),
+            ("remove", "Liste von Texten", "Einträge, die aus der Standardliste entfernt werden.", "keine"),
+            ("apps", "Liste von Texten", "Die ganze Liste statt der Standardliste; nicht zusammen mit <code>add</code> oder <code>remove</code>.", "die Standardliste"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "add": ["org.gimp.GIMP"]\n}\n',
@@ -419,6 +430,63 @@ T["netdrives"] = {
          '[\n  {\n    "name": "LernSax",\n    "drives": [\n      { "name": "LernSax", "url": "https://www.lernsax.de/webdav.php" }\n    ]\n  }\n]\n'),
     ],
 }
+
+# The names of the apps of config/flatpaks.list, for the default list on the
+# page of apps.json (Flathub's names, English and German). The page is built
+# from config/flatpaks.list; an entry without a name here stops this script.
+APP_NAMES = {
+    "org.mozilla.firefox": ("Firefox", "Firefox"),
+    "org.libreoffice.LibreOffice": ("LibreOffice", "LibreOffice"),
+    "org.gnome.Papers": ("Document Viewer (Papers)", "Dokumentenbetrachter (Papers)"),
+    "com.github.jeromerobert.pdfarranger": ("PDF Arranger", "PDF Arranger"),
+    "org.gnome.TextEditor": ("Text Editor", "Texteditor"),
+    "org.gnome.Calculator": ("Calculator", "Taschenrechner"),
+    "org.gnome.Loupe": ("Image Viewer (Loupe)", "Bildbetrachter (Loupe)"),
+    "org.gnome.Showtime": ("Video Player (Showtime)", "Videowiedergabe (Showtime)"),
+    "https://dl.flatpark.org/app.concat.editor.flatpakref": ("Concat", "Concat"),
+    "org.gnome.SoundRecorder": ("Sound Recorder", "Tonaufzeichner"),
+    "org.nickvision.tubeconverter": ("Parabolic", "Parabolic"),
+    "org.gnome.SimpleScan": ("Document Scanner", "Dokument-Scanner"),
+    "org.gnome.World.Secrets": ("Secrets", "Secrets"),
+    "net.nokyan.Resources": ("Resources", "Ressourcen"),
+    "io.gitlab.adhami3310.Impression": ("Impression", "Impression"),
+    "org.localsend.localsend_app": ("LocalSend", "LocalSend"),
+    "org.gnome.NetworkDisplays": ("Network Displays", "Netzwerkbildschirme"),
+    "org.gtk.Gtk3theme.adw-gtk3": ("adw-gtk3 (look of older apps, not an app)", "adw-gtk3 (Aussehen älterer Apps, keine App)"),
+}
+
+
+def default_apps():
+    """The entries of config/flatpaks.list, as goldfish-apps reads them."""
+    entries = []
+    with open(APP_LIST, encoding="utf-8") as f:
+        for line in f:
+            entry = line.split("#", 1)[0].strip()
+            if entry:
+                entries.append(entry)
+    return entries
+
+
+def default_apps_json():
+    """The default list as a complete apps.json with "apps", in the layout of
+    the example files (and of the editor's files)."""
+    return '{\n  "version": 1,\n  "apps": [\n' + ",\n".join('    "' + e + '"' for e in default_apps()) + "\n  ]\n}\n"
+
+
+def default_section(lang):
+    t = T["apps"][lang]
+    rows = []
+    for entry in default_apps():
+        if entry not in APP_NAMES:
+            raise SystemExit(f"site-docs: {entry} of config/flatpaks.list has no name in APP_NAMES of build/site-docs.py.")
+        rows.append("    <tr><td>" + E(APP_NAMES[entry][0 if lang == "en" else 1]) + "</td><td><code>" + E(entry) + "</code></td></tr>")
+    table = "\n".join(['<div class="table-scroll">', '  <table class="apps-table">',
+                       '    <thead><tr><th scope="col">' + t["default_name"] + '</th><th scope="col">' + t["default_id"] + "</th></tr></thead>",
+                       "    <tbody>", *("  " + r for r in rows), "    </tbody>", "  </table>", "</div>"])
+    inner = ('<div class="card prose">\n  <p>' + t["default_intro"] + "</p>\n" + indent(table, 2) + "\n</div>\n"
+             + '<p class="note">' + t["default_copy"] + "</p>\n" + pre(default_apps_json(), 'data-default="apps.json"'))
+    return section("default", "", t["default_head"], inner)
+
 
 OVERVIEW = {
     "en": {
@@ -695,6 +763,8 @@ def topic_page(lang, topic):
     parts = []
     purpose = paragraphs(t["purpose"]) + '\n<p class="without"><b>' + ui["without"] + "</b> " + t["without"] + "</p>"
     parts.append(section("purpose", name, ui["purpose"], '<div class="card prose">\n' + indent(purpose, 2) + "\n</div>"))
+    if topic == "apps":
+        parts.append(default_section(lang))
     for number, (heading, items) in enumerate(t.get("sections", [])):
         parts.append(section("more-" + str(number + 1), "", heading, '<div class="card prose">\n' + indent(paragraphs(items), 2) + "\n</div>"))
     parts.append(section("minimal", "", ui["minimal"], pre(T[topic]["minimal"], 'data-minimal="' + name + '"')))

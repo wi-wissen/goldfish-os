@@ -1375,6 +1375,29 @@ pre.code {
   margin-bottom: 0;
 }
 
+.table-scroll {
+  overflow-x: auto;
+  margin-top: 0.75rem;
+}
+
+.apps-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+
+.apps-table th,
+.apps-table td {
+  text-align: left;
+  padding: 0.35rem 0.75rem 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.apps-table td code {
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 48rem) {
   .keys > div {
     grid-template-columns: minmax(0, 1fr);

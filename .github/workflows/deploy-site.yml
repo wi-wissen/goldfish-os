@@ -10,6 +10,7 @@ on:
       - "site/**"
       - "README.md"
       - "installer/stick/examples/**"
+      - "config/flatpaks.list"
       - "build/check-config-docs.py"
       - "build/site-docs.py"
       - "build/check-config-editor.py"

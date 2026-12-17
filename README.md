@@ -622,6 +622,8 @@ replaces the whole list. An entry is a Flatpak app ID from Flathub or the `https
 address of a `.flatpakref` file, which the device downloads with certificate checks and
 whose source it trusts. Apps no longer in the list are uninstalled at the next run of
 `goldfish-apps`. The installer's host check also covers the sources of these apps.
+The site page shows the default list with the apps' names and as a complete `apps.json`
+with `apps`; both are generated from `config/flatpaks.list` by `build/site-docs.py`.
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |

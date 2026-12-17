@@ -79,9 +79,71 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>Every device installs a list of apps at its first start (Firefox, LibreOffice and more). <code>apps.json</code> changes that list for the devices of this stick: <code>add</code> adds apps, <code>remove</code> takes preinstalled ones away, and <code>apps</code> replaces the whole list with your own.</p>
-          <p class="without"><b>Without the file:</b> The system's app list.</p>
+          <p>Every device installs the <a href="#default">default list of apps</a> below at its first start. <code>apps.json</code> changes that list for the devices of this stick, in one of two ways:</p>
+          <p><strong>Keep the default and change it:</strong> <code>add</code> names apps to install as well, <code>remove</code> names apps of the default list to leave out. Everything else stays the default, also when a later version of Goldfish OS changes it.</p>
+          <p><strong>Write the whole list yourself:</strong> <code>apps</code> is the complete list, and the devices install exactly these apps. Copy the default list below as a start and change it.</p>
+          <p class="without"><b>Without the file:</b> The default list.</p>
         </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="default" aria-labelledby="default-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="default-title">The default list</h2>
+        </div>
+        <div class="card prose">
+          <p>Without <code>apps.json</code> every device installs these apps. To leave one out, put its ID under <code>remove</code>, for example for Secrets: <code>"remove": ["org.gnome.World.Secrets"]</code>.</p>
+          <div class="table-scroll">
+            <table class="apps-table">
+              <thead><tr><th scope="col">App</th><th scope="col">ID</th></tr></thead>
+              <tbody>
+                <tr><td>Firefox</td><td><code>org.mozilla.firefox</code></td></tr>
+                <tr><td>LibreOffice</td><td><code>org.libreoffice.LibreOffice</code></td></tr>
+                <tr><td>Document Viewer (Papers)</td><td><code>org.gnome.Papers</code></td></tr>
+                <tr><td>PDF Arranger</td><td><code>com.github.jeromerobert.pdfarranger</code></td></tr>
+                <tr><td>Text Editor</td><td><code>org.gnome.TextEditor</code></td></tr>
+                <tr><td>Calculator</td><td><code>org.gnome.Calculator</code></td></tr>
+                <tr><td>Image Viewer (Loupe)</td><td><code>org.gnome.Loupe</code></td></tr>
+                <tr><td>Video Player (Showtime)</td><td><code>org.gnome.Showtime</code></td></tr>
+                <tr><td>Concat</td><td><code>https://dl.flatpark.org/app.concat.editor.flatpakref</code></td></tr>
+                <tr><td>Sound Recorder</td><td><code>org.gnome.SoundRecorder</code></td></tr>
+                <tr><td>Parabolic</td><td><code>org.nickvision.tubeconverter</code></td></tr>
+                <tr><td>Document Scanner</td><td><code>org.gnome.SimpleScan</code></td></tr>
+                <tr><td>Secrets</td><td><code>org.gnome.World.Secrets</code></td></tr>
+                <tr><td>Resources</td><td><code>net.nokyan.Resources</code></td></tr>
+                <tr><td>Impression</td><td><code>io.gitlab.adhami3310.Impression</code></td></tr>
+                <tr><td>LocalSend</td><td><code>org.localsend.localsend_app</code></td></tr>
+                <tr><td>Network Displays</td><td><code>org.gnome.NetworkDisplays</code></td></tr>
+                <tr><td>adw-gtk3 (look of older apps, not an app)</td><td><code>org.gtk.Gtk3theme.adw-gtk3</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="note">The same list as a complete <code>apps.json</code> with <code>apps</code>, to copy and change:</p>
+        <pre class="code" data-default="apps.json">{
+  &quot;version&quot;: 1,
+  &quot;apps&quot;: [
+    &quot;org.mozilla.firefox&quot;,
+    &quot;org.libreoffice.LibreOffice&quot;,
+    &quot;org.gnome.Papers&quot;,
+    &quot;com.github.jeromerobert.pdfarranger&quot;,
+    &quot;org.gnome.TextEditor&quot;,
+    &quot;org.gnome.Calculator&quot;,
+    &quot;org.gnome.Loupe&quot;,
+    &quot;org.gnome.Showtime&quot;,
+    &quot;https://dl.flatpark.org/app.concat.editor.flatpakref&quot;,
+    &quot;org.gnome.SoundRecorder&quot;,
+    &quot;org.nickvision.tubeconverter&quot;,
+    &quot;org.gnome.SimpleScan&quot;,
+    &quot;org.gnome.World.Secrets&quot;,
+    &quot;net.nokyan.Resources&quot;,
+    &quot;io.gitlab.adhami3310.Impression&quot;,
+    &quot;org.localsend.localsend_app&quot;,
+    &quot;org.gnome.NetworkDisplays&quot;,
+    &quot;org.gtk.Gtk3theme.adw-gtk3&quot;
+  ]
+}</pre>
       </div>
     </section>
 
@@ -103,7 +165,6 @@
         </div>
         <div class="card prose">
           <p>Search for the app on <a href="https://flathub.org">flathub.org</a> and open its page. Its <strong>app ID</strong> is the last part of the page's address: for the GNOME calculator the page is <code>flathub.org/apps/org.gnome.Calculator</code>, so the ID is <code>org.gnome.Calculator</code>. Copy the ID exactly, with upper and lower case.</p>
-          <p>The preinstalled apps and their IDs are in <a href="https://github.com/wi-wissen/goldfish-os/blob/main/config/flatpaks.list"><code>config/flatpaks.list</code></a>; use those IDs with <code>remove</code>.</p>
         </div>
       </div>
     </section>
@@ -125,7 +186,7 @@
           <h2 id="more-4-title">Good to know</h2>
         </div>
         <div class="card prose">
-          <p>Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the standard list), so switch many devices on in batches.</p>
+          <p>Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the default list), so switch many devices on in batches.</p>
         </div>
       </div>
     </section>
@@ -148,9 +209,9 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="apps.json">
-          <div><dt><code>add</code> <span class="type">list of texts</span></dt><dd>App IDs or <code>.flatpakref</code> addresses added to the system's list. <span class="default">Default: none</span></dd></div>
-          <div><dt><code>remove</code> <span class="type">list of texts</span></dt><dd>Entries removed from the system's list. <span class="default">Default: none</span></dd></div>
-          <div><dt><code>apps</code> <span class="type">list of texts</span></dt><dd>The whole list instead of the system's; not together with <code>add</code> or <code>remove</code>. <span class="default">Default: the system's list</span></dd></div>
+          <div><dt><code>add</code> <span class="type">list of texts</span></dt><dd>App IDs or <code>.flatpakref</code> addresses added to the default list. <span class="default">Default: none</span></dd></div>
+          <div><dt><code>remove</code> <span class="type">list of texts</span></dt><dd>Entries removed from the default list. <span class="default">Default: none</span></dd></div>
+          <div><dt><code>apps</code> <span class="type">list of texts</span></dt><dd>The whole list instead of the default; not together with <code>add</code> or <code>remove</code>. <span class="default">Default: the default list</span></dd></div>
         </dl>
       </div>
     </section>
