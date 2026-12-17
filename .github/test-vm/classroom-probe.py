@@ -15,8 +15,8 @@
         school key, through the VM's forwarded port 47100 (so the
         connection comes from the network, 10.0.2.2, through the firewall)
 
-ACTION: wait:SECONDS, lock, unlock, live, nolive. Every message that comes
-back is printed as a JSON line; pictures are saved as OUT/<kind>-NNN.webp or .jpg.
+ACTION: wait:SECONDS, lock, unlock. Every message that comes back is printed
+as a JSON line; pictures are saved as OUT/<kind>-NNN.webp.
 The last line is a summary {"summary": {...}}.
 """
 
@@ -116,8 +116,6 @@ def drive(process, name, out, actions, connect=None):
             time.sleep(float(action[5:]))
         elif action in ("lock", "unlock"):
             send({"cmd": action})
-        elif action in ("live", "nolive"):
-            send({"cmd": "live", "on": action == "live"})
     try:
         process.stdin.close()
     except BrokenPipeError:

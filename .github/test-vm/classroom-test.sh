@@ -9,8 +9,8 @@
 #             readable by root only
 #   check 32b a controlling device in the network (the runner, through
 #             QEMU's forwarded port, so from 10.0.2.2 through the firewall)
-#             with the school key gets the state, small pictures every 2 s
-#             and live pictures; the screen shows "Fernansicht aktiv"
+#             with the school key gets the state and small pictures; the
+#             screen shows "Fernansicht aktiv"
 #   check 32c lock: the cover is on the screen, Locked is true, keys do not
 #             get past it, the VT does not change, the lock holds when the
 #             controlling device goes away; unlock removes it
@@ -139,19 +139,17 @@ cr_32a() {
 cr_32b() {
     log "check 32b: a controlling device in the network: state, pictures, indicator"
     wake_screen
-    cr_peer classroom-peer wait:5 live wait:8 nolive wait:3 &
+    cr_peer classroom-peer wait:16 &
     peer=$!
     sleep 9
     screenshot classroom-viewed.png
     wait "$peer" || true
     cat "$artifacts/classroom-peer.txt"
     summary=$(cr_summary classroom-peer)
-    python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if s['thumbs'] >= 1 and s['live'] >= 1 and 'ok' in s['pictures'] else 1)" "$summary" ||
-        fail "the controlling device did not get small and live pictures: ${summary} (classroom-peer.txt)"
+    python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if s['thumbs'] >= 1 and 'ok' in s['pictures'] else 1)" "$summary" ||
+        fail "the controlling device did not get small pictures: ${summary} (classroom-peer.txt)"
     thumbs=("$artifacts"/classroom-peer/thumb-*.webp)
-    lives=("$artifacts"/classroom-peer/live-*.jpg)
     cp "${thumbs[-1]}" "$artifacts/classroom-thumb.webp"
-    cp "${lives[-1]}" "$artifacts/classroom-live.jpg"
     ocr classroom-viewed.png | grep -q "Fernansicht" || fail "the screen does not show \"Fernansicht aktiv\" while a device views it (classroom-viewed.png)"
     dot_viewed=$(orange_in_taskbar classroom-viewed.png)
     sleep 3
@@ -160,7 +158,7 @@ cr_32b() {
     if ocr classroom-not-viewed.png | grep -q "Fernansicht"; then
         fail "\"Fernansicht aktiv\" stays after the controlling device went away (classroom-not-viewed.png)"
     fi
-    pass "check 32b: through the firewall with the school key: ${summary}; \"Fernansicht aktiv\" while viewed and gone afterwards; orange pixels in the taskbar while viewed: ${dot_viewed} (classroom-viewed.png, classroom-thumb.webp, classroom-live.jpg)"
+    pass "check 32b: through the firewall with the school key: ${summary}; \"Fernansicht aktiv\" while viewed and gone afterwards; orange pixels in the taskbar while viewed: ${dot_viewed} (classroom-viewed.png, classroom-thumb.webp)"
 }
 
 cr_32c() {

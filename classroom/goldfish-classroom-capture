@@ -1,8 +1,9 @@
 #!/usr/bin/python3 -I
-"""Takes the pictures of the screen for the classroom management. Started
-by goldfish-classroomd (root) as the shared account schule, with the
-session bus of schule's graphical session, and only while a controlling
-device is connected; it ends when goldfish-classroomd closes its socket.
+"""Takes the pictures of the screen for the classroom management and serves
+the large view. Started by goldfish-classroomd (root) as the shared account
+schule, with the session bus of schule's graphical session, and only while
+a controlling device is connected; it ends when goldfish-classroomd closes
+its socket.
 
 How: GNOME's own screen cast interface org.gnome.Mutter.ScreenCast (on the
 session bus; the desktop portal is not involved, so no dialog asks) records
@@ -15,8 +16,12 @@ pictures:
                  pointer is not recorded (moving it changes nothing), and a
                  picture the same as the last one sent is not sent again. A
                  still screen sends nothing; the app keeps the last picture.
-    large view   ("live" on) JPEG, 1280 pixels at up to 5 frames per second,
-                 with the pointer, plus the overview pictures
+    large view   RFB (goldfish_rfb.py) on a socket goldfish-classroomd hands
+                 over: the full resolution with the pointer, at most 5
+                 frames a second, only the tiles that changed, within a
+                 budget of about 1 Mbit/s per view. This program listens on
+                 no socket: a large view exists only through goldfish-classroomd,
+                 that is through the SSH connection of a controlling device.
 
 The stream is marked as a recording (is-recording): GNOME Shell then shows
 its small red dot instead of the "screen sharing" button with which the
@@ -27,14 +32,19 @@ so and starts a new one every 3 seconds until the screen is on again.
 
 The socket to goldfish-classroomd is an end of a socket pair it made; its
 file descriptor number is in GOLDFISH_CLASSROOM_FD. Messages as in goldfish_classroom.py:
-    out: {"type": "frame", "kind": "thumb"|"live", "size": n} + WebP|JPEG
+    out: {"type": "frame", "kind": "thumb", "size": n} + WebP
          {"type": "picture", "state": "ok"|"off"|"starting"}
-    in:  {"cmd": "live", "on": true|false}
+         {"type": "views", "count": n}
+    in:  {"cmd": "view", "mode": "watch", "size": n} + bytes already received,
+         with the large view's socket (SCM_RIGHTS)
+         {"cmd": "locked", "on": true|false}
 """
 
+import collections
 import os
 import socket
 import sys
+import threading
 import time
 
 import gi
@@ -42,8 +52,12 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gst  # noqa: E402
 
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf  # noqa: E402
+
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_rfb as rfb  # noqa: E402
 
 SC = "org.gnome.Mutter.ScreenCast"
 SC_PATH = "/org/gnome/Mutter/ScreenCast"
@@ -51,7 +65,6 @@ DISPLAY_CONFIG = "org.gnome.Mutter.DisplayConfig"
 RETRY_SECONDS = 3
 
 THUMB_WIDTH = 480
-LIVE_WIDTH = 1280
 # Both width and height are given: with the width alone videoscale keeps the
 # height and stretches the pixels instead.
 # At most one overview picture a second: Mutter is asked for no more (and
@@ -61,12 +74,119 @@ THUMB_SECONDS = 1.0
 THUMB = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
          "webpenc quality=60 ! "
          "appsink name=thumb emit-signals=true sync=false max-buffers=1 drop=true")
-LIVE = ("videoconvert ! videoscale ! video/x-raw,width={width},height={height} ! "
-        "jpegenc quality=70 ! appsink name=live emit-signals=true sync=false max-buffers=1 drop=true")
+# The large view: the full picture as BGRx (what Mutter delivers).
+RAW = ("videoconvert ! video/x-raw,format=BGRx ! "
+       "appsink name=raw emit-signals=true sync=false max-buffers=1 drop=true")
+# How often a large view looks whether the budget allows the next update.
+PUMP_MS = 100
 
 
 def log(text):
     print(text, file=sys.stderr, flush=True)
+
+
+def jpeg(rgb, width, height, quality):
+    pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(rgb), GdkPixbuf.Colorspace.RGB, False, 8,
+                                             width, height, width * 3)
+    return pixbuf.save_to_bufferv("jpeg", ["quality"], [str(quality)])[1]
+
+
+class View:
+    """One large view: RFB on a socket that goldfish-classroomd handed over."""
+
+    def __init__(self, capture, sock, mode, rest):
+        self.capture, self.sock, self.mode = capture, sock, mode
+        self.out = bytearray()
+        self.write_id = 0
+        self.dropped = 0            # input events dropped (mode watch)
+        self.server = rfb.Server(self.write, name=socket.gethostname(), jpeg=jpeg)
+        self.server.on_key = self.on_key
+        self.server.on_pointer = self.on_pointer
+        sock.setblocking(False)
+        self.read_id = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT,
+                                         GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_read)
+        self.timer = GLib.timeout_add(PUMP_MS, self.pump)
+        if capture.last_raw:
+            self.server.set_frame(*capture.last_raw)
+        self.feed(rest)
+
+    def on_key(self, _down, _keysym, _keycode):
+        self.dropped += 1
+
+    def on_pointer(self, _mask, _x, _y):
+        self.dropped += 1
+
+    def feed(self, data):
+        try:
+            self.server.feed(data)
+        except rfb.ProtocolError as error:
+            log(f"large view closed: {error}")
+            self.close()
+
+    def write(self, data):
+        self.out += data
+        if not self.write_id:
+            self.write_id = GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_OUT,
+                                              self.on_write)
+
+    def on_write(self, _fd, _condition):
+        try:
+            sent = self.sock.send(self.out)
+        except BlockingIOError:
+            return True
+        except OSError:
+            self.write_id = 0
+            self.close()
+            return False
+        del self.out[:sent]
+        if self.out:
+            return True
+        self.write_id = 0
+        self.pump()
+        return False
+
+    def on_read(self, _fd, _condition):
+        try:
+            data = self.sock.recv(65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if not data:
+            self.read_id = 0
+            self.close()
+            return False
+        self.feed(data)
+        return self.read_id != 0
+
+    def frame(self, frame, width, height):
+        self.server.set_frame(frame, width, height)
+        self.pump()
+
+    def pump(self):
+        # A new update only when the last one is written: never more than
+        # the connection carries.
+        if self.read_id and not self.out:
+            try:
+                self.server.pump()
+            except rfb.ProtocolError as error:
+                log(f"large view closed: {error}")
+                self.close()
+        return self.read_id != 0
+
+    def close(self):
+        if not self.read_id and not self.timer:
+            return
+        for source in (self.read_id, self.write_id):
+            if source:
+                GLib.source_remove(source)
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self.read_id = self.write_id = self.timer = 0
+        self.sock.close()
+        log(f"large view ended: {self.server.bytes_sent} bytes in {self.server.updates} updates, "
+            f"{self.dropped} input events dropped")
+        self.capture.view_closed(self)
 
 
 class Capture:
@@ -75,7 +195,12 @@ class Capture:
         self.loop = GLib.MainLoop()
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.reader = gc.Reader()
-        self.live = False
+        self.fds = collections.deque()   # sockets received, in order
+        self.views = []
+        self.locked = False
+        self.raw_lock = threading.Lock()
+        self.raw_pending = None     # the newest full picture from GStreamer's thread
+        self.last_raw = None        # (BGRx, width, height) for a new view
         self.session = self.stream = self.node = None
         self.pipeline = None
         self.subscriptions = []
@@ -101,9 +226,10 @@ class Capture:
 
     def on_command(self, _fd, _condition):
         try:
-            data = self.sock.recv(65536)
+            data, fds, _flags, _address = socket.recv_fds(self.sock, 65536, 8)
         except OSError:
-            data = b""
+            data, fds = b"", []
+        self.fds.extend(fds)
         if not data:
             self.quit()
             return False
@@ -112,17 +238,42 @@ class Capture:
         except gc.ProtocolError:
             self.quit()
             return False
-        for header, _payload in messages:
-            if header.get("cmd") == "live":
-                live = bool(header.get("on"))
-                if live != self.live:
-                    self.live = live
-                    # The pointer is recorded for the large view only: a new
-                    # screen cast with the other cursor mode.
-                    if self.session:
-                        self.end_session()
-                        self.start_session()
+        for header, payload in messages:
+            if header.get("cmd") == "view" and self.fds:
+                self.open_view(socket.socket(fileno=self.fds.popleft()), header.get("mode"), payload or b"")
+            elif header.get("cmd") == "locked":
+                self.locked = bool(header.get("on"))
         return True
+
+    # --- Large views ----------------------------------------------------------------
+
+    @property
+    def live(self):
+        return bool(self.views)
+
+    def open_view(self, sock, mode, rest):
+        if mode not in gc.VIEW_MODES:
+            sock.close()
+            return
+        was_live = self.live
+        self.views.append(View(self, sock, mode, rest))
+        self.views_changed(was_live)
+
+    def view_closed(self, view):
+        was_live = self.live
+        if view in self.views:
+            self.views.remove(view)
+        self.views_changed(was_live)
+
+    def views_changed(self, was_live):
+        self.send({"type": "views", "count": len(self.views)})
+        # The pointer and the full picture are recorded for large views only:
+        # a new screen cast with the other cursor mode.
+        if was_live != self.live and self.session:
+            self.end_session()
+            self.start_session()
+        if not self.live:
+            self.last_raw = None
 
     # --- The screen cast ------------------------------------------------------------
 
@@ -218,20 +369,17 @@ class Capture:
 
     def start_pipeline(self):
         self.stop_pipeline()
-        # keepalive-time repeats the last frame while the screen is still:
-        # wanted for the large view only.
-        source = (f"pipewiresrc path={self.node} do-timestamp=true keepalive-time=1000 "
-                  "! video/x-raw,max-framerate=5/1" if self.live else
+        source = (f"pipewiresrc path={self.node} do-timestamp=true ! video/x-raw,max-framerate=5/1"
+                  if self.live else
                   f"pipewiresrc path={self.node} do-timestamp=true ! video/x-raw,max-framerate=1/1")
         description = (f"{source} ! tee name=t "
                        f"t. ! queue leaky=downstream max-size-buffers=1 ! {self.scaled(THUMB, THUMB_WIDTH)}")
         if self.live:
-            description += (" t. ! queue leaky=downstream max-size-buffers=1 ! "
-                            + self.scaled(LIVE, LIVE_WIDTH))
+            description += " t. ! queue leaky=downstream max-size-buffers=1 ! " + RAW
         self.pipeline = Gst.parse_launch(description)
         self.pipeline.get_by_name("thumb").connect("new-sample", self.on_sample, "thumb")
         if self.live:
-            self.pipeline.get_by_name("live").connect("new-sample", self.on_sample, "live")
+            self.pipeline.get_by_name("raw").connect("new-sample", self.on_raw)
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message::error", self.on_error)
@@ -257,10 +405,37 @@ class Capture:
 
     def deliver(self, kind, data):
         self.set_picture("ok")
-        if kind == "thumb":
-            self.offer_thumb(data)
-        else:
-            self.send({"type": "frame", "kind": kind}, data)
+        self.offer_thumb(data)
+        return False
+
+    def on_raw(self, sink):
+        sample = sink.emit("pull-sample")
+        structure = sample.get_caps().get_structure(0)
+        width, height = structure.get_value("width"), structure.get_value("height")
+        buffer = sample.get_buffer()
+        ok, info = buffer.map(Gst.MapFlags.READ)
+        if ok:
+            data = bytes(info.data)
+            buffer.unmap(info)
+            stride = len(data) // height if height else 0
+            if stride != width * 4:
+                data = b"".join(data[y * stride:y * stride + width * 4] for y in range(height))
+            # Only the newest picture waits for the main loop.
+            with self.raw_lock:
+                first = self.raw_pending is None
+                self.raw_pending = (data, width, height)
+            if first:
+                GLib.idle_add(self.deliver_raw)
+        return Gst.FlowReturn.OK
+
+    def deliver_raw(self):
+        with self.raw_lock:
+            frame, self.raw_pending = self.raw_pending, None
+        if frame and self.live:
+            self.set_picture("ok")
+            self.last_raw = frame
+            for view in list(self.views):
+                view.frame(*frame)
         return False
 
     def offer_thumb(self, data):
@@ -297,6 +472,8 @@ class Capture:
         self.set_picture("starting")
         self.start_session()
         self.loop.run()
+        for view in list(self.views):
+            view.close()
         self.end_session()
 
     def quit(self):

@@ -100,15 +100,15 @@ else
 fi
 
 echo "== viewing"
-peer view wait:4 live wait:5 nolive wait:2 &
+peer view wait:11 &
 viewer=$!
 sleep 7
 viewed=$(prop Viewed)
 wait "$viewer" || true
 sleep 3
 summary=$(tail -n 1 "$out/view.txt")
-if python3 -c 'import json, sys; s = json.loads(sys.argv[1])["summary"]; sys.exit(0 if s["thumbs"] >= 1 and s["live"] >= 1 and "ok" in s["pictures"] else 1)' "$summary"; then
-    pass "with the school key: small and live pictures ($summary)"
+if python3 -c 'import json, sys; s = json.loads(sys.argv[1])["summary"]; sys.exit(0 if s["thumbs"] >= 1 and "ok" in s["pictures"] else 1)' "$summary"; then
+    pass "with the school key: overview pictures ($summary)"
 else
     fail "no pictures: $summary ($out/view.txt)"
 fi

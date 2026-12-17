@@ -35,9 +35,14 @@ done
 install -D -m 0644 "$src/goldfish_classroom.py" /usr/lib/goldfish/goldfish_classroom.py
 install -D -m 0644 "$src/goldfish_rfb.py" /usr/lib/goldfish/goldfish_rfb.py
 
-# The pictures need GStreamer's pipewiresrc, webpenc (overview), jpegenc
-# (large view) and appsink.
-gst-inspect-1.0 pipewiresrc webpenc jpegenc appsink videoscale > /dev/null
+# The pictures need GStreamer's pipewiresrc, webpenc (overview), appsink
+# and videoconvert (the large view's full picture); the large view's JPEG
+# tiles are written with GdkPixbuf.
+gst-inspect-1.0 pipewiresrc webpenc appsink videoscale videoconvert > /dev/null
+python3 -c 'import gi; gi.require_version("GdkPixbuf", "2.0"); from gi.repository import GdkPixbuf, GLib
+p = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(48)), GdkPixbuf.Colorspace.RGB, False, 8, 4, 4, 12)
+assert p.save_to_bufferv("jpeg", ["quality"], ["70"])[1][:2] == b"\xff\xd8"'
+
 
 # The pupil side: units, D-Bus policy, the system account and sshd's
 # configuration for the connections of controlling devices.

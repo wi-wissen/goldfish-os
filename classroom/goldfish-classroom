@@ -91,7 +91,6 @@ class Device:
         self.locked = False
         self.picture = "starting"
         self.texture = None
-        self.live_texture = None
         self.mark = None                 # None, "new", "restarted"
         self.tile = None
         self.retry_id = 0
@@ -231,7 +230,6 @@ class SimulatedLink:
 
     def __init__(self, on_message):
         self.on_message = on_message
-        self.live = set()
         GLib.idle_add(self.on_message, {"type": "ready"}, None)
         GLib.timeout_add_seconds(2, self.tick)
 
@@ -250,15 +248,9 @@ class SimulatedLink:
         if message["cmd"] in ("lock", "unlock"):
             self.on_message({"type": "state", "name": device.name, "locked": message["cmd"] == "lock",
                              "picture": device.picture}, None)
-        elif message["cmd"] == "live":
-            (self.live.add if message["on"] else self.live.discard)(device.name)
-            if message["on"]:
-                self.on_message({"type": "frame", "kind": "live", "name": device.name},
-                                draw_screen(device, 1280))
 
     def send(self, header):
-        if header.get("cmd") == "disconnect":
-            self.live.discard(header.get("name"))
+        pass
 
     def tick(self):
         return True
@@ -557,9 +549,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
         device = self.open
         if not device:
             return
-        self.live_picture.set_paintable((device.live_texture or device.texture)
-                                        if device.connection == "connected" else None)
-        text = state_text(device) if not device.live_texture or device.picture != "ok" else None
+        self.live_picture.set_paintable(device.texture if device.connection == "connected" else None)
+        text = state_text(device)
         self.live_state.set_label(text or "")
         self.live_state.set_visible(bool(text))
         self.live_lock.set_label(tr("Unlock", "Entsperren") if device.locked else tr("Lock", "Sperren"))
@@ -573,18 +564,12 @@ class ClassroomWindow(Adw.ApplicationWindow):
         if self.open:
             self.navigation.pop()
         self.open = device
-        device.live_texture = None
         self.navigation.push(self.device_page(device))
         self.update_device_page()
-        if self.link and device.connection == "connected":
-            self.link.command(device, {"cmd": "live", "on": True})
 
     def on_popped(self, _view, page):
         if page.get_tag() == "device" and self.open:
-            device, self.open = self.open, None
-            device.live_texture = None
-            if self.link and device.connection == "connected":
-                self.link.command(device, {"cmd": "live", "on": False})
+            self.open = None
 
     # --- Commands ----------------------------------------------------------------------
 
@@ -650,7 +635,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         if kind == "connected":
             device.connection = "connected"
         elif kind == "closed":
-            device.texture = device.live_texture = None
+            device.texture = None
             if device.connection != "gone":
                 device.connection = "unreachable"
                 self.schedule_reconnect(device)
@@ -662,10 +647,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload))
             except GLib.Error:
                 return False
-            if header.get("kind") == "live":
-                device.live_texture = texture
-            else:
-                device.texture = texture
+            device.texture = texture
         device.tile.update()
         if device is self.open:
             self.update_device_page()
@@ -710,7 +692,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         device = self.devices.get(name)
         if device:
             device.connection = "gone"
-            device.texture = device.live_texture = None
+            device.texture = None
             device.tile.update()
 
     def connect_device(self, device):
