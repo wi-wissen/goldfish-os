@@ -77,6 +77,8 @@
 #        check 29 the configuration package: stored in /etc/goldfish/config
 #                 without secrets, "Read from stick" (--package), broken
 #                 files are refused with file and line and change nothing
+#        check 27 "My files" (netdrives/): sign-in window, network drives from
+#                 Samba and WebDAV, panel indicator (netdrives-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -446,7 +448,7 @@ end_request_delay() { # request-time log-file
 }
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
-# separated: timers, system, desktop, apps, firefox, office); all by
+# separated: timers, system, desktop, apps, firefox, office, netdrives); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -642,6 +644,7 @@ start_vm() {
         -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
         -serial file:"$artifacts/serial.log" \
         -monitor unix:"$work/monitor.sock",server,nowait \
+        -qmp unix:"$work/qmp.sock",server,nowait \
         -pidfile "$work/qemu.pid" -daemonize
 }
 start_vm
@@ -1775,6 +1778,11 @@ done
 set_icon_theme colibre
 
 fi # section office
+if section netdrives; then
+    # check 27: the optional part "My files" (netdrives/): see netdrives-test.sh.
+    # shellcheck source=netdrives-test.sh
+    source "$here/netdrives-test.sh"
+fi # section netdrives
 if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")

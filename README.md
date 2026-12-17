@@ -162,6 +162,73 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 - **Reinstalling** a device: boot it from the stick again. If it keeps its name, its
   line in `inventory.csv` is replaced.
 
+## My files: network drives (optional)
+
+*Meine Dateien* lets a pupil or teacher sign in once in the shared account to get their
+drives: the home share and the exchange share of the school server (Samba/Windows), or
+a WebDAV cloud such as LernSax or Nextcloud. Without a configuration file on the device
+nothing of it starts or shows, so a school that does not use it sees nothing of it.
+
+- **Use.** At the start of the session a small window asks for username and password
+  (and the service, if there are several). *Anmelden* mounts all drives of that service
+  with these credentials; *Ohne Anmeldung weiter* closes the window. Next to the clock
+  the taskbar shows a green dot and the username, or a grey dot and *Gast*. A click on
+  the name opens a menu with the drives, *Dateien öffnen* and *Abmelden*; a click on
+  *Gast* opens the window again. The drives appear in Files and in the file dialogs of
+  the apps (LibreOffice saves to them directly).
+- **The password is not saved.** It is handed to GNOME's own file system layer (GIO and
+  gvfs, the same as in Files) and kept only in memory while the drives are mounted:
+  no keyring entry, nothing in the journal or on a command line (checked by the VM
+  test). A wrong password is not tried on the other drives, so that an account is not
+  locked by repeated tries.
+- **Configuration.** The device reads `/etc/goldfish/config/netdrives.json`, a list of
+  services; `netdrives/netdrives.json.example` shows the format:
+
+  ```json
+  [
+    {"name": "Schulserver", "domain": "SCHULE", "drives": [
+      {"name": "Eigene Dateien", "url": "smb://server.schule.local/{user}$"},
+      {"name": "Tauschlaufwerk", "url": "smb://server.schule.local/tausch"}]},
+    {"name": "LernSax", "drives": [
+      {"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}]}
+  ]
+  ```
+
+  `url` starts with `smb://`, `dav://` (unencrypted, only inside the school network) or
+  `davs://`; `{user}` is replaced by the typed username. `domain` is optional and used
+  for `smb` only; without it a user may type `DOMAIN\name`. Two or three services are
+  offered as buttons, more in a list. To check a file on a device:
+  `/usr/libexec/goldfish-netdrives/goldfish-netdrives --check FILE`. An invalid file
+  leaves the feature off and writes one line to the journal
+  (`sudo journalctl _SYSTEMD_USER_UNIT=goldfish-netdrives.service`). The
+  admin can place the file by hand:
+  `sudo install -D -m 0644 netdrives.json /etc/goldfish/config/netdrives.json`.
+- **LocalSend.** While someone is signed in, LocalSend shows other devices
+  "username (device name)" instead of the device name; *Abmelden* sets it back. LocalSend
+  reads the name only when it starts, so a running LocalSend is restarted for it.
+- **LernSax.** Server `davs://www.lernsax.de/webdav.php`, username is the LernSax e-mail
+  address. By LernSax's [WebDAV help](https://www.lernsax.de/wws/900194.php), deleting
+  files and folders over WebDAV is off by default (it can be allowed in the settings of
+  each file storage), and some clients have problems with special characters and spaces
+  in file and folder names.
+- **Nextcloud.** `davs://cloud.example.org/remote.php/dav/files/{user}/`. Accounts with
+  two-factor authentication need an app password (Nextcloud: *Settings, Security,
+  Devices & sessions*).
+- **Known limits.** Someone who forgets to sign out leaves the drives open for the next
+  person at that device until *Abmelden* or the next restart (a restart always ends
+  it); there is no automatic sign-out when the screen blanks. *Abmelden* with a file
+  still open on a drive says so and offers *Trotzdem trennen*; it sees programs that
+  hold a file open, but not programs that read a file through GIO and write it back
+  only on saving (as Files does), so unsaved work should be saved first. Files (Nautilus) still
+  offers its own *Connect to Server* dialog, whose "remember password" choice would
+  store the password in the shared account's keyring until the next restart; use
+  *Meine Dateien* instead. Only the shared account starts it; `admin` does not.
+  WebDAV passwords with characters outside ASCII (for example umlauts) failed against an
+  Apache test server that does not announce UTF-8 for its password prompt (gvfs then
+  sends them in another encoding); SMB passwords with umlauts work.
+- **Leaving it out of the image.** Everything is in `netdrives/`; delete that directory,
+  `build/85-netdrives.sh` and the line `COPY netdrives /netdrives` in the `Containerfile`.
+
 ## For a forking school
 
 Everything a school changes is in `config/`; the rest stays generic.
@@ -958,6 +1025,7 @@ Design notes:
 | `build/` | Build steps, run in order by `build/build.sh` |
 | `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, `flatpakrefs/`, `lid-switch.conf`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps), `home-template/`, `printer-discovery.conf` |
 | `system/` | Systemd units, scripts and tools shipped in the image |
+| `netdrives/` | Optional part *My files* (network drives), installed by `build/85-netdrives.sh` |
 | `branding/` | Logo files |
 | `docs/SPEC.md` | Specification |
 | `.github/workflows/` | Image build, VM test (scripts in `.github/test-vm/`), installer sticks and releases (`build-stick.yml`, tests in `.github/test-stick/`), website |

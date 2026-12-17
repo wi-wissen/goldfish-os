@@ -8,6 +8,7 @@ COPY build /build
 COPY config /config
 COPY system /system
 COPY branding /branding
+COPY netdrives /netdrives
 
 # Firefox profile and policies, made with the Firefox Flatpak from Flathub
 # in a stage of its own: the Flatpak's files are only here, never in the

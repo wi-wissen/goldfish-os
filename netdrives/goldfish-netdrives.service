@@ -1,0 +1,19 @@
+# "My files" (goldfish-netdrives) in the graphical session of the shared
+# account. Starts only for schule and only if the configuration file exists;
+# the program itself also checks that the file is valid and ends at once,
+# with one line in the journal, if it is not.
+[Unit]
+Description=Goldfish OS: sign in to the network drives
+ConditionUser=schule
+ConditionPathExists=/etc/goldfish/config/netdrives.json
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/goldfish-netdrives/goldfish-netdrives
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

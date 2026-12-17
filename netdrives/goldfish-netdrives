@@ -1,0 +1,902 @@
+#!/usr/bin/python3
+"""My files ("Meine Dateien"): sign in once to get your network drives.
+
+An optional part of Goldfish OS. It runs only in the session of the shared
+account schule and only if /etc/goldfish/config/netdrives.json describes at
+least one service; without that file nothing of it is visible.
+
+At the start of the session it shows a small window: username, password,
+and (with more than one service) the service. All drives of the chosen
+service are mounted with GIO/gvfs, the same way Files (Nautilus) mounts a
+network location, with the one username and password. The password is
+handed to gvfs over D-Bus and never saved (Gio.PasswordSave.NEVER), never
+logged and never put on a command line. The drives appear in Files and in
+the file dialogs of the apps; a bookmark with the drive's name is added for
+each and removed again at sign-out.
+
+The panel shows who is signed in through a small GNOME Shell extension
+(goldfish-netdrives@wi-wissen.github.io), which only draws what this program
+tells it over D-Bus: while this program does not run, the extension shows
+nothing.
+
+    goldfish-netdrives                 run in the session (the systemd user
+                                       unit goldfish-netdrives.service)
+    goldfish-netdrives --check [FILE]  check a configuration file and print
+                                       what is wrong with it (exit status 1)
+
+The configuration, a JSON array of services:
+    [{"name": "Schulserver", "domain": "SCHULE",
+      "drives": [{"name": "Eigene Dateien", "url": "smb://srv/{user}$"},
+                 {"name": "Tauschlaufwerk", "url": "smb://srv/tausch"}]},
+     {"name": "LernSax",
+      "drives": [{"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}]}]
+"domain" is optional and used for smb only; {user} is replaced by the typed
+username. Schemes: smb, dav, davs.
+"""
+
+import json
+import os
+import pwd
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import quote, urlsplit
+
+CONFIG = "/etc/goldfish/config/netdrives.json"
+USER = "schule"
+APP_ID = "io.github.wi_wissen.GoldfishOS.NetDrives"
+OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/NetDrives"
+INTERFACE = "io.github.wi_wissen.GoldfishOS.NetDrives1"
+SCHEMES = ("smb", "dav", "davs")
+# How long one drive may take to connect before the server counts as not
+# reachable.
+MOUNT_TIMEOUT = 40
+
+DBUS_XML = f"""
+<node>
+  <interface name="{INTERFACE}">
+    <method name="GetState"><arg type="a{{sv}}" name="state" direction="out"/></method>
+    <method name="ShowSignIn"/>
+    <method name="OpenDrive"><arg type="s" name="uri" direction="in"/></method>
+    <method name="SignOut"/>
+    <signal name="StateChanged"><arg type="a{{sv}}" name="state"/></signal>
+  </interface>
+</node>
+"""
+
+
+# --- Texts in English and German ---------------------------------------------
+
+def german():
+    """True if the session language is German (as in the other Goldfish
+    tools, see /usr/lib/goldfish/goldfish_common.py)."""
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        value = os.environ.get(var)
+        if value:
+            return value.split(":")[0].startswith("de")
+    return False
+
+
+def tr(english, german_text):
+    return german_text if german() else english
+
+
+# --- Configuration -----------------------------------------------------------
+
+class ConfigError(Exception):
+    pass
+
+
+def load_config(path=CONFIG):
+    """The services of the configuration file, a list of dicts. None if the
+    file does not exist or is empty; ConfigError if it is invalid."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise ConfigError(f"{path} cannot be read: {error.strerror}") from None
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ConfigError(f"{path} is not UTF-8 text") from None
+    if not text.strip():
+        return None
+    try:
+        services = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ConfigError(f"{path} is not valid JSON: {error}") from None
+    check_services(services, path)
+    return services
+
+
+def check_services(services, path):
+    def fail(message):
+        raise ConfigError(f"{path}: {message}")
+
+    def text_field(obj, key, where, optional=False):
+        value = obj.get(key)
+        if value is None and optional:
+            return
+        if not isinstance(value, str) or not value.strip():
+            fail(f"{where}: \"{key}\" must be a non-empty text")
+
+    if not isinstance(services, list) or not services:
+        fail("must be a JSON array with at least one service")
+    names = set()
+    for number, service in enumerate(services, 1):
+        where = f"service {number}"
+        if not isinstance(service, dict):
+            fail(f"{where} is not an object")
+        unknown = set(service) - {"name", "domain", "drives"}
+        if unknown:
+            fail(f"{where}: unknown key(s) {', '.join(sorted(unknown))} (allowed: name, domain, drives)")
+        text_field(service, "name", where)
+        where = f"service \"{service['name']}\""
+        if service["name"] in names:
+            fail(f"{where} is listed twice")
+        names.add(service["name"])
+        text_field(service, "domain", where, optional=True)
+        if "domain" in service and not re.fullmatch(r"[^\\/;@:]+", service["domain"]):
+            fail(f"{where}: the domain must not contain \\ / ; @ or :")
+        drives = service.get("drives")
+        if not isinstance(drives, list) or not drives:
+            fail(f"{where}: \"drives\" must be an array with at least one drive")
+        for drive_number, drive in enumerate(drives, 1):
+            drive_where = f"{where}, drive {drive_number}"
+            if not isinstance(drive, dict):
+                fail(f"{drive_where} is not an object")
+            unknown = set(drive) - {"name", "url"}
+            if unknown:
+                fail(f"{drive_where}: unknown key(s) {', '.join(sorted(unknown))} (allowed: name, url)")
+            text_field(drive, "name", drive_where)
+            text_field(drive, "url", drive_where)
+            check_url(drive["url"], fail, f"{where}, drive \"{drive['name']}\" (url {drive['url']})")
+
+
+def check_url(url, fail, where):
+    if re.search(r"\s", url):
+        fail(f"{where}: the url contains a space (write it as %20)")
+    if re.sub(r"\{user\}", "", url).count("{") or re.sub(r"\{user\}", "", url).count("}"):
+        fail(f"{where}: the only placeholder in a url is {{user}}")
+    parts = urlsplit(url.replace("{user}", "user"))
+    if parts.scheme not in SCHEMES:
+        fail(f"{where}: the url must start with smb://, dav:// or davs://")
+    if not parts.hostname:
+        fail(f"{where}: the url names no server")
+    if "@" in parts.netloc:
+        fail(f"{where}: the url must not contain a username (use {{user}} in the path)")
+    if parts.query or parts.fragment:
+        fail(f"{where}: the url must not contain ? or #")
+    try:
+        parts.port
+    except ValueError:
+        fail(f"{where}: the port is not a number")
+
+
+def split_username(typed, service, scheme):
+    """The username and domain to sign in with. For smb, "DOMAIN\\name" sets
+    the domain (otherwise the service's domain, if any)."""
+    typed = typed.strip()
+    domain = service.get("domain", "")
+    if scheme == "smb" and "\\" in typed:
+        domain, typed = typed.split("\\", 1)
+    return typed, domain
+
+
+def drive_uri(url, user, domain):
+    """The URI gvfs mounts: the configured url with {user} filled in, and the
+    username (and for smb the domain) in front of the server, so that the
+    mount belongs to this user."""
+    scheme, rest = url.split("://", 1)
+    rest = rest.replace("{user}", quote(user, safe=""))
+    userinfo = quote(user, safe="")
+    if scheme == "smb" and domain:
+        userinfo = quote(domain, safe="") + ";" + userinfo
+    return f"{scheme}://{userinfo}@{rest}"
+
+
+def server_of(url):
+    return urlsplit(url.replace("{user}", "user")).hostname or url
+
+
+def log(message):
+    """One line in the journal (the unit's standard error goes there)."""
+    print(f"goldfish-netdrives: {message}", file=sys.stderr, flush=True)
+
+
+# --- Mounting with GIO -------------------------------------------------------
+
+# --- LocalSend shows who is signed in ------------------------------------------
+
+LOCALSEND = "org.localsend.localsend_app"
+
+
+def device_name():
+    """The static host name, as goldfish-reset-home reads it for LocalSend."""
+    try:
+        with open("/etc/hostname", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    return line
+    except OSError:
+        pass
+    return socket.gethostname()
+
+
+def localsend_running():
+    try:
+        out = subprocess.run(["flatpak", "ps", "--columns=application"], capture_output=True,
+                             text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return LOCALSEND in out.split()
+
+
+def set_localsend_alias(alias):
+    """LocalSend shows other devices "<username> (<device name>)" while
+    someone is signed in, and the device name again afterwards. The alias is
+    LocalSend's setting "flutter.ls_alias" (see goldfish-reset-home, step
+    10), read only when LocalSend starts, and LocalSend writes its settings
+    back while it runs: a running LocalSend is closed, the setting changed,
+    and LocalSend started again. Runs in a thread of its own."""
+    path = os.path.join(os.path.expanduser("~"), ".var", "app", LOCALSEND, "data", LOCALSEND,
+                        "shared_preferences.json")
+    if not os.path.exists(path):
+        return  # LocalSend is not installed (or the reset did not set it up)
+    running = localsend_running()
+    if running:
+        subprocess.run(["flatpak", "kill", LOCALSEND], capture_output=True, timeout=20)
+        for _ in range(50):
+            if not localsend_running():
+                break
+            time.sleep(0.2)
+    try:
+        with open(path, encoding="utf-8") as f:
+            prefs = json.load(f)
+        if not isinstance(prefs, dict):
+            raise ValueError("not an object")
+        prefs["flutter.ls_alias"] = alias
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(prefs, f)
+        os.chmod(path + ".tmp", 0o600)
+        os.replace(path + ".tmp", path)
+    except (OSError, ValueError) as error:
+        log(f"LocalSend's alias not changed: {error}")
+    if running:
+        subprocess.Popen(["flatpak", "run", LOCALSEND], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
+def set_localsend_alias_later(alias):
+    threading.Thread(target=set_localsend_alias, args=(alias,), daemon=True).start()
+
+
+def setup_gi():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gio, GLib, Gtk  # noqa: F401
+    return Adw, Gio, GLib, Gtk
+
+
+class Result:
+    """The outcome of mounting one drive: ok, auth (wrong username or
+    password), unreachable, certificate or error (with a message)."""
+
+    def __init__(self, drive, kind, message="", uri=""):
+        self.drive, self.kind, self.message, self.uri = drive, kind, message, uri
+
+
+DEFAULT_PORTS = {"smb": 445, "dav": 80, "davs": 443}
+
+
+def check_reachable(Gio, GLib, url, done):
+    """Connects to the drive's server (without sending anything) and calls
+    done(True or False): a clear "not reachable" before any password is
+    sent, also where gvfs only reports a vague error."""
+    parts = urlsplit(url.replace("{user}", "user"))
+    client = Gio.SocketClient(timeout=MOUNT_TIMEOUT // 2)
+
+    def on_connected(source, result):
+        try:
+            source.connect_to_host_finish(result).close()
+            done(True)
+        except GLib.Error:
+            done(False)
+
+    client.connect_to_host_async(parts.hostname, parts.port or DEFAULT_PORTS[parts.scheme],
+                                 None, on_connected)
+
+
+def mount_drive(Gio, GLib, drive, uri, user, domain, password, done):
+    """Mounts one drive; calls done(Result)."""
+    state = {"asked": 0, "question": "", "timed_out": False, "finished": False}
+    operation = Gio.MountOperation()
+    operation.set_password_save(Gio.PasswordSave.NEVER)
+    cancellable = Gio.Cancellable()
+
+    def on_ask_password(op, _message, _default_user, _default_domain, _flags):
+        state["asked"] += 1
+        if state["asked"] > 1:
+            # Asked again: the server refused the username or password. Do
+            # not try again (an account may be locked after a few tries).
+            op.reply(Gio.MountOperationResult.ABORTED)
+            return
+        op.set_anonymous(False)
+        op.set_username(user)
+        if domain:
+            op.set_domain(domain)
+        op.set_password(password)
+        op.set_password_save(Gio.PasswordSave.NEVER)
+        op.reply(Gio.MountOperationResult.HANDLED)
+
+    def on_ask_question(op, message, _choices):
+        # For example "The site's identity can't be verified" for a
+        # certificate that is not trusted: never accepted.
+        state["question"] = message.split("\n")[0]
+        op.reply(Gio.MountOperationResult.ABORTED)
+
+    operation.connect("ask-password", on_ask_password)
+    operation.connect("ask-question", on_ask_question)
+
+    def on_timeout():
+        if not state["finished"]:
+            state["timed_out"] = True
+            cancellable.cancel()
+        return GLib.SOURCE_REMOVE
+
+    def on_mounted(source, result):
+        state["finished"] = True
+        if not state["timed_out"]:
+            GLib.source_remove(timer)
+        try:
+            source.mount_enclosing_volume_finish(result)
+            done(Result(drive, "ok", uri=uri))
+            return
+        except GLib.Error as error:
+            if error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.ALREADY_MOUNTED):
+                done(Result(drive, "ok", uri=uri))
+                return
+            code = error.code if error.domain == "g-io-error-quark" else None
+            message = error.message
+        unreachable = {Gio.IOErrorEnum.HOST_NOT_FOUND, Gio.IOErrorEnum.HOST_UNREACHABLE,
+                       Gio.IOErrorEnum.NETWORK_UNREACHABLE, Gio.IOErrorEnum.CONNECTION_REFUSED,
+                       Gio.IOErrorEnum.TIMED_OUT}
+        if state["asked"] > 1:
+            done(Result(drive, "auth"))
+        elif state["question"]:
+            done(Result(drive, "certificate", state["question"]))
+        elif state["timed_out"] or code in unreachable or \
+                re.search(r"connection refused|timed out|no route to host|unreachable", message, re.I):
+            done(Result(drive, "unreachable"))
+        else:
+            done(Result(drive, "error", message))
+
+    def on_checked(reachable):
+        if not reachable:
+            done(Result(drive, "unreachable"))
+            return
+        nonlocal timer
+        timer = GLib.timeout_add_seconds(MOUNT_TIMEOUT, on_timeout)
+        Gio.File.new_for_uri(uri).mount_enclosing_volume(
+            Gio.MountMountFlags.NONE, operation, cancellable, on_mounted)
+
+    timer = 0
+    check_reachable(Gio, GLib, drive["url"], on_checked)
+
+
+# --- The application ---------------------------------------------------------
+
+def run(services):
+    Adw, Gio, GLib, Gtk = setup_gi()
+
+    class App(Adw.Application):
+        def __init__(self):
+            super().__init__(application_id=APP_ID)
+            self.services = services
+            self.signed_in_as = ""        # the typed username while signed in
+            self.mounted = []             # [(drive name, uri)] mounted by this program
+            self.bookmarks = []           # bookmark lines this program added
+            self.window = None
+            self.busy = False
+            self.dbus_ids = []
+            self.monitor = None
+            self.alert = None
+
+        # D-Bus: the panel extension reads the state and calls the actions.
+        def do_dbus_register(self, connection, object_path):
+            node = Gio.DBusNodeInfo.new_for_xml(DBUS_XML)
+            self.dbus_ids.append(connection.register_object(
+                OBJECT_PATH, node.interfaces[0], self.on_dbus_call, None, None))
+            return Adw.Application.do_dbus_register(self, connection, object_path)
+
+        def do_dbus_unregister(self, connection, object_path):
+            for registration in self.dbus_ids:
+                connection.unregister_object(registration)
+            self.dbus_ids = []
+            Adw.Application.do_dbus_unregister(self, connection, object_path)
+
+        def state(self):
+            return {
+                "signed-in": GLib.Variant("b", bool(self.signed_in_as)),
+                "label": GLib.Variant("s", self.signed_in_as or tr("Guest", "Gast")),
+                "drives": GLib.Variant("a(ss)", self.mounted),
+                "open-label": GLib.Variant("s", tr("Open files", "Dateien öffnen")),
+                "sign-out-label": GLib.Variant("s", tr("Sign out", "Abmelden")),
+                "guest-tooltip": GLib.Variant("s", tr("Sign in to get your files",
+                                                      "Anmelden, um deine Dateien zu holen")),
+            }
+
+        def emit_state(self):
+            connection = self.get_dbus_connection()
+            if connection:
+                connection.emit_signal(None, OBJECT_PATH, INTERFACE, "StateChanged",
+                                       GLib.Variant("(a{sv})", (self.state(),)))
+
+        def on_dbus_call(self, _connection, _sender, _path, _interface, method, params, invocation):
+            if method == "GetState":
+                invocation.return_value(GLib.Variant("(a{sv})", (self.state(),)))
+                return
+            invocation.return_value(None)
+            if method == "ShowSignIn":
+                self.show_window()
+            elif method == "OpenDrive":
+                self.open_drive(params.unpack()[0])
+            elif method == "SignOut":
+                self.sign_out()
+
+        def do_startup(self):
+            Adw.Application.do_startup(self)
+            self.hold()  # keeps running when the window is closed
+            # A drive unmounted elsewhere (ejected in Files) is no longer ours.
+            self.monitor = Gio.VolumeMonitor.get()
+            self.monitor.connect("mount-removed", lambda *_: self.forget_unmounted())
+
+        def do_activate(self):
+            self.show_window()
+
+        # --- Window ---------------------------------------------------------
+
+        def show_window(self):
+            if self.signed_in_as:
+                return
+            if self.window is None:
+                self.build_window()
+            self.reset_form()
+            self.window.present()
+
+        def build_window(self):
+            window = Adw.ApplicationWindow(application=self, title=tr("My files", "Meine Dateien"),
+                                           default_width=440, resizable=False,
+                                           hide_on_close=True)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
+                          margin_top=12, margin_bottom=24, margin_start=24, margin_end=24)
+            intro = Gtk.Label(label=tr("Sign in to get your files.",
+                                       "Melde dich an, um deine Dateien zu holen."),
+                              wrap=True, xalign=0)
+            intro.add_css_class("title-4")
+            note = Gtk.Label(label=tr("The password is not saved.",
+                                      "Das Passwort wird nicht gespeichert."),
+                             wrap=True, xalign=0)
+            note.add_css_class("dim-label")
+            texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            texts.append(intro)
+            texts.append(note)
+            box.append(texts)
+
+            # The service: buttons for two or three, a drop-down from four.
+            self.service_toggles = None
+            self.service_combo = None
+            names = [s["name"] for s in self.services]
+            if 2 <= len(names) <= 3:
+                self.service_toggles = Adw.ToggleGroup(homogeneous=True)
+                for name in names:
+                    self.service_toggles.add(Adw.Toggle(label=name, name=name))
+                self.service_toggles.connect("notify::active", lambda *_: self.clear_error())
+                box.append(self.service_toggles)
+            group = Adw.PreferencesGroup()
+            if len(names) >= 4:
+                self.service_combo = Adw.ComboRow(title=tr("Service", "Dienst"),
+                                                  model=Gtk.StringList.new(names))
+                self.service_combo.connect("notify::selected", lambda *_: self.clear_error())
+                group.add(self.service_combo)
+            self.user_row = Adw.EntryRow(title=tr("Username", "Benutzername"))
+            self.user_row.set_input_purpose(Gtk.InputPurpose.FREE_FORM)
+            self.password_row = Adw.PasswordEntryRow(title=tr("Password", "Passwort"))
+            self.user_row.connect("entry-activated", lambda *_: self.password_row.grab_focus())
+            self.password_row.connect("entry-activated", lambda *_: self.sign_in())
+            for row in (self.user_row, self.password_row):
+                row.connect("changed", lambda *_: self.clear_error())
+                group.add(row)
+            box.append(group)
+
+            self.error_label = Gtk.Label(wrap=True, xalign=0, visible=False)
+            self.error_label.add_css_class("error")
+            box.append(self.error_label)
+
+            self.sign_in_button = Gtk.Button(label=tr("Sign in", "Anmelden"))
+            self.sign_in_button.add_css_class("pill")
+            self.sign_in_button.add_css_class("suggested-action")
+            self.sign_in_button.connect("clicked", lambda *_: self.sign_in())
+            self.spinner = Adw.Spinner(visible=False)
+            self.later_button = Gtk.Button(label=tr("Continue without signing in",
+                                                    "Ohne Anmeldung weiter"))
+            self.later_button.add_css_class("pill")
+            self.later_button.connect("clicked", lambda *_: self.window.close())
+            buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                              halign=Gtk.Align.CENTER)
+            buttons.append(self.sign_in_button)
+            buttons.append(self.spinner)
+            buttons.append(self.later_button)
+            box.append(buttons)
+
+            toolbar = Adw.ToolbarView()
+            toolbar.add_top_bar(Adw.HeaderBar())
+            toolbar.set_content(box)
+            window.set_content(toolbar)
+            window.set_default_widget(self.sign_in_button)
+            self.window = window
+
+        def reset_form(self):
+            if self.busy:
+                return
+            self.password_row.set_text("")
+            self.clear_error()
+            self.user_row.grab_focus()
+
+        def clear_error(self):
+            if not self.busy:
+                self.error_label.set_visible(False)
+
+        def show_error(self, text):
+            self.error_label.set_label(text)
+            self.error_label.set_visible(True)
+
+        def selected_service(self):
+            if self.service_toggles is not None:
+                name = self.service_toggles.get_active_name()
+                return next((s for s in self.services if s["name"] == name), self.services[0])
+            if self.service_combo is not None:
+                return self.services[self.service_combo.get_selected()]
+            return self.services[0]
+
+        def set_busy(self, busy):
+            self.busy = busy
+            for widget in (self.sign_in_button, self.later_button, self.user_row,
+                           self.password_row, self.service_toggles, self.service_combo):
+                if widget is not None:
+                    widget.set_sensitive(not busy)
+            self.spinner.set_visible(busy)
+
+        # --- Sign in ---------------------------------------------------------
+
+        def sign_in(self):
+            if self.busy:
+                return
+            typed = self.user_row.get_text().strip()
+            password = self.password_row.get_text()
+            if not typed or not password:
+                self.show_error(tr("Enter your username and password.",
+                                   "Gib Benutzername und Passwort ein."))
+                return
+            service = self.selected_service()
+            self.set_busy(True)
+            self.clear_error()
+            drives = list(service["drives"])
+            results = []
+
+            def next_drive():
+                if not drives:
+                    finished()
+                    return
+                drive = drives.pop(0)
+                scheme = drive["url"].split("://", 1)[0]
+                user, domain = split_username(typed, service, scheme)
+                uri = drive_uri(drive["url"], user, domain)
+                mount_drive(Gio, GLib, drive, uri, user, domain, password, on_result)
+
+            def on_result(result):
+                results.append(result)
+                # A refused password is not tried on the other drives: the
+                # same account would be refused again, and too many failed
+                # tries can lock it. The same for an unreachable server.
+                if result.kind in ("auth", "unreachable") and not any(r.kind == "ok" for r in results):
+                    finished()
+                    return
+                next_drive()
+
+            def finished():
+                ok = [r for r in results if r.kind == "ok"]
+                failed = [r for r in results if r.kind != "ok"]
+                self.set_busy(False)
+                self.password_row.set_text("")
+                if not ok:
+                    self.show_error(self.failure_text(failed[0]))
+                    self.password_row.grab_focus()
+                    log(f"sign-in to {service['name']} failed: {failed[0].kind}")
+                    return
+                self.signed_in_as = split_username(typed, service, "smb")[0]
+                self.mounted = [(r.drive["name"], r.uri) for r in ok]
+                self.add_bookmarks()
+                set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})")
+                log(f"signed in to {service['name']}: {len(ok)} of {len(results) + len(drives)} drive(s)")
+                self.window.close()
+                self.emit_state()
+                missing = failed + [Result(d, "skipped") for d in drives]
+                if missing:
+                    self.notify_missing(missing)
+
+            next_drive()
+
+        def failure_text(self, result):
+            server = server_of(result.drive["url"])
+            if result.kind == "auth":
+                return tr("Wrong username or password.", "Benutzername oder Passwort ist falsch.")
+            if result.kind == "unreachable":
+                return tr("The server {} cannot be reached. Check the network connection.",
+                          "Der Server {} ist nicht erreichbar. Prüfe die Netzwerkverbindung.").format(server)
+            if result.kind == "certificate":
+                return tr("The server {} has no trusted certificate; not connected.",
+                          "Der Server {} hat kein vertrauenswürdiges Zertifikat; nicht verbunden.").format(server)
+            if result.kind == "skipped":
+                return tr("{}: not tried.", "{}: nicht versucht.").format(result.drive["name"])
+            return "{}: {}".format(result.drive["name"], result.message)
+
+        def notify_missing(self, missing):
+            names = ", ".join(r.drive["name"] for r in missing)
+            body = "\n".join(self.failure_text(r) if r.kind == "error"
+                             else "{}: {}".format(r.drive["name"], self.failure_text(r))
+                             for r in missing)
+            notification = Gio.Notification.new(
+                tr("Not connected: {}", "Nicht verbunden: {}").format(names))
+            notification.set_body(body)
+            notification.set_priority(Gio.NotificationPriority.HIGH)
+            self.send_notification("missing", notification)
+
+        # --- Bookmarks: the drives by name in Files and the file dialogs ------
+
+        def bookmarks_file(self):
+            return os.path.join(GLib.get_user_config_dir(), "gtk-3.0", "bookmarks")
+
+        def add_bookmarks(self):
+            path = self.bookmarks_file()
+            try:
+                with open(path, encoding="utf-8") as f:
+                    lines = f.read().splitlines()
+            except FileNotFoundError:
+                lines = []
+            except OSError as error:
+                log(f"bookmarks not added: {error.strerror}")
+                return
+            self.bookmarks = [f"{uri} {name}" for name, uri in self.mounted]
+            lines = [line for line in lines if line not in self.bookmarks] + self.bookmarks
+            self.write_bookmarks(path, lines)
+
+        def remove_bookmarks(self):
+            if not self.bookmarks:
+                return
+            path = self.bookmarks_file()
+            try:
+                with open(path, encoding="utf-8") as f:
+                    lines = f.read().splitlines()
+            except OSError:
+                self.bookmarks = []
+                return
+            self.write_bookmarks(path, [line for line in lines if line not in self.bookmarks])
+            self.bookmarks = []
+
+        def write_bookmarks(self, path, lines):
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path + ".tmp", "w", encoding="utf-8") as f:
+                    f.write("".join(line + "\n" for line in lines))
+                os.replace(path + ".tmp", path)
+            except OSError as error:
+                log(f"bookmarks not written: {error.strerror}")
+
+        # --- Panel actions ----------------------------------------------------
+
+        def open_drive(self, uri):
+            if not uri and self.mounted:
+                uri = self.mounted[0][1]
+            if not uri:
+                return
+            try:
+                files = Gio.DesktopAppInfo.new("org.gnome.Nautilus.desktop")
+                if files is not None:
+                    files.launch_uris([uri], None)
+                else:
+                    Gio.AppInfo.launch_default_for_uri(uri, None)
+            except GLib.Error as error:
+                log(f"could not open Files: {error.message}")
+
+        def our_mounts(self):
+            """[(drive name, uri, Gio.Mount or None)] of the drives we mounted."""
+            result = []
+            for name, uri in self.mounted:
+                try:
+                    mount = Gio.File.new_for_uri(uri).find_enclosing_mount(None)
+                except GLib.Error:
+                    mount = None
+                result.append((name, uri, mount))
+            return result
+
+        def forget_unmounted(self):
+            if not self.mounted or self.busy:
+                return
+            still = [(n, u) for n, u, m in self.our_mounts() if m is not None]
+            if still != self.mounted:
+                self.mounted = still
+                if not still:
+                    self.finish_sign_out()
+                else:
+                    self.emit_state()
+
+        def sign_out(self, force=False):
+            if not self.signed_in_as or self.busy:
+                return
+            self.busy = True
+            pending = self.our_mounts()
+            blocked = []  # (drive name, uri, apps or error text)
+
+            def next_mount():
+                if not pending:
+                    done()
+                    return
+                name, uri, mount = pending.pop(0)
+                if mount is None:
+                    next_mount()
+                    return
+                if not force:
+                    # gvfs unmounts even while a program has a file open
+                    # through the FUSE path (/run/user/<uid>/gvfs/...); it
+                    # reports "busy" only for its own handles. Look for such
+                    # programs first, as lsof would.
+                    root = mount.get_root().get_path()
+                    users = processes_using(root) if root else []
+                    if users:
+                        detail = ", ".join(sorted(set(filter(None, map(process_name, users)))))
+                        blocked.append((name, uri, detail or tr("a program", "ein Programm")))
+                        next_mount()
+                        return
+                apps = []
+                operation = Gio.MountOperation()
+
+                def on_show_processes(op, _message, processes, _choices):
+                    # Files are open on the drive. Do not unmount from under
+                    # them unless the user chose "Disconnect anyway".
+                    apps.extend(process_name(pid) for pid in processes)
+                    op.reply(Gio.MountOperationResult.ABORTED)
+
+                operation.connect("show-processes", on_show_processes)
+                operation.connect("ask-question", lambda op, *_: op.reply(Gio.MountOperationResult.ABORTED))
+                flags = Gio.MountUnmountFlags.FORCE if force else Gio.MountUnmountFlags.NONE
+
+                def on_unmounted(source, result):
+                    try:
+                        source.unmount_with_operation_finish(result)
+                    except GLib.Error as error:
+                        detail = ", ".join(sorted(set(a for a in apps if a))) or error.message
+                        blocked.append((name, uri, detail))
+                    next_mount()
+
+                mount.unmount_with_operation(flags, operation, None, on_unmounted)
+
+            def done():
+                self.busy = False
+                if blocked:
+                    self.mounted = [(n, u) for n, u, _d in blocked]
+                    log(f"sign-out: {len(blocked)} drive(s) still in use")
+                    self.emit_state()
+                    self.ask_force(blocked)
+                else:
+                    self.finish_sign_out()
+
+            next_mount()
+
+        def finish_sign_out(self):
+            self.mounted = []
+            self.remove_bookmarks()
+            if self.signed_in_as:
+                log("signed out")
+                set_localsend_alias_later(device_name())
+            self.signed_in_as = ""
+            if self.alert is not None:
+                self.alert.force_close()  # "Not signed out" is out of date
+                self.alert = None
+            if self.window is not None:
+                self.user_row.set_text("")  # the next pupil starts empty
+            self.withdraw_notification("missing")
+            self.emit_state()
+
+        def ask_force(self, blocked):
+            lines = "\n".join(f"• {name}: {detail}" for name, _uri, detail in blocked)
+            dialog = Adw.AlertDialog(
+                heading=tr("Not signed out", "Nicht abgemeldet"),
+                body=tr("These drives are still in use. Save and close your files, "
+                        "then sign out again.\n\n{}",
+                        "Diese Laufwerke werden noch benutzt. Speichere und schließe "
+                        "deine Dateien und melde dich dann noch einmal ab.\n\n{}").format(lines))
+            dialog.add_response("cancel", tr("Back", "Zurück"))
+            dialog.add_response("force", tr("Disconnect anyway", "Trotzdem trennen"))
+            dialog.set_response_appearance("force", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_default_response("cancel")
+            dialog.set_close_response("cancel")
+
+            def on_response(_dialog, response):
+                if response == "force":
+                    self.sign_out(force=True)
+
+            dialog.connect("response", on_response)
+            self.alert = dialog
+            dialog.present(None)
+
+    def processes_using(path):
+        """The processes of this user with a file (or their working folder)
+        under path."""
+        prefix = path.rstrip("/") + "/"
+        found = []
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit() or int(pid) == os.getpid():
+                continue
+            try:
+                links = [os.readlink(f"/proc/{pid}/cwd")]
+                links += [os.readlink(f"/proc/{pid}/fd/{fd}") for fd in os.listdir(f"/proc/{pid}/fd")]
+            except OSError:
+                continue  # gone, or not ours
+            if any(link == path or link.startswith(prefix) for link in links):
+                found.append(int(pid))
+        return found
+
+    def process_name(pid):
+        """A readable name of a process that has a file open: the Flatpak
+        app, or the program name."""
+        try:
+            with open(f"/proc/{pid}/cgroup", encoding="utf-8") as f:
+                match = re.search(r"app-flatpak-([A-Za-z0-9_.]+?)-\d+\.scope", f.read())
+            if match:
+                return match.group(1).rsplit(".", 1)[-1]
+            with open(f"/proc/{pid}/comm", encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    app = App()
+    return app.run([sys.argv[0]])
+
+
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--check":
+        path = sys.argv[2] if len(sys.argv) > 2 else CONFIG
+        try:
+            services = load_config(path)
+        except ConfigError as error:
+            print(error)
+            return 1
+        if services is None:
+            print(f"{path} is missing or empty: the network drives are off.")
+            return 1
+        for service in services:
+            print(f"{service['name']}: " + ", ".join(d["name"] for d in service["drives"]))
+        return 0
+    if pwd.getpwuid(os.getuid()).pw_name != USER:
+        return 0
+    try:
+        services = load_config()
+    except ConfigError as error:
+        log(f"network drives off: {error}")
+        return 0
+    if services is None:
+        return 0
+    return run(services)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

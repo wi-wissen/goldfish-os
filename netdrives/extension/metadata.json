@@ -1,0 +1,8 @@
+{
+  "uuid": "goldfish-netdrives@wi-wissen.github.io",
+  "name": "Goldfish OS: My files",
+  "description": "Shows in the panel who is signed in to the network drives (goldfish-netdrives). Shows nothing while goldfish-netdrives does not run.",
+  "shell-version": ["51"],
+  "url": "https://github.com/wi-wissen/goldfish-os",
+  "version": 1
+}
