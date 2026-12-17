@@ -29,7 +29,8 @@ def find_dot(path, colour):
     target = DOTS[colour]
     pixels = image.load()
     match = set()
-    for y in range(height - 70, height):
+    # The taskbar: the bottom 44 pixels (Dash to Panel's panel is 48 high).
+    for y in range(height - 44, height):
         for x in range(width // 2, width):
             if all(abs(a - b) <= 14 for a, b in zip(pixels[x, y], target)):
                 match.add((x, y))
@@ -47,7 +48,10 @@ def find_dot(path, colour):
         ys = [p[1] for p in part]
         w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
         if 7 <= w <= 14 and 7 <= h <= 14 and len(part) >= 0.6 * w * h:
-            return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+            x, y = (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+            # On the dark taskbar: dark beside the dot on both sides.
+            if all(sum(pixels[x + dx, y]) < 180 for dx in (-w, w) if 0 <= x + dx < width):
+                return x, y
     return None
 
 
