@@ -38,7 +38,10 @@ password. Passwords travel on stdin and are never written to a file.
 
 --page opens a page; --read-stick starts "Read from stick" with DIR as the
 stick's drive (for the VM test's screenshots); with --confirm it applies
-without waiting for the dialog's answer (VM test).
+without waiting for the dialog's answer (VM test). With GOLDFISH_SETUP_REPORT
+set to a file name, the window writes what it shows after applying (the
+visible page and the titles of its groups and rows, as JSON) to that file
+(VM test).
 """
 
 import base64
@@ -667,10 +670,34 @@ class SetupWindow(Adw.ApplicationWindow):
             self.start_page = page
             self.build()
             self.show_message(message)
+            if os.environ.get("GOLDFISH_SETUP_REPORT"):
+                GLib.timeout_add(1500, self.write_report)
         elif process.returncode in (126, 127):
             self.show_message(tr("Not authorised.", "Nicht berechtigt."))
         else:
             self.show_message(process.stderr.strip() or tr("Failed.", "Fehlgeschlagen."))
+
+    def write_report(self):
+        """VM test: what the window shows now (see GOLDFISH_SETUP_REPORT)."""
+        titles = []
+
+        def walk(widget):
+            child = widget.get_first_child()
+            while child is not None:
+                if isinstance(child, (Adw.PreferencesGroup, Adw.PreferencesRow)) and child.get_mapped():
+                    title = child.get_title()
+                    if title:
+                        titles.append(title)
+                walk(child)
+                child = child.get_next_sibling()
+        content = self.get_content().get_content()
+        shown = content is self.toasts and content.get_parent() is self.get_content()
+        if shown:
+            walk(content)
+        with open(os.environ["GOLDFISH_SETUP_REPORT"], "w", encoding="utf-8") as f:
+            json.dump({"page": self.stack.get_visible_child_name(), "content_shown": shown,
+                       "titles": titles}, f, ensure_ascii=False)
+        return GLib.SOURCE_REMOVE
 
     # --- Read from stick ------------------------------------------------------------
 

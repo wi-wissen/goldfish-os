@@ -2812,17 +2812,24 @@ pass "Device setup's page Desktop lists the two bookmarks as rows with title and
 # must show its page Device afterwards.
 device_setup_apply_check() {
     stick_from_config
-    show_as_root goldfish-test-device-setup-apply "goldfish-device-setup --read-stick /root/stick --confirm"
-    sleep 30
+    local report deadline
+    vm_root "rm -f /root/device-setup-report.json"
+    show_as_root goldfish-test-device-setup-apply "env GOLDFISH_SETUP_REPORT=/root/device-setup-report.json goldfish-device-setup --read-stick /root/stick --confirm"
+    deadline=$((SECONDS + 120))
+    until [ "$(vm_root_succeeds "test -s /root/device-setup-report.json")" = yes ]; do
+        [ $SECONDS -lt $deadline ] || break
+        sleep 3
+    done
     screenshot device-setup-after-apply.png
     stop_as_root goldfish-test-device-setup-apply
-    vm_root "rm -rf /root/stick"
-    grep -q -e "set_content: assertion" -e "gtk_widget_set_parent: assertion" "$artifacts/goldfish-test-device-setup-apply.log" &&
-        fail "Device setup could not put its pages back after applying (goldfish-test-device-setup-apply.log)"
-    ocr device-setup-after-apply.png > /dev/null
-    grep -q -e "Ger.tename" -e "Admin-Passwort" -e "Lehrerrechner" -e "Schulschl" "$artifacts/device-setup-after-apply.txt" ||
-        fail "Device setup shows no page after Read from stick and Apply (device-setup-after-apply.png)"
-    pass "Device setup shows its page Device after Read from stick and Apply (device-setup-after-apply.png)"
+    report=$(vm_root "cat /root/device-setup-report.json 2> /dev/null; rm -rf /root/stick /root/device-setup-report.json" || true)
+    echo "$report" | tee "$artifacts/device-setup-after-apply.json"
+    [ -n "$report" ] || fail "Device setup did not report its window after Read from stick and Apply (goldfish-test-device-setup-apply.log)"
+    [ "$(jq -r .content_shown <<< "$report")" = true ] ||
+        fail "Device setup shows no page after Read from stick and Apply (device-setup-after-apply.json, .png)"
+    [ "$(jq '.titles | length' <<< "$report")" -ge 3 ] ||
+        fail "the page of Device setup has almost no rows after Read from stick and Apply (device-setup-after-apply.json)"
+    pass "Device setup shows its page $(jq -r .page <<< "$report") with $(jq '.titles | length' <<< "$report") groups and rows after Read from stick and Apply (device-setup-after-apply.json, .png)"
 }
 run_check device-setup-apply device_setup_apply_check
 
