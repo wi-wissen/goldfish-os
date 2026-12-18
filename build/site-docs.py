@@ -482,7 +482,7 @@ T["classroom"] = {
         "sections": [
             ("Getting the key onto the devices", [
                 "<strong>At installation:</strong> with <code>classroom.json</code> on the stick, every device installed from it has the key.",
-                "<strong>Devices that are already installed:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. Put all the school's files on that stick, not only <code>classroom.json</code>: <em>Read from stick</em> sets <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> and <code>netdrives.json</code> that are missing back to the default.",
+                "<strong>Devices that are already installed:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. <em>Read from stick</em> applies only the files on the stick; everything else stays as it is, so a stick with only <code>classroom.json</code> is enough.",
                 "<strong>Checking it:</strong> Device setup shows the key's fingerprint on its page <em>Device</em> (<em>School key</em>). It is the same fingerprint the editor shows under the key; on a device without the file it says <em>Not set up</em>.",
                 "<strong>A new key</strong> (for example after a stick was lost): generate it, put it on the sticks and read it on every device. Until a device has read the new key, the app of a device with the new key does not reach it.",
             ]),
@@ -507,7 +507,7 @@ T["classroom"] = {
         "sections": [
             ("Den Schlüssel auf die Geräte bringen", [
                 "<strong>Bei der Installation:</strong> Liegt <code>classroom.json</code> auf dem Stick, hat jedes davon installierte Gerät den Schlüssel.",
-                "<strong>Bereits installierte Geräte:</strong> als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Alle Dateien der Schule auf diesen Stick legen, nicht nur <code>classroom.json</code>: <em>Vom Stick einlesen</em> setzt fehlende <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code> und <code>netdrives.json</code> auf die Voreinstellung zurück.",
+                "<strong>Bereits installierte Geräte:</strong> als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. <em>Vom Stick einlesen</em> übernimmt nur die Dateien auf dem Stick; alles andere bleibt, wie es ist. Ein Stick mit nur <code>classroom.json</code> genügt also.",
                 "<strong>Prüfen:</strong> Die Geräte-Einrichtung zeigt auf ihrer Seite <em>Gerät</em> den Fingerabdruck des Schlüssels (<em>Schulschlüssel</em>). Es ist derselbe Fingerabdruck, den der Editor unter dem Schlüssel zeigt; auf einem Gerät ohne die Datei steht dort <em>Nicht eingerichtet</em>.",
                 "<strong>Ein neuer Schlüssel</strong> (etwa nach einem verlorenen Stick): erzeugen, auf die Sticks legen und auf jedem Gerät einlesen. Bis ein Gerät den neuen Schlüssel eingelesen hat, erreicht es die App eines Geräts mit dem neuen Schlüssel nicht.",
             ]),
@@ -560,6 +560,20 @@ APP_NAMES = {
     "org.gtk.Gtk3theme.adw-gtk3": ("adw-gtk3 (look of older apps, not an app)", "adw-gtk3 (Aussehen älterer Apps, keine App)"),
 }
 
+# The page of an app that does not come from Flathub (a .flatpakref URL of
+# config/flatpaks.list). Flathub apps link to https://flathub.org/apps/<ID>;
+# a .flatpakref without a page here is shown without a link.
+APP_PAGES = {
+    "https://dl.flatpark.org/app.concat.editor.flatpakref": "https://flatpark.org/apps/app.concat.editor/",
+}
+
+
+def app_page(entry):
+    """The web page of an entry of the app list, or None."""
+    if "://" in entry:
+        return APP_PAGES.get(entry)
+    return "https://flathub.org/apps/" + entry
+
 
 def default_apps():
     """The entries of config/flatpaks.list, as goldfish-apps reads them."""
@@ -584,7 +598,11 @@ def default_section(lang):
     for entry in default_apps():
         if entry not in APP_NAMES:
             raise SystemExit(f"site-docs: {entry} of config/flatpaks.list has no name in APP_NAMES of build/site-docs.py.")
-        rows.append("    <tr><td>" + E(APP_NAMES[entry][0 if lang == "en" else 1]) + "</td><td><code>" + E(entry) + "</code></td></tr>")
+        name = E(APP_NAMES[entry][0 if lang == "en" else 1])
+        url = app_page(entry)
+        if url:
+            name = '<a href="' + E(url) + '">' + name + "</a>"
+        rows.append("    <tr><td>" + name + "</td><td><code>" + E(entry) + "</code></td></tr>")
     table = "\n".join(['<div class="table-scroll">', '  <table class="apps-table">',
                        '    <thead><tr><th scope="col">' + t["default_name"] + '</th><th scope="col">' + t["default_id"] + "</th></tr></thead>",
                        "    <tbody>", *("  " + r for r in rows), "    </tbody>", "  </table>", "</div>"])
@@ -618,7 +636,7 @@ OVERVIEW = {
         "later_head": "Changing the settings of installed devices",
         "later": [
             "Each device keeps its files, without <code>admin.json</code> and without the Wi-Fi password. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.",
-            "Apps, rooms and printers, network drives and the school key change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> and <code>classroom.json</code> that are not on the stick go back to the default; without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password. If the stick's <code>device.json</code> sets <code>role</code>, that role is applied; otherwise the device keeps the role switched in <strong>Device setup</strong>.",
+            "Apps, rooms and printers, network drives and the school key change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Read from stick</strong>. After a confirmation it applies every file of the stick except <code>device.json</code> (the device keeps its name). Everything that is not on the stick stays as it is (without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password). To remove <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> or <code>classroom.json</code> from a device, press <strong>Reset to default</strong> on its page in <strong>Device setup</strong>. If the stick's <code>device.json</code> sets <code>role</code>, that role is applied; otherwise the device keeps the role switched in <strong>Device setup</strong>.",
         ],
         "windows_head": "Editing the files on Windows",
         "windows": [
@@ -652,7 +670,7 @@ OVERVIEW = {
         "later_head": "Die Einstellungen installierter Geräte ändern",
         "later": [
             "Jedes Gerät behält seine Dateien, ohne <code>admin.json</code> und ohne das WLAN-Passwort. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.",
-            "Apps, Räume und Drucker, Netzlaufwerke und der Schulschlüssel ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> und <code>classroom.json</code>, die nicht auf dem Stick liegen, gehen auf die Voreinstellung zurück; ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort. Setzt die <code>device.json</code> des Sticks <code>role</code>, wird diese Rolle übernommen; sonst behält das Gerät die in der <strong>Geräte-Einrichtung</strong> eingestellte Rolle.",
+            "Apps, Räume und Drucker, Netzlaufwerke und der Schulschlüssel ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und <strong>Vom Stick einlesen</strong> drücken. Nach einer Rückfrage übernimmt sie alle Dateien des Sticks außer <code>device.json</code> (das Gerät behält seinen Namen). Was nicht auf dem Stick liegt, bleibt, wie es ist (ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort). Um <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> oder <code>classroom.json</code> von einem Gerät zu entfernen, auf der jeweiligen Seite der <strong>Geräte-Einrichtung</strong> <strong>Auf Standard zurücksetzen</strong> drücken. Setzt die <code>device.json</code> des Sticks <code>role</code>, wird diese Rolle übernommen; sonst behält das Gerät die in der <strong>Geräte-Einrichtung</strong> eingestellte Rolle.",
         ],
         "windows_head": "Die Dateien unter Windows bearbeiten",
         "windows": [
