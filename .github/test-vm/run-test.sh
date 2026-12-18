@@ -1257,6 +1257,18 @@ parental_controls_check() {
     pass "check 13: Parental Controls (malcontent-control) is not installed and has no launcher"
 }
 run_check parental-controls parental_controls_check
+# Feedback 7 and 8: Connections starts without its welcome assistant and may
+# take the keyboard shortcuts without asking (schule's permission store,
+# set at login by an autostart entry).
+connections_check() {
+    vm_root "grep -qx 'first-run=false' /var/home/schule/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile" ||
+        fail "schule's home has no Connections setting first-run=false"
+    as_schule "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup gnome shortcuts-inhibitor" |
+        tee "$artifacts/connections-shortcuts.txt" | grep -q "'org.gnome.Connections.desktop': \['GRANTED'\]" ||
+        fail "the permission store of schule does not let Connections take the keyboard shortcuts (connections-shortcuts.txt)"
+    pass "check 13: Connections has first-run=false and may take the keyboard shortcuts in schule's session"
+}
+run_check connections connections_check
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
 vm_ssh "grep -x -c -e 'BrowseRemoteProtocols dnssd' -e 'CreateIPPPrinterQueues Driverless' /etc/cups/cups-browsed.conf" | grep -qx 2 ||
     fail "cups-browsed does not browse DNS-SD or does not create driverless queues"
