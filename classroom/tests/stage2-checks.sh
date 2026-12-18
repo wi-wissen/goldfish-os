@@ -30,7 +30,7 @@ print(json.dumps(states[-1].get(sys.argv[2]) if states else None))
 PY
 }
 # Waits up to SECONDS until the Python CONDITION holds for the shell probe's
-# report p (what the pupil's top bar shows).
+# report p (what the pupil's taskbar shows).
 shell_shows() { # seconds condition
     for _ in $(seq $(($1 * 2))); do
         python3 -c "import json, sys; p = json.load(open('$shell_probe')); sys.exit(0 if ($2) else 1)" 2> /dev/null && return 0

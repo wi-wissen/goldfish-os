@@ -1,5 +1,5 @@
 // TEST ONLY (classroom/tests/container-test.sh): reports what the classroom
-// extension shows in the top bar, so that the container test reads it
+// extension shows in the taskbar, so that the container test reads it
 // instead of a screenshot. Not part of the image.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
