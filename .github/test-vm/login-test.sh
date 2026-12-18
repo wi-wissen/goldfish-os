@@ -20,11 +20,12 @@
 #             start shows the login screen, no session starts by itself, a
 #             click on "Schule" signs in; "automatic" again logs schule in
 #   check 33e a further local account is listed and needs its password
-#   check 33f the power buttons on the login screen: the extension is
+#   check 33f the power button on the login screen: the extension is
 #             active in the login screen's Shell and not in schule's
-#             session; a click on "Ausschalten" powers the VM off. (The
-#             power key's setting is not tested: in a VM GNOME always
-#             powers off.)
+#             session; a click on the button opens a menu with
+#             "Ausschalten" and "Neu starten"; "Neu starten" restarts the
+#             VM, "Ausschalten" powers it off. (The power key's setting is
+#             not tested: in a VM GNOME always powers off.)
 #
 # Clicks go through a USB tablet (absolute positions, netdrives-tool.py),
 # plugged in for this check. Where a click lands is found with text
@@ -289,29 +290,80 @@ lg_third_account_check() {
 }
 run_check login-third-account lg_third_account_check lg_restore
 
+# Where the extension put its power button: the centre it logged last in the
+# greeter's journal ("X Y"; the button has no text to find).
+lg_power_button_xy() { # greeter-uid
+    vm_root "journalctl -b --no-pager -o cat _UID=$1 | grep 'goldfish-greeter-power: button centre at' | tail -n 1" |
+        sed -n 's/.*button centre at \([0-9]*\) \([0-9]*\)$/\1 \2/p'
+}
+
+lg_click_xy() { # "x y"
+    echo "clicking at $1"
+    # shellcheck disable=SC2086 # "x y"
+    sudo python3 "$here/netdrives-tool.py" click "$work/qmp.sock" $1 || fail "the click through QMP failed"
+}
+
+# Opens the power menu on the login screen and proves from a screenshot that
+# it lists both entries; sets lg_item_xy to the position of WORD in the menu.
+lg_open_power_menu() { # greeter-uid word button-screenshot menu-screenshot
+    local xy
+    xy=$(lg_power_button_xy "$1")
+    [ -n "$xy" ] || fail "the extension did not log where its power button is (login-greeter-extension.log)"
+    wake_screen
+    screenshot "$3"
+    lg_click_xy "$xy"
+    sleep 2
+    screenshot "$4"
+    python3 "$here/netdrives-tool.py" text "$artifacts/$4" Ausschalten > /dev/null ||
+        fail "the power menu does not show Ausschalten ($4)"
+    python3 "$here/netdrives-tool.py" text "$artifacts/$4" Neu > /dev/null ||
+        fail "the power menu does not show Neu starten ($4)"
+    lg_item_xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/$4" "$2") || fail "could not find '$2' in the power menu ($4)"
+}
+
+# Sets lg_name and lg_uid to the active greeter session's user.
+lg_greeter_user() {
+    read -r lg_name lg_uid <<< "$(lg_greeter)"
+    [ -n "$lg_uid" ] || fail "no active greeter session"
+    echo "greeter session of ${lg_name} (${lg_uid})"
+}
+
 lg_power_button_check() {
-    local greeter name uid info qemu_pid started off
+    local info qemu_pid started off old
     info=$(as_schule "gdbus call --session --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions \
         --method org.gnome.Shell.Extensions.GetExtensionInfo ${lg_uuid}" 2>&1 || true)
     echo "in schule's session: ${info}"
     grep -q "'state': <1.0>\|'state': <1>" <<< "$info" && fail "the login screen's power button extension is active in schule's session"
     lg_logout_schule
-    greeter=$(lg_greeter)
-    read -r name uid <<< "$greeter"
-    [ -n "$uid" ] || fail "no active greeter session"
-    echo "greeter session of ${name} (${uid})"
-    vm_root "runuser -u ${name} -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus gdbus call --session \
+    lg_greeter_user
+    vm_root "runuser -u ${lg_name} -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${lg_uid}/bus gdbus call --session \
         --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions \
         --method org.gnome.Shell.Extensions.GetExtensionInfo ${lg_uuid}" > "$artifacts/login-greeter-extension.txt" 2>&1 || true
     cat "$artifacts/login-greeter-extension.txt"
     grep -q "'state': <1.0>\|'state': <1>" "$artifacts/login-greeter-extension.txt" ||
         fail "the power button extension is not active on the login screen (login-greeter-extension.txt)"
-    vm_root "journalctl -b --no-pager -o cat _UID=${uid} | grep goldfish-greeter-power" | tee "$artifacts/login-greeter-extension.log" |
-        grep -q "buttons added to the login screen" || fail "the extension did not add its buttons to the login dialog (login-greeter-extension.log)"
-    screenshot login-power-buttons.png
+    vm_root "journalctl -b --no-pager -o cat _UID=${lg_uid} | grep goldfish-greeter-power" | tee "$artifacts/login-greeter-extension.log" |
+        grep -q "power button added to the login screen" || fail "the extension did not add its button to the login dialog (login-greeter-extension.log)"
+    # The menu: both entries; Neu starten restarts.
+    lg_open_power_menu "$lg_uid" Neu login-power-button.png login-power-menu.png
+    old=$(boot_id)
+    lg_click_xy "$lg_item_xy"
+    wait_for_ssh "$old"
+    vm_root "journalctl -b -1 --no-pager -o short-monotonic -u systemd-logind.service | tail -n 40" > "$artifacts/login-restart-journal.log" || true
+    grep -q -i -E 'System is rebooting|will reboot now' "$artifacts/login-restart-journal.log" ||
+        fail "the previous boot did not end with a restart by logind (login-restart-journal.log)"
+    mkdir -p "$artifacts/site-shots"
+    cp "$artifacts/login-power-menu.png" "$artifacts/site-shots/login-power-menu.png"
+    pass "check 33f: the login screen shows one power button (login-power-button.png); its menu lists Ausschalten and Neu starten (login-power-menu.png), and Neu starten restarted the VM (logind: reboot)"
+    # Ausschalten powers off.
+    wait_for_desktop
+    lg_wait_session schule 180 || fail "schule was not signed in automatically after the restart from the login screen"
+    lg_logout_schule
+    lg_greeter_user
+    lg_open_power_menu "$lg_uid" Ausschalten login-power-button-2.png login-power-menu-2.png
     qemu_pid=$(sudo cat "$work/qemu.pid")
     started=$SECONDS
-    lg_click_text Ausschalten login-power-click.png
+    lg_click_xy "$lg_item_xy"
     until ! sudo kill -0 "$qemu_pid" 2> /dev/null; do
         [ $((SECONDS - started)) -lt 120 ] || fail "the VM did not power off within 2 minutes after a click on Ausschalten"
         sleep 1
@@ -325,7 +377,7 @@ lg_power_button_check() {
     grep -q -i -E 'System is powering down|will power off now' "$artifacts/login-power-journal.log" ||
         fail "the previous boot did not end with a power off by logind (login-power-journal.log)"
     wait_for_desktop
-    pass "check 33f: the power button extension is active on the login screen (and not in schule's session), its buttons are in the login dialog, and a click on Ausschalten powered the VM off (logind: power off; the VM was off ${off} s after the screenshot before the click)"
+    pass "check 33f: the power button extension is active on the login screen (and not in schule's session), and Ausschalten in its menu powered the VM off (logind: power off; the VM was off ${off} s after the click)"
 }
 run_check login-power-buttons lg_power_button_check lg_restore
 

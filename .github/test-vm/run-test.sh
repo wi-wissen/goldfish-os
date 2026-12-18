@@ -94,7 +94,7 @@
 #        check 33 after logging out, a click on "Schule" on the login screen
 #                 signs in without a password, admin needs its password, no
 #                 other way in as schule (su, console, SSH); the power
-#                 buttons on the login screen (login-test.sh)
+#                 button and its menu on the login screen (login-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -2048,7 +2048,7 @@ if section classroom; then
     source "$here/classroom-test.sh"
 fi # section classroom
 if section login; then
-    # check 33: signing in on the login screen, its power buttons: see login-test.sh.
+    # check 33: signing in on the login screen, its power button: see login-test.sh.
     # shellcheck source=login-test.sh
     source "$here/login-test.sh"
 fi # section login
@@ -2943,6 +2943,13 @@ for page in device network apps desktop rooms netdrives; do
     sleep 8
     screenshot "device-setup-${page}.png"
     stop_as_root "goldfish-test-device-setup-${page}"
+done
+# Page Device: both choices of At the start are shown in full (information:
+# the page may need scrolling on a small screen).
+ocr device-setup-device.png > /dev/null
+for text in "Schule automatisch anmelden" "Anmeldebildschirm zeigen"; do
+    grep -q -F "$text" "$artifacts/device-setup-device.txt" ||
+        echo "note: OCR did not find '${text}' on device-setup-device.png"
 done
 # Secrets are never shown: not even the Wi-Fi password's length.
 ocr device-setup-network.png > /dev/null
