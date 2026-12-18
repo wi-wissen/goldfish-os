@@ -21,3 +21,6 @@ RUN dnf -y --setopt=install_weak_deps=False install gvnc-tools && dnf clean all
 # container's own network namespace; a layer of its own, so that the one
 # above stays cached.
 RUN dnf -y --setopt=install_weak_deps=False install firewalld nftables iproute ethtool && dnf clean all
+# "Meine Dateien" against a real SMB server: Samba with two shares on one
+# host, and gvfs's SMB backend in schule's session.
+RUN dnf -y --setopt=install_weak_deps=False install samba gvfs gvfs-smb gvfs-fuse && dnf clean all

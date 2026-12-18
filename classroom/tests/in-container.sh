@@ -247,6 +247,9 @@ source "$src/classroom/tests/outage-checks.sh"
 # The seating plan ("Anordnen").
 # shellcheck source=layout-checks.sh
 source "$src/classroom/tests/layout-checks.sh"
+# The drive lock against a real SMB server.
+# shellcheck source=netdrives-smb-checks.sh
+source "$src/classroom/tests/netdrives-smb-checks.sh"
 
 echo "== teacher PC and back"
 echo '{"version": 1, "room": "r204", "number": "07", "role": "teacher"}' > /etc/goldfish/config/device.json
