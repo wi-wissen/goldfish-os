@@ -2677,10 +2677,7 @@ pass "check 31b: the note deleted before the restart is back, now without netdri
 
 log "check 6d: nothing of schule survived the restart"
 shadow_after=$(vm_root "getent shadow schule | cut -d: -f2")
-case "$shadow_after" in
-    '!*' | '!!' | '!' | '*') ;;
-    *) fail "schule's password field is '${shadow_after}' after the restart, not locked" ;;
-esac
+[ "$shadow_after" = '*' ] || fail "schule's password field is '${shadow_after}' after the restart, not '*'"
 [ "$(vm_ssh "id -nG schule")" = schule ] || fail "schule is still in other groups after the restart: $(vm_ssh "id -nG schule")"
 [ "$(vm_ssh "getent passwd schule | cut -d: -f6,7")" = /var/home/schule:/bin/bash ] || fail "schule's home or shell was not restored"
 vm_ssh "loginctl list-sessions --no-legend" | awk '$3 == "schule"' | grep -q . || fail "schule is not logged in automatically after the reset of its account"
