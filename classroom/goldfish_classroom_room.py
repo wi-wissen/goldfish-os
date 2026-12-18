@@ -333,7 +333,9 @@ class RoomControls:
                     # started again): it stays so after a restart, too.
                     device.want[key] = True
             if again:
-                self.toast(f"{device.name}: " + ", ".join(again), notify=True, tag=f"device-{device.name}")
+                # A device back after an outage, locked and blocked again:
+                # always a desktop notification, also with the window in front.
+                self.toast(f"{device.name}: " + ", ".join(again), notify="always", tag=f"device-{device.name}")
         if sign and sign != old_sign and not first:
             label = signs.label(sign, tr)
             self.toast(tr("Seat {}: {}", "Platz {}: {}").format(device.seat or device.name, label),

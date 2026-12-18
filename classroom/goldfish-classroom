@@ -1403,8 +1403,18 @@ class ClassroomWindow(Adw.ApplicationWindow):
     def toast(self, text, notify=False, tag=None):
         """A message in the window; with NOTIFY, if the window is not
         attended, a desktop notification instead (GNOME's way: the app's
-        own notification, a click brings the window back). TAG: a
-        notification of the same tag replaces the last one."""
+        own notification, a click brings the window back); with NOTIFY
+        "always" the notification in any case, and the toast as well while
+        the window is attended. TAG: a notification of the same tag
+        replaces the last one."""
+        if notify == "always":
+            notification = Gio.Notification.new(tr("Classroom", "Klassenraum"))
+            notification.set_body(text)
+            self.get_application().send_notification(tag, notification)
+            self.notifications.append(text)
+            if self.attended():
+                self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=6))
+            return
         if notify and not self.attended():
             notification = Gio.Notification.new(tr("Classroom", "Klassenraum"))
             notification.set_body(text)
