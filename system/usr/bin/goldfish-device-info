@@ -10,6 +10,11 @@ image update and the app update at once. Available to every account.
     goldfish-device-info --check-updates --text  run the check, print the result
     goldfish-device-info --json                  print it as JSON (used by the VM test)
 
+The window grows with its content up to the height of the screen and
+scrolls beyond. With GOLDFISH_INFO_REPORT set to a file name, the window
+writes its height, the screen's and where the last status row ends (JSON)
+after a check has finished (VM test).
+
 While an update is staged, the window has a button "Restart now": it asks
 GNOME's session manager to restart (org.gnome.SessionManager.Reboot), as the
 restart of the system menu does; it needs no password.
@@ -24,6 +29,7 @@ result.
 """
 
 import json
+import os
 import sys
 import threading
 
@@ -90,7 +96,7 @@ def run_gui(check_at_start):
     def on_activate(app):
         window = Adw.ApplicationWindow(application=app,
                                        title=tr("Device Info", "Geräteinfo"),
-                                       default_width=560, default_height=860)
+                                       default_width=560)
         page = Adw.StatusPage(icon_name=ICON_NAME)
         # A smaller logo, so that the result of the check fits below the rows.
         page.add_css_class("compact")
@@ -165,6 +171,47 @@ def run_gui(check_at_start):
             running["active"] = False
             check_button.set_sensitive(True)
             build_content()
+            GLib.idle_add(fit)
+            if os.environ.get("GOLDFISH_INFO_REPORT"):
+                GLib.timeout_add(1500, write_report)
+            return GLib.SOURCE_REMOVE
+
+        def screen_height():
+            """The height the window may take: the monitor's, less the
+            taskbar and the window's shadow (a margin of 80 pixels)."""
+            surface = window.get_surface()
+            display = window.get_display()
+            monitor = display.get_monitor_at_surface(surface) if surface else None
+            if monitor is None and display.get_monitors().get_n_items():
+                monitor = display.get_monitors().get_item(0)
+            height = monitor.get_geometry().height if monitor else 0
+            return max(400, height - 80) if height else 720
+
+        def fit():
+            """Grow the window to its content, up to the screen's height; the
+            rest scrolls. It never shrinks a window the user made larger."""
+            width = window.get_width() or window.get_default_size()[0] or 560
+            natural = toolbar.measure(Gtk.Orientation.VERTICAL, width)[1]
+            height = min(natural, screen_height())
+            if height > window.get_height():
+                window.set_default_size(width, height)
+            return GLib.SOURCE_REMOVE
+
+        def write_report():
+            """VM test (GOLDFISH_INFO_REPORT): is the last status row inside
+            the window, or does the window take the whole screen and scroll?"""
+            last = result_rows["apps"][0] if "apps" in result_rows else check_button
+            ok, bounds = last.compute_bounds(window)
+            scrolled = page.get_first_child()
+            while scrolled is not None and not isinstance(scrolled, Gtk.ScrolledWindow):
+                scrolled = scrolled.get_first_child()
+            adjustment = scrolled.get_vadjustment() if scrolled else Gtk.Adjustment()
+            report = {"window_height": window.get_height(), "screen_height": screen_height(),
+                      "last_row_bottom": round(bounds.get_y() + bounds.get_height()) if ok else None,
+                      "scrollable": adjustment.get_upper() > adjustment.get_page_size() + 1}
+            report["last_row_visible"] = bool(ok and report["last_row_bottom"] <= report["window_height"])
+            with open(os.environ["GOLDFISH_INFO_REPORT"], "w", encoding="utf-8") as f:
+                json.dump(report, f)
             return GLib.SOURCE_REMOVE
 
         phase_texts = {
@@ -201,7 +248,6 @@ def run_gui(check_at_start):
                                     subtitle=tr("This may take a while; you can keep working.",
                                                 "Das kann etwas dauern; Sie können weiterarbeiten."))
                 row.set_subtitle_selectable(True)
-                row.set_subtitle_lines(4)
                 spinner = Adw.Spinner()
                 row.add_suffix(spinner)
                 result_group.add(row)
@@ -216,17 +262,19 @@ def run_gui(check_at_start):
 
         refresh = Gtk.Button(icon_name="view-refresh-symbolic",
                              tooltip_text=tr("Refresh", "Aktualisieren"))
-        refresh.connect("clicked", lambda _button: build_content())
+        refresh.connect("clicked", lambda _button: (build_content(), GLib.idle_add(fit)))
         header = Adw.HeaderBar()
         header.pack_start(refresh)
 
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
-        scrolled = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-        scrolled.set_child(page)
-        toolbar.set_content(scrolled)
+        # AdwStatusPage scrolls by itself (a second scrolled window around it
+        # left the content cut off without scrolling).
+        toolbar.set_content(page)
         window.set_content(toolbar)
+        window.set_default_size(560, min(toolbar.measure(Gtk.Orientation.VERTICAL, 560)[1], screen_height()))
         window.present()
+        GLib.idle_add(fit)
         if check_at_start:
             start_check()
 

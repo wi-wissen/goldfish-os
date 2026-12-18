@@ -2385,9 +2385,9 @@ echo "nobody: ${refused}"
 pass "check 23: schule cannot start the update services or the check's service directly (in any job mode: replace-irreversibly, flush, isolate) or stop its socket and the timers; root cannot start the check's service directly; the account nobody is refused; the waiting time counts from the end of the last check"
 # The window, in the system language, after pressing the button. The result
 # of the earlier presses is removed first, so that this is a full check.
-vm_root "rm -f /run/goldfish/check-now.json"
+vm_root "rm -f /run/goldfish/check-now.json /var/tmp/goldfish-info-report.json"
 wake_screen
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-device-info-check goldfish-device-info --check-updates"
+vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-device-info-check --setenv=GOLDFISH_INFO_REPORT=/var/tmp/goldfish-info-report.json goldfish-device-info --check-updates"
 check_text=""
 for _ in $(seq 24); do
     sleep 5
@@ -2401,6 +2401,23 @@ grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" 
 grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the staged update after the check (device-info-check.png)"
 grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
 pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"
+
+# Feedback 27: the window grows with the results of the check; the last
+# status row is inside the window, or the window takes the screen's height
+# and scrolls (report of the window, written after the check).
+device_info_size_check() {
+    local report
+    report=$(vm_root "cat /var/tmp/goldfish-info-report.json 2> /dev/null; rm -f /var/tmp/goldfish-info-report.json" || true)
+    echo "$report" | tee "$artifacts/device-info-size.json"
+    [ -n "$report" ] || fail "Device Info wrote no report after the check (device-info-size.json)"
+    if [ "$(jq -r .last_row_visible <<< "$report")" != true ]; then
+        [ "$(jq -r .scrollable <<< "$report")" = true ] &&
+            [ "$(jq -r '.window_height >= .screen_height - 2' <<< "$report")" = true ] ||
+            fail "the last status row of Device Info is outside the window, which neither fills the screen nor scrolls (device-info-size.json)"
+    fi
+    pass "check 23: the last status row of Device Info is visible, or the window fills the screen and scrolls (device-info-size.json)"
+}
+run_check device-info-size device_info_size_check
 
 log "check 24: the app update catches up from the third boot on which it is due"
 # The update of check 23 completed: the count is 0 and the time is recent.
