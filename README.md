@@ -144,7 +144,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   of the taskbar) and choose `admin` on the login screen. After the next restart the
   shared account logs in by itself again. `admin` keeps its files and its lock screen,
   and may use `sudo`.
-- **Device setup** (*Geräte-Einrichtung*, start menu, admin only) shows the device's
+- **Device setup** (*Geräte-Einrichtung*, start menu; in the shared account only after
+  the admin password, asked for every time) shows the device's
   whole configuration package, one page per topic (device, network, apps, desktop,
   rooms, network drives; passwords are never shown). It changes the device name (the
   room from the list of `rooms.json` or typed), the
@@ -155,7 +156,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   key are changed with
   the files on a stick: plug in an installer stick with the new files and press *Read
   from stick* (*Vom Stick einlesen*); it applies every file of the stick except
-  `device.json`, after asking. *Update now* (*Jetzt aktualisieren*) starts the system
+  `device.json`, after asking, and leaves every topic without a file there as it is.
+  *Reset to default* (*Auf Standard zurücksetzen*) on a page removes that topic's file. *Update now* (*Jetzt aktualisieren*) starts the system
   update at once.
 - **Boot menu password.** Editing a boot menu entry or opening the GRUB command line
   asks for a user name and password: the user name is `root`, the password is the admin
@@ -318,8 +320,8 @@ For teachers and admins, with what the pupils see:
    `classroom.json` on every installer stick of the school (one key for the whole
    school; never one per stick).
 2. **Give it to every device**: devices installed from the stick have it; an installed
-   device reads it with *Device setup*, *Read from stick* (with all the school's files on
-   the stick: files missing there go back to the default). *Device setup* shows the key's
+   device reads it with *Device setup*, *Read from stick* (a stick with only
+   `classroom.json` is enough: files missing there stay as they are). *Device setup* shows the key's
    fingerprint on its page *Device*; it is the one the editor showed.
 3. **Choose the teacher PC** of each room: the switch *Lehrerrechner* on the page
    *Device* of *Device setup*, or `"role": "teacher"` in a `device.json` for that one
@@ -569,7 +571,7 @@ The version, the build date and the Git commit are recorded
 | Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
 | Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `schule`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
-| What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, Device setup, setting a password or changing accounts in *Settings → Users*) | `system/usr/share/polkit-1/rules.d/10-goldfish.rules` |
+| What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
 | Account of `schule` restored at every boot: a password set some other way is locked again (`!*`), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
 | Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also *Read from stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
@@ -683,11 +685,11 @@ What happens to the files:
 - **Later, on one device**: *Device setup* (admin) shows the applied package and changes
   name, Wi-Fi, admin password, bookmarks and wallpaper. *Read from stick* applies the
   files of an installer stick: every file except `device.json` (a stick names one
-  device); `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` and
-  `classroom.json` that are
-  not on the stick go back to the default; without `network.json` the device keeps its
-  Wi-Fi, without `admin.json` its admin password (a `network.json` without
-  `wifi.password` keeps the saved password). If the stick's `device.json` sets `role`,
+  device); every topic that is not on the stick stays as it is (without `network.json`
+  the device keeps its Wi-Fi, without `admin.json` its admin password; a `network.json`
+  without `wifi.password` keeps the saved password). *Reset to default* on a page of
+  *Device setup* removes `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` or
+  `classroom.json` from the device. If the stick's `device.json` sets `role`,
   *Read from stick* applies that role (the device still keeps its name); otherwise the
   device keeps the role switched in *Device setup*.
 - **An image that cannot read the stick's files yet** is refused by the installer

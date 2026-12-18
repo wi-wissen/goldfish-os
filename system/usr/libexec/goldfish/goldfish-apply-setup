@@ -6,7 +6,17 @@ and README.md, "The configuration package"). Run as root.
                                          the package the installer left in DIR
                                          (goldfish-firstboot-setup.service)
     goldfish-apply-setup --package DIR   "Read from stick" in Device setup: the
-                                         package on the stick's GOLDFISH drive
+                                         files on the stick's GOLDFISH drive;
+                                         topics without a file there stay as
+                                         they are
+    goldfish-apply-setup --reset TOPIC...
+                                         "Reset to default" in Device setup:
+                                         apps, desktop, rooms, netdrives or
+                                         classroom back to the default
+    goldfish-apply-setup --authorize     does nothing; Device setup runs it
+                                         with pkexec when the shared account
+                                         opens it, so that the admin password
+                                         is asked for before anything is shown
     goldfish-apply-setup -               Device setup's changes: a partial
                                          package as one JSON object on stdin,
                                          {"device": {...}, "network": {...},
@@ -24,7 +34,8 @@ and README.md, "The configuration package"). Run as root.
                                          (goldfish-printers.service)
     goldfish-apply-setup --firefox-policy-only
 
-What a topic does when it is in the package, and when it is not:
+What a topic does when it is in the package, and what its default is (the
+state after --reset, or when the installer's package has no such file):
 
     device.json     device name <room>-<number> and the role ("teacher": the
                     teacher PC of the room, see classroom.json; missing
@@ -39,25 +50,26 @@ What a topic does when it is in the package, and when it is not:
                     connection is kept); without "wifi": none (cable only).
                     Stored without the password (root keeps it in the
                     connection file). Not in the package: --setup sets up no
-                    Wi-Fi, --package keeps the device's Wi-Fi (a laptop must
-                    not lose its network by a stick made for desktop PCs).
-    apps.json       stored; goldfish-apps installs the list from it. Not in
-                    the package: the image's list (--package removes the
-                    device's apps.json).
+                    Wi-Fi, --package keeps the device's Wi-Fi.
+    apps.json       stored; goldfish-apps installs the list from it. Default:
+                    the image's list.
     desktop.json    bookmarks (Firefox policy), the wallpaper (a picture next
                     to the file, copied to /etc/goldfish/config/wallpaper.jpg),
-                    pointer speeds. Not in the package: the image's defaults.
+                    pointer speeds. Default: the image's defaults.
     rooms.json      stored; goldfish-printers.service sets up the printers of
                     the device's room (or "default_printers"); while it
                     lists printers, automatic discovery (cups-browsed) stays
-                    off. Not in the package, or rooms only: automatic
-                    discovery.
-    netdrives.json  stored world-readable for the network drive tool. Not in
-                    the package: none.
+                    off. Default, or rooms only: automatic discovery.
+    netdrives.json  stored world-readable for the network drive tool.
+                    Default: none.
     classroom.json  the school key of the classroom management; stored
                     readable by root only. goldfish-classroom-prepare.service
-                    sets the device up from it. Not in the package: the
-                    classroom management is off.
+                    sets the device up from it. Default: the classroom
+                    management is off.
+
+--package (Read from stick) applies only the files on the stick; every
+other topic stays as it is. A topic is set back to its default with
+--reset (Device setup's "Reset to default").
 
 With --setup, DIR may also hold goldfish.env (and wallpaper.jpg) from an
 installer stick of version 1; it is converted to a package first.
@@ -108,6 +120,9 @@ PRINTERS_STATE = "/var/lib/goldfish/printers-state.json"
 # Present while rooms.json lists printers: cups-browsed does not start
 # (ConditionPathExists in cups-browsed.service.d/50-goldfish.conf).
 DISCOVERY_OFF = "/var/lib/goldfish/printer-discovery-off"
+# The topics "Reset to default" can set back (the others have no default
+# without a file: the device name, the admin password, the Wi-Fi).
+RESETTABLE = ("apps", "desktop", "rooms", "netdrives", "classroom")
 
 
 class SetupError(Exception):
@@ -694,13 +709,20 @@ def main(args):
                 device = role_only(stick_device)
                 if device:
                     package["device"] = device
-            apply(package, args[1], reset=[t for t in ("apps", "desktop", "rooms", "netdrives", "classroom")
-                                           if t not in package])
+            # Only the files on the stick; everything else stays as it is.
+            apply(package, args[1])
             if stick_device is not None:
                 print("device.json on the stick was not applied: the device keeps its name"
                       + (f" and gets the role {stick_device['role']}." if "device" in package else "."))
         elif args == ["-"]:
             apply(read_stdin_package(CONFIG_DIR), CONFIG_DIR)
+        elif len(args) >= 2 and args[0] == "--reset":
+            unknown = [t for t in args[1:] if t not in RESETTABLE]
+            if unknown:
+                raise SetupError(f"cannot reset {', '.join(unknown)} (only {', '.join(RESETTABLE)})")
+            apply({}, CONFIG_DIR, reset=args[1:])
+        elif args == ["--authorize"]:
+            return 0
         else:
             print(__doc__, file=sys.stderr)
             return 2
@@ -714,7 +736,7 @@ def main(args):
         # The command line never contains a password (they go on stdin).
         print(f"Error: {' '.join(error.cmd)} failed (exit status {error.returncode}).", file=sys.stderr)
         return 1
-    if args[0] in ("--setup", "--package", "-"):
+    if args[0] in ("--setup", "--package", "-", "--reset"):
         print("Device setup applied.")
     return 0
 

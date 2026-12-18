@@ -20,7 +20,9 @@ polkit.addRule(function(action, subject) {
         "org.freedesktop.sysupdate1.",
         // Firmware updates and firmware settings.
         "org.freedesktop.fwupd.",
-        // Goldfish's own admin actions (Device setup).
+        // Goldfish's own admin actions. Device setup and the room overview
+        // are allowed with the admin password by 09-goldfish-device-setup
+        // .rules and 09-goldfish-classroom.rules, which are read first.
         "io.github.wi_wissen.GoldfishOS."
     ];
     // Changing the firewall (it would stay changed after the restart).

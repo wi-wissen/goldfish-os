@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
-<!-- Lets the admin tool "Device setup" apply the settings as root after
-     asking for the admin password (pkexec). -->
+<!-- Lets "Device setup" apply the settings as root after asking for the
+     admin password (pkexec). The admin account's answer is remembered for a
+     few minutes (auth_admin_keep); the shared account schule is asked every
+     time (09-goldfish-device-setup.rules). -->
 <policyconfig>
   <vendor>Goldfish OS</vendor>
   <action id="io.github.wi_wissen.GoldfishOS.device-setup">

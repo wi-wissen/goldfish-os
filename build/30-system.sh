@@ -73,12 +73,13 @@ gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 # APPS_UPDATE_RANDOM_DELAY in school.env). Fails on a missing or invalid value.
 bash /ctx/build/update-timers.sh "$school_env" /
 
-# The admin tools can only be run by members of wheel (the admin account);
-# their menu entries use TryExec, so the shared account does not see them.
-for tool in goldfish-update-now goldfish-device-setup; do
-    chgrp wheel "/usr/bin/${tool}"
-    chmod 0750 "/usr/bin/${tool}"
-done
+# "Update now" can only be run by members of wheel (the admin account); its
+# menu entry uses TryExec, so the shared account does not see it. Device
+# setup is in every account's menu: outside the admin account it asks for
+# the admin password before it shows anything.
+chgrp wheel /usr/bin/goldfish-update-now
+chmod 0750 /usr/bin/goldfish-update-now
+chmod 0755 /usr/bin/goldfish-device-setup
 
 # Fail early if one of the Python tools has a syntax error, and check that
 # the shell and the Python reader of KEY=value files agree.

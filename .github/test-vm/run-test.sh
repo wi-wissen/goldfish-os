@@ -2080,8 +2080,7 @@ for action in \
     org.freedesktop.sysupdate1.update \
     org.fedoraproject.FirewallD1.config \
     org.fedoraproject.FirewallD1.all \
-    org.freedesktop.color-manager.install-system-wide \
-    io.github.wi_wissen.GoldfishOS.device-setup; do
+    org.freedesktop.color-manager.install-system-wide; do
     answer=$(polkit_check "$action")
     echo "${action}: ${answer}"
     [ "$answer" = no ] || fail "polkit does not deny ${action} to schule (${answer})"
@@ -2098,7 +2097,26 @@ for action in \
     echo "${action}: ${answer}"
     [ "$answer" = yes ] || fail "polkit does not allow ${action} to schule (${answer})"
 done
-pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Device setup to schule; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
+pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Goldfish's other actions to schule; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
+
+# Feedback 11: Device setup is in schule's menu too and asks for the admin
+# password (every time) before it shows anything.
+device_setup_schule_check() {
+    local answer
+    answer=$(polkit_check io.github.wi_wissen.GoldfishOS.device-setup)
+    echo "io.github.wi_wissen.GoldfishOS.device-setup: ${answer}"
+    [ "$answer" = auth ] || fail "polkit does not ask schule for the admin password for Device setup (${answer})"
+    [ "$(vm_root "stat -c %a /usr/bin/goldfish-device-setup")" = 755 ] || fail "goldfish-device-setup is not executable for schule"
+    as_schule "python3 -c 'from gi.repository import Gio; print(any(a.get_id() == \"io.github.wi_wissen.GoldfishOS.DeviceSetup.desktop\" for a in Gio.AppInfo.get_all()))'" |
+        grep -qx True || fail "Device setup is not in schule's menu"
+    # What the window could read before the password: no secret is readable by schule.
+    for secret in /etc/goldfish/config/classroom.json /etc/NetworkManager/system-connections/goldfish-wifi.nmconnection /etc/shadow; do
+        [ "$(vm_root_succeeds "test ! -e ${secret} || ! runuser -u schule -- head -c 1 ${secret} > /dev/null 2>&1")" = yes ] ||
+            fail "schule can read ${secret}"
+    done
+    pass "check 6: Device setup is in schule's menu and asks for the admin password (polkit: auth); schule cannot read the school key, the Wi-Fi connection or /etc/shadow"
+}
+run_check device-setup-schule device_setup_schule_check
 
 # "Check for updates now" goes through goldfish-check-now.socket, so polkit
 # allows schule nothing of systemd's units: a start through polkit would let
@@ -2744,6 +2762,25 @@ grep -q -F "LernSax|" "$artifacts/device-setup-desktop.txt" &&
     fail "Device setup shows the bookmarks as one text 'Title|URL' (device-setup-desktop.png)"
 pass "Device setup's page Desktop lists the two bookmarks as rows with title and address and offers 'Lesezeichen hinzufügen' (device-setup-desktop.png)"
 
+# Feedback 14: after "Read from stick" and Apply the window showed the bars
+# but no page. The tool applies the device's own files (nothing changes) and
+# must show its page Device afterwards.
+device_setup_apply_check() {
+    stick_from_config
+    show_as_root goldfish-test-device-setup-apply "goldfish-device-setup --read-stick /root/stick --confirm"
+    sleep 30
+    screenshot device-setup-after-apply.png
+    stop_as_root goldfish-test-device-setup-apply
+    vm_root "rm -rf /root/stick"
+    grep -q -e "set_content: assertion" -e "gtk_widget_set_parent: assertion" "$artifacts/goldfish-test-device-setup-apply.log" &&
+        fail "Device setup could not put its pages back after applying (goldfish-test-device-setup-apply.log)"
+    ocr device-setup-after-apply.png > /dev/null
+    grep -q -e "Ger.tename" -e "Admin-Passwort" -e "Lehrerrechner" -e "Schulschl" "$artifacts/device-setup-after-apply.txt" ||
+        fail "Device setup shows no page after Read from stick and Apply (device-setup-after-apply.png)"
+    pass "Device setup shows its page Device after Read from stick and Apply (device-setup-after-apply.png)"
+}
+run_check device-setup-apply device_setup_apply_check
+
 log "Device setup applies new answers (same script and stdin interface as the tool)"
 apply_json '{"device": {"version": 1, "room": "test", "number": "02"},
     "desktop": {"version": 1, "wallpaper": "wallpaper.jpg", "pointer": {"touchpad_speed": -0.3}}}'
@@ -2906,11 +2943,15 @@ sleep 5
 vm_ssh "test ! -e /var/lib/goldfish/printer-discovery-off" || fail "the discovery-off flag is left although rooms.json lists no printers"
 pass "check 27: Read from stick with a rooms.json without printers removed Goldfish-A and started cups-browsed again"
 
-log "check 27: without rooms.json, automatic discovery stays on"
-since=$(vm_ssh date +%s)
+log "check 27: a stick without rooms.json keeps it (feedback 13); Reset to default removes it"
 stick_from_config
 vm_root "rm /root/stick/rooms.json"
 read_stick read-stick-no-rooms.txt || fail "Read from stick without rooms.json failed"
+vm_ssh "test -s /etc/goldfish/config/rooms.json" || fail "Read from stick without rooms.json removed the device's rooms.json"
+pass "check 27: Read from stick without rooms.json keeps the device's rooms.json"
+since=$(vm_ssh date +%s)
+vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset rooms 2>&1" | tee "$artifacts/reset-rooms.txt" || fail "Reset to default of rooms.json failed"
+vm_ssh "test ! -e /etc/goldfish/config/rooms.json" || fail "Reset to default did not remove rooms.json"
 wait_printers "$since" "without rooms.json" > "$artifacts/printers-none.log"
 [ -z "$(lp_queues)" ] || fail "without rooms.json the queues '$(lp_queues)' are left"
 sleep 5
@@ -2918,7 +2959,7 @@ sleep 5
 vm_root "rm -rf /root/stick"
 kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
 vm_root "systemctl stop goldfish-test-mdns.service" || true
-pass "check 27: Read from stick without rooms.json: no queues, cups-browsed runs"
+pass "check 27: after Reset to default of rooms.json: no queues, cups-browsed runs"
 
 log "check 28: apps.json removes an app of the image's list"
 since=$(vm_ssh date +%s)
@@ -2934,10 +2975,13 @@ done
 vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" | tee "$artifacts/apps-json-remove.log" |
     grep -q '^App list: .*(apps.json+image)' || fail "goldfish-apps did not use apps.json with the image's list"
 [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/null 2>&1")" = no ] || fail "Calculator is still installed"
-since=$(vm_ssh date +%s)
 stick_from_config
 vm_root "rm /root/stick/apps.json"
 read_stick read-stick-no-apps.txt || fail "Read from stick without apps.json failed"
+vm_ssh "test -s /etc/goldfish/config/apps.json" || fail "Read from stick without apps.json removed the device's apps.json"
+since=$(vm_ssh date +%s)
+vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset apps 2>&1" | tee "$artifacts/reset-apps.txt" || fail "Reset to default of apps.json failed"
+vm_ssh "test ! -e /etc/goldfish/config/apps.json" || fail "Reset to default did not remove apps.json"
 vm_root "systemctl restart --no-block goldfish-apps.service"
 deadline=$((SECONDS + 900))
 until [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/null 2>&1")" = yes ]; do
@@ -2947,7 +2991,7 @@ done
 vm_root "rm -rf /root/stick"
 vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" > "$artifacts/apps-json-restore.log"
 grep -q '^App list: .*(image)' "$artifacts/apps-json-restore.log" || fail "without apps.json goldfish-apps did not use the image's list"
-pass "check 28: apps.json with \"remove\" uninstalled Calculator (apps-json-remove.log); without apps.json it was installed again from the image's list (apps-json-restore.log)"
+pass "check 28: apps.json with \"remove\" uninstalled Calculator (apps-json-remove.log); a stick without apps.json kept it; after Reset to default it was installed again from the image's list (apps-json-restore.log)"
 
 fi # section system
 log "website screenshots: default wallpaper, no notification, names as at a school"

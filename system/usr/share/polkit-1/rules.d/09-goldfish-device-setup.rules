@@ -1,0 +1,18 @@
+// Device setup (action io.github.wi_wissen.GoldfishOS.device-setup) in the
+// shared account schule. Read before 10-goldfish.rules, which denies
+// Goldfish's admin actions to schule: Device setup is offered there too, but
+// only with the admin password, asked for every time (auth_admin, nothing is
+// remembered, so that the next pupil at the device cannot use it), and
+// never from a remote or inactive session. The admin account keeps the
+// defaults of the action (auth_admin_keep).
+// The same pattern as 09-goldfish-classroom.rules.
+// (Plain ECMAScript 5, as polkit's JavaScript engine needs.)
+polkit.addRule(function(action, subject) {
+    if (action.id != "io.github.wi_wissen.GoldfishOS.device-setup" || subject.user != "schule") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (!subject.local || !subject.active) {
+        return polkit.Result.NO;
+    }
+    return polkit.Result.AUTH_ADMIN;
+});

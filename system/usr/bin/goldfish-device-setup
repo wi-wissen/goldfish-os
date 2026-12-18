@@ -1,7 +1,11 @@
 #!/usr/bin/python3
-"""Device setup (admin account only): shows the configuration package this
-device uses (/etc/goldfish/config/, see goldfish_config.py), one page per
-topic, and changes it.
+"""Device setup: shows the configuration package this device uses
+(/etc/goldfish/config/, see goldfish_config.py), one page per topic, and
+changes it. In the admin account it opens at once; in any other account
+(the shared account schule) it first asks for the admin password (pkexec
+goldfish-apply-setup --authorize; 09-goldfish-device-setup.rules) and shows
+nothing before. It reads only world-readable files: no Wi-Fi password, no
+admin password hash, no school key.
 
     Device         room (from the room list of rooms.json or free  editable
                    input) and number (device name), admin password,
@@ -20,7 +24,9 @@ The read-only topics are changed with the files of the configuration package:
 "Read from stick" applies the JSON files of an installer stick's GOLDFISH
 drive (every file except device.json: the device keeps its name; if the
 stick's device.json sets "role", that role is applied, otherwise the device
-keeps the role switched here; see goldfish-apply-setup --package).
+keeps the role switched here; see goldfish-apply-setup --package). Topics
+without a file on the stick stay as they are; "Reset to default" on a page
+sets its topic back (goldfish-apply-setup --reset).
 
 Changes are handed to /usr/libexec/goldfish/goldfish-apply-setup, the same
 script that applies the installer's package on the first boot, as a partial
@@ -28,16 +34,20 @@ package on stdin. It runs as root through pkexec, which asks for the admin
 password. Passwords travel on stdin and are never written to a file.
 
     goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives]
-                          [--read-stick DIR]
+                          [--read-stick DIR [--confirm]]
 
 --page opens a page; --read-stick starts "Read from stick" with DIR as the
-stick's drive (for the VM test's screenshots).
+stick's drive (for the VM test's screenshots); with --confirm it applies
+without waiting for the dialog's answer (VM test).
 """
 
 import base64
+import grp
 import hashlib
 import json
+import os
 import socket
+import threading
 import subprocess
 import sys
 
@@ -58,10 +68,32 @@ APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # key itself and classroom.json are readable by root only).
 SCHOOL_PUB = "/etc/goldfish/classroom/school.pub"
 PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives")
+# "Reset to default": the topic, its file and what its default is.
+RESETS = {
+    "apps": ("apps.json", "The device gets the system's app list again.",
+             "Das Gerät bekommt wieder die App-Liste des Systems."),
+    "desktop": ("desktop.json", "Bookmarks, wallpaper and pointer speeds of the system.",
+                "Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems."),
+    "rooms": ("rooms.json", "No room list; printers are found automatically in the network.",
+              "Keine Raumliste; Drucker werden automatisch im Netzwerk gefunden."),
+    "netdrives": ("netdrives.json", "No network drives.", "Keine Netzlaufwerke."),
+    "classroom": ("classroom.json", "No school key: the classroom management is off on this device.",
+                  "Kein Schulschlüssel: Die Klassenraum-Verwaltung ist auf diesem Gerät aus."),
+}
 STICK_HINT = (
     "Changed with the file {} on the installer stick: plug the stick in and press \"Read from stick\".",
     "Wird über die Datei {} auf dem Installations-Stick geändert: Stick einstecken und "
     "\"Vom Stick einlesen\" drücken.")
+
+
+def is_admin():
+    """True for root and the members of wheel (the admin account)."""
+    if os.geteuid() == 0:
+        return True
+    try:
+        return grp.getgrnam("wheel").gr_gid in os.getgroups()
+    except KeyError:
+        return False
 
 
 def german_ui():
@@ -127,15 +159,58 @@ def group(title, description=""):
 
 
 class SetupWindow(Adw.ApplicationWindow):
-    def __init__(self, app, page=None, stick=None):
+    def __init__(self, app, page=None, stick=None, confirm=False):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
-        self.toasts = Adw.ToastOverlay()
+        self.toasts = None
         self.stack = None
         self.start_page = page
+        self.stick, self.confirm = stick, confirm
+        if is_admin():
+            self.open()
+        else:
+            self.authorize()
+
+    def open(self):
         self.build()
-        if stick:
-            GLib.timeout_add(500, lambda: self.read_stick(stick) and False)
+        if self.stick:
+            GLib.timeout_add(500, lambda: self.read_stick(self.stick) and False)
+
+    def authorize(self, _button=None):
+        """Other accounts than admin: ask for the admin password first (pkexec,
+        in a thread so that the window stays responsive) and show nothing of
+        the configuration before."""
+        status = Adw.StatusPage(icon_name="system-lock-screen-symbolic",
+                                title=tr("Admin password needed", "Admin-Passwort nötig"),
+                                description=tr("Device setup changes the whole device.",
+                                               "Die Geräte-Einrichtung verändert das ganze Gerät."))
+        status.set_child(Adw.Spinner(width_request=32, height_request=32, halign=Gtk.Align.CENTER))
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar.set_content(status)
+        self.set_content(toolbar)
+
+        def done(returncode):
+            if returncode == 0:
+                self.open()
+                return GLib.SOURCE_REMOVE
+            status.set_title(tr("Not authorised", "Nicht berechtigt"))
+            status.set_description(tr("The admin password is needed to open Device setup.",
+                                      "Zum Öffnen der Geräte-Einrichtung ist das Admin-Passwort nötig."))
+            again = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER)
+            again.add_css_class("pill")
+            again.add_css_class("suggested-action")
+            again.connect("clicked", self.authorize)
+            status.set_child(again)
+            return GLib.SOURCE_REMOVE
+
+        def work():
+            try:
+                returncode = subprocess.run(["pkexec", APPLY, "--authorize"], capture_output=True).returncode
+            except OSError:
+                returncode = 127
+            GLib.idle_add(done, returncode)
+        threading.Thread(target=work, daemon=True).start()
 
     # --- Pages -------------------------------------------------------------------
 
@@ -181,7 +256,10 @@ class SetupWindow(Adw.ApplicationWindow):
         apply_button.connect("clicked", self.on_apply)
         actions.pack_end(apply_button)
 
-        self.toasts.set_child(self.stack)
+        # A new overlay at every build: the old one still belongs to the old
+        # toolbar view, and GTK refuses to give a widget a second parent (the
+        # window then showed the bars without content after "Apply").
+        self.toasts = Adw.ToastOverlay(child=self.stack)
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
         toolbar.add_bottom_bar(actions)
@@ -200,6 +278,41 @@ class SetupWindow(Adw.ApplicationWindow):
 
     def hint(self, file):
         return tr(STICK_HINT[0], STICK_HINT[1]).format(file)
+
+    @staticmethod
+    def applied(topic):
+        """True if the device has its own file for TOPIC (classroom.json is
+        readable by root only, but its existence can be seen)."""
+        return os.path.exists(os.path.join(config.CONFIG_DIR, f"{topic}.json"))
+
+    def reset_group(self, topic):
+        """A group with the button "Reset to default" for TOPIC, or None if
+        the device has no file for it (it is at the default already)."""
+        if not self.applied(topic):
+            return None
+        file, english, german_text = RESETS[topic]
+        box = group(title=tr("Default", "Standard"))
+        row = Adw.ActionRow(title=tr("Reset to default", "Auf Standard zurücksetzen"),
+                            subtitle=tr(english, german_text) + " " + tr("Removes {} from this device.",
+                                                                        "Entfernt {} von diesem Gerät.").format(file))
+        button = Gtk.Button(label=tr("Reset", "Zurücksetzen"), valign=Gtk.Align.CENTER)
+        button.add_css_class("destructive-action")
+        button.connect("clicked", lambda _b: self.confirm_reset(topic))
+        row.add_suffix(button)
+        box.add(row)
+        return box
+
+    def confirm_reset(self, topic):
+        file, english, german_text = RESETS[topic]
+        dialog = Adw.AlertDialog(heading=tr("Reset {} to default?", "{} auf Standard zurücksetzen?").format(file),
+                                 body=tr(english, german_text))
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("reset", tr("Reset", "Zurücksetzen"))
+        dialog.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.connect("response", lambda _d, response: response == "reset"
+                       and self.run_apply(["--reset", topic]))
+        dialog.present(self)
 
     def device_page(self):
         page = Adw.PreferencesPage()
@@ -257,6 +370,10 @@ class SetupWindow(Adw.ApplicationWindow):
             fingerprint or tr("Not set up: no classroom.json. ", "Nicht eingerichtet: keine classroom.json. ")
             + ("" if fingerprint else self.hint("classroom.json"))))
         page.add(classroom)
+        reset = self.reset_group("classroom")
+        if reset:
+            reset.set_title(GLib.markup_escape_text(tr("School key", "Schulschlüssel")))
+            page.add(reset)
         return page
 
     def network_page(self):
@@ -304,7 +421,13 @@ class SetupWindow(Adw.ApplicationWindow):
                      else tr("not installed yet", "noch nicht installiert"))
             box.add(self.info_row(name, detail, state))
         page.add(box)
+        self.add_reset(page, "apps")
         return page
+
+    def add_reset(self, page, topic):
+        reset = self.reset_group(topic)
+        if reset:
+            page.add(reset)
 
     def desktop_page(self):
         page = Adw.PreferencesPage()
@@ -348,6 +471,7 @@ class SetupWindow(Adw.ApplicationWindow):
                      else tr("default of the system", "Standard des Systems"))
             speeds.add(self.info_row(label, "", value))
         page.add(speeds)
+        self.add_reset(page, "desktop")
         return page
 
     def add_bookmark_row(self, title, url, focus=False):
@@ -420,6 +544,7 @@ class SetupWindow(Adw.ApplicationWindow):
                                     tr("Shown in the print dialog of every app.", "Erscheinen im Druckdialog jeder App.")))
             page.add(box)
             if self.rooms is None:
+                self.add_reset(page, "rooms")
                 return page
         else:
             chosen = config.printers_for_room(self.rooms, room)
@@ -444,6 +569,7 @@ class SetupWindow(Adw.ApplicationWindow):
                                 ", ".join(self.rooms.get("default_printers", [])) or tr("no printer", "kein Drucker"),
                                 tr("default printers", "Standarddrucker")))
         page.add(rooms)
+        self.add_reset(page, "rooms")
         return page
 
     def netdrives_page(self):
@@ -453,6 +579,7 @@ class SetupWindow(Adw.ApplicationWindow):
                                          description=self.hint("netdrives.json"))
             box.add(self.info_row(tr("Not configured", "Nicht eingerichtet")))
             page.add(box)
+            self.add_reset(page, "netdrives")
             return page
         for service in self.netdrives:
             description = (tr("Domain {}", "Domäne {}").format(service["domain"]) + ". " if service.get("domain") else "")
@@ -461,6 +588,7 @@ class SetupWindow(Adw.ApplicationWindow):
             for drive in service.get("drives", []):
                 box.add(self.info_row(drive.get("name", "?"), drive.get("url", "")))
             page.add(box)
+        self.add_reset(page, "netdrives")
         return page
 
     # --- Changes -------------------------------------------------------------------
@@ -571,15 +699,15 @@ class SetupWindow(Adw.ApplicationWindow):
         if role:
             applied.append(tr("teacher PC: yes", "Lehrerrechner: ja") if role == "teacher"
                            else tr("teacher PC: no", "Lehrerrechner: nein"))
-        reset = [names[t] for t in ("apps", "desktop", "rooms", "netdrives", "classroom") if t not in package]
-        lines = [tr("From the stick: ", "Vom Stick: ") + (", ".join(applied) or tr("nothing", "nichts")) + "."]
-        if reset:
-            lines.append(tr("Not on the stick, back to the default: ", "Nicht auf dem Stick, zurück auf Standard: ")
-                         + ", ".join(reset) + ".")
-        lines.append(tr("Kept: the device name", "Bleibt: der Gerätename")
-                     + ("" if role else tr(", the teacher PC setting", ", die Einstellung Lehrerrechner"))
-                     + ("" if "network" in package else tr(" and the Wi-Fi", " und das WLAN"))
-                     + ("" if "admin" in package else tr(" and the admin password", " und das Admin-Passwort")) + ".")
+        kept = [tr("the device name", "der Gerätename")]
+        if not role:
+            kept.append(tr("the teacher PC setting", "die Einstellung Lehrerrechner"))
+        kept += [names[t] for t in ("network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom")
+                 if t not in package]
+        lines = [tr("From the stick: ", "Vom Stick: ") + (", ".join(applied) or tr("nothing", "nichts")) + ".",
+                 tr("Stays as it is: ", "Bleibt, wie es ist: ") + ", ".join(kept) + ".",
+                 tr("To remove a setting, use \"Reset to default\" on its page.",
+                    "Eine Einstellung entfernen: \"Auf Standard zurücksetzen\" auf ihrer Seite.")]
         dialog = Adw.AlertDialog(heading=tr("Apply the files from the stick?", "Dateien vom Stick übernehmen?"),
                                  body="\n".join(lines))
         dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
@@ -588,6 +716,11 @@ class SetupWindow(Adw.ApplicationWindow):
         dialog.set_default_response("apply")
         dialog.connect("response", lambda _d, response: response == "apply"
                        and self.run_apply(["--package", directory]))
+        if self.confirm:
+            # VM test (--confirm): apply as the button "Apply" of the dialog does.
+            self.confirm = False
+            GLib.timeout_add(1000, lambda: self.run_apply(["--package", directory]) and False)
+            return
         dialog.present(self)
 
     def alert(self, heading, body):
@@ -602,12 +735,13 @@ class SetupWindow(Adw.ApplicationWindow):
 def main():
     page = stick = None
     args = sys.argv[1:]
+    confirm = "--confirm" in args
     if "--page" in args:
         page = args[args.index("--page") + 1]
     if "--read-stick" in args:
         stick = args[args.index("--read-stick") + 1]
     app = Adw.Application(application_id=APP_ID)
-    app.connect("activate", lambda app: SetupWindow(app, page, stick).present())
+    app.connect("activate", lambda app: SetupWindow(app, page, stick, confirm).present())
     return app.run([sys.argv[0]])
 
 
