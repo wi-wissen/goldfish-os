@@ -15,14 +15,16 @@
 #   check 33c log out schule: the login screen lists "Schule", a click on
 #             it signs schule in without a password prompt; admin with a
 #             wrong password gets no session, with the right one does
-#   check 33d without automatic login (a device that shows the login
-#             screen at boot): no session starts by itself, a click on
-#             "Schule" signs in
-#   check 33e (information only) GDM's timed login after logging out, and
-#             what happens to an open admin password prompt meanwhile
+#   check 33d device.json "login": "screen" (as Device setup writes it):
+#             GDM's runtime configuration switches automatic login off, the
+#             start shows the login screen, no session starts by itself, a
+#             click on "Schule" signs in; "automatic" again logs schule in
+#   check 33e a further local account is listed and needs its password
 #   check 33f the power buttons on the login screen: the extension is
 #             active in the login screen's Shell and not in schule's
-#             session; a click on "Ausschalten" powers the VM off
+#             session; a click on "Ausschalten" powers the VM off. (The
+#             power key's setting is not tested: in a VM GNOME always
+#             powers off.)
 #
 # Clicks go through a USB tablet (absolute positions, netdrives-tool.py),
 # plugged in for this check. Where a click lands is found with text
@@ -109,15 +111,23 @@ lg_type() { # text
     done
 }
 
-lg_restore_gdm() {
-    vm_root "test -f /etc/gdm/custom.conf.goldfish-test && mv /etc/gdm/custom.conf.goldfish-test /etc/gdm/custom.conf; systemctl restart gdm.service" || true
-    lg_wait_session schule 180 || true
+# Sets device.json's "login" through goldfish-apply-setup, as Device setup
+# does (room and number as the device has them).
+lg_set_login() { # automatic|screen
+    local device
+    device=$(vm_ssh "jq -c --arg login '$1' '. + {login: \$login}' /etc/goldfish/config/device.json") ||
+        fail "device.json cannot be read"
+    apply_json "{\"device\": ${device}}" | tee -a "$artifacts/login-setting.log"
 }
 
-# Changes /etc/gdm/custom.conf for one check (sed expression) and restarts
-# GDM, which ends all sessions.
-lg_gdm_config() { # sed-expression
-    vm_root "cp -n /etc/gdm/custom.conf /etc/gdm/custom.conf.goldfish-test && sed -i '$1' /etc/gdm/custom.conf && cat /etc/gdm/custom.conf && systemctl restart gdm.service"
+# Back to automatic login, with a session of schule (after a failed check).
+lg_restore() {
+    vm_root "userdel -r lgthird" > /dev/null 2>&1 || true
+    if [ "$(vm_ssh "jq -r '.login // \"automatic\"' /etc/goldfish/config/device.json")" != automatic ]; then
+        lg_set_login automatic || true
+        reboot_vm
+    fi
+    lg_wait_session schule 180 || { reboot_vm; lg_wait_session schule 180; } || true
 }
 
 monitor "device_add usb-tablet,bus=xhci.0,id=lg-tablet"
@@ -210,53 +220,59 @@ lg_click_check() {
     lg_wait_session schule 60 || fail "after admin's session schule could not be signed in with a click"
     pass "check 33c: after admin logged out, a click on Schule signs schule in again"
 }
-run_check login-click lg_click_check lg_restore_gdm
+run_check login-click lg_click_check lg_restore
 
-lg_no_autologin_check() {
-    lg_gdm_config 's/^AutomaticLoginEnable=True/AutomaticLoginEnable=False/'
+lg_login_setting_check() {
+    lg_set_login screen
+    [ "$(vm_ssh "jq -r .login /etc/goldfish/config/device.json")" = screen ] || fail "device.json does not hold \"login\": \"screen\""
+    vm_ssh "cat /run/gdm/custom.conf" | tee "$artifacts/login-gdm-runtime.txt" | grep -qx 'AutomaticLoginEnable=false' ||
+        fail "GDM's runtime configuration does not switch automatic login off (login-gdm-runtime.txt)"
+    [ "$(vm_ssh "grep -c '^AutomaticLoginEnable=True' /etc/gdm/custom.conf")" = 1 ] || fail "the image's /etc/gdm/custom.conf was changed"
+    reboot_vm
     lg_wait_greeter
     sleep 20
-    screenshot login-no-autologin.png
-    [ -z "$(lg_session schule)" ] || fail "schule was signed in although automatic login is off"
-    lg_click_text Schule login-no-autologin-click.png
-    lg_wait_session schule 60 || fail "without automatic login a click on Schule did not sign schule in"
-    lg_restore_gdm
-    pass "check 33d: without automatic login no session starts by itself (login-no-autologin.png), a click on Schule signs schule in"
+    screenshot login-screen-at-start.png
+    [ -z "$(lg_session schule)" ] || fail "with \"login\": \"screen\" schule was signed in at the start"
+    lg_click_text Schule login-screen-at-start-click.png
+    lg_wait_session schule 60 || fail "with \"login\": \"screen\" a click on Schule did not sign schule in"
+    pass "check 33d: with \"login\": \"screen\" (written into /run/gdm/custom.conf at boot) the start shows the login screen and no session starts by itself (login-screen-at-start.png); a click on Schule signs in"
+    lg_set_login automatic
+    reboot_vm
+    lg_wait_session schule 180 || fail "with \"login\": \"automatic\" again schule was not signed in automatically after the restart"
+    pass "check 33d: back to \"login\": \"automatic\", schule is signed in automatically at the next start"
 }
-run_check login-no-autologin lg_no_autologin_check lg_restore_gdm
+run_check login-setting lg_login_setting_check lg_restore
 
-# Information only: GDM's timed login, which the design does not use.
-lg_timed_login_check() {
-    local start took
-    lg_gdm_config 's/^\[daemon\]$/[daemon]\nTimedLoginEnable=True\nTimedLogin=schule\nTimedLoginDelay=10/'
-    lg_wait_session schule 180 || fail "with timed login configured, automatic login at the start of GDM did not sign schule in"
-    as_schule "setsid -f timeout 10 gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager \
-        --method org.gnome.SessionManager.Logout 1 > /dev/null 2>&1 < /dev/null" || true
-    start=$SECONDS
-    while [ -n "$(lg_session schule)" ]; do sleep 1; done
-    if lg_wait_session schule 90; then
-        took=$((SECONDS - start))
-        echo "timed login: schule had a session again ${took} s after Logout"
-        sleep 20
-    else
-        screenshot login-timed-none.png
-        fail "timed login did not sign schule in within 90 s after logging out (login-timed-none.png)"
-    fi
+# A further local account, as a school adds one as admin (Settings -> Users
+# runs useradd through AccountsService): it is listed on the login screen and
+# needs its password.
+lg_third_account_check() {
+    local password since
+    password=$(openssl rand -hex 8)
+    echo "::add-mask::${password}"
+    vm_root "useradd -m -c Lehrkraft lgthird && echo 'lgthird:${password}' | chpasswd"
     lg_logout_schule
-    lg_click_text Administrator login-timed-admin.png
-    sleep 3
-    screenshot login-timed-admin-prompt.png
-    start=$SECONDS
-    if lg_wait_session schule 40; then
-        echo "timed login: with admin's password prompt open and no input, schule was signed in after $((SECONDS - start)) s"
-    else
-        echo "timed login: with admin's password prompt open and no input, schule was not signed in within 40 s"
-    fi
-    screenshot login-timed-admin-after.png
-    lg_restore_gdm
-    pass "check 33e (information): timed login signs schule in ${took} s after logging out"
+    lg_click_text Lehrkraft login-third-click.png
+    sleep 2
+    since=$(vm_ssh "date '+%Y-%m-%d %H:%M:%S'")
+    lg_type wrongpassword1
+    press ret
+    sleep 8
+    [ -z "$(lg_session lgthird)" ] || fail "the further account got a session with a wrong password"
+    vm_root "journalctl --since '${since}' --no-pager -o cat | grep -i 'gdm-password:auth' | grep -i 'lgthird'" | tee "$artifacts/login-third-wrong.log" |
+        grep -q -i 'failure' || fail "the journal shows no failed gdm-password authentication of the further account (login-third-wrong.log)"
+    screenshot login-third-wrong.png
+    lg_type "$password"
+    press ret
+    lg_wait_session lgthird 90 || fail "the further account did not get a session with its password (login-third-wrong.png)"
+    vm_root "loginctl terminate-session $(lg_session lgthird)" || true
+    lg_wait_greeter
+    vm_root "userdel -r lgthird" || fail "the further account could not be removed"
+    lg_click_text Schule login-third-schule.png
+    lg_wait_session schule 60 || fail "after the further account a click on Schule did not sign schule in"
+    pass "check 33e: a further local account is listed on the login screen, a wrong password is refused (journal), its own gives a session; Schule signs in afterwards"
 }
-run_check login-timed-information lg_timed_login_check lg_restore_gdm
+run_check login-third-account lg_third_account_check lg_restore
 
 lg_power_button_check() {
     local greeter name uid info qemu_pid started off
@@ -296,6 +312,6 @@ lg_power_button_check() {
     wait_for_desktop
     pass "check 33f: the power button extension is active on the login screen (and not in schule's session), its buttons are in the login dialog, and a click on Ausschalten powered the VM off (logind: power off; the VM was off ${off} s after the screenshot before the click)"
 }
-run_check login-power-buttons lg_power_button_check lg_restore_gdm
+run_check login-power-buttons lg_power_button_check lg_restore
 
 monitor "device_del lg-tablet" || true
