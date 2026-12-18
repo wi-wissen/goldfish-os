@@ -20,8 +20,8 @@ shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not 
 python3 "$src/classroom/tests/rfb-probe.py" client "$out/school_key" r204-07 47100 control 18 "$out/combo-control" \
     > "$out/combo-control.txt" 2>&1 &
 control=$!
-if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and 'network-offline-symbolic' in p['icons']"; then
-    pass "controlled and blocked: the orange \"Fernsteuerung aktiv\" with the mark of the block"
+if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and 'network-offline-symbolic' in p['icons'] and 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic' in p['icons']"; then
+    pass "controlled, internet and drives blocked: the orange \"Fernsteuerung aktiv\" with both marks"
 else
     fail "controlled and blocked: $(cat $shell_probe)"
 fi
