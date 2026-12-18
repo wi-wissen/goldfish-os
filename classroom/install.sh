@@ -44,7 +44,8 @@ p = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(48)), GdkPixbuf.Colorsp
 assert p.save_to_bufferv("jpeg", ["quality"], ["70"])[1][:2] == b"\xff\xd8"'
 
 # Power, internet block, drive lock, signs, Wake-on-LAN (stage 2).
-for module in goldfish_classroom_controls goldfish_classroom_room goldfish_classroom_signs goldfish_classroom_wol; do
+for module in goldfish_classroom_controls goldfish_classroom_layout goldfish_classroom_room goldfish_classroom_signs \
+    goldfish_classroom_wol; do
     install -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "/usr/lib/goldfish/$module.py"
 done

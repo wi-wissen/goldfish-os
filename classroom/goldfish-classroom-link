@@ -15,6 +15,8 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
                   {"cmd": "rfb", "name": ..., "size": n} + bytes for it
                   {"cmd": "endview", "name": ...}
                   {"cmd": "wake", "name": ...}  Wake-on-LAN, see below
+                  {"cmd": "layout", "room": ..., "layout": {...}|null}  the
+                                seating plan of a room (goldfish_classroom_layout.py)
     to the app    {"type": "ready"}
                   {"type": "connected"|"closed", "name": ..., "reason": ...}
                   a message of the device with "name" added (state, frame)
@@ -22,6 +24,8 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
                   {"type": "viewclosed", "name": ..., "id": n, "reason": ...}
                   {"type": "known", "devices": [{"name", "room", "seat"}]}
                   {"type": "woken", "name": ..., "sent": n}
+                  {"type": "layouts", "layouts": {room: plan}}  at the start
+                                and after a change
 
 A large view is an SSH connection of its own to the device (command
 "view <mode>"), so that its pictures never wait behind the overview's; its
@@ -49,6 +53,7 @@ import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_layout as layout  # noqa: E402
 import goldfish_classroom_wol as wol  # noqa: E402
 
 NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
@@ -59,6 +64,7 @@ output_lock = threading.Lock()
 # (goldfish_classroom_controls.py), and the keys its message may have.
 CONTROL_COMMANDS = ("power", "internet", "drives", "clear-sign", "pictures")
 known = None   # wol.Known, in main()
+layouts = None  # layout.Store, in main()
 
 
 def emit(header, payload=None):
@@ -196,6 +202,11 @@ connections_lock = threading.Lock()
 
 
 def handle(header, payload):
+    if header.get("cmd") == "layout":
+        # The seating plan of a room (goldfish_classroom_layout.py).
+        if layouts is not None and layouts.set(header.get("room"), header.get("layout")):
+            emit({"type": "layouts", "layouts": layouts.rooms})
+        return
     name = header.get("name")
     if not isinstance(name, str) or not NAME.match(name):
         return
@@ -239,10 +250,12 @@ def main():
     if not os.path.exists(gc.KEY):
         emit({"type": "unconfigured"})
         return 1
-    global known
+    global known, layouts
     known = wol.Known()
+    layouts = layout.Store()
     emit({"type": "ready"})
     emit({"type": "known", "devices": known.listing()})
+    emit({"type": "layouts", "layouts": layouts.rooms})
     reader = gc.Reader()
     try:
         while True:
