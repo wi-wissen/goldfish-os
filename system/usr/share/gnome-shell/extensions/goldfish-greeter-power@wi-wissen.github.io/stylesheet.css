@@ -1,0 +1,10 @@
+/* Goldfish OS: the power buttons on the login screen. */
+.goldfish-greeter-power {
+  spacing: 12px;
+  margin-right: 12px;
+}
+
+.goldfish-greeter-power-button {
+  padding: 9px 18px;
+  font-weight: bold;
+}
