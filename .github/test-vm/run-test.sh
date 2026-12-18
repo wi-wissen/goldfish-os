@@ -1263,9 +1263,12 @@ run_check parental-controls parental_controls_check
 connections_check() {
     vm_root "grep -qx 'first-run=false' /var/home/schule/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile" ||
         fail "schule's home has no Connections setting first-run=false"
+    # The autostart entry runs as a unit of schule's user manager (systemd-xdg-autostart-generator).
+    vm_root "systemctl --user --machine=schule@.host status --no-pager --all 'app-*ConnectionsShortcuts*'" \
+        > "$artifacts/connections-shortcuts-unit.txt" 2>&1 || true
     as_schule "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup gnome shortcuts-inhibitor" |
         tee "$artifacts/connections-shortcuts.txt" | grep -q "'org.gnome.Connections.desktop': \['GRANTED'\]" ||
-        fail "the permission store of schule does not let Connections take the keyboard shortcuts (connections-shortcuts.txt)"
+        fail "the permission store of schule does not let Connections take the keyboard shortcuts (connections-shortcuts.txt, connections-shortcuts-unit.txt)"
     pass "check 13: Connections has first-run=false and may take the keyboard shortcuts in schule's session"
 }
 run_check connections connections_check

@@ -6,9 +6,11 @@
 # gone at every boot for the shared account. It is set at every login, so the
 # question does not come up. Seeding the file in the home template would
 # need xdg-permission-store on a session bus during the build.
+# No X-GNOME-Autostart-Phase: GNOME starts autostart entries through
+# systemd-xdg-autostart-generator, which skips every entry with a phase
+# ("GNOME startup phases are handled separately").
 [Desktop Entry]
 Type=Application
 Name=Allow Connections to take the keyboard shortcuts
 Exec=flatpak permission-set gnome shortcuts-inhibitor org.gnome.Connections.desktop GRANTED
 NoDisplay=true
-X-GNOME-Autostart-Phase=Applications
