@@ -704,7 +704,7 @@ class SetupWindow(Adw.ApplicationWindow):
     def server_page(self):
         page = Adw.PreferencesPage()
         roles = group(title=tr("Roles", "Rollen"))
-        self.cache_switch = Adw.SwitchRow(title=tr("Cache", "Zwischenspeicher"),
+        self.cache_switch = Adw.SwitchRow(title=tr("Cache updates", "Updates zwischenspeichern"),
                                           active=bool(self.roles.get("cache")))
         roles.add(self.cache_switch)
         self.server_switch = Adw.SwitchRow(title=tr("School server", "Schulserver"),

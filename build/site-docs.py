@@ -126,7 +126,7 @@ T["device"] = {
             ("number", "text", "Letters a-z and digits; room and number together at most 62 characters.", "required"),
             ("role", "text", "<code>\"teacher\"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href=\"../../classroom/\">classroom management</a> opens without a password, and the device is not shown in it. <code>\"pupil\"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup.", "<code>\"pupil\"</code>"),
             ("server", "true/false", "<code>true</code> makes the device the <a href=\"../server/\">school server</a>, <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. Easier: the switch <em>Schulserver</em> on the page <em>Server</em> of Device setup.", "the name in <code>server.json</code>"),
-            ("cache", "true/false", "<code>true</code> gives the device the role <em>Zwischenspeicher</em> (cache) and announces it in the network.", "<code>false</code>"),
+            ("cache", "true/false", "<code>true</code> gives the device the role cache (switch <em>Updates zwischenspeichern</em> in Device setup) and announces it in the network.", "<code>false</code>"),
             ("login", "text", "What the device shows at the start. <code>\"automatic\"</code> signs the shared account <em>Schule</em> in automatically. <code>\"screen\"</code> shows the login screen instead: a click on <em>Schule</em> signs in without a password, the admin account and accounts the school added ask for their password. Easier for a device that is already installed: <em>At the start</em> in Device setup.", "<code>\"automatic\"</code>"),
         ],
     },
@@ -143,7 +143,7 @@ T["device"] = {
             ("number", "Text", "Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen.", "Pflicht"),
             ("role", "Text", "<code>\"teacher\"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href=\"../../classroom/\">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>\"pupil\"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung.", "<code>\"pupil\"</code>"),
             ("server", "true/false", "<code>true</code> macht das Gerät zum <a href=\"../server/\">Schulserver</a>, <code>false</code> verhindert, dass es die Rolle über den Namen in <code>server.json</code> übernimmt. Einfacher: der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung.", "der Name in <code>server.json</code>"),
-            ("cache", "true/false", "<code>true</code> gibt dem Gerät die Rolle <em>Zwischenspeicher</em> und meldet es im Netzwerk an.", "<code>false</code>"),
+            ("cache", "true/false", "<code>true</code> gibt dem Gerät die Rolle Zwischenspeicher (Schalter <em>Updates zwischenspeichern</em> in der Geräte-Einrichtung) und meldet es im Netzwerk an.", "<code>false</code>"),
             ("login", "Text", "Was das Gerät beim Start zeigt. <code>\"automatic\"</code> meldet das gemeinsame Konto <em>Schule</em> automatisch an. <code>\"screen\"</code> zeigt stattdessen den Anmeldebildschirm: Ein Klick auf <em>Schule</em> meldet ohne Passwort an, das Admin-Konto und von der Schule angelegte Konten fragen nach ihrem Passwort. Einfacher bei einem schon installierten Gerät: <em>Beim Start</em> in der Geräte-Einrichtung.", "<code>\"automatic\"</code>"),
         ],
     },
@@ -553,7 +553,7 @@ T["server"] = {
         "sections": [
             ("How the devices pair", [
                 "The device named in <code>server</code> takes the role <em>Schulserver</em> by itself, at its first start and after <strong>Read from stick</strong>. Every other device with the key looks for the school server in the network and pairs with it: both sides prove that they have the key, without sending it. If the server is not there yet, the device tries again at every start and every update check.",
-                "Without <code>server</code> a device pairs with the one school server in the network that has the key. If two have it, the device pairs with neither and Device setup says so.",
+                "Without <code>server</code> the school server is the device on which the switch <em>Schulserver</em> is turned on in Device setup, and the other devices pair with the one school server in the network that has the key. If two have it, a device pairs with neither and Device setup says so.",
                 "<strong>Without <code>server.json</code>:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, page <em>Server</em>, press <strong>Connect</strong> next to the server and enter the server's admin password. The dialog shows a code; the same code is on the page <em>Server</em> of Device setup on the server.",
                 "The switch <em>Schulserver</em> on the page <em>Server</em> of Device setup overrides <code>server</code> for that one device.",
             ]),
@@ -575,7 +575,7 @@ T["server"] = {
         "sections": [
             ("Wie sich die Geräte verbinden", [
                 "Das in <code>server</code> genannte Gerät übernimmt die Rolle <em>Schulserver</em> von selbst, beim ersten Start und nach <strong>Vom Stick einlesen</strong>. Jedes andere Gerät mit dem Schlüssel sucht den Schulserver im Netzwerk und verbindet sich mit ihm: Beide Seiten weisen nach, dass sie den Schlüssel haben, ohne ihn zu senden. Ist der Server noch nicht da, versucht es das Gerät bei jedem Start und jeder Update-Prüfung erneut.",
-                "Ohne <code>server</code> verbindet sich ein Gerät mit dem einen Schulserver im Netzwerk, der den Schlüssel hat. Haben ihn zwei, verbindet es sich mit keinem, und die Geräte-Einrichtung sagt das.",
+                "Ohne <code>server</code> ist der Schulserver das Gerät, auf dem in der Geräte-Einrichtung der Schalter <em>Schulserver</em> eingeschaltet ist, und die anderen Geräte verbinden sich mit dem einen Schulserver im Netzwerk, der den Schlüssel hat. Haben ihn zwei, verbindet sich ein Gerät mit keinem, und die Geräte-Einrichtung sagt das.",
                 "<strong>Ohne <code>server.json</code>:</strong> als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, Seite <em>Server</em>, neben dem Server <strong>Verbinden</strong> drücken und das Admin-Passwort des Servers eingeben. Der Dialog zeigt einen Code; derselbe Code steht auf der Seite <em>Server</em> der Geräte-Einrichtung des Servers.",
                 "Der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung geht für dieses eine Gerät vor <code>server</code>.",
             ]),
