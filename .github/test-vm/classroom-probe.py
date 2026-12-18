@@ -135,7 +135,6 @@ def drive(process, name, out, actions, connect=None):
     states = [e for e in events if e.get("type") == "state"]
     print(json.dumps({"summary": {
         "thumbs": sum(1 for e in events if e.get("kind") == "thumb"),
-        "live": sum(1 for e in events if e.get("kind") == "live"),
         "types": sorted({e["type"] for e in events}),
         "locked": [s.get("locked") for s in states],
         "pictures": [s.get("picture") for s in states],
