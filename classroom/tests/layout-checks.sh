@@ -10,7 +10,7 @@ rm -f /var/lib/goldfish-classroom/layouts.json
 avahi-publish-service r204-05 _goldfish-classroom._tcp 47100 v=1 room=r204 seat=05 boot=000000000000 \
     > /dev/null 2>&1 &
 seat_five=$!
-for run in first second; do
+for run in first second narrow; do
     printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
         "exec env GOLDFISH_CLASSROOM_TEST_STATE=/tmp/app-state4.json python3 $src/classroom/tests/app-layout.py $run" \
         > /tmp/app4.sh
@@ -32,8 +32,8 @@ lcheck() { # step condition text
 E='""'
 lcheck seat "o == ['r204-05', 'r204-07', 'r204-09'] and l['cols'] == 0 and not l['arranging'] and p['stored'] is None" \
     "without an arrangement the tiles are sorted by seat number"
-lcheck arranging "l['arranging'] and l['bar'] and l['button'] in ('Done', 'Fertig') and l['cols'] == 6 and o == ['r204-05', 'r204-07', 'r204-09'] + [$E] * 9" \
-    "\"Anordnen\": 6 columns, the hint bar, a free row to drag into"
+lcheck arranging "l['gaps'] == [[True, False, True]] and l['arranging'] and l['bar'] and l['button'] in ('Done', 'Fertig') and l['cols'] == 6 and o == ['r204-05', 'r204-07', 'r204-09'] + [$E] * 9" \
+    "\"Anordnen\": 6 columns, the hint bar, a free row to drag into; empty places are drop targets"
 lcheck dropped "o[:6] == ['r204-05', $E, 'r204-09', $E, 'r204-07', $E] and p['stored']['cells']['r204-07'] == [4, 0]" \
     "a tile dropped on a gap leaves an aisle behind; the helper keeps the plan"
 lcheck keys "o[0] == 'r204-05' and o[4] == 'r204-07' and o[8] == 'r204-09' and len(o) == 18" \
@@ -42,8 +42,8 @@ lcheck swapped "o[0] == 'r204-07' and o[4] == 'r204-05' and o[8] == 'r204-09'" \
     "a tile dropped on another device: the two swap places"
 lcheck cols "l['cols'] == 4 and o[:8] == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05']" \
     "4 columns: devices keep their cells, the one beyond the edge takes the first free cell"
-lcheck finished "not l['arranging'] and not l['bar'] and l['cols'] == 4 and o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05'] and p['stored'] == {'cols': 4, 'cells': {'r204-07': [0, 0], 'r204-09': [2, 1], 'r204-05': [3, 1]}}" \
-    "\"Fertig\": the overview keeps the arrangement with its aisles"
+lcheck finished "l['gaps'] == [[False, False, False]] and not l['arranging'] and not l['bar'] and l['cols'] == 4 and o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05'] and p['stored'] == {'cols': 4, 'cells': {'r204-07': [0, 0], 'r204-09': [2, 1], 'r204-05': [3, 1]}}" \
+    "\"Fertig\": the overview keeps the arrangement with its aisles; empty places are inert (no pointer, no focus, insensitive)"
 [ "$layouts_mode" = "root 600" ] && [ "$(stat -c '%U %a' /var/lib/goldfish-classroom)" = "root 700" ] &&
     ! runuser -u schule -- cat /var/lib/goldfish-classroom/layouts.json > /dev/null 2>&1 &&
     pass "seating plan: kept in /var/lib/goldfish-classroom/layouts.json (root, 0600; schule cannot read it)" ||
@@ -52,5 +52,11 @@ lcheck restored "o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05']" \
     "after a restart of the app the arrangement is back"
 lcheck late "o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05', 'r204-03']" \
     "a device that appears later and has no place goes to the first free cell at the end"
+lcheck narrow "s['header']['compact'] and s['header']['bottom'] and s['header']['width'] <= 400 and s['header']['min_width'] <= 360 and s['header']['labels'] == [None] * 4 and None not in s['header']['tooltips']" \
+    "narrow window (360 px): the header's buttons are icons with their words as tooltips, \"Alle (ent)sperren\" in a bar at the bottom (AdwBreakpoint), the window can be that narrow"
+lcheck wideplan "l['cols'] == 8 and s['scroll']['sideways'] and s['scroll']['upper'] > s['scroll']['page'] + 400 and s['scroll']['page'] <= 360 and s['header']['width'] <= 400 and o.index('r204-07') == 6 and p['stored']['cols'] == 8" \
+    "narrow window, 8 columns: the grid scrolls sideways instead of being cut off; dropping in the last column and Alt + arrow keys work (layout-narrow-plan.png)"
+lcheck seat "not s['header']['compact'] and not s['header']['bottom'] and s['header']['labels'] in (['Arrange', 'Unlock all', 'Lock all', 'Devices'], ['Anordnen', 'Alle entsperren', 'Alle sperren', 'Geräte'])" \
+    "wide window: the header's buttons have their words"
 lcheck reset "o == ['r204-03', 'r204-05', 'r204-07', 'r204-09'] and l['cols'] == 0 and p['stored'] is None" \
     "\"Nach Platznummer\": seat order again, the plan is forgotten"

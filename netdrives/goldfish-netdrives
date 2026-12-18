@@ -489,7 +489,7 @@ def run(services):
             # A drive unmounted elsewhere (ejected in Files) is no longer ours.
             self.monitor = Gio.VolumeMonitor.get()
             self.monitor.connect("mount-removed", lambda *_: self.forget_unmounted())
-            self.monitor.connect("mount-added", lambda *_: self.drives_locked and self.unmount_servers())
+            self.monitor.connect("mount-added", lambda *_: self.drives_locked and self.disconnect_servers())
             Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
                                       CLASSROOM_BUS, CLASSROOM_PATH, CLASSROOM_INTERFACE, None,
                                       self.on_classroom_proxy)
@@ -691,7 +691,7 @@ def run(services):
                 if missing:
                     self.notify_missing(missing)
                 if self.drives_locked:   # locked while signing in
-                    self.sign_out(force=True)
+                    self.lock_drives()
 
             next_drive()
 
@@ -833,7 +833,11 @@ def run(services):
                     # Files are open on the drive. Do not unmount from under
                     # them unless the user chose "Disconnect anyway".
                     apps.extend(process_name(pid) for pid in processes)
-                    op.reply(Gio.MountOperationResult.ABORTED)
+                    if force:
+                        op.set_choice(0)   # "Unmount anyway"
+                        op.reply(Gio.MountOperationResult.HANDLED)
+                    else:
+                        op.reply(Gio.MountOperationResult.ABORTED)
 
                 operation.connect("show-processes", on_show_processes)
                 operation.connect("ask-question", lambda op, *_: op.reply(Gio.MountOperationResult.ABORTED))
@@ -843,14 +847,24 @@ def run(services):
                     try:
                         source.unmount_with_operation_finish(result)
                     except GLib.Error as error:
-                        detail = ", ".join(sorted(set(a for a in apps if a))) or error.message
-                        blocked.append((name, uri, detail))
+                        log(f"sign-out: {name} not disconnected: {error.message}")
+                        # Gone already (e.g. "object does not exist at
+                        # /org/gtk/vfs/mount/1"): that is what we wanted.
+                        if self.is_mounted(uri):
+                            detail = ", ".join(sorted(set(a for a in apps if a)))
+                            blocked.append((name, uri, detail or tr("a program still uses it",
+                                                                    "ein Programm benutzt es noch")))
                     next_mount()
 
                 mount.unmount_with_operation(flags, operation, None, on_unmounted)
 
             def done():
                 self.busy = False
+                blocked[:] = [b for b in blocked if self.is_mounted(b[1])]
+                if self.drives_locked:
+                    # Locked meanwhile: no question; the lock disconnects.
+                    self.lock_drives()
+                    return
                 if blocked:
                     self.mounted = [(n, u) for n, u, _d in blocked]
                     log(f"sign-out: {len(blocked)} drive(s) still in use")
@@ -860,6 +874,14 @@ def run(services):
                     self.finish_sign_out()
 
             next_mount()
+
+        def is_mounted(self, uri):
+            """Whether a drive's URI is still mounted by gvfs."""
+            try:
+                Gio.File.new_for_uri(uri).find_enclosing_mount(None)
+            except GLib.Error:
+                return False
+            return True
 
         def finish_sign_out(self):
             self.mounted = []
@@ -922,39 +944,85 @@ def run(services):
             self.drives_locked = locked
             log("drives locked by the classroom management" if locked else "drives unlocked")
             if locked:
-                if self.signed_in_as and not self.busy:
-                    self.sign_out(force=True)
-                self.unmount_servers()
+                if not self.busy:   # else sign_in or sign_out ends in lock_drives
+                    self.lock_drives()
+            else:
+                self.withdraw_notification("locked")
             self.show_locked()
 
-        def unmount_servers(self):
-            """Disconnects every mount of a server of the configuration, also
-            one connected in Files."""
+        def lock_drives(self):
+            """Locked from the classroom management: every drive of the
+            configured servers is disconnected at once, forced (also with a
+            file open), and nobody at the device is asked: a question could
+            be answered with "Back". Then signed out, with a notification."""
+            if self.alert is not None:
+                self.alert.force_close()   # a "Not signed out" from before
+                self.alert = None
+            signed_in = bool(self.signed_in_as)
+
+            def done(count):
+                if self.signed_in_as or self.mounted or self.bookmarks:
+                    self.finish_sign_out()
+                if signed_in or count:
+                    notification = Gio.Notification.new(tr("Network drives were disconnected",
+                                                           "Netzlaufwerke wurden getrennt"))
+                    notification.set_body(self.locked_text())
+                    self.send_notification("locked", notification)
+
+            self.disconnect_servers(done)
+
+        def server_mounts(self):
+            """The mounts of the configured servers, also those connected in
+            Files."""
             hosts = {server_of(d["url"]).lower() for s in self.services for d in s["drives"]}
+            found = []
             for mount in self.monitor.get_mounts():
                 root = mount.get_root()
-                if root.get_uri_scheme() not in SCHEMES:
-                    continue
-                host = (urlsplit(root.get_uri()).hostname or "").lower()
-                if host in hosts:
-                    log(f"locked: disconnecting {host}")
-                    mount.unmount_with_operation(Gio.MountUnmountFlags.FORCE, Gio.MountOperation(), None,
-                                                 self.finish_unmount)
+                if root.get_uri_scheme() in SCHEMES and (urlsplit(root.get_uri()).hostname or "").lower() in hosts:
+                    found.append(mount)
+            return found
 
-        def finish_unmount(self, mount, result):
-            try:
-                mount.unmount_with_operation_finish(result)
-            except GLib.Error as error:
-                log(f"not disconnected: {error.message}")
+        def disconnect_servers(self, done=None):
+            """Unmounts every server mount, forced and without a question;
+            done(number of mounts) once all have answered. A mount that is
+            gone already (unmounted twice, or with another share of the same
+            server) counts as unmounted."""
+            mounts = self.server_mounts()
+            pending = [len(mounts)]
+
+            def answered(mount, result):
+                try:
+                    mount.unmount_with_operation_finish(result)
+                except GLib.Error as error:
+                    log(f"locked: {mount.get_name()} not disconnected: {error.message}")
+                pending[0] -= 1
+                if pending[0] == 0 and done:
+                    done(len(mounts))
+
+            def never_ask(op, *_args):
+                op.set_choice(0)   # "Unmount anyway"
+                op.reply(Gio.MountOperationResult.HANDLED)
+
+            if not mounts:
+                if done:
+                    done(0)
+                return
+            for mount in mounts:
+                log(f"locked: disconnecting {mount.get_name()}")
+                operation = Gio.MountOperation()
+                operation.connect("ask-question", never_ask)
+                operation.connect("show-processes", never_ask)
+                mount.unmount_with_operation(Gio.MountUnmountFlags.FORCE, operation, None, answered)
 
         def ask_force(self, blocked):
             lines = "\n".join(f"• {name}: {detail}" for name, _uri, detail in blocked)
             dialog = Adw.AlertDialog(
                 heading=tr("Not signed out", "Nicht abgemeldet"),
-                body=tr("These drives are still in use. Save and close your files, "
-                        "then sign out again.\n\n{}",
-                        "Diese Laufwerke werden noch benutzt. Speichere und schließe "
-                        "deine Dateien und melde dich dann noch einmal ab.\n\n{}").format(lines))
+                body=tr("Files on these drives are still open. Save and close them, then sign out "
+                        "again. \"Disconnect anyway\" loses unsaved changes.\n\n{}",
+                        "Auf diesen Laufwerken sind noch Dateien geöffnet. Speichere und schließe sie "
+                        "und melde dich dann noch einmal ab. „Trotzdem trennen“ verwirft nicht "
+                        "gespeicherte Änderungen.\n\n{}").format(lines))
             dialog.add_response("cancel", tr("Back", "Zurück"))
             dialog.add_response("force", tr("Disconnect anyway", "Trotzdem trennen"))
             dialog.set_response_appearance("force", Adw.ResponseAppearance.DESTRUCTIVE)
