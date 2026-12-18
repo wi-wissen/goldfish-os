@@ -727,7 +727,7 @@ class SetupWindow(Adw.ApplicationWindow):
             row = Adw.ActionRow(title=tr("Connected with {}", "Verbunden mit {}").format(
                 status.get("name") or status.get("address", "?")), subtitle=status.get("address", ""),
                 use_markup=False)
-            row.add_prefix(Gtk.Image(icon_name="emblem-ok-symbolic"))
+            row.add_prefix(Gtk.Image(icon_name="object-select-symbolic"))
             if status.get("last_result") not in (None, "ok") and status.get("last_error"):
                 row.set_subtitle(status["last_error"])
             state.add(row)

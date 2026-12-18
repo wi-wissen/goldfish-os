@@ -249,10 +249,12 @@ def discover(seconds=5):
 
 def server_address(entry):
     """The address to keep for a discovered server: its mDNS host name if
-    it resolves (stays right when the server gets another IP address),
-    otherwise the IP address."""
+    it is the device name (NAME.local) and resolves, so that it stays right
+    when the server gets another IP address; otherwise the IP address. Avahi
+    may announce another host name (goldfish-2.local after a name conflict
+    at the first boot), which can change at the next start."""
     host = entry.get("host") or ""
-    if host:
+    if host and entry.get("name") and host.lower() == entry["name"].lower() + ".local":
         try:
             socket.getaddrinfo(host, PORT, type=socket.SOCK_STREAM)
             return host
