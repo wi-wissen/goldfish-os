@@ -299,14 +299,16 @@ printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "n
     vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/4-server-without-key.txt" 2>&1 ||
     fail "Device setup could not keep the server role without server.json (4-server-without-key.txt)"
 for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
-devices_before=$(vm_root server "sha256sum /var/lib/goldfish-server/devices.json")
+# The other devices' entries (the server's own entry is refreshed when it starts).
+others() { vm_root server "jq -c 'map_values(select(.self != true))' /var/lib/goldfish-server/devices.json"; }
+devices_before=$(others)
 unpair_device
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" > "$artifacts/4-device-report.txt" 2>&1 || true
 device_status | tee -a "$artifacts/4-device-report.txt"
 [ -z "$(pairing)" ] || fail "the device paired with a server that does not have the key (4-device-report.txt)"
 device_status | jq -e '.last_result == "not paired" and (.last_error | test("Verbindungsschlüssel|pairing key"))' > /dev/null ||
     fail "the device does not say that the server has no key (4-device-report.txt)"
-[ "$(vm_root server "sha256sum /var/lib/goldfish-server/devices.json")" = "$devices_before" ] ||
+[ "$(others)" = "$devices_before" ] ||
     fail "the server without the key got a report"
 pass "r12-01 without the key: the device refuses it (\"$(device_status | jq -r .last_error)\") and sends no report"
 
