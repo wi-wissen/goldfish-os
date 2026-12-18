@@ -667,6 +667,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.positions = None   # {name: cell index} while a plan is shown
         self.gaps = []
         self.updating_cols = False
+        self.compact = False    # narrow window: icon buttons (set_compact)
 
         Gtk.Window.set_default_icon_name(APP_ID)
         provider = Gtk.CssProvider()
@@ -680,6 +681,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.toasts.set_child(self.navigation)
         self.set_content(self.toasts)
         self.navigation.add(self.overview_page())
+        # Narrow (a half screen, a small laptop): the header's labelled
+        # buttons become icon buttons with their words as tooltips, as GNOME
+        # apps do; the tiles reflow by themselves.
+        self.set_size_request(360, 300)
+        breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760sp"))
+        breakpoint.connect("apply", lambda _b: self.set_compact(True))
+        breakpoint.connect("unapply", lambda _b: self.set_compact(False))
+        self.add_breakpoint(breakpoint)
         self.navigation.connect("popped", self.on_popped)
         self.connect("close-request", self.on_close)
         self.connect("realize", self.on_realize)
@@ -717,20 +726,24 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
         # While arranging: a hint, the number of columns, back to seat order.
         bar = Gtk.Box(spacing=12, margin_start=18, margin_end=18, margin_top=6, margin_bottom=6)
+        self.arrange_box = bar
         bar.append(Gtk.Label(label=tr("Drag the devices to their places; empty cells are aisles. "
                                       "Alt + arrow keys move the selected device.",
                                       "Geräte an ihren Platz ziehen; leere Felder sind Gänge. "
                                       "Alt + Pfeiltasten verschieben das ausgewählte Gerät."),
                              wrap=True, xalign=0, hexpand=True))
-        bar.append(Gtk.Label(label=tr("Columns", "Spalten")))
+        controls = Gtk.Box(spacing=12)
+        bar.append(controls)
+        controls.append(Gtk.Label(label=tr("Columns", "Spalten")))
         self.cols_spin = Gtk.SpinButton.new_with_range(1, layout.MAX_COLS, 1)
         self.cols_spin.set_valign(Gtk.Align.CENTER)
         self.cols_spin.connect("value-changed", lambda spin: self.set_cols(spin.get_value_as_int()))
-        bar.append(self.cols_spin)
+        controls.append(self.cols_spin)
         reset = Gtk.Button(label=tr("By seat number", "Nach Platznummer"), valign=Gtk.Align.CENTER,
                            tooltip_text=tr("Forget the arrangement", "Anordnung verwerfen"))
         reset.connect("clicked", lambda _b: self.reset_layout())
-        bar.append(reset)
+        controls.append(reset)
+        self.reset_button = reset
         self.arrange_bar = Gtk.Revealer(child=bar, reveal_child=False)
 
         self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
@@ -788,7 +801,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         plan = self.shown_layout()
         if plan is None:
             self.positions = None
-            self.flow.set_min_children_per_line(2)
+            self.flow.set_min_children_per_line(1 if self.compact else 2)
             self.flow.set_max_children_per_line(8)
             self.flow.invalidate_sort()
             return
@@ -807,12 +820,43 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.flow.set_min_children_per_line(cols)
         self.flow.invalidate_sort()
 
+    def set_compact(self, compact):
+        self.compact = compact
+        self.update_header()
+        # The hint above the arrange controls, and one tile a line if need be.
+        self.arrange_box.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
+        if self.positions is None:
+            self.flow.set_min_children_per_line(1 if compact else 2)
+
+    def update_header(self):
+        """Words on the header's buttons, or icons with the words as
+        tooltips while the window is narrow."""
+        arrange = tr("Done", "Fertig") if self.arranging else tr("Arrange", "Anordnen")
+        buttons = ((self.arrange_button, arrange, "object-select-symbolic" if self.arranging else "view-grid-symbolic"),
+                   (self.unlock_all, tr("Unlock all", "Alle entsperren"), "changes-allow-symbolic"),
+                   (self.lock_all, tr("Lock all", "Alle sperren"), "system-lock-screen-symbolic"),
+                   (self.controls.button, tr("Devices", "Geräte"), "computer-symbolic"),
+                   (self.reset_button, tr("By seat number", "Nach Platznummer"), "edit-undo-symbolic"))
+        for button, label, icon in buttons:
+            button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+            if self.compact:
+                button.set_icon_name(icon)
+                button.set_tooltip_text(label)
+            else:
+                button.set_label(label)
+                button.set_tooltip_text(None)
+        if not self.compact:
+            self.arrange_button.set_tooltip_text(tr("Arrange the devices as in the room",
+                                                    "Geräte wie im Raum anordnen"))
+            self.controls.button.set_tooltip_text(tr("All devices of the room", "Alle Geräte des Raums"))
+            self.reset_button.set_tooltip_text(tr("Forget the arrangement", "Anordnung verwerfen"))
+
     def set_arranging(self, on):
         if on == self.arranging:
             return
         self.arranging = on
         self.arrange_button.set_active(on)
-        self.arrange_button.set_label(tr("Done", "Fertig") if on else tr("Arrange", "Anordnen"))
+        self.update_header()
         self.arrange_bar.set_reveal_child(on)
         if on:
             plan = self.layouts.get(self.room)
@@ -1528,6 +1572,12 @@ class ClassroomWindow(Adw.ApplicationWindow):
                            "cols": self.flow.get_max_children_per_line() if self.positions is not None else 0,
                            "order": order, "gaps": gaps, "bar": self.arrange_bar.get_reveal_child(),
                            "button": self.arrange_button.get_label()}
+        state["header"] = {"compact": self.compact, "width": self.get_width(),
+                           "min_width": self.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
+                           "labels": [b.get_label() for b in (self.arrange_button, self.unlock_all, self.lock_all,
+                                                              self.controls.button)],
+                           "tooltips": [b.get_tooltip_text() for b in (self.arrange_button, self.unlock_all,
+                                                                       self.lock_all, self.controls.button)]}
         tile = next(iter(self.devices.values())).tile if self.devices else None
         state["menus"] = {"tile": menu_labels(tile.menu) if tile else [],
                           "devices": menu_labels(self.controls.devices_menu)}

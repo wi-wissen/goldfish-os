@@ -17,6 +17,8 @@ the caller), r204-07 (the container) and r204-09 (known, off).
         restored   the plan from the helper
         late       r204-03 appears: the first free cell after the plan
         reset      "Nach Platznummer": seat order, the plan is forgotten
+    app-layout.py narrow    (the window opened 360 px wide)
+        narrow     icon buttons in the header, the window that narrow
 
 Run as root (no polkitd here), with a Wayland display, under a host name of
 its own (unshare --uts).
@@ -57,6 +59,8 @@ def stored():
 
 def activate(application):
     window = app.ClassroomWindow(application, 0)
+    if MODE == "narrow":
+        window.set_default_size(360, 700)
     window.present()
 
     def report(name, **probe):
@@ -127,7 +131,12 @@ def activate(application):
         report("reset")
         late.terminate()
 
-    runner = first() if MODE == "first" else second()
+    def narrow():
+        yield from wait(lambda: have("r204-07"), 20)
+        yield from settle()
+        report("narrow")
+
+    runner = {"first": first, "second": second, "narrow": narrow}[MODE]()
 
     def tick():
         try:
