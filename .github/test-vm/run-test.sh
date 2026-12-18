@@ -1294,17 +1294,18 @@ connections_check() {
     vm_root "grep -qx 'first-run=false' /var/home/schule/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile" ||
         fail "schule's home has no Connections setting first-run=false"
     # The autostart entry runs as a unit of schule's user manager (systemd-xdg-autostart-generator).
-    vm_root "systemctl --user --machine=schule@.host status --no-pager --all 'app-*ConnectionsShortcuts*'" \
+    vm_root "systemctl --user --machine=schule@.host status --no-pager --all 'app-*KeyboardShortcuts*'" \
         > "$artifacts/connections-shortcuts-unit.txt" 2>&1 || true
     # The entry may come a little after the session (autostart); up to 60 s.
     local deadline=$((SECONDS + 60))
     until as_schule "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup gnome shortcuts-inhibitor 2>&1" |
-        tee "$artifacts/connections-shortcuts.txt" | grep -q "'org.gnome.Connections.desktop': \['GRANTED'\]"; do
+        tee "$artifacts/connections-shortcuts.txt" | grep "'org.gnome.Connections.desktop': \['GRANTED'\]" |
+        grep -q "'io.github.wi_wissen.GoldfishOS.Classroom.desktop': \['GRANTED'\]"; do
         [ $SECONDS -lt $deadline ] ||
-            fail "the permission store of schule does not let Connections take the keyboard shortcuts (connections-shortcuts.txt, connections-shortcuts-unit.txt)"
+            fail "the permission store of schule does not let Connections and Klassenraum take the keyboard shortcuts (connections-shortcuts.txt, connections-shortcuts-unit.txt)"
         sleep 5
     done
-    pass "check 13: Connections has first-run=false and may take the keyboard shortcuts in schule's session"
+    pass "check 13: Connections has first-run=false; Connections and Klassenraum (\"Steuern\") may take the keyboard shortcuts in schule's session"
 }
 run_check connections connections_check
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
