@@ -192,3 +192,18 @@ case "$root_password" in
         exit 1
         ;;
 esac
+
+# The shared account signs in without a password when it is chosen on the
+# login screen (after logging out; at boot GDM's automatic login is used).
+# Fedora's GDM PAM stack (/usr/lib/pam.d/gdm-password) starts with
+# pam_selinux_permit (pam_sepermit): a user listed in
+# /etc/security/sepermit.conf is let in without a password while SELinux is
+# enforcing, and refused while it is not. Only gdm-password has it in its
+# auth stack: su, sudo, login (text console), polkit and sshd still check
+# the password field, which is "*" for schule (no password matches, see
+# goldfish-reset-home). sepermit.conf belongs to pam, not to authselect.
+grep -q '^auth .*pam_selinux_permit.so' /usr/lib/pam.d/gdm-password ||
+    { echo "/usr/lib/pam.d/gdm-password has no pam_selinux_permit: schule could not sign in on the login screen" >&2; exit 1; }
+grep -q -x 'schule' /etc/security/sepermit.conf || printf '\n# Goldfish OS: the shared account signs in on the login screen without a password.\nschule\n' >> /etc/security/sepermit.conf
+grep -q '^SELINUX=enforcing' /etc/selinux/config ||
+    { echo "SELinux is not enforcing: pam_sepermit would refuse schule on the login screen" >&2; exit 1; }
