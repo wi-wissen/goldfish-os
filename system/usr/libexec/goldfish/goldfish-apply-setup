@@ -235,7 +235,7 @@ def role_only(stick_device):
 def set_admin(password):
     if not user_exists(ADMIN_USER):
         # Home under /var/home (Fedora's useradd default); wheel gives sudo.
-        run("useradd", "--create-home", "--groups", "wheel", "--comment", "Administrator", ADMIN_USER)
+        run("useradd", "--create-home", "--groups", "wheel", "--comment", "Admin", ADMIN_USER)
         print(f"Account {ADMIN_USER} created.")
     else:
         run("usermod", "--append", "--groups", "wheel", ADMIN_USER)
