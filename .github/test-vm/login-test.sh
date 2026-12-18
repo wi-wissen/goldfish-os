@@ -71,12 +71,17 @@ lg_wait_greeter() {
 
 # Logs schule out the way the system menu does (gnome-session's Logout,
 # mode 1: without the confirmation dialog), and waits for the login screen.
+# A session that has just started may not take the request yet; it is sent
+# again every 20 seconds.
 lg_logout_schule() {
-    as_schule "setsid -f timeout 10 gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager \
-        --method org.gnome.SessionManager.Logout 1 > /dev/null 2>&1 < /dev/null" || true
-    local deadline=$((SECONDS + 60))
+    local deadline=$((SECONDS + 90)) next=0
     while [ -n "$(lg_session schule)" ]; do
-        [ $SECONDS -lt $deadline ] || fail "schule's session did not end within a minute after Logout"
+        [ $SECONDS -lt $deadline ] || fail "schule's session did not end within 90 s after Logout"
+        if [ $SECONDS -ge $next ]; then
+            as_schule "setsid -f timeout 10 gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager \
+                --method org.gnome.SessionManager.Logout 1 > /dev/null 2>&1 < /dev/null" || true
+            next=$((SECONDS + 20))
+        fi
         sleep 2
     done
     lg_wait_greeter
@@ -132,8 +137,11 @@ lg_account_check() {
 }
 run_check login-account lg_account_check
 
+# (vm_root feeds sudo's password on stdin, so the probe's password goes
+# into the command line, base64-encoded; test passwords only.)
 lg_pam() { # service user password
-    printf '%s\n' "$3" | vm_root "python3 -I /tmp/goldfish-pam-probe.py $1 $2" 2>> "$artifacts/login-pam.log" | tail -n 1
+    vm_root "printf '%s' $(printf '%s\n' "$3" | base64 -w 0) | base64 -d | python3 -I /tmp/goldfish-pam-probe.py $1 $2 2>&1" |
+        tee -a "$artifacts/login-pam.log" | tail -n 1
 }
 
 lg_pam_check() {
@@ -229,6 +237,7 @@ lg_timed_login_check() {
     if lg_wait_session schule 90; then
         took=$((SECONDS - start))
         echo "timed login: schule had a session again ${took} s after Logout"
+        sleep 20
     else
         screenshot login-timed-none.png
         fail "timed login did not sign schule in within 90 s after logging out (login-timed-none.png)"
@@ -270,8 +279,8 @@ lg_power_button_check() {
         grep -q "buttons added to the login screen" || fail "the extension did not add its buttons to the login dialog (login-greeter-extension.log)"
     screenshot login-power-buttons.png
     qemu_pid=$(sudo cat "$work/qemu.pid")
-    lg_click_text Ausschalten login-power-click.png
     started=$SECONDS
+    lg_click_text Ausschalten login-power-click.png
     until ! sudo kill -0 "$qemu_pid" 2> /dev/null; do
         [ $((SECONDS - started)) -lt 120 ] || fail "the VM did not power off within 2 minutes after a click on Ausschalten"
         sleep 1
@@ -281,8 +290,11 @@ lg_power_button_check() {
     sudo cp "$artifacts/serial.log" "$artifacts/serial-before-greeter-poweroff.log"
     start_vm
     wait_for_ssh
+    vm_root "journalctl -b -1 --no-pager -o short-monotonic -u systemd-logind.service | tail -n 40" > "$artifacts/login-power-journal.log" || true
+    grep -q -i -E 'System is powering down|will power off now' "$artifacts/login-power-journal.log" ||
+        fail "the previous boot did not end with a power off by logind (login-power-journal.log)"
     wait_for_desktop
-    pass "check 33f: the power button extension is active on the login screen (and not in schule's session), its buttons are in the login dialog, and a click on Ausschalten powered the VM off in ${off} s"
+    pass "check 33f: the power button extension is active on the login screen (and not in schule's session), its buttons are in the login dialog, and a click on Ausschalten powered the VM off (logind: power off; the VM was off ${off} s after the screenshot before the click)"
 }
 run_check login-power-buttons lg_power_button_check lg_restore_gdm
 
