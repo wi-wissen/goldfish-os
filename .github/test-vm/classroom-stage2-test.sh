@@ -174,6 +174,10 @@ cr_32k() {
     wait_for_ssh "$old"
     wait_for_desktop
     took=$((SECONDS - started))
+    # /tmp of the VM is empty after the restart: the probes for the checks after this one.
+    vm_ssh "cat > /tmp/classroom-probe.py" < "$here/classroom-probe.py"
+    vm_ssh "cat > /tmp/rfb-probe.py" < "$here/../../classroom/tests/rfb-probe.py"
+    vm_ssh "cat > /tmp/typing-window.py" < "$here/../../classroom/tests/typing-window.py"
     sleep 10
     {
         vm_root "firewall-cmd --policy ${cr_policy} --query-disable; busctl get-property ${cr_bus} InternetBlocked; busctl get-property ${cr_bus} DrivesLocked"
