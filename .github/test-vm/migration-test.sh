@@ -43,6 +43,8 @@ old_image=$1
 new_image=$2
 work=$3
 artifacts=$work/artifacts
+# shellcheck source=shell-crash.sh
+source "$(dirname "$0")/shell-crash.sh"
 mkdir -p "$artifacts"
 
 registry_host=localhost:5000
@@ -96,6 +98,7 @@ wait_for_desktop() {
         if [ -n "$session" ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Active --value)" = yes ] &&
             vm_ssh pgrep -u schule -x gnome-shell > /dev/null; then
+            check_shell_crash
             return 0
         fi
         sleep 5

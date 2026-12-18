@@ -121,6 +121,8 @@ work=$2
 artifacts=$work/artifacts
 mkdir -p "$artifacts"
 here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=shell-crash.sh
+source "$here/shell-crash.sh"
 
 registry_host=localhost:5000          # the registry as the runner sees it
 registry_guest=10.0.2.2:5000          # the same registry as the VM sees it (QEMU user network)
@@ -290,15 +292,18 @@ check_desktop_start() {
 
 # Waits until schule has an active graphical session with a running GNOME
 # Shell, then checks that it started on the desktop (check_desktop_start).
+# A crash of schule's GNOME Shell fails with the crash (check_shell_crash).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     while [ $SECONDS -lt $deadline ]; do
+        check_shell_crash
         session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Type --value)" = wayland ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Active --value)" = yes ] &&
             vm_ssh pgrep -u schule -x gnome-shell > /dev/null; then
             vm_ssh loginctl show-session "$session"
+            check_shell_crash
             check_desktop_start
             return 0
         fi
@@ -509,8 +514,12 @@ finish() {
         > "$artifacts/journal-goldfish.log" 2>&1 || true
     vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-schule.log" 2>&1 || true
     vm_root "coredumpctl --no-pager list" > "$artifacts/coredumps.txt" 2>&1 || true
+    # A crash of schule's GNOME Shell after the last login fails the run too.
+    local crash_check=0
+    (check_shell_crash) || crash_check=1
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
     report_failed_checks
+    [ "$crash_check" -eq 0 ] || exit 1
 }
 trap finish EXIT
 

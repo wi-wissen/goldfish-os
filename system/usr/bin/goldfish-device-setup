@@ -197,6 +197,13 @@ def school_key_fingerprint():
     return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
 
 
+def mono(text, bold=False):
+    """Markup for TEXT in the monospace font, scaled to look as large as
+    the text font around it (a monospace font looks larger at the same size)."""
+    weight = ' weight="bold"' if bold else ""
+    return f'<span font_family="monospace" size="90%"{weight}>{GLib.markup_escape_text(text)}</span>'
+
+
 def read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -286,9 +293,9 @@ class SetupWindow(Adw.ApplicationWindow):
         return (
             ("device", tr("Device", "Gerät"), "computer-symbolic", self.device_page()),
             ("network", tr("Network", "Netzwerk"), "network-wireless-symbolic", self.network_page()),
-            ("apps", tr("Apps", "Apps"), "view-app-grid-symbolic", self.apps_page()),
+            ("apps", tr("Apps", "Apps"), "system-software-install-symbolic", self.apps_page()),
             ("desktop", tr("Desktop", "Desktop"), "preferences-desktop-wallpaper-symbolic", self.desktop_page()),
-            ("rooms", tr("Rooms", "Räume"), "mark-location-symbolic", self.rooms_page()),
+            ("rooms", tr("Rooms", "Räume"), "goldfish-door-symbolic", self.rooms_page()),
             ("netdrives", tr("Network drives", "Netzlaufwerke"), "folder-remote-symbolic", self.netdrives_page()),
         ) + ((("server", tr("Server", "Server"), "network-server-symbolic", self.server_page()),)
              if "server" in PAGES else ())
@@ -758,9 +765,8 @@ class SetupWindow(Adw.ApplicationWindow):
     @staticmethod
     def code_row(title, code):
         row = Adw.ActionRow(title=title, use_markup=False)
-        label = Gtk.Label(label=code, selectable=True)
-        label.add_css_class("monospace")
-        label.add_css_class("title-4")
+        label = Gtk.Label(selectable=True)
+        label.set_markup(mono(code))
         row.add_suffix(label)
         return row
 
@@ -837,9 +843,8 @@ class SetupWindow(Adw.ApplicationWindow):
                     "{}\nDerselbe Code steht in der Geräte-Einrichtung des Servers auf der Seite Server.")
             .format(entry["name"]))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        code = Gtk.Label(label=server.short_code(entry["fingerprint"]))
-        code.add_css_class("monospace")
-        code.add_css_class("title-2")
+        code = Gtk.Label()
+        code.set_markup(mono(server.short_code(entry["fingerprint"]), bold=True))
         box.append(code)
         password = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True,
                                      placeholder_text=tr("Admin password of the server", "Admin-Passwort des Servers"))

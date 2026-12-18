@@ -407,8 +407,17 @@ gui_stop server goldfish-test-app
 row=$(jq -c '.rows[] | select(.name == "r12-02")' "$artifacts/7-app-report.json")
 [ -n "$row" ] || fail "r12-02 is not in Geräte (7-app-report.json)"
 jq -e --arg mac "$dev_mac" --arg model "$dev_model" --arg version "$dev_version" \
-    '.room == "r12" and .number == "02" and .mac == $mac and .model == $model and .image_version == $version and (.last_seen == "jetzt" or .last_seen == "now" or (.last_seen | test("^(heute|today) ")))' \
-    <<< "$row" > /dev/null || fail "Geräte shows r12-02 as ${row}, expected r12, 02, ${dev_mac}, ${dev_model}, ${dev_version}, seen now"
+    '.room == "r12" and .number == "02" and .mac == $mac and .image_version == $version and (.last_seen == "jetzt" or .last_seen == "now" or (.last_seen | test("^(heute|today) ")))' \
+    <<< "$row" > /dev/null || fail "Geräte shows r12-02 as ${row}, expected r12, 02, ${dev_mac}, ${dev_version}, seen now"
+# A click on the row: the details of the device, with its model.
+gui server goldfish-test-details "/usr/libexec/goldfish-server/goldfish-server-app --report /root/app-details.json --details r12-02"
+for _ in $(seq 30); do vm_root server "test -s /root/app-details.json" && break; sleep 2; done
+sleep 3
+screenshot server app-geraete-details.png
+vm_root server "cat /root/app-details.json" > "$artifacts/7-app-details.json" || fail "the app wrote no report of the details"
+gui_stop server goldfish-test-details
+jq -e --arg mac "$dev_mac" --arg model "$dev_model" '(.details.Modell // .details.Model) == $model and ((.details["MAC-Adresse (Kabel)"] // .details["MAC address (cable)"]) == $mac)' \
+    "$artifacts/7-app-details.json" > /dev/null || fail "the details of r12-02 do not show model ${dev_model} and MAC ${dev_mac} (7-app-details.json)"
 python3 - "$artifacts/7-app-export.csv" "$dev_mac" "$dev_model" "$dev_version" << 'EOF' || fail "the CSV export does not have the values of Geräte (7-app-export.csv)"
 import csv, sys
 path, mac, model, version = sys.argv[1:]
@@ -426,7 +435,7 @@ assert row["last_seen"] and row["date"], "no last_seen or pairing date"
 assert any(r["name"] == "r12-01" for r in rows), "the server itself is missing"
 print("CSV row of r12-02:", row)
 EOF
-pass "Geräte shows r12-02 with room r12, seat 02, MAC ${dev_mac}, model ${dev_model}, version ${dev_version}, last seen $(jq -r .last_seen <<< "$row"); the CSV export has the same values (7-app-report.json, 7-app-export.csv, app-geraete.png)"
+pass "Geräte shows r12-02 with room r12, seat 02, MAC ${dev_mac}, model ${dev_model}, version ${dev_version}, last seen $(jq -r .last_seen <<< "$row"); its details show the model; the CSV export has the same values (7-app-report.json, 7-app-details.json, 7-app-export.csv, app-geraete.png, app-geraete-details.png)"
 
 # --- 8. server.json without a name: the switched-on server; two of them ------------------
 
