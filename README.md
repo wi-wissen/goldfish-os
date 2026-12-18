@@ -669,6 +669,10 @@ build, the workflows and the device use; the Python tools follow the same rules.
 
 The workflow [`test-vm`](.github/workflows/test-vm.yml) installs every pushed image in a
 virtual machine and checks this behaviour; its screenshots are attached to the run.
+The school server has a fast test without an image build,
+[`test-server`](.github/workflows/test-server.yml): it lays the branch's `system/` and
+`server/` over the published image in one derived layer and runs a test script of
+`.github/test-vm/` (default `server-test.sh`, the same as the `server` job of `test-vm`).
 
 ## The configuration package
 
