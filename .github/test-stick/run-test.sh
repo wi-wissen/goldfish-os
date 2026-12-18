@@ -100,6 +100,9 @@ mkdir -p "$artifacts"
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 
+# shellcheck disable=SC1091 # .github/test-vm/shell-crash.sh
+source "$repo/.github/test-vm/shell-crash.sh"
+
 school_value() { bash "$repo/system/usr/libexec/goldfish/env-value" "$repo/config/school.env" "$1"; }
 image=$(school_value IMAGE)
 image=${image,,}
@@ -773,6 +776,14 @@ grep -q -E "gdm-autologin.*session opened for user schule" "$clean" ||
     fail "no automatic login of schule in the journal"
 grep -q -E "gnome-shell\[[0-9]+\]" "$clean" || fail "GNOME Shell did not run"
 pass "schule was logged in automatically into a graphical session (GDM autologin, GNOME Shell)"
+# The screenshots and the wallpaper check need schule's session to still be
+# there; a crashed GNOME Shell leaves GDM's login screen behind.
+schule_uid=$(grep -a -o -E "session opened for user schule\(uid=[0-9]+\)" "$clean" | head -n 1 | grep -o -E '[0-9]+' || true)
+[ -n "$schule_uid" ] || fail "the journal does not show schule's user ID"
+if crash=$(shell_crash "$clean" "$schule_uid" "$artifacts/shell-crash.log"); then
+    fail "${crash} (shell-crash.log)"
+fi
+pass "schule's GNOME Shell did not crash (no core dump of gnome-shell for uid ${schule_uid} in the journal)"
 
 grep -q -E "Finished goldfish-firstboot-setup.service" "$clean" || fail "the first-boot setup did not finish"
 pass "the first-boot setup ran"
