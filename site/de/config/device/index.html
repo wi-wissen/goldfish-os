@@ -70,6 +70,7 @@
           <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
           <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
           <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../../de/config/server/"><code>server.json</code></a></li>
           <li><a href="../../../config/editor.html#de">Editor</a></li>
         </ul>
       </div>
@@ -119,6 +120,8 @@
           <div><dt><code>room</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Großbuchstaben werden klein. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>number</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>role</code> <span class="type">Text</span></dt><dd><code>"teacher"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href="../../classroom/">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>"pupil"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung. <span class="default">Voreinstellung: <code>"pupil"</code></span></dd></div>
+          <div><dt><code>server</code> <span class="type">true/false</span></dt><dd><code>true</code> macht das Gerät zum <a href="../server/">Schulserver</a>, <code>false</code> verhindert, dass es die Rolle über den Namen in <code>server.json</code> übernimmt. Einfacher: der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung. <span class="default">Voreinstellung: der Name in <code>server.json</code></span></dd></div>
+          <div><dt><code>cache</code> <span class="type">true/false</span></dt><dd><code>true</code> gibt dem Gerät die Rolle <em>Zwischenspeicher</em> und meldet es im Netzwerk an. <span class="default">Voreinstellung: <code>false</code></span></dd></div>
           <div><dt><code>login</code> <span class="type">Text</span></dt><dd>Was das Gerät beim Start zeigt. <code>"automatic"</code> meldet das gemeinsame Konto <em>Schule</em> automatisch an. <code>"screen"</code> zeigt stattdessen den Anmeldebildschirm: Ein Klick auf <em>Schule</em> meldet ohne Passwort an, das Admin-Konto und von der Schule angelegte Konten fragen nach ihrem Passwort. Einfacher bei einem schon installierten Gerät: <em>Beim Start</em> in der Geräte-Einrichtung. <span class="default">Voreinstellung: <code>"automatic"</code></span></dd></div>
         </dl>
       </div>

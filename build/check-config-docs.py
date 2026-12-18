@@ -20,7 +20,7 @@ key. This check fails when
   file, or a key that an example uses is not documented;
 - an example file does not pass the installer's checks (the placeholders
   aside, which the checks refuse on purpose: the admin password
-  "change-me" and the school key "generate-me" of classroom.json);
+  "change-me" and the keys "generate-me" of classroom.json and server.json);
 - the example netdrives.json does not pass the check of "My files"
   (netdrives/goldfish-netdrives --check), which reads that file on the
   device (skipped if a school left netdrives/ out).
@@ -40,12 +40,14 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 README = os.path.join(REPO, "README.md")
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
-TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom"]
+TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server"]
 SITE_LANGUAGES = {"site/config": "English", "site/de/config": "German"}
 
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
+# The pairing key of server.json in place of its placeholder: 32 zero bytes.
+THROWAWAY_PAIRING_KEY = "A" * 43 + "="
 problems = []
 
 
@@ -130,6 +132,8 @@ for folder in SITE_LANGUAGES:
             if name == "classroom.json":
                 # The placeholder of the school key, as in the example.
                 minimal = dict(minimal, private_key=throwaway_key())
+            if name == "server.json":
+                minimal = dict(minimal, key=THROWAWAY_PAIRING_KEY)
             try:
                 goldfish_config.check_data(name[:-len(".json")], minimal)
             except goldfish_config.ConfigError as error:
@@ -178,6 +182,8 @@ for name, content in examples.items():
         data.pop("wallpaper", None)
     if topic == "classroom":
         data = dict(data, private_key=throwaway_key())
+    if topic == "server":
+        data = dict(data, key=THROWAWAY_PAIRING_KEY)
     try:
         goldfish_config.check_data(topic, data)
     except goldfish_config.ConfigError as error:

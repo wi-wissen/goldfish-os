@@ -721,8 +721,8 @@ What happens to the files:
   kernel arguments, the file or the questions. The first boot applies it and deletes
   the directory (overwritten first). The non-secret files are kept in
   `/etc/goldfish/config/` in the same format (mode 0644; `netdrives.json` must be
-  readable for the network drive tool in the users' sessions; `classroom.json` mode
-  0600, root only): `admin.json` is never
+  readable for the network drive tool in the users' sessions; `classroom.json` and
+  `server.json` mode 0600, root only): `admin.json` is never
   stored, its password only sets the account and the boot menu, and `network.json` is
   stored without `wifi.password`, which is only in NetworkManager's connection file
   (mode 0600, root), so that `schule` cannot read it.
@@ -758,6 +758,8 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `room` | text | letters a-z and digits (upper case is turned into lower case) | required |
 | `number` | text | letters a-z and digits; room and number together at most 62 characters | required |
 | `role` | text | `"teacher"` for the teacher PC of the room (the app *Klassenraum* without a password, see [classroom.json](#classroomjson)), or `"pupil"` | `"pupil"` |
+| `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
+| `cache` | true/false | `true` gives the device the role *Zwischenspeicher* (cache) and announces it in the network | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
 
 <!-- example: device.json -->
@@ -1030,6 +1032,43 @@ A new key replaces the old one on a device when it reads the stick (installation
 }
 ```
 
+
+### server.json
+
+For schools, explained step by step: [goldfish-os.wi7.net/config/server/](https://goldfish-os.wi7.net/config/server/)
+([German](https://goldfish-os.wi7.net/de/config/server/)).
+
+The pairing key of the school server, the same on every stick of the school. The device
+named in `server` takes the role *Schulserver* by itself (at first start and after *Read
+from stick*; the switch in *Device setup*, stored as `server` in `device.json`, overrides
+it). Every other device with the key finds the school server by mDNS and pairs with it:
+both sides prove the key with HMAC-SHA256 over nonces and the server's certificate
+fingerprint, without sending it. If two school servers prove the key, the device pairs
+with neither. If the server is not there yet, the device tries again at every boot and
+update check. Without the file a device pairs only in *Device setup* with the server's
+admin password. **The file holds a secret: whoever has it can pair with the school server
+or pose as it. Keep the stick in a safe place.** The device stores it readable by root
+only; the server never hands it out.
+
+| Key | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `key` | text | 32 random bytes in base64 (44 characters ending in `=`); not the example value `generate-me` | required |
+| `server` | text | the device name of the school server, room and number with a hyphen, for example `r12-01` | none |
+
+Generate the key with *Generate key* in the configuration editor, or:
+
+```sh
+openssl rand -base64 32
+```
+
+<!-- example: server.json -->
+```json
+{
+  "version": 1,
+  "key": "generate-me",
+  "server": "r12-01"
+}
+```
 
 ## Installer stick
 

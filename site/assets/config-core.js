@@ -8,7 +8,7 @@ var GoldfishCore = (function () {
   "use strict";
 
   var VERSION = 1;
-  var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom"];
+  var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server"];
   var EXAMPLE_ADMIN_PASSWORD = "change-me";
   var EXAMPLE_SCHOOL_KEY = "generate-me";
   var ROLES = ["teacher", "pupil"];
@@ -22,6 +22,8 @@ var GoldfishCore = (function () {
   var APP_ID = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$/;
   var QUEUE_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
   var DOMAIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  var PAIRING_KEY = /^[A-Za-z0-9+\/]{43}=$/;
+  var SERVER_NAME = /^[a-z0-9]+-[a-z0-9]+$/;
   var WEB_URL = new RegExp("^https?://[^" + SPACE + "]+$");
 
   function strip(s) { return s.replace(STRIP, ""); }
@@ -460,7 +462,10 @@ var GoldfishCore = (function () {
   };
 
   function checkDevice(c, obj) {
-    c.keys([], obj, ["version", "room", "number", "role", "login"], ["room", "number"]);
+    c.keys([], obj, ["version", "room", "number", "role", "login", "cache", "server"], ["room", "number"]);
+    ["cache", "server"].forEach(function (key) {
+      if (obj.has(key)) c.isType([key], obj.get(key), "bool");
+    });
     var role = c.text([], obj, "role");
     if (role !== null && ROLES.indexOf(role) < 0) {
       c.add(["role"], '"role" is "teacher" or "pupil", not "' + role + '".',
@@ -616,6 +621,34 @@ var GoldfishCore = (function () {
         c.add(["private_key"], '"private_key": ' + error.en, '"private_key": ' + error.de);
       }
     }
+  }
+
+  function checkServer(c, obj) {
+    c.keys([], obj, ["version", "key", "server"], ["key"]);
+    var key = c.text([], obj, "key");
+    if (key !== null && strip(key) === EXAMPLE_SCHOOL_KEY) {
+      c.add(["key"], '"key" is still the example value. Generate the school\'s pairing key ' +
+        'with the configuration editor ("Generate key").',
+        '"key" ist noch der Beispielwert. Den Verbindungsschlüssel der Schule mit dem ' +
+        'Konfigurationseditor erzeugen ("Schlüssel erzeugen").');
+    } else if (key !== null && !matches(PAIRING_KEY, strip(key))) {
+      c.add(["key"], '"key" is the school\'s pairing key: 32 random bytes in base64 (44 characters), ' +
+        'from the configuration editor or "openssl rand -base64 32".',
+        '"key" ist der Verbindungsschlüssel der Schule: 32 Zufallsbytes in Base64 (44 Zeichen), ' +
+        'aus dem Konfigurationseditor oder von "openssl rand -base64 32".');
+    }
+    var server = c.text([], obj, "server");
+    if (server !== null && !matches(SERVER_NAME, lower(strip(server)))) {
+      c.add(["server"], '"server" is the device name of the school server, for example r12-01.',
+        '"server" ist der Gerätename des Schulservers, zum Beispiel r12-01.');
+    }
+  }
+
+  // 32 random bytes in base64: the pairing key of server.json.
+  function generatePairingKey(crypto) {
+    var bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    return toBase64(bytes);
   }
 
   function sshPack(parts) {
@@ -871,7 +904,8 @@ var GoldfishCore = (function () {
   }
 
   var CHECKS = { device: checkDevice, network: checkNetwork, admin: checkAdmin, apps: checkApps,
-    desktop: checkDesktop, rooms: checkRooms, netdrives: checkNetdrives, classroom: checkClassroom };
+    desktop: checkDesktop, rooms: checkRooms, netdrives: checkNetdrives, classroom: checkClassroom,
+    server: checkServer };
 
   function checkDocument(topic, doc) {
     var c = new Checker(doc);
@@ -1015,6 +1049,7 @@ var GoldfishCore = (function () {
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
     if (topic === "admin") m.set("password", "");
     if (topic === "classroom") m.set("private_key", "");
+    if (topic === "server") m.set("key", "");
     if (topic === "netdrives") m.set("services", [newService()]);
     return m;
   }
@@ -1105,6 +1140,6 @@ var GoldfishCore = (function () {
     TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
     checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
     newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri,
-    generateSchoolKey: generateSchoolKey, schoolKeyFingerprint: schoolKeyFingerprint
+    generateSchoolKey: generateSchoolKey, schoolKeyFingerprint: schoolKeyFingerprint, generatePairingKey: generatePairingKey
   };
 })();

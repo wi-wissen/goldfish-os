@@ -195,7 +195,7 @@ fi
 # The example files of the configuration package, in the folder examples
 # (the installer reads only the top level), with CRLF line ends so that
 # every Windows editor shows the lines. Each must pass the installer's own
-# checks (admin.json and classroom.json only with their placeholders
+# checks (admin.json, classroom.json and server.json only with their placeholders
 # replaced, and desktop.json with a picture next to it).
 mkdir -p "$work/goldfish/examples"
 for file in "$repo"/installer/stick/examples/*; do
@@ -211,6 +211,8 @@ ssh-keygen -q -t ed25519 -N "" -C example -f "$work/example-key"
 python3 -I -c 'import json, sys; json.dump({"version": 1, "private_key": open(sys.argv[1]).read()}, open(sys.argv[2], "w"))' \
     "$work/example-key" "$work/example-check/classroom.json"
 rm "$work/example-key" "$work/example-key.pub"
+# server.json: a throwaway pairing key in place of its placeholder.
+sed -i 's|"generate-me"|"'"$(openssl rand -base64 32)"'"|' "$work/example-check/server.json"
 cp "$repo/config/wallpaper.jpg" "$work/example-check/wallpaper.jpg"
 GOLDFISH_INSTALLER_LIB="$repo/system/usr/lib/goldfish" python3 -I \
     "$repo/installer/rootfs/usr/libexec/goldfish-installer/goldfish-config" check "$work/example-check" ||
