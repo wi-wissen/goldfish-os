@@ -44,7 +44,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+gi.require_version("Pango", "1.0")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
@@ -73,6 +74,7 @@ CSS = """
                   padding: 2px 8px; font-weight: bold; }
 .classroom-locked { color: #c01c28; }
 .classroom-room { font-weight: bold; }
+.classroom-user { font-weight: bold; }
 .classroom-tile.marked { outline: 3px solid #F5821F; outline-offset: -3px; }
 """
 
@@ -99,12 +101,16 @@ def state_text(device):
     """The words for a device without a current picture, or None."""
     if device.connection == "gone":
         return tr("Switched off or not in the network", "Ausgeschaltet oder nicht im Netz")
+    if device.connection == "asleep":
+        return tr("Standby", "Bereitschaft")
     if device.connection == "unreachable":
         return tr("Not reachable", "Nicht erreichbar")
     if device.connection == "connecting":
         return tr("Connecting …", "Verbindung wird aufgebaut …")
     if device.picture == "off":
         return tr("Screen is off", "Bildschirm ist aus")
+    if device.picture == "paused" and device.texture is not None:
+        return None     # the window was minimised: the last picture
     if device.picture == "none":
         return tr("No picture: no session", "Kein Bild: keine Sitzung")
     if device.picture == "starting" or device.texture is None:
@@ -118,7 +124,7 @@ class Device:
         self.address = None
         self.port = gc.SSH_PORT
         self.boot = ""
-        self.connection = "connecting"   # connecting, connected, unreachable, gone
+        self.connection = "connecting"   # connecting, connected, unreachable, asleep, gone
         self.locked = False
         self.picture = "starting"
         self.texture = None
@@ -132,6 +138,8 @@ class Device:
         self.fresh = False
         self.sign = ""
         self.sign_at = 0.0
+        self.user = ""                   # signed in to "Meine Dateien" there
+        self.pictures = None             # what the device was told: overview pictures or not
 
 
 # --- Finding the devices (Avahi over D-Bus) ---------------------------------------------
@@ -186,14 +194,18 @@ class Discovery:
                 del self.entries[name]
                 self.lost(name)
 
-    def resolve(self, name, domain="local"):
-        """Asks Avahi for address, port and TXT of NAME; IPv4 first."""
+    def resolve(self, name, domain="local", failed=None):
+        """Asks Avahi for address, port and TXT of NAME; IPv4 first. Calls
+        failed() if neither answers (the device is off, or Avahi's cached
+        records of it have expired)."""
         def done(_bus, result, attempt):
             try:
                 reply = self.bus.call_finish(result).unpack()
             except GLib.Error:
                 if attempt == PROTO_INET:
                     start(PROTO_UNSPEC)
+                elif failed:
+                    failed()
                 return
             interface, _p, _n, _t, _d, _host, _ap, address, port, txt, _f = reply
             if address.startswith("fe80:"):
@@ -480,8 +492,12 @@ class Tile(Gtk.FlowBoxChild):
         frame.append(overlay)
 
         caption = Gtk.Box(spacing=6, margin_start=8, margin_end=2, margin_top=2, margin_bottom=2)
-        caption.append(Gtk.Label(label=device.seat or "?", css_classes=["classroom-seat"], hexpand=True,
+        caption.append(Gtk.Label(label=device.seat or "?", css_classes=["classroom-seat"],
                                  halign=Gtk.Align.START))
+        # Who is signed in to "Meine Dateien" on the device, if anyone.
+        self.user_label = Gtk.Label(hexpand=True, xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                                    css_classes=["classroom-user"])
+        caption.append(self.user_label)
         self.set_tooltip_text(tr("Seat {} · {}", "Platz {} · {}").format(device.seat or "?", device.name))
         self.lock_icon = Gtk.Image(icon_name="system-lock-screen-symbolic", css_classes=["classroom-locked"],
                                    tooltip_text=tr("Locked", "Gesperrt"))
@@ -541,6 +557,10 @@ class Tile(Gtk.FlowBoxChild):
         else:
             self.frame.remove_css_class("marked")
         self.lock_icon.set_visible(device.locked and device.connection == "connected")
+        user = device.user if device.connection == "connected" else ""
+        self.user_label.set_label(user)
+        self.set_tooltip_text(tr("Seat {} · {}", "Platz {} · {}").format(device.seat or "?", device.name)
+                              + (f" · {user}" if user else ""))
         connected = device.connection == "connected"
         self.actions.lookup_action("lock").set_enabled(connected and not device.locked)
         self.actions.lookup_action("unlock").set_enabled(connected and device.locked)
@@ -564,6 +584,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.page = None    # its page
         self.view_ids = 0
         self.view_retry = 0
+        self.notifications = []      # the desktop notifications sent (for the test hook)
+        self.test_hidden = False     # TEST ONLY: as if minimised
         self.room = config.device_room() or socket.gethostname().rsplit("-", 1)[0]
         if simulate and not config.device_room():
             self.room = "r204"
@@ -588,6 +610,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.navigation.add(self.overview_page())
         self.navigation.connect("popped", self.on_popped)
         self.connect("close-request", self.on_close)
+        self.connect("realize", self.on_realize)
+        self.connect("notify::visible", lambda *_: self.sync_pictures())
         self.start()
         # TEST ONLY: the VM test reads what the window shows from this file
         # instead of reading a screenshot.
@@ -606,9 +630,10 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.room_select.connect("notify::selected", self.on_room_selected)
         header.set_title_widget(self.room_select)
         self.lock_all = Gtk.Button(label=tr("Lock all", "Alle sperren"), css_classes=["destructive-action"])
-        self.lock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), True))
+        self.lock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), True, everyone=True))
         self.unlock_all = Gtk.Button(label=tr("Unlock all", "Alle entsperren"))
-        self.unlock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), False))
+        self.unlock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), False,
+                                                                everyone=True))
         header.pack_end(self.lock_all)
         header.pack_end(self.unlock_all)
         header.pack_end(self.controls.devices_button())
@@ -775,6 +800,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.navigation.push(self.page)
         self.start_view()
         self.update_device_page()
+        self.sync_pictures()
         if mode == "control":
             self.live_picture.grab_focus()
 
@@ -906,13 +932,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
             self.restore_system_shortcuts()
             self.end_view()
             self.open = self.page = None
+            self.sync_pictures()
 
     # --- Commands ----------------------------------------------------------------------
 
-    def lock(self, devices, locked):
-        for device in devices:
-            if device.connection == "connected" and self.link:
-                self.link.command(device, {"cmd": "lock" if locked else "unlock"})
+    def lock(self, devices, locked, everyone=False):
+        """Locks or unlocks; the app remembers it and locks a device again
+        that comes back after a restart (goldfish_classroom_room.py)."""
+        self.controls.lock(devices, locked, everyone)
 
     # --- The helper and the devices ------------------------------------------------------
 
@@ -986,15 +1013,24 @@ class ClassroomWindow(Adw.ApplicationWindow):
             if device is self.open and not self.view:
                 self.start_view()
             self.controls.on_connected(device)
+        elif kind == "sleep":
+            # The device goes to standby (it said goodbye): no stale picture.
+            device.connection = "asleep"
+            device.texture = None
+            if device is self.open:
+                self.end_view()
+            self.schedule_reconnect(device)
         elif kind == "closed":
             device.texture = None
             if device is self.open:
                 self.end_view()
-            if device.connection != "gone":
+            if device.connection not in ("gone", "asleep"):
                 device.connection = "unreachable"
+            if device.connection != "gone":
                 self.schedule_reconnect(device)
         elif kind == "state":
             device.locked = bool(header.get("locked"))
+            device.user = header.get("user") if isinstance(header.get("user"), str) else ""
             device.picture = header.get("picture", "none")
             self.controls.on_state(device, header)
         elif kind == "frame" and payload:
@@ -1025,21 +1061,23 @@ class ClassroomWindow(Adw.ApplicationWindow):
             device = Device(name, self.room, txt.get("seat", ""))
             if self.settled and not switching and name not in self.discovery.initial:
                 device.mark = "new"
-                self.toast(tr("Device {} has been added", "Gerät {} ist neu dazugekommen").format(name))
+                self.toast(tr("Device {} has been added", "Gerät {} ist neu dazugekommen").format(name),
+                           notify=True, tag=f"device-{name}")
             self.devices[name] = device
             device.tile = Tile(self, device)
             self.flow.append(device.tile)
             self.show_tiles()
         elif device.boot and txt.get("boot") and txt["boot"] != device.boot:
             device.mark = "restarted"
-            self.toast(tr("Device {} was restarted", "Gerät {} wurde neu gestartet").format(name))
+            self.toast(tr("Device {} was restarted", "Gerät {} wurde neu gestartet").format(name),
+                       notify=True, tag=f"device-{name}")
             if device.connection == "connected" and self.link:
                 # The old connection belongs to the previous boot.
                 self.link.send({"cmd": "disconnect", "name": name})
                 device.connection = "unreachable"
         device.boot = txt.get("boot", device.boot)
         device.address, device.port = address, port
-        if device.connection in ("gone", "unreachable", "connecting"):
+        if device.connection in ("gone", "unreachable", "asleep", "connecting"):
             if device.retry_id:   # found again before the retry: connect now
                 GLib.source_remove(device.retry_id)
                 device.retry_id = 0
@@ -1050,7 +1088,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.seen.pop(name, None)
         device = self.devices.get(name)
         if device:
-            device.connection = "gone"
+            if device.connection != "asleep":   # its goodbye before standby
+                device.connection = "gone"
             device.texture = None
             device.tile.update()
 
@@ -1067,20 +1106,85 @@ class ClassroomWindow(Adw.ApplicationWindow):
             return
         device.connection = "connecting"
         self.link.connect(device)
+        # The first message: whether it should take pictures at all.
+        device.pictures = None
+        self.sync_pictures()
         device.tile.update()
 
+    # --- Pictures only while they are seen ------------------------------------------------
+
+    def wants_overview(self):
+        return self.visible_on_screen() and self.open is None
+
+    def sync_pictures(self):
+        """Overview pictures only while the overview is on screen. Minimised
+        or covered (or with a large view in front), the devices take no
+        overview pictures for this app, and their indicator "Fernansicht
+        aktiv" goes; locks, signs and finding devices go on. An open large
+        view goes on until its page is left (the teacher may control a
+        device while another window is in front, or minimise to watch the
+        pupil's screen through the toast). Called when the window or its
+        page changes."""
+        if not self.link:
+            return
+        want = self.wants_overview()
+        for device in self.devices.values():
+            if device.connection in ("connected", "connecting") and device.pictures != want:
+                device.pictures = want
+                self.link.command(device, {"cmd": "pictures", "on": want})
+
+    def on_realize(self, _window):
+        surface = self.get_surface()
+        if surface is not None:
+            surface.connect("notify::state", lambda *_: self.sync_pictures())
+
     def schedule_reconnect(self, device):
+        """Tries a device that is not reachable again and again, as long as
+        its tile is shown and it is not reported gone. After a hard power
+        off (or a crash, or a lost Wi-Fi) the device sends no goodbye: Avahi
+        keeps its service for over an hour and reports nothing new when the
+        device comes back, so only asking again finds it. A failed
+        resolution (the cached address has expired) is no reason to stop."""
         def again():
             device.retry_id = 0
-            if device.connection == "unreachable" and hasattr(self, "discovery"):
+            if self.devices.get(device.name) is not device or device.connection not in ("unreachable", "asleep"):
+                return False
+            if hasattr(self, "discovery"):
                 # Resolve again: a new address or boot after a restart.
-                self.discovery.resolve(device.name)
+                self.discovery.resolve(device.name, failed=lambda: self.schedule_reconnect(device))
             return False
         if not device.retry_id and not self.simulate:
             device.retry_id = GLib.timeout_add_seconds(RECONNECT_SECONDS, again)
 
-    def toast(self, text):
+    def attended(self):
+        """True while the window is visible and has the focus. Minimised or
+        covered (Wayland's "suspended") it is not; nor in the background."""
+        return self.is_active() and self.visible_on_screen()
+
+    def visible_on_screen(self):
+        if self.test_hidden:
+            return False
+        surface = self.get_surface()
+        if not self.get_visible() or not isinstance(surface, Gdk.Toplevel):
+            return False
+        hidden = Gdk.ToplevelState.MINIMIZED | getattr(Gdk.ToplevelState, "SUSPENDED", 0)
+        return not surface.get_state() & hidden
+
+    def toast(self, text, notify=False, tag=None):
+        """A message in the window; with NOTIFY, if the window is not
+        attended, a desktop notification instead (GNOME's way: the app's
+        own notification, a click brings the window back). TAG: a
+        notification of the same tag replaces the last one."""
+        if notify and not self.attended():
+            notification = Gio.Notification.new(tr("Classroom", "Klassenraum"))
+            notification.set_body(text)
+            self.get_application().send_notification(tag, notification)
+            self.notifications.append(text)
+            return
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=6))
+
+    def withdraw(self, tag):
+        self.get_application().withdraw_notification(tag)
 
     def on_close(self, _window):
         if self.link:
@@ -1095,6 +1199,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
             open NAME [watch|control]   the large view of NAME
             mode watch|control          the mode of the open large view
             back                        back to the overview
+            hide | show                 as if the window were minimised, and back
+            minimize                    minimises the window
             popup tile NAME | popup devices | popup view   a menu, for a screenshot
             popdown                     closes the menus"""
         path = self.test_state + ".cmd"
@@ -1111,6 +1217,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.mode_toggle.set_active_name(words[1])
             elif words == ["back"] and self.open:
                 self.navigation.pop()
+            elif words == ["hide"]:          # as if minimised
+                self.test_hidden = True
+                self.sync_pictures()
+            elif words == ["show"]:
+                self.test_hidden = False
+                self.sync_pictures()
+            elif words == ["minimize"]:
+                self.minimize()
             elif words[:2] == ["popup", "tile"] and len(words) == 3 and words[2] in self.devices:
                 self.devices[words[2]].tile.popover.popup()
             elif words == ["popup", "devices"]:
@@ -1131,6 +1245,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
                  "room_label": self.room_list.get_string(self.room_select.get_selected()) or "",
                  "devices": {name: {"seat": d.seat, "label": d.seat or "?", "connection": d.connection,
                                     "mark": d.mark, "locked": d.locked, "picture": d.texture is not None,
+                                    "user": d.user, "pictures": d.pictures,
                                     **self.controls.test_state(d)}
                              for name, d in self.devices.items()}, **self.controls.test_room()}
         view = self.view

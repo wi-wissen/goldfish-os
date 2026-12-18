@@ -505,8 +505,7 @@ def run(services):
             if self.window is None:
                 self.build_window()
             self.reset_form()
-            if self.drives_locked:
-                self.show_error(self.locked_text())
+            self.show_locked()
             self.window.present()
 
         def build_window(self):
@@ -527,6 +526,12 @@ def run(services):
             texts.append(intro)
             texts.append(note)
             box.append(texts)
+            # While the classroom management has locked the drives: the
+            # reason, above the inputs, which are switched off.
+            self.locked_label = Gtk.Label(label=self.locked_text(), wrap=True, xalign=0, visible=False)
+            self.locked_label.add_css_class("warning")
+            self.locked_label.add_css_class("heading")
+            box.append(self.locked_label)
 
             # The service: buttons for two or three, a drop-down from four.
             self.service_toggles = None
@@ -606,11 +611,23 @@ def run(services):
 
         def set_busy(self, busy):
             self.busy = busy
-            for widget in (self.sign_in_button, self.later_button, self.user_row,
-                           self.password_row, self.service_toggles, self.service_combo):
-                if widget is not None:
-                    widget.set_sensitive(not busy)
+            self.later_button.set_sensitive(not busy)
             self.spinner.set_visible(busy)
+            self.show_locked()
+
+        def show_locked(self):
+            """The inputs are off while busy or while the classroom management
+            has locked the drives; then the reason stands above them."""
+            if self.window is None:
+                return
+            usable = not self.busy and not self.drives_locked
+            for widget in (self.sign_in_button, self.user_row, self.password_row,
+                           self.service_toggles, self.service_combo):
+                if widget is not None:
+                    widget.set_sensitive(usable)
+            self.locked_label.set_visible(self.drives_locked)
+            if self.drives_locked:
+                self.clear_error()
 
         # --- Sign in ---------------------------------------------------------
 
@@ -669,6 +686,7 @@ def run(services):
                 log(f"signed in to {service['name']}: {len(ok)} of {len(results) + len(drives)} drive(s)")
                 self.window.close()
                 self.emit_state()
+                self.tell_classroom()
                 missing = failed + [Result(d, "skipped") for d in drives]
                 if missing:
                     self.notify_missing(missing)
@@ -857,6 +875,7 @@ def run(services):
                 self.user_row.set_text("")  # the next pupil starts empty
             self.withdraw_notification("missing")
             self.emit_state()
+            self.tell_classroom()
 
         # --- Locked by the classroom management ------------------------------
 
@@ -871,8 +890,27 @@ def run(services):
                 log(f"classroom management not watched: {error.message}")
                 return
             self.classroom.connect("g-properties-changed", lambda *_: self.sync_classroom())
-            self.classroom.connect("notify::g-name-owner", lambda *_: self.sync_classroom())
+            self.classroom.connect("notify::g-name-owner", lambda *_: self.on_classroom_owner())
+            self.on_classroom_owner()
+
+        def on_classroom_owner(self):
             self.sync_classroom()
+            self.tell_classroom()
+
+        def tell_classroom(self):
+            """Tells the classroom management who is signed in, for the tile
+            in the teacher's room overview (its method SetUser, which only
+            this shared account may call)."""
+            if self.classroom is None or not self.classroom.get_name_owner():
+                return
+            self.classroom.call("SetUser", GLib.Variant("(s)", (self.signed_in_as,)), Gio.DBusCallFlags.NONE,
+                                5000, None, self.on_told_classroom)
+
+        def on_told_classroom(self, proxy, result):
+            try:
+                proxy.call_finish(result)
+            except GLib.Error as error:
+                log(f"classroom management not told the user: {error.message}")
 
         def sync_classroom(self):
             locked = False
@@ -887,10 +925,7 @@ def run(services):
                 if self.signed_in_as and not self.busy:
                     self.sign_out(force=True)
                 self.unmount_servers()
-                if self.window is not None and self.window.get_visible() and not self.busy:
-                    self.show_error(self.locked_text())
-            elif self.window is not None and not self.busy:
-                self.clear_error()
+            self.show_locked()
 
         def unmount_servers(self):
             """Disconnects every mount of a server of the configuration, also

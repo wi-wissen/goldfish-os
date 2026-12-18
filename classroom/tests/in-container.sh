@@ -238,6 +238,9 @@ source "$src/classroom/tests/stage2-checks.sh"
 # Both together: the indicator in every combination.
 # shellcheck source=combined-checks.sh
 source "$src/classroom/tests/combined-checks.sh"
+# A hard power off and the return, minimised window, standby.
+# shellcheck source=rejoin-checks.sh
+source "$src/classroom/tests/rejoin-checks.sh"
 
 echo "== teacher PC and back"
 echo '{"version": 1, "room": "r204", "number": "07", "role": "teacher"}' > /etc/goldfish/config/device.json

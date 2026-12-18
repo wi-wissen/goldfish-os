@@ -50,14 +50,28 @@ BLOCKS = (
     ("internet", "network-offline-symbolic", ("Internet blocked", "Internet gesperrt"),
      ("Internet is blocked", "Internet ist gesperrt"),
      ("{}: internet blocked again", "{}: Internet wieder gesperrt")),
-    ("drives", "folder-remote-symbolic", ("Drives locked", "Laufwerke gesperrt"),
+    ("drives", "io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic", ("Drives locked", "Laufwerke gesperrt"),
      ("Network drives are locked", "Laufwerke sind gesperrt"),
      ("{}: drives locked again", "{}: Laufwerke wieder gesperrt")),
 )
 
 
+# What a device that comes back gets again if this app wants it (the room's
+# switch or "Alle sperren", or the tile's menu): key, words for the message.
+REAPPLY = (("locked", ("locked again", "wieder gesperrt")),
+           ("internet", ("internet blocked again", "Internet wieder gesperrt")),
+           ("drives", ("drives locked again", "Laufwerke wieder gesperrt")))
+
+
 def t(pair):
     return tr(*pair)
+
+
+def command(key, on):
+    """The message to a device that switches KEY (locked, internet, drives)."""
+    if key == "locked":
+        return {"cmd": "lock" if on else "unlock"}
+    return {"cmd": key, "on": on}
 
 
 class RoomControls:
@@ -86,7 +100,7 @@ class RoomControls:
         return list(self.window.devices.values())
 
     def room_flags(self):
-        return self.flags.setdefault(self.window.room, {"internet": False, "drives": False})
+        return self.flags.setdefault(self.window.room, {"locked": False, "internet": False, "drives": False})
 
     def effective(self, device, key):
         want = device.want.get(key)
@@ -102,9 +116,9 @@ class RoomControls:
     def can_wake(self, device):
         return device.name in self.known and device.connection != "connected"
 
-    def toast(self, text):
+    def toast(self, text, notify=False, tag=None):
         self.toasts.append(text)
-        self.window.toast(text)
+        self.window.toast(text, notify=notify, tag=tag)
 
     # --- The header bar: "Geräte" --------------------------------------------------------
 
@@ -159,8 +173,20 @@ class RoomControls:
         self.room_flags()[key] = on
         for device in self.room_devices():
             device.want[key] = None
-            self.send(device, {"cmd": key, "on": on})
+            self.send(device, command(key, on))
         self.sync_switches()
+
+    def lock(self, devices, locked, everyone=False):
+        """Locks or unlocks DEVICES; EVERYONE: the whole room ("Alle
+        sperren"), which also locks a device that comes (back) later. A
+        locked device that restarts is locked again: a restart, also a hard
+        power off, must not be a way out of the lock."""
+        if everyone:
+            self.set_room("locked", locked)
+            return
+        for device in devices:
+            device.want["locked"] = locked
+            self.send(device, command("locked", locked))
 
     # --- Tiles --------------------------------------------------------------------------
 
@@ -231,7 +257,7 @@ class RoomControls:
         on = value.get_boolean()
         action.set_state(value)
         device.want[key] = on
-        self.send(device, {"cmd": key, "on": on})
+        self.send(device, command(key, on))
 
     def update_tile(self, tile):
         device = tile.device
@@ -245,7 +271,7 @@ class RoomControls:
             tile.actions.lookup_action(name).set_enabled(connected)
         tile.actions.lookup_action("wake").set_enabled(self.can_wake(device))
         tile.actions.lookup_action("clear-sign").set_enabled(bool(device.sign) and connected)
-        tile.wake_button.set_visible(self.can_wake(device) and device.connection == "gone")
+        tile.wake_button.set_visible(self.can_wake(device) and device.connection in ("gone", "asleep"))
         rank = self.rank(device)
         tile.sign_button.set_visible(rank is not None)
         if rank is not None:
@@ -286,6 +312,7 @@ class RoomControls:
         room's switch wants but the device has not (it was restarted, or
         joined the room)."""
         old_sign = device.sign
+        first = device.fresh   # the first state after connecting
         device.internet = bool(header.get("internet"))
         device.drives = bool(header.get("drives"))
         sign = header.get("sign") if header.get("sign") in signs.NAMES else ""
@@ -295,10 +322,24 @@ class RoomControls:
         device.sign = sign
         if device.fresh:
             device.fresh = False
-            for key, _icon, _label, _tooltip, toast in BLOCKS:
-                if self.effective(device, key) and not getattr(device, key):
-                    self.send(device, {"cmd": key, "on": True})
-                    self.toast(t(toast).format(device.name))
+            again = []
+            for key, words in REAPPLY:
+                has = bool(getattr(device, key))
+                if self.effective(device, key) and not has:
+                    self.send(device, command(key, True))
+                    again.append(t(words))
+                elif has and device.want.get(key) is None and not self.room_flags()[key]:
+                    # Locked or blocked before this app saw it (the app was
+                    # started again): it stays so after a restart, too.
+                    device.want[key] = True
+            if again:
+                self.toast(f"{device.name}: " + ", ".join(again), notify=True, tag=f"device-{device.name}")
+        if sign and sign != old_sign and not first:
+            label = signs.label(sign, tr)
+            self.toast(tr("Seat {}: {}", "Platz {}: {}").format(device.seat or device.name, label),
+                       notify=True, tag=f"sign-{device.name}")
+        elif old_sign and not sign:
+            self.window.withdraw(f"sign-{device.name}")
         if sign != old_sign:
             self.update_all()
 
@@ -310,7 +351,7 @@ class RoomControls:
             return
         connected = [d for d in self.room_devices() if d.connection == "connected"]
         flags = self.room_flags()
-        for key, *_rest in BLOCKS:
+        for key, _toast in REAPPLY:
             flags[key] = bool(connected) and all(getattr(d, key) for d in connected)
         self.sync_switches()
 
@@ -409,20 +450,22 @@ class RoomControls:
     def test_room(self):
         flags = self.room_flags()
         return {"switch_internet": flags["internet"], "switch_drives": flags["drives"],
-                "known": sorted(self.known), "toasts": self.toasts[-10:]}
+                "switch_locked": flags["locked"], "known": sorted(self.known), "toasts": self.toasts[-10:],
+                "notifications": self.window.notifications[-10:]}
 
 
 def simulated_state(device):
     """TEST ONLY (--simulate): blocks and signs of the made-up devices."""
     raised = {"02": ("question", 50), "04": ("done", 30), "09": ("thumbs-up", 12), "11": ("slower", 4)}
     sign, age = raised.get(device.seat, ("", 0))
-    return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"), "sign": sign, "sign_age": age}
+    return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"), "sign": sign, "sign_age": age,
+            "user": {"01": "anna.k", "04": "ben.m", "10": "lea.s"}.get(device.seat, "")}
 
 
 def simulated_command(link, device, message):
     """TEST ONLY (--simulate): what a made-up device answers."""
     state = {"type": "state", "name": device.name, "locked": device.locked, "picture": device.picture,
-             "internet": device.internet, "drives": device.drives, "sign": device.sign,
+             "internet": device.internet, "drives": device.drives, "sign": device.sign, "user": device.user,
              "sign_age": round(time.monotonic() - device.sign_at, 1) if device.sign else 0}
     cmd = message.get("cmd")
     if cmd in ("lock", "unlock"):

@@ -48,10 +48,10 @@ export default class ProbeExtension extends Extension {
             Main.overview.hide();
         if (main) {
             state.indicator = texts(main);
-            // The pill "Fernsteuerung aktiv" and the visible icons in it (the
+            // The pill "Fernsteuerung aktiv" (the panel button) and the visible icons in it (the
             // indicator's own, the mark of the blocks).
             const box = main.get_first_child();
-            state.controlled = box?.has_style_class_name('goldfish-classroom-controlled') ?? false;
+            state.controlled = main.has_style_class_name('goldfish-classroom-controlled');
             state.icons = (box?.get_children() ?? []).filter(c => c instanceof St.Icon && c.visible)
                 .map(c => c.icon_name);
             const wantOpen = GLib.file_test(OPEN, GLib.FileTest.EXISTS);

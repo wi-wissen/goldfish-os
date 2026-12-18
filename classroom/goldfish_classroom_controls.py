@@ -43,6 +43,9 @@ D-Bus (read by the extension, see io.github.wi_wissen.GoldfishOS.Classroom.conf)
     properties InternetBlocked (b), DrivesLocked (b), Sign (s)
     method SetSign(s): only the shared account schule, only while a
     controlling device is connected; "" takes the sign back.
+    property User (s), method SetUser(s): who is signed in to "Meine
+    Dateien" (netdrives tells it; only the shared account may), shown on the
+    device's tile; "" signed out. Added to the state as "user".
 All of it lives in memory: after a restart nothing is blocked or raised.
 """
 
@@ -75,8 +78,11 @@ PROPERTIES_XML = """
     <property name="InternetBlocked" type="b" access="read"/>
     <property name="DrivesLocked" type="b" access="read"/>
     <property name="Sign" type="s" access="read"/>
-    <method name="SetSign"><arg type="s" name="sign" direction="in"/></method>"""
-PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "Sign": "s"}
+    <method name="SetSign"><arg type="s" name="sign" direction="in"/></method>
+    <property name="User" type="s" access="read"/>
+    <method name="SetUser"><arg type="s" name="user" direction="in"/></method>"""
+PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "Sign": "s", "User": "s"}
+MAX_USER = 64
 
 
 def log(text):
@@ -96,6 +102,7 @@ class Controls:
         self.drives = False
         self.sign = ""
         self.sign_since = 0.0
+        self.user = ""               # who is signed in to "Meine Dateien" (netdrives), for the tile
         self.want_internet = False   # what the controlling device asked for last
         self.firewall_busy = False
         # GOLDFISH_CLASSROOM_TEST_SYS_NET: TEST ONLY, a made-up /sys/class/net.
@@ -122,7 +129,8 @@ class Controls:
         return name in PROPERTY_TYPES
 
     def get_property(self, name):
-        value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "Sign": self.sign}[name]
+        value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "Sign": self.sign,
+                 "User": self.user}[name]
         return GLib.Variant(PROPERTY_TYPES[name], value)
 
     def changed(self, *names):
@@ -134,7 +142,7 @@ class Controls:
         self.daemon.broadcast_state()
 
     def method_call(self, connection, sender, _path, _interface, method, parameters, invocation):
-        if method != "SetSign":
+        if method not in ("SetSign", "SetUser"):
             invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
             return
         try:
@@ -146,7 +154,16 @@ class Controls:
         sign = parameters.unpack()[0]
         if uid is None or uid != self.shared_uid:
             invocation.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied",
-                                         "Only the shared account raises a sign.")
+                                         "Only the shared account raises a sign." if method == "SetSign" else
+                                         "Only the shared account says who is signed in.")
+            return
+        if method == "SetUser":
+            user = "".join(ch for ch in sign if ch.isprintable()).strip()[:MAX_USER]
+            invocation.return_value(None)
+            if user != self.user:
+                self.user = user
+                log(f"signed in to Meine Dateien: {user}" if user else "signed out of Meine Dateien")
+                self.changed("User")
             return
         if sign and sign not in signs.NAMES:
             invocation.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", f"No sign {sign!r}.")
@@ -161,7 +178,7 @@ class Controls:
     # --- State -------------------------------------------------------------------
 
     def state(self):
-        return {"internet": self.internet, "drives": self.drives, "sign": self.sign,
+        return {"internet": self.internet, "drives": self.drives, "sign": self.sign, "user": self.user,
                 "sign_age": round(time.monotonic() - self.sign_since, 1) if self.sign else 0,
                 "room": self.daemon.room, "seat": self.daemon.seat, "macs": self.macs}
 

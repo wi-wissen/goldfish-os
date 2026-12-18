@@ -2,7 +2,8 @@
 """TEST ONLY (stage2-checks.sh): runs "Meine Dateien" (a copy of
 netdrives/goldfish-netdrives with its own configuration, PROGRAM) as schule
 and, while the classroom management has locked the drives, tries to sign
-in; prints "refused: <the text the window shows>" once.
+in; prints "refused: <the text the window shows>" once, and whether the
+inputs are off with the reason above them.
 
     netdrives-lock.py PROGRAM
 """
@@ -31,6 +32,10 @@ def poll():
         app.sign_in()
         label = app.error_label.get_label() if app.error_label.get_visible() else ""
         print(f"refused: {label}", flush=True)
+        # The inputs are off and the reason stands above them.
+        off = not any(w.get_sensitive() for w in (app.user_row, app.password_row, app.sign_in_button))
+        reason = app.locked_label.get_label() if app.locked_label.get_visible() else ""
+        print(f"inputs off: {off}; reason above: {reason}", flush=True)
     return True
 
 

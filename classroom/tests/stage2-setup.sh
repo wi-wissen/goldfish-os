@@ -54,7 +54,7 @@ echo 52:54:00:12:34:56 > $fake_net/eth9/address
 export GOLDFISH_CLASSROOM_TEST_SYS_NET=$fake_net
 
 # The sign icons and the shell probe (TEST ONLY) for the pupil's menu.
-install -m 0644 "$src"/classroom/icons/signs/*.svg /usr/share/icons/hicolor/symbolic/apps/
+install -m 0644 "$src"/classroom/icons/signs/*.svg "$src"/classroom/icons/blocks/*.svg /usr/share/icons/hicolor/symbolic/apps/
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 probe_ext=/usr/share/gnome-shell/extensions/goldfish-test-probe@wi-wissen.github.io
 install -d $probe_ext && install -m 0644 "$src"/classroom/tests/shell-probe/* $probe_ext/

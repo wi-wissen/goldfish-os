@@ -11,9 +11,10 @@ Runs as root (goldfish-classroomd.service) on every device with
   io.github.wi_wissen.GoldfishOS.Classroom on the system bus; only root may
   own that name and nothing can change it over D-Bus (see the policy in
   io.github.wi_wissen.GoldfishOS.Classroom.conf). The GNOME Shell extension
-  shows the cover while it is true. The property Viewed is true while a
-  controlling device is connected (the extension's indicator "Fernansicht
-  aktiv"), Controlled is true while a large view in mode control has the
+  shows the cover while it is true. The property Connected is true while a
+  controlling device is connected (the extension's indicator, with the
+  signs), Viewed while pictures of the screen are taken for one (the
+  indicator says "Fernansicht aktiv"), Controlled is true while a large view in mode control has the
   keyboard and mouse (the indicator says "Fernsteuerung aktiv"). The state
   lives in memory only: after a restart the device is
   unlocked, and the controlling device reports the restart.
@@ -37,8 +38,12 @@ Runs as root (goldfish-classroomd.service) on every device with
 
 Messages (goldfish_classroom.py) from a controlling device:
     {"cmd": "lock"}  {"cmd": "unlock"}
+    {"cmd": "pictures", "on": bool}   whether it wants overview pictures now
+                                      (not while its window is minimised or
+                                      shows a large view); on by default
 to it:
-    {"type": "state", "locked": bool, "picture": "ok"|"off"|"starting"|"none"}
+    {"type": "state", "locked": bool,
+     "picture": "ok"|"off"|"starting"|"none"|"paused"}
     {"type": "frame", "kind": "thumb", "size": n} + WebP
 Switching off and restarting, the internet block, the drive lock and the
 signs ("Melden"): goldfish_classroom_controls.py.
@@ -72,12 +77,22 @@ CAPTURE_RESTART_SECONDS = 2
 MAX_QUEUED = 2 * 1024 * 1024
 # The first line of a large view's connection must come this soon.
 VIEW_HEADER_SECONDS = 5
+# How long a new connection may take to say whether it wants the overview
+# pictures before it gets them (see Viewer).
+PICTURES_GRACE_MS = 700
+# Before the device sleeps: time for the goodbye to reach the controlling
+# devices (logind waits for the inhibitor at most InhibitDelayMaxSec, 5 s).
+SLEEP_GOODBYE_MS = 600
+LOGIND = "org.freedesktop.login1"
+# A failed announcement (name conflict) is tried again after this.
+ANNOUNCE_RETRY_SECONDS = 10
 
 INTROSPECTION = f"""<node>
   <interface name="{gc.INTERFACE}">
     <property name="Locked" type="b" access="read"/>
     <property name="Viewed" type="b" access="read"/>
-    <property name="Controlled" type="b" access="read"/>{controls.PROPERTIES_XML}
+    <property name="Controlled" type="b" access="read"/>
+    <property name="Connected" type="b" access="read"/>{controls.PROPERTIES_XML}
   </interface>
 </node>"""
 
@@ -87,6 +102,9 @@ def log(text):
 
 
 def boot_id():
+    # GOLDFISH_CLASSROOM_TEST_BOOT: TEST ONLY, a restart in the container test.
+    if os.environ.get("GOLDFISH_CLASSROOM_TEST_BOOT"):
+        return os.environ["GOLDFISH_CLASSROOM_TEST_BOOT"][:12]
     with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
         return f.read().strip().replace("-", "")[:12]
 
@@ -96,6 +114,13 @@ class Viewer:
 
     def __init__(self, daemon, sock):
         self.daemon, self.sock = daemon, sock
+        # Whether it wants the overview pictures. Not counted in the first
+        # moments, so that an app that does not want them (its window is
+        # minimised) does not start the capture for a blink of the
+        # indicator: its first message says so ({"cmd": "pictures"}).
+        self.pictures = True
+        self.settled = False
+        self.settle_id = GLib.timeout_add(PICTURES_GRACE_MS, self.settle)
         self.reader = gc.Reader()
         self.out = bytearray()
         self.write_id = 0
@@ -148,11 +173,21 @@ class Viewer:
             self.daemon.command(self, header)
         return True
 
+    def settle(self):
+        self.settle_id = 0
+        if not self.settled:
+            self.settled = True
+            self.daemon.pictures_changed()
+        return False
+
+    def wants_pictures(self):
+        return self.settled and self.pictures
+
     def close(self):
-        for source in (self.read_id, self.write_id):
+        for source in (self.read_id, self.write_id, self.settle_id):
             if source:
                 GLib.source_remove(source)
-        self.read_id = self.write_id = 0
+        self.read_id = self.write_id = self.settle_id = 0
         self.sock.close()
         self.daemon.viewer_closed(self)
 
@@ -171,7 +206,14 @@ class Daemon:
         self.capture = None          # (pid, socket, reader)
         self.capture_timer = 0
         self.connection = None
-        self.avahi_group = None
+        self.avahi = None            # the system bus while Avahi runs
+        self.avahi_group = None      # the object path of the announcement
+        self.avahi_signals = []
+        self.announce_timer = 0
+        self.logind = None
+        self.sleep_signal = 0
+        self.sleep_inhibitor = None  # the fd of logind's "delay" inhibitor
+        self.sleeping = False
         self.session_uid = pwd.getpwnam(gc.SSH_USER).pw_uid
         device = config.load_applied("device") or {}
         self.room = str(device.get("room", "")).strip().lower()
@@ -192,17 +234,28 @@ class Daemon:
     def get_property(self, _connection, _sender, _path, _interface, name):
         if self.controls.has_property(name):
             return self.controls.get_property(name)
-        return GLib.Variant("b", {"Locked": self.locked, "Viewed": self.viewed,
-                                  "Controlled": self.controlled}.get(name, False))
+        return GLib.Variant("b", {"Locked": self.locked, "Viewed": self.viewed, "Controlled": self.controlled,
+                                  "Connected": bool(self.viewers)}.get(name, False))
 
     def sync_viewed(self):
         # Viewed stays true until the capture agent has ended, so that the
         # indicator never disappears while the screen is still being recorded
         # (and GNOME's own dot does not flash up in between).
-        viewed = bool(self.viewers) or bool(self.views) or self.capture is not None
+        viewed = self.wants_pictures() or bool(self.views) or self.capture is not None
         if viewed != self.viewed:
             self.viewed = viewed
             self.properties_changed(Viewed=viewed)
+
+    def wants_pictures(self):
+        return any(viewer.wants_pictures() for viewer in self.viewers)
+
+    def pictures_changed(self):
+        """A connection started or stopped wanting the overview pictures."""
+        if self.wants_pictures():
+            self.ensure_capture()
+        else:
+            self.stop_capture_if_unused()
+        self.sync_viewed()
 
     def set_controlled(self, controlled):
         if controlled != self.controlled:
@@ -218,12 +271,85 @@ class Daemon:
 
     # --- Avahi (mDNS/DNS-SD) -------------------------------------------------------------
 
+    # Avahi's states (avahi-common/defs.h): of the server, and of an entry group.
+    AVAHI_SERVER_RUNNING = 2
+    AVAHI_GROUP_COLLISION, AVAHI_GROUP_FAILURE = 3, 4
+
     def avahi_appeared(self, connection, _name, _owner):
-        """Avahi runs (again): announce the device."""
+        """Avahi runs (again): announce the device once it has its host name."""
+        self.avahi = connection
+        self.avahi_group = None
+        if not self.avahi_signals:
+            self.avahi_signals = [
+                connection.signal_subscribe("org.freedesktop.Avahi", "org.freedesktop.Avahi.Server", "StateChanged",
+                                            "/", None, Gio.DBusSignalFlags.NONE, self.on_avahi_server_state),
+                connection.signal_subscribe("org.freedesktop.Avahi", "org.freedesktop.Avahi.EntryGroup",
+                                            "StateChanged", None, None, Gio.DBusSignalFlags.NONE,
+                                            self.on_avahi_group_state)]
+        try:
+            state = connection.call_sync("org.freedesktop.Avahi", "/", "org.freedesktop.Avahi.Server", "GetState",
+                                         None, GLib.VariantType("(i)"), Gio.DBusCallFlags.NONE, 10000,
+                                         None).unpack()[0]
+        except GLib.Error as error:
+            log(f"Avahi does not answer: {error.message}")
+            self.retry_announce()
+            return
+        if state == self.AVAHI_SERVER_RUNNING:
+            self.announce()
+
+    def avahi_vanished(self, _connection, _name):
+        self.avahi_group = None
+
+    def on_avahi_server_state(self, _c, _sender, _path, _interface, _member, parameters):
+        """The host name was (re)established, e.g. after a conflict: the
+        service is announced again with it (as avahi-client's examples
+        do). While Avahi registers its host name, nothing is announced."""
+        state = parameters.unpack()[0]
+        if state == self.AVAHI_SERVER_RUNNING:
+            if not self.avahi_group and not self.sleeping:
+                self.announce()
+        else:
+            self.withdraw()
+
+    def on_avahi_group_state(self, _c, _sender, path, _interface, _member, parameters):
+        if path != self.avahi_group:
+            return
+        state, error = parameters.unpack()
+        if state in (self.AVAHI_GROUP_COLLISION, self.AVAHI_GROUP_FAILURE):
+            # Another device announces this name (or did not let go of it
+            # yet): try again soon, with the same name, which is the one in
+            # the host certificate.
+            log(f"announcement failed ({'name in use' if state == self.AVAHI_GROUP_COLLISION else error}); "
+                "trying again")
+            self.withdraw()
+            self.retry_announce()
+
+    def retry_announce(self):
+        if not self.announce_timer:
+            self.announce_timer = GLib.timeout_add_seconds(ANNOUNCE_RETRY_SECONDS, self.announce_again)
+
+    def announce_again(self):
+        self.announce_timer = 0
+        if self.avahi and not self.avahi_group and not self.sleeping:
+            self.announce()
+        return False
+
+    def withdraw(self):
+        group, self.avahi_group = self.avahi_group, None
+        if group and self.avahi:
+            try:
+                self.avahi.call_sync("org.freedesktop.Avahi", group, "org.freedesktop.Avahi.EntryGroup", "Free",
+                                     None, None, Gio.DBusCallFlags.NONE, 10000, None)
+            except GLib.Error:
+                pass
+
+    def announce(self):
+        connection = self.avahi
         try:
             group = connection.call_sync("org.freedesktop.Avahi", "/", "org.freedesktop.Avahi.Server",
                                          "EntryGroupNew", None, GLib.VariantType("(o)"),
                                          Gio.DBusCallFlags.NONE, 10000, None).unpack()[0]
+            self.avahi_group = group
             txt = [f"room={self.room}".encode(), f"seat={self.seat}".encode(), f"boot={self.boot}".encode(),
                    b"v=1"]
             # interface -1 and protocol -1: all of them (AVAHI_IF_UNSPEC, AVAHI_PROTO_UNSPEC).
@@ -233,10 +359,11 @@ class Daemon:
                                  None, Gio.DBusCallFlags.NONE, 10000, None)
             connection.call_sync("org.freedesktop.Avahi", group, "org.freedesktop.Avahi.EntryGroup", "Commit",
                                  None, None, Gio.DBusCallFlags.NONE, 10000, None)
-            self.avahi_group = group
             log(f"announced as {self.name} (room {self.room}, seat {self.seat}) on port {gc.SSH_PORT}")
         except GLib.Error as error:
             log(f"the device could not be announced: {error.message}")
+            self.withdraw()
+            self.retry_announce()
 
     # --- Connections of controlling devices ----------------------------------------------
 
@@ -273,23 +400,23 @@ class Daemon:
         viewer = Viewer(self, sock)
         self.viewers.append(viewer)
         log(f"controlling device connected ({len(self.viewers)} now)")
-        self.sync_viewed()
+        if len(self.viewers) == 1:
+            self.properties_changed(Connected=True)
         viewer.send(self.state())
-        if self.last_thumb is not None:
-            viewer.send({"type": "frame", "kind": "thumb"}, self.last_thumb, droppable=True)
-        self.ensure_capture()
         return True
 
     def viewer_closed(self, viewer):
         if viewer in self.viewers:
             self.viewers.remove(viewer)
             log(f"controlling device disconnected ({len(self.viewers)} left)")
+            if not self.viewers:
+                self.properties_changed(Connected=False)
         if not self.viewers:
             self.controls.last_viewer_gone()
         self.stop_capture_if_unused()
 
     def stop_capture_if_unused(self):
-        if not self.viewers and not self.views and not self.pending_views:
+        if not self.wants_pictures() and not self.views and not self.pending_views:
             self.stop_capture()
             self.sync_viewed()
 
@@ -376,7 +503,19 @@ class Daemon:
 
     def command(self, viewer, header):
         cmd = header.get("cmd")
-        if cmd in ("lock", "unlock"):
+        if cmd == "pictures":
+            # The app's window is minimised or shows a large view: no
+            # overview pictures for it (the indicator "Fernansicht aktiv"
+            # goes when nobody takes pictures); on again when it shows them.
+            on = bool(header.get("on"))
+            if on != viewer.pictures or not viewer.settled:
+                viewer.pictures = on
+                viewer.settled = True
+                log("overview pictures " + ("wanted" if on else "paused") + " by a controlling device")
+                if on and self.last_thumb is not None:
+                    viewer.send({"type": "frame", "kind": "thumb"}, self.last_thumb, droppable=True)
+                self.pictures_changed()
+        elif cmd in ("lock", "unlock"):
             locked = cmd == "lock"
             if locked != self.locked:
                 self.locked = locked
@@ -410,7 +549,7 @@ class Daemon:
                       "LANG": "C.UTF-8"}
 
     def ensure_capture(self):
-        if self.capture or not (self.viewers or self.pending_views) or self.capture_timer:
+        if self.capture or not (self.wants_pictures() or self.pending_views) or self.capture_timer:
             return False
         session = self.session_environment()
         if not session:
@@ -475,7 +614,8 @@ class Daemon:
             elif header.get("type") == "frame" and header.get("kind") == "thumb" and payload is not None:
                 self.last_thumb = payload
                 for viewer in list(self.viewers):
-                    viewer.send({"type": "frame", "kind": "thumb"}, payload, droppable=True)
+                    if viewer.wants_pictures():
+                        viewer.send({"type": "frame", "kind": "thumb"}, payload, droppable=True)
             elif header.get("type") == "views" and isinstance(header.get("count"), int):
                 self.set_views(header["count"], bool(header.get("control")))
         return True
@@ -501,7 +641,7 @@ class Daemon:
         self.views = 0      # its large views ended with it
         self.set_controlled(False)
         self.sync_viewed()
-        if self.viewers or self.pending_views:
+        if self.wants_pictures() or self.pending_views:
             self.set_picture("starting")
             self.capture_timer = GLib.timeout_add_seconds(CAPTURE_RESTART_SECONDS, self.capture_timer_done)
 
@@ -515,7 +655,9 @@ class Daemon:
                 os.kill(self.capture["pid"], 15)
             except ProcessLookupError:
                 pass
-        self.picture = "none"
+        # With controlling devices still connected the pictures are only
+        # paused: their apps keep the last one.
+        self.picture = "paused" if self.viewers else "none"
         self.last_thumb = None
 
     # --- Main ------------------------------------------------------------------------
@@ -526,8 +668,64 @@ class Daemon:
         Gio.bus_own_name(Gio.BusType.SYSTEM, gc.BUS_NAME, Gio.BusNameOwnerFlags.NONE,
                          self.on_bus, None, lambda *_a: self.loop.quit())
         Gio.bus_watch_name(Gio.BusType.SYSTEM, "org.freedesktop.Avahi", Gio.BusNameWatcherFlags.NONE,
-                           self.avahi_appeared, None)
+                           self.avahi_appeared, self.avahi_vanished)
+        Gio.bus_watch_name(Gio.BusType.SYSTEM, LOGIND, Gio.BusNameWatcherFlags.NONE, self.logind_appeared, None)
         self.loop.run()
+
+    # --- Suspend --------------------------------------------------------------------
+
+    def logind_appeared(self, connection, _name, _owner):
+        """Says goodbye before the device sleeps (lid closed, suspend), as it
+        does before a restart: logind's PrepareForSleep, held up by a
+        "delay" inhibitor until the goodbye is out (systemd's documented
+        way, org.freedesktop.login1(5))."""
+        if not self.sleep_signal:
+            self.sleep_signal = connection.signal_subscribe(
+                LOGIND, LOGIND + ".Manager", "PrepareForSleep", "/org/freedesktop/login1", None,
+                Gio.DBusSignalFlags.NONE, self.on_prepare_for_sleep)
+        self.logind = connection
+        self.take_sleep_inhibitor()
+
+    def take_sleep_inhibitor(self):
+        if self.sleep_inhibitor is not None or not self.logind:
+            return
+        try:
+            reply, fds = self.logind.call_with_unix_fd_list_sync(
+                LOGIND, "/org/freedesktop/login1", LOGIND + ".Manager", "Inhibit",
+                GLib.Variant("(ssss)", ("sleep", "Goldfish OS classroom management",
+                                        "Tells the teacher PC before the device sleeps", "delay")),
+                GLib.VariantType("(h)"), Gio.DBusCallFlags.NONE, 10000, None, None)
+            self.sleep_inhibitor = fds.get(reply.unpack()[0])
+        except GLib.Error as error:
+            log(f"no sleep inhibitor: {error.message}")
+
+    def release_sleep_inhibitor(self):
+        if self.sleep_inhibitor is not None:
+            os.close(self.sleep_inhibitor)
+            self.sleep_inhibitor = None
+
+    def on_prepare_for_sleep(self, _c, _sender, _path, _interface, _member, parameters):
+        if parameters.unpack()[0]:
+            log("going to sleep: goodbye to the controlling devices")
+            for viewer in list(self.viewers):
+                viewer.send({"type": "sleep"})
+            # The announcement goes (Avahi's goodbye), the connections end
+            # once the message is out; then the system may sleep.
+            self.withdraw()
+            self.sleeping = True
+            GLib.timeout_add(SLEEP_GOODBYE_MS, self.goodbye_done)
+        else:
+            log("woken up: announced again")
+            self.sleeping = False
+            self.take_sleep_inhibitor()
+            if self.avahi and not self.avahi_group:
+                self.announce()
+
+    def goodbye_done(self):
+        for viewer in list(self.viewers):
+            viewer.close()
+        self.release_sleep_inhibitor()
+        return False
 
 
 def main():

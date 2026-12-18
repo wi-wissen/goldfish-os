@@ -159,8 +159,9 @@ sleep 1
 pkill -f netdrives-lock.py || true
 if grep -q "drives locked by the classroom management" "$out/s2-netdrives.txt" &&
     grep -q "refused: Die Laufwerke sind gerade gesperrt." "$out/s2-netdrives.txt" &&
+    grep -q "inputs off: True; reason above: Die Laufwerke sind gerade gesperrt." "$out/s2-netdrives.txt" &&
     grep -q "drives unlocked" "$out/s2-netdrives.txt"; then
-    pass "\"Meine Dateien\": locked by the classroom management it refuses to sign in (\"Die Laufwerke sind gerade gesperrt.\"); unlocked again"
+    pass "\"Meine Dateien\": locked by the classroom management its inputs are off with the reason above them, signing in is refused (\"Die Laufwerke sind gerade gesperrt.\"); unlocked again"
 else
     fail "\"Meine Dateien\" and the lock: $out/s2-netdrives.txt"
 fi

@@ -1,7 +1,7 @@
 // Goldfish OS, classroom management: the menu of the classroom indicator
 // (extension.js) and what it tells about the blocks.
 //
-// While a controlling device is connected (property Viewed), a click on the
+// While a controlling device is connected (property Connected), a click on the
 // indicator opens:
 //   - the blocks, if any: "Internet ist gesperrt", "Laufwerke sind gesperrt"
 //   - "Melden": seven signs (Frage, Daumen hoch, Daumen runter, Fertig,
@@ -43,6 +43,24 @@ export const SIGNS = [
     ['faster', tr('Faster, please', 'Bitte schneller')],
 ];
 const signIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-sign-${name}-symbolic`;
+// The blocks' icons: Adwaita's offline network, and Goldfish's struck-through
+// remote folder (icons/blocks/).
+const INTERNET_ICON = 'network-offline-symbolic';
+const DRIVES_ICON = 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic';
+
+// Two icons, one per block; each visible only while its block is on.
+function blockIcons(box) {
+    const icons = {};
+    for (const [key, name] of [['internet', INTERNET_ICON], ['drives', DRIVES_ICON]]) {
+        icons[key] = new St.Icon({
+            icon_name: name,
+            style_class: 'system-status-icon goldfish-classroom-block-icon',
+            visible: false,
+        });
+        box.add_child(icons[key]);
+    }
+    return icons;
+}
 
 const TEXT = {
     internet: tr('Internet is blocked', 'Internet ist gesperrt'),
@@ -56,15 +74,15 @@ class GoldfishClassroomBlockIndicator extends PanelMenu.Button {
         super._init(0.5, 'Goldfish classroom blocks', true);
         this.reactive = false;
         const box = new St.BoxLayout({style_class: 'goldfish-classroom-indicator-box'});
-        this._icon = new St.Icon({style_class: 'system-status-icon goldfish-classroom-block-icon'});
+        this._icons = blockIcons(box);
         this._label = new St.Label({y_align: Clutter.ActorAlign.CENTER});
-        box.add_child(this._icon);
         box.add_child(this._label);
         this.add_child(box);
     }
 
     show(internet, drives) {
-        this._icon.icon_name = internet ? 'network-offline-symbolic' : 'folder-remote-symbolic';
+        this._icons.internet.visible = internet;
+        this._icons.drives.visible = drives;
         this._label.text = [internet ? TEXT.internet : null, drives ? TEXT.drives : null]
             .filter(Boolean).join(' · ');
     }
@@ -76,7 +94,7 @@ export class Controls {
         this._indicator = null;
         this._items = new Map();
         this._blockIndicator = null;
-        this._blockIcon = null;
+        this._blockIcons = null;
     }
 
     // The proxy of goldfish-classroomd, or null; the classroom indicator
@@ -95,7 +113,7 @@ export class Controls {
         if (indicator !== this._indicator) {
             this._indicator = indicator;
             this._items.clear();
-            this._blockIcon = null;
+            this._blockIcons = null;
             if (indicator)
                 this._build(indicator);
         }
@@ -103,8 +121,8 @@ export class Controls {
             this._internetItem.visible = internet;
             this._drivesItem.visible = drives;
             this._blockSeparator.visible = internet || drives;
-            this._blockIcon.visible = internet || drives;
-            this._blockIcon.icon_name = internet ? 'network-offline-symbolic' : 'folder-remote-symbolic';
+            this._blockIcons.internet.visible = internet;
+            this._blockIcons.drives.visible = drives;
             for (const [name, item] of this._items)
                 item.setOrnament(name === sign ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
         }
@@ -121,18 +139,13 @@ export class Controls {
     }
 
     _build(indicator) {
-        // A mark of the blocks next to "Fernansicht aktiv".
-        const box = indicator.get_first_child();
-        this._blockIcon = new St.Icon({
-            style_class: 'system-status-icon goldfish-classroom-block-icon',
-            visible: false,
-        });
-        box?.add_child(this._blockIcon);
+        // The marks of the blocks next to "Fernansicht aktiv", both if both are on.
+        this._blockIcons = blockIcons(indicator.get_first_child());
 
         const menu = indicator.menu;
-        this._internetItem = new PopupMenu.PopupImageMenuItem(TEXT.internet, 'network-offline-symbolic',
+        this._internetItem = new PopupMenu.PopupImageMenuItem(TEXT.internet, INTERNET_ICON,
             {reactive: false, style_class: 'goldfish-classroom-block-item'});
-        this._drivesItem = new PopupMenu.PopupImageMenuItem(TEXT.drives, 'folder-remote-symbolic',
+        this._drivesItem = new PopupMenu.PopupImageMenuItem(TEXT.drives, DRIVES_ICON,
             {reactive: false, style_class: 'goldfish-classroom-block-item'});
         this._blockSeparator = new PopupMenu.PopupSeparatorMenuItem();
         menu.addMenuItem(this._internetItem);
