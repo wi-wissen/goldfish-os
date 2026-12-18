@@ -35,6 +35,9 @@ if ! flock --nonblock 9; then
 fi
 
 state_file=/var/lib/goldfish/update-state.json
+# What a download run is doing now, for Device Info ("checking" or
+# "downloading"); removed when the run ends.
+phase_file=/run/goldfish/update-phase
 school_env=/usr/share/goldfish/school.env
 # Optional, machine-local: an image reference that replaces IMAGE from
 # school.env on this device only (used by the VM test with a local registry).
@@ -187,9 +190,20 @@ if [ "$mode" = check ]; then
     fi
     exit 0
 fi
+set_phase() {
+    echo "$1" > "${phase_file}.new" && chmod 0644 "${phase_file}.new" && mv "${phase_file}.new" "$phase_file"
+}
+trap 'rm -f "$phase_file" "${phase_file}.new"' EXIT
+set_phase checking
 if [ "$followed_ref" = "$target" ] && [ "$followed_transport" = registry ]; then
     command=(bootc upgrade --quiet)
+    # Only for the phase Device Info shows: a newer image means the next step
+    # downloads it. The result does not change what happens below.
+    if check_output=$(bootc upgrade --check 2> /dev/null) && grep -q '^Update available' <<< "$check_output"; then
+        set_phase downloading
+    fi
 else
+    set_phase downloading
     # The device follows another image (for example after IMAGE was changed in
     # school.env, or after a manual switch to a local image): stage the
     # configured one from the registry instead.

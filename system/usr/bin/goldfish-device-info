@@ -32,6 +32,16 @@ from goldfish_common import (ICON_NAME, check_now, device_info, format_time, ger
                              problem_details, tr)
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceInfo"
+# What goldfish-update is doing during a check ("checking", "downloading").
+UPDATE_PHASE = "/run/goldfish/update-phase"
+
+
+def update_phase():
+    try:
+        with open(UPDATE_PHASE, encoding="ascii") as f:
+            return f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
 
 
 def rows(info):
@@ -157,6 +167,21 @@ def run_gui(check_at_start):
             build_content()
             return GLib.SOURCE_REMOVE
 
+        phase_texts = {
+            "checking": tr("System: searching for a new version …", "System: Suche nach einer neuen Version …"),
+            "downloading": tr("System: downloading the new version …", "System: Neue Version wird heruntergeladen …"),
+        }
+
+        def show_phase():
+            # While the check runs: the step of the system update (no
+            # percentage; bootc reports none in its stable interface).
+            if not running["active"]:
+                return GLib.SOURCE_REMOVE
+            text = phase_texts.get(update_phase())
+            if text and "image" in result_rows:
+                result_rows["image"][0].set_title(text)
+            return GLib.SOURCE_CONTINUE
+
         def start_check(_button=None):
             # The button stays insensitive until the check has finished.
             if running["active"]:
@@ -183,6 +208,7 @@ def run_gui(check_at_start):
                 result_rows[key] = (row, spinner)
             threading.Thread(target=lambda: GLib.idle_add(show_results, check_now()),
                              daemon=True).start()
+            GLib.timeout_add_seconds(2, show_phase)
 
         check_button.connect("clicked", start_check)
         build_content()
