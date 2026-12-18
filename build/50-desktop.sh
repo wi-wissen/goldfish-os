@@ -72,6 +72,24 @@ print(f"{uuid}: version {meta.get('version')}, GNOME Shell {shell} supported")
 PY
 done
 
+# Goldfish OS's own extension for the login screen (power buttons, installed
+# from system/): it names exactly the Shell version it was written for, so a
+# new GNOME release switches it off instead of breaking the login screen, and
+# the build fails here until it is checked and its version added.
+greeter_power=/usr/share/gnome-shell/extensions/goldfish-greeter-power@wi-wissen.github.io/metadata.json
+python3 - "$greeter_power" "$shell_major" <<'PY'
+import json, sys
+path, shell = sys.argv[1:]
+meta = json.load(open(path))
+if meta.get("shell-version") != [shell]:
+    sys.exit(f"{path}: shell-version is {meta.get('shell-version')}, the image has GNOME Shell {shell}. "
+             "Check extension.js against the new Shell (it adds to LoginDialog._bottomButtonGroup of "
+             "js/gdm/loginDialog.js) and set the version.")
+if meta.get("session-modes") != ["gdm"]:
+    sys.exit(f"{path}: session-modes must be exactly ['gdm'] (the login screen only)")
+print(f"{meta['uuid']}: GNOME Shell {shell}, login screen only")
+PY
+
 # --- Wallpaper ---------------------------------------------------------------
 
 # The image carries the school's default; a device may replace it with

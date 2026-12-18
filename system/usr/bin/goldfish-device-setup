@@ -9,7 +9,8 @@ admin password hash, no school key.
 
     Device         room (from the room list of rooms.json or free  editable
                    input) and number (device name), admin password,
-                   teacher PC (role in device.json) and the school
+                   teacher PC (role in device.json), what it shows at
+                   the start (login in device.json) and the school
                    key's fingerprint (classroom.json)
     Network        Wi-Fi name, hidden, password (never shown)      editable
     Apps           the app list and where it comes from            read-only
@@ -422,6 +423,20 @@ class SetupWindow(Adw.ApplicationWindow):
         admin.add(self.admin_repeat)
         page.add(admin)
 
+        start = group(
+            title=tr("At the start", "Beim Start"),
+            description=tr("Takes effect at the next start. On the login screen a click on Schule signs in "
+                           "without a password; other accounts ask for their password.",
+                           "Gilt ab dem nächsten Start. Auf dem Anmeldebildschirm meldet ein Klick auf Schule "
+                           "ohne Passwort an; andere Konten fragen nach ihrem Passwort."))
+        self.login = Adw.ComboRow(
+            title=tr("At the start", "Beim Start"),
+            model=Gtk.StringList.new([tr("Sign Schule in automatically", "Schule automatisch anmelden"),
+                                      tr("Show the login screen", "Anmeldebildschirm zeigen")]),
+            selected=1 if self.device.get("login") == "screen" else 0)
+        start.add(self.login)
+        page.add(start)
+
         classroom = group(
             title=tr("Classroom management", "Klassenraum-Verwaltung"),
             description=tr("The app Klassenraum locks and views the devices of a room.",
@@ -663,9 +678,11 @@ class SetupWindow(Adw.ApplicationWindow):
         package = {}
         room, number = self.room.get_text().strip(), self.number.get_text().strip()
         role = "teacher" if self.teacher.get_active() else "pupil"
+        login = "screen" if self.login.get_selected() == 1 else "automatic"
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
-                or role != (self.device.get("role") or "pupil")):
-            package["device"] = {"version": 1, "room": room, "number": number, "role": role}
+                or role != (self.device.get("role") or "pupil")
+                or login != (self.device.get("login") or "automatic")):
+            package["device"] = {"version": 1, "room": room, "number": number, "role": role, "login": login}
         if self.admin_password.get_text():
             package["admin"] = {"version": 1, "password": self.admin_password.get_text()}
         wifi = self.network.get("wifi") or {}
@@ -722,10 +739,16 @@ class SetupWindow(Adw.ApplicationWindow):
             message = "\n".join(warnings) or tr("Settings applied.", "Einstellungen übernommen.")
             if notes:
                 message += " " + tr("The device keeps its name.", "Das Gerät behält seinen Namen.")
-                if "gets the role" in notes[0]:
-                    message += " " + (tr("It is now the teacher PC.", "Es ist jetzt der Lehrerrechner.")
-                                      if notes[0].rstrip(".").endswith("teacher")
-                                      else tr("It is no teacher PC.", "Es ist kein Lehrerrechner."))
+                if "the role teacher" in notes[0]:
+                    message += " " + tr("It is now the teacher PC.", "Es ist jetzt der Lehrerrechner.")
+                elif "the role pupil" in notes[0]:
+                    message += " " + tr("It is no teacher PC.", "Es ist kein Lehrerrechner.")
+                if "the login setting screen" in notes[0]:
+                    message += " " + tr("From the next start it shows the login screen.",
+                                        "Ab dem nächsten Start zeigt es den Anmeldebildschirm.")
+                elif "the login setting automatic" in notes[0]:
+                    message += " " + tr("From the next start it signs Schule in automatically.",
+                                        "Ab dem nächsten Start meldet es Schule automatisch an.")
             page = self.stack.get_visible_child_name()
             self.start_page = page
             self.build()
@@ -783,12 +806,18 @@ class SetupWindow(Adw.ApplicationWindow):
                  "classroom": tr("school key (classroom.json)", "Schulschlüssel (classroom.json)")}
         applied = [names[t] for t in names if t in package]
         role = (package.get("device") or {}).get("role")
+        login = (package.get("device") or {}).get("login")
         if role:
             applied.append(tr("teacher PC: yes", "Lehrerrechner: ja") if role == "teacher"
                            else tr("teacher PC: no", "Lehrerrechner: nein"))
+        if login:
+            applied.append(tr("at the start: login screen", "beim Start: Anmeldebildschirm") if login == "screen"
+                           else tr("at the start: Schule automatically", "beim Start: Schule automatisch"))
         kept = [tr("the device name", "der Gerätename")]
         if not role:
             kept.append(tr("the teacher PC setting", "die Einstellung Lehrerrechner"))
+        if not login:
+            kept.append(tr("the setting at the start", "die Einstellung beim Start"))
         kept += [names[t] for t in ("network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom")
                  if t not in package]
         lines = [tr("From the stick: ", "Vom Stick: ") + (", ".join(applied) or tr("nothing", "nichts")) + ".",

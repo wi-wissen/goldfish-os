@@ -141,9 +141,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 - **The admin account.** `admin` has the password from `admin.json`
   (or the one typed in during the installation).
   To use it on the desktop, log out of the shared account (system menu at the right end
-  of the taskbar) and choose `admin` on the login screen. After the next restart the
-  shared account logs in by itself again. `admin` keeps its files and its lock screen,
-  and may use `sudo`.
+  of the taskbar) and choose *Administrator* on the [login screen](#the-login-screen).
+  `admin` keeps its files and its lock screen, and may use `sudo`.
 - **Device setup** (*Geräte-Einrichtung*, start menu; in the shared account only after
   the admin password, asked for every time) shows the device's
   whole configuration package, one page per topic (device, network, apps, desktop,
@@ -151,6 +150,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   room from the list of `rooms.json` or typed), the
   Wi-Fi, the admin password and the bookmarks of one device, whether it is the teacher PC
   of its room (*Lehrerrechner*, see [Classroom management](#classroom-management-optional)),
+  what it shows at the start (*Beim Start*, see [The login screen](#the-login-screen)),
   and can switch its
   wallpaper back to the default. Apps, rooms and printers, network drives and the school
   key are changed with
@@ -571,16 +571,51 @@ The version, the build date and the Git commit are recorded
   `GOLDFISH_BUILD_DATE` and `GOLDFISH_GIT_COMMIT`, and
 - in the image labels `org.opencontainers.image.version`, `.created` and `.revision`.
 
+## The login screen
+
+- **At the start** the shared account `schule` logs in automatically. Per device,
+  *Device setup* (page *Device*, *At the start*: *Schule automatisch anmelden* or
+  *Anmeldebildschirm zeigen*) or `"login": "screen"` in [device.json](#devicejson)
+  shows the login screen instead; the setting takes effect at the next start
+  (`goldfish-apply-setup` writes `AutomaticLoginEnable` into GDM's runtime
+  configuration `/run/gdm/custom.conf` at every boot, before the login screen starts;
+  the image's `/etc/gdm/custom.conf` is not changed).
+- **After logging out** the login screen lists *Schule*, *Administrator* and any
+  further accounts. A click on *Schule* signs in without a password.
+- **Power buttons.** The login screen shows *Neu starten* and *Ausschalten* at the bottom
+  right (the extension `goldfish-greeter-power@wi-wissen.github.io`, which runs only on
+  the login screen; labels from GNOME's translations). They act at once, without a
+  countdown. The power key of the computer powers off on the login screen
+  (`power-button-action='interactive'` in `config/dconf/gdm.d/`, which only the login
+  screen reads; in the accounts it keeps GNOME's default, suspend). The power key's
+  behaviour is not tested automatically: in a virtual machine GNOME always powers off.
+- **Further local accounts** are possible, for example for a teacher who wants to keep
+  files on one device. Log in as `admin`, open *Settings → System → Users*, unlock
+  with the admin password and choose *Add User…*: a standard account (not
+  *Administrator*) with its own password. It appears on the login screen and asks for
+  its password. Such an account keeps its files like `admin`, has GNOME's lock screen
+  and none of the restrictions or resets of `schule`. At every start the reset of
+  `schule` also empties the entries of other users in `/var/tmp`. Remove an account
+  again in the same place.
+- **How `schule` signs in without a password:** Fedora's PAM stack of the login screen
+  (`/usr/lib/pam.d/gdm-password`) begins with `pam_selinux_permit`, which lets the users
+  listed in `/etc/security/sepermit.conf` in without a password while SELinux is
+  enforcing (otherwise it refuses them). Only the login screen uses it: `su`, `sudo`,
+  the text console and SSH check the password field of `schule`, which is `*` (no
+  password matches; not `!*`, which AccountsService reports as locked, so that the login
+  screen would leave the account out), and sshd denies `schule` in any case
+  (`sshd_config.d/60-goldfish.conf`; sshd is off on Goldfish OS).
+
 ## How a device works
 
 | What | Where |
 | --- | --- |
-| Shared account `schule`: logs in automatically, no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf` |
+| Shared account `schule`: logs in automatically (or by a click on the login screen, see [The login screen](#the-login-screen)), no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf`, `/etc/security/sepermit.conf` (`build/30-system.sh`) |
 | Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
 | Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `schule`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
-| Account of `schule` restored at every boot: a password set some other way is locked again (`!*`), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
+| Account of `schule` restored at every boot: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
 | Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also *Read from stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
@@ -698,9 +733,9 @@ What happens to the files:
   the device keeps its Wi-Fi, without `admin.json` its admin password; a `network.json`
   without `wifi.password` keeps the saved password). *Reset* (school key: *Remove*) on a page of
   *Device setup* removes `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` or
-  `classroom.json` from the device. If the stick's `device.json` sets `role`,
-  *Read from stick* applies that role (the device still keeps its name); otherwise the
-  device keeps the role switched in *Device setup*.
+  `classroom.json` from the device. If the stick's `device.json` sets `role` or
+  `login`, *Read from stick* applies them (the device still keeps its name); otherwise
+  the device keeps the role and the start behaviour set in *Device setup*.
 - **An image that cannot read the stick's files yet** is refused by the installer
   before it erases anything. Every image carries the label
   `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from the
@@ -723,6 +758,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `room` | text | letters a-z and digits (upper case is turned into lower case) | required |
 | `number` | text | letters a-z and digits; room and number together at most 62 characters | required |
 | `role` | text | `"teacher"` for the teacher PC of the room (the app *Klassenraum* without a password, see [classroom.json](#classroomjson)), or `"pupil"` | `"pupil"` |
+| `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
 
 <!-- example: device.json -->
 ```json

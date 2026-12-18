@@ -91,6 +91,10 @@
 #                 controlling device with the school key gets pictures and
 #                 locks the screen, what is refused, the teacher PC, nothing
 #                 without classroom.json (classroom-test.sh)
+#        check 33 after logging out, a click on "Schule" on the login screen
+#                 signs in without a password, admin needs its password, no
+#                 other way in as schule (su, console, SSH); the power
+#                 buttons on the login screen (login-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -558,7 +562,7 @@ end_request_delay() { # request-time log-file
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
 # separated: timers, system, desktop, apps, firefox, office, netdrives,
-# classroom); all by
+# classroom, login); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -948,14 +952,20 @@ press meta_l-v
 sleep 2
 screenshot apps-notification.png
 press esc
-# The bold title is often misread by the OCR; the body ("3 von 14: ...") and
-# the sender are reliable.
+# What the restarted run told schule, from its journal: a progress
+# notification ("3 von 14: ...", in German). The screenshot is evidence
+# only: when the remaining apps install quickly, the final notification has
+# already replaced the progress one when it is taken.
+vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep '^Notified schule'" |
+    tee "$artifacts/apps-notification-journal.txt"
+grep -q -E '^Notified schule: .*: [0-9]+ von [0-9]+: ' "$artifacts/apps-notification-journal.txt" ||
+    fail "the restarted goldfish-apps did not send schule a progress notification in German (apps-notification-journal.txt)"
 notification_text=$(ocr apps-notification.png)
-grep -q -z -E "Goldfish OS.*[0-9]+ von [0-9]+: " <<< "$notification_text" ||
-    fail "the progress notification of goldfish-apps is not in schule's notification list (apps-notification.png)"
+grep -q -z -E "Goldfish OS.*([0-9]+ von [0-9]+: |Alle Apps sind installiert)" <<< "$notification_text" ||
+    echo "note: OCR did not read the notification on apps-notification.png; see the screenshot"
 [ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] ||
     fail "goldfish-apps.service was not restarted"
-pass "check 16: after a hard kill systemd restarted goldfish-apps; schule sees the progress in German in the notification list (apps-notification.png)"
+pass "check 16: after a hard kill systemd restarted goldfish-apps, which notified schule of its progress in German (apps-notification-journal.txt, apps-notification.png)"
 
 # Waiting for the end; then the final notification in the notification list.
 deadline=$((SECONDS + 2700))
@@ -2037,6 +2047,11 @@ if section classroom; then
     # shellcheck source=classroom-test.sh
     source "$here/classroom-test.sh"
 fi # section classroom
+if section login; then
+    # check 33: signing in on the login screen, its power buttons: see login-test.sh.
+    # shellcheck source=login-test.sh
+    source "$here/login-test.sh"
+fi # section login
 if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
@@ -2117,7 +2132,10 @@ pass "lid switch: logind suspends on battery and ignores a closed lid on externa
 
 log "check 3a: the check without download two to five minutes after boot"
 deadline=$((SECONDS + 300))
-until vm_ssh test -s /var/lib/goldfish/update-state.json; do
+# The check of this boot: earlier sections may have restarted the VM, so the
+# state file can be from an earlier boot.
+until vm_ssh test -s /var/lib/goldfish/update-state.json &&
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-update-check.service | grep -q '^Check only: '"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-update did not run within 5 minutes after boot"
     sleep 10
 done
@@ -2808,10 +2826,7 @@ pass "check 31b: the note deleted before the restart is back, now without netdri
 
 log "check 6d: nothing of schule survived the restart"
 shadow_after=$(vm_root "getent shadow schule | cut -d: -f2")
-case "$shadow_after" in
-    '!*' | '!!' | '!' | '*') ;;
-    *) fail "schule's password field is '${shadow_after}' after the restart, not locked" ;;
-esac
+[ "$shadow_after" = '*' ] || fail "schule's password field is '${shadow_after}' after the restart, not '*'"
 [ "$(vm_ssh "id -nG schule")" = schule ] || fail "schule is still in other groups after the restart: $(vm_ssh "id -nG schule")"
 [ "$(vm_ssh "getent passwd schule | cut -d: -f6,7")" = /var/home/schule:/bin/bash ] || fail "schule's home or shell was not restored"
 vm_ssh "loginctl list-sessions --no-legend" | awk '$3 == "schule"' | grep -q . || fail "schule is not logged in automatically after the reset of its account"

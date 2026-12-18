@@ -60,6 +60,10 @@ STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives", "
 # The roles of device.json: "teacher" marks the teacher PC of a room
 # (classroom management without a password, not shown to others).
 ROLES = ("teacher", "pupil")
+# What device.json's "login" does at the start: "automatic" signs the shared
+# account in (GDM's automatic login), "screen" shows the login screen, where
+# a click on "Schule" signs in without a password.
+LOGINS = ("automatic", "screen")
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 # The placeholder of the example classroom.json: every school makes its own key.
@@ -311,11 +315,15 @@ class Checker:
 
 
 def check_device(c, obj):
-    c.keys((), obj, ("version", "room", "number", "role"), ("room", "number"))
+    c.keys((), obj, ("version", "room", "number", "role", "login"), ("room", "number"))
     role = c.text((), obj, "role")
     if role is not None and role not in ROLES:
         c.add(("role",), f"\"role\" is \"teacher\" or \"pupil\", not \"{role}\".",
               f"\"role\" ist \"teacher\" oder \"pupil\", nicht \"{role}\".")
+    login = c.text((), obj, "login")
+    if login is not None and login not in LOGINS:
+        c.add(("login",), f"\"login\" is \"automatic\" or \"screen\", not \"{login}\".",
+              f"\"login\" ist \"automatic\" oder \"screen\", nicht \"{login}\".")
     for key in ("room", "number"):
         value = c.text((), obj, key)
         if value is not None and not NAME_PART.match(value.strip().lower()):
@@ -787,6 +795,12 @@ def device_role(config_dir=CONFIG_DIR):
     """"teacher" for the teacher PC of a room, otherwise "pupil"."""
     device = load_applied("device", config_dir) or {}
     return "teacher" if device.get("role") == "teacher" else "pupil"
+
+
+def device_login(config_dir=CONFIG_DIR):
+    """What the device shows at the start: "automatic" (default) or "screen"."""
+    device = load_applied("device", config_dir) or {}
+    return "screen" if device.get("login") == "screen" else "automatic"
 
 
 def image_app_entries(path=IMAGE_APP_LIST):

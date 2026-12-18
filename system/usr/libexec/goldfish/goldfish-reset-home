@@ -129,13 +129,16 @@ fi
 # usable password (a password set some other way would survive in
 # /etc/shadow), no password expiry data, no further groups, its shell and
 # home. AccountsService's password mode and hint are in the file removed above.
-case "$(getent shadow "$user" | cut -d: -f2)" in
-    '!*' | '!!' | '!' | '*') password_locked=true ;;
-    *) password_locked=false ;;
-esac
-if ! $password_locked; then
-    if usermod --password '!*' "$user" && chage --lastday -1 --mindays -1 --maxdays -1 --warndays -1 --inactive -1 --expiredate -1 "$user"; then
-        echo "Password of ${user} locked again."
+# The password field is exactly "*": no password matches it (su, sudo, the
+# text console and SSH with a password all fail), but unlike "!*" (what
+# systemd-sysusers writes) it does not mark the account as locked.
+# AccountsService reports a field starting with "!" as locked, and the login
+# screen leaves locked accounts out of its list, so "Schule" could not be
+# chosen there after logging out. Clicking it signs in without a password
+# through /etc/security/sepermit.conf (see build/30-system.sh).
+if [ "$(getent shadow "$user" | cut -d: -f2)" != '*' ]; then
+    if usermod --password '*' "$user" && chage --lastday -1 --mindays -1 --maxdays -1 --warndays -1 --inactive -1 --expiredate -1 "$user"; then
+        echo "Password of ${user} set to '*' (no password matches)."
     else
         warn "could not lock the password of ${user}."
     fi

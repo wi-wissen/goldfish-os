@@ -92,6 +92,8 @@ var GoldfishEditor = (function () {
       // classroom
       teacherPc: "Teacher PC of the room",
       teacherPcHint: "The app Classroom (Klassenraum) of a teacher PC locks and views the devices of its room without a password; on any other device it asks for the admin password.",
+      loginScreen: "Show the login screen at the start",
+      loginScreenHint: "Instead of signing the shared account in automatically. A click on \u201eSchule\u201c signs in without a password; other accounts (admin, accounts a school added) ask for theirs.",
       classroomNote: "The school key lets the app Classroom (Klassenraum) view, control, lock and switch the devices of a room. Generate it once and put the same classroom.json on every stick of the school. It holds a secret key: keep the stick in a safe place.",
       generateKey: "Generate key", replaceKey: "Replace the school key? Devices installed with the old key cannot be reached with the new one until they read it from a stick.",
       noGenerator: "This browser cannot generate the key (it needs Ed25519 in the Web Crypto API: a current Firefox, Chrome, Edge or Safari).",
@@ -168,6 +170,8 @@ var GoldfishEditor = (function () {
       addDrive: "Laufwerk hinzufügen", addService: "Dienst hinzufügen",
       teacherPc: "Lehrerrechner des Raums",
       teacherPcHint: "Die App Klassenraum eines Lehrerrechners sperrt und zeigt die Geräte ihres Raums ohne Passwort; auf jedem anderen Gerät fragt sie nach dem Admin-Passwort.",
+      loginScreen: "Beim Start den Anmeldebildschirm zeigen",
+      loginScreenHint: "Statt das gemeinsame Konto automatisch anzumelden. Ein Klick auf \u201eSchule\u201c meldet ohne Passwort an; andere Konten (admin, von der Schule angelegte Konten) fragen nach ihrem Passwort.",
       classroomNote: "Mit dem Schulschlüssel zeigt, steuert, sperrt und schaltet die App Klassenraum die Geräte eines Raums. Einmal erzeugen und dieselbe classroom.json auf jeden Stick der Schule legen. Sie enthält einen geheimen Schlüssel: den Stick sicher aufbewahren.",
       generateKey: "Schlüssel erzeugen", replaceKey: "Den Schulschlüssel ersetzen? Geräte mit dem alten Schlüssel sind mit dem neuen erst erreichbar, wenn sie ihn vom Stick eingelesen haben.",
       noGenerator: "Dieser Browser kann den Schlüssel nicht erzeugen (dafür braucht er Ed25519 in der Web-Crypto-API: ein aktueller Firefox, Chrome, Edge oder Safari).",
@@ -206,7 +210,7 @@ var GoldfishEditor = (function () {
   var ORDER = {
     network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
     admin: ["version", "password"],
-    device: ["version", "room", "number", "role"], classroom: ["version", "private_key"],
+    device: ["version", "room", "number", "role", "login"], classroom: ["version", "private_key"],
     apps: ["version", "apps", "add", "remove"],
     desktop: ["version", "bookmarks", "wallpaper", "pointer"], pointer: ["touchpad_speed", "mouse_speed"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
@@ -384,7 +388,14 @@ var GoldfishEditor = (function () {
           else if (m.has("role")) m.set("role", "pupil");
           changed(topic);
         }),
-        el("p", { cls: "ge-note", text: t("teacherPcHint") })];
+        el("p", { cls: "ge-note", text: t("teacherPcHint") }),
+        check(t("loginScreen"), m.get("login") === "screen", function (on) {
+          // "automatic" stays written if the file had it: the stick then sets it.
+          if (on) C.put(m, "login", "screen", ORDER.device);
+          else if (m.has("login")) m.set("login", "automatic");
+          changed(topic);
+        }),
+        el("p", { cls: "ge-note", text: t("loginScreenHint") })];
     };
 
     FORMS.classroom = function (topic, m) {

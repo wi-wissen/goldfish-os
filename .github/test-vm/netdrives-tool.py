@@ -71,9 +71,19 @@ def find_text(path, word, box=None):
         image = image.crop(box)
     # Text recognition misses some words at one size or contrast and finds
     # them at another: dark text on light windows, light text on the menus.
-    for scale in (2, 3):
+    # Last, light text on a light-grey highlight (the selected account on the
+    # login screen): only the lightest pixels, dark on white.
+    attempts = [(scale, version) for scale in (2, 3) for version in ("plain", "inverted")]
+    attempts += [(2, 180), (2, 200)]
+    for scale, kind in attempts:
         big = image.resize((image.width * scale, image.height * scale), Image.LANCZOS)
-        for version in (big, ImageOps.invert(big)):
+        if kind == "plain":
+            versions = (big,)
+        elif kind == "inverted":
+            versions = (ImageOps.invert(big),)
+        else:
+            versions = (big.point(lambda v, t=kind: 0 if v > t else 255),)
+        for version in versions:
             with tempfile.NamedTemporaryFile(suffix=".png") as f:
                 version.save(f.name)
                 tsv = subprocess.run(["tesseract", f.name, "-", "-l", "deu+eng", "tsv"],
