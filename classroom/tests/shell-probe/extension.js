@@ -43,11 +43,17 @@ export default class ProbeExtension extends Extension {
     _report() {
         const main = Main.panel.statusArea[UUID];
         const blocks = Main.panel.statusArea[`${UUID}-blocks`];
-        const state = {indicator: null, blocks: null, menu: null, open: false};
+        const state = {indicator: null, controlled: false, icons: [], blocks: null, menu: null, open: false};
         if (Main.overview.visible && GLib.file_test(NO_OVERVIEW, GLib.FileTest.EXISTS))
             Main.overview.hide();
         if (main) {
             state.indicator = texts(main);
+            // The pill "Lehrkraft steuert" and the visible icons in it (the
+            // indicator's own, the mark of the blocks).
+            const box = main.get_first_child();
+            state.controlled = box?.has_style_class_name('goldfish-classroom-controlled') ?? false;
+            state.icons = (box?.get_children() ?? []).filter(c => c instanceof St.Icon && c.visible)
+                .map(c => c.icon_name);
             const wantOpen = GLib.file_test(OPEN, GLib.FileTest.EXISTS);
             if (wantOpen && !main.menu.isOpen)
                 main.menu.open();

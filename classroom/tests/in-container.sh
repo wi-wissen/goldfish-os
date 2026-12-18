@@ -235,6 +235,9 @@ source "$src/classroom/tests/liveview-test.sh"
 # Stage 2: power, internet block, drive lock, signs, Wake-on-LAN.
 # shellcheck source=stage2-checks.sh
 source "$src/classroom/tests/stage2-checks.sh"
+# Both together: the indicator in every combination.
+# shellcheck source=combined-checks.sh
+source "$src/classroom/tests/combined-checks.sh"
 
 echo "== teacher PC and back"
 echo '{"version": 1, "room": "r204", "number": "07", "role": "teacher"}' > /etc/goldfish/config/device.json

@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2015
+# shellcheck shell=bash disable=SC2015,SC2034,SC2154 # sourced by in-container.sh: src, out, failed
 # The large view ("Ansehen") and remote control ("Steuern") of the classroom
 # management: sourced by in-container.sh after the app's checks, with its
 # helpers (pass, fail, schule, prop, peer) and the pupil side running.
