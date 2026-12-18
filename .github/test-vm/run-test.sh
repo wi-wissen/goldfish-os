@@ -91,6 +91,10 @@
 #                 controlling device with the school key gets pictures and
 #                 locks the screen, what is refused, the teacher PC, nothing
 #                 without classroom.json (classroom-test.sh)
+#        check 33 after logging out, a click on "Schule" on the login screen
+#                 signs in without a password, admin needs its password, no
+#                 other way in as schule (su, console, SSH); the power
+#                 buttons on the login screen (login-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -496,7 +500,7 @@ end_request_delay() { # request-time log-file
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
 # separated: timers, system, desktop, apps, firefox, office, netdrives,
-# classroom); all by
+# classroom, login); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -1974,6 +1978,11 @@ if section classroom; then
     # shellcheck source=classroom-test.sh
     source "$here/classroom-test.sh"
 fi # section classroom
+if section login; then
+    # check 33: signing in on the login screen, its power buttons: see login-test.sh.
+    # shellcheck source=login-test.sh
+    source "$here/login-test.sh"
+fi # section login
 if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
