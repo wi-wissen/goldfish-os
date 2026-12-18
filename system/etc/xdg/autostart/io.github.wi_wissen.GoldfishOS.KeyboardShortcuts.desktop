@@ -1,0 +1,14 @@
+# Apps that take the keyboard shortcuts while they control another device
+# (Connections, the RDP/VNC client; Klassenraum in "Steuern") would make
+# GNOME Shell ask first (its inhibit-shortcuts dialog). The answer is kept
+# in the permission store, which lives in the home directory and is gone at
+# every boot for the shared account; goldfish-allow-shortcuts sets it at
+# every login, for every account, so the question does not come up.
+# No X-GNOME-Autostart-Phase: GNOME starts autostart entries through
+# systemd-xdg-autostart-generator, which skips every entry with a phase
+# ("GNOME startup phases are handled separately").
+[Desktop Entry]
+Type=Application
+Name=Allow apps that control other devices to take the keyboard shortcuts
+Exec=/usr/libexec/goldfish/goldfish-allow-shortcuts
+NoDisplay=true

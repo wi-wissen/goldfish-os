@@ -3,6 +3,7 @@
 // instead of a screenshot. Not part of the image.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -13,6 +14,8 @@ const OUT = '/tmp/goldfish-shell-probe.json';
 const OPEN = '/tmp/goldfish-shell-probe-open';
 // The overview the headless session starts in hides windows (for screenshots).
 const NO_OVERVIEW = '/tmp/goldfish-shell-probe-no-overview';
+// Closes the Shell's modal dialogs (e.g. the inhibit-shortcuts question).
+const CLOSE_DIALOGS = '/tmp/goldfish-shell-probe-close-dialogs';
 
 function texts(actor) {
     const found = [];
@@ -69,6 +72,17 @@ export default class ProbeExtension extends Extension {
         }
         if (blocks)
             state.blocks = texts(blocks);
+        // The Shell's modal dialogs (their words) and the windows with the
+        // app the Shell matched them to (its desktop file ID).
+        const dialogs = Main.layoutManager.modalDialogGroup.get_children().filter(d => d.visible);
+        if (dialogs.length && GLib.file_test(CLOSE_DIALOGS, GLib.FileTest.EXISTS))
+            dialogs.forEach(d => d.close?.());
+        state.dialogs = dialogs.map(d => texts(d));
+        const tracker = Shell.WindowTracker.get_default();
+        state.windows = global.get_window_actors().map(a => a.meta_window).map(w => ({
+            title: w.get_title(), wayland_app_id: w.get_wm_class(),
+            app: tracker.get_window_app(w)?.get_id() ?? null,
+        }));
         const bytes = new TextEncoder().encode(JSON.stringify(state));
         Gio.File.new_for_path(OUT).replace_contents(bytes, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION,
             null);

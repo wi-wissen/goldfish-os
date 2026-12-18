@@ -134,9 +134,11 @@ nd_click() { # x y
     sleep 1
 }
 
-# Clicks the panel indicator (its dot, green or grey) on a fresh screenshot.
+# Clicks the panel indicator (its dot, green or grey) on a fresh screenshot,
+# on the desktop (positions differ in GNOME's overview).
 nd_click_indicator() { # green|grey screenshot
     local xy
+    close_overview
     screenshot "$2"
     xy=$(python3 "$here/netdrives-tool.py" dot "$artifacts/$2" "$1") ||
         fail "no $1 dot of the indicator in the taskbar ($2)"
@@ -153,10 +155,12 @@ nd_shows() { # word screenshot [left top right bottom]
     python3 "$here/netdrives-tool.py" text "$artifacts/$shot" "$word" "$@" > /dev/null
 }
 
-# Clicks a word on a fresh screenshot (optionally only looked for in a part).
+# Clicks a word on a fresh screenshot (optionally only looked for in a part),
+# on the desktop (GNOME's overview shows windows smaller).
 nd_click_text() { # word screenshot [left top right bottom]
     local xy word=$1 shot=$2
     shift 2
+    close_overview
     screenshot "$shot"
     xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/$shot" "$word" "$@") ||
         fail "'${word}' was not found on ${shot}"
@@ -283,6 +287,11 @@ fi
 # The USB tablet for nd_click, unplugged again at the end.
 monitor "device_add usb-tablet,bus=xhci.0,id=nd-tablet"
 sleep 15
+# The desktop starts without GNOME's overview (hide-overview-on-startup); in
+# one run the overview was open after this restart, with the window shown
+# small in it. The window and the screenshot for the website are checked
+# on the desktop.
+close_overview
 screenshot netdrives-window.png
 cp "$artifacts/netdrives-window.png" "$artifacts/site-shots/signin-window.png"
 nd_shows Melde netdrives-window.png || fail "the sign-in window is not on the screen at the session start (netdrives-window.png)"
@@ -294,20 +303,34 @@ grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "goldfish-netdrives doe
 pass "check 30b: at the session start the window 'Meine Dateien' asks for username and password, with both services and 'Ohne Anmeldung weiter'; the taskbar shows the guest (netdrives-window.png)"
 
 log "check 30b: a wrong password"
-# A click into the username field (it should have the keyboard focus
-# already; the click makes sure); Enter moves to the password.
-nd_click_text Benutzername netdrives-window-2.png 0 0 1920 1040
+# The username field has the keyboard focus when the window opens. A click
+# into it makes sure, if its small label is found on the screenshot; that
+# the typing arrived is checked by the app's journal line below, not by
+# reading the label. Enter moves to the password.
+close_overview
+screenshot netdrives-window-2.png
+if xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/netdrives-window-2.png" Benutzername 0 0 1920 1040); then
+    # shellcheck disable=SC2086 # x and y
+    nd_click $xy
+else
+    echo "the label 'Benutzername' was not read on netdrives-window-2.png; typing into the field with the focus"
+fi
+since=$(vm_ssh date +%s)
 nd_type "$nd_user"
 press ret
 nd_type falsch2026
 press ret
 sleep 8
 screenshot netdrives-wrong-password.png
+journal=$(vm_root "journalctl --no-pager -o cat --since=@${since} _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true)
+echo "$journal"
+grep -q "sign-in to Schulserver failed: auth" <<< "$journal" ||
+    fail "goldfish-netdrives did not refuse the sign-in to Schulserver as a wrong username or password (journal: ${journal//$'\n'/ }; netdrives-wrong-password.png)"
 nd_shows falsch netdrives-wrong-password.png ||
     fail "no message about the wrong password (netdrives-wrong-password.png)"
 [ -z "$(nd_mounts)" ] || fail "a drive was mounted with a wrong password: $(nd_mounts)"
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "signed in with a wrong password"
-pass "check 30b: a wrong password shows 'Benutzername oder Passwort ist falsch.', nothing is mounted (netdrives-wrong-password.png)"
+pass "check 30b: a wrong password is refused by Schulserver (journal: sign-in failed: auth), the window shows 'Benutzername oder Passwort ist falsch.', nothing is mounted (netdrives-wrong-password.png)"
 
 # --- 30c: signed in to the Samba service ----------------------------------
 
@@ -517,6 +540,7 @@ wait_for_desktop
 sleep 15
 [ -z "$(nd_mounts)" ] || fail "drives are mounted after the restart: $(nd_mounts)"
 grep -q "'signed-in': <false>" <<< "$(nd_state)" || fail "goldfish-netdrives is signed in after the restart"
+close_overview
 screenshot netdrives-after-restart.png
 nd_shows Melde netdrives-after-restart.png || fail "the sign-in window did not open after the restart (netdrives-after-restart.png)"
 pass "check 30f: after a restart nothing is mounted and the sign-in window asks again (netdrives-after-restart.png)"

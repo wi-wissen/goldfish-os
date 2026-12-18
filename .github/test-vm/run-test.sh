@@ -228,7 +228,68 @@ as_schule() {
     vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 
-# Waits until schule has an active graphical session with a running GNOME Shell.
+# GNOME Shell's overview: true, false, or unknown (no answer). The property
+# OverviewActive of org.gnome.Shell is readable and settable on schule's
+# session bus without the shell's unsafe mode.
+overview_state() {
+    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null |
+        grep -o -m 1 'true\|false' || echo unknown
+}
+
+# Closes the overview if it is open and waits until the shell reports it
+# closed. Fails if the shell does not answer or the overview stays open.
+# (That the session starts without it is checked at every login:
+# desktop_start_check.)
+close_overview() {
+    local state
+    state=$(overview_state)
+    case "$state" in
+        false) return 0 ;;
+        unknown) fail "GNOME Shell does not report whether its overview is open" ;;
+    esac
+    echo "GNOME's overview is open; closing it through org.gnome.Shell OverviewActive"
+    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null
+    for _ in $(seq 10); do
+        sleep 1
+        if [ "$(overview_state)" = false ]; then
+            sleep 1 # the end of the animation
+            return 0
+        fi
+    done
+    fail "GNOME's overview stays open"
+}
+
+# The session starts on the desktop, never in GNOME's overview: once the
+# extensions are enabled (goldfish-desktop-start closes an overview that
+# ArcMenu's hide-overview-on-startup missed; see its extension.js), the
+# overview must be closed. Checked after every login (wait_for_desktop).
+desktop_start_extensions="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com goldfish-desktop-start@wi-wissen.github.io"
+desktop_start_check() {
+    local uuid state deadline=$((SECONDS + 120))
+    for uuid in $desktop_start_extensions; do
+        until as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${uuid}" 2> /dev/null | grep -q "State: ACTIVE"; do
+            [ $SECONDS -lt $deadline ] || fail "${uuid} is not active 2 minutes after the login"
+            sleep 2
+        done
+    done
+    sleep 3 # the overview's closing animation
+    state=$(overview_state)
+    [ "$state" = false ] || fail "GNOME's overview is open after the login (OverviewActive: ${state})"
+    pass "the session started on the desktop: the extensions are active and GNOME's overview is closed"
+}
+desktop_logins=0
+check_desktop_start() {
+    desktop_logins=$((desktop_logins + 1))
+    if [ "$BASH_SUBSHELL" -gt 0 ]; then
+        # Inside a check run with run_check: a failure fails that check.
+        desktop_start_check
+    else
+        run_check "desktop-start-${desktop_logins}" desktop_start_check close_overview
+    fi
+}
+
+# Waits until schule has an active graphical session with a running GNOME
+# Shell, then checks that it started on the desktop (check_desktop_start).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     while [ $SECONDS -lt $deadline ]; do
@@ -238,6 +299,7 @@ wait_for_desktop() {
             [ "$(vm_ssh loginctl show-session "$session" --property=Active --value)" = yes ] &&
             vm_ssh pgrep -u schule -x gnome-shell > /dev/null; then
             vm_ssh loginctl show-session "$session"
+            check_desktop_start
             return 0
         fi
         sleep 5
@@ -1067,12 +1129,12 @@ done
 pass "check 10: languages ${langs[*]} installed (locale, language packs, dictionary, Firefox)"
 
 log "check 11: taskbar and start menu"
-for uuid in dash-to-panel@jderose9.github.com arcmenu@arcmenu.com; do
+for uuid in $desktop_start_extensions; do
     info=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${uuid}")
     echo "$info"
     grep -q "State: ACTIVE" <<< "$info" || fail "${uuid} is not active in schule's session"
 done
-pass "check 11: Dash to Panel and ArcMenu are ACTIVE in schule's session"
+pass "check 11: Dash to Panel, ArcMenu and goldfish-desktop-start are ACTIVE in schule's session"
 
 # Every key in the image's lock list must refuse a write by schule; an
 # unlocked key must accept one (control).
@@ -1274,17 +1336,18 @@ connections_check() {
     vm_root "grep -qx 'first-run=false' /var/home/schule/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile" ||
         fail "schule's home has no Connections setting first-run=false"
     # The autostart entry runs as a unit of schule's user manager (systemd-xdg-autostart-generator).
-    vm_root "systemctl --user --machine=schule@.host status --no-pager --all 'app-*ConnectionsShortcuts*'" \
+    vm_root "systemctl --user --machine=schule@.host status --no-pager --all 'app-*KeyboardShortcuts*'" \
         > "$artifacts/connections-shortcuts-unit.txt" 2>&1 || true
     # The entry may come a little after the session (autostart); up to 60 s.
     local deadline=$((SECONDS + 60))
     until as_schule "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup gnome shortcuts-inhibitor 2>&1" |
-        tee "$artifacts/connections-shortcuts.txt" | grep -q "'org.gnome.Connections.desktop': \['GRANTED'\]"; do
+        tee "$artifacts/connections-shortcuts.txt" | grep "'org.gnome.Connections.desktop': \['GRANTED'\]" |
+        grep -q "'io.github.wi_wissen.GoldfishOS.Classroom.desktop': \['GRANTED'\]"; do
         [ $SECONDS -lt $deadline ] ||
-            fail "the permission store of schule does not let Connections take the keyboard shortcuts (connections-shortcuts.txt, connections-shortcuts-unit.txt)"
+            fail "the permission store of schule does not let Connections and Klassenraum take the keyboard shortcuts (connections-shortcuts.txt, connections-shortcuts-unit.txt)"
         sleep 5
     done
-    pass "check 13: Connections has first-run=false and may take the keyboard shortcuts in schule's session"
+    pass "check 13: Connections has first-run=false; Connections and Klassenraum (\"Steuern\") may take the keyboard shortcuts in schule's session"
 }
 run_check connections connections_check
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
@@ -2413,6 +2476,12 @@ for _ in $(seq 24); do
     check_text=$(ocr device-info-check.png)
     grep -q "Update bereit" <<< "$check_text" && grep -q -E "aktuell|aktualisiert" <<< "$check_text" &&
         ! grep -q "werden aktualisiert" <<< "$check_text" && break
+done
+# The window writes its report (check device-info-size) 1.5 s after the
+# result; it is not stopped before.
+for _ in $(seq 10); do
+    vm_root "test -s /var/tmp/goldfish-info-report.json" && break
+    sleep 1
 done
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
 grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"

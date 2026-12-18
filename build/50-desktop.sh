@@ -2,7 +2,8 @@
 # The Windows-like desktop of Goldfish OS (SPEC "Desktop"):
 #
 # - Dash to Panel (taskbar at the bottom) and ArcMenu (start menu on the
-#   Super key) as system-wide GNOME Shell extensions,
+#   Super key) as system-wide GNOME Shell extensions, and Goldfish's own
+#   goldfish-desktop-start (the session starts on the desktop),
 # - the GTK 3 theme adw-gtk3,
 # - the wallpaper from WALLPAPER in config/school.env,
 # - the goldfish logo in Settings -> About and on the login screen,
@@ -53,8 +54,10 @@ glib-compile-schemas --strict /usr/share/glib-2.0/schemas
 # GNOME Shell does not load an extension whose metadata does not name the
 # running Shell version. Fail here instead of shipping a desktop without
 # taskbar or start menu (for example after moving to the next Fedora release).
+# goldfish-desktop-start (system/usr/share/gnome-shell/extensions/) is
+# Goldfish's own: check its code against the new Shell, then add the version.
 shell_major=$(rpm -q --queryformat '%{VERSION}' gnome-shell | cut -d . -f 1)
-for uuid in dash-to-panel@jderose9.github.com "$arcmenu_uuid"; do
+for uuid in dash-to-panel@jderose9.github.com "$arcmenu_uuid" goldfish-desktop-start@wi-wissen.github.io; do
     metadata=/usr/share/gnome-shell/extensions/${uuid}/metadata.json
     python3 - "$metadata" "$uuid" "$shell_major" <<'PY'
 import json, sys

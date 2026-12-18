@@ -1,0 +1,18 @@
+#!/bin/sh
+# Lets the apps below take the keyboard shortcuts without GNOME Shell's
+# question (its inhibit-shortcuts dialog). The Shell looks the answer up in
+# the permission store: table "gnome", id "shortcuts-inhibitor", under the
+# app's desktop file ID (gnome-shell js/ui/inhibitShortcutsDialog.js; only
+# for windows the Shell matches to a desktop file). The store is in the
+# home directory; run at every login by the autostart entry
+# io.github.wi_wissen.GoldfishOS.KeyboardShortcuts.desktop.
+#   org.gnome.Connections.desktop             Connections (RDP/VNC client)
+#   io.github.wi_wissen.GoldfishOS.Classroom.desktop
+#                                             Klassenraum, "Steuern" (its
+#                                             Wayland app ID is the desktop
+#                                             file's name)
+status=0
+for app in org.gnome.Connections.desktop io.github.wi_wissen.GoldfishOS.Classroom.desktop; do
+    flatpak permission-set gnome shortcuts-inhibitor "$app" GRANTED || status=1
+done
+exit $status
