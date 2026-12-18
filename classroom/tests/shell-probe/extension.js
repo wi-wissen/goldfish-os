@@ -48,7 +48,7 @@ export default class ProbeExtension extends Extension {
             Main.overview.hide();
         if (main) {
             state.indicator = texts(main);
-            // The pill "Lehrkraft steuert" and the visible icons in it (the
+            // The pill "Fernsteuerung aktiv" and the visible icons in it (the
             // indicator's own, the mark of the blocks).
             const box = main.get_first_child();
             state.controlled = box?.has_style_class_name('goldfish-classroom-controlled') ?? false;

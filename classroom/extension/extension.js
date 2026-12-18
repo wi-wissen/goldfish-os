@@ -13,7 +13,7 @@
 //           controlling device is connected. A click on it opens the signs
 //           ("Melden") and tells about the blocks (internet, network
 //           drives): controls.js.
-//   Controlled  the same indicator (same menu) says "Lehrkraft steuert", in
+//   Controlled  the same indicator (same menu) says "Fernsteuerung aktiv", in
 //           orange, while a controlling device has keyboard and mouse
 //           (large view in mode control).
 //
@@ -34,7 +34,7 @@
 // Shell shows its "screen sharing" button with a stop button
 // (ScreenSharingIndicator in the same file). While Controlled is true and
 // that session is the only one, it is hidden the same way: the pupil sees
-// "Lehrkraft steuert" instead.
+// "Fernsteuerung aktiv" instead.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -57,8 +57,8 @@ const INTERFACE = 'io.github.wi_wissen.GoldfishOS.Classroom1';
 // German if the session's language is German, otherwise English.
 const GERMAN = GLib.get_language_names().some(name => name.startsWith('de'));
 const TEXT = GERMAN
-    ? {locked: 'Bildschirm ist gesperrt', viewed: 'Fernansicht aktiv', controlled: 'Lehrkraft steuert'}
-    : {locked: 'Screen is locked', viewed: 'Remote view active', controlled: 'Teacher is in control'};
+    ? {locked: 'Bildschirm ist gesperrt', viewed: 'Fernansicht aktiv', controlled: 'Fernsteuerung aktiv'}
+    : {locked: 'Screen is locked', viewed: 'Remote view active', controlled: 'Remote control active'};
 
 // Read by the wrapped _sync() of GNOME's recording dot and sharing button.
 let viewed = false;

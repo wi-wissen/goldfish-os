@@ -11,7 +11,7 @@
 #             link opens it: SSH with the school key, "view watch|control"):
 #             the full screen 1920x1080; in "Ansehen" keys and clicks reach
 #             nothing; in "Steuern" they reach a window of schule, Controlled
-#             is true and the pupil sees "Lehrkraft steuert" instead of
+#             is true and the pupil sees "Fernsteuerung aktiv" instead of
 #             "Fernansicht aktiv"; afterwards neither; while locked, control
 #             gives no input (the lock comes first)
 #   check 32m the app Klassenraum (as in 32e, under another host name): the
@@ -20,7 +20,7 @@
 #             menus (tile, "Geräte", large view) in the decided order; the
 #             screenshots of the overview with its menus and of the large view
 #   check 32n together: internet blocked and drives locked while controlled:
-#             "Lehrkraft steuert" stays, with the block's mark; a click on it
+#             "Fernsteuerung aktiv" stays, with the block's mark; a click on it
 #             (through the control itself) opens the menu with both blocks
 #             and "Melden"; a sign raised meanwhile reaches the controlling
 #             device; afterwards no block, no sign
@@ -54,7 +54,7 @@ cr_typing_window() {
 }
 cr_typed_text() { vm_ssh "cat ${cr_typed}" 2> /dev/null || echo '{}'; }
 cr_stop_typing() { vm_root "systemctl --user --machine=schule@.host stop goldfish-test-typing" > /dev/null 2>&1 || true; }
-# The middle of the orange "Lehrkraft steuert" (#F5821F) in the taskbar of a
+# The middle of the orange "Fernsteuerung aktiv" (#F5821F) in the taskbar of a
 # screenshot, as "X,Y", or nothing.
 cr_notice_at() { # screenshot
     python3 - "$artifacts/$1" << 'PY'
@@ -112,11 +112,11 @@ cr_32l() {
     wake_screen
     screenshot classroom-control-ended.png
     ended=$(ocr classroom-control-ended.png; ocr_taskbar classroom-control-ended.png)
-    grep -q "Lehrkraft steuert" <<< "$notice" ||
-        fail "the pupil's taskbar does not say \"Lehrkraft steuert\" while controlled (classroom-controlled.png)"
-    [ -n "$notice_at" ] || fail "\"Lehrkraft steuert\" is not orange in the taskbar (classroom-controlled.png)"
-    grep -q "Lehrkraft\|Fernansicht" <<< "$ended" &&
-        fail "\"Lehrkraft steuert\" or \"Fernansicht aktiv\" stays after the view ended (classroom-control-ended.png)"
+    grep -q "Fernsteuerung aktiv" <<< "$notice" ||
+        fail "the pupil's taskbar does not say \"Fernsteuerung aktiv\" while controlled (classroom-controlled.png)"
+    [ -n "$notice_at" ] || fail "\"Fernsteuerung aktiv\" is not orange in the taskbar (classroom-controlled.png)"
+    grep -q "Fernsteuerung\|Fernansicht" <<< "$ended" &&
+        fail "\"Fernsteuerung aktiv\" or \"Fernansicht aktiv\" stays after the view ended (classroom-control-ended.png)"
     # The lock comes first: no input while locked, also in mode control.
     cr_peer classroom-lock-control wait:2 lock wait:12 unlock wait:2 &
     peer=$!
@@ -134,7 +134,7 @@ cr_32l() {
         fail "the service did not log the control view that came while locked (classroom-view-journal.txt)"
     at_least "$(cover_share classroom-locked-control.png)" 0.85 || fail "the lock cover was not on the screen while controlled (classroom-locked-control.png)"
     [ "$(cr_locked)" = "b false" ] || fail "the device is still locked"
-    pass "check 32l: the large view shows 1920x1080; \"Ansehen\" drops keys and clicks, \"Steuern\" typed \"hallo\" and clicked in schule's window; Controlled true only meanwhile; the pupil sees the orange \"Lehrkraft steuert\" at ${notice_at} and nothing afterwards; locked, control gives no input and the cover stays (classroom-view*.txt, classroom-controlled.png, classroom-control-ended.png, classroom-locked-control.png)"
+    pass "check 32l: the large view shows 1920x1080; \"Ansehen\" drops keys and clicks, \"Steuern\" typed \"hallo\" and clicked in schule's window; Controlled true only meanwhile; the pupil sees the orange \"Fernsteuerung aktiv\" at ${notice_at} and nothing afterwards; locked, control gives no input and the cover stays (classroom-view*.txt, classroom-controlled.png, classroom-control-ended.png, classroom-locked-control.png)"
 }
 
 cr_32m() {
@@ -226,9 +226,9 @@ cr_32n() {
         echo "blocked and controlled at: ${at:-not found}; SetSign: ${raised:-ok}"
         echo "--- notice:"; echo "$notice"; echo "--- menu:"; echo "${menu:-}"
     } > "$artifacts/classroom-combo-summary.txt"
-    grep -q "Lehrkraft steuert" <<< "$notice" ||
-        fail "with the blocks on, the controlled device does not say \"Lehrkraft steuert\" (classroom-combo-controlled.png)"
-    [ -n "$at" ] || fail "no orange \"Lehrkraft steuert\" in the taskbar (classroom-combo-controlled.png)"
+    grep -q "Fernsteuerung aktiv" <<< "$notice" ||
+        fail "with the blocks on, the controlled device does not say \"Fernsteuerung aktiv\" (classroom-combo-controlled.png)"
+    [ -n "$at" ] || fail "no orange \"Fernsteuerung aktiv\" in the taskbar (classroom-combo-controlled.png)"
     for word in Melden Frage "Internet ist gesperrt" "Laufwerke sind gesperrt"; do
         grep -q "$word" <<< "${menu:-}" || fail "the indicator's menu while controlled lacks \"${word}\" (classroom-melden-menu.png, classroom-combo-summary.txt)"
     done
@@ -236,5 +236,5 @@ cr_32n() {
         fail "the controlling device did not get the sign raised while controlled (classroom-combo.txt)"
     [ "$(cr_prop InternetBlocked)" = "b false" ] && [ "$(cr_prop DrivesLocked)" = "b false" ] && [ "$(cr_prop Sign)" = 's ""' ] ||
         fail "afterwards a block or the sign is left"
-    pass "check 32n: internet and drives blocked while controlled: \"Lehrkraft steuert\" stays; a click on it opens the menu with both blocks and \"Melden\"; schule's sign reached the controlling device; afterwards nothing is left (classroom-combo-controlled.png, classroom-melden-menu.png)"
+    pass "check 32n: internet and drives blocked while controlled: \"Fernsteuerung aktiv\" stays; a click on it opens the menu with both blocks and \"Melden\"; schule's sign reached the controlling device; afterwards nothing is left (classroom-combo-controlled.png, classroom-melden-menu.png)"
 }

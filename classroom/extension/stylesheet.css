@@ -25,7 +25,7 @@
   color: #FFB000;
 }
 
-/* "Lehrkraft steuert": the teacher has keyboard and mouse. */
+/* "Fernsteuerung aktiv": the teacher has keyboard and mouse. */
 .goldfish-classroom-controlled {
   background-color: #F5821F;
   color: #1B2B4B;
@@ -46,7 +46,7 @@
   font-weight: bold;
 }
 
-/* The block mark on the orange "Lehrkraft steuert" pill: navy like the
+/* The block mark on the orange "Fernsteuerung aktiv" pill: navy like the
    rest of it, amber would vanish there. */
 .goldfish-classroom-controlled .goldfish-classroom-block-icon {
   color: #1B2B4B;

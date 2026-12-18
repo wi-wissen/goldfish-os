@@ -96,7 +96,7 @@ install -m 0644 "$src"/icons/signs/*.svg /usr/share/icons/hicolor/symbolic/apps/
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
 # The GNOME Shell extension: lock cover, the indicator ("Fernansicht
-# aktiv", "Lehrkraft steuert", the blocks) and its menu "Melden". Shows
+# aktiv", "Fernsteuerung aktiv", the blocks) and its menu "Melden". Shows
 # nothing while goldfish-classroomd does not run.
 rm -rf "$ext_dir"
 install -d -m 0755 "$ext_dir"

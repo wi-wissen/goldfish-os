@@ -20,15 +20,15 @@ shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not 
 python3 "$src/classroom/tests/rfb-probe.py" client "$out/school_key" r204-07 47100 control 18 "$out/combo-control" \
     > "$out/combo-control.txt" 2>&1 &
 control=$!
-if shell_shows 10 "p['indicator'] and 'Lehrkraft steuert' in p['indicator'] and p['controlled'] and 'network-offline-symbolic' in p['icons']"; then
-    pass "controlled and blocked: the orange \"Lehrkraft steuert\" with the mark of the block"
+if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and 'network-offline-symbolic' in p['icons']"; then
+    pass "controlled and blocked: the orange \"Fernsteuerung aktiv\" with the mark of the block"
 else
     fail "controlled and blocked: $(cat $shell_probe)"
 fi
 raised=$(schule busctl call $bus SetSign s question 2>&1 || true)
 touch /tmp/goldfish-shell-probe-open
 if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:3] == ['Internet ist gesperrt', 'Laufwerke sind gesperrt', 'Melden'] and [i['text'] for i in p['menu']][3:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
-    pass "controlled: the menu of \"Lehrkraft steuert\" has both blocks and \"Melden\"; a sign raised meanwhile is checked ($raised)"
+    pass "controlled: the menu of \"Fernsteuerung aktiv\" has both blocks and \"Melden\"; a sign raised meanwhile is checked ($raised)"
 else
     fail "the menu while controlled: $(cat $shell_probe) (SetSign: $raised)"
 fi
@@ -44,8 +44,8 @@ locked_shell=$(cat $shell_probe)
     pass "locked while controlled: the lock wins (Controlled false, the indicator under the cover says \"Fernansicht aktiv\")" ||
     fail "locked while controlled: Locked $(prop Locked), Controlled $locked_controlled, $locked_shell"
 for _ in $(seq 30); do [ "$(prop Locked)" = "b false" ] && break; sleep 0.5; done
-shell_shows 8 "p['indicator'] and 'Lehrkraft steuert' in p['indicator'] and p['controlled']" &&
-    pass "unlocked: the view controls again (\"Lehrkraft steuert\")" ||
+shell_shows 8 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled']" &&
+    pass "unlocked: the view controls again (\"Fernsteuerung aktiv\")" ||
     fail "after unlocking: Controlled $(prop Controlled), $(cat $shell_probe)"
 wait $control || true
 wait $combo || true

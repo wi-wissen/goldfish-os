@@ -1,7 +1,7 @@
 # Hardware test: classroom management
 
 A checklist for testing the classroom management (app *Klassenraum*) of release
-**RELEASE_TAG** on real devices that are **already installed** and get the new version
+**v3.0-beta1** on real devices that are **already installed** and get the new version
 as an automatic update. Tick the boxes, note what differs, and keep a photo or
 screenshot of anything unexpected. Everything the virtual machine can check was checked
 there; the last section lists what only real hardware shows.
@@ -126,11 +126,11 @@ On the teacher's device only:
 - [ ] Switch to **Steuern** (or *Steuern* in the tile's menu), click into the picture
       and type: the text appears on the pupil device where you clicked. Right click and
       scrolling work.
-- [ ] Meanwhile the pupil device shows an orange **Lehrkraft steuert** instead of
+- [ ] Meanwhile the pupil device shows an orange **Fernsteuerung aktiv** instead of
       *Fernansicht aktiv*, and no other sharing indicator or stop button. Mouse and
       keyboard of the pupil device keep working.
 - [ ] *Steuern* is greyed out while the device is locked; locking it while controlling
-      switches back to *Ansehen*, the cover is on and *Lehrkraft steuert* disappears.
+      switches back to *Ansehen*, the cover is on and *Fernsteuerung aktiv* disappears.
 - [ ] Back arrow or *Ansehen*: no key stays held on the pupil device (type there to
       check).
 
@@ -180,7 +180,7 @@ knows it.
       first changes to **Pause**: it stays *1.*. A second click on the checked sign in
       the pupil's menu takes it back.
 - [ ] While you control a device (*Steuern*) and its internet is blocked, its pupil
-      clicks **Lehrkraft steuert**: the menu shows *Internet ist gesperrt* and *Melden*
+      clicks **Fernsteuerung aktiv**: the menu shows *Internet ist gesperrt* and *Melden*
       with the seven signs; a sign raised there shows on the tile.
 - [ ] Click a sign on a tile: it is removed. **Geräte**, **Alle Meldungen entfernen**
       removes the rest. Close the app: the pupils' indicators and signs disappear.

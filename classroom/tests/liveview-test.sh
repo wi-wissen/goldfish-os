@@ -133,7 +133,7 @@ opened=$(grep -c "large view opened" "$out/daemon.log" || true)
 [ "$ended" = "$opened" ] && pass "every large view ended with its page or connection ($opened opened, $ended ended)" ||
     fail "large views still open: $opened opened, $ended ended"
 
-# Orange pixels (#F5821F, the "Lehrkraft steuert" pill) in the panel of a
+# Orange pixels (#F5821F, the "Fernsteuerung aktiv" pill) in the panel of a
 # picture of the screen.
 panel_orange() {
     python3 - "$1" <<'PY'
@@ -242,5 +242,5 @@ wait "$viewer" || true
 watched=$(panel_orange "$out/pupil-watched.png")
 controlled=$(panel_orange "$out/pupil-controlled.png")
 [ "${controlled:-0}" -gt 300 ] && [ "${watched:-0}" -lt 50 ] &&
-    pass "the panel shows the orange \"Lehrkraft steuert\" while controlled ($controlled orange pixels), not while watched ($watched) ($out/pupil-controlled.png, $out/pupil-watched.png)" ||
+    pass "the panel shows the orange \"Fernsteuerung aktiv\" while controlled ($controlled orange pixels), not while watched ($watched) ($out/pupil-controlled.png, $out/pupil-watched.png)" ||
     fail "pupil notice: orange pixels $controlled while controlled, $watched while watched ($out/pupil-controlled.png)"

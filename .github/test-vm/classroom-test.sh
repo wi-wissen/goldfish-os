@@ -366,7 +366,7 @@ cr_32g() {
     wake_screen
     screenshot classroom-off.png
     shown=$(ocr classroom-off.png)
-    grep -q "Fernansicht\|Lehrkraft\|gesperrt" <<< "$shown" &&
+    grep -q "Fernansicht\|Fernsteuerung\|gesperrt" <<< "$shown" &&
         fail "the screen shows a classroom indicator or the cover without classroom.json (classroom-off.png)"
     grep -q '"type": "state"' "$artifacts/classroom-off-peer.txt" && fail "the device answered a controlling device without classroom.json (classroom-off-peer.txt)"
     pass "check 32g: without classroom.json no service, nothing on port 47100, no announcement, no key, no menu entry, nothing on the system bus, no capture agent, no block; a controlling device gets no answer and the screen shows no indicator (classroom-off.txt, classroom-off.png)"

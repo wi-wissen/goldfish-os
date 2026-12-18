@@ -248,7 +248,7 @@ On a locked device a dark cover with *Bildschirm ist gesperrt* hides the screen 
 every monitor and takes all keyboard and mouse input; the lock stays until it is
 unlocked, also when the app is closed, and ends with a restart. While the app of any
 device is connected, the device's taskbar shows *Fernansicht aktiv*, in place of
-GNOME's own recording dot; while the teacher controls it, an orange *Lehrkraft steuert*
+GNOME's own recording dot; while the teacher controls it, an orange *Fernsteuerung aktiv*
 takes its place. The pupil keeps mouse and keyboard meanwhile.
 
 The large view is plain RFB (the VNC protocol) inside a second SSH connection with the
@@ -293,8 +293,8 @@ device are in the tile's menu (right click or the three dots), together with *An
   example after a restart, gets the block again, with a notification
   (*r204-07: Internet wieder gesperrt*); a small mark in the tile's caption shows
   every block.
-- **Melden.** A click on *Fernansicht aktiv* (or *Lehrkraft steuert*) in the pupil's top
-  bar opens seven signs:
+- **Melden.** A click on *Fernansicht aktiv* (or *Fernsteuerung aktiv*) in the pupil's
+  taskbar opens seven signs:
   *Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller*.
   The tile shows the sign at the top right with its place in the order (*1.*, *2.* …);
   changing the sign keeps the place. A click on it removes it; *Alle Meldungen

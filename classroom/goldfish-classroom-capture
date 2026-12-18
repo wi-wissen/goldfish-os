@@ -32,7 +32,7 @@ pictures:
                  watch always). Keys and buttons still held are released
                  when the session ends. GNOME Shell's "screen sharing"
                  button, which such a session brings, is hidden by the
-                 classroom extension, which shows "Lehrkraft steuert".
+                 classroom extension, which shows "Fernsteuerung aktiv".
 
 The stream is marked as a recording (is-recording): GNOME Shell then shows
 its small red dot instead of the "screen sharing" button with which the

@@ -14,7 +14,7 @@ Runs as root (goldfish-classroomd.service) on every device with
   shows the cover while it is true. The property Viewed is true while a
   controlling device is connected (the extension's indicator "Fernansicht
   aktiv"), Controlled is true while a large view in mode control has the
-  keyboard and mouse (the indicator says "Lehrkraft steuert"). The state
+  keyboard and mouse (the indicator says "Fernsteuerung aktiv"). The state
   lives in memory only: after a restart the device is
   unlocked, and the controlling device reports the restart.
 - Accepts the connections of controlling devices on its control socket.

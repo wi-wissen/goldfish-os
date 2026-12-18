@@ -229,7 +229,7 @@ else
     fail "room selector: $devices ($out/app.log)"
 fi
 
-# The large view: RFB, Ansehen and Steuern, "Lehrkraft steuert".
+# The large view: RFB, Ansehen and Steuern, "Fernsteuerung aktiv".
 # shellcheck source=liveview-test.sh
 source "$src/classroom/tests/liveview-test.sh"
 # Stage 2: power, internet block, drive lock, signs, Wake-on-LAN.

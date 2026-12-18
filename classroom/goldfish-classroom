@@ -8,8 +8,8 @@ the large view of one screen ("Ansehen"): RFB (goldfish_rfb.py) over an SSH
 connection of its own, at the screen's full resolution, scaled to the
 window. "Steuern" switches it to control: keyboard and mouse over the
 picture go to the device (keys with their keycode, so that both sides'
-keyboard layouts from config/ apply), and the pupil sees "Lehrkraft
-steuert". Not while the device is locked. Keys still held are let go when
+keyboard layouts from config/ apply), and the pupil sees "Fernsteuerung
+aktiv". Not while the device is locked. Keys still held are let go when
 the view loses the focus, changes mode or ends. Devices can be locked and
 unlocked, all at once or one by one (right click on a tile, or its menu);
 they can also be switched on, restarted and switched off, their internet
