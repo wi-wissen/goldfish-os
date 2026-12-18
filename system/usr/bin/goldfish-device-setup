@@ -250,26 +250,62 @@ class SetupWindow(Adw.ApplicationWindow):
         self.rooms = config.load_applied("rooms")
         self.netdrives = config.netdrive_services(config.load_applied("netdrives"))
 
-    def build(self):
-        self.load()
-        self.stack = Adw.ViewStack()
-        for name, title, icon, page in (
+    def page_list(self):
+        return (
             ("device", tr("Device", "Gerät"), "computer-symbolic", self.device_page()),
             ("network", tr("Network", "Netzwerk"), "network-wireless-symbolic", self.network_page()),
             ("apps", tr("Apps", "Apps"), "view-app-grid-symbolic", self.apps_page()),
             ("desktop", tr("Desktop", "Desktop"), "preferences-desktop-wallpaper-symbolic", self.desktop_page()),
             ("rooms", tr("Rooms", "Räume"), "mark-location-symbolic", self.rooms_page()),
             ("netdrives", tr("Network drives", "Netzlaufwerke"), "folder-remote-symbolic", self.netdrives_page()),
-        ):
-            self.stack.add_titled_with_icon(page, name, title, icon)
-        if self.start_page in PAGES:
-            self.stack.set_visible_child_name(self.start_page)
+        )
 
-        # The page switcher fills the header bar; the two actions sit in a bar at
-        # the bottom so that all six page titles stay readable.
-        header = Adw.HeaderBar()
-        header.set_title_widget(Adw.ViewSwitcher(stack=self.stack,
-                                                 policy=Adw.ViewSwitcherPolicy.WIDE))
+    def build(self):
+        """(Re)build the pages from the applied configuration. The window's
+        frame (sidebar, header bars, actions) is made once."""
+        self.load()
+        pages = self.page_list()
+        if self.stack is None:
+            self.build_frame(pages)
+        for name in PAGES:
+            old = self.stack.get_child_by_name(name)
+            if old is not None:
+                self.stack.remove(old)
+        for name, _title, _icon, page in pages:
+            self.stack.add_named(page, name)
+        self.show_page(self.start_page if self.start_page in PAGES else "device",
+                       show_content=self.start_page in PAGES)
+
+    def build_frame(self, pages):
+        """The layout of GNOME Settings: a sidebar with the areas and the
+        page of the chosen one (AdwNavigationSplitView). In a narrow window
+        it collapses to the list, and a page opens with a back button. The
+        actions "Read from stick" and "Apply" sit in a bar below both, so
+        they are there in either state."""
+        self.titles = {name: title for name, title, _icon, _page in pages}
+        self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.sidebar.add_css_class("navigation-sidebar")
+        for name, title, icon, _page in pages:
+            box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+            box.append(Gtk.Image(icon_name=icon))
+            box.append(Gtk.Label(label=title, xalign=0, hexpand=True))
+            row = Gtk.ListBoxRow(child=box)
+            row.page_name = name
+            self.sidebar.append(row)
+        self.sidebar.connect("row-activated", lambda _list, row: self.show_page(row.page_name, show_content=True))
+        sidebar_view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.sidebar,
+                                                                  hscrollbar_policy=Gtk.PolicyType.NEVER))
+        sidebar_view.add_top_bar(Adw.HeaderBar())
+        sidebar_page = Adw.NavigationPage(title=tr("Device setup", "Geräte-Einrichtung"), tag="sidebar",
+                                          child=sidebar_view)
+
+        self.stack = Gtk.Stack()
+        content_view = Adw.ToolbarView(content=self.stack)
+        content_view.add_top_bar(Adw.HeaderBar())
+        self.content_page = Adw.NavigationPage(title="", tag="content", child=content_view)
+        self.split = Adw.NavigationSplitView(sidebar=sidebar_page, content=self.content_page,
+                                             min_sidebar_width=200, max_sidebar_width=260)
+
         actions = Gtk.ActionBar()
         stick_button = Gtk.Button(label=tr("Read from stick", "Vom Stick einlesen"),
                                   tooltip_text=tr("Apply the configuration files of an installer stick",
@@ -281,15 +317,23 @@ class SetupWindow(Adw.ApplicationWindow):
         apply_button.connect("clicked", self.on_apply)
         actions.pack_end(apply_button)
 
-        # A new overlay at every build: the old one still belongs to the old
-        # toolbar view, and GTK refuses to give a widget a second parent (the
-        # window then showed the bars without content after "Apply").
-        self.toasts = Adw.ToastOverlay(child=self.stack)
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(header)
-        toolbar.add_bottom_bar(actions)
-        toolbar.set_content(self.toasts)
-        self.set_content(toolbar)
+        outer = Adw.ToolbarView(content=self.split)
+        outer.add_bottom_bar(actions)
+        self.toasts = Adw.ToastOverlay(child=outer)
+        self.set_content(self.toasts)
+        self.set_size_request(360, 480)
+        breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 640sp"))
+        breakpoint.add_setter(self.split, "collapsed", True)
+        self.add_breakpoint(breakpoint)
+
+    def show_page(self, name, show_content=True):
+        self.stack.set_visible_child_name(name)
+        self.content_page.set_title(self.titles[name])
+        row = self.sidebar.get_row_at_index(PAGES.index(name))
+        if self.sidebar.get_selected_row() is not row:
+            self.sidebar.select_row(row)
+        if show_content:
+            self.split.set_show_content(True)
 
     @staticmethod
     def info_row(title, subtitle="", suffix=None):
@@ -706,13 +750,13 @@ class SetupWindow(Adw.ApplicationWindow):
                         titles.append(title)
                 walk(child)
                 child = child.get_next_sibling()
-        content = self.get_content().get_content()
-        shown = content is self.toasts and content.get_parent() is self.get_content()
+        page = self.stack.get_visible_child()
+        shown = bool(page is not None and page.get_mapped() and self.get_content() is self.toasts)
         if shown:
-            walk(content)
+            walk(page)
         with open(os.environ["GOLDFISH_SETUP_REPORT"], "w", encoding="utf-8") as f:
             json.dump({"page": self.stack.get_visible_child_name(), "content_shown": shown,
-                       "titles": titles}, f, ensure_ascii=False)
+                       "collapsed": self.split.get_collapsed(), "titles": titles}, f, ensure_ascii=False)
         return GLib.SOURCE_REMOVE
 
     # --- Read from stick ------------------------------------------------------------
