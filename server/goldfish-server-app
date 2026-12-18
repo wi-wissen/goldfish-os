@@ -41,7 +41,7 @@ CSS = b"""
 .goldfish-badge.grey { background: alpha(@window_fg_color, 0.1); color: @window_fg_color; }
 .goldfish-old { color: @warning_color; font-weight: bold; }
 """
-ROLE_NAMES = {"server": ("Server", "Server"), "cache": ("Cache", "Cache"), "teacher": ("Teacher", "Lehrer")}
+ROLE_NAMES = {"server": ("Server", "Server"), "cache": ("Cache", "Cache"), "teacher": ("Teacher PC", "Lehrerrechner")}
 
 
 def parse_time(text):
@@ -92,9 +92,7 @@ class ServerWindow(Adw.ApplicationWindow):
 
     def authorize(self, _button=None):
         status = Adw.StatusPage(icon_name="system-lock-screen-symbolic",
-                                title=tr("Admin password needed", "Admin-Passwort nötig"),
-                                description=tr("The school server's data is protected by the admin password.",
-                                               "Die Daten des Schulservers sind mit dem Admin-Passwort geschützt."))
+                                title=tr("Admin password needed", "Admin-Passwort nötig"))
         status.set_child(Adw.Spinner(width_request=32, height_request=32, halign=Gtk.Align.CENTER))
         toolbar = Adw.ToolbarView(content=status)
         toolbar.add_top_bar(Adw.HeaderBar())
@@ -103,8 +101,6 @@ class ServerWindow(Adw.ApplicationWindow):
         def done(helper):
             if helper is None:
                 status.set_title(tr("Not authorised", "Nicht berechtigt"))
-                status.set_description(tr("The admin password is needed to open the school server.",
-                                          "Zum Öffnen des Schulservers ist das Admin-Passwort nötig."))
                 again = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER)
                 again.add_css_class("pill")
                 again.add_css_class("suggested-action")

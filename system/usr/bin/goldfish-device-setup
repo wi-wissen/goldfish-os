@@ -20,6 +20,12 @@ admin password hash, no school key.
                    the printers this device gets (or automatic
                    search without rooms.json)
     Network drives the services and drives of netdrives.json       read-only
+    Server         the school server role (device.json "server"),  role editable,
+                   its code; on other devices the server this one  pairing
+                   is paired with, the servers found in the network
+                   and "Mit Server verbinden" (admin password of the
+                   server, after the code). Only with server/ in
+                   the image.
 
 The read-only topics are changed with the files of the configuration package:
 "Read from stick" applies the JSON files of an installer stick's GOLDFISH
@@ -34,15 +40,16 @@ script that applies the installer's package on the first boot, as a partial
 package on stdin. It runs as root through pkexec, which asks for the admin
 password. Passwords travel on stdin and are never written to a file.
 
-    goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives]
-                          [--read-stick DIR [--confirm]]
+    goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives|server]
+                          [--read-stick DIR [--confirm]] [--connect NAME]
 
 --page opens a page; --read-stick starts "Read from stick" with DIR as the
 stick's drive (for the VM test's screenshots); with --confirm it applies
 without waiting for the dialog's answer (VM test). With GOLDFISH_SETUP_REPORT
 set to a file name, the window writes what it shows after applying (the
 visible page and the titles of its groups and rows, as JSON) to that file
-(VM test).
+(VM test). --connect NAME opens the dialog "Mit Server verbinden" for the
+server NAME once it is found in the network (VM test's screenshot).
 """
 
 import base64
@@ -63,6 +70,10 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
+try:
+    import goldfish_server as server  # noqa: E402  (server/, optional)
+except ImportError:
+    server = None
 from goldfish_common import tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceSetup"
@@ -71,7 +82,15 @@ APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # The school key's public half, written by goldfish-classroom-prepare (the
 # key itself and classroom.json are readable by root only).
 SCHOOL_PUB = "/etc/goldfish/classroom/school.pub"
-PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives")
+# The school server (server/; missing in an image built without it): this
+# device's roles (written by goldfish-apply-setup, world-readable: server.json
+# itself is root's), the pairing state and the server's own fingerprint.
+SERVER_CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
+SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
+SERVER_STATUS = "/var/lib/goldfish/server-status.json"
+SERVER_FINGERPRINT = "/var/lib/goldfish-server/fingerprint"
+PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives") + (
+    ("server",) if os.path.exists(SERVER_CLIENT) else ())
 # "Reset to default" per topic: (title, what the button does and what holds
 # afterwards, button label, title when the device has no settings of its own),
 # each as (English, German).
@@ -178,6 +197,15 @@ def school_key_fingerprint():
     return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
 
 
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def group(title, description=""):
     """A group of rows; its description is plain text (not markup)."""
     return Adw.PreferencesGroup(title=GLib.markup_escape_text(title),
@@ -185,13 +213,14 @@ def group(title, description=""):
 
 
 class SetupWindow(Adw.ApplicationWindow):
-    def __init__(self, app, page=None, stick=None, confirm=False):
+    def __init__(self, app, page=None, stick=None, confirm=False, connect=None):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
         self.toasts = None
         self.stack = None
         self.start_page = page
         self.stick, self.confirm = stick, confirm
+        self.connect_to = connect
         if is_admin():
             self.open()
         else:
@@ -250,6 +279,8 @@ class SetupWindow(Adw.ApplicationWindow):
         self.apps = config.load_applied("apps")
         self.rooms = config.load_applied("rooms")
         self.netdrives = config.netdrive_services(config.load_applied("netdrives"))
+        self.roles = read_json(SERVER_ROLES)
+        self.server_status = read_json(SERVER_STATUS)
 
     def page_list(self):
         return (
@@ -259,7 +290,8 @@ class SetupWindow(Adw.ApplicationWindow):
             ("desktop", tr("Desktop", "Desktop"), "preferences-desktop-wallpaper-symbolic", self.desktop_page()),
             ("rooms", tr("Rooms", "Räume"), "mark-location-symbolic", self.rooms_page()),
             ("netdrives", tr("Network drives", "Netzlaufwerke"), "folder-remote-symbolic", self.netdrives_page()),
-        )
+        ) + ((("server", tr("Server", "Server"), "network-server-symbolic", self.server_page()),)
+             if "server" in PAGES else ())
 
     def build(self):
         """(Re)build the pages from the applied configuration. The window's
@@ -669,6 +701,172 @@ class SetupWindow(Adw.ApplicationWindow):
         self.add_reset(page, "netdrives")
         return page
 
+    def server_page(self):
+        page = Adw.PreferencesPage()
+        roles = group(title=tr("Roles", "Rollen"))
+        self.server_switch = Adw.SwitchRow(title=tr("School server", "Schulserver"),
+                                           active=bool(self.roles.get("server")))
+        roles.add(self.server_switch)
+        if self.roles.get("server"):
+            try:
+                with open(SERVER_FINGERPRINT, encoding="ascii") as f:
+                    code = server.short_code(f.read().strip())
+            except OSError:
+                code = "…"
+            roles.add(self.code_row(tr("Code to compare", "Code zum Vergleichen"), code))
+        page.add(roles)
+        if self.roles.get("server"):
+            return page
+
+        status = self.server_status
+        state = group(title=tr("Connection", "Verbindung"))
+        if status.get("fingerprint"):
+            row = Adw.ActionRow(title=tr("Connected with {}", "Verbunden mit {}").format(
+                status.get("name") or status.get("address", "?")), subtitle=status.get("address", ""),
+                use_markup=False)
+            row.add_prefix(Gtk.Image(icon_name="emblem-ok-symbolic"))
+            if status.get("last_result") not in (None, "ok") and status.get("last_error"):
+                row.set_subtitle(status["last_error"])
+            state.add(row)
+            state.add(self.code_row(tr("Code", "Code"), server.short_code(status["fingerprint"])))
+        else:
+            state.add(self.info_row(tr("Not connected", "Nicht verbunden"), status.get("last_error", "")))
+        page.add(state)
+
+        self.found_group = group(title=tr("Servers in the network", "Gefundene Server"))
+        refresh = Gtk.Button(icon_name="view-refresh-symbolic", valign=Gtk.Align.CENTER,
+                             tooltip_text=tr("Search again", "Erneut suchen"))
+        refresh.add_css_class("flat")
+        refresh.connect("clicked", lambda _b: self.search_servers())
+        self.found_group.set_header_suffix(refresh)
+        self.found_rows = []
+        self.address_row = Adw.EntryRow(title=tr("Name or address", "Name oder Adresse"), show_apply_button=True)
+        self.address_row.connect("apply", lambda row: self.connect_address(row.get_text().strip()))
+        self.found_group.add(self.address_row)
+        page.add(self.found_group)
+        self.search_servers()
+        return page
+
+    @staticmethod
+    def code_row(title, code):
+        row = Adw.ActionRow(title=title, use_markup=False)
+        label = Gtk.Label(label=code, selectable=True)
+        label.add_css_class("monospace")
+        label.add_css_class("title-4")
+        row.add_suffix(label)
+        return row
+
+    def search_servers(self):
+        for row in self.found_rows:
+            self.found_group.remove(row)
+        self.found_rows = []
+        searching = self.info_row(tr("Searching …", "Suche …"))
+        self.found_group.remove(self.address_row)
+        self.found_group.add(searching)
+        self.found_group.add(self.address_row)
+        self.found_rows.append(searching)
+
+        def work():
+            found = []
+            for entry in server.discover(4):
+                if "server" not in entry["roles"]:
+                    continue  # caches: a later stage
+                address = server.server_address(entry)
+                try:
+                    pem = server.fetch_certificate(address, timeout=5)
+                    found.append(dict(entry, connect=address, fingerprint=server.pem_fingerprint(pem)))
+                except server.ServerError:
+                    pass
+            GLib.idle_add(show, found)
+
+        def show(found):
+            for row in self.found_rows:
+                self.found_group.remove(row)
+            self.found_rows = []
+            self.found_group.remove(self.address_row)
+            for entry in found:
+                row = Adw.ActionRow(title=entry["name"], subtitle=entry.get("room", ""), use_markup=False)
+                row.add_prefix(Gtk.Image(icon_name="network-server-symbolic"))
+                button = Gtk.Button(label=tr("Connect", "Verbinden"), valign=Gtk.Align.CENTER)
+                button.add_css_class("suggested-action")
+                button.connect("clicked", lambda _b, e=entry: self.confirm_connect(e))
+                row.add_suffix(button)
+                self.found_group.add(row)
+                self.found_rows.append(row)
+            if not found:
+                row = self.info_row(tr("No server found", "Kein Server gefunden"))
+                self.found_group.add(row)
+                self.found_rows.append(row)
+            self.found_group.add(self.address_row)
+            if self.connect_to:
+                for entry in found:
+                    if entry["name"] == self.connect_to:
+                        self.connect_to = None
+                        self.confirm_connect(entry)
+            return GLib.SOURCE_REMOVE
+        threading.Thread(target=work, daemon=True).start()
+
+    def connect_address(self, address):
+        if not address:
+            return
+
+        def work():
+            try:
+                pem = server.fetch_certificate(address, timeout=8)
+                entry = {"name": address, "connect": address, "fingerprint": server.pem_fingerprint(pem)}
+            except server.ServerError as error:
+                GLib.idle_add(self.show_message, error.text(german_ui()))
+                return
+            GLib.idle_add(self.confirm_connect, entry)
+        threading.Thread(target=work, daemon=True).start()
+
+    def confirm_connect(self, entry):
+        """The security notice with the code, and the server's admin
+        password; nothing has to be done at the server."""
+        dialog = Adw.AlertDialog(
+            heading=tr("Is this the right server?", "Ist das der richtige Server?"),
+            body=tr("{}\nThe same code is on the page Server of Device setup on the server.",
+                    "{}\nDerselbe Code steht in der Geräte-Einrichtung des Servers auf der Seite Server.")
+            .format(entry["name"]))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        code = Gtk.Label(label=server.short_code(entry["fingerprint"]))
+        code.add_css_class("monospace")
+        code.add_css_class("title-2")
+        box.append(code)
+        password = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True,
+                                     placeholder_text=tr("Admin password of the server", "Admin-Passwort des Servers"))
+        password.update_property([Gtk.AccessibleProperty.LABEL], [tr("Admin password of the server",
+                                                                       "Admin-Passwort des Servers")])
+        box.append(password)
+        dialog.set_extra_child(box)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("connect", tr("Connect", "Verbinden"))
+        dialog.set_response_appearance("connect", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("connect")
+        dialog.connect("response", lambda _d, response: response == "connect"
+                       and self.pair(entry, password.get_text()))
+        dialog.present(self)
+        GLib.idle_add(password.grab_focus)
+
+    def pair(self, entry, password):
+        def work():
+            process = subprocess.run(["pkexec", APPLY, "--pair-server", entry["connect"], entry["fingerprint"]],
+                                     input=password + "\n", capture_output=True, text=True)
+            GLib.idle_add(done, process)
+
+        def done(process):
+            if process.returncode == 0:
+                self.start_page = "server"
+                self.build()
+                self.show_message(tr("Connected with {}.", "Verbunden mit {}.").format(entry["name"]))
+            elif process.returncode in (126, 127):
+                self.show_message(tr("Not authorised.", "Nicht berechtigt."))
+            else:
+                lines = [line for line in process.stderr.splitlines() if line.strip()]
+                self.show_message(lines[-1].removeprefix("Error: ") if lines else tr("Failed.", "Fehlgeschlagen."))
+            return GLib.SOURCE_REMOVE
+        threading.Thread(target=work, daemon=True).start()
+
     # --- Changes -------------------------------------------------------------------
 
     def changes(self):
@@ -679,10 +877,15 @@ class SetupWindow(Adw.ApplicationWindow):
         room, number = self.room.get_text().strip(), self.number.get_text().strip()
         role = "teacher" if self.teacher.get_active() else "pupil"
         login = "screen" if self.login.get_selected() == 1 else "automatic"
+        server_role = self.server_switch.get_active() if "server" in PAGES else None
+        server_changed = server_role is not None and server_role != bool(self.roles.get("server"))
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
                 or role != (self.device.get("role") or "pupil")
-                or login != (self.device.get("login") or "automatic")):
+                or login != (self.device.get("login") or "automatic") or server_changed):
             package["device"] = {"version": 1, "room": room, "number": number, "role": role, "login": login}
+            if server_changed:
+                # Kept as an explicit true or false: it wins over server.json's rule.
+                package["device"]["server"] = server_role
         if self.admin_password.get_text():
             package["admin"] = {"version": 1, "password": self.admin_password.get_text()}
         wifi = self.network.get("wifi") or {}
@@ -803,7 +1006,8 @@ class SetupWindow(Adw.ApplicationWindow):
                  "desktop": tr("desktop (desktop.json)", "Desktop (desktop.json)"),
                  "rooms": tr("rooms and printers (rooms.json)", "Räume und Drucker (rooms.json)"),
                  "netdrives": tr("network drives (netdrives.json)", "Netzlaufwerke (netdrives.json)"),
-                 "classroom": tr("school key (classroom.json)", "Schulschlüssel (classroom.json)")}
+                 "classroom": tr("school key (classroom.json)", "Schulschlüssel (classroom.json)"),
+                 "server": tr("pairing key (server.json)", "Verbindungsschlüssel (server.json)")}
         applied = [names[t] for t in names if t in package]
         role = (package.get("device") or {}).get("role")
         login = (package.get("device") or {}).get("login")
@@ -818,7 +1022,7 @@ class SetupWindow(Adw.ApplicationWindow):
             kept.append(tr("the teacher PC setting", "die Einstellung Lehrerrechner"))
         if not login:
             kept.append(tr("the setting at the start", "die Einstellung beim Start"))
-        kept += [names[t] for t in ("network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom")
+        kept += [names[t] for t in ("network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server")
                  if t not in package]
         lines = [tr("From the stick: ", "Vom Stick: ") + (", ".join(applied) or tr("nothing", "nichts")) + ".",
                  tr("Stays as it is: ", "Bleibt, wie es ist: ") + ", ".join(kept) + ".",
@@ -856,8 +1060,9 @@ def main():
         page = args[args.index("--page") + 1]
     if "--read-stick" in args:
         stick = args[args.index("--read-stick") + 1]
+    connect = args[args.index("--connect") + 1] if "--connect" in args else None
     app = Adw.Application(application_id=APP_ID)
-    app.connect("activate", lambda app: SetupWindow(app, page, stick, confirm).present())
+    app.connect("activate", lambda app: SetupWindow(app, page, stick, confirm, connect).present())
     return app.run([sys.argv[0]])
 
 
