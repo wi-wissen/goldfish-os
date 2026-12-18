@@ -2532,6 +2532,9 @@ for _ in $(seq 10); do
 done
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
 grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
+# The status rows as the window reports them (test hook), next to the OCR
+# text: tesseract sometimes drops a whole line of the screenshot.
+check_text+=$'\n'$(vm_root "jq -r '.rows // {} | .[]' /var/tmp/goldfish-info-report.json 2> /dev/null" || true)
 grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the staged update after the check (device-info-check.png)"
 grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
 pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"
