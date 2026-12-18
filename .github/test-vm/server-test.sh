@@ -266,7 +266,7 @@ echo "$announced" | jq . > "$artifacts/2-discover.json"
 echo "$announced" | jq -e '.[] | select(.name == "r12-01" and (.roles | index("server")) and .fingerprint == "'"$server_fp"'")' > /dev/null ||
     fail "the device does not find r12-01 by mDNS with the role server and its certificate (2-discover.json)"
 server_code=$(vm_root server "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_server as s; print(s.short_code(open(s.FINGERPRINT_FILE).read().strip()))'")
-[[ "$server_code" =~ ^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$ ]] || fail "the server's code ${server_code} is not four groups of four characters"
+[[ "$server_code" =~ ^[A-Z2-7]{4}\ [A-Z2-7]{4}\ [A-Z2-7]{4}\ [A-Z2-7]{4}$ ]] || fail "the server's code ${server_code} is not four groups of four characters"
 pass "r12-01 took the server role by itself (name in server.json): service, port 47110, key folder 0700, mDNS with name, roles and certificate, code ${server_code}"
 
 wait_for_desktop server

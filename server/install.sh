@@ -30,8 +30,11 @@ done
 install -D -m 0644 "$src/goldfish_server.py" /usr/lib/goldfish/goldfish_server.py
 python3 -c 'import sys; sys.path.insert(0, "/usr/lib/goldfish"); import goldfish_server'
 # libcrypt for the admin password check (yescrypt hashes of /etc/shadow).
-python3 -c 'import ctypes, ctypes.util; c = ctypes.CDLL(ctypes.util.find_library("crypt")); c.crypt.restype = ctypes.c_char_p
-assert c.crypt(b"x", b"$y$j9T$abcdefghijklmnopqrstu$").startswith(b"$y$")'
+python3 -c 'import ctypes, ctypes.util; c = ctypes.CDLL(ctypes.util.find_library("crypt"))
+c.crypt.restype = c.crypt_gensalt.restype = ctypes.c_char_p
+c.crypt_gensalt.argtypes = [ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p, ctypes.c_int]
+h = c.crypt(b"x", c.crypt_gensalt(b"$y$", 0, None, 0))
+assert h.startswith(b"$y$") and c.crypt(b"x", h) == h'
 
 for unit in goldfish-server.service goldfish-server-client.service; do
     install -D -m 0644 "$src/system/$unit" "/usr/lib/systemd/system/$unit"
