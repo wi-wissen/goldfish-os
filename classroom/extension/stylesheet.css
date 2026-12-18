@@ -25,13 +25,23 @@
   color: #FFB000;
 }
 
-/* "Fernsteuerung aktiv": the teacher has keyboard and mouse. */
-.goldfish-classroom-controlled {
-  background-color: #F5821F;
+/* "Fernsteuerung aktiv": keyboard and mouse are remote. The pill is the
+   panel button's own background, drawn as GNOME Shell draws its hover
+   (an inset box shadow inside the button's transparent border), so it has
+   the same height, margin and radius as the hover of the other items,
+   also in Dash to Panel. */
+#panel .panel-button.goldfish-classroom-controlled,
+#panel .panel-button.goldfish-classroom-controlled:hover,
+#panel .panel-button.goldfish-classroom-controlled:active,
+#panel .panel-button.goldfish-classroom-controlled:checked,
+#panel .panel-button.goldfish-classroom-controlled:focus {
+  box-shadow: inset 0 0 0 100px #F5821F;
   color: #1B2B4B;
-  border-radius: 99px;
-  padding: 0 10px;
   font-weight: bold;
+}
+
+#panel .panel-button.goldfish-classroom-controlled:hover {
+  box-shadow: inset 0 0 0 100px #F79A4C;
 }
 
 .goldfish-classroom-controlled .goldfish-classroom-indicator-icon {

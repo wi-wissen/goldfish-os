@@ -9,10 +9,13 @@
 //           all input (Main.pushModal with Shell.ActionMode.NONE: no
 //           keyboard shortcut, no overview, no notification gets through).
 //           Open windows stay as they are underneath.
-//   Viewed  one indicator in the panel, "Fernansicht aktiv", while a
-//           controlling device is connected. A click on it opens the signs
-//           ("Melden") and tells about the blocks (internet, network
-//           drives): controls.js.
+//   Connected  one indicator in the panel while a controlling device is
+//           connected. A click on it opens the signs ("Melden") and tells
+//           about the blocks (internet, network drives): controls.js. While
+//           no pictures are taken (the teacher's window is minimised), it
+//           shows only the raised hand of "Melden" (or the raised sign).
+//   Viewed  pictures of the screen are taken: the indicator says
+//           "Fernansicht aktiv".
 //   Controlled  the same indicator (same menu) says "Fernsteuerung aktiv", in
 //           orange, while a controlling device has keyboard and mouse
 //           (large view in mode control).
@@ -81,13 +84,23 @@ class GoldfishClassroomIndicator extends PanelMenu.Button {
         this.add_child(box);
     }
 
-    setControlled(value) {
-        this._label.text = value ? TEXT.controlled : TEXT.viewed;
-        this._icon.icon_name = value ? 'input-mouse-symbolic' : 'screen-shared-symbolic';
-        if (value)
-            this._box.add_style_class_name('goldfish-classroom-controlled');
+    // VIEWED: pictures are taken; CONTROLLED: keyboard and mouse too; SIGN:
+    // the raised sign, shown while no pictures are taken.
+    setState(viewed, controlled, sign) {
+        this._label.visible = viewed;
+        this._label.text = controlled ? TEXT.controlled : TEXT.viewed;
+        if (controlled)
+            this._icon.icon_name = 'input-mouse-symbolic';
+        else if (viewed)
+            this._icon.icon_name = 'screen-shared-symbolic';
         else
-            this._box.remove_style_class_name('goldfish-classroom-controlled');
+            this._icon.icon_name = `io.github.wi_wissen.GoldfishOS.Classroom-sign-${sign || 'question'}-symbolic`;
+        // The orange pill is the panel button itself, so that it has the
+        // height, margin and radius of the other items' hover background.
+        if (controlled)
+            this.add_style_class_name('goldfish-classroom-controlled');
+        else
+            this.remove_style_class_name('goldfish-classroom-controlled');
     }
 });
 
@@ -146,7 +159,7 @@ export default class GoldfishClassroomExtension extends Extension {
         Main.layoutManager.disconnect(this._monitorsId);
         Main.uiGroup.disconnect(this._childId);
         this._unlock();
-        this._setViewed(false, false);
+        this._setViewed(false, false, false);
         this._controls.destroy();
         this._controls = null;
         this._injections.clear();
@@ -164,23 +177,25 @@ export default class GoldfishClassroomExtension extends Extension {
             this._lock();
         else
             this._unlock();
-        this._setViewed(this._property('Viewed'), this._property('Controlled'));
+        this._setViewed(this._property('Connected') || this._property('Viewed'), this._property('Viewed'),
+            this._property('Controlled'));
         this._controls.sync(this._proxy, this._indicator);
     }
 
     // --- "Fernansicht aktiv" ---------------------------------------------------
 
-    _setViewed(value, control) {
+    _setViewed(connected, value, control) {
+        value = connected && value;
         control = value && control;
-        if (value && !this._indicator) {
+        if (connected && !this._indicator) {
             this._indicator = new Indicator();
             // In the right part of the panel, next to the clock.
             Main.panel.addToStatusArea(this.uuid, this._indicator, 0, 'right');
-        } else if (!value && this._indicator) {
+        } else if (!connected && this._indicator) {
             this._indicator.destroy();
             this._indicator = null;
         }
-        this._indicator?.setControlled(control);
+        this._indicator?.setState(value, control, this._property('Sign') || '');
         if (viewed !== value) {
             viewed = value;
             Main.panel.statusArea.quickSettings?._remoteAccess?._sync?.();

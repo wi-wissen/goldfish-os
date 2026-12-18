@@ -93,6 +93,8 @@ install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom-symbolic
     /usr/share/icons/hicolor/symbolic/apps/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg
 # The signs ("Melden"), for the app and the extension.
 install -m 0644 "$src"/icons/signs/*.svg /usr/share/icons/hicolor/symbolic/apps/
+# The blocks' own icon (the drives struck through), for the app and the extension.
+install -m 0644 "$src"/icons/blocks/*.svg /usr/share/icons/hicolor/symbolic/apps/
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
 # The GNOME Shell extension: lock cover, the indicator ("Fernansicht
