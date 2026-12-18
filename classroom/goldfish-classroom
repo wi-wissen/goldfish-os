@@ -211,7 +211,9 @@ class Discovery:
             if address.startswith("fe80:"):
                 try:
                     address += "%" + socket.if_indextoname(interface)
-                except OSError:
+                except OSError:   # the interface went away: as not found
+                    if failed:
+                        failed()
                     return
             values = {}
             for entry in txt:

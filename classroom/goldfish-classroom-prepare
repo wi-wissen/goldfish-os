@@ -94,6 +94,18 @@ def load_key():
     return "\n".join(line.strip() for line in doc.data["private_key"].strip().splitlines()) + "\n"
 
 
+def host_key_valid():
+    """Whether the SSH host key and its public half are there and match."""
+    try:
+        derived = subprocess.run(["ssh-keygen", "-y", "-f", SYSTEM_HOST_KEY], capture_output=True, text=True,
+                                 stdin=subprocess.DEVNULL, timeout=10)
+        with open(SYSTEM_HOST_KEY + ".pub", encoding="utf-8") as f:
+            public = f.read().split()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return derived.returncode == 0 and derived.stdout.split()[:2] == public[:2] and len(public) >= 2
+
+
 def main():
     if os.geteuid() != 0:
         print("goldfish-classroom-prepare must run as root.", file=sys.stderr)
@@ -123,9 +135,16 @@ def main():
 
     # Pupil side: sshd accepts the school's key only, for the forced command.
     write(gc.AUTHORIZED_KEYS, f"restrict {public}\n", 0o644)
-    if not os.path.exists(SYSTEM_HOST_KEY + ".pub"):
-        print(f"{SYSTEM_HOST_KEY}.pub is missing (sshd-keygen@ed25519.service).", file=sys.stderr)
-        return 1
+    if not host_key_valid():
+        # Empty or cut off (power lost while it was written) or missing:
+        # sshd could not use it. A new one; the controlling device trusts
+        # the certificate made below, not the key.
+        print(f"{SYSTEM_HOST_KEY} is missing or damaged: making a new one.", file=sys.stderr)
+        for path in (SYSTEM_HOST_KEY, SYSTEM_HOST_KEY + ".pub"):
+            if os.path.lexists(path):
+                os.remove(path)
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", SYSTEM_HOST_KEY],
+                       check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     shutil.copyfile(SYSTEM_HOST_KEY + ".pub", gc.HOST_PUB)
     os.chmod(gc.HOST_PUB, 0o644)
     name = socket.gethostname()
