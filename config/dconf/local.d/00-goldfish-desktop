@@ -71,10 +71,11 @@ logout=@as []
 tap-to-click=true
 
 [org/gnome/shell]
-# The taskbar (Dash to Panel) and the start menu (ArcMenu). Locked for the
+# The taskbar (Dash to Panel), the start menu (ArcMenu) and Goldfish's
+# goldfish-desktop-start (the session starts on the desktop). Locked for the
 # shared account (schule.d/locks/), so that they cannot be switched off;
 # user-installed extensions are not allowed.
-enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com']
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'goldfish-desktop-start@wi-wissen.github.io']
 disabled-extensions=@as []
 disable-user-extensions=false
 allow-extension-installation=false

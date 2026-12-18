@@ -13,7 +13,10 @@ arcmenu-hotkey-overlay-key-enabled=true
 # icon padding of 4 = 40 pixels).
 menu-button-icon='/usr/share/icons/hicolor/scalable/apps/goldfish-os-start.svg'
 menu-button-icon-size=40
-# Start on the desktop, not in GNOME's overview.
+# Start on the desktop, not in GNOME's overview. Only ArcMenu does this (it
+# is enabled before Dash to Panel); it works only when ArcMenu is enabled
+# before the shell's startup completes, so the extension
+# goldfish-desktop-start closes the overview in the other case.
 hide-overview-on-startup=true
 # No "ArcMenu has been updated" notification and no "new app" markers: the
 # home of the shared account is new at every boot.
