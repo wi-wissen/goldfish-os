@@ -21,7 +21,10 @@ compared with the one the build saw. Host results: "ok", "certificate" (the
 certificate was rejected), "dns" (the name was not found), "unreachable" (no
 connection, a reset or a timeout), "http" (another HTTP status, for example
 a block page). A source with a failing host is a problem in the format of
-goldfish_common.problem_text.
+goldfish_common.problem_text; its "hosts" are only the hosts that failed
+(each once), and "failed" lists them with their results. Every result other
+than "ok" counts as failed, a timeout too: such a host is named, as it may
+be what the web filter blocks.
 
 The configuration package can change the app list (apps.json). Its
 entries that the image's list does not have are added to the sources when
@@ -188,19 +191,19 @@ def check_sources(sources, titles=None, app_ids=None, role=None, timeout=TIMEOUT
         results = list(pool.map(lambda job: check_host(job[1], timeout), jobs))
     problems, lines = [], []
     for source in chosen:
-        failed = None
+        failed = []
         for (s, host), (result, status, detail) in zip(jobs, results):
             if s is not source:
                 continue
             lines.append(f"{source['name']}: {host['host']} ({host['url']}): {result}"
                          + (f", HTTP {status}" if status else "") + (f": {detail}" if detail else ""))
-            if result != "ok" and failed is None:
-                failed = (host["host"], result, status)
+            if result != "ok" and host["host"] not in [f["host"] for f in failed]:
+                failed.append({"host": host["host"], "result": result, "status": status})
         if failed:
             problems.append({
                 "kind": "source", "source": source["name"], "role": source.get("role", "apps"),
-                "host": failed[0], "result": failed[1], "status": failed[2],
-                "hosts": [h["host"] for h in source.get("hosts", [])],
+                "host": failed[0]["host"], "result": failed[0]["result"], "status": failed[0]["status"],
+                "hosts": [f["host"] for f in failed], "failed": failed,
                 "apps": [titles.get(a) or {"C": a.rsplit(".", 1)[-1]} for a in source.get("apps", [])],
             })
     return problems, len(jobs), lines

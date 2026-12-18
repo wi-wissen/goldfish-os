@@ -2662,11 +2662,12 @@ grep -q 'While fetching https://untrusted.goldfish.test:8443/summary.idx: \[60\]
 # Device Info shows the same, in both accounts' languages.
 as_schule "goldfish-device-info --text" | tee "$artifacts/device-info-missing-apps.txt"
 if ! grep -q '^Noch nicht installierte Apps: ' "$artifacts/device-info-missing-apps.txt" ||
-    ! grep -q 'Die Quelle untrusted.goldfish.test ist nicht erreichbar: das Zertifikat von untrusted.goldfish.test wurde abgelehnt' "$artifacts/device-info-missing-apps.txt"; then
+    ! grep -q 'Grund: Der Webfilter lehnt das Zertifikat von untrusted.goldfish.test ab.' "$artifacts/device-info-missing-apps.txt" ||
+    ! grep -q '^Freizugeben: untrusted.goldfish.test$' "$artifacts/device-info-missing-apps.txt"; then
     fail "Device Info does not show the source that cannot be reached and why"
 fi
 vm_ssh "LANG=en_US.UTF-8 goldfish-device-info --text" | tee -a "$artifacts/device-info-missing-apps.txt" |
-    grep -q 'The source untrusted.goldfish.test cannot be reached: the certificate of untrusted.goldfish.test was rejected' ||
+    grep -q 'Why: The web filter rejects the certificate of untrusted.goldfish.test.' ||
     fail "Device Info in English does not show the source that cannot be reached and why"
 [ "$(vm_ssh cat /var/lib/goldfish/apps-failure-shown)" = "$(vm_ssh date +%F)" ] || fail "the day of the failure notice is not recorded"
 [ "$(vm_ssh systemctl show goldfish-apps.service --property=SubState --value)" = auto-restart ] ||

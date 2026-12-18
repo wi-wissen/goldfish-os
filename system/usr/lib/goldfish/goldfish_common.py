@@ -220,19 +220,35 @@ def problem_details(problem, german_text):
     names = [title_text(x, german_text) for x in problem.get("apps") or []]
     kind = problem.get("kind")
     if kind == "source":
-        what = host_problem_text(problem.get("result"), problem.get("host", "?"),
-                                 problem.get("status"), german_text)
-        source = problem.get("source", "?")
         if problem.get("role") == "image":
             missing = t("installation and updates of the system", "Installation und Updates des Systems")
         else:
             missing = ", ".join(names) or "?"
-        hosts = problem.get("hosts") or [problem.get("host", "?")]
-        return "\n".join([
-            t("Missing: ", "Fehlt: ") + missing,
-            t("Why: The source {} cannot be reached: {}.", "Grund: Die Quelle {} ist nicht erreichbar: {}.").format(source, what),
-            t("The school's web filter must let through:", "Der Webfilter der Schule muss durchlassen:"),
-            *("• " + host for host in hosts)])
+        # Only the hosts that failed (older states: the first failed host).
+        failed = problem.get("failed") or [{"host": problem.get("host", "?"), "result": problem.get("result"),
+                                            "status": problem.get("status")}]
+        hosts = []
+        for f in failed:
+            if f["host"] not in hosts:
+                hosts.append(f["host"])
+        reasons = []
+        for result in dict.fromkeys(f["result"] for f in failed):
+            group = ", ".join(f["host"] for f in failed if f["result"] == result)
+            status = next((f.get("status") for f in failed if f["result"] == result), None) or "?"
+            reasons.append({
+                "certificate": t(f"The web filter rejects the certificate of {group}.",
+                                 f"Der Webfilter lehnt das Zertifikat von {group} ab."),
+                "dns": t(f"{group} is not found (DNS).", f"{group} wird nicht gefunden (DNS)."),
+                "unreachable": t(f"No connection to {group}.", f"Keine Verbindung zu {group}."),
+                "http": t(f"{group} answers with error {status} (perhaps a block page of the web filter).",
+                          f"{group} antwortet mit Fehler {status} (vielleicht eine Sperrseite des Webfilters)."),
+            }.get(result, f"{group}: {result}."))
+        lines = [t("Missing: ", "Fehlt: ") + missing, t("Why: ", "Grund: ") + " ".join(reasons)]
+        if len(hosts) == 1:
+            lines.append(t("To allow: ", "Freizugeben: ") + hosts[0])
+        else:
+            lines += [t("To allow:", "Freizugeben:"), *("• " + host for host in hosts)]
+        return "\n".join(lines)
     if kind == "offline":
         return "\n".join([t("Missing: ", "Fehlt: ") + (", ".join(names) or "?"),
                           t("Why: the device is offline. The apps follow as soon as it is online.",
