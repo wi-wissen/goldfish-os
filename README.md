@@ -581,9 +581,7 @@ The version, the build date and the Git commit are recorded
   configuration `/run/gdm/custom.conf` at every boot, before the login screen starts;
   the image's `/etc/gdm/custom.conf` is not changed).
 - **After logging out** the login screen lists *Schule*, *Administrator* and any
-  further accounts. A click on *Schule* signs in at once, without a password; nothing
-  signs in by itself. **Logging out does not reset `schule`; a restart does.** Whoever
-  signs in as *Schule* after a log out sees what the previous person left.
+  further accounts. A click on *Schule* signs in without a password.
 - **Power buttons.** The login screen shows *Neu starten* and *Ausschalten* at the bottom
   right (the extension `goldfish-greeter-power@wi-wissen.github.io`, which runs only on
   the login screen; labels from GNOME's translations). They act at once, without a
