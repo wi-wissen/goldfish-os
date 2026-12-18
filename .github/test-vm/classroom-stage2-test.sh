@@ -13,7 +13,8 @@
 #   check 32i drive lock: a drive of "Meine Dateien" (Samba of check 30)
 #             mounted as schule is disconnected; the sign-in window says
 #             "Die Laufwerke sind gerade gesperrt." (only with section netdrives)
-#   check 32j signs: schule raises a sign, the controlling device gets it
+#   check 32j signs: schule raises a sign, the controlling device gets it;
+#             the user of "Meine Dateien" (SetUser, only schule) too
 #   check 32k restart from the controlling device while a program of schule
 #             blocks shutting down (inhibitor): the device restarts at once;
 #             afterwards no block and no lock (runtime only); Wake-on-LAN is
@@ -153,7 +154,16 @@ cr_32j() {
     grep -q '"sign": "question"' "$artifacts/classroom-signs.txt" || fail "the controlling device did not get the sign (classroom-signs.txt)"
     sleep 2
     [ "$(cr_prop Sign)" = 's ""' ] || fail "the sign stayed after the controlling device went away"
-    pass "check 32j: schule raised \"Frage\", the controlling device got it; gone when it disconnected (classroom-signs.txt)"
+    # Who is signed in to "Meine Dateien" (netdrives calls SetUser), for
+    # the tile in the teacher's overview; only schule may say it.
+    as_schule "busctl call ${cr_bus} SetUser s anna" > "$artifacts/classroom-user-schule.txt" 2>&1 ||
+        fail "schule could not set the user (classroom-user-schule.txt)"
+    vm_root "busctl call ${cr_bus} SetUser s mallory" >> "$artifacts/classroom-user-schule.txt" 2>&1 &&
+        fail "root (not schule) could set the user"
+    cr_peer classroom-user wait:3 || true
+    as_schule "busctl call ${cr_bus} SetUser s ''" > /dev/null 2>&1 || true
+    grep -q '"user": "anna"' "$artifacts/classroom-user.txt" || fail "the controlling device did not get the user (classroom-user.txt)"
+    pass "check 32j: schule raised \"Frage\", the controlling device got it; gone when it disconnected; the user of \"Meine Dateien\" reaches the controlling device, only schule can set it (classroom-signs.txt, classroom-user.txt)"
 }
 
 cr_32k() {
