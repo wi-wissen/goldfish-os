@@ -1,10 +1,3 @@
-/* Goldfish OS: the power buttons on the login screen. */
-.goldfish-greeter-power {
-  spacing: 12px;
-  margin-right: 12px;
-}
-
-.goldfish-greeter-power-button {
-  padding: 9px 18px;
-  font-weight: bold;
-}
+/* Goldfish OS: the power button on the login screen. It takes its size and
+   shape from GNOME's accessibility button (style classes in extension.js),
+   so there is nothing to add here. */
