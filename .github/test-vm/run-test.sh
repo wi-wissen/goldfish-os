@@ -358,6 +358,13 @@ ocr_inverted() { # screenshot
     cat "$artifacts/${1%.png}-inverted.txt"
 }
 
+# The taskbar only, inverted: the light text of an orange indicator pill.
+ocr_taskbar() { # screenshot
+    image_tool taskbar-inverted "$artifacts/$1" "$work/ocr.png"
+    tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/${1%.png}-taskbar.txt" || true
+    cat "$artifacts/${1%.png}-taskbar.txt"
+}
+
 # Closes a Flatpak app of schule.
 close_app() { # app-id
     as_schule "flatpak kill $1" 2> /dev/null || true

@@ -16,6 +16,10 @@
     image-tool.py enlarge-inverted IN.png OUT.png
         The same in grey with dark and light swapped, for light text on a
         coloured button, which tesseract misses otherwise.
+    image-tool.py taskbar-inverted IN.png OUT.png
+        The taskbar (the bottom 50 pixels) at three times its size, in grey
+        with dark and light swapped: white text on the orange pill of the
+        classroom indicator, which tesseract misses on the whole screen.
     image-tool.py enlarge-box IN.png OUT.png LEFT TOP RIGHT BOTTOM
         The same for a part of the picture only (pixels), so that text beside
         it (for example a web page behind a menu) does not run into the text
@@ -105,6 +109,11 @@ def main(args):
     elif len(args) == 3 and args[0] == "enlarge-inverted":
         image = ImageOps.invert(Image.open(args[1]).convert("L"))
         image.resize((image.size[0] * 2, image.size[1] * 2), Image.LANCZOS).save(args[2])
+    elif len(args) == 3 and args[0] == "taskbar-inverted":
+        image = Image.open(args[1]).convert("L")
+        width, height = image.size
+        image = ImageOps.invert(image.crop((0, height - 50, width, height)))
+        image.resize((width * 3, 150), Image.LANCZOS).save(args[2])
     elif len(args) == 3 and args[0] == "module-tint" and args[1] in MODULE_TINTS:
         print(module_tint(args[1], args[2]))
     else:

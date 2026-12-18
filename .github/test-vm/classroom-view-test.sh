@@ -105,15 +105,15 @@ cr_32l() {
     viewer=$!
     sleep 7
     screenshot classroom-controlled.png
-    notice=$(ocr classroom-controlled.png)
+    notice=$(ocr_taskbar classroom-controlled.png)
     notice_at=$(cr_notice_at classroom-controlled.png)
     wait "$viewer" || true
     sleep 4
     wake_screen
     screenshot classroom-control-ended.png
-    ended=$(ocr classroom-control-ended.png)
+    ended=$(ocr classroom-control-ended.png; ocr_taskbar classroom-control-ended.png)
     grep -q "Lehrkraft steuert" <<< "$notice" ||
-        fail "the pupil's top bar does not say \"Lehrkraft steuert\" while controlled (classroom-controlled.png)"
+        fail "the pupil's taskbar does not say \"Lehrkraft steuert\" while controlled (classroom-controlled.png)"
     [ -n "$notice_at" ] || fail "\"Lehrkraft steuert\" is not orange in the taskbar (classroom-controlled.png)"
     grep -q "Lehrkraft\|Fernansicht" <<< "$ended" &&
         fail "\"Lehrkraft steuert\" or \"Fernansicht aktiv\" stays after the view ended (classroom-control-ended.png)"
@@ -207,7 +207,7 @@ cr_32n() {
     sleep 8
     screenshot classroom-combo-controlled.png
     at=$(cr_notice_at classroom-combo-controlled.png)
-    notice=$(ocr classroom-combo-controlled.png)
+    notice=$(ocr_taskbar classroom-combo-controlled.png)
     raised=$(as_schule "busctl call ${cr_bus} SetSign s question 2>&1" || true)
     if [ -n "$at" ]; then
         # The teacher's click on the pupil's indicator, through the control.
