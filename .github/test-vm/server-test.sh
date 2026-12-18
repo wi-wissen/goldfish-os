@@ -5,14 +5,16 @@
 #
 #   server-test.sh IMAGE WORKDIR
 #
-# Installs IMAGE once with bootc install to-disk and copies the disk for two
-# VMs on one virtual network: a bridge on the runner (gfbr0, 192.168.77.1)
+# Installs IMAGE once with bootc install to-disk and copies the disk for
+# three VMs on one virtual network: a bridge on the runner (gfbr0, 192.168.77.1)
 # with DHCP (dnsmasq) and NAT to the internet. Both VMs get the same
 # server.json (a pairing key made here for this run, "server": "r12-01").
 #
 #   r12-01  the server VM: its name equals "server", so it takes the role by
 #           itself
 #   r12-02  the device VM: started first, before the server VM is there
+#   r13-01  a second school server (switch Schulserver on, server.json
+#           without a name), started only for check 8
 #
 # Checks (PASS/FAIL lines; the first FAIL ends the test):
 #   1. the device VM, alone, is not paired and retries
@@ -28,6 +30,9 @@
 #   7. the app Schulserver, page Geraete: name, room, seat, MAC, model,
 #      image version, last seen of the device; the CSV export has the same
 #      values
+#   8. server.json without "server": the device pairs with the VM where
+#      Schulserver is switched on; with a second such VM (r13-01) it pairs
+#      with neither and Device setup says so
 #
 # Test-only changes as in migration-test.sh: serial console, SSH, the apps
 # are not installed. Screenshots and logs end up in WORKDIR/artifacts.
@@ -45,9 +50,9 @@ echo "::add-mask::${pairing_key}"
 
 bridge=gfbr0
 net=192.168.77
-declare -A ip=([server]=$net.11 [device]=$net.12)
-declare -A mac=([server]=52:54:00:77:00:11 [device]=52:54:00:77:00:12)
-declare -A name=([server]=r12-01 [device]=r12-02)
+declare -A ip=([server]=$net.11 [device]=$net.12 [second]=$net.13)
+declare -A mac=([server]=52:54:00:77:00:11 [device]=52:54:00:77:00:12 [second]=52:54:00:77:00:13)
+declare -A name=([server]=r12-01 [device]=r12-02 [second]=r13-01)
 
 log() { echo "==> $*"; }
 passes=0
@@ -120,7 +125,7 @@ unpair_device() {
     vm_root device "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json"
 }
 finish() {
-    for vm in server device; do
+    for vm in server device second; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
         vm_root "$vm" "cat /var/lib/goldfish-server/devices.json 2> /dev/null | jq 'map_values(del(.token_sha256))'" > "$artifacts/devices-$vm.json" 2>&1 || true
     done
@@ -136,7 +141,7 @@ log "bridge ${bridge} with DHCP and NAT"
 sudo ip link add "$bridge" type bridge
 sudo ip addr add "$net.1/24" dev "$bridge"
 sudo ip link set "$bridge" up
-for vm in server device; do
+for vm in server device second; do
     sudo ip tuntap add dev "gftap-$vm" mode tap
     sudo ip link set "gftap-$vm" master "$bridge"
     sudo ip link set "gftap-$vm" up
@@ -154,6 +159,7 @@ dns=$(resolvectl dns 2> /dev/null | grep -oE '([0-9]+\.){3}[0-9]+' | grep -v '^1
 sudo dnsmasq --interface="$bridge" --bind-interfaces --except-interface=lo --port=0 \
     --dhcp-range="$net.100,$net.200,12h" \
     --dhcp-host="${mac[server]},${ip[server]}" --dhcp-host="${mac[device]},${ip[device]}" \
+    --dhcp-host="${mac[second]},${ip[second]}" \
     --dhcp-option="option:dns-server,${dns:-8.8.8.8}" \
     --pid-file="$work/dnsmasq.pid" --log-dhcp --log-facility="$work/dnsmasq.log"
 
@@ -179,10 +185,10 @@ put_file() { # path mode label content
 }
 server_json="{\"version\": 1, \"key\": \"${pairing_key}\", \"server\": \"r12-01\"}
 "
-for vm in server device; do
+for vm in server device second; do
     mv -f "$work/disk.raw" "$work/disk-$vm.raw" 2> /dev/null || cp --sparse=always "$work/disk-server.raw" "$work/disk-$vm.raw"
 done
-for vm in server device; do
+for vm in server device second; do
     loop=$(sudo losetup --find --partscan --show "$work/disk-$vm.raw")
     sudo udevadm settle
     root_part=$(sudo blkid --match-token TYPE=xfs --output device "${loop}"p* | head -n 1)
@@ -191,11 +197,17 @@ for vm in server device; do
     deploy=$(echo /mnt/goldfish/ostree/deploy/default/deploy/*.0)
     setup=/mnt/goldfish/ostree/deploy/default/var/lib/goldfish/setup
     room=${name[$vm]%-*} number=${name[$vm]#*-}
-    put_file "$setup/device.json" 0600 var_lib_t "{\"version\": 1, \"room\": \"${room}\", \"number\": \"${number}\"}
+    # r13-01: the switch Schulserver turned on (explicit in device.json), server.json without a name.
+    switch="" this_server_json=$server_json
+    if [ "$vm" = second ]; then
+        switch=', "server": true' this_server_json="{\"version\": 1, \"key\": \"${pairing_key}\"}
+"
+    fi
+    put_file "$setup/device.json" 0600 var_lib_t "{\"version\": 1, \"room\": \"${room}\", \"number\": \"${number}\"${switch}}
 "
     put_file "$setup/admin.json" 0600 var_lib_t "{\"version\": 1, \"password\": \"${admin_password}\"}
 "
-    put_file "$setup/server.json" 0600 var_lib_t "$server_json"
+    put_file "$setup/server.json" 0600 var_lib_t "$this_server_json"
     sudo chmod 0700 "$setup"
     sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$(dirname "$setup")"
     sudo ln -s /usr/lib/systemd/system/sshd.service "$deploy/etc/systemd/system/multi-user.target.wants/sshd.service"
@@ -213,7 +225,7 @@ done
 start_vm() {
     cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars-$1.fd"
     sudo qemu-system-x86_64 \
-        -name "goldfish-$1" -machine q35,accel=kvm -cpu host -smp 2 -m 4096 \
+        -name "goldfish-$1" -machine q35,accel=kvm -cpu host -smp 2 -m 3584 \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file="$work/vars-$1.fd" \
         -drive file="$work/disk-$1.raw",format=raw,if=virtio,cache=unsafe \
@@ -400,5 +412,44 @@ assert any(r["name"] == "r12-01" for r in rows), "the server itself is missing"
 print("CSV row of r12-02:", row)
 EOF
 pass "Geräte shows r12-02 with room r12, seat 02, MAC ${dev_mac}, model ${dev_model}, version ${dev_version}, last seen $(jq -r .last_seen <<< "$row"); the CSV export has the same values (7-app-report.json, 7-app-export.csv, app-geraete.png)"
+
+# --- 8. server.json without a name: the switched-on server; two of them ------------------
+
+log "server.json without \"server\""
+nameless_json="{\"version\": 1, \"key\": \"${pairing_key}\"}
+"
+read_stick() { # VM: Read from stick with server.json without a name
+    printf '%s' "$nameless_json" | vm_ssh "$1" "cat > /tmp/goldfish-test-server.json"
+    vm_root "$1" "rm -rf /root/stick && install -d -m 0700 /root/stick &&
+        install -m 0600 /tmp/goldfish-test-server.json /root/stick/server.json && rm /tmp/goldfish-test-server.json &&
+        /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; rm -rf /root/stick"
+}
+# r12-01 keeps the role by its switch (explicit in device.json since check 4).
+read_stick server > "$artifacts/8-read-stick-server.txt" 2>&1 || fail "Read from stick failed on the server VM (8-read-stick-server.txt)"
+for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
+[ "$(vm_ssh server "jq -r .server /var/lib/goldfish/server-roles.json")" = true ] || fail "r12-01 lost the switched-on role (8-read-stick-server.txt)"
+unpair_device
+read_stick device > "$artifacts/8-read-stick-device.txt" 2>&1 || fail "Read from stick failed on the device VM (8-read-stick-device.txt)"
+for _ in $(seq 30); do [ -n "$(pairing)" ] && break; sleep 2; done
+jq -e '.name == "r12-01" and .by == "key"' <<< "$(pairing)" > /dev/null ||
+    fail "with server.json without a name the device did not pair with the switched-on r12-01 (8-read-stick-device.txt)"
+pass "server.json without a name: the device paired by the key with r12-01, where Schulserver is switched on"
+
+log "a second switched-on school server with the key (r13-01)"
+start_vm second
+wait_for_ssh second
+for _ in $(seq 60); do vm_ssh second "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
+[ "$(vm_ssh second "jq -r .server /var/lib/goldfish/server-roles.json")" = true ] || fail "r13-01 does not have the switched-on server role"
+unpair_device
+vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" > "$artifacts/8-two-servers.txt" 2>&1 || true
+device_status | tee -a "$artifacts/8-two-servers.txt"
+[ -z "$(pairing)" ] || fail "the device paired although two school servers have the key (8-two-servers.txt)"
+device_status | jq -e '.last_error | test("Zwei Schulserver|Two school servers")' > /dev/null ||
+    fail "the device does not say that two school servers have the key (8-two-servers.txt)"
+gui device goldfish-test-setup "goldfish-device-setup --page server"
+sleep 10
+screenshot device device-setup-two-servers.png
+gui_stop device goldfish-test-setup
+pass "two switched-on school servers with the key (r12-01, r13-01): the device pairs with neither and Device setup says \"$(device_status | jq -r .last_error)\" (device-setup-two-servers.png)"
 
 echo "All school server checks passed (${passes} PASS)."

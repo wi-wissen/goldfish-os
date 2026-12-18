@@ -759,7 +759,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `number` | text | letters a-z and digits; room and number together at most 62 characters | required |
 | `role` | text | `"teacher"` for the teacher PC of the room (the app *Klassenraum* without a password, see [classroom.json](#classroomjson)), or `"pupil"` | `"pupil"` |
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
-| `cache` | true/false | `true` gives the device the role *Zwischenspeicher* (cache) and announces it in the network | `false` |
+| `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup) and announces it in the network | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
 
 <!-- example: device.json -->
@@ -1043,8 +1043,8 @@ named in `server` takes the role *Schulserver* by itself (at first start and aft
 from stick*; the switch in *Device setup*, stored as `server` in `device.json`, overrides
 it). Every other device with the key finds the school server by mDNS and pairs with it:
 both sides prove the key with HMAC-SHA256 over nonces and the server's certificate
-fingerprint, without sending it. If two school servers prove the key, the device pairs
-with neither. If the server is not there yet, the device tries again at every boot and
+fingerprint, without sending it. Without `server` the school server is the device with the switch *Schulserver* on.
+If two school servers prove the key, the device pairs with neither. If the server is not there yet, the device tries again at every boot and
 update check. Without the file a device pairs only in *Device setup* with the server's
 admin password. **The file holds a secret: whoever has it can pair with the school server
 or pose as it. Keep the stick in a safe place.** The device stores it readable by root
