@@ -2069,7 +2069,10 @@ pass "lid switch: logind suspends on battery and ignores a closed lid on externa
 
 log "check 3a: the check without download two to five minutes after boot"
 deadline=$((SECONDS + 300))
-until vm_ssh test -s /var/lib/goldfish/update-state.json; do
+# The check of this boot: earlier sections may have restarted the VM, so the
+# state file can be from an earlier boot.
+until vm_ssh test -s /var/lib/goldfish/update-state.json &&
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-update-check.service | grep -q '^Check only: '"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-update did not run within 5 minutes after boot"
     sleep 10
 done

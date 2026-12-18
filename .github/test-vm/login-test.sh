@@ -120,9 +120,18 @@ lg_set_login() { # automatic|screen
     apply_json "{\"device\": ${device}}" | tee -a "$artifacts/login-setting.log"
 }
 
+# Removes a further local account. Its processes outlive the end of its
+# session (logind keeps them), so end them first, as an admin does with
+# Settings -> Users.
+lg_remove_user() { # name
+    vm_root "id '$1'" > /dev/null 2>&1 || return 0
+    vm_root "loginctl terminate-user '$1'" > /dev/null 2>&1 || true
+    vm_root "for i in \$(seq 30); do pgrep -u '$1' > /dev/null || break; sleep 1; done; pkill -KILL -u '$1' || true; sleep 1; userdel -r '$1'"
+}
+
 # Back to automatic login, with a session of schule (after a failed check).
 lg_restore() {
-    vm_root "userdel -r lgthird" > /dev/null 2>&1 || true
+    lg_remove_user lgthird > /dev/null 2>&1 || true
     if [ "$(vm_ssh "jq -r '.login // \"automatic\"' /etc/goldfish/config/device.json")" != automatic ]; then
         lg_set_login automatic || true
         reboot_vm
@@ -229,6 +238,12 @@ lg_login_setting_check() {
         fail "GDM's runtime configuration does not switch automatic login off (login-gdm-runtime.txt)"
     [ "$(vm_ssh "grep -c '^AutomaticLoginEnable=True' /etc/gdm/custom.conf")" = 1 ] || fail "the image's /etc/gdm/custom.conf was changed"
     reboot_vm
+    # What GDM found at this start: the runtime file, its SELinux label and
+    # GDM's own messages (denials included), for the case it signs in anyway.
+    vm_root "ls -lZd /run/gdm /run/gdm/custom.conf; cat /run/gdm/custom.conf; journalctl -b --no-pager -o short-monotonic -u gdm.service -u goldfish-device-config.service; journalctl -b --no-pager -o cat | grep -i 'avc.*gdm' || true" \
+        > "$artifacts/login-gdm-boot.txt" 2>&1 || true
+    grep -q 'xdm_var_run_t.*/run/gdm/custom.conf' "$artifacts/login-gdm-boot.txt" ||
+        fail "/run/gdm/custom.conf does not carry GDM's SELinux label at the start (login-gdm-boot.txt)"
     lg_wait_greeter
     sleep 20
     screenshot login-screen-at-start.png
@@ -267,7 +282,7 @@ lg_third_account_check() {
     lg_wait_session lgthird 90 || fail "the further account did not get a session with its password (login-third-wrong.png)"
     vm_root "loginctl terminate-session $(lg_session lgthird)" || true
     lg_wait_greeter
-    vm_root "userdel -r lgthird" || fail "the further account could not be removed"
+    lg_remove_user lgthird || fail "the further account could not be removed"
     lg_click_text Schule login-third-schule.png
     lg_wait_session schule 60 || fail "after the further account a click on Schule did not sign schule in"
     pass "check 33e: a further local account is listed on the login screen, a wrong password is refused (journal), its own gives a session; Schule signs in afterwards"
