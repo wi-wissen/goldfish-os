@@ -1304,18 +1304,21 @@ vm_root "firewall-cmd --get-default-zone; firewall-cmd --list-all; firewall-cmd 
     fail "the firewall allows other services than dhcpv6-client, goldfish-localsend, mdns (and the test's ssh)"
 [ "$(vm_root "firewall-cmd --list-ports")" = "7236/tcp 7250/tcp" ] || fail "the firewall opens other ports than 7236/tcp and 7250/tcp"
 rich_rules=$(vm_root "firewall-cmd --list-rich-rules")
-# Five for Chromecast, five for the classroom management (47100/tcp, classroom/).
-if [ "$(grep -c . <<< "$rich_rules")" != 10 ] ||
-    grep -v -e 'port port="32768-60999" protocol="tcp" accept' -e 'port port="47100" protocol="tcp" accept' <<< "$rich_rules" ||
-    [ "$(grep -c 'port port="47100" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
-    fail "the firewall has other rules than the five for Chromecast and the five for the classroom management"
+# Five for Chromecast, five for the classroom management (47100/tcp,
+# classroom/), five for the school server (47110/tcp, server/).
+if [ "$(grep -c . <<< "$rich_rules")" != 15 ] ||
+    grep -v -e 'port port="32768-60999" protocol="tcp" accept' -e 'port port="47100" protocol="tcp" accept' \
+        -e 'port port="47110" protocol="tcp" accept' <<< "$rich_rules" ||
+    [ "$(grep -c 'port port="47100" protocol="tcp" accept' <<< "$rich_rules")" != 5 ] ||
+    [ "$(grep -c 'port port="47110" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
+    fail "the firewall has other rules than the five for Chromecast, the classroom management and the school server"
 fi
 [ "$(vm_root_succeeds "grep -q ssh /usr/lib/firewalld/zones/goldfish.xml")" = no ] || fail "the image's zone goldfish allows ssh"
 [ "$(vm_root "ls /etc/firewalld/zones")" = goldfish.xml ] || fail "/etc/firewalld/zones has other files than the test's goldfish.xml"
 vm_root "firewall-cmd --info-service=goldfish-localsend" | grep -q "ports: 53317/tcp 53317/udp" ||
     fail "the LocalSend service does not open 53317/tcp and 53317/udp"
 [ "$(vm_root "firewall-cmd --zone=P2P-WiFi-Display --list-ports")" = 7236/tcp ] || fail "the zone P2P-WiFi-Display is missing"
-pass "check 13: default zone goldfish allows exactly dhcpv6-client, mdns, goldfish-localsend (53317/tcp+udp), 7236/tcp, 7250/tcp, the Chromecast range and the classroom management's 47100/tcp from private networks; P2P-WiFi-Display exists"
+pass "check 13: default zone goldfish allows exactly dhcpv6-client, mdns, goldfish-localsend (53317/tcp+udp), 7236/tcp, 7250/tcp, the Chromecast range, the classroom management's 47100/tcp and the school server's 47110/tcp from private networks; P2P-WiFi-Display exists"
 # rpm answers in the system language, so only its exit code is used.
 for package in gnome-remote-desktop gnome-user-share rygel; do
     [ "$(vm_root_succeeds "rpm -q --quiet ${package}")" = no ] || fail "${package} is installed"
