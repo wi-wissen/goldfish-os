@@ -9,7 +9,7 @@
 #             internet (IPv4 and IPv6) is rejected, the network of the room
 #             (the controlling device, DNS of the network) still works;
 #             schule cannot lift it; a reload of firewalld does not lift it;
-#             the pupil sees "Internet ist gesperrt" in the top bar
+#             the pupil sees "Internet ist gesperrt" in the taskbar
 #   check 32i drive lock: a drive of "Meine Dateien" (Samba of check 30)
 #             mounted as schule is disconnected; the sign-in window says
 #             "Die Laufwerke sind gerade gesperrt." (only with section netdrives)
@@ -64,12 +64,32 @@ cr_32h() {
     sleep 2
     screenshot classroom-blocked-indicator.png
     ocr classroom-blocked-indicator.png | grep -q "Internet ist gesperrt" ||
-        fail "the top bar does not say \"Internet ist gesperrt\" (classroom-blocked-indicator.png)"
+        fail "the taskbar does not say \"Internet ist gesperrt\" (classroom-blocked-indicator.png)"
     cr_peer classroom-unblock wait:2 'send:{"cmd":"internet","on":false}' wait:4
     [ "$(cr_prop InternetBlocked)" = "b false" ] || fail "InternetBlocked is still true after unblocking"
     after=$(cr_curl https://example.org)
     [ "$after" = "$before" ] || fail "after unblocking https://example.org answers ${after}, before it was ${before}"
-    pass "check 32h: block in firewalld's runtime only; internet rejected (IPv4 ${v4}, IPv6 ${v6}), the controlling device's connection and a large view still worked, DNS: ${dns:-none}; schule cannot lift it, a reload does not; \"Internet ist gesperrt\" in the top bar; unblocked: ${after} (classroom-block*.txt, classroom-blocked-indicator.png)"
+    pass "check 32h: block in firewalld's runtime only; internet rejected (IPv4 ${v4}, IPv6 ${v6}), the controlling device's connection and a large view still worked, DNS: ${dns:-none}; schule cannot lift it, a reload does not; \"Internet ist gesperrt\" in the taskbar; unblocked: ${after} (classroom-block*.txt, classroom-blocked-indicator.png)"
+}
+
+# My files with the test servers of the section netdrives, and without again.
+cr_drives_on() {
+    sudo systemctl start smbd
+    vm_root "grep -q ' schulserver\$' /etc/hosts || echo '10.0.2.2 schulserver' >> /etc/hosts
+        printf '%s\n' '${nd_config}' > /etc/goldfish/config/netdrives.json
+        systemctl --user --machine=schule@.host start goldfish-netdrives.service"
+    for _ in $(seq 20); do
+        vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service" > /dev/null && return 0
+        sleep 1
+    done
+    vm_root "systemctl --user --machine=schule@.host status goldfish-netdrives.service" > "$artifacts/classroom-drives-service.txt" 2>&1 || true
+    return 1
+}
+cr_drives_off() {
+    as_schule "gio mount -u smb://schulserver/tausch" > /dev/null 2>&1 || true
+    vm_root "rm -f /etc/goldfish/config/netdrives.json && sed -i '/ schulserver\$/d' /etc/hosts &&
+        systemctl --user --machine=schule@.host stop goldfish-netdrives.service" > /dev/null 2>&1 || true
+    sudo systemctl stop smbd > /dev/null 2>&1 || true
 }
 
 cr_32i() {
@@ -82,6 +102,9 @@ cr_32i() {
         pass "check 32i: DrivesLocked follows the controlling device (no Samba server in this run)"
         return 0
     fi
+    # The section netdrives ended as a device without the file and stopped
+    # the Samba server: both come back for this check, and go again after it.
+    cr_drives_on || fail "goldfish-netdrives.service did not start for the drive lock (classroom-drives-service.txt)"
     # A drive mounted by schule as Files would do it (not through the window).
     as_schule "python3 -I - <<'PY'
 from gi.repository import Gio, GLib
@@ -110,6 +133,7 @@ PY" > "$artifacts/classroom-drives-mount.txt" 2>&1 || true
     shown=$(ocr classroom-drives-locked.png)
     press esc
     cr_peer classroom-drives-off wait:2 'send:{"cmd":"drives","on":false}' wait:3
+    cr_drives_off
     echo "mounted before: ${mounted_before:-none}; while locked: ${mounted_locked:-none}" | tee "$artifacts/classroom-drives.txt"
     [ -n "$mounted_before" ] || fail "the test could not mount smb://schulserver/tausch as schule (classroom-drives-mount.txt)"
     [ -z "$mounted_locked" ] || fail "the drive is still mounted while locked (classroom-drives.txt)"
@@ -137,8 +161,10 @@ cr_32k() {
     cr_peer classroom-before-restart wait:2 'send:{"cmd":"internet","on":true}' 'send:{"cmd":"drives","on":true}' wait:5
     [ "$(cr_prop InternetBlocked)" = "b true" ] && [ "$(cr_prop DrivesLocked)" = "b true" ] ||
         fail "block and lock were not on before the restart"
-    as_schule "setsid -f systemd-inhibit --what=shutdown --mode=block --who=test --why=test sleep 900 < /dev/null > /dev/null 2>&1"
-    sleep 2
+    # In schule's user manager, so that polkit sees schule's active seat
+    # session (a shell started over SSH may not take a shutdown inhibitor).
+    in_session goldfish-test-inhibit systemd-inhibit --what=shutdown --mode=block --who=test --why=test sleep 900
+    for _ in $(seq 10); do vm_root "systemd-inhibit --list" | grep -q "test" && break; sleep 1; done
     vm_root "systemd-inhibit --list" > "$artifacts/classroom-inhibitors.txt" 2>&1 || true
     grep -q "test" "$artifacts/classroom-inhibitors.txt" || fail "the test's inhibitor is not there (classroom-inhibitors.txt)"
     old=$(boot_id)
