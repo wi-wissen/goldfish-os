@@ -1,7 +1,7 @@
 """The signs ("Melden") of the classroom management (classroom/).
 
 A pupil raises one sign from the classroom indicator in the top bar (the
-GNOME Shell extension, extension/signs.js, holds the same list); the
+GNOME Shell extension, extension/controls.js, holds the same list); the
 teacher's app shows it on the device's tile with its place in the order in
 which the signs came. Changing the sign keeps that place; the teacher can
 take one or all of them away. The icons are drawn for Goldfish OS

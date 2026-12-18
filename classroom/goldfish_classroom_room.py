@@ -3,12 +3,14 @@ a room besides looking and locking. Used by the window (ClassroomWindow,
 attribute "controls").
 
 Header bar, "Geräte" ("Devices"), for all devices of the room:
-    Alle einschalten · Alle neu starten · Alle ausschalten
     two switches: Internet gesperrt, Laufwerke gesperrt
     Alle Meldungen entfernen
-Tile (right click or its menu), for one device: Internet gesperrt,
-Laufwerke gesperrt (check items), Einschalten, Neu starten, Ausschalten,
-Meldung entfernen.
+    Alle einschalten · Alle neu starten · Alle ausschalten
+Tile (right click or its menu), for one device, after Ansehen, Steuern,
+Sperren and Entsperren (goldfish-classroom): Internet gesperrt, Laufwerke
+gesperrt (check items), Meldung entfernen, Einschalten, Neu starten,
+Ausschalten. The large view's menu has the same for its device
+(device_menu, with the tile's actions).
 
 - Restarting and switching off ask first (the device does it at once,
   even if a program holds it up; unsaved work is lost).
@@ -108,11 +110,6 @@ class RoomControls:
 
     def devices_button(self):
         menu = Gio.Menu()
-        power = Gio.Menu()
-        power.append(tr("Switch all on", "Alle einschalten"), "win.wake-all")
-        power.append(tr("Restart all", "Alle neu starten"), "win.reboot-all")
-        power.append(tr("Switch all off", "Alle ausschalten"), "win.poweroff-all")
-        menu.append_section(None, power)
         switches = Gio.Menu()
         for key, *_rest in BLOCKS:
             item = Gio.MenuItem()
@@ -122,6 +119,12 @@ class RoomControls:
         rest = Gio.Menu()
         rest.append(tr("Remove all signs", "Alle Meldungen entfernen"), "win.clear-signs")
         menu.append_section(None, rest)
+        power = Gio.Menu()
+        power.append(tr("Switch all on", "Alle einschalten"), "win.wake-all")
+        power.append(tr("Restart all", "Alle neu starten"), "win.reboot-all")
+        power.append(tr("Switch all off", "Alle ausschalten"), "win.poweroff-all")
+        menu.append_section(None, power)
+        self.devices_menu = menu
         self.popover = Gtk.PopoverMenu.new_from_model(menu)
         self.switches = {}
         for key, _icon, label, *_rest in BLOCKS:
@@ -161,23 +164,35 @@ class RoomControls:
 
     # --- Tiles --------------------------------------------------------------------------
 
-    def extend_tile(self, tile, menu, overlay, caption):
-        device = tile.device
+    @staticmethod
+    def add_device_sections(menu):
+        """The sections for one device (actions "tile.*"): blocks, sign, power."""
         blocks = Gio.Menu()
         for key, _icon, label, *_rest in BLOCKS:
             blocks.append(t(label), f"tile.{key}")
-            action = Gio.SimpleAction.new_stateful(key, None, GLib.Variant("b", False))
-            action.connect("change-state", self.on_tile_block, device, key)
-            tile.actions.add_action(action)
         menu.append_section(None, blocks)
+        rest = Gio.Menu()
+        rest.append(tr("Remove sign", "Meldung entfernen"), "tile.clear-sign")
+        menu.append_section(None, rest)
         power = Gio.Menu()
         power.append(tr("Switch on", "Einschalten"), "tile.wake")
         power.append(tr("Restart", "Neu starten"), "tile.reboot")
         power.append(tr("Switch off", "Ausschalten"), "tile.poweroff")
         menu.append_section(None, power)
-        rest = Gio.Menu()
-        rest.append(tr("Remove sign", "Meldung entfernen"), "tile.clear-sign")
-        menu.append_section(None, rest)
+        return menu
+
+    def device_menu(self):
+        """The menu of the large view: the device's actions besides looking
+        and locking (the page has the tile's action group)."""
+        return self.add_device_sections(Gio.Menu())
+
+    def extend_tile(self, tile, menu, overlay, caption):
+        device = tile.device
+        for key, *_rest in BLOCKS:
+            action = Gio.SimpleAction.new_stateful(key, None, GLib.Variant("b", False))
+            action.connect("change-state", self.on_tile_block, device, key)
+            tile.actions.add_action(action)
+        self.add_device_sections(menu)
         for name, callback in (("wake", lambda *_: self.wake([device])),
                                ("reboot", lambda *_: self.power([device], "reboot", False)),
                                ("poweroff", lambda *_: self.power([device], "poweroff", False)),
@@ -410,7 +425,9 @@ def simulated_command(link, device, message):
              "internet": device.internet, "drives": device.drives, "sign": device.sign,
              "sign_age": round(time.monotonic() - device.sign_at, 1) if device.sign else 0}
     cmd = message.get("cmd")
-    if cmd in ("internet", "drives"):
+    if cmd in ("lock", "unlock"):
+        state["locked"] = cmd == "lock"
+    elif cmd in ("internet", "drives"):
         state[cmd] = bool(message.get("on"))
     elif cmd == "clear-sign":
         state["sign"] = ""

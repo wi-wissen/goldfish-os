@@ -77,6 +77,24 @@ CSS = """
 """
 
 
+def menu_labels(model):
+    """TEST ONLY: the labels of a menu model, sections divided by "|"
+    (custom widgets as [id])."""
+    labels = []
+    for i in range(model.get_n_items()):
+        section = model.get_item_link(i, Gio.MENU_LINK_SECTION)
+        if section is not None:
+            inner = menu_labels(section)
+            if labels and inner:
+                labels.append("|")
+            labels.extend(inner)
+            continue
+        label = model.get_item_attribute_value(i, "label", GLib.VariantType("s"))
+        custom = model.get_item_attribute_value(i, "custom", GLib.VariantType("s"))
+        labels.append(label.unpack() if label else f"[{custom.unpack() if custom else ''}]")
+    return labels
+
+
 def state_text(device):
     """The words for a device without a current picture, or None."""
     if device.connection == "gone":
@@ -266,11 +284,7 @@ class SimulatedLink:
         GLib.timeout_add(300, answer)
 
     def command(self, device, message):
-        if message["cmd"] in ("lock", "unlock"):
-            self.on_message({"type": "state", "name": device.name, "locked": message["cmd"] == "lock",
-                             "picture": device.picture}, None)
-        else:
-            room_controls.simulated_command(self, device, message)
+        room_controls.simulated_command(self, device, message)
 
     def send(self, header, payload=None):
         """A large view of a made-up screen, served by goldfish_rfb.Server."""
@@ -472,10 +486,18 @@ class Tile(Gtk.FlowBoxChild):
         self.lock_icon = Gtk.Image(icon_name="system-lock-screen-symbolic", css_classes=["classroom-locked"],
                                    tooltip_text=tr("Locked", "Gesperrt"))
         caption.append(self.lock_icon)
+        # The tile's menu, for this one device: looking, locking, then what
+        # goldfish_classroom_room.py adds (blocks, sign, power).
         menu = Gio.Menu()
-        menu.append(tr("View", "Ansehen"), "tile.view")
-        menu.append(tr("Lock", "Sperren"), "tile.lock")
-        menu.append(tr("Unlock", "Entsperren"), "tile.unlock")
+        looking = Gio.Menu()
+        looking.append(tr("View", "Ansehen"), "tile.view")
+        looking.append(tr("Control", "Steuern"), "tile.control")
+        menu.append_section(None, looking)
+        locking = Gio.Menu()
+        locking.append(tr("Lock", "Sperren"), "tile.lock")
+        locking.append(tr("Unlock", "Entsperren"), "tile.unlock")
+        menu.append_section(None, locking)
+        self.menu = menu
         caption.append(Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu, css_classes=["flat"],
                                       tooltip_text=tr("More", "Mehr"), valign=Gtk.Align.CENTER))
         frame.append(caption)
@@ -483,6 +505,7 @@ class Tile(Gtk.FlowBoxChild):
 
         self.actions = Gio.SimpleActionGroup()
         for name, callback in (("view", lambda *_: window.open_device(device)),
+                               ("control", lambda *_: window.open_device(device, "control")),
                                ("lock", lambda *_: window.lock([device], True)),
                                ("unlock", lambda *_: window.lock([device], False))):
             action = Gio.SimpleAction(name=name)
@@ -522,6 +545,8 @@ class Tile(Gtk.FlowBoxChild):
         self.actions.lookup_action("lock").set_enabled(connected and not device.locked)
         self.actions.lookup_action("unlock").set_enabled(connected and device.locked)
         self.actions.lookup_action("view").set_enabled(True)
+        # No control while the device is locked: the lock comes first.
+        self.actions.lookup_action("control").set_enabled(connected and not device.locked)
         self.window.controls.update_tile(self)
 
 
@@ -670,7 +695,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.lock_all.set_sensitive(True)
         self.unlock_all.set_sensitive(True)
 
-    def device_page(self, device):
+    def device_page(self, device, mode="watch"):
         self.live_picture = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, css_classes=["classroom-picture"],
                                         hexpand=True, vexpand=True, can_shrink=True)
         self.live_state = Gtk.Label(css_classes=["classroom-state", "title-3"], halign=Gtk.Align.CENTER,
@@ -684,9 +709,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.mode_toggle.add(Adw.Toggle(name="control", label=tr("Control", "Steuern"),
                                         tooltip=tr("Keyboard and mouse go to this device",
                                                    "Tastatur und Maus steuern dieses Gerät")))
-        self.mode_toggle.set_active_name("watch")
+        self.mode_toggle.set_active_name(mode)
         self.mode_toggle.connect("notify::active-name", self.on_mode)
         header.pack_start(self.mode_toggle)
+        # This device's other actions, the same as in its tile's menu.
+        self.view_menu = self.controls.device_menu()
+        self.view_menu_button = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=self.view_menu,
+                                               tooltip_text=tr("More", "Mehr"))
+        header.pack_end(self.view_menu_button)
         self.live_lock = Gtk.Button()
         self.live_lock.connect("clicked", lambda _b: self.lock([device], not device.locked))
         header.pack_end(self.live_lock)
@@ -699,7 +729,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
         toolbar = Adw.ToolbarView(content=overlay)
         toolbar.add_top_bar(header)
         title = tr("Seat {} · {}", "Platz {} · {}").format(device.seat, device.name)
-        return Adw.NavigationPage(child=toolbar, title=title, tag="device")
+        page = Adw.NavigationPage(child=toolbar, title=title, tag="device")
+        page.insert_action_group("tile", device.tile.actions)
+        return page
 
     def update_device_page(self):
         device = self.open
@@ -730,17 +762,21 @@ class ClassroomWindow(Adw.ApplicationWindow):
         else:
             self.live_picture.set_cursor_from_name(None)
 
-    def open_device(self, device):
+    def open_device(self, device, mode="watch"):
+        if mode == "control" and (device.locked or device.connection != "connected"):
+            mode = "watch"
         if device.mark:
             device.mark = None
             device.tile.update()
         if self.open:
             self.navigation.pop()
         self.open = device
-        self.page = self.device_page(device)
+        self.page = self.device_page(device, mode)
         self.navigation.push(self.page)
         self.start_view()
         self.update_device_page()
+        if mode == "control":
+            self.live_picture.grab_focus()
 
     def on_mode(self, toggle, _param):
         mode = toggle.get_active_name()
@@ -1053,7 +1089,43 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
     # --- TEST ONLY --------------------------------------------------------------------
 
+    def test_commands(self):
+        """TEST ONLY: what the VM test asks the window to do, one command a
+        line in <test state file>.cmd (read and removed every half second):
+            open NAME [watch|control]   the large view of NAME
+            mode watch|control          the mode of the open large view
+            back                        back to the overview
+            popup tile NAME | popup devices | popup view   a menu, for a screenshot
+            popdown                     closes the menus"""
+        path = self.test_state + ".cmd"
+        try:
+            with open(path, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            os.remove(path)
+        except OSError:
+            return
+        for words in (line.split() for line in lines):
+            if words[:1] == ["open"] and len(words) >= 2 and words[1] in self.devices:
+                self.open_device(self.devices[words[1]], words[2] if len(words) > 2 else "watch")
+            elif words[:1] == ["mode"] and len(words) == 2 and self.open:
+                self.mode_toggle.set_active_name(words[1])
+            elif words == ["back"] and self.open:
+                self.navigation.pop()
+            elif words[:2] == ["popup", "tile"] and len(words) == 3 and words[2] in self.devices:
+                self.devices[words[2]].tile.popover.popup()
+            elif words == ["popup", "devices"]:
+                self.controls.button.popup()
+            elif words == ["popup", "view"] and self.open:
+                self.view_menu_button.popup()
+            elif words == ["popdown"]:
+                for device in self.devices.values():
+                    device.tile.popover.popdown()
+                self.controls.button.popdown()
+                if self.open:
+                    self.view_menu_button.popdown()
+
     def write_test_state(self):
+        self.test_commands()
         state = {"room": self.room, "rooms": self.rooms, "ready": self.ready,
                  "page": self.stack.get_visible_child_name(), "status": self.status.get_title(),
                  "room_label": self.room_list.get_string(self.room_select.get_selected()) or "",
@@ -1067,7 +1139,12 @@ class ClassroomWindow(Adw.ApplicationWindow):
             "width": view.client.width, "height": view.client.height, "updates": view.client.updates,
             "bytes": view.client.bytes_received, "shown": self.live_picture.get_paintable() is view.texture
             and view.texture is not None,
-            "widget": [self.live_picture.get_width(), self.live_picture.get_height()]}
+            "widget": [self.live_picture.get_width(), self.live_picture.get_height()],
+            "menu": menu_labels(self.view_menu),
+            "control_enabled": self.mode_toggle.get_toggle_by_name("control").get_enabled()}
+        tile = next(iter(self.devices.values())).tile if self.devices else None
+        state["menus"] = {"tile": menu_labels(tile.menu) if tile else [],
+                          "devices": menu_labels(self.controls.devices_menu)}
         try:
             with open(self.test_state + ".new", "w", encoding="utf-8") as f:
                 json.dump(state, f)
