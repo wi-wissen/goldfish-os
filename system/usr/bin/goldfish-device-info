@@ -10,6 +10,10 @@ image update and the app update at once. Available to every account.
     goldfish-device-info --check-updates --text  run the check, print the result
     goldfish-device-info --json                  print it as JSON (used by the VM test)
 
+While an update is staged, the window has a button "Restart now": it asks
+GNOME's session manager to restart (org.gnome.SessionManager.Reboot), as the
+restart of the system menu does; it needs no password.
+
 The check connects to goldfish-check-now.socket; systemd then runs
 goldfish-update.service and goldfish-apps-update.service (the services the
 timers start), without a password, and the answer comes back on the
@@ -25,7 +29,7 @@ import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
 from goldfish_common import (ICON_NAME, check_now, device_info, format_time, german,  # noqa: E402
-                             problem_text, tr)
+                             problem_details, tr)
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceInfo"
 
@@ -43,10 +47,13 @@ def rows(info):
         staged = tr("Yes, version {} – becomes active at the next restart",
                     "Ja, Version {} – wird beim nächsten Neustart aktiv").format(
             info["staged_version"])
-    elif info["update_available"]:
+    elif info["update_available"] and info["available_version"]:
         staged = tr("Not yet – version {} is downloaded in the background soon",
                     "Noch nicht – Version {} wird bald im Hintergrund heruntergeladen").format(
-            info["available_version"] or "?")
+            info["available_version"])
+    elif info["update_available"]:
+        staged = tr("Not yet – the newest version is downloaded in the background soon",
+                    "Noch nicht – die neueste Version wird bald im Hintergrund heruntergeladen")
     else:
         staged = tr("No", "Nein")
     result = [
@@ -59,8 +66,8 @@ def rows(info):
     # Why goldfish-apps could not install apps of the list (the same text as
     # its notification); the row is there only while apps are missing.
     if info["missing_apps"]:
-        result.append((tr("Apps not installed yet", "Noch nicht installierte Apps"), "\n".join(
-            problem_text(p, german()) for p in info["missing_apps"])))
+        result.append((tr("Apps not installed yet", "Noch nicht installierte Apps"), "\n\n".join(
+            problem_details(p, german()) for p in info["missing_apps"])))
     return result
 
 
@@ -68,7 +75,7 @@ def run_gui(check_at_start):
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, GLib, Gtk
+    from gi.repository import Adw, Gio, GLib, Gtk
 
     def on_activate(app):
         window = Adw.ApplicationWindow(application=app,
@@ -82,8 +89,34 @@ def run_gui(check_at_start):
         info_rows = []
         box.append(info_group)
 
+        restart_button = Gtk.Button(label=tr("Restart now", "Jetzt neu starten"),
+                                    halign=Gtk.Align.CENTER, visible=False)
+        restart_button.add_css_class("pill")
+        restart_button.add_css_class("suggested-action")
+
+        def restart(_response=None):
+            # The restart of the system menu: GNOME's session manager ends the
+            # session (apps with unsaved documents can still object) and
+            # logind restarts; no password is needed.
+            Gio.bus_get_sync(Gio.BusType.SESSION, None).call(
+                "org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager",
+                "Reboot", None, None, Gio.DBusCallFlags.NONE, -1, None, None, None)
+
+        def confirm_restart(_button):
+            dialog = Adw.AlertDialog(heading=tr("Restart now?", "Jetzt neu starten?"),
+                                     body=tr("The new version becomes active. Save your work first.",
+                                             "Die neue Version wird aktiv. Vorher die Arbeit speichern."))
+            dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+            dialog.add_response("restart", tr("Restart", "Neu starten"))
+            dialog.set_response_appearance("restart", Adw.ResponseAppearance.SUGGESTED)
+            dialog.connect("response", lambda _d, response: response == "restart" and restart())
+            dialog.present(window)
+
+        restart_button.connect("clicked", confirm_restart)
+
         def build_content():
             info = device_info()
+            restart_button.set_visible(info["update_staged"])
             for row in info_rows:
                 info_group.remove(row)
             info_rows.clear()
@@ -100,6 +133,7 @@ def run_gui(check_at_start):
         check_button.add_css_class("pill")
         check_button.add_css_class("suggested-action")
         box.append(check_button)
+        box.append(restart_button)
 
         # The progress and the result of the check: one row for the system
         # image, one for the apps.

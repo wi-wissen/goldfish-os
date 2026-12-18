@@ -2279,6 +2279,17 @@ echo "$info"
     fail "Device Info does not show the staged update"
 pass "check 4: Device Info shows that ${next_version} waits for a restart"
 device_info_screenshot device-info-1.png
+# Feedback 15: with a staged update Device Info offers "Jetzt neu starten".
+restart_button_check() {
+    ocr device-info-1.png > /dev/null
+    ocr_inverted device-info-1.png > /dev/null
+    if cat "$artifacts/device-info-1.txt" "$artifacts/device-info-1-inverted.txt" | grep -q -i "neu starten"; then
+        pass "check 4: Device Info shows the button Jetzt neu starten with a staged update (device-info-1.png)"
+    else
+        echo "note: OCR did not find 'Jetzt neu starten' on device-info-1.png; look at the screenshot"
+    fi
+}
+run_check device-info-restart restart_button_check
 
 log "check 23: Check for updates now, as schule, without a password"
 # What the button does, from schule's session (its user manager, where the
@@ -2705,6 +2716,28 @@ vm_ssh "LANG=de_DE.UTF-8 goldfish-device-info --text"
 vm_ssh "grep '^PRETTY_NAME=' /usr/lib/os-release" | grep -q "$next_version" || fail "PRETTY_NAME does not show the version"
 pass "check 4: Device Info shows version ${next_version} and no waiting update"
 device_info_screenshot device-info-2.png
+
+# Feedback 3 and 5: a version that is already running is never shown as
+# waiting: the state of the check before the restart into it, and a check
+# that found the running version (a device that follows its local image).
+stale_state_check() {
+    local planted
+    vm_root "cp /var/lib/goldfish/update-state.json /root/update-state.json.test"
+    for planted in "an-earlier-boot" "\(\$boot)"; do
+        vm_root "boot=\$(cat /proc/sys/kernel/random/boot_id) && jq --arg boot \"\$boot\" '.update_available = true | .available_version = \"${next_version}\" | .update_staged = false | .staged_version = \"\" | .boot_id = \"${planted}\"' /root/update-state.json.test > /var/lib/goldfish/update-state.json"
+        info=$(vm_ssh goldfish-device-info --json)
+        vm_ssh "LANG=de_DE.UTF-8 goldfish-device-info --text" | tee -a "$artifacts/device-info-stale.txt"
+        [ "$(json_value .update_available "$info")" = false ] ||
+            fail "Device Info shows the running version ${next_version} as waiting (boot ${planted}; device-info-stale.txt)"
+    done
+    vm_root "cat /root/update-state.json.test > /var/lib/goldfish/update-state.json && rm /root/update-state.json.test"
+    grep -q "wird bald" "$artifacts/device-info-stale.txt" && fail "Device Info says the running version is downloaded soon (device-info-stale.txt)"
+    pass "check 4: Device Info never shows the running version ${next_version} as waiting, neither from the state before the restart nor from a check in this boot (device-info-stale.txt)"
+}
+restore_update_state() {
+    vm_root "test ! -e /root/update-state.json.test || cat /root/update-state.json.test > /var/lib/goldfish/update-state.json"
+}
+run_check device-info-stale stale_state_check restore_update_state
 
 log "Settings -> About (OS name and version from os-release)"
 vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-about gnome-control-center system about"

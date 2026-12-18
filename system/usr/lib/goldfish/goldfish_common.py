@@ -211,16 +211,85 @@ def problem_text(problem, german_text):
     return f"{name} {german_version if german_text else english}"
 
 
+def problem_details(problem, german_text):
+    """The same problem as problem_text, laid out for Device Info: what is
+    missing, why, and the addresses the school's web filter must let
+    through as a list. Several lines."""
+    def t(english, german_version):
+        return german_version if german_text else english
+    names = [title_text(x, german_text) for x in problem.get("apps") or []]
+    kind = problem.get("kind")
+    if kind == "source":
+        what = host_problem_text(problem.get("result"), problem.get("host", "?"),
+                                 problem.get("status"), german_text)
+        source = problem.get("source", "?")
+        if problem.get("role") == "image":
+            missing = t("installation and updates of the system", "Installation und Updates des Systems")
+        else:
+            missing = ", ".join(names) or "?"
+        hosts = problem.get("hosts") or [problem.get("host", "?")]
+        return "\n".join([
+            t("Missing: ", "Fehlt: ") + missing,
+            t("Why: The source {} cannot be reached: {}.", "Grund: Die Quelle {} ist nicht erreichbar: {}.").format(source, what),
+            t("The school's web filter must let through:", "Der Webfilter der Schule muss durchlassen:"),
+            *("• " + host for host in hosts)])
+    if kind == "offline":
+        return "\n".join([t("Missing: ", "Fehlt: ") + (", ".join(names) or "?"),
+                          t("Why: the device is offline. The apps follow as soon as it is online.",
+                            "Grund: Das Gerät ist offline. Die Apps folgen, sobald es online ist.")])
+    name = title_text(problem.get("title"), german_text, problem.get("id", "?").rsplit(".", 1)[-1])
+    why = {
+        "not-found": t("it was not found at its source.", "Sie wurde an ihrer Quelle nicht gefunden."),
+        "disk": t("the disk is full.", "Die Festplatte ist voll."),
+        "offline": t("the device is offline.", "Das Gerät ist offline."),
+    }.get(problem.get("reason"), t("the installation failed; it is tried again automatically.",
+                                   "Die Installation ist fehlgeschlagen; sie wird automatisch wiederholt."))
+    return "\n".join([t("Missing: ", "Fehlt: ") + name, t("Why: ", "Grund: ") + why])
+
+
+def apps_update_failure_text():
+    """Why the last app update failed, in plain words: the problems of the
+    apps that could not be installed (problem_details), or else the reason
+    goldfish-apps recorded for "flatpak update"."""
+    problems = missing_apps()
+    if problems:
+        return "\n\n".join(problem_details(p, german()) for p in problems)
+    try:
+        with open(APPS_STATE, encoding="utf-8") as f:
+            reason = (json.load(f).get("update_failed") or {}).get("reason", "")
+    except (OSError, ValueError, AttributeError):
+        reason = ""
+    return {
+        "offline": tr("The device is offline. The update is tried again later.",
+                      "Das Gerät ist offline. Das Update wird später wiederholt."),
+        "disk": tr("The disk is full.", "Die Festplatte ist voll."),
+    }.get(reason, tr("An app could not be updated. The update is tried again automatically.",
+                     "Eine App konnte nicht aktualisiert werden. Das Update wird automatisch wiederholt."))
+
+
 def device_info():
     """Everything Device Info shows, as a dict (also printed by --json)."""
     os_release = read_env_file("/usr/lib/os-release")
     school = read_env_file(SCHOOL_ENV)
     state = read_update_state()
+    version = os_release.get("GOLDFISH_VERSION", "")
+    # A version that is already running is never pending: the state of a
+    # check before the restart into it (feedback 5), or a device installed
+    # from the stick that follows its local image and finds the same version
+    # in the registry (feedback 3).
+    available = bool(state.get("update_available", False))
+    available_version = state.get("available_version", "")
+    if available and not state.get("update_staged") and available_version and available_version == version:
+        available, available_version = False, ""
+    if available and not available_version and state.get("boot_id") != current_boot_id():
+        # An unknown version found before the last restart: unclear whether it
+        # is the running one; the check after boot answers again.
+        available = False
     return {
         "missing_apps": missing_apps(),
         "device_name": socket.gethostname(),
         "os_name": school.get("OS_NAME", os_release.get("NAME", "")),
-        "version": os_release.get("GOLDFISH_VERSION", ""),
+        "version": version,
         "build_date": os_release.get("GOLDFISH_BUILD_DATE", ""),
         "git_commit": os_release.get("GOLDFISH_GIT_COMMIT", ""),
         "image": state.get("image") or school.get("IMAGE", "") + ":latest",
@@ -231,8 +300,8 @@ def device_info():
         "staged_version": state.get("staged_version", ""),
         # A newer image exists but is not downloaded yet (found by the check
         # after boot; the download follows after a random delay).
-        "update_available": bool(state.get("update_available", False)),
-        "available_version": state.get("available_version", ""),
+        "update_available": available,
+        "available_version": available_version,
     }
 
 
@@ -308,7 +377,8 @@ def check_now():
 
     if result.get("image") != "ok":
         image = ("failed", tr("System: the check failed", "System: Die Prüfung ist fehlgeschlagen"),
-                 info["last_check_error"] or "journalctl -u goldfish-update")
+                 info["last_check_error"] or tr("The image source could not be reached. It is tried again later.",
+                                                "Die Quelle des Systems war nicht erreichbar. Es wird später erneut versucht."))
     elif info["update_staged"]:
         image = ("staged", tr("System: update ready – please restart",
                               "System: Update bereit – bitte neu starten"),
@@ -322,7 +392,7 @@ def check_now():
     changed = sorted(ref for ref, commit in after.items() if before.get(ref) not in (None, commit))
     if result.get("apps") != "ok":
         apps = ("failed", tr("Apps: the update failed", "Apps: Die Aktualisierung ist fehlgeschlagen"),
-                "journalctl -u goldfish-apps-update")
+                apps_update_failure_text())
     elif changed:
         apps = ("updated", tr("Apps: {} updated", "Apps: {} aktualisiert").format(len(changed)),
                 tr("Open apps use the new version when they are started again. ({})",

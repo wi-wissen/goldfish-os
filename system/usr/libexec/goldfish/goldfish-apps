@@ -661,6 +661,20 @@ def update_done():
     state = load_state()
     state["last_update"] = now_seconds()
     state["update_pending_boots"] = 0
+    state.pop("update_failed", None)
+    save_state(state)
+
+
+def update_failed(output):
+    """Record why "flatpak update" failed: offline, disk or error."""
+    if not is_online():
+        reason = "offline"
+    elif re.search(r"No space left|not enough (disk )?space|ENOSPC", output, re.IGNORECASE):
+        reason = "disk"
+    else:
+        reason = "error"
+    state = load_state()
+    state["update_failed"] = {"reason": reason, "error": last_error(output)}
     save_state(state)
 
 
@@ -685,11 +699,14 @@ def main(args):
     if args == ["update"]:
         # Updates in the background; running apps keep their version until
         # they are started again.
-        result = flatpak("update", "--system", "--noninteractive", "-y", check=False)
+        code, output = flatpak_logged("update", "--system", "--noninteractive", "-y")
         flatpak("uninstall", "--system", "--noninteractive", "-y", "--unused", check=False)
-        if result.returncode == 0:
+        if code == 0:
             update_done()
-        return result.returncode
+        else:
+            # The reason Device Info shows in plain words (update_failed).
+            update_failed(output)
+        return code
     catch_up()
     return 0
 

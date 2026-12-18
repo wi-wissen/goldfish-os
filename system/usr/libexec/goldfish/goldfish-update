@@ -79,7 +79,9 @@ write_state() {
     install -d -m 0755 "$(dirname "$state_file")"
     # update_available: a newer image exists, staged or (after a check
     # without download) still to be downloaded; available_version is its
-    # version, if known.
+    # version, if known. A found version that is the running one is no
+    # update (a device installed from the stick follows its local image and
+    # finds the same version in the registry).
     jq -n \
         --arg last_check "$(date --iso-8601=seconds)" \
         --arg mode "$mode" \
@@ -97,7 +99,7 @@ write_state() {
         '{last_check: $last_check, mode: $mode, result: $result, error: $error, image: $image,
           boot_id: $boot_id, booted_version: $booted_version,
           update_staged: $staged, staged_version: $staged_version,
-          update_available: ($staged or $check_found),
+          update_available: ($staged or ($check_found and ($check_version == "" or $check_version != $booted_version))),
           available_version: (if $staged then $staged_version else $check_version end),
           pending_boots: (if $staged then 0 else $pending_boots end), pending_boot_id: $pending_boot_id}' \
         > "${state_file}.new"
