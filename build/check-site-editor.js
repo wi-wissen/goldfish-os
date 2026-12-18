@@ -15,8 +15,10 @@
  * - the page of classroom.json, English and German: "Generate key" in its
  *   editor writes a school key the installer accepts, and the page shows
  *   the fingerprint the installer's checks compute (Device setup shows it);
+ * - the page of server.json, English and German: "Generate key" in its
+ *   editor writes a pairing key the installer accepts;
  * - the editor with all files, site/config/editor.html, opened as a file
- *   with every request blocked (as on the stick): it shows all eight files
+ *   with every request blocked (as on the stick): it shows all nine files
  *   and fills them from the examples.
  *
  *     node build/check-site-editor.js [SCREENSHOT_DIR]
@@ -220,6 +222,37 @@ async function checkClassroomPage(browser, base, lang) {
   await context.close();
 }
 
+// The page of server.json: the pairing key generator and the server's name.
+async function checkServerPage(browser, base, lang) {
+  const where = `${lang} server.json`;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true,
+    locale: lang === "de" ? "de-DE" : "en-US" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.addInitScript((l) => { try { localStorage.setItem("goldfish-lang", l); } catch (e) { /* none */ } }, lang);
+  await page.goto(`${base}/${lang === "de" ? "de/" : ""}config/server/`);
+  await page.waitForSelector('.gf-editor[data-editor="server"] .topic');
+  await page.getByRole("button", { name: lang === "de" ? "Schlüssel erzeugen" : "Generate key" }).click();
+  await page.waitForFunction(() => /"key": "[A-Za-z0-9+\/]{43}="/.test(document.querySelector(".gf-editor .topic pre.file").textContent));
+  const name = page.locator(".gf-editor .topic input").nth(1);
+  await name.fill("r12-01");
+  const file = await written(page);
+  ok(JSON.parse(file).server === "r12-01", `${where}: the server's name is not written:\n${file}`);
+  ok((await shownProblems(page)).length === 0, `${where}: a generated key shows problems: ${await shownProblems(page)}`);
+  ok(installerProblems("server", file, lang).length === 0,
+    `${where}: the installer refuses the generated key: ${installerProblems("server", file, lang)}`);
+  ok(await page.locator(".gf-editor .topic button.download").isEnabled(), `${where}: the generated key cannot be downloaded`);
+  if (shots) {
+    await page.locator("#editor").scrollIntoViewIfNeeded();
+    await page.evaluate(() => scrollBy(0, document.querySelector("#editor").getBoundingClientRect().top - 20));
+    await page.screenshot({ path: path.join(shots, `page-server-${lang}-1280.png`) });
+  }
+  ok(errors.length === 0, `${where}: errors in the browser: ${errors.join("; ")}`);
+  await context.close();
+}
+
 async function checkStandalone(browser) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -233,7 +266,7 @@ async function checkStandalone(browser) {
   });
   await page.goto("file://" + path.join(SITE, "config/editor.html") + "#de");
   await page.waitForSelector(".topic");
-  ok(await page.locator(".topic").count() === 8, "editor.html: it does not show the eight files");
+  ok(await page.locator(".topic").count() === 9, "editor.html: it does not show the nine files");
   const files = fs.readdirSync(EXAMPLES).filter((n) => n.endsWith(".json")).map((n) => path.join(EXAMPLES, n));
   await page.locator("#picker").setInputFiles(files);
   await page.waitForTimeout(500);
@@ -261,6 +294,7 @@ async function checkStandalone(browser) {
     }
     for (const lang of ["en", "de"]) {
       await checkClassroomPage(browser, base, lang);
+      await checkServerPage(browser, base, lang);
     }
     await checkStandalone(browser);
   } finally {
@@ -272,5 +306,5 @@ async function checkStandalone(browser) {
     problems.forEach((p) => console.log("- " + p));
     process.exit(1);
   }
-  console.log(`Configuration editor in the browser: ${checks} checks passed (apps, rooms, netdrives, the key of classroom; English and German; 1280 and 390 px; the editor with all files offline).`);
+  console.log(`Configuration editor in the browser: ${checks} checks passed (apps, rooms, netdrives, the keys of classroom and server; English and German; 1280 and 390 px; the editor with all files offline).`);
 })().catch((e) => { console.error(e); process.exit(1); });
