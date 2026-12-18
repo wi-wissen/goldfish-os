@@ -72,6 +72,9 @@ jobs:
           ls -l /dev/kvm
 
       - name: Run VM test
+        # TRIAL ONLY (claude/login-trial, not for main): only check 33.
+        env:
+          GOLDFISH_TEST_ONLY: login
         run: .github/test-vm/run-test.sh "$IMAGE" "$RUNNER_TEMP/vm"
 
       - name: Upload screenshots and logs
@@ -84,6 +87,8 @@ jobs:
 
   migration:
     name: Update from ${{ matrix.release }}
+    # TRIAL ONLY (claude/login-trial, not for main): skipped.
+    if: false
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
