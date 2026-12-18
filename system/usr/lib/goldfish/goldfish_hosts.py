@@ -21,10 +21,10 @@ compared with the one the build saw. Host results: "ok", "certificate" (the
 certificate was rejected), "dns" (the name was not found), "unreachable" (no
 connection, a reset or a timeout), "http" (another HTTP status, for example
 a block page). A source with a failing host is a problem in the format of
-goldfish_common.problem_text; its "hosts" are only the hosts that failed
-(each once), and "failed" lists them with their results. Every result other
-than "ok" counts as failed, a timeout too: such a host is named, as it may
-be what the web filter blocks.
+goldfish_common.problem_text; its "hosts" are all hosts the source needs
+(each once: a web filter must let all of them through), and "failed" lists
+the ones that failed with their results. Every result other than "ok"
+counts as failed, a timeout too.
 
 The configuration package can change the app list (apps.json). Its
 entries that the image's list does not have are added to the sources when
@@ -203,7 +203,7 @@ def check_sources(sources, titles=None, app_ids=None, role=None, timeout=TIMEOUT
             problems.append({
                 "kind": "source", "source": source["name"], "role": source.get("role", "apps"),
                 "host": failed[0]["host"], "result": failed[0]["result"], "status": failed[0]["status"],
-                "hosts": [f["host"] for f in failed], "failed": failed,
+                "hosts": list(dict.fromkeys(h["host"] for h in source.get("hosts", []))), "failed": failed,
                 "apps": [titles.get(a) or {"C": a.rsplit(".", 1)[-1]} for a in source.get("apps", [])],
             })
     return problems, len(jobs), lines

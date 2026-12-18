@@ -227,10 +227,14 @@ def problem_details(problem, german_text):
         # Only the hosts that failed (older states: the first failed host).
         failed = problem.get("failed") or [{"host": problem.get("host", "?"), "result": problem.get("result"),
                                             "status": problem.get("status")}]
-        hosts = []
-        for f in failed:
-            if f["host"] not in hosts:
-                hosts.append(f["host"])
+        # Every address the source needs, each once, with the source and
+        # what it delivers, so that it is clear why each one is named.
+        hosts = list(dict.fromkeys(problem.get("hosts") or [f["host"] for f in failed]))
+        source = problem.get("source", "?")
+        if problem.get("role") == "image":
+            purpose = t("system", "System")
+        else:
+            purpose = t("for ", "für ") + (", ".join(names) or "?")
         reasons = []
         for result in dict.fromkeys(f["result"] for f in failed):
             group = ", ".join(f["host"] for f in failed if f["result"] == result)
@@ -243,12 +247,8 @@ def problem_details(problem, german_text):
                 "http": t(f"{group} answers with error {status} (perhaps a block page of the web filter).",
                           f"{group} antwortet mit Fehler {status} (vielleicht eine Sperrseite des Webfilters)."),
             }.get(result, f"{group}: {result}."))
-        lines = [t("Missing: ", "Fehlt: ") + missing, t("Why: ", "Grund: ") + " ".join(reasons)]
-        if len(hosts) == 1:
-            lines.append(t("To allow: ", "Freizugeben: ") + hosts[0])
-        else:
-            lines += [t("To allow:", "Freizugeben:"), *("• " + host for host in hosts)]
-        return "\n".join(lines)
+        return "\n".join([t("Missing: ", "Fehlt: ") + missing, t("Why: ", "Grund: ") + " ".join(reasons),
+                          t("To allow: ", "Freizugeben: ") + f"{source} ({purpose}): " + ", ".join(hosts)])
     if kind == "offline":
         return "\n".join([t("Missing: ", "Fehlt: ") + (", ".join(names) or "?"),
                           t("Why: the device is offline. The apps follow as soon as it is online.",

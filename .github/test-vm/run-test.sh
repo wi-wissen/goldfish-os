@@ -2663,7 +2663,7 @@ grep -q 'While fetching https://untrusted.goldfish.test:8443/summary.idx: \[60\]
 as_schule "goldfish-device-info --text" | tee "$artifacts/device-info-missing-apps.txt"
 if ! grep -q '^Noch nicht installierte Apps: ' "$artifacts/device-info-missing-apps.txt" ||
     ! grep -q 'Grund: Der Webfilter lehnt das Zertifikat von untrusted.goldfish.test ab.' "$artifacts/device-info-missing-apps.txt" ||
-    ! grep -q '^Freizugeben: untrusted.goldfish.test$' "$artifacts/device-info-missing-apps.txt"; then
+    ! grep -q -F 'Freizugeben: untrusted.goldfish.test (für Goldfish Test): untrusted.goldfish.test' "$artifacts/device-info-missing-apps.txt"; then
     fail "Device Info does not show the source that cannot be reached and why"
 fi
 vm_ssh "LANG=en_US.UTF-8 goldfish-device-info --text" | tee -a "$artifacts/device-info-missing-apps.txt" |
