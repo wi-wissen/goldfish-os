@@ -382,3 +382,10 @@ source "$here/classroom-stage2-test.sh"
 for cr_check in a b c d e l m n h i j k f g; do
     run_check "classroom-32${cr_check}" "cr_32${cr_check}" cr_recover
 done
+# The checks after this section expect the update check of the current boot
+# (2 to 5 minutes after boot) to have run; check 32k restarted the VM.
+for _ in $(seq 40); do
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-update-check.service | grep -q '^Check only:'" && break
+    sleep 10
+done
+true
