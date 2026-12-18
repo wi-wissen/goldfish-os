@@ -469,13 +469,14 @@ class Screen(Gtk.Picture):
     def __init__(self, width=176, **kwargs):
         super().__init__(content_fit=Gtk.ContentFit.CONTAIN, css_classes=["classroom-picture"], **kwargs)
         self.width = width
+        self.full = False   # in a seating plan: never narrower (the grid scrolls)
 
     def do_get_request_mode(self):
         return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
 
     def do_measure(self, orientation, for_size):
         if orientation == Gtk.Orientation.HORIZONTAL:
-            return self.width // 2, self.width, -1, -1
+            return self.width if self.full else self.width // 2, self.width, -1, -1
         width = for_size if for_size > 0 else self.width
         return width * 10 // 16, width * 10 // 16, -1, -1
 
@@ -753,6 +754,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.flow.set_sort_func(self.tile_order)
         self.flow.connect("child-activated", self.on_tile_activated)
         scrolled = Gtk.ScrolledWindow(child=self.flow, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scrolled = scrolled
 
         self.status = Adw.StatusPage()
         self.retry = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER,
@@ -766,6 +768,17 @@ class ClassroomWindow(Adw.ApplicationWindow):
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
         toolbar.add_top_bar(self.arrange_bar)
+        # Narrow: "Alle entsperren" and "Alle sperren" at the bottom, with
+        # their words (the header has room for the rest only).
+        self.bottom_bar = Gtk.ActionBar(revealed=False)
+        for header_button, label, css in ((self.unlock_all, tr("Unlock all", "Alle entsperren"), []),
+                                          (self.lock_all, tr("Lock all", "Alle sperren"), ["destructive-action"])):
+            twin = Gtk.Button(label=label, css_classes=css, hexpand=True)
+            twin.connect("clicked", lambda _b, b=header_button: b.emit("clicked"))
+            header_button.bind_property("sensitive", twin, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+            box = self.bottom_bar
+            (box.pack_start if not css else box.pack_end)(twin)
+        toolbar.add_bottom_bar(self.bottom_bar)
         return Adw.NavigationPage(child=toolbar, title=tr("Classroom", "Klassenraum"), tag="overview")
 
     # --- The seating plan -------------------------------------------------------------
@@ -799,10 +812,15 @@ class ClassroomWindow(Adw.ApplicationWindow):
             self.flow.remove(gap)
         self.gaps = []
         plan = self.shown_layout()
+        for device in self.devices.values():
+            if device.tile.picture.full != (plan is not None):
+                device.tile.picture.full = plan is not None
+                device.tile.picture.queue_resize()
         if plan is None:
             self.positions = None
             self.flow.set_min_children_per_line(1 if self.compact else 2)
             self.flow.set_max_children_per_line(8)
+            self.scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
             self.flow.invalidate_sort()
             return
         cols = plan["cols"]
@@ -818,11 +836,17 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.flow.append(gap)
         self.flow.set_max_children_per_line(cols)
         self.flow.set_min_children_per_line(cols)
+        # A seating plan keeps its columns: wider than the window, it
+        # scrolls sideways rather than being cut off.
+        self.scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.flow.invalidate_sort()
 
     def set_compact(self, compact):
         self.compact = compact
         self.update_header()
+        self.unlock_all.set_visible(not compact)
+        self.lock_all.set_visible(not compact)
+        self.bottom_bar.set_revealed(compact)
         # The hint above the arrange controls, and one tile a line if need be.
         self.arrange_box.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
         if self.positions is None:
@@ -1572,7 +1596,12 @@ class ClassroomWindow(Adw.ApplicationWindow):
                            "cols": self.flow.get_max_children_per_line() if self.positions is not None else 0,
                            "order": order, "gaps": gaps, "bar": self.arrange_bar.get_reveal_child(),
                            "button": self.arrange_button.get_label()}
+        hadj = self.scrolled.get_hadjustment()
+        state["scroll"] = {"sideways": self.scrolled.get_policy()[0] != Gtk.PolicyType.NEVER,
+                           "upper": round(hadj.get_upper()), "page": round(hadj.get_page_size()),
+                           "value": round(hadj.get_value())}
         state["header"] = {"compact": self.compact, "width": self.get_width(),
+                           "bottom": self.bottom_bar.get_revealed(),
                            "min_width": self.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
                            "labels": [b.get_label() for b in (self.arrange_button, self.unlock_all, self.lock_all,
                                                               self.controls.button)],

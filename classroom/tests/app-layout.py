@@ -19,6 +19,9 @@ the caller), r204-07 (the container) and r204-09 (known, off).
         reset      "Nach Platznummer": seat order, the plan is forgotten
     app-layout.py narrow    (the window opened 360 px wide)
         narrow     icon buttons in the header, the window that narrow
+        wideplan   arranged in 8 columns: the grid scrolls sideways (not cut
+                   off); r204-07 dropped in the last column, then Alt+Left;
+                   screenshot layout-narrow-plan.png
 
 Run as root (no polkitd here), with a Wayland display, under a host name of
 its own (unshare --uts).
@@ -35,7 +38,8 @@ import time
 import gi
 
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+gi.require_version("Gtk", "4.0")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 loader = importlib.machinery.SourceFileLoader("app", "/usr/libexec/goldfish-classroom/goldfish-classroom")
 spec = importlib.util.spec_from_loader("app", loader)
@@ -132,9 +136,23 @@ def activate(application):
         late.terminate()
 
     def narrow():
-        yield from wait(lambda: have("r204-07"), 20)
+        yield from wait(lambda: have("r204-05", "r204-07", "r204-09"), 20)
         yield from settle()
         report("narrow")
+        command("arrange on", "cols 8")
+        yield from settle()
+        command("move r204-07 7")          # the last column, off screen
+        yield from settle()
+        command("key r204-07 left")
+        yield from settle()
+        report("wideplan")
+        shot = Gtk.WidgetPaintable.new(window)
+        snapshot = Gtk.Snapshot()
+        shot.snapshot(snapshot, window.get_width(), window.get_height())
+        texture = window.get_native().get_renderer().render_texture(snapshot.to_node(), None)
+        texture.save_to_png("/out/layout-narrow-plan.png")
+        command("reset", "arrange off")
+        yield from wait(lambda: stored() is None, 5)
 
     runner = {"first": first, "second": second, "narrow": narrow}[MODE]()
 

@@ -52,9 +52,11 @@ lcheck restored "o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05']" \
     "after a restart of the app the arrangement is back"
 lcheck late "o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05', 'r204-03']" \
     "a device that appears later and has no place goes to the first free cell at the end"
-lcheck narrow "s['header']['compact'] and s['header']['width'] <= 400 and s['header']['min_width'] <= 360 and s['header']['labels'] == [None] * 4 and None not in s['header']['tooltips']" \
-    "narrow window (360 px): the header's buttons are icons with their words as tooltips (AdwBreakpoint), the window can be that narrow"
-lcheck seat "not s['header']['compact'] and s['header']['labels'] in (['Arrange', 'Unlock all', 'Lock all', 'Devices'], ['Anordnen', 'Alle entsperren', 'Alle sperren', 'Geräte'])" \
+lcheck narrow "s['header']['compact'] and s['header']['bottom'] and s['header']['width'] <= 400 and s['header']['min_width'] <= 360 and s['header']['labels'] == [None] * 4 and None not in s['header']['tooltips']" \
+    "narrow window (360 px): the header's buttons are icons with their words as tooltips, \"Alle (ent)sperren\" in a bar at the bottom (AdwBreakpoint), the window can be that narrow"
+lcheck wideplan "l['cols'] == 8 and s['scroll']['sideways'] and s['scroll']['upper'] > s['scroll']['page'] + 400 and s['scroll']['page'] <= 360 and s['header']['width'] <= 400 and o.index('r204-07') == 6 and p['stored']['cols'] == 8" \
+    "narrow window, 8 columns: the grid scrolls sideways instead of being cut off; dropping in the last column and Alt + arrow keys work (layout-narrow-plan.png)"
+lcheck seat "not s['header']['compact'] and not s['header']['bottom'] and s['header']['labels'] in (['Arrange', 'Unlock all', 'Lock all', 'Devices'], ['Anordnen', 'Alle entsperren', 'Alle sperren', 'Geräte'])" \
     "wide window: the header's buttons have their words"
 lcheck reset "o == ['r204-03', 'r204-05', 'r204-07', 'r204-09'] and l['cols'] == 0 and p['stored'] is None" \
     "\"Nach Platznummer\": seat order again, the plan is forgotten"
