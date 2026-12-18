@@ -45,10 +45,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Pango", "1.0")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_layout as layout  # noqa: E402
 import goldfish_classroom_room as room_controls  # noqa: E402
 import goldfish_config as config  # noqa: E402
 import goldfish_rfb as rfb  # noqa: E402
@@ -76,6 +77,9 @@ CSS = """
 .classroom-room { font-weight: bold; }
 .classroom-user { font-weight: bold; }
 .classroom-tile.marked { outline: 3px solid #F5821F; outline-offset: -3px; }
+.classroom-arranging .classroom-gap { border: 2px dashed alpha(currentColor, 0.25); border-radius: 12px; }
+.classroom-arranging .classroom-tile { outline: 2px dashed alpha(#1B2B4B, 0.5); outline-offset: 2px; }
+.classroom-drop { background-color: alpha(#F5821F, 0.25); }
 """
 
 
@@ -537,7 +541,30 @@ class Tile(Gtk.FlowBoxChild):
         right = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
         right.connect("pressed", self.on_right_click)
         self.add_controller(right)
+        # Arranging (the seating plan): drag the tile onto another cell, or
+        # move it with Alt + arrow keys.
+        drag = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+        drag.connect("prepare", self.on_drag_prepare)
+        drag.connect("drag-begin", lambda source, _drag: source.set_icon(Gtk.WidgetPaintable.new(self.frame),
+                                                                          20, 20))
+        self.add_controller(drag)
+        add_drop_target(self, window)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key)
+        self.add_controller(keys)
         self.update()
+
+    def on_drag_prepare(self, _source, _x, _y):
+        if not self.window.arranging:
+            return None
+        return Gdk.ContentProvider.new_for_value(GObject.Value(str, self.device.name))
+
+    def on_key(self, _controller, keyval, _code, state):
+        steps = {Gdk.KEY_Left: (-1, 0), Gdk.KEY_Right: (1, 0), Gdk.KEY_Up: (0, -1), Gdk.KEY_Down: (0, 1)}
+        if not self.window.arranging or not state & Gdk.ModifierType.ALT_MASK or keyval not in steps:
+            return False
+        self.window.move_by(self.device.name, *steps[keyval])
+        return True
 
     def on_right_click(self, _gesture, _n, x, y):
         rect = Gdk.Rectangle()
@@ -572,6 +599,38 @@ class Tile(Gtk.FlowBoxChild):
         self.window.controls.update_tile(self)
 
 
+def add_drop_target(child, window):
+    """Lets a tile be dropped on CHILD (a tile or a gap) while arranging."""
+    target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
+    target.connect("enter", lambda *_: child.add_css_class("classroom-drop") or Gdk.DragAction.MOVE)
+    target.connect("leave", lambda *_: child.remove_css_class("classroom-drop"))
+
+    def on_drop(_target, name, _x, _y):
+        child.remove_css_class("classroom-drop")
+        if not window.arranging or window.positions is None:
+            return False
+        index = child.index if isinstance(child, Gap) else window.positions.get(child.device.name)
+        if index is None or name not in window.devices:
+            return False
+        window.move_device(name, index)
+        return True
+
+    target.connect("drop", on_drop)
+    child.add_controller(target)
+
+
+class Gap(Gtk.FlowBoxChild):
+    """An empty cell of the seating plan (an aisle, or room for a device)."""
+
+    def __init__(self, window, index):
+        super().__init__(can_focus=False)
+        self.index = index
+        self.device = None
+        self.box = Gtk.Box(css_classes=["classroom-gap"])
+        self.set_child(self.box)
+        add_drop_target(self, window)
+
+
 class ClassroomWindow(Adw.ApplicationWindow):
     def __init__(self, app, simulate=0):
         super().__init__(application=app, title=tr("Classroom", "Klassenraum"),
@@ -597,6 +656,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.seen = {}
         self.rooms = sorted(set(config.room_names(config.load_applied("rooms"))) | {self.room})
         self.updating_rooms = False
+        # The seating plans of the rooms (goldfish_classroom_layout.py), from
+        # the helper; while arranging, the overview shows the current room's
+        # plan with its gaps.
+        self.layouts = {}
+        self.arranging = False
+        self.positions = None   # {name: cell index} while a plan is shown
+        self.gaps = []
+        self.updating_cols = False
 
         Gtk.Window.set_default_icon_name(APP_ID)
         provider = Gtk.CssProvider()
@@ -639,14 +706,36 @@ class ClassroomWindow(Adw.ApplicationWindow):
         header.pack_end(self.lock_all)
         header.pack_end(self.unlock_all)
         header.pack_end(self.controls.devices_button())
+        self.arrange_button = Gtk.ToggleButton(label=tr("Arrange", "Anordnen"),
+                                               tooltip_text=tr("Arrange the devices as in the room",
+                                                               "Geräte wie im Raum anordnen"))
+        self.arrange_button.connect("toggled", lambda b: self.set_arranging(b.get_active()))
+        header.pack_start(self.arrange_button)
+
+        # While arranging: a hint, the number of columns, back to seat order.
+        bar = Gtk.Box(spacing=12, margin_start=18, margin_end=18, margin_top=6, margin_bottom=6)
+        bar.append(Gtk.Label(label=tr("Drag the devices to their places; empty cells are aisles. "
+                                      "Alt + arrow keys move the selected device.",
+                                      "Geräte an ihren Platz ziehen; leere Felder sind Gänge. "
+                                      "Alt + Pfeiltasten verschieben das ausgewählte Gerät."),
+                             wrap=True, xalign=0, hexpand=True))
+        bar.append(Gtk.Label(label=tr("Columns", "Spalten")))
+        self.cols_spin = Gtk.SpinButton.new_with_range(1, layout.MAX_COLS, 1)
+        self.cols_spin.set_valign(Gtk.Align.CENTER)
+        self.cols_spin.connect("value-changed", lambda spin: self.set_cols(spin.get_value_as_int()))
+        bar.append(self.cols_spin)
+        reset = Gtk.Button(label=tr("By seat number", "Nach Platznummer"), valign=Gtk.Align.CENTER,
+                           tooltip_text=tr("Forget the arrangement", "Anordnung verwerfen"))
+        reset.connect("clicked", lambda _b: self.reset_layout())
+        bar.append(reset)
+        self.arrange_bar = Gtk.Revealer(child=bar, reveal_child=False)
 
         self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                                 min_children_per_line=2, max_children_per_line=8,
                                 row_spacing=14, column_spacing=14, valign=Gtk.Align.START,
                                 margin_start=18, margin_end=18, margin_top=18, margin_bottom=18)
-        self.flow.set_sort_func(lambda a, b: (gc.seat_key(a.device.seat) > gc.seat_key(b.device.seat))
-                                - (gc.seat_key(a.device.seat) < gc.seat_key(b.device.seat)))
-        self.flow.connect("child-activated", lambda _f, tile: self.open_device(tile.device))
+        self.flow.set_sort_func(self.tile_order)
+        self.flow.connect("child-activated", self.on_tile_activated)
         scrolled = Gtk.ScrolledWindow(child=self.flow, hscrollbar_policy=Gtk.PolicyType.NEVER)
 
         self.status = Adw.StatusPage()
@@ -660,7 +749,132 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
+        toolbar.add_top_bar(self.arrange_bar)
         return Adw.NavigationPage(child=toolbar, title=tr("Classroom", "Klassenraum"), tag="overview")
+
+    # --- The seating plan -------------------------------------------------------------
+
+    def tile_order(self, a, b):
+        if self.positions is not None:
+            ka = a.index if a.device is None else self.positions.get(a.device.name, 1 << 20)
+            kb = b.index if b.device is None else self.positions.get(b.device.name, 1 << 20)
+        else:
+            ka, kb = gc.seat_key(a.device.seat), gc.seat_key(b.device.seat)
+        return (ka > kb) - (ka < kb)
+
+    def on_tile_activated(self, _flow, child):
+        if child.device is not None and not self.arranging:
+            self.open_device(child.device)
+
+    def seat_order(self):
+        return [d.name for d in sorted(self.devices.values(), key=lambda d: (gc.seat_key(d.seat), d.name))]
+
+    def shown_layout(self):
+        """The plan the overview shows: the room's, or while arranging
+        without one the seat order."""
+        plan = self.layouts.get(self.room)
+        if plan is None and self.arranging:
+            plan = layout.default(self.seat_order(), self.cols_spin.get_value_as_int())
+        return plan
+
+    def apply_layout(self):
+        """Places the tiles by the plan, with gaps in its empty cells."""
+        for gap in self.gaps:
+            self.flow.remove(gap)
+        self.gaps = []
+        plan = self.shown_layout()
+        if plan is None:
+            self.positions = None
+            self.flow.set_min_children_per_line(2)
+            self.flow.set_max_children_per_line(8)
+            self.flow.invalidate_sort()
+            return
+        cols = plan["cols"]
+        self.positions = layout.positions(plan, self.seat_order())
+        used = set(self.positions.values())
+        end = max(used, default=-1) + 1
+        if self.arranging:   # a free row to drag into
+            end = (end + cols - 1) // cols * cols + cols
+        for index in range(min(end, layout.MAX_ROWS * cols)):
+            if index not in used:
+                gap = Gap(self, index)
+                self.gaps.append(gap)
+                self.flow.append(gap)
+        self.flow.set_max_children_per_line(cols)
+        self.flow.set_min_children_per_line(cols)
+        self.flow.invalidate_sort()
+
+    def set_arranging(self, on):
+        if on == self.arranging:
+            return
+        self.arranging = on
+        self.arrange_button.set_active(on)
+        self.arrange_button.set_label(tr("Done", "Fertig") if on else tr("Arrange", "Anordnen"))
+        self.arrange_bar.set_reveal_child(on)
+        if on:
+            plan = self.layouts.get(self.room)
+            self.show_cols(plan["cols"] if plan else layout.DEFAULT_COLS)
+            self.flow.add_css_class("classroom-arranging")
+        else:
+            self.flow.remove_css_class("classroom-arranging")
+        self.apply_layout()
+
+    def save_layout(self, plan):
+        """Keeps PLAN (None: seat order) for the room, by the helper."""
+        if plan is None:
+            self.layouts.pop(self.room, None)
+        else:
+            self.layouts[self.room] = plan
+        if self.link:
+            self.link.send({"cmd": "layout", "room": self.room, "layout": plan})
+        self.apply_layout()
+
+    def move_device(self, name, index):
+        """Puts device NAME in cell INDEX; a device there takes its cell."""
+        plan = self.shown_layout()
+        if plan is None or self.positions is None or name not in self.positions:
+            return
+        cols = plan["cols"]
+        if not 0 <= index < layout.MAX_ROWS * cols:
+            return
+        places = dict(self.positions)
+        old = places[name]
+        for other, at in places.items():
+            if at == index and other != name:
+                places[other] = old
+        places[name] = index
+        self.save_layout(layout.from_positions(places, cols))
+
+    def move_by(self, name, dx, dy):
+        """Alt + arrow keys: one cell to the side, up or down."""
+        plan = self.shown_layout()
+        if plan is None or self.positions is None or name not in self.positions:
+            return
+        cols = plan["cols"]
+        col, row = self.positions[name] % cols + dx, self.positions[name] // cols + dy
+        if 0 <= col < cols and 0 <= row < layout.MAX_ROWS:
+            self.move_device(name, row * cols + col)
+            self.devices[name].tile.grab_focus()
+
+    def set_cols(self, cols):
+        """A new number of columns: the devices keep their cells; those
+        right of the new edge go to the free cells at the end."""
+        plan = self.shown_layout()
+        if self.updating_cols or not self.arranging or plan is None or plan["cols"] == cols:
+            return
+        places = layout.positions(plan, self.seat_order())
+        cells = {name: [i % plan["cols"], i // plan["cols"]] for name, i in places.items()}
+        kept = layout.clean({"cols": cols, "cells": cells})
+        self.save_layout(layout.from_positions(layout.positions(kept, self.seat_order()), cols))
+
+    def show_cols(self, cols):
+        self.updating_cols = True
+        self.cols_spin.set_value(cols)
+        self.updating_cols = False
+
+    def reset_layout(self):
+        self.show_cols(layout.DEFAULT_COLS)
+        self.save_layout(None)
 
     # --- The room ---------------------------------------------------------------------
 
@@ -685,6 +899,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             return
         if self.open:
             self.navigation.pop()
+        self.set_arranging(False)
         for device in self.devices.values():
             if device.retry_id:
                 GLib.source_remove(device.retry_id)
@@ -718,6 +933,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
                              tr("Devices of room {} appear here as soon as they are switched on.",
                                 "Geräte aus Raum {} erscheinen hier, sobald sie eingeschaltet sind.").format(self.room))
             return
+        self.apply_layout()
         self.stack.set_visible_child_name("tiles")
         self.lock_all.set_sensitive(True)
         self.unlock_all.set_sensitive(True)
@@ -994,6 +1210,17 @@ class ClassroomWindow(Adw.ApplicationWindow):
                                                          "Keine Klassenraumsteuerung auf diesem Gerät"),
                              tr("classroom.json is missing.", "classroom.json fehlt."))
             return False
+        if kind == "layouts":
+            plans = {room: plan for room, plan in (header.get("layouts") if isinstance(header.get("layouts"), dict) else {}).items()
+                     if isinstance(room, str) and layout.clean(plan)}
+            if self.arranging:   # what is being arranged here is newer
+                plans.pop(self.room, None)
+                if self.room in self.layouts:
+                    plans[self.room] = self.layouts[self.room]
+            self.layouts = {room: layout.clean(plan) for room, plan in plans.items()}
+            if self.devices:
+                self.apply_layout()
+            return False
         if self.controls.on_message(header):
             return False
         device = self.devices.get(header.get("name"))
@@ -1101,6 +1328,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.devices[name] = device
         device.tile = Tile(self, device)
         self.flow.append(device.tile)
+        self.apply_layout()
         return device
 
     def connect_device(self, device):
@@ -1204,7 +1432,13 @@ class ClassroomWindow(Adw.ApplicationWindow):
             hide | show                 as if the window were minimised, and back
             minimize                    minimises the window
             popup tile NAME | popup devices | popup view   a menu, for a screenshot
-            popdown                     closes the menus"""
+            popdown                     closes the menus
+            arrange on|off              the "Arrange" button
+            move NAME INDEX             drops NAME's tile on cell INDEX
+            key NAME left|right|up|down Alt + arrow key on NAME's tile
+            cols N                      the number of columns while arranging
+            reset                       the button "By seat number"
+        """
         path = self.test_state + ".cmd"
         try:
             with open(path, encoding="utf-8") as f:
@@ -1233,6 +1467,19 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.controls.button.popup()
             elif words == ["popup", "view"] and self.open:
                 self.view_menu_button.popup()
+            elif words[:1] == ["arrange"] and len(words) == 2:
+                self.arrange_button.set_active(words[1] == "on")
+            elif words[:1] == ["move"] and len(words) == 3 and words[2].isdigit():
+                self.move_device(words[1], int(words[2]))
+            elif words[:1] == ["key"] and len(words) == 3 and words[1] in self.devices:
+                keyval = {"left": Gdk.KEY_Left, "right": Gdk.KEY_Right, "up": Gdk.KEY_Up,
+                          "down": Gdk.KEY_Down}.get(words[2])
+                if keyval:
+                    self.devices[words[1]].tile.on_key(None, keyval, 0, Gdk.ModifierType.ALT_MASK)
+            elif words[:1] == ["cols"] and len(words) == 2 and words[1].isdigit():
+                self.cols_spin.set_value(int(words[1]))
+            elif words == ["reset"]:
+                self.reset_layout()
             elif words == ["popdown"]:
                 for device in self.devices.values():
                     device.tile.popover.popdown()
@@ -1259,6 +1506,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
             "widget": [self.live_picture.get_width(), self.live_picture.get_height()],
             "menu": menu_labels(self.view_menu),
             "control_enabled": self.mode_toggle.get_toggle_by_name("control").get_enabled()}
+        # The seating plan: the overview's cells in order ("" for a gap).
+        order = []
+        while (child := self.flow.get_child_at_index(len(order))) is not None:
+            order.append(child.device.name if child.device else "")
+        state["layout"] = {"arranging": self.arranging, "plan": self.layouts.get(self.room),
+                           "cols": self.flow.get_max_children_per_line() if self.positions is not None else 0,
+                           "order": order, "bar": self.arrange_bar.get_reveal_child(),
+                           "button": self.arrange_button.get_label()}
         tile = next(iter(self.devices.values())).tile if self.devices else None
         state["menus"] = {"tile": menu_labels(tile.menu) if tile else [],
                           "devices": menu_labels(self.controls.devices_menu)}
