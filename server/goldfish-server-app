@@ -8,12 +8,13 @@ teacher mode.
 It reads the server's data through its root helper (goldfish-server-admin,
 started with pkexec: the admin password, asked for once per window).
 
-    goldfish-server-app [--export FILE] [--report FILE]
+    goldfish-server-app [--export FILE] [--report FILE [--details NAME]]
 
 --export writes the CSV export to FILE once the list is loaded, as the
 button "Als CSV exportieren" does (VM test); --report writes what the page
 shows (the visible rows with their column texts, and the count line) as
-JSON to FILE (VM test).
+JSON to FILE (VM test); --details opens the details of the device NAME
+first, and the report holds them.
 """
 
 import json
@@ -40,6 +41,8 @@ CSS = b"""
                   background: alpha(@accent_bg_color, 0.15); color: @accent_color; }
 .goldfish-badge.grey { background: alpha(@window_fg_color, 0.1); color: @window_fg_color; }
 .goldfish-old { color: @warning_color; font-weight: bold; }
+/* Monospace fonts look larger than the text font at the same size. */
+.goldfish-mono { font-family: monospace; font-size: 0.9em; }
 """
 ROLE_NAMES = {"server": ("Server", "Server"), "cache": ("Cache", "Cache"), "teacher": ("Teacher PC", "Lehrerrechner")}
 
@@ -79,10 +82,11 @@ class Row(GObject.Object):
 
 
 class ServerWindow(Adw.ApplicationWindow):
-    def __init__(self, app, export=None, report=None):
+    def __init__(self, app, export=None, report=None, details=None):
         super().__init__(application=app, title=tr("School server", "Schulserver"),
                          default_width=1180, default_height=760)
         self.export_file, self.report_file = export, report
+        self.details_name, self.details = details, {}
         self.helper = None
         self.helper_lock = threading.Lock()
         self.room_list, self.version_list = [], []
@@ -184,15 +188,17 @@ class ServerWindow(Adw.ApplicationWindow):
         self.store = Gio.ListStore(item_type=Row)
         self.filter = Gtk.CustomFilter.new(self.matches)
         filtered = Gtk.FilterListModel(model=self.store, filter=self.filter)
-        self.view = Gtk.ColumnView(model=Gtk.NoSelection(model=filtered), show_row_separators=True, vexpand=True)
+        self.filtered = filtered
+        self.view = Gtk.ColumnView(model=Gtk.NoSelection(model=filtered), show_row_separators=True, vexpand=True,
+                                   single_click_activate=True)
+        self.view.connect("activate", lambda _view, position: self.show_details(self.filtered.get_item(position).device))
         self.view.add_css_class("data-table")
         self.columns = [
             ("name", tr("Name", "Name"), True),
             ("room", tr("Room", "Raum"), False),
             ("number", tr("Seat", "Platz"), False),
             ("last_seen", tr("Last seen", "Zuletzt gesehen"), False),
-            ("image_version", tr("Version", "Version"), False),
-            ("model", tr("Model", "Modell"), True),
+            ("image_version", tr("Version", "Version"), True),
             ("mac", tr("MAC address", "MAC-Adresse"), False),
         ]
         for key, title, expand in self.columns:
@@ -228,7 +234,7 @@ class ServerWindow(Adw.ApplicationWindow):
         box = Gtk.Box(spacing=6)
         label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
         if key == "mac":
-            label.add_css_class("monospace")
+            label.add_css_class("goldfish-mono")
         box.append(label)
         item.set_child(box)
 
@@ -339,10 +345,48 @@ class ServerWindow(Adw.ApplicationWindow):
             self.toasts.add_toast(Adw.Toast(title=tr(f"{count} devices exported.", f"{count} Geräte exportiert.")))
         dialog.save(self, None, done)
 
+    # --- Details of a device --------------------------------------------------------
+
+    def show_details(self, device):
+        """A click on a row: everything the device reported, in a dialog."""
+        items = [
+            (tr("Room", "Raum"), device.get("room")),
+            (tr("Seat", "Platz"), device.get("number")),
+            (tr("Model", "Modell"), device.get("model")),
+            (tr("Vendor", "Hersteller"), device.get("vendor")),
+            (tr("Serial number", "Seriennummer"), device.get("serial")),
+            ("CPU", device.get("cpu")),
+            (tr("Memory", "Arbeitsspeicher"), device.get("ram")),
+            (tr("Disk", "Festplatte"), device.get("disk")),
+            (tr("MAC address (cable)", "MAC-Adresse (Kabel)"), device.get("mac_wired")),
+            (tr("MAC address (Wi-Fi)", "MAC-Adresse (WLAN)"), device.get("mac_wireless")),
+            (tr("IP addresses", "IP-Adressen"), device.get("ip_addresses")),
+            (tr("Version", "Version"), device.get("image_version")),
+            (tr("Last seen", "Zuletzt gesehen"), seen_text(device.get("last_seen", ""))),
+        ]
+        group = Adw.PreferencesGroup()
+        self.details = {}
+        for title, value in items:
+            if not value:
+                continue
+            row = Adw.ActionRow(title=title, subtitle=str(value), subtitle_selectable=True, use_markup=False)
+            row.add_css_class("property")
+            group.add(row)
+            self.details[title] = str(value)
+        page = Adw.PreferencesPage()
+        page.add(group)
+        view = Adw.ToolbarView(content=page)
+        view.add_top_bar(Adw.HeaderBar())
+        Adw.Dialog(title=device.get("name", ""), content_width=440, content_height=640, child=view).present(self)
+
     def write_report(self):
+        if self.details_name:
+            for device in self.shown():
+                if device.get("name") == self.details_name:
+                    self.show_details(device)
         rows = [{key: self.cell_text(d, key) for key, _title, _e in self.columns} for d in self.shown()]
         with open(self.report_file, "w", encoding="utf-8") as f:
-            json.dump({"rows": rows, "count": self.count.get_label(),
+            json.dump({"rows": rows, "count": self.count.get_label(), "details": self.details,
                        "columns": [title for _k, title, _e in self.columns]}, f, ensure_ascii=False)
         return GLib.SOURCE_REMOVE
 
@@ -351,8 +395,9 @@ def main():
     args = sys.argv[1:]
     export = args[args.index("--export") + 1] if "--export" in args else None
     report = args[args.index("--report") + 1] if "--report" in args else None
+    details = args[args.index("--details") + 1] if "--details" in args else None
     app = Adw.Application(application_id=APP_ID)
-    app.connect("activate", lambda app: ServerWindow(app, export, report).present())
+    app.connect("activate", lambda app: ServerWindow(app, export, report, details).present())
     return app.run([sys.argv[0]])
 
 
