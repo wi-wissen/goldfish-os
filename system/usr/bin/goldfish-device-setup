@@ -429,12 +429,17 @@ class SetupWindow(Adw.ApplicationWindow):
                            "without a password; other accounts ask for their password.",
                            "Gilt ab dem nächsten Start. Auf dem Anmeldebildschirm meldet ein Klick auf Schule "
                            "ohne Passwort an; andere Konten fragen nach ihrem Passwort."))
-        self.login = Adw.ComboRow(
-            title=tr("At the start", "Beim Start"),
-            model=Gtk.StringList.new([tr("Sign Schule in automatically", "Schule automatisch anmelden"),
-                                      tr("Show the login screen", "Anmeldebildschirm zeigen")]),
-            selected=1 if self.device.get("login") == "screen" else 0)
-        start.add(self.login)
+        # Two rows with a radio button each (not a drop-down), so that the
+        # whole text of the choice is always visible.
+        self.login_automatic = Gtk.CheckButton(active=self.device.get("login") != "screen",
+                                               valign=Gtk.Align.CENTER)
+        self.login_screen = Gtk.CheckButton(active=self.device.get("login") == "screen",
+                                            group=self.login_automatic, valign=Gtk.Align.CENTER)
+        for button, text in ((self.login_automatic, tr("Sign Schule in automatically", "Schule automatisch anmelden")),
+                             (self.login_screen, tr("Show the login screen", "Anmeldebildschirm zeigen"))):
+            row = Adw.ActionRow(title=text, activatable_widget=button)
+            row.add_prefix(button)
+            start.add(row)
         page.add(start)
 
         classroom = group(
@@ -678,7 +683,7 @@ class SetupWindow(Adw.ApplicationWindow):
         package = {}
         room, number = self.room.get_text().strip(), self.number.get_text().strip()
         role = "teacher" if self.teacher.get_active() else "pupil"
-        login = "screen" if self.login.get_selected() == 1 else "automatic"
+        login = "screen" if self.login_screen.get_active() else "automatic"
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
                 or role != (self.device.get("role") or "pupil")
                 or login != (self.device.get("login") or "automatic")):
