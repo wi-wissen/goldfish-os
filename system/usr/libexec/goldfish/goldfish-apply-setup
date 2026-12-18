@@ -200,10 +200,13 @@ def write_login_conf():
     /etc/gdm/custom.conf stays as the image has it. A change takes effect at
     the next start: GDM logs in automatically only once per boot."""
     login = config.device_login()
-    os.makedirs("/run/gdm", exist_ok=True)
     try:
         run(GDM_RUNTIME_CONFIG, "set", "daemon", "AutomaticLoginEnable",
             "false" if login == "screen" else "true")
+        # Written from this service, /run/gdm and the file would keep the
+        # label of /run, which GDM may not read (it then falls back to the
+        # automatic login of /etc/gdm/custom.conf): give them GDM's label.
+        run("restorecon", "-RF", "/run/gdm")
     except (subprocess.CalledProcessError, FileNotFoundError):
         warn("could not write GDM's runtime configuration; the device keeps the image's login setting.")
         return
