@@ -210,6 +210,8 @@ def run_gui(check_at_start):
                       "last_row_bottom": round(bounds.get_y() + bounds.get_height()) if ok else None,
                       "scrollable": adjustment.get_upper() > adjustment.get_page_size() + 1}
             report["last_row_visible"] = bool(ok and report["last_row_bottom"] <= report["window_height"])
+            # The titles of the status rows as shown (OCR of the screenshot can miss a line).
+            report["rows"] = {key: row.get_title() for key, (row, _spinner) in result_rows.items()}
             with open(os.environ["GOLDFISH_INFO_REPORT"], "w", encoding="utf-8") as f:
                 json.dump(report, f)
             return GLib.SOURCE_REMOVE

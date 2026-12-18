@@ -1,9 +1,9 @@
 {
   "uuid": "goldfish-greeter-power@wi-wissen.github.io",
-  "name": "Goldfish OS: power buttons on the login screen",
-  "description": "Shows \"Power Off\" and \"Restart\" as buttons on the login screen, instead of only in the system menu. Runs only on the login screen.",
+  "name": "Goldfish OS: power button on the login screen",
+  "description": "Shows a power button with \"Power Off\" and \"Restart\" on the login screen, next to the accessibility button. Runs only on the login screen.",
   "session-modes": ["gdm"],
   "shell-version": ["51"],
   "url": "https://github.com/wi-wissen/goldfish-os",
-  "version": 1
+  "version": 2
 }

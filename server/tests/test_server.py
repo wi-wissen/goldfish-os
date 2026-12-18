@@ -179,6 +179,11 @@ class SchoolServerTest(unittest.TestCase):
                          ("key", "server", self.fingerprint()))
         self.assertNotIn(KEY, open(gs.PAIRING).read())
         self.assertEqual(json.load(open(gs.STATUS))["last_result"], "ok")
+        # A stale address: the server is found again by mDNS and its pinned certificate.
+        client_mod.write_json(gs.PAIRING, dict(pairing, address="stale.invalid"), 0o600)
+        with self.client(), mock.patch.object(gs, "inventory", return_value={"name": "r14-07", "room": "r14"}):
+            self.assertEqual(client_mod.report(), 0)
+        self.assertEqual(json.load(open(gs.PAIRING))["address"], "127.0.0.1")
 
     def test_5_wrong_key_and_two_servers(self):
         self.forget()

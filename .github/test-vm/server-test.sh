@@ -118,7 +118,7 @@ gui() {
 }
 gui_stop() { vm_root "$1" "systemctl --user --machine=root@.host stop $2" > /dev/null 2>&1 || true; }
 # The paired server's data on the device ("" if not paired).
-pairing() { vm_root device "test -f /var/lib/goldfish/server/pairing.json && jq -c '{name, by, kind, fingerprint}' /var/lib/goldfish/server/pairing.json || true"; }
+pairing() { vm_root device "test -f /var/lib/goldfish/server/pairing.json && jq -c '{name, by, kind, fingerprint, address}' /var/lib/goldfish/server/pairing.json || true"; }
 device_status() { vm_ssh device "cat /var/lib/goldfish/server-status.json 2> /dev/null || echo '{}'"; }
 # The server's devices, as the app gets them (its root helper).
 server_devices() {
@@ -279,8 +279,8 @@ vm_ssh server "ss -ltn | grep -q ':47110 '" || fail "nothing listens on 47110 on
 server_fp=$(vm_ssh server cat /var/lib/goldfish-server/fingerprint)
 announced=$(vm_ssh device "/usr/libexec/goldfish-server/goldfish-server-client discover 8")
 echo "$announced" | jq . > "$artifacts/2-discover.json"
-echo "$announced" | jq -e '.[] | select(.name == "r12-01" and (.roles | index("server")) and .fingerprint == "'"$server_fp"'")' > /dev/null ||
-    fail "the device does not find r12-01 by mDNS with the role server and its certificate (2-discover.json)"
+echo "$announced" | jq -e '.[] | select(.name == "r12-01" and .host == "r12-01.local" and (.roles | index("server")) and .fingerprint == "'"$server_fp"'")' > /dev/null ||
+    fail "the device does not find r12-01 by mDNS as r12-01.local with the role server and its certificate (2-discover.json)"
 server_code=$(vm_root server "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_server as s; print(s.short_code(open(s.FINGERPRINT_FILE).read().strip()))'")
 [[ "$server_code" =~ ^[A-Z2-7]{4}\ [A-Z2-7]{4}\ [A-Z2-7]{4}\ [A-Z2-7]{4}$ ]] || fail "the server's code ${server_code} is not four groups of four characters"
 pass "r12-01 took the server role by itself (name in server.json): service, port 47110, key folder 0700, mDNS with name, roles and certificate, code ${server_code}"
@@ -299,13 +299,24 @@ for _ in $(seq 30); do [ -n "$(pairing)" ] && break; sleep 2; done
 vm_root device "journalctl -b --no-pager -o cat -u goldfish-update-check.service -u goldfish-server-client.service | tail -n 30" >> "$artifacts/3-update-check.txt" 2>&1 || true
 paired=$(pairing)
 echo "$paired" > "$artifacts/3-pairing.json"
-jq -e '.name == "r12-01" and .by == "key" and .kind == "server" and .fingerprint == "'"$server_fp"'"' <<< "$paired" > /dev/null ||
+jq -e '.name == "r12-01" and .by == "key" and .kind == "server" and .fingerprint == "'"$server_fp"'" and .address == "r12-01.local"' <<< "$paired" > /dev/null ||
     fail "the device did not pair with r12-01 by the key at its update check (3-pairing.json, 3-update-check.txt)"
 devices=$(server_devices)
 echo "$devices" | jq 'del(.devices[].token_sha256)' > "$artifacts/3-server-devices.json"
 jq -e '.devices[] | select(.name == "r12-02" and (.last_seen | length > 0))' <<< "$devices" > /dev/null ||
     fail "the server has no report of r12-02 (3-server-devices.json)"
-pass "the device paired by itself with r12-01 by the key at its update check after the server came up, and reported (3-pairing.json, 3-server-devices.json)"
+pass "the device paired by itself with r12-01 (kept as r12-01.local) by the key at its update check after the server came up, and reported (3-pairing.json, 3-server-devices.json)"
+
+log "a stale address in the pairing"
+vm_root device "jq '.address = \"${net}.99\"' /var/lib/goldfish/server/pairing.json > /root/p.json && install -m 0600 /root/p.json /var/lib/goldfish/server/pairing.json && rm /root/p.json"
+seen_before=$(server_devices | jq -r '.devices[] | select(.name == "r12-02") | .last_seen')
+sleep 2
+vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" > "$artifacts/3-stale-address.txt" 2>&1 ||
+    fail "with a stale address the device did not report (3-stale-address.txt)"
+[ "$(pairing | jq -r .address)" != "${net}.99" ] || fail "the device kept the stale address (3-stale-address.txt)"
+[ "$(server_devices | jq -r '.devices[] | select(.name == "r12-02") | .last_seen')" != "$seen_before" ] ||
+    fail "the report with a stale address did not arrive"
+pass "a stale address (${net}.99) in the pairing: the device found r12-01 again by mDNS and its pinned certificate ($(pairing | jq -r .address)) and reported"
 
 # --- 4. A server with the right name but without the key ----------------------------------
 

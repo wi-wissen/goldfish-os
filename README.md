@@ -582,10 +582,13 @@ The version, the build date and the Git commit are recorded
   the image's `/etc/gdm/custom.conf` is not changed).
 - **After logging out** the login screen lists *Schule*, *Administrator* and any
   further accounts. A click on *Schule* signs in without a password.
-- **Power buttons.** The login screen shows *Neu starten* and *Ausschalten* at the bottom
-  right (the extension `goldfish-greeter-power@wi-wissen.github.io`, which runs only on
-  the login screen; labels from GNOME's translations). They act at once, without a
-  countdown. The power key of the computer powers off on the login screen
+- **Power button.** The login screen shows a round power button at the bottom right,
+  directly left of GNOME's accessibility button, as on Windows. A click opens a small
+  menu upwards with *Ausschalten* and *Neu starten* (the extension
+  `goldfish-greeter-power@wi-wissen.github.io`, which runs only on the login screen;
+  labels from GNOME's translations). Both act at once, without a countdown. The power
+  entry in the top bar's system menu stays, because GNOME offers no public way to
+  hide it. The power key of the computer powers off on the login screen
   (`power-button-action='interactive'` in `config/dconf/gdm.d/`, which only the login
   screen reads; in the accounts it keeps GNOME's default, suspend). The power key's
   behaviour is not tested automatically: in a virtual machine GNOME always powers off.

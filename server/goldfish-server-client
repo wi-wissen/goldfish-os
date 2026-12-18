@@ -214,8 +214,19 @@ def report():
     try:
         with open(gs.PAIRED_CERT, encoding="ascii") as f:
             pem = f.read()
-        code, _data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/report",
-                              gs.inventory(config), token=pairing["token"])
+        try:
+            code, _data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/report",
+                                  gs.inventory(config), token=pairing["token"])
+        except gs.ServerError:
+            # Not at its address (another IP address, or another device
+            # there): find the paired server again by mDNS and its pinned
+            # certificate, and keep its new address.
+            address = find_again(pairing)
+            if address is None:
+                raise
+            code, _data = gs.call(address, pairing["fingerprint"], pem, "POST", "/v1/report",
+                                  gs.inventory(config), token=pairing["token"])
+            pairing["address"] = address
     except (OSError, gs.ServerError) as error:
         print(f"Report not sent: {say(error)}", file=sys.stderr)
         status(last_result="failed", last_error=say(error), last_attempt=now())
@@ -227,6 +238,26 @@ def report():
     status(last_result="ok", last_report=now(), last_attempt=now(), last_error="")
     print(f"Reported to {pairing['address']}.")
     return 0
+
+
+def find_again(pairing):
+    """The address at which the paired server answers now: the announced
+    servers (its name first) whose certificate has the pinned fingerprint.
+    Keeps the new address in the pairing; None if it is not found."""
+    entries = sorted(gs.discover(4), key=lambda e: e["name"] != pairing.get("name"))
+    for entry in entries:
+        address = gs.server_address(entry)
+        try:
+            if gs.pem_fingerprint(gs.fetch_certificate(address, timeout=5)) != pairing["fingerprint"]:
+                continue
+        except gs.ServerError:
+            continue
+        if address != pairing["address"]:
+            write_json(gs.PAIRING, dict(pairing, address=address), 0o600)
+            status(address=address)
+            print(f"Found {pairing.get('name') or address} again at {address}.")
+        return address
+    return None
 
 
 def discover(seconds):

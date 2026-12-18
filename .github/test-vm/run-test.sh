@@ -94,7 +94,7 @@
 #        check 33 after logging out, a click on "Schule" on the login screen
 #                 signs in without a password, admin needs its password, no
 #                 other way in as schule (su, console, SSH); the power
-#                 buttons on the login screen (login-test.sh)
+#                 button and its menu on the login screen (login-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -2051,7 +2051,7 @@ if section classroom; then
     source "$here/classroom-test.sh"
 fi # section classroom
 if section login; then
-    # check 33: signing in on the login screen, its power buttons: see login-test.sh.
+    # check 33: signing in on the login screen, its power button: see login-test.sh.
     # shellcheck source=login-test.sh
     source "$here/login-test.sh"
 fi # section login
@@ -2532,6 +2532,9 @@ for _ in $(seq 10); do
 done
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
 grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
+# The status rows as the window reports them (test hook), next to the OCR
+# text: tesseract sometimes drops a whole line of the screenshot.
+check_text+=$'\n'$(vm_root "jq -r '.rows // {} | .[]' /var/tmp/goldfish-info-report.json 2> /dev/null" || true)
 grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the staged update after the check (device-info-check.png)"
 grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
 pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"
@@ -2946,6 +2949,13 @@ for page in device network apps desktop rooms netdrives; do
     sleep 8
     screenshot "device-setup-${page}.png"
     stop_as_root "goldfish-test-device-setup-${page}"
+done
+# Page Device: both choices of At the start are shown in full (information:
+# the page may need scrolling on a small screen).
+ocr device-setup-device.png > /dev/null
+for text in "Schule automatisch anmelden" "Anmeldebildschirm zeigen"; do
+    grep -q -F "$text" "$artifacts/device-setup-device.txt" ||
+        echo "note: OCR did not find '${text}' on device-setup-device.png"
 done
 # Secrets are never shown: not even the Wi-Fi password's length.
 ocr device-setup-network.png > /dev/null
