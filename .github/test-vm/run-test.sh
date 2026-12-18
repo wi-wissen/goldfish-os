@@ -2859,6 +2859,10 @@ screenshot device-setup-rooms-test.png
 stop_as_root goldfish-test-device-setup-rooms
 cp "$artifacts/device-setup-rooms-test.png" "$artifacts/site-shots/device-setup-rooms.png"
 ocr device-setup-rooms-test.png > /dev/null
+# Also the middle of the screen (the window) alone: the wallpaper beside it
+# can run into the rows and make tesseract drop them.
+image_tool enlarge-box "$artifacts/device-setup-rooms-test.png" "$work/ocr.png" 400 80 1520 950
+tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null >> "$artifacts/device-setup-rooms-test.txt" || true
 # The printer by its description (Printer A); the queue name below it is small
 # grey text that OCR does not read reliably.
 for text in "Räume" "Printer A" "library"; do
