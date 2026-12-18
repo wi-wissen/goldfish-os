@@ -141,7 +141,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 - **The admin account.** `admin` has the password from `admin.json`
   (or the one typed in during the installation).
   To use it on the desktop, log out of the shared account (system menu at the right end
-  of the taskbar) and choose *Administrator* on the [login screen](#the-login-screen).
+  of the taskbar) and choose *Admin* on the [login screen](#the-login-screen).
   `admin` keeps its files and its lock screen, and may use `sudo`.
 - **Device setup** (*Geräte-Einrichtung*, start menu; in the shared account only after
   the admin password, asked for every time) shows the device's
@@ -580,7 +580,7 @@ The version, the build date and the Git commit are recorded
   (`goldfish-apply-setup` writes `AutomaticLoginEnable` into GDM's runtime
   configuration `/run/gdm/custom.conf` at every boot, before the login screen starts;
   the image's `/etc/gdm/custom.conf` is not changed).
-- **After logging out** the login screen lists *Schule*, *Administrator* and any
+- **After logging out** the login screen lists *Schule*, *Admin* and any
   further accounts. A click on *Schule* signs in without a password.
 - **Power button.** The login screen shows a round power button at the bottom right,
   directly left of GNOME's accessibility button, as on Windows. A click opens a small
