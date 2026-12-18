@@ -14,8 +14,8 @@ peer combo 'send:{"cmd":"internet","on":true}' 'send:{"cmd":"drives","on":true}'
     wait:5 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' 'send:{"cmd":"clear-sign"}' wait:3 &
 combo=$!
 sleep 4
-shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and 'network-offline-symbolic' in p['icons']" &&
-    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\" with the mark of the block" ||
+shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and 'network-offline-symbolic' in p['icons'] and 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic' in p['icons']" &&
+    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\" with both marks (internet, drives struck through)" ||
     fail "viewed and blocked: $(cat $shell_probe)"
 python3 "$src/classroom/tests/rfb-probe.py" client "$out/school_key" r204-07 47100 control 18 "$out/combo-control" \
     > "$out/combo-control.txt" 2>&1 &
