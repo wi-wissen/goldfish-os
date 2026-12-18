@@ -224,6 +224,36 @@ as_schule() {
     vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 
+# GNOME Shell's overview: true, false, or unknown (no answer). The property
+# OverviewActive of org.gnome.Shell is readable and settable on schule's
+# session bus without the shell's unsafe mode.
+overview_state() {
+    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null |
+        grep -o -m 1 'true\|false' || echo unknown
+}
+
+# Closes the overview if it is open (the desktop should start without it:
+# hide-overview-on-startup) and waits until the shell reports it closed.
+# Fails if the shell does not answer or the overview stays open.
+close_overview() {
+    local state
+    state=$(overview_state)
+    case "$state" in
+        false) return 0 ;;
+        unknown) fail "GNOME Shell does not report whether its overview is open" ;;
+    esac
+    echo "::warning::GNOME's overview is open on the desktop; closed through org.gnome.Shell OverviewActive"
+    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null
+    for _ in $(seq 10); do
+        sleep 1
+        if [ "$(overview_state)" = false ]; then
+            sleep 1 # the end of the animation
+            return 0
+        fi
+    done
+    fail "GNOME's overview stays open"
+}
+
 # Waits until schule has an active graphical session with a running GNOME Shell.
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
@@ -2395,6 +2425,12 @@ for _ in $(seq 24); do
     check_text=$(ocr device-info-check.png)
     grep -q "Update bereit" <<< "$check_text" && grep -q -E "aktuell|aktualisiert" <<< "$check_text" &&
         ! grep -q "werden aktualisiert" <<< "$check_text" && break
+done
+# The window writes its report (check device-info-size) 1.5 s after the
+# result; it is not stopped before.
+for _ in $(seq 10); do
+    vm_root "test -s /var/tmp/goldfish-info-report.json" && break
+    sleep 1
 done
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
 grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
