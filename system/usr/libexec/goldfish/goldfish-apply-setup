@@ -193,6 +193,10 @@ def set_hostname(hostname):
         # hostnamed is not reachable (very early in boot): write the file.
         with open("/etc/hostname", "w", encoding="ascii") as f:
             f.write(hostname + "\n")
+    # Avahi reads the host name only when it starts (see its drop-in
+    # 50-goldfish-hostname.conf); a running daemon gets the new name here.
+    if subprocess.run(["systemctl", "is-active", "--quiet", "avahi-daemon.service"]).returncode == 0:
+        subprocess.run(["avahi-set-host-name", hostname], capture_output=True)
     print(f"Device name: {hostname}")
 
 
