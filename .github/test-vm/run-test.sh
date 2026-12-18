@@ -1249,6 +1249,14 @@ for package in gnome-remote-desktop gnome-user-share rygel; do
     [ "$(vm_root_succeeds "rpm -q --quiet ${package}")" = no ] || fail "${package} is installed"
 done
 pass "check 13: gnome-remote-desktop, gnome-user-share and rygel are not installed"
+# Feedback 9: Parental Controls ("Kindersicherung") is not in the start menu.
+parental_controls_check() {
+    [ "$(vm_root_succeeds "rpm -q --quiet malcontent-control")" = no ] || fail "malcontent-control is installed"
+    [ "$(vm_root_succeeds "test -e /usr/share/applications/org.freedesktop.MalcontentControl.desktop")" = no ] ||
+        fail "the launcher of Parental Controls is still installed"
+    pass "check 13: Parental Controls (malcontent-control) is not installed and has no launcher"
+}
+run_check parental-controls parental_controls_check
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
 vm_ssh "grep -x -c -e 'BrowseRemoteProtocols dnssd' -e 'CreateIPPPrinterQueues Driverless' /etc/cups/cups-browsed.conf" | grep -qx 2 ||
     fail "cups-browsed does not browse DNS-SD or does not create driverless queues"

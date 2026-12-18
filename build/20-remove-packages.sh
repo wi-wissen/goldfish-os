@@ -15,6 +15,11 @@
 # - Firefox and its language packs: Goldfish OS uses the Firefox Flatpak from
 #   Flathub (config/flatpaks.list); its profile and policies come from
 #   build/firefox-profile.sh and build/75-firefox.sh.
+# - Parental Controls (malcontent-control, "Kindersicherung" in the start
+#   menu) and its UI library: the shared account is reset at every boot, so
+#   per-account restrictions make no sense, and the app only confuses.
+#   Nothing depends on them ("rpm -e --test"); malcontent and malcontent-libs
+#   stay, gnome-control-center and Flatpak need them.
 set -euo pipefail
 
 dnf5 remove -y \
@@ -26,7 +31,17 @@ dnf5 remove -y \
     gnome-user-share \
     rygel \
     firefox \
-    firefox-langpacks
+    firefox-langpacks \
+    malcontent-control \
+    malcontent-ui-libs
+
+# No launcher of a removed app may be left in the start menu.
+for desktop in org.gnome.Software org.gnome.Tour org.freedesktop.MalcontentControl; do
+    if [ -e "/usr/share/applications/${desktop}.desktop" ]; then
+        echo "${desktop}.desktop is still installed" >&2
+        exit 1
+    fi
+done
 
 # dnf leaves runtime and repository state behind that does not belong in an
 # image; bootc container lint warns about it.
