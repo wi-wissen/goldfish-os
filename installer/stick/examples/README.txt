@@ -23,8 +23,8 @@ optional. Without a file the default applies:
                   network)
   netdrives.json  network drives for the sign-in window "Meine Dateien"
                   (without it: the window does not start)
-  classroom.json  the school key of the app "Klassenraum" (lock and view the
-                  devices of a room); generate it ONCE with
+  classroom.json  the school key of the app "Klassenraum" (view, control,
+                  lock and switch the devices of a room); generate it ONCE with
                   config-editor.html ("Generate key") and put the same file
                   on every stick of the school. The installer refuses
                   "generate-me". Without it: no classroom management.

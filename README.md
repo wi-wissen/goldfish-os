@@ -247,7 +247,7 @@ session).
 On a locked device a dark cover with *Bildschirm ist gesperrt* hides the screen on
 every monitor and takes all keyboard and mouse input; the lock stays until it is
 unlocked, also when the app is closed, and ends with a restart. While the app of any
-device is connected, the device's top bar shows *Fernansicht aktiv*, in place of
+device is connected, the device's taskbar shows *Fernansicht aktiv*, in place of
 GNOME's own recording dot; while the teacher controls it, an orange *Lehrkraft steuert*
 takes its place. The pupil keeps mouse and keyboard meanwhile.
 
@@ -300,7 +300,7 @@ device are in the tile's menu (right click or the three dots), together with *An
   changing the sign keeps the place. A click on it removes it; *Alle Meldungen
   entfernen* removes all. A second click on the raised sign takes it back. Signs end
   when the app disconnects.
-- The pupil sees the blocks in the top bar's menu (*Internet ist gesperrt*, *Laufwerke
+- The pupil sees the blocks in the taskbar indicator's menu (*Internet ist gesperrt*, *Laufwerke
   sind gesperrt*) and, while no app is connected, in an indicator of their own.
 - Only the app's root helper can send these commands, over the same SSH channel as the
   lock; `schule` on a pupil device can neither block, lift a block nor switch anything
@@ -955,8 +955,8 @@ For schools, explained step by step: [goldfish-os.wi7.net/config/classroom/](htt
 
 The school key of the [classroom management](#classroom-management-optional), the same
 on every stick of the school. Without it the classroom management is off on the
-device. **The file holds a secret key: whoever has it can lock and view every device of
-the school. Keep the stick in a safe place.** The device stores it readable by root
+device. **The file holds a secret key: whoever has it can view, control, lock and switch off
+every device of the school and block its internet. Keep the stick in a safe place.** The device stores it readable by root
 only.
 
 | Key | Type | Allowed | Default |

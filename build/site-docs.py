@@ -473,11 +473,11 @@ T["netdrives"] = {
 T["classroom"] = {
     "en": {
         "title": "School key of the classroom management",
-        "lead": "Switches the classroom management on: the app Klassenraum shows and locks the screens of a room.",
+        "lead": "Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet and network drives.",
         "purpose": [
-            "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room and locks them (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
+            "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet or network drives and sees the signs the pupils raise (<em>Melden</em>) (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
             "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a> (or in the <a href=\"../editor.html#en\">editor with all files</a>), and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.",
-            "<strong>The file holds a secret.</strong> Whoever has it can lock and view every device of the school. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.",
+            "<strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.",
         ],
         "sections": [
             ("Getting the key onto the devices", [
@@ -491,18 +491,18 @@ T["classroom"] = {
                 "On <strong>every other device</strong> with the school key the app asks for the <strong>admin password</strong>, every time; nothing is remembered. Devices without <code>classroom.json</code> have no app <em>Klassenraum</em>, are not announced in the network and cannot be reached.",
             ]),
         ],
-        "without": "No classroom management: no app Klassenraum, the device is not announced in the network and cannot be locked or viewed.",
+        "without": "No classroom management: no app Klassenraum, the device is not announced in the network, cannot be viewed, controlled, locked or switched, and shows no indicator.",
         "keys": [
             ("private_key", "text", "The school key: an Ed25519 private key in OpenSSH's format without a passphrase, the text from <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> to <code>-----END OPENSSH PRIVATE KEY-----</code> with <code>\\n</code> for the line ends. <strong>Generate key</strong> in the editor writes it; not the example value <code>generate-me</code>.", "required"),
         ],
     },
     "de": {
         "title": "Schulschlüssel der Klassenraum-Verwaltung",
-        "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt und sperrt die Bildschirme eines Raums.",
+        "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet und Netzlaufwerke.",
         "purpose": [
-            "Mit der App <strong>Klassenraum</strong> sieht eine Lehrkraft die Bildschirme der Geräte im Raum und sperrt sie (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
+            "Mit der App <strong>Klassenraum</strong> sieht eine Lehrkraft die Bildschirme der Geräte im Raum, sperrt sie, steuert eines davon, schaltet sie ein, aus oder startet sie neu, sperrt Internet oder Netzlaufwerke und sieht die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
             "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> (oder im <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>), und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.",
-            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule sperren und ansehen. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht.",
+            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht.",
         ],
         "sections": [
             ("Den Schlüssel auf die Geräte bringen", [
@@ -516,7 +516,7 @@ T["classroom"] = {
                 "Auf <strong>jedem anderen Gerät</strong> mit dem Schulschlüssel fragt die App nach dem <strong>Admin-Passwort</strong>, jedes Mal; nichts wird gemerkt. Geräte ohne <code>classroom.json</code> haben keine App <em>Klassenraum</em>, melden sich nicht im Netz an und sind nicht erreichbar.",
             ]),
         ],
-        "without": "Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an und lässt sich weder sperren noch ansehen.",
+        "without": "Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an, lässt sich weder ansehen, steuern, sperren noch schalten und zeigt keine Anzeige.",
         "keys": [
             ("private_key", "Text", "Der Schulschlüssel: ein privater Ed25519-Schlüssel im Format von OpenSSH ohne Passphrase, der Text von <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> bis <code>-----END OPENSSH PRIVATE KEY-----</code> mit <code>\\n</code> für die Zeilenenden. <strong>Schlüssel erzeugen</strong> im Editor schreibt ihn; nicht der Beispielwert <code>generate-me</code>.", "Pflicht"),
         ],
