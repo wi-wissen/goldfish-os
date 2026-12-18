@@ -339,11 +339,11 @@ cr_32f() {
 }
 
 cr_32g() {
-    log "check 32g: without classroom.json nothing runs (Read from stick)"
-    stick_from_config
-    vm_root "rm -f /root/stick/classroom.json"
-    read_stick read-stick-classroom.txt || fail "Read from stick without classroom.json failed"
-    vm_root "rm -rf /root/stick"
+    log "check 32g: without classroom.json nothing runs (reset of the topic)"
+    # "Read from stick" keeps a topic that has no file on the stick; the
+    # topic is removed with goldfish-apply-setup --reset.
+    vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset classroom 2>&1" | tee "$artifacts/read-stick-classroom.txt" ||
+        fail "Reset of classroom.json failed"
     sleep 5
     vm_root "systemctl status --no-pager goldfish-classroom-prepare.service goldfish-classroomd.service goldfish-classroom-ssh.socket; ss -ltn; ls -la /run/goldfish-classroom /etc/goldfish/classroom /etc/goldfish/config" \
         > "$artifacts/classroom-off.txt" 2>&1 || true
