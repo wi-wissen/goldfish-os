@@ -392,7 +392,7 @@ Everything a school changes is in `config/`; the rest stays generic.
    v1.0`) or run the workflow *Build installer stick* by hand with a release tag. It
    builds both sticks from the image that `:latest` is at that moment, tests them in
    VMs and only then publishes a GitHub release with the files and `SHA256SUMS`. A tag
-   containing `-rc` becomes a pre-release. The release notes link to this project's
+   containing `-rc`, `-beta` or `-alpha` becomes a pre-release. The release notes link to this project's
    website; change `installer/release-notes.md` if that does not suit you.
 
 Installed devices follow `:latest` of `IMAGE`, so they get every change you push once
@@ -1013,7 +1013,7 @@ does the job `release` (the only job with `contents: write`) check the files (th
 release from [`installer/release-notes.md`](installer/release-notes.md), upload
 `goldfish-netinstaller-<version>.img.xz`, the parts `goldfish-installer-<version>.img.xz.001`,
 `.002` and `SHA256SUMS`, download every uploaded file again and compare it with
-`SHA256SUMS`, and then publish it. A tag containing `-rc` becomes a pre-release; others
+`SHA256SUMS`, and then publish it. A tag containing `-rc`, `-beta` or `-alpha` becomes a pre-release; others
 become the latest release. With `dry_run` the draft is checked and deleted again. A
 release for a tag that already has one fails instead of replacing it.
 
