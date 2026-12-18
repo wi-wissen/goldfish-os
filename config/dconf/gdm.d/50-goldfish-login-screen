@@ -18,3 +18,11 @@ enabled-extensions=['goldfish-greeter-power@wi-wissen.github.io']
 # As in the accounts' sessions (local.d/00-goldfish-desktop): power off and
 # restart act at once, without the dialog that counts down 60 seconds.
 logout-prompt=false
+
+[org/gnome/settings-daemon/plugins/power]
+# The power key of the computer powers off on the login screen instead of
+# suspending (GNOME's default, which the accounts keep). "interactive" asks
+# gnome-session to end the session, which acts at once because
+# logout-prompt is false. Not tested automatically: in a virtual machine
+# gnome-settings-daemon powers off for every value except "nothing".
+power-button-action='interactive'
