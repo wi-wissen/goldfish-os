@@ -32,8 +32,8 @@ lcheck() { # step condition text
 E='""'
 lcheck seat "o == ['r204-05', 'r204-07', 'r204-09'] and l['cols'] == 0 and not l['arranging'] and p['stored'] is None" \
     "without an arrangement the tiles are sorted by seat number"
-lcheck arranging "l['arranging'] and l['bar'] and l['button'] in ('Done', 'Fertig') and l['cols'] == 6 and o == ['r204-05', 'r204-07', 'r204-09'] + [$E] * 9" \
-    "\"Anordnen\": 6 columns, the hint bar, a free row to drag into"
+lcheck arranging "l['gaps'] == [[True, False, True]] and l['arranging'] and l['bar'] and l['button'] in ('Done', 'Fertig') and l['cols'] == 6 and o == ['r204-05', 'r204-07', 'r204-09'] + [$E] * 9" \
+    "\"Anordnen\": 6 columns, the hint bar, a free row to drag into; empty places are drop targets"
 lcheck dropped "o[:6] == ['r204-05', $E, 'r204-09', $E, 'r204-07', $E] and p['stored']['cells']['r204-07'] == [4, 0]" \
     "a tile dropped on a gap leaves an aisle behind; the helper keeps the plan"
 lcheck keys "o[0] == 'r204-05' and o[4] == 'r204-07' and o[8] == 'r204-09' and len(o) == 18" \
@@ -42,8 +42,8 @@ lcheck swapped "o[0] == 'r204-07' and o[4] == 'r204-05' and o[8] == 'r204-09'" \
     "a tile dropped on another device: the two swap places"
 lcheck cols "l['cols'] == 4 and o[:8] == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05']" \
     "4 columns: devices keep their cells, the one beyond the edge takes the first free cell"
-lcheck finished "not l['arranging'] and not l['bar'] and l['cols'] == 4 and o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05'] and p['stored'] == {'cols': 4, 'cells': {'r204-07': [0, 0], 'r204-09': [2, 1], 'r204-05': [3, 1]}}" \
-    "\"Fertig\": the overview keeps the arrangement with its aisles"
+lcheck finished "l['gaps'] == [[False, False, False]] and not l['arranging'] and not l['bar'] and l['cols'] == 4 and o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05'] and p['stored'] == {'cols': 4, 'cells': {'r204-07': [0, 0], 'r204-09': [2, 1], 'r204-05': [3, 1]}}" \
+    "\"Fertig\": the overview keeps the arrangement with its aisles; empty places are inert (no pointer, no focus, insensitive)"
 [ "$layouts_mode" = "root 600" ] && [ "$(stat -c '%U %a' /var/lib/goldfish-classroom)" = "root 700" ] &&
     ! runuser -u schule -- cat /var/lib/goldfish-classroom/layouts.json > /dev/null 2>&1 &&
     pass "seating plan: kept in /var/lib/goldfish-classroom/layouts.json (root, 0600; schule cannot read it)" ||

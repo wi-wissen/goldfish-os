@@ -623,7 +623,10 @@ class Gap(Gtk.FlowBoxChild):
     """An empty cell of the seating plan (an aisle, or room for a device)."""
 
     def __init__(self, window, index):
-        super().__init__(can_focus=False)
+        # Outside "Anordnen" nothing happens on it: no hover, no click, no
+        # keyboard focus. While arranging it is a drop target.
+        super().__init__(can_focus=False, focusable=False, can_target=window.arranging,
+                         sensitive=window.arranging)
         self.index = index
         self.device = None
         self.box = Gtk.Box(css_classes=["classroom-gap"])
@@ -1520,9 +1523,10 @@ class ClassroomWindow(Adw.ApplicationWindow):
         order = []
         while (child := self.flow.get_child_at_index(len(order))) is not None:
             order.append(child.device.name if child.device else "")
+        gaps = sorted({(g.get_can_target(), g.get_focusable(), g.get_sensitive()) for g in self.gaps})
         state["layout"] = {"arranging": self.arranging, "plan": self.layouts.get(self.room),
                            "cols": self.flow.get_max_children_per_line() if self.positions is not None else 0,
-                           "order": order, "bar": self.arrange_bar.get_reveal_child(),
+                           "order": order, "gaps": gaps, "bar": self.arrange_bar.get_reveal_child(),
                            "button": self.arrange_button.get_label()}
         tile = next(iter(self.devices.values())).tile if self.devices else None
         state["menus"] = {"tile": menu_labels(tile.menu) if tile else [],
