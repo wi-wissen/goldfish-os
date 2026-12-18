@@ -16,10 +16,13 @@ Added to the device's "state" message:
     "macs": the wired MAC addresses (for switching it on, see
     goldfish_classroom_wol.py).
 
-Power: systemctl poweroff|reboot --check-inhibitors=no, so that no program
-of the session can hold it up (logind's PowerOff/Reboot refuse while a
-program holds a "block" inhibitor; see systemd-inhibit(1) and
-systemctl(1)). The answer goes out first.
+Power: systemctl start poweroff.target|reboot.target
+--job-mode=replace-irreversibly, so that no program of the session can hold
+it up. "systemctl reboot" goes through logind, which refuses while a program
+holds a "block" inhibitor (systemd-inhibit(1)), and since systemd 257 even
+root's --check-inhibitors=no needs a polkit rule; starting the target with
+the manager is what systemctl itself does without logind (systemctl(1)),
+and the system still shuts down cleanly. The answer goes out first.
 
 Internet: the firewalld policy goldfish-classroom-nointernet (HOST to ANY,
 target REJECT, local networks accepted; system/goldfish-classroom-
@@ -209,7 +212,8 @@ class Controls:
 
         def run():
             try:
-                subprocess.Popen([SYSTEMCTL, action, "--check-inhibitors=no", "--no-wall"],
+                subprocess.Popen([SYSTEMCTL, "start", f"{action}.target",
+                                  "--job-mode=replace-irreversibly", "--no-block"],
                                  stdin=subprocess.DEVNULL)
             except OSError as error:
                 log(f"{action} failed: {error}")

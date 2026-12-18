@@ -58,9 +58,9 @@ rm -f $power_log
 peer s2-reboot 'send:{"cmd":"power","action":"reboot"}' wait:2
 peer s2-poweroff 'send:{"cmd":"power","action":"poweroff"}' wait:2
 peer s2-halt 'send:{"cmd":"power","action":"halt"}' wait:2
-if [ "$(cat $power_log 2>&1)" = "reboot --check-inhibitors=no --no-wall
-poweroff --check-inhibitors=no --no-wall" ] && grep -q '"type": "power", "action": "reboot"' "$out/s2-reboot.txt"; then
-    pass "power: reboot and poweroff run systemctl with --check-inhibitors=no after the answer; an unknown action does nothing"
+if [ "$(cat $power_log 2>&1)" = "start reboot.target --job-mode=replace-irreversibly --no-block
+start poweroff.target --job-mode=replace-irreversibly --no-block" ] && grep -q '"type": "power", "action": "reboot"' "$out/s2-reboot.txt"; then
+    pass "power: reboot and poweroff start their target past logind's inhibitors after the answer; an unknown action does nothing"
 else
     fail "power: $(cat $power_log 2>&1) ($out/s2-reboot.txt)"
 fi
@@ -232,7 +232,7 @@ check_step sign "s['devices']['r204-07']['sign'] == 'question' and s['devices'][
     "the sign of r204-07 shows on its tile as 1."
 check_step cleared "s['devices']['r204-07']['sign'] == '' and not s['switch_internet'] and not s['devices']['r204-07']['internet'] and not s['devices']['r204-07']['drives']" \
     "the sign removed from the app; switches off: block and lock lifted"
-grep -q "poweroff --check-inhibitors=no" $power_log &&
+grep -q "start poweroff.target" $power_log &&
     pass "app: \"Alle ausschalten\" after the confirmation switched r204-07 off (systemctl stub)" ||
     fail "app: no poweroff after the confirmation ($power_log)"
 [ "$(runtime_disabled)" = yes ] || { firewall-cmd -q --policy $policy --add-disable; fail "the block was still on after the app"; }

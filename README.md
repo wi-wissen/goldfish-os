@@ -267,7 +267,7 @@ device are in the tile's menu (right click or the three dots), together with *An
 
 - **Einschalten, Neu starten, Ausschalten.** Restarting and switching off ask first
   (*Alle Geräte ausschalten?*) and happen at once, even if a program on the device holds
-  them up (`systemctl poweroff|reboot --check-inhibitors=no`); unsaved work is lost.
+  them up (`systemctl start poweroff.target|reboot.target`, past logind's inhibitors); unsaved work is lost.
   Switching on uses Wake-on-LAN: the root helper on the teacher PC keeps room, seat and
   the MAC addresses of the wired network cards of every device it was connected to in
   `/var/lib/goldfish-classroom/devices.json` (the shared account is reset at every boot,
