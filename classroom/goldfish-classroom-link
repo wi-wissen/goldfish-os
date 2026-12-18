@@ -57,7 +57,7 @@ IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 output_lock = threading.Lock()
 # What a device may be told besides lock and unlock
 # (goldfish_classroom_controls.py), and the keys its message may have.
-CONTROL_COMMANDS = ("power", "internet", "drives", "clear-sign")
+CONTROL_COMMANDS = ("power", "internet", "drives", "clear-sign", "pictures")
 known = None   # wol.Known, in main()
 
 
