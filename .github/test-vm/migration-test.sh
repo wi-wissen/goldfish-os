@@ -1,26 +1,37 @@
 #!/usr/bin/env bash
-# VM test of the update of an installed device to the image under test, for
-# the one-time migration of the device settings of version 1
-# (/etc/goldfish/device.env and /etc/goldfish/wallpaper.jpg) to the
-# configuration package in /etc/goldfish/config. Called by
-# .github/workflows/test-vm.yml (job "migration") on a runner with KVM.
+# VM test of the automatic update of an installed device to the image under
+# test. Called by .github/workflows/test-vm.yml (job "migration", once per
+# previous image) on a runner with KVM.
 #
 #   migration-test.sh OLD_IMAGE NEW_IMAGE WORKDIR
 #
-# 1. Installs OLD_IMAGE (an image from before the configuration package)
-#    into a disk image with bootc install to-disk, with the installer's
-#    goldfish.env of version 1 (room, number, admin password, hidden Wi-Fi
-#    with password, bookmarks) and a wallpaper.jpg (plain orange) in
-#    /var/lib/goldfish/setup, boots it and records the device's state: name,
-#    Wi-Fi connection, bookmarks, wallpaper, boot menu password.
+# OLD_IMAGE of version 1 (before the configuration package): the one-time
+# migration of /etc/goldfish/device.env and /etc/goldfish/wallpaper.jpg to
+# /etc/goldfish/config is checked. OLD_IMAGE with the configuration package
+# (the current release): the files in /etc/goldfish/config stay as they
+# are, including a netdrives.json in the bare-list form of that release.
+# Both: the classroom management of the new image is off while the device
+# has no classroom.json, and comes on with "Read from stick".
+#
+# 1. Installs OLD_IMAGE into a disk image with bootc install to-disk, with
+#    what its installer leaves in /var/lib/goldfish/setup: goldfish.env of
+#    version 1 (room, number, admin password, hidden Wi-Fi with password,
+#    bookmarks) and a wallpaper.jpg (plain orange), or the same as the files
+#    of the configuration package; boots it and records the device's state:
+#    name, Wi-Fi connection, bookmarks, wallpaper, boot menu password.
 # 2. Puts NEW_IMAGE into the local registry as :latest, lets goldfish-update
 #    stage it, as on a device at a school, and restarts.
 # 3. Checks that nothing the device does changed: the same name, the same
 #    Wi-Fi connection (password, hidden), bookmarks, wallpaper, admin
-#    password and boot menu password, schule logged in; and that the
+#    password and boot menu password, schule logged in; version 1: the
 #    settings are now device.json, network.json and desktop.json in
-#    /etc/goldfish/config (device.env kept as device.env.migrated). After
-#    another restart the migration does not run again and nothing changes.
+#    /etc/goldfish/config (device.env kept as device.env.migrated); current
+#    release: /etc/goldfish/config is unchanged. After another restart the
+#    migration does not run again and nothing changes.
+# 4. The classroom management: without classroom.json no service, no port
+#    47100, nothing on the system bus, no menu entry; "Read from stick" with
+#    the device's files and a classroom.json switches the pupil side on;
+#    the switch "Lehrerrechner" (Device setup) makes it the teacher PC.
 #
 # The apps are not installed (goldfish-apps is masked by the test): they
 # have nothing to do with the migration and take long to download.
@@ -127,7 +138,11 @@ sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
 old_version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' "${registry_host}/${repo}:latest")
 log "previous image: ${old_image} (${old_version})"
 if sudo podman run --rm "${registry_host}/${repo}:latest" test -e /usr/lib/goldfish/goldfish_config.py; then
-    fail "${old_image} already has the configuration package: nothing to migrate from"
+    from_v1=no
+    log "${old_version} has the configuration package: the update keeps /etc/goldfish/config"
+else
+    from_v1=yes
+    log "${old_version} is of version 1: the update migrates device.env"
 fi
 
 truncate -s 30G "$work/disk.raw"
@@ -153,8 +168,9 @@ put_file() { # path mode label content
     sudo chmod "$2" "$1"
     sudo setfattr -n security.selinux -v "system_u:object_r:$3:s0" "$1"
 }
-# The installer of version 1 left goldfish.env and wallpaper.jpg.
-put_file "$stateroot_var/lib/goldfish/setup/goldfish.env" 0600 var_lib_t "ROOM=mig
+if [ "$from_v1" = yes ]; then
+    # The installer of version 1 left goldfish.env and wallpaper.jpg.
+    put_file "$stateroot_var/lib/goldfish/setup/goldfish.env" 0600 var_lib_t "ROOM=mig
 NUMBER=01
 ADMIN_PASSWORD=${admin_password}
 WIFI_SSID=\"Goldfish Test\"
@@ -162,6 +178,20 @@ WIFI_PASSWORD=test-wifi-password
 WIFI_HIDDEN=yes
 BOOKMARKS=\"LernSax|https://www.lernsax.de;Example|https://example.org\"
 "
+else
+    # The installer of the current release leaves the files of the
+    # configuration package; netdrives.json in that release's bare-list form.
+    put_file "$stateroot_var/lib/goldfish/setup/device.json" 0600 var_lib_t '{"version": 1, "room": "mig", "number": "01"}
+'
+    put_file "$stateroot_var/lib/goldfish/setup/admin.json" 0600 var_lib_t "{\"version\": 1, \"password\": \"${admin_password}\"}
+"
+    put_file "$stateroot_var/lib/goldfish/setup/network.json" 0600 var_lib_t '{"version": 1, "wifi": {"ssid": "Goldfish Test", "password": "test-wifi-password", "hidden": true}}
+'
+    put_file "$stateroot_var/lib/goldfish/setup/desktop.json" 0600 var_lib_t '{"version": 1, "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}, {"title": "Example", "url": "https://example.org"}], "wallpaper": "wallpaper.jpg"}
+'
+    put_file "$stateroot_var/lib/goldfish/setup/netdrives.json" 0600 var_lib_t '[{"name": "Schulserver", "domain": "SCHULE", "drives": [{"name": "Tausch", "url": "smb://schulserver/tausch"}]}]
+'
+fi
 python3 -c 'from PIL import Image; Image.new("RGB", (1920, 1080), (245, 130, 31)).save("'"$work"'/wallpaper.jpg", quality=95)'
 sudo install -m 0600 "$work/wallpaper.jpg" "$stateroot_var/lib/goldfish/setup/wallpaper.jpg"
 sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$stateroot_var/lib/goldfish/setup/wallpaper.jpg"
@@ -198,16 +228,23 @@ sudo qemu-system-x86_64 \
     -pidfile "$work/qemu.pid" -daemonize
 wait_for_ssh
 [ "$(version_of)" = "$old_version" ] || fail "the VM does not run ${old_version}"
-[ "$(vm_ssh hostname)" = mig-01 ] || fail "the previous image did not apply goldfish.env (name $(vm_ssh hostname))"
-vm_root "cat /etc/goldfish/device.env; ls -la /etc/goldfish" | tee "$artifacts/before-etc-goldfish.txt"
-vm_root "test -f /etc/goldfish/wallpaper.jpg" || fail "the previous image did not keep the wallpaper"
+[ "$(vm_ssh hostname)" = mig-01 ] || fail "the previous image did not apply its settings (name $(vm_ssh hostname))"
+if [ "$from_v1" = yes ]; then
+    vm_root "cat /etc/goldfish/device.env; ls -la /etc/goldfish" | tee "$artifacts/before-etc-goldfish.txt"
+    vm_root "test -f /etc/goldfish/wallpaper.jpg" || fail "the previous image did not keep the wallpaper"
+else
+    vm_root "ls -la /etc/goldfish /etc/goldfish/config" | tee "$artifacts/before-etc-goldfish.txt"
+    config_before=$(vm_root "cd /etc/goldfish/config && sha256sum *")
+    echo "$config_before" > "$artifacts/before-config-sums.txt"
+    grep -q 'netdrives.json' <<< "$config_before" || fail "the previous image did not keep netdrives.json"
+fi
 wait_for_desktop
 sleep 20
 screenshot before-desktop.png
 before=$(device_state)
 echo "$before" | tee "$artifacts/before-state.txt"
 grep -qx 'hidden=true' <<< "$before" || fail "the previous image did not mark the Wi-Fi hidden"
-pass "installed with ${old_version} from goldfish.env: mig-01, hidden Wi-Fi, 2 bookmarks, own wallpaper, device.env (before-state.txt)"
+pass "installed with ${old_version}: mig-01, hidden Wi-Fi, 2 bookmarks, own wallpaper (before-state.txt)"
 
 # --- 2. The automatic update to the image under test -------------------------------
 
@@ -232,23 +269,37 @@ echo "$after" | tee "$artifacts/after-state.txt"
 diff <(echo "$before") <(echo "$after") || fail "the update changed the device's state (before-state.txt, after-state.txt)"
 pass "after the update to ${new_version}: the same name, Wi-Fi connection (file checksum, hidden), bookmarks, wallpaper, boot menu password and admin groups; admin logs in with its password; schule is logged in"
 
-vm_root "ls -la /etc/goldfish /etc/goldfish/config; cat /etc/goldfish/config/*.json" | tee "$artifacts/after-etc-goldfish.txt"
-vm_root "journalctl -b --no-pager -o cat -u goldfish-device-config.service" | tee "$artifacts/migration.log"
-grep -q '^Migration from version 1 done' "$artifacts/migration.log" || fail "goldfish-device-config did not log the migration"
-[ "$(vm_ssh "jq -c '{room, number}' /etc/goldfish/config/device.json")" = '{"room":"mig","number":"01"}' ] ||
-    fail "device.json is not room mig, number 01"
-[ "$(vm_ssh "jq -c .wifi /etc/goldfish/config/network.json")" = '{"ssid":"Goldfish Test","hidden":true}' ] ||
-    fail "network.json does not hold the hidden Wi-Fi Goldfish Test"
-[ "$(vm_ssh "jq -c '[.bookmarks[].url], .wallpaper' /etc/goldfish/config/desktop.json | tr -d '\n'")" = '["https://www.lernsax.de","https://example.org"]"wallpaper.jpg"' ] ||
-    fail "desktop.json does not hold the bookmarks and the wallpaper"
-[ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/config/wallpaper.jpg ] || fail "the wallpaper is not used from /etc/goldfish/config"
-[ "$(vm_root "sha256sum /etc/goldfish/config/wallpaper.jpg" | cut -d ' ' -f 1)" = "$(sha256sum "$work/wallpaper.jpg" | cut -d ' ' -f 1)" ] ||
-    fail "/etc/goldfish/config/wallpaper.jpg is not the installer's wallpaper"
-vm_root "test ! -e /etc/goldfish/device.env && test -f /etc/goldfish/device.env.migrated && test ! -e /etc/goldfish/wallpaper.jpg" ||
-    fail "device.env was not renamed to device.env.migrated, or the old wallpaper is left"
-vm_root "test ! -e /etc/goldfish/config/admin.json && ! grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish" ||
-    fail "a password is stored in /etc/goldfish"
-pass "the migration wrote device.json (mig, 01), network.json (Goldfish Test, hidden), desktop.json (2 bookmarks, wallpaper.jpg) and kept device.env as device.env.migrated; no password in /etc/goldfish (migration.log, after-etc-goldfish.txt)"
+if [ "$from_v1" = yes ]; then
+    vm_root "ls -la /etc/goldfish /etc/goldfish/config; cat /etc/goldfish/config/*.json" | tee "$artifacts/after-etc-goldfish.txt"
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-device-config.service" | tee "$artifacts/migration.log"
+    grep -q '^Migration from version 1 done' "$artifacts/migration.log" || fail "goldfish-device-config did not log the migration"
+    [ "$(vm_ssh "jq -c '{room, number}' /etc/goldfish/config/device.json")" = '{"room":"mig","number":"01"}' ] ||
+        fail "device.json is not room mig, number 01"
+    [ "$(vm_ssh "jq -c .wifi /etc/goldfish/config/network.json")" = '{"ssid":"Goldfish Test","hidden":true}' ] ||
+        fail "network.json does not hold the hidden Wi-Fi Goldfish Test"
+    [ "$(vm_ssh "jq -c '[.bookmarks[].url], .wallpaper' /etc/goldfish/config/desktop.json | tr -d '\n'")" = '["https://www.lernsax.de","https://example.org"]"wallpaper.jpg"' ] ||
+        fail "desktop.json does not hold the bookmarks and the wallpaper"
+    [ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/config/wallpaper.jpg ] || fail "the wallpaper is not used from /etc/goldfish/config"
+    [ "$(vm_root "sha256sum /etc/goldfish/config/wallpaper.jpg" | cut -d ' ' -f 1)" = "$(sha256sum "$work/wallpaper.jpg" | cut -d ' ' -f 1)" ] ||
+        fail "/etc/goldfish/config/wallpaper.jpg is not the installer's wallpaper"
+    vm_root "test ! -e /etc/goldfish/device.env && test -f /etc/goldfish/device.env.migrated && test ! -e /etc/goldfish/wallpaper.jpg" ||
+        fail "device.env was not renamed to device.env.migrated, or the old wallpaper is left"
+    vm_root "test ! -e /etc/goldfish/config/admin.json && ! grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish" ||
+        fail "a password is stored in /etc/goldfish"
+    pass "the migration wrote device.json (mig, 01), network.json (Goldfish Test, hidden), desktop.json (2 bookmarks, wallpaper.jpg) and kept device.env as device.env.migrated; no password in /etc/goldfish (migration.log, after-etc-goldfish.txt)"
+else
+    vm_root "ls -la /etc/goldfish /etc/goldfish/config" | tee "$artifacts/after-etc-goldfish.txt"
+    [ "$(vm_root "cd /etc/goldfish/config && sha256sum *")" = "$config_before" ] ||
+        fail "the update changed files in /etc/goldfish/config (before-config-sums.txt, after-etc-goldfish.txt)"
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-device-config.service" | tee "$artifacts/migration.log"
+    grep -q Migration "$artifacts/migration.log" && fail "a migration ran although the device has the configuration package"
+    vm_ssh "/usr/libexec/goldfish-netdrives/goldfish-netdrives --check /etc/goldfish/config/netdrives.json" \
+        > "$artifacts/after-netdrives-check.txt" 2>&1 ||
+        fail "\"Meine Dateien\" of the new image refuses the device's netdrives.json in the bare-list form (after-netdrives-check.txt)"
+    vm_root "test ! -e /etc/goldfish/config/admin.json && ! grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish" ||
+        fail "a password is stored in /etc/goldfish"
+    pass "the update kept /etc/goldfish/config as it was (no migration), \"Meine Dateien\" accepts its netdrives.json of the previous form, no password in /etc/goldfish (after-etc-goldfish.txt, after-netdrives-check.txt)"
+fi
 
 # Device setup shows the migrated settings (as root on schule's screen).
 vm_root "loginctl enable-linger root && systemctl start user@0.service" || true
@@ -268,4 +319,62 @@ grep -q Migration "$artifacts/second-boot.log" && fail "the migration ran again"
 [ "$(vm_root "cd /etc/goldfish/config && sha256sum *")" = "$config_sum" ] || fail "the files in /etc/goldfish/config changed at the second boot"
 diff <(echo "$before") <(device_state) || fail "the device's state changed at the second boot"
 pass "at the next boot the migration did not run again and nothing changed"
+
+# --- 4. The classroom management of the new image ----------------------------------
+
+log "classroom management: off without classroom.json, on after Read from stick"
+classroom_bus=io.github.wi_wissen.GoldfishOS.Classroom
+as_schule() {
+    vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
+}
+menu_entry() {
+    as_schule "python3 -c 'from gi.repository import Gio; print(any(a.get_id() == \"io.github.wi_wissen.GoldfishOS.Classroom.desktop\" for a in Gio.AppInfo.get_all()))'"
+}
+classroom_units() {
+    vm_root "systemctl is-active goldfish-classroomd.service goldfish-classroom-ssh.socket goldfish-classroom-prepare.service; ss -ltn; ls -la /run/goldfish-classroom /etc/goldfish/classroom 2>&1; busctl status ${classroom_bus} 2>&1 | head -n 3" 2>&1 || true
+}
+classroom_units > "$artifacts/classroom-without.txt"
+screenshot classroom-without.png
+[ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" != active ] || fail "goldfish-classroomd runs without classroom.json (classroom-without.txt)"
+[ "$(vm_ssh systemctl is-active goldfish-classroom-ssh.socket)" != active ] || fail "port 47100 is open without classroom.json (classroom-without.txt)"
+vm_ssh "ss -ltn" | grep -q ":47100 " && fail "something listens on 47100 without classroom.json"
+vm_ssh "busctl status ${classroom_bus}" > /dev/null 2>&1 && fail "the classroom state is on the system bus without classroom.json: the extension would show it"
+[ "$(menu_entry)" = False ] || fail "the app Klassenraum is in the menu without classroom.json"
+vm_ssh "pgrep -f goldfish-classroom" > /dev/null && fail "a classroom program runs without classroom.json"
+pass "after the update, without classroom.json: no classroom service, nothing on 47100, nothing on the system bus (so no indicator), no menu entry (classroom-without.txt, classroom-without.png)"
+
+# "Read from stick" with the device's files and the school's classroom.json
+# (without network.json, which holds no password on the device: without it
+# the device keeps its Wi-Fi).
+ssh-keygen -q -t ed25519 -N "" -C goldfish-migration-test -f "$work/school-key"
+python3 -c 'import json, sys; print(json.dumps({"version": 1, "private_key": open(sys.argv[1]).read()}))' "$work/school-key" \
+    | vm_ssh "cat > /tmp/goldfish-test-classroom.json"
+vm_root "rm -rf /root/stick && install -d -m 0700 /root/stick && cp /etc/goldfish/config/*.json /root/stick/ &&
+    rm -f /root/stick/device.json /root/stick/network.json &&
+    if [ -f /etc/goldfish/config/wallpaper.jpg ]; then cp /etc/goldfish/config/wallpaper.jpg /root/stick/; fi &&
+    install -m 0600 /tmp/goldfish-test-classroom.json /root/stick/classroom.json && rm /tmp/goldfish-test-classroom.json"
+vm_root "/usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1" | tee "$artifacts/read-stick-classroom.txt"
+vm_root "rm -rf /root/stick"
+for _ in $(seq 30); do [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] && break; sleep 2; done
+sleep 5
+classroom_units > "$artifacts/classroom-with.txt"
+[ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "goldfish-classroomd does not run after Read from stick with classroom.json (classroom-with.txt)"
+[ "$(vm_ssh systemctl is-active goldfish-classroom-ssh.socket)" = active ] || fail "port 47100 is not open after Read from stick (classroom-with.txt)"
+vm_ssh "busctl status ${classroom_bus}" > /dev/null 2>&1 || fail "the classroom state is not on the system bus after Read from stick"
+[ "$(vm_ssh "busctl get-property ${classroom_bus} /io/github/wi_wissen/GoldfishOS/Classroom io.github.wi_wissen.GoldfishOS.Classroom1 Viewed")" = "b false" ] ||
+    fail "the device reports being viewed with nobody connected"
+[ "$(menu_entry)" = True ] || fail "the app Klassenraum is not in the menu after Read from stick"
+[ "$(vm_root "stat -c '%U %a' /etc/goldfish/config/classroom.json")" = "root 600" ] || fail "classroom.json is not root's with mode 0600"
+diff <(echo "$before") <(device_state) || fail "Read from stick changed the device's state"
+pass "Read from stick with classroom.json: the pupil side runs (service, socket on 47100, state on the system bus), the app is in the menu, classroom.json is root's (0600), the rest of the device is unchanged (classroom-with.txt, read-stick-classroom.txt)"
+
+# The switch "Lehrerrechner" of Device setup.
+printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "mig", "number": "01", "role": "teacher"}}' |
+    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/classroom-teacher.txt" 2>&1 ||
+    fail "Device setup could not make mig-01 the teacher PC (classroom-teacher.txt)"
+sleep 5
+vm_root "test -e /run/goldfish-classroom/teacher && test -f /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules" ||
+    fail "the teacher PC has no teacher mark or no polkit rule (classroom-teacher.txt)"
+[ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" != active ] || fail "the pupil side still runs on the teacher PC"
+pass "\"Lehrerrechner\" in Device setup: teacher mark and polkit rule, the pupil side is off"
 echo "All migration checks passed (${old_version} -> ${new_version})."

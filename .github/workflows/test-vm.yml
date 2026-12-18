@@ -2,8 +2,8 @@
 # behaviour: automatic login, reset at boot, updates, Device Info, accounts,
 # desktop, and the apps installed at the first boot.
 # The checks are in .github/test-vm/run-test.sh. A second job installs the
-# previous release's image and updates it to the image under test
-# (.github/test-vm/migration-test.sh).
+# images of earlier releases (v1.0-rc6 and the current one) and updates them
+# to the image under test (.github/test-vm/migration-test.sh).
 #
 # Runs after every image build that was pushed as :<version> (called by
 # build-image.yml, which moves :latest to that version only if this test
@@ -83,18 +83,30 @@ jobs:
           if-no-files-found: warn
 
   migration:
-    name: Update from the previous release (migration of version 1 settings)
+    name: Update from ${{ matrix.release }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
     permissions:
       contents: read
 
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # v1.0-rc6, the last release whose devices keep their settings in
+          # /etc/goldfish/device.env (migration to the configuration package).
+          - release: v1.0-rc6
+            image: ghcr.io/wi-wissen/goldfish-os:2026.12.16.1
+          # v2.0-rc2, the current release: devices installed from it get
+          # this image as their automatic update.
+          - release: v2.0-rc2
+            image: ghcr.io/wi-wissen/goldfish-os:2026.12.17.2
+
     env:
-      # The image of v1.0-rc6, the last release whose devices keep their
-      # settings in /etc/goldfish/device.env. Installed devices of that
-      # release must keep working after the automatic update.
-      MIGRATION_FROM: ghcr.io/wi-wissen/goldfish-os:2026.12.16.1
+      # Installed devices of that release must keep working after the
+      # automatic update.
+      MIGRATION_FROM: ${{ matrix.image }}
 
     steps:
       - name: Checkout
@@ -132,6 +144,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vm-migration-test
+          name: vm-migration-test-${{ matrix.release }}
           path: ${{ runner.temp }}/vm/artifacts/
           if-no-files-found: warn
