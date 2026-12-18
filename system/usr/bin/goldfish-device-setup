@@ -704,6 +704,9 @@ class SetupWindow(Adw.ApplicationWindow):
     def server_page(self):
         page = Adw.PreferencesPage()
         roles = group(title=tr("Roles", "Rollen"))
+        self.cache_switch = Adw.SwitchRow(title=tr("Cache", "Zwischenspeicher"),
+                                          active=bool(self.roles.get("cache")))
+        roles.add(self.cache_switch)
         self.server_switch = Adw.SwitchRow(title=tr("School server", "Schulserver"),
                                            active=bool(self.roles.get("server")))
         roles.add(self.server_switch)
@@ -879,13 +882,17 @@ class SetupWindow(Adw.ApplicationWindow):
         login = "screen" if self.login.get_selected() == 1 else "automatic"
         server_role = self.server_switch.get_active() if "server" in PAGES else None
         server_changed = server_role is not None and server_role != bool(self.roles.get("server"))
+        cache_role = self.cache_switch.get_active() if "server" in PAGES else None
+        cache_changed = cache_role is not None and cache_role != bool(self.roles.get("cache"))
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
                 or role != (self.device.get("role") or "pupil")
-                or login != (self.device.get("login") or "automatic") or server_changed):
+                or login != (self.device.get("login") or "automatic") or server_changed or cache_changed):
             package["device"] = {"version": 1, "room": room, "number": number, "role": role, "login": login}
             if server_changed:
                 # Kept as an explicit true or false: it wins over server.json's rule.
                 package["device"]["server"] = server_role
+            if cache_changed:
+                package["device"]["cache"] = cache_role
         if self.admin_password.get_text():
             package["admin"] = {"version": 1, "password": self.admin_password.get_text()}
         wifi = self.network.get("wifi") or {}
