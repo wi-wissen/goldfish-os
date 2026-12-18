@@ -32,7 +32,7 @@ cr_32h() {
     log "check 32h: internet block"
     wake_screen
     before=$(cr_curl https://example.org)
-    cr_peer classroom-block wait:2 'send:{"cmd":"internet","on":true}' wait:6 live wait:3
+    cr_peer classroom-block wait:2 'send:{"cmd":"internet","on":true}' wait:9
     [ "$(cr_prop InternetBlocked)" = "b true" ] || fail "InternetBlocked is not true after the block (classroom-block.txt)"
     v4=$(cr_curl https://example.org)
     v6=$(cr_curl https://example.org -6)
@@ -44,8 +44,13 @@ cr_32h() {
     [ "$before" = 200 ] || echo "(the VM reached example.org with ${before} before the block)"
     [ "$v4" = 000 ] || fail "with the block the VM still reaches https://example.org over IPv4 (${v4})"
     [ "$v6" = 000 ] || fail "with the block the VM still reaches https://example.org over IPv6 (${v6})"
-    at_least "$(cr_summary classroom-block | jq '.summary.live')" 1 ||
-        fail "the controlling device got no pictures through the block (the room's network must keep working)"
+    # The room's network keeps working: the controlling device's connection
+    # holds and reports the block, and a large view comes through.
+    grep -q '"internet": true' "$artifacts/classroom-block.txt" ||
+        fail "the controlling device got no state with the block (the room's network must keep working; classroom-block.txt)"
+    view=$(cr_view classroom-block-view watch 4)
+    cr_view_ok "$view" "s['width'] > 0 and s['updates'] >= 1" ||
+        fail "no large view while the internet is blocked (classroom-block-view.txt)"
     [ "$(vm_root "firewall-cmd --permanent --policy ${cr_policy} --query-disable")" = yes ] ||
         fail "the block is in the permanent configuration"
     [ -z "$(vm_root "ls /etc/firewalld/policies")" ] || fail "/etc/firewalld/policies has files after the block"
@@ -64,7 +69,7 @@ cr_32h() {
     [ "$(cr_prop InternetBlocked)" = "b false" ] || fail "InternetBlocked is still true after unblocking"
     after=$(cr_curl https://example.org)
     [ "$after" = "$before" ] || fail "after unblocking https://example.org answers ${after}, before it was ${before}"
-    pass "check 32h: block in firewalld's runtime only; internet rejected (IPv4 ${v4}, IPv6 ${v6}), pictures still came to the controlling device, DNS: ${dns:-none}; schule cannot lift it, a reload does not; \"Internet ist gesperrt\" in the top bar; unblocked: ${after} (classroom-block*.txt, classroom-blocked-indicator.png)"
+    pass "check 32h: block in firewalld's runtime only; internet rejected (IPv4 ${v4}, IPv6 ${v6}), the controlling device's connection and a large view still worked, DNS: ${dns:-none}; schule cannot lift it, a reload does not; \"Internet ist gesperrt\" in the top bar; unblocked: ${after} (classroom-block*.txt, classroom-blocked-indicator.png)"
 }
 
 cr_32i() {

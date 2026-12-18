@@ -28,11 +28,14 @@
 #             side is off; back to pupil by Device setup and by Read from
 #             stick, the rule is gone
 #   check 32g without classroom.json (Read from stick) nothing runs or
-#             shows: no service, no port, no announcement, no menu entry
+#             shows: no service, no port, no announcement, no menu entry,
+#             no indicator, no capture agent, no internet block
+#   checks 32l-32n (large view, Steuern, together): classroom-view-test.sh
+#   checks 32h-32k (stage 2): classroom-stage2-test.sh
 #
 # The school key was made on the runner for this run only (run-test.sh).
 #
-# Each of 32a-32g runs with run_check (run-test.sh): a failure is recorded
+# Each check runs with run_check (run-test.sh): a failure is recorded
 # with a screenshot and the next check goes on. What the app Klassenraum
 # shows is read from its test hook (cr_app_state), not from screenshots;
 # OCR reads only what the pupil sees (indicator, lock cover).
@@ -345,15 +348,29 @@ cr_32g() {
     cr_discover classroom-discover-off.txt
     grep -q '"found": 0' "$artifacts/classroom-discover-off.txt" || fail "test-01 is still announced without classroom.json"
     [ "$(cr_menu_entry)" = False ] || fail "the app Klassenraum is still in the menu without classroom.json"
+    vm_ssh "busctl status io.github.wi_wissen.GoldfishOS.Classroom" > /dev/null 2>&1 &&
+        fail "the classroom state is still on the system bus without classroom.json"
+    vm_ssh "pgrep -f goldfish-classroom-capture" > /dev/null && fail "the capture agent runs without classroom.json"
+    [ "$(vm_root "firewall-cmd --policy goldfish-classroom-nointernet --query-disable")" = yes ] ||
+        fail "the internet block is on without classroom.json"
+    # A controlling device tries anyway: nothing answers, nothing shows.
+    cr_peer classroom-off-peer wait:4 lock wait:2 || true
     wake_screen
     screenshot classroom-off.png
-    pass "check 32g: without classroom.json no service, nothing on port 47100, no announcement, no key, no menu entry (classroom-off.txt, classroom-off.png)"
+    shown=$(ocr classroom-off.png)
+    grep -q "Fernansicht\|Lehrkraft\|gesperrt" <<< "$shown" &&
+        fail "the screen shows a classroom indicator or the cover without classroom.json (classroom-off.png)"
+    grep -q '"type": "state"' "$artifacts/classroom-off-peer.txt" && fail "the device answered a controlling device without classroom.json (classroom-off-peer.txt)"
+    pass "check 32g: without classroom.json no service, nothing on port 47100, no announcement, no key, no menu entry, nothing on the system bus, no capture agent, no block; a controlling device gets no answer and the screen shows no indicator (classroom-off.txt, classroom-off.png)"
 }
 
-# Stage 2 (power, internet block, drive lock, signs): 32h-32k, while the
+# The large view and Steuern (32l, 32m), both feature sets together (32n)
+# and stage 2 (power, internet block, drive lock, signs: 32h-32k), while the
 # device is still a pupil device with classroom.json.
+# shellcheck source=classroom-view-test.sh
+source "$here/classroom-view-test.sh"
 # shellcheck source=classroom-stage2-test.sh
 source "$here/classroom-stage2-test.sh"
-for cr_check in a b c d e h i j k f g; do
+for cr_check in a b c d e l m n h i j k f g; do
     run_check "classroom-32${cr_check}" "cr_32${cr_check}" cr_recover
 done
