@@ -244,6 +244,9 @@ source "$src/classroom/tests/rejoin-checks.sh"
 # Short power offs, files cut off by a power loss.
 # shellcheck source=outage-checks.sh
 source "$src/classroom/tests/outage-checks.sh"
+# The seating plan ("Anordnen").
+# shellcheck source=layout-checks.sh
+source "$src/classroom/tests/layout-checks.sh"
 
 echo "== teacher PC and back"
 echo '{"version": 1, "room": "r204", "number": "07", "role": "teacher"}' > /etc/goldfish/config/device.json

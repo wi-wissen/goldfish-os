@@ -246,6 +246,13 @@ r204-07 wurde neu gestartet*, *… ist neu dazugekommen*) until its tile is clic
 tile without a picture says why (switched off or not in the network, screen off, no
 session).
 
+*Anordnen* (*Arrange*) turns the overview into a seating plan: tiles are dragged onto a
+grid (or moved with Alt + arrow keys), empty cells stay free as aisles, and the number
+of columns is set in the bar above. The plan of each room is kept on the teacher PC in
+`/var/lib/goldfish-classroom/layouts.json` (root only), so it survives restarts;
+*Nach Platznummer* forgets it. A device without a place in the plan goes to the first
+free cells after it.
+
 On a locked device a dark cover with *Bildschirm ist gesperrt* hides the screen on
 every monitor and takes all keyboard and mouse input; the lock stays until it is
 unlocked, also when the app is closed, and ends with a restart. While the app of any

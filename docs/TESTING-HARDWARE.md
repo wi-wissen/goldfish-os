@@ -95,6 +95,13 @@ On the teacher's device only:
       clock, and no orange recording dot of GNOME. After closing the app it disappears
       within a few seconds.
 
+### Seating plan
+
+- [ ] **Anordnen**: drag a few tiles so they match the room, with an empty column as an
+      aisle; **Fertig**. Restart the teacher PC: the arrangement is still there.
+- [ ] A device without a place (switched on for the first time) appears after the
+      arranged ones.
+
 ### Lock
 
 - [ ] **Alle sperren**: every pupil device shows a dark cover with **Bildschirm ist
