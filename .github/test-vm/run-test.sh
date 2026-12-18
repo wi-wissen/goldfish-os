@@ -890,14 +890,20 @@ press meta_l-v
 sleep 2
 screenshot apps-notification.png
 press esc
-# The bold title is often misread by the OCR; the body ("3 von 14: ...") and
-# the sender are reliable.
+# What the restarted run told schule, from its journal: a progress
+# notification ("3 von 14: ...", in German). The screenshot is evidence
+# only: when the remaining apps install quickly, the final notification has
+# already replaced the progress one when it is taken.
+vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep '^Notified schule'" |
+    tee "$artifacts/apps-notification-journal.txt"
+grep -q -E '^Notified schule: .*: [0-9]+ von [0-9]+: ' "$artifacts/apps-notification-journal.txt" ||
+    fail "the restarted goldfish-apps did not send schule a progress notification in German (apps-notification-journal.txt)"
 notification_text=$(ocr apps-notification.png)
-grep -q -z -E "Goldfish OS.*[0-9]+ von [0-9]+: " <<< "$notification_text" ||
-    fail "the progress notification of goldfish-apps is not in schule's notification list (apps-notification.png)"
+grep -q -z -E "Goldfish OS.*([0-9]+ von [0-9]+: |Alle Apps sind installiert)" <<< "$notification_text" ||
+    echo "note: OCR did not read the notification on apps-notification.png; see the screenshot"
 [ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] ||
     fail "goldfish-apps.service was not restarted"
-pass "check 16: after a hard kill systemd restarted goldfish-apps; schule sees the progress in German in the notification list (apps-notification.png)"
+pass "check 16: after a hard kill systemd restarted goldfish-apps, which notified schule of its progress in German (apps-notification-journal.txt, apps-notification.png)"
 
 # Waiting for the end; then the final notification in the notification list.
 deadline=$((SECONDS + 2700))
