@@ -2391,8 +2391,28 @@ check_as_schule() { # numbers...
 }
 update_runs() { vm_root "journalctl -b --no-pager -o cat -u goldfish-update.service | grep -c '^Checking '" || true; }
 apps_runs() { vm_root "journalctl -b --no-pager -o cat -u goldfish-apps-update.service | grep -c '^+ flatpak update '" || true; }
+# What the presses must do is in goldfish-check-now's journal: one check,
+# the other press waits for it. The units also have other starters, the
+# timers (goldfish-update.timer: 2min plus up to 30min after boot). In build
+# 50317657563 goldfish-update.service ran a second time 5 ms after the
+# check's run, while goldfish-check-now had started it once. A run of a
+# timer that triggered meanwhile is not a press; it is allowed on top of
+# the expected count, any other extra run fails.
+timer_trigger() { vm_ssh "systemctl show $1 --property=LastTriggerUSecMonotonic --value"; }
+# Runs of a unit since BEFORE: exactly EXPECTED, or EXPECTED + 1 if the
+# unit's timer triggered meanwhile (the timer's run, not merged into the
+# check's).
+runs_ok() { # before now expected timer-before timer-now
+    [ "$2" = $(($1 + $3)) ] || { [ "$4" != "$5" ] && [ "$2" = $(($1 + $3 + 1)) ]; }
+}
+journal_cursor() { vm_root "journalctl -n 1 --show-cursor --no-pager -o cat" | sed -n 's/^-- cursor: //p'; }
+# What goldfish-check-now (the service behind the button) did since CURSOR.
+check_now_log() { vm_root "journalctl --after-cursor='$1' --no-pager -o cat -t goldfish-check-now" || true; }
 update_runs_before=$(update_runs)
 apps_runs_before=$(apps_runs)
+update_timer_before=$(timer_trigger goldfish-update.timer)
+apps_timer_before=$(timer_trigger goldfish-apps-update.timer)
+cursor=$(journal_cursor)
 check_as_schule 1 2
 for n in 1 2; do
     grep -qx "exit=0" "$artifacts/check-updates-${n}.txt" || fail "Check for updates now (run ${n}) did not succeed"
@@ -2401,15 +2421,39 @@ for n in 1 2; do
     grep -q -E "^apps: (none|updated): Apps: " "$artifacts/check-updates-${n}.txt" ||
         fail "Check for updates now (run ${n}) does not report the app update"
 done
-[ "$(update_runs)" = $((update_runs_before + 1)) ] && [ "$(apps_runs)" = $((apps_runs_before + 1)) ] ||
-    fail "two presses at the same time did not run the image update and the app update exactly once"
-pass "check 23: schule pressed Check for updates now twice at the same time without a password: one run of the image update and of the app update, both presses report the staged ${next_version} and the app update (check-updates-1.txt, check-updates-2.txt)"
+check_now_log "$cursor" | tee "$artifacts/check-now-presses.log"
+# Everything systemd did meanwhile (who else started the units: a timer, a
+# reload that drew a new random delay), for the record.
+vm_root "journalctl --after-cursor='${cursor}' --no-pager -o short-monotonic _PID=1" > "$artifacts/check-now-presses-systemd.log" 2>&1 || true
+update_timer_now=$(timer_trigger goldfish-update.timer)
+apps_timer_now=$(timer_trigger goldfish-apps-update.timer)
+echo "timers (last trigger after boot): goldfish-update.timer ${update_timer_before:-never} -> ${update_timer_now:-never}, goldfish-apps-update.timer ${apps_timer_before:-never} -> ${apps_timer_now:-never}"
+[ "$(grep -c '^Request from schule' "$artifacts/check-now-presses.log")" = 2 ] &&
+    [ "$(grep -c '^Starting goldfish-update.service and goldfish-apps-update.service' "$artifacts/check-now-presses.log")" = 1 ] &&
+    [ "$(grep -c '^A check is running; waiting for it' "$artifacts/check-now-presses.log")" = 1 ] ||
+    fail "two presses at the same time did not give one check and one press that waits for it (check-now-presses.log)"
+runs_ok "$update_runs_before" "$(update_runs)" 1 "$update_timer_before" "$update_timer_now" &&
+    runs_ok "$apps_runs_before" "$(apps_runs)" 1 "$apps_timer_before" "$apps_timer_now" ||
+    fail "two presses at the same time did not run the image update and the app update exactly once (runs: image ${update_runs_before} -> $(update_runs), apps ${apps_runs_before} -> $(apps_runs); check-now-presses.log)"
+pass "check 23: schule pressed Check for updates now twice at the same time without a password: one check (the second press waited for it), one run of the image update and of the app update, both presses report the staged ${next_version} and the app update (check-updates-1.txt, check-updates-2.txt, check-now-presses.log)"
 # A third press right after: within five minutes nothing is started again.
+update_runs_before=$(update_runs)
+apps_runs_before=$(apps_runs)
+update_timer_before=$(timer_trigger goldfish-update.timer)
+apps_timer_before=$(timer_trigger goldfish-apps-update.timer)
+cursor=$(journal_cursor)
 check_as_schule 3
+check_now_log "$cursor" | tee "$artifacts/check-now-press-3.log"
+update_timer_now=$(timer_trigger goldfish-update.timer)
+apps_timer_now=$(timer_trigger goldfish-apps-update.timer)
 grep -qx "exit=0" "$artifacts/check-updates-3.txt" || fail "Check for updates now (run 3) did not succeed"
 grep -q "^image: cooldown: .*Gerade erst geprüft; eine neue Suche ist in [1-5] Min. möglich." "$artifacts/check-updates-3.txt" ||
     fail "a press right after a check is not refused with the waiting time"
-[ "$(update_runs)" = $((update_runs_before + 1)) ] && [ "$(apps_runs)" = $((apps_runs_before + 1)) ] ||
+grep -q "^The last check ended [0-9]* s ago; not starting another" "$artifacts/check-now-press-3.log" &&
+    ! grep -q '^Starting goldfish-update.service' "$artifacts/check-now-press-3.log" ||
+    fail "a press right after a check started the updates again (check-now-press-3.log)"
+runs_ok "$update_runs_before" "$(update_runs)" 0 "$update_timer_before" "$update_timer_now" &&
+    runs_ok "$apps_runs_before" "$(apps_runs)" 0 "$apps_timer_before" "$apps_timer_now" ||
     fail "a press right after a check started the updates again"
 pass "check 23: a press right after a check starts nothing and says when the next check is possible (check-updates-3.txt)"
 # The same mechanism must not start, stop or restart anything else.
