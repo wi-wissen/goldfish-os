@@ -141,14 +141,14 @@ run_check login-account lg_account_check
 # into the command line, base64-encoded; test passwords only.)
 lg_pam() { # service user password
     vm_root "printf '%s' $(printf '%s\n' "$3" | base64 -w 0) | base64 -d | python3 -I /tmp/goldfish-pam-probe.py $1 $2 2>&1" |
-        tee -a "$artifacts/login-pam.log" | tail -n 1
+        tee -a "$artifacts/login-pam-probes.log" | tail -n 1
 }
 
 lg_pam_check() {
     local result key
     result=$(lg_pam gdm-password schule '')
     [ "$result" = success ] || fail "gdm-password refuses schule without a password: ${result}"
-    grep -q "gdm-password schule: success (prompts: none)" "$artifacts/login-pam.log" || fail "gdm-password asked schule for a password (login-pam.log)"
+    grep -q "gdm-password schule: success (prompts: none)" "$artifacts/login-pam-probes.log" || fail "gdm-password asked schule for a password (login-pam-probes.log)"
     result=$(lg_pam gdm-password admin wrong-password)
     [ "$result" != success ] || fail "gdm-password lets admin in with a wrong password"
     result=$(lg_pam gdm-password admin "$admin_password")
@@ -177,7 +177,7 @@ lg_pam_check() {
     ssh -p 2222 -i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
         -o ConnectTimeout=5 -o BatchMode=yes schule@127.0.0.1 true 2> /dev/null && fail "SSH lets schule in with a key in its home"
     vm_root "rm -rf /var/home/schule/.ssh /tmp/lg-key.pub"
-    pass "check 33b: gdm-password lets schule in without asking for a password and admin only with the right one; login, the sshd stack, su from another account and SSH (password or key) refuse schule (login-pam.log)"
+    pass "check 33b: gdm-password lets schule in without asking for a password and admin only with the right one; login, the sshd stack, su from another account and SSH (password or key) refuse schule (login-pam-probes.log)"
 }
 run_check login-pam lg_pam_check
 
