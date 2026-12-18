@@ -27,8 +27,9 @@ and README.md, "The configuration package"). Run as root.
     goldfish-apply-setup --boot          at every boot (goldfish-device-config
                                          .service): the one-time migration of
                                          a device installed before version 2,
-                                         the Firefox policy and the pointer
-                                         speeds of the shared account
+                                         the Firefox policy, the pointer
+                                         speeds of the shared account and the
+                                         login screen setting
     goldfish-apply-setup --printers      sets up the printers of rooms.json
                                          for this device's room
                                          (goldfish-printers.service)
@@ -37,11 +38,15 @@ and README.md, "The configuration package"). Run as root.
 What a topic does when it is in the package, and what its default is (the
 state after --reset, or when the installer's package has no such file):
 
-    device.json     device name <room>-<number> and the role ("teacher": the
-                    teacher PC of the room, see classroom.json; missing
-                    "role" keeps the device's role). --package applies only
-                    the role, and only if the stick's device.json sets one:
-                    a stick names one device, "Read from stick" is for many.
+    device.json     device name <room>-<number>, the role ("teacher": the
+                    teacher PC of the room, see classroom.json) and what the
+                    device shows at the start ("login": "automatic" signs the
+                    shared account in, "screen" shows the login screen;
+                    written into GDM's runtime configuration at every boot,
+                    see write_login_conf). A missing "role" or "login" keeps
+                    the device's. --package applies only role and login, and
+                    only if the stick's device.json sets them: a stick names
+                    one device, "Read from stick" is for many.
     admin.json      the admin password (account admin, created if missing,
                     and the boot menu password). Never stored; a missing
                     file keeps what the device has.
@@ -117,6 +122,9 @@ GRUB_USER_CFG = "/boot/grub2/user.cfg"
 # slower; GRUB needs about two seconds to check it on a slow computer.
 GRUB_PBKDF2_ROUNDS = 200000
 PRINTERS_STATE = "/var/lib/goldfish/printers-state.json"
+# GDM reads /run/gdm/custom.conf after /etc/gdm/custom.conf (its runtime
+# configuration; its values win), written with GDM's own tool.
+GDM_RUNTIME_CONFIG = "/usr/libexec/gdm-runtime-config"
 # Present while rooms.json lists printers: cups-browsed does not start
 # (ConditionPathExists in cups-browsed.service.d/50-goldfish.conf).
 DISCOVERY_OFF = "/var/lib/goldfish/printer-discovery-off"
@@ -169,29 +177,56 @@ def set_hostname(hostname):
 
 
 def apply_device(device):
-    role = device.get("role", (config.load_applied("device") or {}).get("role"))
+    current = config.load_applied("device") or {}
+    role = device.get("role", current.get("role"))
+    login = device.get("login", current.get("login"))
     device = {"version": config.VERSION, "room": device["room"].strip().lower(),
               "number": device["number"].strip().lower()}
     if role:
         device["role"] = role
+    if login:
+        device["login"] = login
     set_hostname(f"{device['room']}-{device['number']}")
     config.write_file(os.path.join(CONFIG_DIR, "device.json"), device)
     print(f"Role: {role or 'pupil'}")
+    write_login_conf()
+
+
+def write_login_conf():
+    """What the device shows at the start (device.json "login"): GDM's
+    automatic login of the shared account, or the login screen. Written into
+    GDM's runtime configuration in /run, which is new at every boot, so this
+    runs at every boot before the login screen starts (--boot); the image's
+    /etc/gdm/custom.conf stays as the image has it. A change takes effect at
+    the next start: GDM logs in automatically only once per boot."""
+    login = config.device_login()
+    os.makedirs("/run/gdm", exist_ok=True)
+    try:
+        run(GDM_RUNTIME_CONFIG, "set", "daemon", "AutomaticLoginEnable",
+            "false" if login == "screen" else "true")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        warn("could not write GDM's runtime configuration; the device keeps the image's login setting.")
+        return
+    print("At the start: " + ("the login screen" if login == "screen" else "automatic login of schule"))
 
 
 def role_only(stick_device):
-    """--package: the device's own device.json with the role of the stick's
-    device.json, or None if the stick sets no role (or the device has no
-    name yet)."""
-    if "role" not in stick_device:
+    """--package: the device's own device.json with the role and the login
+    setting of the stick's device.json, or None if the stick sets neither
+    (or the device has no name yet). A key the stick does not set keeps the
+    device's (apply_device)."""
+    if "role" not in stick_device and "login" not in stick_device:
         return None
     current = config.load_applied("device") or {}
     if "room" not in current and "-" in socket.gethostname():
         current["room"], current["number"] = socket.gethostname().rsplit("-", 1)
     if "room" not in current:
         return None
-    return {"version": config.VERSION, "room": current["room"], "number": current["number"],
-            "role": stick_device["role"]}
+    device = {"version": config.VERSION, "room": current["room"], "number": current["number"]}
+    for key in ("role", "login"):
+        if key in stick_device:
+            device[key] = stick_device[key]
+    return device
 
 
 def set_admin(password):
@@ -698,6 +733,7 @@ def main(args):
             migrate()
             write_firefox_policy()
             write_pointer_db()
+            write_login_conf()
         elif args == ["--printers"]:
             return sync_printers()
         elif len(args) == 2 and args[0] == "--setup":
@@ -712,8 +748,11 @@ def main(args):
             # Only the files on the stick; everything else stays as it is.
             apply(package, args[1])
             if stick_device is not None:
+                applied = [f"the role {stick_device['role']}" if "role" in stick_device else "",
+                           f"the login setting {stick_device['login']}" if "login" in stick_device else ""]
+                applied = " and ".join(a for a in applied if a)
                 print("device.json on the stick was not applied: the device keeps its name"
-                      + (f" and gets the role {stick_device['role']}." if "device" in package else "."))
+                      + (f" and gets {applied}." if "device" in package else "."))
         elif args == ["-"]:
             apply(read_stdin_package(CONFIG_DIR), CONFIG_DIR)
         elif len(args) >= 2 and args[0] == "--reset":

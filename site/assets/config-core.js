@@ -12,6 +12,7 @@ var GoldfishCore = (function () {
   var EXAMPLE_ADMIN_PASSWORD = "change-me";
   var EXAMPLE_SCHOOL_KEY = "generate-me";
   var ROLES = ["teacher", "pupil"];
+  var LOGINS = ["automatic", "screen"];
 
   // Python's str.isspace() and the \s of its re module.
   var SPACE = "\\t\\n\\x0b\\x0c\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
@@ -459,11 +460,16 @@ var GoldfishCore = (function () {
   };
 
   function checkDevice(c, obj) {
-    c.keys([], obj, ["version", "room", "number", "role"], ["room", "number"]);
+    c.keys([], obj, ["version", "room", "number", "role", "login"], ["room", "number"]);
     var role = c.text([], obj, "role");
     if (role !== null && ROLES.indexOf(role) < 0) {
       c.add(["role"], '"role" is "teacher" or "pupil", not "' + role + '".',
         '"role" ist "teacher" oder "pupil", nicht "' + role + '".');
+    }
+    var login = c.text([], obj, "login");
+    if (login !== null && LOGINS.indexOf(login) < 0) {
+      c.add(["login"], '"login" is "automatic" or "screen", not "' + login + '".',
+        '"login" ist "automatic" oder "screen", nicht "' + login + '".');
     }
     ["room", "number"].forEach(function (key) {
       var value = c.text([], obj, key);

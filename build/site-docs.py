@@ -125,6 +125,7 @@ T["device"] = {
             ("room", "text", "Letters a-z and digits; upper case becomes lower case.", "required"),
             ("number", "text", "Letters a-z and digits; room and number together at most 62 characters.", "required"),
             ("role", "text", "<code>\"teacher\"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href=\"../../classroom/\">classroom management</a> opens without a password, and the device is not shown in it. <code>\"pupil\"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup.", "<code>\"pupil\"</code>"),
+            ("login", "text", "What the device shows at the start. <code>\"automatic\"</code> signs the shared account <em>Schule</em> in automatically. <code>\"screen\"</code> shows the login screen instead: a click on <em>Schule</em> signs in without a password, the admin account and accounts the school added ask for their password. Easier for a device that is already installed: <em>At the start</em> in Device setup.", "<code>\"automatic\"</code>"),
         ],
     },
     "de": {
@@ -139,6 +140,7 @@ T["device"] = {
             ("room", "Text", "Buchstaben a-z und Ziffern; Großbuchstaben werden klein.", "Pflicht"),
             ("number", "Text", "Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen.", "Pflicht"),
             ("role", "Text", "<code>\"teacher\"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href=\"../../classroom/\">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>\"pupil\"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung.", "<code>\"pupil\"</code>"),
+            ("login", "Text", "Was das Gerät beim Start zeigt. <code>\"automatic\"</code> meldet das gemeinsame Konto <em>Schule</em> automatisch an. <code>\"screen\"</code> zeigt stattdessen den Anmeldebildschirm: Ein Klick auf <em>Schule</em> meldet ohne Passwort an, das Admin-Konto und von der Schule angelegte Konten fragen nach ihrem Passwort. Einfacher bei einem schon installierten Gerät: <em>Beim Start</em> in der Geräte-Einrichtung.", "<code>\"automatic\"</code>"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "room": "r204",\n  "number": "07"\n}\n',
