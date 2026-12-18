@@ -10,6 +10,7 @@ COPY system /system
 COPY branding /branding
 COPY netdrives /netdrives
 COPY classroom /classroom
+COPY server /server
 
 # Firefox profile and policies, made with the Firefox Flatpak from Flathub
 # in a stage of its own: the Flatpak's files are only here, never in the

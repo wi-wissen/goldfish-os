@@ -34,6 +34,13 @@ and README.md, "The configuration package"). Run as root.
                                          for this device's room
                                          (goldfish-printers.service)
     goldfish-apply-setup --firefox-policy-only
+    goldfish-apply-setup --pair-server ADDRESS FINGERPRINT
+                                         "Mit Server verbinden" in Device
+                                         setup: pairs this device with the
+                                         server at ADDRESS whose certificate
+                                         has FINGERPRINT; the server's admin
+                                         password on stdin
+                                         (server/goldfish-server-client pair)
 
 What a topic does when it is in the package, and what its default is (the
 state after --reset, or when the installer's package has no such file):
@@ -71,6 +78,14 @@ state after --reset, or when the installer's package has no such file):
                     readable by root only. goldfish-classroom-prepare.service
                     sets the device up from it. Default: the classroom
                     management is off.
+    server.json     the school's pairing key and, optionally, the school
+                    server's device name; stored readable by root only. The
+                    device of that name takes the school server role where
+                    device.json has no explicit "server" (the switch in
+                    Device setup); the roles are
+                    written world-readable to /var/lib/goldfish/
+                    server-roles.json. Every other device pairs with the
+                    school server by itself (goldfish-server-client).
 
 --package (Read from stick) applies only the files on the stick; every
 other topic stays as it is. A topic is set back to its default with
@@ -131,6 +146,11 @@ DISCOVERY_OFF = "/var/lib/goldfish/printer-discovery-off"
 # The topics "Reset to default" can set back (the others have no default
 # without a file: the device name, the admin password, the Wi-Fi).
 RESETTABLE = ("apps", "desktop", "rooms", "netdrives", "classroom")
+# The device side of the school server (server/); missing in an image built
+# without it.
+SERVER_CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
+# The roles of this device (school server, cache), world-readable.
+SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
 
 
 class SetupError(Exception):
@@ -180,12 +200,16 @@ def apply_device(device):
     current = config.load_applied("device") or {}
     role = device.get("role", current.get("role"))
     login = device.get("login", current.get("login"))
+    roles = {key: device.get(key, current.get(key)) for key in ("cache", "server")}
     device = {"version": config.VERSION, "room": device["room"].strip().lower(),
               "number": device["number"].strip().lower()}
     if role:
         device["role"] = role
     if login:
         device["login"] = login
+    for key, value in roles.items():
+        if isinstance(value, bool):
+            device[key] = value
     set_hostname(f"{device['room']}-{device['number']}")
     config.write_file(os.path.join(CONFIG_DIR, "device.json"), device)
     print(f"Role: {role or 'pupil'}")
@@ -218,7 +242,7 @@ def role_only(stick_device):
     setting of the stick's device.json, or None if the stick sets neither
     (or the device has no name yet). A key the stick does not set keeps the
     device's (apply_device)."""
-    if "role" not in stick_device and "login" not in stick_device:
+    if not any(key in stick_device for key in ("role", "login", "cache", "server")):
         return None
     current = config.load_applied("device") or {}
     if "room" not in current and "-" in socket.gethostname():
@@ -226,7 +250,7 @@ def role_only(stick_device):
     if "room" not in current:
         return None
     device = {"version": config.VERSION, "room": current["room"], "number": current["number"]}
-    for key in ("role", "login"):
+    for key in ("role", "login", "cache", "server"):
         if key in stick_device:
             device[key] = stick_device[key]
     return device
@@ -643,6 +667,47 @@ def apply(package, package_dir, reset=(), first_boot=False):
         write_or_remove("classroom", package.get("classroom"), mode=0o600)
     if ("classroom" in package or "classroom" in reset or "device" in package) and not first_boot:
         classroom_changed()
+    if "server" in package:
+        apply_server(package["server"], first_boot)
+    if "device" in package or "server" in package:
+        write_roles()
+        if not first_boot:
+            # Switches the server on or off (its ExecCondition reads the
+            # roles); its data stays when it is switched off.
+            start_unit("goldfish-server.service", restart=True)
+
+
+def apply_server(server, first_boot):
+    """Keep server.json (readable by root only: the pairing key). Its rule
+    gives this device its roles unless device.json sets them (write_roles);
+    any other device pairs with the school server by itself
+    (goldfish-server-client, at once and at every boot and update check
+    until it is paired)."""
+    write_or_remove("server", server, mode=0o600)
+    if not os.path.exists(SERVER_CLIENT):
+        warn("this image has no school server part; server.json is kept but not used.")
+    elif not first_boot:
+        start_unit("goldfish-server-client.service", restart=True)
+
+
+def write_roles():
+    """The roles this device has (device.json and the rule of server.json),
+    world-readable for Device setup, which cannot read server.json."""
+    roles = config.effective_roles(config.load_applied("device"), config.load_applied("server"))
+    config.write_file(SERVER_ROLES, roles)
+    print("Roles: " + (", ".join(r for r in ("cache", "server") if roles[r]) or "none"))
+
+
+def pair_server(address, fingerprint, password):
+    """Pair with the server (goldfish-server-client pair); the password goes
+    on stdin."""
+    if not os.path.exists(SERVER_CLIENT):
+        raise SetupError("this image has no school server part")
+    process = subprocess.run([SERVER_CLIENT, "pair", address, fingerprint],
+                             input=password + "\n", capture_output=True, text=True)
+    sys.stdout.write(process.stdout)
+    if process.returncode != 0:
+        raise SetupError(process.stderr.strip() or "pairing failed")
 
 
 def read_setup_dir(directory):
@@ -737,6 +802,7 @@ def main(args):
             write_firefox_policy()
             write_pointer_db()
             write_login_conf()
+            write_roles()
         elif args == ["--printers"]:
             return sync_printers()
         elif len(args) == 2 and args[0] == "--setup":
@@ -764,6 +830,9 @@ def main(args):
                 raise SetupError(f"cannot reset {', '.join(unknown)} (only {', '.join(RESETTABLE)})")
             apply({}, CONFIG_DIR, reset=args[1:])
         elif args == ["--authorize"]:
+            return 0
+        elif len(args) == 3 and args[0] == "--pair-server":
+            pair_server(args[1], args[2], sys.stdin.readline().rstrip("\n"))
             return 0
         else:
             print(__doc__, file=sys.stderr)

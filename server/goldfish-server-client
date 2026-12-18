@@ -1,0 +1,268 @@
+#!/usr/bin/python3
+"""The device side of the school server. Runs as root (except discover).
+
+    goldfish-server-client pair ADDRESS FINGERPRINT
+        pairs with the server at ADDRESS if its certificate has FINGERPRINT;
+        the server's admin password on stdin. Keeps the token and the
+        certificate (/var/lib/goldfish/server/, root only), then reports.
+        Device setup ("Mit Server verbinden", through goldfish-apply-setup
+        --pair-server) uses it.
+    goldfish-server-client report
+        at every boot (goldfish-server-client.service) and after every
+        update check: a device with server.json that is not paired with the
+        school server named there finds it by mDNS and pairs with the
+        school's key (a mutual proof, see goldfish_server.py); then a paired
+        device sends its inventory to the school server. Does nothing on a
+        device without server.json and pairing, and on the server itself.
+    goldfish-server-client discover [SECONDS]
+        the servers announced in the network, as JSON, with the code of
+        each one's certificate (no privileges needed)
+
+The device talks only to a peer with exactly the paired fingerprint (see
+goldfish_server.py). Messages follow the system language.
+"""
+
+import json
+import os
+import socket
+import sys
+import time
+from datetime import datetime, timezone
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
+import goldfish_server as gs  # noqa: E402
+from goldfish_common import german  # noqa: E402
+
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def say(error):
+    return error.text(german()) if isinstance(error, gs.ServerError) else str(error)
+
+
+def write_json(path, data, mode):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    os.chmod(path + ".new", mode)
+    os.replace(path + ".new", path)
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def status(**changes):
+    """The world-readable state Device setup shows (no secrets)."""
+    data = read_json(gs.STATUS) or {}
+    data.update(changes)
+    write_json(gs.STATUS, data, 0o644)
+
+
+def pair(address, fingerprint, password):
+    """Pairing with the admin password (Device setup)."""
+    fingerprint = gs.normal_fingerprint(fingerprint)
+    pem = gs.fetch_certificate(address)
+    found = gs.pem_fingerprint(pem)
+    if found != fingerprint:
+        raise gs.ServerError(
+            f"{address} has another certificate (code {gs.short_code(found)}) than expected "
+            f"(code {gs.short_code(fingerprint)}). Nothing was paired.",
+            f"{address} hat ein anderes Zertifikat (Code {gs.short_code(found)}) als erwartet "
+            f"(Code {gs.short_code(fingerprint)}). Es wurde nichts verbunden.")
+    status_code, data = gs.call(address, fingerprint, pem, "POST", "/v1/pair",
+                                {"password": password, "device_id": gs.device_id(), "name": socket.gethostname()})
+    if status_code == 403:
+        raise gs.ServerError("Wrong admin password of the server. Nothing was paired.",
+                             "Falsches Admin-Passwort des Servers. Es wurde nichts verbunden.")
+    refused(status_code)
+    keep(address, fingerprint, pem, data, "password")
+
+
+def refused(status_code):
+    if status_code == 429:
+        raise gs.ServerError("Too many failed attempts: the server refuses for a few minutes.",
+                             "Zu viele Fehlversuche: Der Server lehnt für einige Minuten ab.")
+    if status_code != 200:
+        raise gs.ServerError(f"The server refused the pairing (HTTP {status_code}).",
+                             f"Der Server hat das Verbinden abgelehnt (HTTP {status_code}).")
+
+
+def keep(address, fingerprint, pem, data, how):
+    """Store the pairing: the token, the pinned certificate and fingerprint."""
+    token = data.get("token")
+    if not isinstance(token, str) or not token:
+        raise gs.ServerError("The server sent no token.", "Der Server hat kein Token geschickt.")
+    roles = [r for r in data.get("roles", []) if r in gs.KINDS]
+    kind = "server" if "server" in roles else "cache"
+    name = str(data.get("name", ""))[:63]
+    os.makedirs(gs.CLIENT_DIR, mode=0o700, exist_ok=True)
+    os.chmod(gs.CLIENT_DIR, 0o700)
+    with open(gs.PAIRED_CERT + ".new", "w", encoding="ascii") as f:
+        f.write(pem)
+    os.chmod(gs.PAIRED_CERT + ".new", 0o600)
+    os.replace(gs.PAIRED_CERT + ".new", gs.PAIRED_CERT)
+    write_json(gs.PAIRING, {"kind": kind, "address": address, "fingerprint": fingerprint, "token": token,
+                            "name": name, "paired": now(), "by": how}, 0o600)
+    status(kind=kind, address=address, fingerprint=fingerprint, name=name, paired=now(), by=how,
+           last_report=None, last_result=None, last_error="")
+    print(f"Paired with {name or address} ({address}, code {gs.short_code(fingerprint)}, by {how}).")
+
+
+def key_start(entry, key):
+    """The first half of the key proof with one announced school server:
+    (address, pem, fingerprint, nonce, server nonce) if it proved that it
+    holds the school's key, else None (the reason in the ServerError)."""
+    import hmac
+    import secrets
+    address = gs.server_address(entry)
+    pem = gs.fetch_certificate(address)
+    fingerprint = gs.pem_fingerprint(pem)
+    nonce = secrets.token_hex(16)
+    code, data = gs.call(address, fingerprint, pem, "POST", "/v1/key/start", {"device_nonce": nonce})
+    name = entry["name"]
+    if code == 404:
+        raise gs.ServerError(f"{name} has no pairing key: it is not the school's server. Nothing was paired.",
+                             f"{name} hat keinen Verbindungsschlüssel: Es ist nicht der Server der Schule. "
+                             "Es wurde nichts verbunden.")
+    refused(code)
+    server_nonce = str(data.get("server_nonce", ""))
+    if not hmac.compare_digest(str(data.get("proof", "")),
+                               gs.key_mac(key, "server", fingerprint, nonce, server_nonce)):
+        raise gs.ServerError(f"{name} does not hold the school's pairing key. Nothing was paired.",
+                             f"{name} hat nicht den Verbindungsschlüssel der Schule. Es wurde nichts verbunden.")
+    return address, pem, fingerprint, nonce, server_nonce
+
+
+def key_pair(server_json):
+    """Find the school server by mDNS (the one named in server.json, or
+    else every announced school server) and pair with the school's key.
+    If two school servers prove the key, pair with neither."""
+    wanted = config.server_name(server_json)
+    key = server_json.get("key", "")
+    entries = [e for e in gs.discover(4) if "server" in e["roles"] and (not wanted or e["name"] == wanted)]
+    if not entries:
+        raise gs.ServerError(f"The school server {wanted} was not found in the network." if wanted else
+                             "No school server was found in the network.",
+                             f"Der Schulserver {wanted} wurde im Netzwerk nicht gefunden." if wanted else
+                             "Im Netzwerk wurde kein Schulserver gefunden.")
+    proved, last = [], None
+    for entry in entries:
+        try:
+            proved.append((entry, key_start(entry, key)))
+        except gs.ServerError as error:
+            last = error
+    if not proved:
+        raise last
+    if len(proved) > 1:
+        names = ", ".join(entry["name"] for entry, _ in proved)
+        raise gs.ServerError(f"Two school servers hold the school's key ({names}). Nothing was paired: "
+                             "switch the role off on one of them.",
+                             f"Zwei Schulserver haben den Schlüssel der Schule ({names}). Es wurde nichts "
+                             "verbunden: Auf einem davon die Rolle ausschalten.")
+    entry, (address, pem, fingerprint, nonce, server_nonce) = proved[0]
+    device = gs.device_id()
+    code, data = gs.call(address, fingerprint, pem, "POST", "/v1/key/finish",
+                         {"device_nonce": nonce, "server_nonce": server_nonce, "device_id": device,
+                          "name": socket.gethostname(),
+                          "proof": gs.key_mac(key, "device", fingerprint, nonce, server_nonce, device)})
+    refused(code)
+    keep(address, fingerprint, pem, data, "key")
+    return True
+
+
+def paired():
+    """The pairing with a server, or None."""
+    pairing = read_json(gs.PAIRING)
+    if not pairing or not pairing.get("token") or not pairing.get("fingerprint"):
+        return None
+    return pairing
+
+
+def report():
+    roles = config.effective_roles(config.load_applied("device"), config.load_applied("server"))
+    if roles["server"]:
+        print("This device is the school server; it lists itself.")
+        return 0
+    pairing = paired()
+    server_json = config.load_applied("server")
+    if server_json and server_json.get("key") and (pairing is None or pairing.get("kind") != "server"):
+        try:
+            key_pair(server_json)
+        except gs.ServerError as error:
+            print(f"Pairing with the school's key: {say(error)} (again at the next start or update check)",
+                  file=sys.stderr)
+            status(last_result="not paired", last_error=say(error), last_attempt=now())
+            return 0 if pairing is None else 1
+        pairing = paired()
+    if pairing is None:
+        print("Not paired with a server; nothing to report.")
+        return 0
+    if pairing.get("kind") != "server":
+        print("Paired with a cache; reports go to a school server only.")
+        return 0
+    try:
+        with open(gs.PAIRED_CERT, encoding="ascii") as f:
+            pem = f.read()
+        code, _data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/report",
+                              gs.inventory(config), token=pairing["token"])
+    except (OSError, gs.ServerError) as error:
+        print(f"Report not sent: {say(error)}", file=sys.stderr)
+        status(last_result="failed", last_error=say(error), last_attempt=now())
+        return 1
+    if code != 200:
+        print(f"Report refused by the server (HTTP {code}).", file=sys.stderr)
+        status(last_result="refused", last_attempt=now())
+        return 1
+    status(last_result="ok", last_report=now(), last_attempt=now(), last_error="")
+    print(f"Reported to {pairing['address']}.")
+    return 0
+
+
+def discover(seconds):
+    found = []
+    for entry in gs.discover(seconds):
+        address = gs.server_address(entry)
+        item = dict(entry, connect=address)
+        try:
+            item["fingerprint"] = gs.pem_fingerprint(gs.fetch_certificate(address, timeout=5))
+            item["code"] = gs.short_code(item["fingerprint"])
+        except gs.ServerError as error:
+            item["error"] = say(error)
+        found.append(item)
+    print(json.dumps(found, ensure_ascii=False))
+    return 0
+
+
+def main(args):
+    if args[:1] == ["discover"] and len(args) <= 2:
+        return discover(int(args[1]) if len(args) == 2 else 5)
+    if os.geteuid() != 0:
+        print("goldfish-server-client must run as root.", file=sys.stderr)
+        return 2
+    if len(args) == 3 and args[0] == "pair":
+        try:
+            pair(args[1].strip(), args[2], sys.stdin.readline().rstrip("\n"))
+        except gs.ServerError as error:
+            print(say(error), file=sys.stderr)
+            return 1
+        report()
+        return 0
+    if args == ["report"]:
+        return report()
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

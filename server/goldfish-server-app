@@ -1,0 +1,364 @@
+#!/usr/bin/python3
+"""The app "Schulserver" (admin mode) on the device with the school server
+role: the devices paired with it (page "Geräte"), filterable by room, name
+and version, with CSV export. The layout of Device setup: a sidebar with
+the pages; later stages add Konten, Gruppen, Ordner and Import, and the
+teacher mode.
+
+It reads the server's data through its root helper (goldfish-server-admin,
+started with pkexec: the admin password, asked for once per window).
+
+    goldfish-server-app [--export FILE] [--report FILE]
+
+--export writes the CSV export to FILE once the list is loaded, as the
+button "Als CSV exportieren" does (VM test); --report writes what the page
+shows (the visible rows with their column texts, and the count line) as
+JSON to FILE (VM test).
+"""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+from datetime import datetime, timedelta
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_server as gs  # noqa: E402
+from goldfish_common import german, tr  # noqa: E402
+
+APP_ID = "io.github.wi_wissen.GoldfishOS.Server"
+HELPER = "/usr/libexec/goldfish-server/goldfish-server-admin"
+CSS = b"""
+.goldfish-badge { font-size: smaller; padding: 1px 7px; border-radius: 9px;
+                  background: alpha(@accent_bg_color, 0.15); color: @accent_color; }
+.goldfish-badge.grey { background: alpha(@window_fg_color, 0.1); color: @window_fg_color; }
+.goldfish-old { color: @warning_color; font-weight: bold; }
+"""
+ROLE_NAMES = {"server": ("Server", "Server"), "cache": ("Cache", "Cache"), "teacher": ("Teacher", "Lehrer")}
+
+
+def parse_time(text):
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone()
+    except (ValueError, AttributeError):
+        return None
+
+
+def seen_text(text):
+    """"jetzt", "heute 09:41", "gestern 15:20", "vor 12 Tagen"."""
+    moment = parse_time(text)
+    if moment is None:
+        return tr("never", "nie")
+    now = datetime.now().astimezone()
+    if now - moment < timedelta(minutes=2):
+        return tr("now", "jetzt")
+    days = (now.date() - moment.date()).days
+    if days == 0:
+        return tr("today", "heute") + moment.strftime(" %H:%M")
+    if days == 1:
+        return tr("yesterday", "gestern") + moment.strftime(" %H:%M")
+    return tr(f"{days} days ago", f"vor {days} Tagen")
+
+
+def old(device):
+    moment = parse_time(device.get("last_seen", ""))
+    return moment is None or datetime.now().astimezone() - moment > timedelta(days=7)
+
+
+class Row(GObject.Object):
+    def __init__(self, device):
+        super().__init__()
+        self.device = device
+
+
+class ServerWindow(Adw.ApplicationWindow):
+    def __init__(self, app, export=None, report=None):
+        super().__init__(application=app, title=tr("School server", "Schulserver"),
+                         default_width=1180, default_height=760)
+        self.export_file, self.report_file = export, report
+        self.helper = None
+        self.helper_lock = threading.Lock()
+        self.room_list, self.version_list = [], []
+        self.authorize()
+
+    # --- The root helper ---------------------------------------------------------
+
+    def authorize(self, _button=None):
+        status = Adw.StatusPage(icon_name="system-lock-screen-symbolic",
+                                title=tr("Admin password needed", "Admin-Passwort nötig"),
+                                description=tr("The school server's data is protected by the admin password.",
+                                               "Die Daten des Schulservers sind mit dem Admin-Passwort geschützt."))
+        status.set_child(Adw.Spinner(width_request=32, height_request=32, halign=Gtk.Align.CENTER))
+        toolbar = Adw.ToolbarView(content=status)
+        toolbar.add_top_bar(Adw.HeaderBar())
+        self.set_content(toolbar)
+
+        def done(helper):
+            if helper is None:
+                status.set_title(tr("Not authorised", "Nicht berechtigt"))
+                status.set_description(tr("The admin password is needed to open the school server.",
+                                          "Zum Öffnen des Schulservers ist das Admin-Passwort nötig."))
+                again = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER)
+                again.add_css_class("pill")
+                again.add_css_class("suggested-action")
+                again.connect("clicked", self.authorize)
+                status.set_child(again)
+                return GLib.SOURCE_REMOVE
+            self.helper = helper
+            self.build()
+            self.refresh()
+            return GLib.SOURCE_REMOVE
+
+        def work():
+            command = [HELPER] if os.geteuid() == 0 else ["pkexec", HELPER]
+            try:
+                helper = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                ready = json.loads(helper.stdout.readline() or "{}").get("ready")
+            except (OSError, ValueError):
+                helper, ready = None, False
+            GLib.idle_add(done, helper if ready else None)
+        threading.Thread(target=work, daemon=True).start()
+
+    def ask(self, request):
+        with self.helper_lock:
+            self.helper.stdin.write(json.dumps(request) + "\n")
+            self.helper.stdin.flush()
+            return json.loads(self.helper.stdout.readline() or "{}")
+
+    def refresh(self, _button=None):
+        def work():
+            try:
+                answer = self.ask({"command": "devices"})
+            except (OSError, ValueError):
+                answer = {}
+            GLib.idle_add(self.loaded, answer.get("devices", []))
+        threading.Thread(target=work, daemon=True).start()
+
+    # --- Window -------------------------------------------------------------------
+
+    def build(self):
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(self.get_display(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.sidebar.add_css_class("navigation-sidebar")
+        box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+        box.append(Gtk.Image(icon_name="computer-symbolic"))
+        box.append(Gtk.Label(label=tr("Devices", "Geräte"), xalign=0, hexpand=True))
+        self.sidebar_count = Gtk.Label(label="")
+        self.sidebar_count.add_css_class("dim-label")
+        box.append(self.sidebar_count)
+        self.sidebar.append(Gtk.ListBoxRow(child=box))
+        self.sidebar.select_row(self.sidebar.get_row_at_index(0))
+        sidebar_view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.sidebar,
+                                                                  hscrollbar_policy=Gtk.PolicyType.NEVER))
+        sidebar_view.add_top_bar(Adw.HeaderBar())
+        sidebar_page = Adw.NavigationPage(title=tr("School server", "Schulserver"), tag="sidebar",
+                                          child=sidebar_view)
+
+        header = Adw.HeaderBar()
+        export = Gtk.Button(child=Adw.ButtonContent(icon_name="document-save-symbolic",
+                                                    label=tr("Export as CSV", "Als CSV exportieren")))
+        export.connect("clicked", self.on_export)
+        header.pack_end(export)
+        reload_button = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=tr("Refresh", "Aktualisieren"))
+        reload_button.connect("clicked", self.refresh)
+        header.pack_end(reload_button)
+
+        self.search = Gtk.SearchEntry(hexpand=True,
+                                      placeholder_text=tr("Filter by name, room, model, MAC address …",
+                                                          "Filtern nach Name, Raum, Modell, MAC-Adresse …"))
+        self.search.connect("search-changed", lambda _e: self.filter_changed())
+        self.rooms = Gtk.DropDown.new_from_strings([tr("All rooms", "Alle Räume")])
+        self.versions = Gtk.DropDown.new_from_strings([tr("All versions", "Alle Versionen")])
+        for dropdown in (self.rooms, self.versions):
+            dropdown.connect("notify::selected", lambda *_: self.filter_changed())
+        filters = Gtk.Box(spacing=8, margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+        for widget in (self.search, self.rooms, self.versions):
+            filters.append(widget)
+
+        self.store = Gio.ListStore(item_type=Row)
+        self.filter = Gtk.CustomFilter.new(self.matches)
+        filtered = Gtk.FilterListModel(model=self.store, filter=self.filter)
+        self.view = Gtk.ColumnView(model=Gtk.NoSelection(model=filtered), show_row_separators=True, vexpand=True)
+        self.view.add_css_class("data-table")
+        self.columns = [
+            ("name", tr("Name", "Name"), True),
+            ("room", tr("Room", "Raum"), False),
+            ("number", tr("Seat", "Platz"), False),
+            ("last_seen", tr("Last seen", "Zuletzt gesehen"), False),
+            ("image_version", tr("Version", "Version"), False),
+            ("model", tr("Model", "Modell"), True),
+            ("mac", tr("MAC address", "MAC-Adresse"), False),
+        ]
+        for key, title, expand in self.columns:
+            factory = Gtk.SignalListItemFactory()
+            factory.connect("setup", self.setup_cell, key)
+            factory.connect("bind", self.bind_cell, key)
+            self.view.append_column(Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand))
+        self.count = Gtk.Label(xalign=0, margin_top=6, margin_bottom=6, margin_start=12)
+        self.count.add_css_class("dim-label")
+
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        page.append(filters)
+        page.append(Gtk.ScrolledWindow(child=self.view, vexpand=True))
+        page.append(Gtk.Separator())
+        page.append(self.count)
+        content_view = Adw.ToolbarView(content=page)
+        content_view.add_top_bar(header)
+        content_page = Adw.NavigationPage(title=tr("Devices", "Geräte"), tag="content", child=content_view)
+        split = Adw.NavigationSplitView(sidebar=sidebar_page, content=content_page,
+                                        min_sidebar_width=200, max_sidebar_width=260)
+        split.set_show_content(True)
+        self.toasts = Adw.ToastOverlay(child=split)
+        self.set_content(self.toasts)
+        self.set_size_request(360, 480)
+        breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 640sp"))
+        breakpoint.add_setter(split, "collapsed", True)
+        self.add_breakpoint(breakpoint)
+
+    # --- Rows ------------------------------------------------------------------------
+
+    @staticmethod
+    def setup_cell(_factory, item, key):
+        box = Gtk.Box(spacing=6)
+        label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        if key == "mac":
+            label.add_css_class("monospace")
+        box.append(label)
+        item.set_child(box)
+
+    @staticmethod
+    def cell_text(device, key):
+        if key == "last_seen":
+            return seen_text(device.get("last_seen", ""))
+        if key == "mac":
+            return (device.get("mac_wired") or device.get("mac_wireless") or "").split(" ")[0]
+        return device.get(key, "")
+
+    def bind_cell(self, _factory, item, key):
+        device = item.get_item().device
+        box = item.get_child()
+        label = box.get_first_child()
+        while label.get_next_sibling() is not None:
+            box.remove(label.get_next_sibling())
+        label.set_label(self.cell_text(device, key))
+        label.remove_css_class("goldfish-old")
+        if key == "name" and device.get("self"):
+            label.set_markup(f"<b>{GLib.markup_escape_text(device.get('name', ''))}</b>")
+        if key == "name":
+            for role in device.get("roles", "").split():
+                if role in ROLE_NAMES:
+                    badge = Gtk.Label(label=tr(*ROLE_NAMES[role]))
+                    badge.add_css_class("goldfish-badge")
+                    if role == "teacher":
+                        badge.add_css_class("grey")
+                    box.append(badge)
+        if key == "last_seen" and old(device):
+            label.add_css_class("goldfish-old")
+
+    def matches(self, row):
+        device = row.device
+        text = self.search.get_text().strip().lower()
+        if text and not any(text in str(device.get(k, "")).lower()
+                            for k in ("name", "room", "model", "mac_wired", "mac_wireless", "image_version",
+                                      "ip_addresses", "serial")):
+            return False
+        room = self.rooms.get_selected()
+        if 0 < room <= len(self.room_list) and device.get("room", "") != self.room_list[room - 1]:
+            return False
+        version = self.versions.get_selected()
+        if 0 < version <= len(self.version_list) and device.get("image_version", "") != self.version_list[version - 1]:
+            return False
+        return True
+
+    def filter_changed(self):
+        self.filter.changed(Gtk.FilterChange.DIFFERENT)
+        self.update_count()
+
+    def loaded(self, devices):
+        self.room_list = sorted({d.get("room", "") for d in devices if d.get("room")})
+        self.version_list = sorted({d.get("image_version", "") for d in devices if d.get("image_version")},
+                                   reverse=True)
+        self.rooms.set_model(Gtk.StringList.new([tr("All rooms", "Alle Räume")] + self.room_list))
+        self.versions.set_model(Gtk.StringList.new([tr("All versions", "Alle Versionen")] + self.version_list))
+        self.store.remove_all()
+        for device in devices:
+            self.store.append(Row(device))
+        self.sidebar_count.set_label(str(len(devices)))
+        self.update_count()
+        if self.export_file:
+            self.write_csv(self.export_file)
+            self.export_file = None
+        if self.report_file:
+            GLib.timeout_add(1000, self.write_report)
+        return GLib.SOURCE_REMOVE
+
+    def shown(self):
+        return [self.store.get_item(i).device for i in range(self.store.get_n_items())
+                if self.matches(self.store.get_item(i))]
+
+    def update_count(self):
+        shown = self.shown()
+        today = datetime.now().astimezone().date()
+        seen_today = sum(1 for d in shown if parse_time(d.get("last_seen", ""))
+                         and parse_time(d["last_seen"]).date() == today)
+        long_ago = sum(1 for d in shown if old(d))
+        self.count.set_label(tr(f"{len(shown)} devices · {seen_today} seen today · "
+                                f"{long_ago} not seen for more than 7 days",
+                                f"{len(shown)} Geräte · {seen_today} heute gesehen · "
+                                f"{long_ago} länger als 7 Tage nicht gesehen"))
+
+    # --- Export ------------------------------------------------------------------------
+
+    def write_csv(self, path):
+        # The separator of inventory.csv on the stick: a semicolon for German Excel.
+        shown = self.shown()
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(gs.csv_text(shown, separator=";" if german() else ","))
+        return len(shown)
+
+    def on_export(self, _button):
+        dialog = Gtk.FileDialog(title=tr("Export as CSV", "Als CSV exportieren"),
+                                initial_name=tr("devices.csv", "geraete.csv"))
+
+        def done(dialog, result):
+            try:
+                file = dialog.save_finish(result)
+            except GLib.Error:
+                return
+            try:
+                count = self.write_csv(file.get_path())
+            except OSError as error:
+                self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(str(error))))
+                return
+            self.toasts.add_toast(Adw.Toast(title=tr(f"{count} devices exported.", f"{count} Geräte exportiert.")))
+        dialog.save(self, None, done)
+
+    def write_report(self):
+        rows = [{key: self.cell_text(d, key) for key, _title, _e in self.columns} for d in self.shown()]
+        with open(self.report_file, "w", encoding="utf-8") as f:
+            json.dump({"rows": rows, "count": self.count.get_label(),
+                       "columns": [title for _k, title, _e in self.columns]}, f, ensure_ascii=False)
+        return GLib.SOURCE_REMOVE
+
+
+def main():
+    args = sys.argv[1:]
+    export = args[args.index("--export") + 1] if "--export" in args else None
+    report = args[args.index("--report") + 1] if "--report" in args else None
+    app = Adw.Application(application_id=APP_ID)
+    app.connect("activate", lambda app: ServerWindow(app, export, report).present())
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

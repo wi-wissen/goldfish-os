@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The app "Schulserver" starts its root helper with pkexec, which asks
+     for the admin password: the admin account's answer is remembered for a
+     few minutes (auth_admin_keep), as for Device setup; the shared account
+     schule is asked every time (09-goldfish-server.rules). -->
+<policyconfig>
+  <vendor>Goldfish OS</vendor>
+  <action id="io.github.wi_wissen.GoldfishOS.server">
+    <description>Manage the school server</description>
+    <description xml:lang="de">Den Schulserver verwalten</description>
+    <message>Authentication is required to open the school server</message>
+    <message xml:lang="de">Zum Öffnen des Schulservers ist eine Anmeldung nötig</message>
+    <icon_name>io.github.wi_wissen.GoldfishOS.Server</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/goldfish-server/goldfish-server-admin</annotate>
+  </action>
+</policyconfig>
