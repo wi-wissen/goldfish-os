@@ -154,20 +154,31 @@ def changed_tiles(frame, previous, width, height):
 
 # Stages: frames per second, JPEG quality, divisor of the resolution.
 STAGES = ((5, 70, 1), (3, 50, 1), (2, 40, 1), (1, 40, 2))
+# Back from half to full resolution only when the picture is nearly still:
+# full resolution costs four times the pixels and twice the frames, and
+# every change of the resolution sends a complete picture. Without this a
+# video swings between the two every few seconds (each swing a complete
+# picture above the budget).
+UP_FROM_HALF_FACTOR = 8
+UP_FROM_HALF_SECONDS = 10
 
 
 class Budget:
     """At most RATE bytes a second, measured over WINDOW seconds.
 
+    The window is an average; besides, no second carries more than RATE
+    (a single update larger than that waits until the second is empty).
     Over the budget, or held back by it: one stage down (fewer frames, lower JPEG quality, at the
     last stage half the resolution), at most once a second. Under half of
-    the budget for 5 seconds: one stage up. Nothing is sent while the window
+    the budget for 5 seconds: one stage up (from half resolution: under an
+    eighth for 10 seconds). Nothing is sent while the window
     has no room for another update a quarter larger than the last one (the brake
     that holds even when a picture compresses badly). Lossless tiles stay lossless at every stage.
     """
 
     def __init__(self, rate=125_000, window=2.0, clock=time.monotonic):
         self.rate, self.window, self.clock = rate, window, clock
+        self.second = min(1.0, window)    # and no more than RATE in any second
         self.stage = 0
         self.sent = collections.deque()   # (time, bytes, counts for the stage)
         self.last_send = -1e9
@@ -182,6 +193,10 @@ class Budget:
     def bytes_in_window(self, staged_only=False):
         self._purge(self.clock())
         return sum(n for _t, n, staged in self.sent if staged or not staged_only)
+
+    def bytes_in_second(self):
+        now = self.clock()
+        return sum(n for t, n, _staged in self.sent if t > now - self.second)
 
     @property
     def fps(self):
@@ -202,7 +217,9 @@ class Budget:
         if now - self.last_send < 1 / self.fps - 0.005:
             return False
         limit = self.rate * self.window
-        if self.bytes_in_window() + min(self.last_size * 1.25, limit) <= limit:
+        per_second = self.rate * self.second
+        if self.bytes_in_window() + min(self.last_size * 1.25, limit) <= limit and \
+                self.bytes_in_second() + min(self.last_size * 1.25, per_second) <= per_second:
             return True
         self.down(now)
         return False
@@ -227,10 +244,10 @@ class Budget:
         rate = self.bytes_in_window(staged_only=True) / self.window
         if rate > self.rate:
             self.down(now)
-        elif rate < self.rate / 2:
+        elif rate < self.rate / (UP_FROM_HALF_FACTOR if self.divisor > 1 else 2):
             if self.low_since is None:
                 self.low_since = now
-            elif self.stage > 0 and now - self.low_since >= 5:
+            elif self.stage > 0 and now - self.low_since >= (UP_FROM_HALF_SECONDS if self.divisor > 1 else 5):
                 self.stage -= 1
                 self.last_change = self.low_since = now
         else:
@@ -398,7 +415,9 @@ class Server(_Parser):
         full = not self.request
         if not full and (self.frame_serial == self.sent_serial or not self.budget.may_send()):
             return
-        if full and self.bytes_sent and not self.budget.may_send() and self.sent is not None:
+        # A complete picture the client asked for keeps to the budget too
+        # (after the first): the client shows its last picture meanwhile.
+        if full and self.bytes_sent and not self.budget.may_send():
             return
         divisor = self.budget.divisor if DESKTOP_SIZE in self.encodings else 1
         if divisor != 1:
@@ -542,6 +561,11 @@ class Client(_Parser):
         self.on_size, self.on_update = on_size, on_update
         self.width = self.height = 0
         self.framebuffer = bytearray()
+        # False after a new size until a complete picture has come: the
+        # framebuffer is black meanwhile, and on_update() is not called, so
+        # the caller keeps showing its last picture.
+        self.complete = False
+        self.full_requested = False
         self.name = ""
         self.keycodes = False          # the server wants QEMU extended key events
         self.streams = [None] * 4
@@ -578,7 +602,7 @@ class Client(_Parser):
             kind = (yield 1)[0]
             if kind == 0:
                 count = struct.unpack(">xH", (yield 3))[0]
-                resized = False
+                resized = painted = False
                 for _ in range(count):
                     x, y, w, h, encoding = struct.unpack(">HHHHi", (yield 12))
                     if encoding == DESKTOP_SIZE:
@@ -594,10 +618,13 @@ class Client(_Parser):
                         else:
                             pixels = yield from self._tight(w, h)
                         self._put(x, y, w, h, pixels)
+                        painted = True
                     else:
                         raise ProtocolError(f"unexpected encoding {encoding}")
                 self.updates += 1
-                if self.on_update:
+                if painted and not resized and not self.complete and self.full_requested:
+                    self.complete = True   # the answer to the request for everything
+                if self.complete and self.on_update:
                     self.on_update()
                 self.request(not resized)
             elif kind == 2:
@@ -672,6 +699,7 @@ class Client(_Parser):
     def _resize(self, width, height):
         self.width, self.height = width, height
         self.framebuffer = bytearray(width * height * 4)
+        self.complete = False
         if self.on_size:
             self.on_size(width, height)
 
@@ -685,6 +713,7 @@ class Client(_Parser):
     # Requests and input --------------------------------------------------------------
 
     def request(self, incremental=True):
+        self.full_requested = not incremental
         self.write(struct.pack(">BBHHHH", 3, int(incremental), 0, 0, self.width, self.height))
 
     def key(self, down, keysym, evdev=None):

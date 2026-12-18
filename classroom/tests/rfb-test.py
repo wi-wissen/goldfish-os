@@ -308,9 +308,36 @@ def budget():
     video, per_minute, _cpu, _r = run_scene("video", 20, budget=rfb.Budget)
     check(per_minute / 60 <= 125_000, f"video 640x360 with the budget: {per_minute / 60 * 8 / 1000:.0f} kbit/s, "
           f"stage L{video.server.budget.stage}, {video.server.updates} updates in 20 s")
+    # A long video that changes much of the screen (as a YouTube video in
+    # the large view; the noise scene, which drives the budget to half
+    # resolution): the client never
+    # shows a black picture, even when the resolution changes; no second
+    # carries much more than the budget; the resolution does not swing.
+    clock = Clock()
+    pair = Pair(clock=clock, budget=rfb.Budget(clock=clock))
+    black, sizes, per_second = [], [], {}
+
+    def on_update(c=pair.client):
+        fb = c.framebuffer
+        black.append(fb.count(0) > len(fb) * 0.6)   # BGRx: black pixels are mostly zero bytes
+        if not sizes or sizes[-1] != (c.width, c.height):
+            sizes.append((c.width, c.height))
+    pair.client.on_update = on_update
+    frames = scene("noise", 301)
+    pair.frame(next(frames), W, H)
+    last_wire = pair.wire
+    for frame in frames:
+        pair.frame(frame, W, H, 0.2)
+        second = int(clock.now)
+        per_second[second] = per_second.get(second, 0) + pair.wire - last_wire
+        last_wire = pair.wire
+    peak = max(list(per_second.values())[1:])
+    check(not any(black) and len(sizes) <= 3 and peak <= 1.3 * 125_000,
+          f"changing picture for 60 s with the budget: {sum(black)} black pictures shown of {len(black)} "
+          f"(resolution changes shown: {sizes}), largest second {peak * 8 / 1000:.0f} kbit/s (budget 1000)")
     # Quiet, then typing: back to full resolution and lossless.
     for frame in scene("still", 1):
-        for _ in range(100):
+        for _ in range(150):
             pair.frame(frame, W, H, 0.2)
     stage = pair.server.budget.stage
     typing = list(scene("typing", 6))
@@ -318,7 +345,7 @@ def budget():
         pair.frame(frame, W, H, 0.2)
     check(stage == 0 and (pair.client.width, pair.client.height) == (W, H)
           and lossless_equal(bytes(pair.client.framebuffer), typing[-1]),
-          f"after 20 s of quiet: stage L{stage}, then typing at {pair.client.width}x{pair.client.height}, lossless")
+          f"after 30 s of quiet: stage L{stage}, then typing at {pair.client.width}x{pair.client.height}, lossless")
 
 
 # --- A foreign client: gvnccapture of gtk-vnc ----------------------------------------
