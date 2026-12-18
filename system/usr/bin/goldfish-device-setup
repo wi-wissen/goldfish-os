@@ -71,17 +71,39 @@ APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # key itself and classroom.json are readable by root only).
 SCHOOL_PUB = "/etc/goldfish/classroom/school.pub"
 PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives")
-# "Reset to default": the topic, its file and what its default is.
+# "Reset to default" per topic: (title, what the button does and what holds
+# afterwards, button label, title when the device has no settings of its own),
+# each as (English, German).
 RESETS = {
-    "apps": ("apps.json", "The device gets the system's app list again.",
-             "Das Gerät bekommt wieder die App-Liste des Systems."),
-    "desktop": ("desktop.json", "Bookmarks, wallpaper and pointer speeds of the system.",
-                "Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems."),
-    "rooms": ("rooms.json", "No room list; printers are found automatically in the network.",
-              "Keine Raumliste; Drucker werden automatisch im Netzwerk gefunden."),
-    "netdrives": ("netdrives.json", "No network drives.", "Keine Netzlaufwerke."),
-    "classroom": ("classroom.json", "No school key: the classroom management is off on this device.",
-                  "Kein Schulschlüssel: Die Klassenraum-Verwaltung ist auf diesem Gerät aus."),
+    "apps": (("Reset apps", "Apps zurücksetzen"),
+             ("Removes this device's settings; afterwards the system's app list applies again.",
+              "Entfernt die Einstellungen dieses Geräts; danach gilt wieder die App-Liste des Systems."),
+             ("Reset", "Zurücksetzen"),
+             ("The system's app list applies", "Es gilt die App-Liste des Systems")),
+    "desktop": (("Reset desktop", "Desktop zurücksetzen"),
+                ("Removes this device's settings; afterwards the bookmarks, wallpaper and pointer speeds "
+                 "of the system apply again.",
+                 "Entfernt die Einstellungen dieses Geräts; danach gelten wieder Lesezeichen, Hintergrundbild "
+                 "und Zeigergeschwindigkeit des Systems."),
+                ("Reset", "Zurücksetzen"),
+                ("The system's desktop settings apply", "Es gelten die Desktop-Einstellungen des Systems")),
+    "rooms": (("Reset rooms", "Räume zurücksetzen"),
+              ("Removes this device's settings; afterwards there is no room list and printers are found "
+               "automatically in the network.",
+               "Entfernt die Einstellungen dieses Geräts; danach gibt es keine Raumliste, und Drucker werden "
+               "automatisch im Netzwerk gefunden."),
+              ("Reset", "Zurücksetzen"),
+              ("No room list: printers are found automatically", "Keine Raumliste: Drucker werden automatisch gefunden")),
+    "netdrives": (("Reset network drives", "Netzlaufwerke zurücksetzen"),
+                  ("Removes this device's settings; afterwards the device has no network drives.",
+                   "Entfernt die Einstellungen dieses Geräts; danach hat das Gerät keine Netzlaufwerke."),
+                  ("Reset", "Zurücksetzen"),
+                  ("No network drives on this device", "Keine Netzlaufwerke auf diesem Gerät")),
+    "classroom": (("Remove school key", "Schulschlüssel entfernen"),
+                  ("Deletes the school key from this device. Classroom management is then off here.",
+                   "Löscht den Schulschlüssel von diesem Gerät. Die Klassenraum-Verwaltung ist danach hier aus."),
+                  ("Remove", "Entfernen"),
+                  ("No school key on this device", "Kein Schulschlüssel auf diesem Gerät")),
 }
 STICK_HINT = (
     "Changed with the file {} on the installer stick: plug the stick in and press \"Read from stick\".",
@@ -288,29 +310,30 @@ class SetupWindow(Adw.ApplicationWindow):
         readable by root only, but its existence can be seen)."""
         return os.path.exists(os.path.join(config.CONFIG_DIR, f"{topic}.json"))
 
-    def reset_group(self, topic):
-        """A group with the button "Reset to default" for TOPIC, or None if
-        the device has no file for it (it is at the default already)."""
-        if not self.applied(topic):
-            return None
-        file, english, german_text = RESETS[topic]
-        box = group(title=tr("Default", "Standard"))
-        row = Adw.ActionRow(title=tr("Reset to default", "Auf Standard zurücksetzen"),
-                            subtitle=tr(english, german_text) + " " + tr("Removes {} from this device.",
-                                                                        "Entfernt {} von diesem Gerät.").format(file))
-        button = Gtk.Button(label=tr("Reset", "Zurücksetzen"), valign=Gtk.Align.CENTER)
+    def reset_row(self, topic):
+        """The row that sets TOPIC back to the default: it says what the button
+        does and what holds afterwards. Without settings of its own on this
+        device the row says so and the button is insensitive."""
+        title, text, label, none = (tr(*pair) for pair in RESETS[topic])
+        applied = self.applied(topic)
+        row = Adw.ActionRow(title=title if applied else none, subtitle=text if applied else "", use_markup=False)
+        button = Gtk.Button(label=label, valign=Gtk.Align.CENTER, sensitive=applied)
         button.add_css_class("destructive-action")
         button.connect("clicked", lambda _b: self.confirm_reset(topic))
         row.add_suffix(button)
-        box.add(row)
-        return box
+        return row
+
+    def add_reset(self, page, topic):
+        """The reset row in a group of its own, without a heading."""
+        box = Adw.PreferencesGroup()
+        box.add(self.reset_row(topic))
+        page.add(box)
 
     def confirm_reset(self, topic):
-        file, english, german_text = RESETS[topic]
-        dialog = Adw.AlertDialog(heading=tr("Reset {} to default?", "{} auf Standard zurücksetzen?").format(file),
-                                 body=tr(english, german_text))
+        title, text, label, _none = (tr(*pair) for pair in RESETS[topic])
+        dialog = Adw.AlertDialog(heading=title + "?", body=text)
         dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
-        dialog.add_response("reset", tr("Reset", "Zurücksetzen"))
+        dialog.add_response("reset", label)
         dialog.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")
         dialog.connect("response", lambda _d, response: response == "reset"
@@ -372,11 +395,9 @@ class SetupWindow(Adw.ApplicationWindow):
             tr("School key", "Schulschlüssel"),
             fingerprint or tr("Not set up: no classroom.json. ", "Nicht eingerichtet: keine classroom.json. ")
             + ("" if fingerprint else self.hint("classroom.json"))))
+        # In the same group, so that "school key" is not a second heading.
+        classroom.add(self.reset_row("classroom"))
         page.add(classroom)
-        reset = self.reset_group("classroom")
-        if reset:
-            reset.set_title(GLib.markup_escape_text(tr("School key", "Schulschlüssel")))
-            page.add(reset)
         return page
 
     def network_page(self):
@@ -426,11 +447,6 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(box)
         self.add_reset(page, "apps")
         return page
-
-    def add_reset(self, page, topic):
-        reset = self.reset_group(topic)
-        if reset:
-            page.add(reset)
 
     def desktop_page(self):
         page = Adw.PreferencesPage()
@@ -580,9 +596,9 @@ class SetupWindow(Adw.ApplicationWindow):
         if not self.netdrives:
             box = group(title=tr("Network drives", "Netzlaufwerke"),
                                          description=self.hint("netdrives.json"))
-            box.add(self.info_row(tr("Not configured", "Nicht eingerichtet")))
+            # The reset row says that there are none ("No network drives on this device").
+            box.add(self.reset_row("netdrives"))
             page.add(box)
-            self.add_reset(page, "netdrives")
             return page
         for service in self.netdrives:
             description = (tr("Domain {}", "Domäne {}").format(service["domain"]) + ". " if service.get("domain") else "")

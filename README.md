@@ -157,7 +157,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   the files on a stick: plug in an installer stick with the new files and press *Read
   from stick* (*Vom Stick einlesen*); it applies every file of the stick except
   `device.json`, after asking, and leaves every topic without a file there as it is.
-  *Reset to default* (*Auf Standard zurücksetzen*) on a page removes that topic's file. *Update now* (*Jetzt aktualisieren*) starts the system
+  *Reset* (*Zurücksetzen*; for the school key *Remove*, *Entfernen*) on a page removes the
+  device's settings of that topic; the row says what applies afterwards. *Update now* (*Jetzt aktualisieren*) starts the system
   update at once.
 - **Boot menu password.** Editing a boot menu entry or opening the GRUB command line
   asks for a user name and password: the user name is `root`, the password is the admin
@@ -695,7 +696,7 @@ What happens to the files:
   files of an installer stick: every file except `device.json` (a stick names one
   device); every topic that is not on the stick stays as it is (without `network.json`
   the device keeps its Wi-Fi, without `admin.json` its admin password; a `network.json`
-  without `wifi.password` keeps the saved password). *Reset to default* on a page of
+  without `wifi.password` keeps the saved password). *Reset* (school key: *Remove*) on a page of
   *Device setup* removes `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` or
   `classroom.json` from the device. If the stick's `device.json` sets `role`,
   *Read from stick* applies that role (the device still keeps its name); otherwise the

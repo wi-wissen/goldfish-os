@@ -214,7 +214,7 @@ The root account is locked.
 
 **Admin tools** in the `admin` account:
 
-- *Device setup*: shows the device's whole configuration package, one page per topic (device, network, apps, desktop, rooms, network drives; secrets are never shown). Room (from the list of `rooms.json` or typed), number, Wi-Fi, admin password, bookmarks, wallpaper and the teacher PC switch (*Lehrerrechner*, version 3) can be changed; apps, rooms with their printers and network drives are shown read-only and change with the files on a stick: *Read from stick* applies the configuration files of an installer stick (all but `device.json`) after the admin password; topics without a file on the stick stay as they are, and *Reset to default* on a page removes that topic's file. In the shared account *Device setup* asks for the admin password before it shows anything.
+- *Device setup*: shows the device's whole configuration package, one page per topic (device, network, apps, desktop, rooms, network drives; secrets are never shown). Room (from the list of `rooms.json` or typed), number, Wi-Fi, admin password, bookmarks, wallpaper and the teacher PC switch (*Lehrerrechner*, version 3) can be changed; apps, rooms with their printers and network drives are shown read-only and change with the files on a stick: *Read from stick* applies the configuration files of an installer stick (all but `device.json`) after the admin password; topics without a file on the stick stay as they are, and *Reset* (school key: *Remove*) on a page removes that topic's settings from the device. In the shared account *Device setup* asks for the admin password before it shows anything.
 - *Update now*: checks for a new image and downloads it immediately.
 
 ## Optional feature: My files (network drives)
