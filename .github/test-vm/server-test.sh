@@ -5,6 +5,9 @@
 #
 #   server-test.sh IMAGE WORKDIR
 #
+# Also run by .github/workflows/test-server.yml on the published image with
+# the branch's parts laid over it (overlay.Containerfile), without an image build.
+#
 # Installs IMAGE once with bootc install to-disk and copies the disk for
 # three VMs on one virtual network: a bridge on the runner (gfbr0, 192.168.77.1)
 # with DHCP (dnsmasq) and NAT to the internet. Both VMs get the same
@@ -166,7 +169,8 @@ sudo dnsmasq --interface="$bridge" --bind-interfaces --except-interface=lo --por
 # --- Installation -------------------------------------------------------------------------
 
 log "installing ${image} into a disk image"
-sudo podman pull "$image"
+# A local image (the fast test, test-server.yml) is not pulled.
+sudo podman image exists "$image" || sudo podman pull "$image"
 version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' "$image")
 truncate -s 30G "$work/disk.raw"
 sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \

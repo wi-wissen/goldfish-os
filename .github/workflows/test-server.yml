@@ -1,0 +1,101 @@
+# Fast VM test of the school server, without an image build: the published
+# image with the branch's system/ and server/ laid over it in one derived
+# layer (.github/test-vm/overlay.Containerfile), then the same test script
+# as the job "server" of test-vm.yml. A green run here predicts that job;
+# the full image build (build-image.yml) stays the final proof.
+#
+# Runs on pushes to branches other than main that change the school server,
+# and by hand (Actions tab, "Run workflow") on any branch, optionally with
+# the base image and the test script (in .github/test-vm/).
+name: Test school server (fast)
+
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - "server/**"
+      - "system/**"
+      - "build/87-server.sh"
+      - ".github/test-vm/server*"
+      - ".github/test-vm/overlay*"
+      - ".github/workflows/test-server.yml"
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Published image to lay the branch over (empty for IMAGE:latest from config/school.env)
+        type: string
+        required: false
+      script:
+        description: Test script in .github/test-vm/
+        type: string
+        required: false
+        default: server-test.sh
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: School server (fast, on the published image)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Maximize build space
+        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Choose base image and script
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          INPUT_SCRIPT: ${{ inputs.script }}
+        run: |
+          set -euo pipefail
+          base="$INPUT_BASE"
+          if [ -z "$base" ]; then
+            base="$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE):latest"
+          fi
+          script="${INPUT_SCRIPT:-server-test.sh}"
+          case "$script" in
+            */* | .*) echo "::error::the script must be a file name in .github/test-vm/"; exit 1 ;;
+          esac
+          test -x ".github/test-vm/$script"
+          echo "BASE=${base,,}" >> "$GITHUB_ENV"
+          echo "SCRIPT=$script" >> "$GITHUB_ENV"
+          echo "Base ${base,,}, test .github/test-vm/$script"
+
+      - name: Install QEMU and test tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables
+          ls -l /dev/kvm
+
+      - name: Lay the branch over the published image
+        run: |
+          set -euo pipefail
+          sudo podman pull "$BASE"
+          sudo podman build --build-arg BASE="$BASE" -f .github/test-vm/overlay.Containerfile \
+            -t localhost/goldfish-os-overlay:test .
+          sudo podman run --rm localhost/goldfish-os-overlay:test bootc container lint
+
+      - name: Run the test
+        run: .github/test-vm/"$SCRIPT" localhost/goldfish-os-overlay:test "$RUNNER_TEMP/vm"
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-server-test-fast
+          path: ${{ runner.temp }}/vm/artifacts/
+          if-no-files-found: warn
