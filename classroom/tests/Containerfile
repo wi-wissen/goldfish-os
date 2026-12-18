@@ -24,3 +24,6 @@ RUN dnf -y --setopt=install_weak_deps=False install firewalld nftables iproute e
 # "Meine Dateien" against a real SMB server: Samba with two shares on one
 # host, and gvfs's SMB backend in schule's session.
 RUN dnf -y --setopt=install_weak_deps=False install samba gvfs gvfs-smb gvfs-fuse && dnf clean all
+# The permission store (xdg-permission-store) and flatpak permission-set,
+# as goldfish-allow-shortcuts uses them on the device.
+RUN dnf -y --setopt=install_weak_deps=False install flatpak xdg-desktop-portal && dnf clean all

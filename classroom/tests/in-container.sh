@@ -43,6 +43,9 @@ install -D -m 0644 "$src/classroom/icons/io.github.wi_wissen.GoldfishOS.Classroo
 install -D -m 0644 "$src/classroom/icons/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg" \
     /usr/share/icons/hicolor/symbolic/apps/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
+# The menu entry: the Shell matches the app's window to it by its app ID.
+install -D -m 0644 "$src/classroom/io.github.wi_wissen.GoldfishOS.Classroom.desktop" \
+    /usr/share/applications/io.github.wi_wissen.GoldfishOS.Classroom.desktop
 useradd -u 1000 -m schule
 useradd -r -s /bin/sh -d / goldfish-classroom
 ssh-keygen -A > /dev/null
@@ -250,6 +253,9 @@ source "$src/classroom/tests/layout-checks.sh"
 # The drive lock against a real SMB server.
 # shellcheck source=netdrives-smb-checks.sh
 source "$src/classroom/tests/netdrives-smb-checks.sh"
+# "Steuern" takes the keyboard shortcuts without a question.
+# shellcheck source=shortcuts-checks.sh
+source "$src/classroom/tests/shortcuts-checks.sh"
 
 echo "== teacher PC and back"
 echo '{"version": 1, "room": "r204", "number": "07", "role": "teacher"}' > /etc/goldfish/config/device.json
