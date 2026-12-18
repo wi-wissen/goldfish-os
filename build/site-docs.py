@@ -440,7 +440,7 @@ T["netdrives"] = {
         "title": "Netzlaufwerke für \u201eMeine Dateien\u201c",
         "lead": "Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.",
         "purpose": [
-            "Mit dieser Datei öffnet sich zu Beginn der Sitzung ein kleines Fenster <strong>Meine Dateien</strong>. Schülerinnen, Schüler und Lehrkräfte geben Benutzername und Passwort ein und drücken <em>Anmelden</em>: Die Laufwerke erscheinen in Dateien und in den Dateidialogen der Apps (LibreOffice speichert direkt darauf), bis sie neben der Uhr <em>Abmelden</em> drücken oder das Gerät neu startet. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.",
+            "Mit dieser Datei öffnet sich zu Beginn der Sitzung ein kleines Fenster <strong>Meine Dateien</strong>. Schüler:innen und Lehrkräfte geben Benutzername und Passwort ein und drücken <em>Anmelden</em>: Die Laufwerke erscheinen in Dateien und in den Dateidialogen der Apps (LibreOffice speichert direkt darauf), bis sie neben der Uhr <em>Abmelden</em> drücken oder das Gerät neu startet. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.",
             "Die Datei nennt unter <code>services</code> die Dienste (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke.",
         ],
         "sections": [

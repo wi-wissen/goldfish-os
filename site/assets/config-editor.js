@@ -162,7 +162,7 @@ var GoldfishEditor = (function () {
       firstDefault: "Standarddrucker: ", keeps: "Aus der Datei übernommen: ", addRoom: "Raum hinzufügen",
       undefinedPrinter: " (nicht in der Liste der Drucker)",
       defaults: "Drucker aller anderen Räume", defaultsHint: "Für ein Gerät, dessen Raum nicht in der Liste steht.",
-      netNote: "Das Anmeldefenster „Meine Dateien“ verbindet diese Netzlaufwerke mit dem Benutzernamen und Passwort, die die Schülerin oder der Schüler eingibt.",
+      netNote: "Das Anmeldefenster „Meine Dateien“ verbindet diese Netzlaufwerke mit dem Benutzernamen und Passwort, die die Person eingibt, Schüler:in oder Lehrkraft.",
       service: "Dienst", sName: "Name", sNameHint: "Steht im Anmeldefenster, zum Beispiel Schulserver",
       domain: "Domäne", domainHint: "Optional: die Windows-Domäne der Anmeldung.",
       drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dUrl: "Adresse",
