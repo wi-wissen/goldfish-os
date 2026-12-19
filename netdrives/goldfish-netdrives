@@ -24,6 +24,18 @@ nothing.
     goldfish-netdrives --check [FILE]  check a configuration file and print
                                        what is wrong with it (exit status 1)
 
+The school server (server/, optional): on a device paired with a school
+server, the service "Schulserver" is offered first, also without this
+file. Its sign-in goes through the device's sign-in helper
+(/run/goldfish-server-session.sock, server/goldfish-server-session), which
+asks the server; the server names the drives (own folder, groups, school),
+which are then mounted as smb:// drives like any other. Signed in with a
+first password, the window asks for an own password at once, as part of
+the sign-in ("Neues Passwort"); signed in to the school server, the
+panel's menu also offers "Passwort ändern". A Lehrer:in also gets the app
+Schulserver in teacher mode in the menu while signed in (a menu entry in
+the account's own applications folder, removed at sign-out).
+
 The classroom management (classroom/, optional) can lock the drives: while
 goldfish-classroomd's property DrivesLocked is true, the drives are
 disconnected (also those connected in Files to a server of this
@@ -54,6 +66,13 @@ import time
 from urllib.parse import quote, urlsplit
 
 CONFIG = "/etc/goldfish/config/netdrives.json"
+# The school server (server/): its pairing state (world-readable, no
+# secrets) and the device's sign-in helper.
+SERVER_STATUS = "/var/lib/goldfish/server-status.json"
+SERVER_SOCKET = "/run/goldfish-server-session.sock"
+SERVER_SERVICE = "Schulserver"
+TEACHER_DESKTOP = "io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop"
+MIN_PASSWORD = 8
 USER = "schule"
 APP_ID = "io.github.wi_wissen.GoldfishOS.NetDrives"
 OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/NetDrives"
@@ -75,6 +94,7 @@ DBUS_XML = f"""
     <method name="ShowSignIn"/>
     <method name="OpenDrive"><arg type="s" name="uri" direction="in"/></method>
     <method name="SignOut"/>
+    <method name="ChangePassword"/>
     <signal name="StateChanged"><arg type="a{{sv}}" name="state"/></signal>
   </interface>
 </node>
@@ -236,6 +256,57 @@ def server_of(url):
 def log(message):
     """One line in the journal (the unit's standard error goes there)."""
     print(f"goldfish-netdrives: {message}", file=sys.stderr, flush=True)
+
+
+# --- The school server ---------------------------------------------------------
+
+def server_paired():
+    """True if this device is paired with a school server."""
+    try:
+        with open(SERVER_STATUS, encoding="utf-8") as f:
+            status = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(status, dict) and status.get("kind") == "server" and bool(status.get("fingerprint"))
+
+
+def server_service():
+    return {"name": SERVER_SERVICE, "school_server": True, "drives": []}
+
+
+def session_call(request):
+    """One request to the device's sign-in helper; {"result": "unreachable"}
+    if it does not answer. Runs in a thread."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(60)
+            connection.connect(SERVER_SOCKET)
+            stream = connection.makefile("rw", encoding="utf-8")
+            stream.write(json.dumps(request) + "\n")
+            stream.flush()
+            answer = json.loads(stream.readline() or "{}")
+            return answer if isinstance(answer, dict) else {"result": "error"}
+    except (OSError, ValueError):
+        return {"result": "unreachable"}
+
+
+def teacher_entry(on):
+    """The app Schulserver in teacher mode in the menu while a Lehrer:in is
+    signed in: a menu entry in the account's own applications folder (the
+    home is reset at the next start anyway)."""
+    path = os.path.join(os.path.expanduser("~"), ".local", "share", "applications", TEACHER_DESKTOP)
+    if not on:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=Schulserver\nComment=Schüler:innen: Passwort neu setzen\n"
+                "Exec=/usr/libexec/goldfish-server/goldfish-server-app --teacher\n"
+                "Icon=io.github.wi_wissen.GoldfishOS.Server\nCategories=Education;\n")
+    os.replace(path + ".tmp", path)
 
 
 # --- Mounting with GIO -------------------------------------------------------
@@ -440,6 +511,9 @@ def run(services):
             self.alert = None
             self.classroom = None
             self.drives_locked = False    # by the classroom management
+            self.server_session = False   # signed in to the school server
+            self.server_role = ""         # the person's role there
+            self.password_window = None
 
         # D-Bus: the panel extension reads the state and calls the actions.
         def do_dbus_register(self, connection, object_path):
@@ -461,6 +535,10 @@ def run(services):
                 "drives": GLib.Variant("a(ss)", self.mounted),
                 "open-label": GLib.Variant("s", tr("Open files", "Dateien öffnen")),
                 "sign-out-label": GLib.Variant("s", tr("Sign out", "Abmelden")),
+                # Empty unless signed in to the school server: then the menu
+                # offers "Passwort ändern".
+                "change-password-label": GLib.Variant("s", tr("Change password", "Passwort ändern")
+                                                      if self.server_session else ""),
                 "guest-tooltip": GLib.Variant("s", tr("Sign in to get your files",
                                                       "Anmelden, um deine Dateien zu holen")),
             }
@@ -482,10 +560,18 @@ def run(services):
                 self.open_drive(params.unpack()[0])
             elif method == "SignOut":
                 self.sign_out()
+            elif method == "ChangePassword":
+                self.show_password_window()
 
         def do_startup(self):
             Adw.Application.do_startup(self)
             self.hold()  # keeps running when the window is closed
+            # "Passwort ändern" from the panel (the extension activates this
+            # action the way the shell starts an app, so the window gets the
+            # focus).
+            action = Gio.SimpleAction(name="change-password")
+            action.connect("activate", lambda *_: self.show_password_window())
+            self.add_action(action)
             # A drive unmounted elsewhere (ejected in Files) is no longer ours.
             self.monitor = Gio.VolumeMonitor.get()
             self.monitor.connect("mount-removed", lambda *_: self.forget_unmounted())
@@ -579,15 +665,60 @@ def run(services):
             buttons.append(self.later_button)
             box.append(buttons)
 
+            self.form_stack = Gtk.Stack()
+            self.form_stack.add_named(box, "sign-in")
+            self.form_stack.add_named(self.build_new_password(), "new-password")
             toolbar = Adw.ToolbarView()
             toolbar.add_top_bar(Adw.HeaderBar())
-            toolbar.set_content(box)
+            toolbar.set_content(self.form_stack)
             window.set_content(toolbar)
             window.set_default_widget(self.sign_in_button)
+            window.connect("close-request", lambda *_: self.on_window_closed())
             self.window = window
+
+        def build_new_password(self):
+            """After a first password: the person sets an own one, as part of
+            the sign-in. Only the fields and the rule."""
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                          margin_top=12, margin_bottom=24, margin_start=24, margin_end=24)
+            title = Gtk.Label(label=tr("New password", "Neues Passwort"), xalign=0)
+            title.add_css_class("title-4")
+            box.append(title)
+            group = Adw.PreferencesGroup()
+            self.new_row = Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort"))
+            self.repeat_row = Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen"))
+            self.new_row.connect("entry-activated", lambda *_: self.repeat_row.grab_focus())
+            self.repeat_row.connect("entry-activated", lambda *_: self.save_first_password())
+            for row in (self.new_row, self.repeat_row):
+                row.connect("changed", lambda *_: self.new_error.set_visible(False))
+                group.add(row)
+            box.append(group)
+            rule = Gtk.Label(label=tr("At least 8 characters.", "Mindestens 8 Zeichen."), xalign=0)
+            rule.add_css_class("dim-label")
+            box.append(rule)
+            self.new_error = Gtk.Label(wrap=True, xalign=0, visible=False)
+            self.new_error.add_css_class("error")
+            box.append(self.new_error)
+            self.save_button = Gtk.Button(label=tr("Save password", "Passwort speichern"))
+            self.save_button.add_css_class("pill")
+            self.save_button.add_css_class("suggested-action")
+            self.save_button.connect("clicked", lambda *_: self.save_first_password())
+            self.new_spinner = Adw.Spinner(visible=False)
+            cancel = Gtk.Button(label=tr("Cancel", "Abbrechen"))
+            cancel.add_css_class("pill")
+            cancel.connect("clicked", lambda *_: self.cancel_first_password())
+            buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER,
+                              margin_top=6)
+            for widget in (self.save_button, self.new_spinner, cancel):
+                buttons.append(widget)
+            box.append(buttons)
+            return box
 
         def reset_form(self):
             if self.busy:
+                return
+            if self.form_stack.get_visible_child_name() == "new-password":
+                self.new_row.grab_focus()
                 return
             self.password_row.set_text("")
             self.clear_error()
@@ -646,6 +777,9 @@ def run(services):
             service = self.selected_service()
             self.set_busy(True)
             self.clear_error()
+            if service.get("school_server"):
+                self.sign_in_server(typed, password)
+                return
             drives = list(service["drives"])
             results = []
 
@@ -694,6 +828,231 @@ def run(services):
                     self.lock_drives()
 
             next_drive()
+
+        # --- Sign in at the school server --------------------------------------
+
+        def ask_server(self, request, done):
+            """REQUEST to the sign-in helper in a thread, DONE(answer) here."""
+            def work():
+                answer = session_call(request)
+                GLib.idle_add(lambda: (done(answer), GLib.SOURCE_REMOVE)[1])
+            threading.Thread(target=work, daemon=True).start()
+
+        def server_text(self, answer):
+            result = answer.get("result")
+            if result == "wrong":
+                return tr("Wrong username or password.", "Benutzername oder Passwort ist falsch.")
+            if result == "locked":
+                minutes = max(1, (int(answer.get("seconds", 300)) + 59) // 60)
+                return tr(f"Too many wrong attempts. Try again in {minutes} min.",
+                          f"Zu viele Fehlversuche. In {minutes} Min. noch einmal versuchen.")
+            if result == "weak":
+                return answer.get("message") or tr("At least 8 characters.", "Mindestens 8 Zeichen.")
+            if result in ("unreachable", "not_paired"):
+                return tr("The school server cannot be reached.", "Der Schulserver ist nicht erreichbar.")
+            if result == "signed_out":
+                return tr("Signed out. Please sign in again.", "Abgemeldet. Bitte noch einmal anmelden.")
+            return tr("The school server refused.", "Der Schulserver hat abgelehnt.")
+
+        def sign_in_server(self, typed, password):
+            def done(answer):
+                result = answer.get("result")
+                if result == "change":
+                    self.set_busy(False)
+                    self.password_row.set_text("")
+                    log(f"sign-in to {SERVER_SERVICE}: a new password is due")
+                    self.new_row.set_text("")
+                    self.repeat_row.set_text("")
+                    self.form_stack.set_visible_child_name("new-password")
+                    self.window.set_default_widget(self.save_button)
+                    self.new_row.grab_focus()
+                    return
+                if result != "ok":
+                    self.set_busy(False)
+                    self.password_row.set_text("")
+                    self.show_error(self.server_text(answer))
+                    self.password_row.grab_focus()
+                    log(f"sign-in to {SERVER_SERVICE} failed: {'auth' if result == 'wrong' else result}")
+                    return
+                self.mount_server(answer, password)
+            self.ask_server({"command": "signin", "username": typed, "password": password}, done)
+
+        def save_first_password(self):
+            new, repeat = self.new_row.get_text(), self.repeat_row.get_text()
+            if len(new) < MIN_PASSWORD:
+                self.new_error.set_label(tr("At least 8 characters.", "Mindestens 8 Zeichen."))
+                self.new_error.set_visible(True)
+                return
+            if new != repeat:
+                self.new_error.set_label(tr("The passwords differ.", "Die Passwörter sind verschieden."))
+                self.new_error.set_visible(True)
+                return
+            self.save_button.set_sensitive(False)
+            self.new_spinner.set_visible(True)
+            self.busy = True
+
+            def done(answer):
+                self.busy = False
+                self.save_button.set_sensitive(True)
+                self.new_spinner.set_visible(False)
+                if answer.get("result") != "ok":
+                    self.new_error.set_label(self.server_text(answer))
+                    self.new_error.set_visible(True)
+                    log(f"new password at {SERVER_SERVICE} not set: {answer.get('result')}")
+                    if answer.get("result") == "signed_out":
+                        self.back_to_sign_in()
+                    return
+                log(f"new password set at {SERVER_SERVICE}")
+                self.new_row.set_text("")
+                self.repeat_row.set_text("")
+                self.back_to_sign_in()
+                self.set_busy(True)
+                self.mount_server(answer, new)
+            self.ask_server({"command": "set_password", "new_password": new}, done)
+
+        def cancel_first_password(self):
+            self.ask_server({"command": "signout"}, lambda _a: None)
+            self.back_to_sign_in()
+
+        def back_to_sign_in(self):
+            self.new_row.set_text("")
+            self.repeat_row.set_text("")
+            self.form_stack.set_visible_child_name("sign-in")
+            self.window.set_default_widget(self.sign_in_button)
+
+        def on_window_closed(self):
+            if self.form_stack.get_visible_child_name() == "new-password" and not self.busy:
+                self.cancel_first_password()
+            return False
+
+        def mount_server(self, answer, password):
+            """Mounts the drives the school server named, with the password."""
+            drives = [{"name": d["name"], "url": d["url"]} for d in answer.get("drives", [])]
+            user = answer.get("username", "")
+            role = answer.get("role", "")
+            results = []
+
+            def next_drive():
+                if not drives:
+                    finished()
+                    return
+                drive = drives.pop(0)
+                mount_drive(Gio, GLib, drive, drive_uri(drive["url"], user, ""), user, "", password, on_result)
+
+            def on_result(result):
+                results.append(result)
+                if result.kind in ("auth", "unreachable") and not any(r.kind == "ok" for r in results):
+                    finished()
+                    return
+                next_drive()
+
+            def finished():
+                ok = [r for r in results if r.kind == "ok"]
+                failed = [r for r in results if r.kind != "ok"]
+                self.set_busy(False)
+                self.password_row.set_text("")
+                if not ok:
+                    self.ask_server({"command": "signout"}, lambda _a: None)
+                    self.show_error(self.failure_text(failed[0]) if failed else
+                                    tr("The school server named no drives.", "Der Schulserver nennt keine Laufwerke."))
+                    log(f"sign-in to {SERVER_SERVICE} failed: {failed[0].kind if failed else 'no drives'}")
+                    return
+                self.signed_in_as = user
+                self.server_session = True
+                self.server_role = role
+                self.mounted = [(r.drive["name"], r.uri) for r in ok]
+                self.add_bookmarks()
+                if role == "teacher":
+                    teacher_entry(True)
+                set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})")
+                log(f"signed in to {SERVER_SERVICE}: {len(ok)} of {len(results) + len(drives)} drive(s)")
+                self.window.close()
+                self.emit_state()
+                self.tell_classroom()
+                missing = failed + [Result(d, "skipped") for d in drives]
+                if missing:
+                    self.notify_missing(missing)
+                if self.drives_locked:
+                    self.lock_drives()
+            next_drive()
+
+        # --- Passwort ändern -----------------------------------------------------
+
+        def show_password_window(self):
+            if not self.server_session:
+                return
+            if self.password_window is not None:
+                self.password_window.present()
+                return
+            window = Adw.ApplicationWindow(application=self, title=tr("Change password", "Passwort ändern"),
+                                           default_width=420, resizable=False)
+            header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+            cancel = Gtk.Button(label=tr("Cancel", "Abbrechen"))
+            cancel.connect("clicked", lambda *_: window.close())
+            change = Gtk.Button(label=tr("Change", "Ändern"))
+            change.add_css_class("suggested-action")
+            header.pack_start(cancel)
+            header.pack_end(change)
+            group = Adw.PreferencesGroup()
+            old = Adw.PasswordEntryRow(title=tr("Old password", "Altes Passwort"))
+            new = Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort"))
+            repeat = Adw.PasswordEntryRow(title=tr("Repeat new password", "Neues Passwort wiederholen"))
+            for row in (old, new, repeat):
+                group.add(row)
+            old.connect("entry-activated", lambda *_: new.grab_focus())
+            new.connect("entry-activated", lambda *_: repeat.grab_focus())
+            repeat.connect("entry-activated", lambda *_: submit())
+            rule = Gtk.Label(label=tr("At least 8 characters.", "Mindestens 8 Zeichen."), xalign=0)
+            rule.add_css_class("dim-label")
+            error = Gtk.Label(wrap=True, xalign=0, visible=False)
+            error.add_css_class("error")
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                          margin_top=12, margin_bottom=24, margin_start=24, margin_end=24)
+            for widget in (group, rule, error):
+                box.append(widget)
+            for row in (old, new, repeat):
+                row.connect("changed", lambda *_: error.set_visible(False))
+            toolbar = Adw.ToolbarView(content=box)
+            toolbar.add_top_bar(header)
+            window.set_content(toolbar)
+
+            def fail(text):
+                error.set_label(text)
+                error.set_visible(True)
+
+            def submit():
+                if len(new.get_text()) < MIN_PASSWORD:
+                    fail(tr("At least 8 characters.", "Mindestens 8 Zeichen."))
+                    return
+                if new.get_text() != repeat.get_text():
+                    fail(tr("The passwords differ.", "Die Passwörter sind verschieden."))
+                    return
+                change.set_sensitive(False)
+
+                def done(answer):
+                    change.set_sensitive(True)
+                    if answer.get("result") != "ok":
+                        old.set_text("")
+                        fail(tr("The old password is wrong.", "Das alte Passwort ist falsch.")
+                             if answer.get("result") == "wrong" else self.server_text(answer))
+                        log(f"password change at {SERVER_SERVICE} failed: {answer.get('result')}")
+                        return
+                    log(f"password changed at {SERVER_SERVICE}")
+                    window.close()
+                    notification = Gio.Notification.new(tr("Password changed", "Passwort geändert"))
+                    self.send_notification("password", notification)
+                self.ask_server({"command": "change_password", "old_password": old.get_text(),
+                                 "new_password": new.get_text()}, done)
+            change.connect("clicked", lambda *_: submit())
+            window.set_default_widget(change)
+
+            def closed(*_):
+                self.password_window = None
+                return False
+            window.connect("close-request", closed)
+            self.password_window = window
+            window.present()
+            old.grab_focus()
 
         def failure_text(self, result):
             server = server_of(result.drive["url"])
@@ -886,6 +1245,13 @@ def run(services):
         def finish_sign_out(self):
             self.mounted = []
             self.remove_bookmarks()
+            if self.server_session:
+                self.server_session = False
+                self.server_role = ""
+                teacher_entry(False)
+                self.ask_server({"command": "signout"}, lambda _a: None)
+                if self.password_window is not None:
+                    self.password_window.close()
             if self.signed_in_as:
                 log("signed out")
                 set_localsend_alias_later(device_name())
@@ -1091,7 +1457,9 @@ def main():
         services = load_config()
     except ConfigError as error:
         log(f"network drives off: {error}")
-        return 0
+        services = None
+    if server_paired():
+        services = [server_service()] + [s for s in services or [] if s["name"] != SERVER_SERVICE]
     if services is None:
         return 0
     return run(services)

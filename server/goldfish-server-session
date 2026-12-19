@@ -1,0 +1,189 @@
+#!/usr/bin/python3
+"""The device side of a person's sign-in at the school server (stage S4).
+Runs as root, started by systemd for each connection to the socket
+/run/goldfish-server-session.sock (goldfish-server-session.socket, group
+schule): Meine Dateien (netdrives/goldfish-netdrives) and the app
+Schulserver in teacher mode talk to it, one JSON object per line.
+
+It adds what the shared account schule must not hold: the device's token
+(the pairing, /var/lib/goldfish/server/, root only) and the person's session
+token, which it keeps in /run/goldfish/server-session.json (root only) from
+the sign-in until the sign-out or the next start. Passwords pass through to
+the paired server over the pinned HTTPS channel and are never stored or
+logged.
+
+    {"command": "signin", "username", "password"}
+    {"command": "set_password", "new_password"}           after a first password
+    {"command": "change_password", "old_password", "new_password"}
+    {"command": "signout"}
+    {"command": "pupils"}                                  teacher mode
+    {"command": "reset", "account"}                        teacher mode
+    {"command": "state"}
+
+Each answer: {"result": "ok" | "change" | "wrong" | "locked" | "weak" |
+"refused" | "signed_out" | "unreachable" | "not_paired" | "error", ...}.
+"ok" and "change" carry "username", "display_name", "role"; "ok" after a
+sign-in or a set password also "drives": [{"name", "url"}] (smb:// at the
+paired server's address).
+"""
+
+import json
+import os
+import pwd
+import socket
+import struct
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_server as gs  # noqa: E402
+
+SESSION = "/run/goldfish/server-session.json"
+ALLOWED_USERS = ("schule", "root")
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def keep_session(data):
+    if data is None:
+        try:
+            os.remove(SESSION)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(os.path.dirname(SESSION), mode=0o755, exist_ok=True)
+    fd = os.open(SESSION + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(SESSION + ".new", SESSION)
+
+
+def server_call(path, body):
+    """(status, data) from the paired school server; raises gs.ServerError."""
+    pairing = read_json(gs.PAIRING)
+    if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
+        raise LookupError("not paired")
+    with open(gs.PAIRED_CERT, encoding="ascii") as f:
+        pem = f.read()
+    status, data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", path, body,
+                           token=pairing["token"], timeout=20)
+    return status, data, pairing["address"]
+
+
+def drives(answer, address):
+    return [{"name": str(d.get("name", ""))[:60], "url": f"smb://{address}/{d.get('share', '')}"}
+            for d in answer.get("drives", []) if isinstance(d, dict) and d.get("share")]
+
+
+def person(answer):
+    return {k: str(answer.get(k, "")) for k in ("username", "display_name", "role")}
+
+
+def handle(request):
+    command = request.get("command")
+    session = read_json(SESSION)
+    if command == "state":
+        if not session:
+            return {"result": "signed_out"}
+        return {"result": "ok" if session.get("state") == "active" else "change",
+                **{k: session.get(k, "") for k in ("username", "display_name", "role")}}
+    if command == "signin":
+        keep_session(None)
+        status, answer, address = server_call("/v1/account/signin", {
+            "username": str(request.get("username", ""))[:100], "password": str(request.get("password", ""))})
+        if status == 200 and answer.get("session"):
+            keep_session({"session": answer["session"], "state": answer.get("state"), **person(answer)})
+            if answer.get("state") == "change":
+                return {"result": "change", **person(answer)}
+            return {"result": "ok", **person(answer), "drives": drives(answer, address)}
+        if status == 423:
+            return {"result": "locked", "seconds": answer.get("seconds", 300)}
+        return {"result": "wrong" if status == 403 else "error"}
+    if not session:
+        return {"result": "signed_out"}
+    body = {"session": session["session"]}
+    if command in ("set_password", "change_password"):
+        body["new_password"] = str(request.get("new_password", ""))
+        if command == "change_password":
+            body["old_password"] = str(request.get("old_password", ""))
+        status, answer, address = server_call("/v1/account/password", body)
+        if status == 200:
+            keep_session(dict(session, state="active"))
+            return {"result": "ok", **{k: session.get(k, "") for k in ("username", "display_name", "role")},
+                    "drives": drives(answer, address)}
+        if status == 400:
+            return {"result": "weak", "message": answer.get("message", "")}
+        if status == 423:
+            return {"result": "locked", "seconds": answer.get("seconds", 300)}
+        if status == 401:
+            keep_session(None)
+            return {"result": "signed_out"}
+        return {"result": "wrong" if status == 403 else "error"}
+    if command == "signout":
+        keep_session(None)
+        try:
+            server_call("/v1/account/signout", body)
+        except (OSError, LookupError, gs.ServerError):
+            pass   # the session ends at midnight anyway
+        return {"result": "signed_out"}
+    if command == "pupils":
+        status, answer, _address = server_call("/v1/teacher/pupils", body)
+        if status == 200:
+            return {"result": "ok", "pupils": answer.get("pupils", [])}
+    elif command == "reset":
+        body["account"] = str(request.get("account", ""))
+        status, answer, _address = server_call("/v1/teacher/reset", body)
+        if status == 200:
+            return {"result": "ok", "password": answer.get("password", ""), "expires": answer.get("expires", ""),
+                    "display_name": answer.get("display_name", "")}
+    else:
+        return {"result": "error", "message": "unknown command"}
+    if status == 401:
+        keep_session(None)
+        return {"result": "signed_out"}
+    return {"result": "refused" if status == 403 else "error"}
+
+
+def peer_allowed(connection):
+    _pid, uid, _gid = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
+                                                                struct.calcsize("3i")))
+    try:
+        return pwd.getpwuid(uid).pw_name in ALLOWED_USERS
+    except KeyError:
+        return False
+
+
+def main():
+    connection = socket.socket(fileno=0)   # the connection systemd accepted (Accept=yes)
+    if not peer_allowed(connection):
+        return 1
+    stream = connection.makefile("rw", encoding="utf-8")
+    for line in stream:
+        try:
+            request = json.loads(line)
+            if not isinstance(request, dict):
+                raise ValueError("not an object")
+            answer = handle(request)
+        except ValueError:
+            answer = {"result": "error", "message": "bad request"}
+        except LookupError:
+            answer = {"result": "not_paired"}
+        except (OSError, gs.ServerError) as error:
+            print(f"school server not reached: {error}", file=sys.stderr)
+            answer = {"result": "unreachable"}
+        if answer.get("result") not in ("ok", "change"):
+            print(f"{request.get('command', '?') if isinstance(request, dict) else '?'}: {answer['result']}",
+                  file=sys.stderr)
+        stream.write(json.dumps(answer, ensure_ascii=False) + "\n")
+        stream.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
