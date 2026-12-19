@@ -87,6 +87,14 @@ if [ -n "${SETUP_ONLY:-}" ]; then
     exec sleep infinity
 fi
 
+if [ "${ONLY:-}" = show ]; then
+    # Only the checks of "Bildschirm zeigen" (a few minutes instead of all).
+    # shellcheck source=show-checks.sh
+    source "$src/classroom/tests/show-checks.sh"
+    echo "== result: $failed failed"
+    exit "$((failed > 0))"
+fi
+
 echo "== discovery"
 python3 "$probe" discover 5 > "$out/discover.txt" 2>&1 || true
 if grep -q '"name": "r204-07".*"seat": "07", "room": "r204"' "$out/discover.txt"; then
