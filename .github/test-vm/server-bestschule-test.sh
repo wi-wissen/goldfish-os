@@ -66,6 +66,12 @@ bs_app() { # WAITING-SCREENSHOT RESULT-SCREENSHOT [OPTIONS]
     done
     sleep 2
     screenshot server "$2"
+    # With a preview the dialog then scrolls to its end: nothing may be out of reach.
+    if vm_root server "jq -e .beste /root/s6-report.json" > /dev/null 2>&1; then
+        for _ in $(seq 15); do vm_root server "jq -e .scroll /root/s6-report.json" > /dev/null 2>&1 && break; sleep 2; done
+        sleep 1
+        screenshot server "${2%.png}-unten.png"
+    fi
     vm_root server "cat /root/s6-report.json" > "$artifacts/s6-report-${2%.png}.json"
     gui_stop server goldfish-test-s6
 }
@@ -216,8 +222,11 @@ vm_root server "head -c 3000000 /dev/zero > '$gdir/5a/alt.bin'; echo alt > '$gdi
 admin '{"command": "usage", "rescan": true}' > /dev/null
 id_5a=$(group_id 5a)
 bs_scenario '{"clients": ["4711"], "year": 2, "changed": true}'
-bs_app "" app-import-beste-neues-jahr.png
+# In a window as a 1366×768 screen leaves it.
+bs_app "" app-import-beste-neues-jahr.png "--window-size 1366x720"
 report="$artifacts/s6-report-app-import-beste-neues-jahr.json"
+jq -e '.scroll.upper > .scroll.page and .scroll.value + .scroll.page == .scroll.upper' "$report" > /dev/null ||
+    fail "the preview of the new school year does not scroll to its end ($(basename "$report"), app-import-beste-neues-jahr-unten.png)"
 jq -e '.groups.new == 10 and (.groups.missing | length) == 10
        and (.groups.missing[0] | .name == "5a" and .bytes >= 3000000 and .kept_name == "5a 2025-26" and (.subtitle | test("MB") and test("5a 2025-26")))
        and (.groups.missing[] | select(.name == "5c") | .kept_name == "5c 2025-26")' "$report" > /dev/null ||

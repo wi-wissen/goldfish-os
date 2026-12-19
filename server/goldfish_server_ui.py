@@ -678,8 +678,10 @@ class ImportDialog(Adw.Dialog):
         for widget in (self.source, self.file_group, self.beste_group, self.error, self.cards, self.list,
                        self.missing_group, self.old_groups):
             box.append(widget)
-        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=box, vexpand=True,
-                                                          hscrollbar_policy=Gtk.PolicyType.NEVER))
+        # The content scrolls; a shadow at an edge says that there is more beyond it.
+        self.scroller = Gtk.ScrolledWindow(child=box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                           css_classes=["undershoot-top", "undershoot-bottom"])
+        view = Adw.ToolbarView(content=self.scroller)
         view.add_top_bar(header)
         self.set_child(view)
         self.connect("closed", lambda _d: self.stop_sign_in())
@@ -794,9 +796,12 @@ class ImportDialog(Adw.Dialog):
                 f"{counts['classes']} Klassen", f"{counts['groups']} Gruppen") if p)))
             self.previewed(answer)
             self.signed_out()
-            self.write_test_report({"beste": {"school": answer.get("school", ""), "counts": counts,
-                                              "new_groups": len(answer["preview"].get("new_groups", [])),
-                                              "refreshed": answer.get("refreshed", 0)}})
+            shown = {"beste": {"school": answer.get("school", ""), "counts": counts,
+                               "new_groups": len(answer["preview"].get("new_groups", [])),
+                               "refreshed": answer.get("refreshed", 0)}}
+            self.write_test_report(shown)
+            if self.beste_test:
+                GLib.timeout_add(6000, self.scroll_to_end, shown)
         self.page.ask({"command": "beste_poll"}, done)
         return GLib.SOURCE_REMOVE
 
@@ -814,6 +819,15 @@ class ImportDialog(Adw.Dialog):
             self.page.ask({"command": "beste_cancel"}, lambda _a: None)
         if hasattr(self, "spinner"):
             self.signed_out()
+
+    def scroll_to_end(self, shown):
+        """VM test: the end of the content, for a second screenshot; the
+        report says how far the content scrolls."""
+        adjustment = self.scroller.get_vadjustment()
+        adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
+        self.write_test_report(dict(shown, scroll={"upper": adjustment.get_upper(), "page": adjustment.get_page_size(),
+                                                   "value": adjustment.get_value()}))
+        return GLib.SOURCE_REMOVE
 
     def write_test_report(self, data):
         """VM test (--beste-schule): what the dialog shows, as the page's report."""
