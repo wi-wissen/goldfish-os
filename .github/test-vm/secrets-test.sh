@@ -507,7 +507,7 @@ if [ "$old_has_feature" = no ]; then
     # The version label may be the same (the fast test lays the branch over
     # the published image): the new system is the one with goldfish-secrets.
     vm_root old "test -x /usr/libexec/goldfish/goldfish-secrets" || fail "r12-03 does not run the image under test"
-    [ "$(grep -c 'encrypted with the TPM\|Wi-Fi connection encrypted' "$artifacts/6-secrets-service.txt")" = 4 ] ||
+    [ "$(grep -c -E '^(/.* encrypted with the TPM|Wi-Fi connection encrypted)\.$' "$artifacts/6-secrets-service.txt")" = 4 ] ||
         fail "the first boot after the update did not encrypt the four plain secrets (6-secrets-service.txt)"
 fi
 [ "$(grep -c ': encrypted$' "$artifacts/6-status.txt")" = 4 ] || fail "after the update not all four secrets are encrypted (6-status.txt)"
