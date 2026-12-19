@@ -309,7 +309,22 @@ wait_for_desktop() {
         fi
         sleep 5
     done
-    fail "schule did not reach a graphical session within 5 minutes"
+    desktop_timeout_report
+}
+
+# Saves what is needed to find out why schule has no graphical session (the
+# whole journal of this boot, the sessions, the state of the units, a
+# screenshot) and fails with a summary of the state found.
+desktop_timeout_report() {
+    local sessions shell jobs failed
+    screenshot no-desktop.png || true
+    vm_root "journalctl --no-pager -o short-monotonic -b" > "$artifacts/no-desktop-journal.log" 2>&1 || true
+    sessions=$(vm_ssh "loginctl list-sessions --no-legend" 2>&1 | tr '\n' ';' || true)
+    shell=$(vm_ssh "pgrep -a -u schule -f 'gnome-shell|gnome-session'" 2>&1 | tr '\n' ';' || true)
+    jobs=$(vm_root "systemctl list-jobs --no-legend" 2>&1 | tr '\n' ';' || true)
+    failed=$(vm_root "systemctl --failed --no-legend --plain" 2>&1 | awk '{print $1}' | tr '\n' ' ' || true)
+    vm_root "coredumpctl --no-pager list" > "$artifacts/no-desktop-coredumps.txt" 2>&1 || true
+    fail "schule did not reach a graphical session within 5 minutes; sessions: ${sessions:-none}; schule's shell processes: ${shell:-none}; open systemd jobs: ${jobs:-none}; failed units: ${failed:-none} (no-desktop.png, no-desktop-journal.log, no-desktop-coredumps.txt)"
 }
 
 # Opens Device Info in the session of schule, takes a screenshot, closes it.
