@@ -42,6 +42,20 @@ school.env), the Flatpak overrides from config/flatpak-overrides/, the
 Flathub remote (enabled, without a filter), and, on a device that knows
 caches of the school server feature, which cache the remotes flathub and
 flatpark point to (server/goldfish-cache-client apps).
+
+Extra data through a cache: an app with Flatpak extra-data (files it
+downloads at installation from the absolute URL in its signed commit, for
+example Concat's program from GitHub) would bypass the cache. So before an
+installation or update from a remote that points to a cache, the extra data
+of the refs concerned is fetched from that cache (goldfish-cache-client
+extra-data) into Flatpak's local lookaside: FLATPAK_USER_DIR/extra-data/
+SHA256/NAME of the process that pulls (flatpak-dir.c,
+flatpak_dir_pull_extra_data_to_bytes; as root Flatpak pulls itself, without
+the system helper). Flatpak checks size and SHA-256 against the signed
+commit. If that run fails, it is repeated once without the lookaside, so
+Flatpak downloads from the publisher as before. The files are removed
+afterwards. Flatpak runs with -v then, and a run that did not load the files
+("Loading extra-data from local file") is logged as a warning.
 """
 
 import datetime
@@ -79,6 +93,10 @@ FAILURE_SHOWN = "/var/lib/goldfish/apps-failure-shown"
 APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # The caches of the school (server/, optional): chooses the source of the apps.
 CACHE_CLIENT = "/usr/libexec/goldfish-server/goldfish-cache-client"
+# FLATPAK_USER_DIR of the flatpak runs that get extra data from a cache: its
+# extra-data/ is Flatpak's local lookaside. Removed after each run.
+LOOKASIDE = "/var/tmp/goldfish-apps-extra-data"
+LOOKASIDE_USED = "Loading extra-data from local file"
 
 
 # --- Texts (English and German, in the system language) ---------------------
@@ -220,11 +238,11 @@ def flatpak(*args, check=True):
     return subprocess.run(["flatpak", *args], check=check, env=FLATPAK_ENV)
 
 
-def flatpak_logged(*args):
+def flatpak_logged(*args, env=None):
     """Runs flatpak, passes its output on to the journal line by line, and
     returns (exit code, output)."""
     print("+ flatpak " + " ".join(args), flush=True)
-    process = subprocess.Popen(["flatpak", *args], stdout=subprocess.PIPE, env=FLATPAK_ENV,
+    process = subprocess.Popen(["flatpak", *args], stdout=subprocess.PIPE, env={**FLATPAK_ENV, **(env or {})},
                                stderr=subprocess.STDOUT, text=True, errors="replace")
     lines = []
     for line in process.stdout:
@@ -283,13 +301,48 @@ def remote_exists(name):
     return name in result.stdout.split()
 
 
-def use_cache():
+def use_cache(ref_files=()):
     """With the school server part (server/): point the remotes flathub
     and flatpark to the first cache of the school that answers, or back to
     their origins (goldfish-cache-client apps). Only the app sources go
-    through a cache, never other traffic."""
+    through a cache, never other traffic. REF_FILES: .flatpakref files of
+    apps to install whose remote may not exist yet."""
     if os.path.exists(CACHE_CLIENT):
-        subprocess.run([CACHE_CLIENT, "apps"], check=False)
+        subprocess.run([CACHE_CLIENT, "apps", *ref_files], check=False)
+
+
+def remove_lookaside():
+    shutil.rmtree(LOOKASIDE, ignore_errors=True)
+
+
+def flatpak_with_extra_data(command, refs):
+    """Run flatpak COMMAND; REFS ("remote:ref") are installed or updated by
+    it. Their extra data comes from a cache if it has it (see the top)."""
+    remove_lookaside()
+    if not refs or not os.path.exists(CACHE_CLIENT):
+        return flatpak_logged(*command)
+    os.makedirs(LOOKASIDE, mode=0o700)
+    subprocess.run([CACHE_CLIENT, "extra-data", LOOKASIDE, *refs], check=False)
+    files = [os.path.join(root, name) for root, _dirs, names in os.walk(os.path.join(LOOKASIDE, "extra-data"))
+             for name in names]
+    if not files:
+        remove_lookaside()
+        return flatpak_logged(*command)
+    try:
+        code, output = flatpak_logged("-v", *command, env={"FLATPAK_USER_DIR": LOOKASIDE})
+        if code != 0:
+            print("Warning: the run with the extra data from the cache failed; "
+                  "once more without it (Flatpak downloads it from its publisher).", flush=True)
+            remove_lookaside()
+            code, retry = flatpak_logged(*command)
+            output += retry
+        elif LOOKASIDE_USED not in output:
+            print(f"Warning: Flatpak did not load the {len(files)} extra data file(s) from the cache "
+                  f"({LOOKASIDE}/extra-data) and downloaded them from their publisher: "
+                  "does this Flatpak still support its local extra-data lookaside?", flush=True)
+        return code, output
+    finally:
+        remove_lookaside()
 
 
 def is_online():
@@ -572,6 +625,14 @@ def install(notifier):
 
     remove_unlisted(state, wanted_ids)
 
+    # Remotes of .flatpakref apps that do not exist yet: added through the
+    # cache if one answers, so that the first installation uses it too.
+    new_refs = [read_flatpakref(entry)[0] for entry, app_id in missing
+                if is_url(entry) and app_id != entry
+                and not remote_exists(flatpakref_value(entry, "SuggestRemoteName"))]
+    if new_refs:
+        use_cache(new_refs)
+
     failed = []
     total = len(missing)
     for number, (entry, app_id) in enumerate(missing, 1):
@@ -592,15 +653,20 @@ def install(notifier):
                f"{number} von {total}: {name}. Sie können weiterarbeiten; "
                "neue Apps erscheinen im Startmenü."))
         remote = flatpakref_value(entry, "SuggestRemoteName") if is_url(entry) else ""
+        refs = []
         if is_url(entry) and remote and remote_exists(remote):
             # Its remote is there already (an earlier app of the same
-            # source): install from it, also while it points to a cache.
+            # source, or added for the cache): install from it, also while
+            # it points to a cache.
             command = ["install", "--system", "--noninteractive", "-y", remote, app_id]
+            branch = flatpakref_value(entry, "Branch")
+            refs = [f"{remote}:{app_id}//{branch}" if branch else f"{remote}:{app_id}"]
         elif is_url(entry):
             command = ["install", "--system", "--noninteractive", "-y", "--from", ref_file]
         else:
             command = ["install", "--system", "--noninteractive", "-y", "flathub", app_id]
-        result, output = flatpak_logged(*command)
+            refs = [f"flathub:{app_id}"]
+        result, output = flatpak_with_extra_data(command, refs)
         if result != 0 or not is_installed(app_id):
             if is_url(entry):
                 output += remote_errors(entry)
@@ -680,6 +746,21 @@ def catch_up():
         subprocess.run(["systemctl", "start", "--no-block", APPS_UPDATE_UNIT], check=False)
 
 
+def pending_updates():
+    """"remote:ref" of the installed refs with an update, for their extra
+    data (only with the school server part, where a cache may have it)."""
+    if not os.path.exists(CACHE_CLIENT):
+        return []
+    result = subprocess.run(["flatpak", "remote-ls", "--system", "--updates", "--columns=origin,ref"],
+                            capture_output=True, text=True, env=FLATPAK_ENV)
+    refs = []
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].count("/") == 3:
+            refs.append(f"{parts[0]}:{parts[1]}")
+    return refs
+
+
 def update_done():
     state = load_state()
     state["last_update"] = now_seconds()
@@ -723,7 +804,8 @@ def main(args):
     if args == ["update"]:
         # Updates in the background; running apps keep their version until
         # they are started again.
-        code, output = flatpak_logged("update", "--system", "--noninteractive", "-y")
+        code, output = flatpak_with_extra_data(["update", "--system", "--noninteractive", "-y"],
+                                               pending_updates())
         flatpak("uninstall", "--system", "--noninteractive", "-y", "--unused", check=False)
         if code == 0:
             update_done()

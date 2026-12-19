@@ -17,6 +17,7 @@ on:
       - main
     paths:
       - "server/**"
+      - "netdrives/**"
       - "system/**"
       - "build/87-server.sh"
       - ".github/test-vm/server*"
@@ -89,7 +90,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
-          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
+            smbclient tesseract-ocr tesseract-ocr-deu python3-pil
           ls -l /dev/kvm
 
       - name: Lay the branch over the published image

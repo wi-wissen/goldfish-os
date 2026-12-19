@@ -1,11 +1,15 @@
 # "My files" (goldfish-netdrives) in the graphical session of the shared
-# account. Starts only for schule and only if the configuration file exists;
+# account. Starts only for schule and only if the configuration file exists
+# (or the device may be paired with a school server);
 # the program itself also checks that the file is valid and ends at once,
 # with one line in the journal, if it is not.
 [Unit]
 Description=Goldfish OS: sign in to the network drives
 ConditionUser=schule
-ConditionPathExists=/etc/goldfish/config/netdrives.json
+# The configuration file, or the pairing state of the school server
+# (server/); the program checks whether the device is paired with one.
+ConditionPathExists=|/etc/goldfish/config/netdrives.json
+ConditionPathExists=|/var/lib/goldfish/server-status.json
 PartOf=graphical-session.target
 After=graphical-session.target
 

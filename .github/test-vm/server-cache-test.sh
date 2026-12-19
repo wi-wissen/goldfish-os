@@ -32,9 +32,18 @@
 #      (HITs in nginx's log); FlatPark's OSTree part (app.concat.editor,
 #      without its extra-data) through the FlatPark entry, the second time
 #      entirely HITs, signatures verified
+#   4b. extra data: with the device's internet cut, goldfish-apps installs
+#      Concat (FlatPark, its program and fonts are extra-data on GitHub)
+#      completely through cache A, Flatpak loads the files from its local
+#      lookaside (fails visibly if a Flatpak drops it), Concat starts; the
+#      cache refuses a file whose SHA-256 does not match and a private
+#      host; a file changed on the cache is rejected by Flatpak, and the
+#      installation then fails cleanly (internet cut) or comes from the
+#      publisher (internet back)
 #   5. cache A switched off: apps and the image check go to cache B
 #   6. cache B's role switched off: the device drops it (anchor removed,
-#      no mirror), both caches off: apps from the origin
+#      no mirror), both caches off: apps from the origin, Concat with its
+#      extra data directly from the publisher
 #   7. a cache with a fingerprint not in the server's list and without the
 #      key is never used
 #   8. no school server: a device paired with a cache by the key updates
@@ -390,7 +399,7 @@ verify "the summary files are never cached: summary.idx and its signature go to 
 verify "ostree's tls-ca-path is not used by flatpak for the summary (flatpak_load_uri trusts only the system trust store); the device trusts each cache's own certificate (CA:FALSE, its own names) as a system trust anchor instead, see check 2"
 pass "with the internet cut ($(cut_count device) packets rejected) the device installed org.gnome.Calculator through r12-03; the second time ${hits} requests were HITs and ${misses} MISSes that the cache fetched (4-nginx.log); GPG verification on"
 
-log "FlatPark's OSTree part through the FlatPark entry (without its extra-data)"
+log "FlatPark's OSTree part through the FlatPark entry (its extra-data in check 4b)"
 ref=/usr/share/goldfish/flatpakrefs/app.concat.editor.flatpakref
 flatpark_pull() {
     vm_root device "rm -rf /var/tmp/fp && ostree init --repo=/var/tmp/fp --mode=bare-user-only &&
@@ -407,8 +416,88 @@ nginx_since cachea "$m" | grep "^${ip[device]} \"GET /flatpark/" > "$artifacts/4
 hits=$(grep -c ' cache=HIT ' "$artifacts/4-flatpark-nginx.log" || true)
 misses=$(grep ' cache=MISS ' "$artifacts/4-flatpark-nginx.log" | grep -vc '" 404 ' || true)
 [ "$hits" -gt 5 ] && [ "$misses" = 0 ] || fail "the second pull through the FlatPark entry had ${hits} HITs and ${misses} MISSes (4-flatpark-nginx.log)"
-verify "FlatPark (dl.flatpark.org, Cloudflare) is an OSTree repository with summary index like Flathub; no redirects were seen; app.concat.editor's OSTree commit is small and comes through the cache (4-flatpark-nginx.log), its program files are extra-data that Flatpak downloads directly from their publisher on GitHub (github.com, release-assets.githubusercontent.com), never through a remote URL (4-flatpark-first.txt)"
-pass "Concat's OSTree part (app/app.concat.editor/x86_64/stable, GPG-verified by ostree) through the FlatPark entry of r12-03 with the internet cut: second pull ${hits} HITs, no MISS (4-flatpark-nginx.log); its extra-data is not part of this (documented)"
+verify "FlatPark (dl.flatpark.org, Cloudflare) is an OSTree repository with summary index like Flathub; no redirects were seen; app.concat.editor's OSTree commit is small and comes through the cache (4-flatpark-nginx.log), its program files are extra-data at absolute URLs on GitHub (github.com, release-assets.githubusercontent.com) that no remote URL changes (4-flatpark-first.txt); they come through the cache by Flatpak's local lookaside (check 4b)"
+pass "Concat's OSTree part (app/app.concat.editor/x86_64/stable, GPG-verified by ostree) through the FlatPark entry of r12-03 with the internet cut: second pull ${hits} HITs, no MISS (4-flatpark-nginx.log); its extra-data follows in check 4b"
+
+# --- 4b. Extra data through cache A --------------------------------------------------------
+
+log "Concat with its extra data through r12-03, the device's internet still cut"
+flatpak_version=$(vm_ssh device "flatpak --version")
+concat_ref=https://dl.flatpark.org/app.concat.editor.flatpakref
+lookaside_line="Loading extra-data from local file"
+vm_root device "printf '%s\n' '{\"version\": 1, \"apps\": [\"org.gnome.Calculator\", \"${concat_ref}\"]}' > /etc/goldfish/config/apps.json"
+m=$(nginx_mark cachea)
+vm_root device "/usr/libexec/goldfish/goldfish-apps install" > "$artifacts/4b-concat-cache.txt" 2>&1 ||
+    fail "goldfish-apps could not install Concat through r12-03 with the internet cut (4b-concat-cache.txt)"
+vm_ssh device "flatpak info --system app.concat.editor" > "$artifacts/4b-concat-info.txt" || fail "Concat is not installed (4b-concat-cache.txt)"
+[ "$(remote_url flatpark)" = "https://r12-03.local:47111/flatpark/" ] || fail "the remote flatpark points to $(remote_url flatpark), not to r12-03 (4b-concat-cache.txt)"
+nginx_since cachea "$m" | grep "^${ip[device]} " > "$artifacts/4b-nginx.log" || true
+served=$(grep -c '"GET /extra-data/[0-9a-f]\{64\}/[^ ]* HTTP/1.1" 200 ' "$artifacts/4b-nginx.log" || true)
+loaded=$(grep -c "$lookaside_line" "$artifacts/4b-concat-cache.txt" || true)
+vm_root cachea "find /var/cache/goldfish-server/extra-data -type f -printf '%s %P\n' | sort -n" > "$artifacts/4b-cache-files.txt"
+files=$(grep -c . "$artifacts/4b-cache-files.txt" || true)
+[ "$files" -ge 1 ] && [ "$served" -ge "$files" ] || fail "r12-03 holds ${files} extra data files and served ${served} (4b-cache-files.txt, 4b-nginx.log)"
+# The check for a future Flatpak without the local lookaside: then the
+# files are not loaded, Flatpak downloads them from the publisher (blocked
+# here), and goldfish-apps logs a warning on every device.
+[ "$loaded" -ge "$files" ] ||
+    fail "${flatpak_version} did not load Concat's extra data from its local lookaside (FLATPAK_USER_DIR/extra-data): ${loaded} of ${files} files; without it extra data always comes from the publisher (4b-concat-cache.txt)"
+! grep -q "Warning: the run with the extra data from the cache failed" "$artifacts/4b-concat-cache.txt" || fail "the run with the cache's extra data failed and was repeated (4b-concat-cache.txt)"
+vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra data from the cache was not removed after the installation"
+verify "Flatpak's local extra-data lookaside works in this image (${flatpak_version}) for the system installation as goldfish-apps runs it (root, FLATPAK_USER_DIR=/var/tmp/goldfish-apps-extra-data, flatpak install --system with deploy and apply_extra): \"${lookaside_line}\" ${loaded} times (4b-concat-cache.txt)"
+
+wait_for_desktop device
+vm_root device "systemd-run --quiet --user --machine=schule@.host --collect --unit=goldfish-test-concat --property=KillMode=process flatpak run app.concat.editor"
+sleep 20
+running=$(vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak ps --columns=application" || true)
+screenshot device concat-from-cache.png
+vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak kill app.concat.editor" > /dev/null 2>&1 || true
+grep -q '^app.concat.editor$' <<< "$running" || fail "Concat installed through the cache does not start (concat-from-cache.png)"
+pass "with the internet cut ($(cut_count device) packets rejected) goldfish-apps installed Concat through r12-03 completely: remote flatpark added for the cache, ${files} extra data files fetched by the cache from GitHub and served ${served} times, loaded by ${flatpak_version} from its local lookaside, removed afterwards; Concat starts (4b-*, concat-from-cache.png)"
+
+log "the cache refuses extra data that does not match and private hosts"
+read -r small_size small_path < "$artifacts/4b-cache-files.txt"
+small_sha=${small_path%%/*} small_name=${small_path#*/}
+vm_ssh device "flatpak remote-info --system --show-metadata flatpark app.concat.editor" > "$artifacts/4b-concat-metadata.txt"
+# The uri with the same suffix as the checksum of that file ([Extra Data]).
+small_uri=$(awk -F= -v sha="$small_sha" '
+    /^\[/ { extra = ($0 == "[Extra Data]"); next }
+    extra { key = $1; sub(/^[^=]*=/, ""); value[key] = $0 }
+    END { for (k in value) if (k ~ /^checksum/ && value[k] == sha) print value["uri" substr(k, 9)] }
+' "$artifacts/4b-concat-metadata.txt")
+[ -n "$small_uri" ] || fail "no uri for ${small_name} in Concat's metadata (4b-concat-metadata.txt)"
+wrong_sha=$(printf '%s' "$small_sha" | tr '0-9a-f' '1-9a-f0')
+probe() { # sha name uri size
+    vm_ssh device "curl -sS --max-time 600 -o /dev/null -w '%{http_code}\n' -G --data-urlencode 'uri=$3' --data-urlencode 'size=$4' https://r12-03.local:47111/extra-data/$1/$2"
+}
+code_wrong=$(probe "$wrong_sha" "$small_name" "$small_uri" "$small_size" || true)
+code_private=$(probe "$wrong_sha" x.bin "https://${ip[server]}:47110/v1/cache" 100 || true)
+vm_root cachea "journalctl -u goldfish-server -o cat --no-pager | grep 'Extra data'" > "$artifacts/4b-cache-fetcher.log" 2>&1 || true
+[ "$code_wrong" = 502 ] && grep -q "not ${wrong_sha}" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_wrong} for ${small_name} with a SHA-256 it does not have (4b-cache-fetcher.log)"
+[ "$code_private" = 502 ] && grep -q "not a public host" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_private} for extra data from a private host (4b-cache-fetcher.log)"
+vm_root cachea "test ! -e /var/cache/goldfish-server/extra-data/${wrong_sha}" || fail "r12-03 kept a file that does not match its SHA-256"
+pass "r12-03 keeps extra data only with the requested size and SHA-256 (${small_name} under another SHA-256: HTTP 502, not kept) and fetches nothing from private hosts (HTTP 502) (4b-cache-fetcher.log)"
+
+log "a file changed on the cache: Flatpak rejects it"
+vm_root cachea "python3 -c 'import sys; f = open(sys.argv[1], \"r+b\"); f.seek(1000); b = f.read(1); f.seek(1000); f.write(bytes([b[0] ^ 255]))' /var/cache/goldfish-server/extra-data/${small_path}"
+vm_root device "flatpak uninstall --system -y --noninteractive app.concat.editor" > "$artifacts/4b-uninstall.txt" 2>&1 || fail "Concat could not be uninstalled (4b-uninstall.txt)"
+if vm_root device "/usr/libexec/goldfish/goldfish-apps install" > "$artifacts/4b-concat-wrong-cut.txt" 2>&1; then
+    fail "goldfish-apps reported success with a changed file on the cache and the internet cut (4b-concat-wrong-cut.txt)"
+fi
+grep -q "Invalid checksum for extra data" "$artifacts/4b-concat-wrong-cut.txt" || fail "Flatpak did not reject the changed ${small_name} (4b-concat-wrong-cut.txt)"
+grep -q "once more without it" "$artifacts/4b-concat-wrong-cut.txt" || fail "goldfish-apps did not repeat the installation without the cache's extra data (4b-concat-wrong-cut.txt)"
+! vm_ssh device "flatpak info --system app.concat.editor" > /dev/null 2>&1 || fail "Concat counts as installed with a changed file"
+vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra data from the cache was not removed after the failed installation"
+vm_ssh device "jq -c .failed /var/lib/goldfish/apps-state.json" > "$artifacts/4b-apps-state-failed.json" || true
+grep -q "app.concat.editor\|Concat" "$artifacts/4b-apps-state-failed.json" || fail "Device Info does not list Concat as not installed (4b-apps-state-failed.json)"
+uncut device
+vm_root device "/usr/libexec/goldfish/goldfish-apps install" > "$artifacts/4b-concat-wrong-online.txt" 2>&1 ||
+    fail "with the internet back Concat did not install from its publisher after the cache's changed file (4b-concat-wrong-online.txt)"
+grep -q "Invalid checksum for extra data" "$artifacts/4b-concat-wrong-online.txt" || fail "Flatpak did not reject the changed file the second time (4b-concat-wrong-online.txt)"
+vm_ssh device "flatpak info --system app.concat.editor" > /dev/null || fail "Concat is not installed (4b-concat-wrong-online.txt)"
+vm_root cachea "rm -rf /var/cache/goldfish-server/extra-data/${small_sha}"
+cut device
+pass "a changed ${small_name} on r12-03 (same size): Flatpak rejects it (Invalid checksum); with the internet cut the installation fails cleanly (Device Info names Concat, nothing left behind), with the internet back goldfish-apps repeats it without the cache's file and Concat comes from its publisher (4b-concat-wrong-*.txt)"
 
 if grep -q '" 421 ' "$artifacts"/4-*nginx.log "$artifacts/3-nginx.log"; then
     verify "HTTP 421 seen (see the nginx logs)"
@@ -456,6 +545,14 @@ uncut device
 vm_root device "/usr/libexec/goldfish/goldfish-apps update" > "$artifacts/6-apps.txt" 2>&1 || fail "goldfish-apps update from the origin failed (6-apps.txt)"
 [ "$(remote_url flathub)" = "https://dl.flathub.org/repo/" ] || fail "with both caches off the remote flathub points to $(remote_url flathub)"
 pass "r21-01's role switched off: the device dropped it (trust anchor, certs.d and mirror removed, its data kept on r21-01); with r12-03 off too the apps come from https://dl.flathub.org/repo/"
+
+log "no cache: Concat with its extra data directly from the publisher"
+vm_root device "flatpak uninstall --system -y --noninteractive app.concat.editor" > "$artifacts/6-uninstall.txt" 2>&1 || fail "Concat could not be uninstalled (6-uninstall.txt)"
+vm_root device "/usr/libexec/goldfish/goldfish-apps install" > "$artifacts/6-concat-direct.txt" 2>&1 || fail "Concat did not install without a cache (6-concat-direct.txt)"
+vm_ssh device "flatpak info --system app.concat.editor" > /dev/null || fail "Concat is not installed without a cache (6-concat-direct.txt)"
+[ "$(remote_url flatpark)" = "https://dl.flatpark.org/" ] || fail "without a cache the remote flatpark points to $(remote_url flatpark)"
+! grep -q "$lookaside_line" "$artifacts/6-concat-direct.txt" || fail "extra data came from a lookaside without a cache (6-concat-direct.txt)"
+pass "no cache answers: Concat installs from https://dl.flatpark.org/ with its extra data directly from its publisher (6-concat-direct.txt)"
 
 # --- 7. A fingerprint not in the list, a cache without the key ------------------------------
 

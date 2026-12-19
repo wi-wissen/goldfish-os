@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # VM test of the school server (server/), stage S1 of docs/SPEC.md: roles,
 # pairing, inventory; the checks of later stages are sourced from their own
-# files (server-s2-test.sh: settings distribution and server change). Called by .github/workflows/test-vm.yml (job
+# files (server-s2-test.sh: settings distribution and server change;
+# server-accounts-test.sh: accounts, folders, passwords). Called by .github/workflows/test-vm.yml (job
 # "server") on a runner with KVM.
 #
 #   server-test.sh IMAGE WORKDIR
@@ -37,6 +38,8 @@
 #   8. server.json without "server": the device pairs with the VM where
 #      Schulserver is switched on; with a second such VM (r13-01) it pairs
 #      with neither and Device setup says so
+#   9.-23. accounts, groups, folders, files and passwords (stage S4), see
+#      server-accounts-test.sh
 #
 # Test-only changes as in migration-test.sh: serial console, SSH, the apps
 # are not installed. Screenshots and logs end up in WORKDIR/artifacts.
@@ -244,6 +247,8 @@ start_vm() {
         -device virtio-vga,xres=1920,yres=1080 -display none \
         -serial file:"$artifacts/serial-$1.log" \
         -monitor unix:"$work/monitor-$1.sock",server,nowait \
+        -qmp unix:"$work/qmp-$1.sock",server,nowait \
+        -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0 \
         -pidfile "$work/qemu-$1.pid" -daemonize
 }
 
@@ -492,5 +497,8 @@ pass "two switched-on school servers with the key (r12-01, r13-01): the device p
 
 # shellcheck source=.github/test-vm/server-s2-test.sh
 . "$(dirname "$0")/server-s2-test.sh"
+
+# shellcheck source=server-accounts-test.sh
+source "$(dirname "$0")/server-accounts-test.sh"
 
 echo "All school server checks passed (${passes} PASS)."

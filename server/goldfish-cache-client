@@ -9,10 +9,23 @@ goldfish_cache.py). Runs as root.
         certificates for containers and the registries.conf.d file that
         names them as mirrors of the system image. A device with the cache
         role that is paired with the school server announces itself there.
-    goldfish-cache-client apps
+    goldfish-cache-client apps [FLATPAKREF...]
         before every app installation and update (goldfish-apps): points
         the remotes flathub and flatpark to the first cache in that order
-        that answers, or back to their origins when none answers.
+        that answers, or back to their origins when none answers. When a
+        cache answers, a remote of these two that a given .flatpakref names
+        (SuggestRemoteName, with its Url and GPGKey) and that does not
+        exist yet is added first, so that the first installation of such an
+        app goes through the cache too.
+    goldfish-cache-client extra-data DIR REMOTE:REF...
+        before goldfish-apps installs or updates these refs: for each ref
+        whose remote points to a cache, reads its Flatpak extra data from
+        the remote's metadata ([Extra Data] of flatpak remote-info
+        --show-metadata) and fetches each file from that cache into
+        DIR/extra-data/SHA256/NAME, Flatpak's local lookaside when
+        FLATPAK_USER_DIR=DIR. Flatpak checks size and SHA-256 of these files
+        against the signed commit. A file the cache cannot give is left out:
+        Flatpak then downloads it from its publisher. Always exits 0.
 
 A device trusts a cache only by its certificate fingerprint, from one of:
   - the school server's list (a paired device asks it, GET /v1/caches);
@@ -29,8 +42,14 @@ name is announced with another certificate. A cache that is only switched
 off is kept and skipped while it does not answer.
 """
 
+import base64
+import configparser
+import http.client
 import json
 import os
+import shutil
+import tempfile
+import urllib.parse
 import secrets
 import socket
 import subprocess
@@ -271,7 +290,47 @@ def remote_urls():
     return urls
 
 
-def apps():
+def flatpakref_values(path):
+    values = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                key, sep, value = line.strip().partition("=")
+                if sep and key not in values:
+                    values[key] = value.strip()
+    except OSError:
+        pass
+    return values
+
+
+def add_remotes(ref_files, urls):
+    """Add the remote a .flatpakref names if it is one of the cached
+    sources (same name and origin URL) and does not exist yet, with the
+    signing key of the .flatpakref (as flatpak install --from would)."""
+    sources = {remote: origin for remote, origin, _path in gc.SOURCES}
+    for path in ref_files:
+        values = flatpakref_values(path)
+        remote, url, key = values.get("SuggestRemoteName", ""), values.get("Url", ""), values.get("GPGKey", "")
+        if remote in urls or remote not in sources or url.rstrip("/") != sources[remote].rstrip("/") or not key:
+            continue
+        with tempfile.NamedTemporaryFile(suffix=".gpg") as keyfile:
+            try:
+                keyfile.write(base64.b64decode(key))
+            except ValueError:
+                log(f"{path}: GPGKey is not base64")
+                continue
+            keyfile.flush()
+            result = subprocess.run(["flatpak", "remote-add", "--system", "--if-not-exists",
+                                     f"--gpg-import={keyfile.name}", remote, url],
+                                    capture_output=True, text=True, env=FLATPAK_ENV)
+        if result.returncode == 0:
+            urls[remote] = url
+            log(f"Remote {remote} added from {os.path.basename(path)}.")
+        else:
+            log(f"Could not add the remote {remote}: {result.stderr.strip()}")
+
+
+def apps(ref_files=()):
     caches = load_caches()
     order = gc.ordered([c for c in caches.values() if c.get("certificate")], config.device_room())
     chosen = None
@@ -281,6 +340,8 @@ def apps():
             break
         log(f"Cache {cache['name']} does not answer.")
     urls = remote_urls()
+    if chosen:
+        add_remotes(ref_files, urls)
     for remote, origin, path in gc.SOURCES:
         if remote not in urls:
             continue
@@ -293,14 +354,126 @@ def apps():
     return 0
 
 
+# --- Extra data ---------------------------------------------------------------------------
+
+def extra_data_of(remote, ref):
+    """[(sha256, name, size, uri)] of the ref's [Extra Data] (keys uri,
+    name, checksum, size, with the same suffix for each further file)."""
+    result = subprocess.run(["flatpak", "remote-info", "--system", "--show-metadata", remote, ref],
+                            capture_output=True, text=True, env=FLATPAK_ENV)
+    if result.returncode != 0:
+        log(f"Could not read the metadata of {ref} from {remote}: {result.stderr.strip()}")
+        return []
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    try:
+        parser.read_string(result.stdout)
+    except configparser.Error as error:
+        log(f"The metadata of {ref} cannot be read: {error}")
+        return []
+    if not parser.has_section("Extra Data"):
+        return []
+    group = parser["Extra Data"]
+    files = []
+    for key in group:
+        if not key.startswith("uri"):
+            continue
+        suffix = key[3:]
+        uri = group[key]
+        name = group.get("name" + suffix) or urllib.parse.unquote(
+            urllib.parse.urlsplit(uri).path.rsplit("/", 1)[-1])
+        sha256 = group.get("checksum" + suffix, "").lower()
+        try:
+            size = int(group.get("size" + suffix, ""))
+        except ValueError:
+            size = 0
+        if gc.SHA256_RE.match(sha256) and gc.valid_extra_data_name(name) and 0 < size <= gc.EXTRA_DATA_MAX:
+            files.append((sha256, name, size, uri))
+        else:
+            log(f"Extra data {key} of {ref} left out (no valid name, checksum or size).")
+    return files
+
+
+def fetch_from_cache(cache, sha256, name, size, uri, target):
+    """Stream the file from the cache into TARGET; True if it has SIZE bytes."""
+    query = urllib.parse.urlencode({"uri": uri, "size": size})
+    path = f"/extra-data/{sha256}/{urllib.parse.quote(name)}?{query}"
+    connection = http.client.HTTPSConnection(cache["address"], gc.CACHE_PORT, timeout=3600,
+                                             context=gc.tls_context(cache["certificate"]))
+    partial = target + ".part"
+    try:
+        connection.request("GET", path, headers={"User-Agent": "goldfish-os"})
+        response = connection.getresponse()
+        if response.status != 200:
+            log(f"Cache {cache['name']} has no extra data {name}: HTTP {response.status} "
+                f"{response.read(300).decode(errors='replace').strip()}")
+            return False
+        received = 0
+        with open(partial, "wb") as f:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                received += len(chunk)
+                if received > size:
+                    break
+                f.write(chunk)
+        if received != size:
+            log(f"Cache {cache['name']} gave {received} bytes for {name}, not {size}: left out.")
+            return False
+        os.replace(partial, target)
+        return True
+    except (OSError, http.client.HTTPException) as error:
+        log(f"Could not fetch extra data {name} from cache {cache['name']}: {error}")
+        return False
+    finally:
+        connection.close()
+        try:
+            os.remove(partial)
+        except FileNotFoundError:
+            pass
+
+
+def extra_data(directory, specs):
+    """Fetch the extra data of REMOTE:REF from the cache the remote points to."""
+    caches = {c["name"]: c for c in load_caches().values() if c.get("certificate")}
+    chosen = caches.get((gc.read_json(gc.DEVICE_CACHE_STATUS, {}) or {}).get("apps_source", ""))
+    if not chosen:
+        return 0
+    prefix = f"https://{gc.host_port(chosen['address'])}/"
+    urls = remote_urls()
+    for spec in specs:
+        remote, _sep, ref = spec.partition(":")
+        if not urls.get(remote, "").startswith(prefix):
+            continue
+        for sha256, name, size, uri in extra_data_of(remote, ref):
+            target_dir = os.path.join(directory, "extra-data", sha256)
+            target = os.path.join(target_dir, name)
+            if os.path.exists(target):
+                continue
+            if shutil.disk_usage(directory).free < size + 2 * 2 ** 30:
+                log(f"Not enough free space for extra data {name} ({size} bytes).")
+                continue
+            os.makedirs(target_dir, mode=0o700, exist_ok=True)
+            if fetch_from_cache(chosen, sha256, name, size, uri, target):
+                log(f"Extra data {name} of {ref} ({size} bytes) from cache {chosen['name']}.")
+    return 0
+
+
 def main(args):
     if os.geteuid() != 0:
         print("goldfish-cache-client must run as root.", file=sys.stderr)
         return 2
     if args == ["refresh"]:
         return refresh()
-    if args == ["apps"]:
-        return apps()
+    if args[:1] == ["apps"]:
+        return apps(args[1:])
+    if args[:1] == ["extra-data"] and len(args) >= 2:
+        try:
+            return extra_data(args[1], args[2:])
+        except Exception as error:  # noqa: BLE001 - Flatpak then downloads from the publisher
+            log(f"Extra data not fetched from a cache: {error}")
+            return 0
     print(__doc__, file=sys.stderr)
     return 2
 

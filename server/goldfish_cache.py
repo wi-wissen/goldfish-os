@@ -38,6 +38,24 @@ The protocol additions (JSON, see goldfish_server.py for the rest):
                               {"address", "fingerprint", "room", "name"}
     GET  /v1/caches           on the school server, for a paired device (token):
                               {"caches": [{"name", "address", "fingerprint", "room"}]}
+
+Extra data (Flatpak's "extra-data": files an app downloads at installation
+from the absolute URL in its signed commit, for example FlatPark's Concat
+from GitHub; a remote's URL does not change it). On port 47111:
+
+    GET  /extra-data/SHA256/NAME?uri=URL&size=BYTES
+
+The cache fetches the file once from URL (https only, public hosts only, at
+most EXTRA_DATA_MAX bytes), keeps it only if its size and SHA-256 match the
+request, and serves it from then on by SHA256 and NAME. nginx hands the
+request to the fetcher on 127.0.0.1:47113 (part of goldfish-server), which
+answers with X-Accel-Redirect to the stored file. Extra data and the app
+cache together stay below max_size(); the least recently used extra data
+goes first. The cache needs no trust for this: the device puts the file
+into Flatpak's local lookaside (FLATPAK_USER_DIR/extra-data/SHA256/NAME,
+flatpak-dir.c, flatpak_dir_pull_extra_data_to_bytes), and Flatpak checks
+size and SHA-256 against the signed commit (goldfish-cache-client
+extra-data, goldfish-apps).
 """
 
 import hashlib
@@ -48,11 +66,16 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
+import time
+import urllib.parse
 
 import goldfish_server as gs
 
 CACHE_PORT = 47111
 ZOT_PORT = 47112
+FETCH_PORT = 47113                                    # the extra data fetcher, 127.0.0.1 only
+EXTRA_DATA_MAX = 4 * 2 ** 30                          # bytes per extra data file
 
 # --- On the cache (root) ------------------------------------------------------------------
 CACHE_STATE = gs.STATE_DIR + "/cache"                 # configuration of the containers
@@ -62,6 +85,7 @@ CACHE_KEY = CACHE_TLS + "/cache.key"
 CACHE_DATA = "/var/cache/goldfish-server"
 APPS_DATA = CACHE_DATA + "/apps"                      # nginx's proxy_cache
 IMAGE_DATA = CACHE_DATA + "/image"                    # zot's storage
+EXTRA_DATA = CACHE_DATA + "/extra-data"               # extra data: SHA256/NAME (root, world-readable)
 CACHE_STATUS = gs.STATE_DIR + "/cache-status.json"    # world-readable: Device setup shows it
 CACHES_ON_SERVER = gs.STATE_DIR + "/caches.json"      # on the school server: the announced caches (world-readable)
 TEMPLATES = "/usr/share/goldfish-server/cache"
@@ -241,11 +265,15 @@ def ipv6_available():
         return False
 
 
-def max_size():
-    """At most half of the file system for the app cache."""
+def max_size_gib():
+    """At most half of the file system for the app cache and the extra data."""
     os.makedirs(CACHE_DATA, exist_ok=True)
     stat = os.statvfs(CACHE_DATA)
-    return f"{max(5, stat.f_blocks * stat.f_frsize // 2 // 2 ** 30)}g"
+    return max(5, stat.f_blocks * stat.f_frsize // 2 // 2 ** 30)
+
+
+def max_size():
+    return f"{max_size_gib()}g"
 
 
 def write_configs(templates=TEMPLATES):
@@ -253,6 +281,7 @@ def write_configs(templates=TEMPLATES):
     os.makedirs(CACHE_STATE, mode=0o755, exist_ok=True)
     for path in (APPS_DATA, IMAGE_DATA):
         os.makedirs(path, mode=0o700, exist_ok=True)
+    os.makedirs(EXTRA_DATA, mode=0o755, exist_ok=True)
     os.chown(APPS_DATA, NGINX_UID, NGINX_UID)
     os.chmod(CACHE_DATA, 0o755)
     with open(os.path.join(templates, "nginx.conf"), encoding="utf-8") as f:
@@ -324,9 +353,196 @@ def write_status():
     os.makedirs(CACHE_DATA, exist_ok=True)
     stat = os.statvfs(CACHE_DATA)
     data = {"used": disk_usage(CACHE_DATA), "free": stat.f_bavail * stat.f_frsize,
-            "image": disk_usage(IMAGE_DATA), "apps": disk_usage(APPS_DATA)}
+            "image": disk_usage(IMAGE_DATA), "apps": disk_usage(APPS_DATA) + disk_usage(EXTRA_DATA)}
     write_text(CACHE_STATUS, json.dumps(data) + "\n")
     return data
+
+
+# --- On the cache: extra data ---------------------------------------------------------------
+
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def valid_extra_data_name(name):
+    """The rule of Flatpak's lookaside: no empty name, ".", ".." or "/"."""
+    return (bool(name) and name not in (".", "..") and "/" not in name and len(name) <= 255
+            and not any(ord(c) < 32 or ord(c) == 127 for c in name))
+
+
+def public_host(host):
+    """True if every address of HOST is a public one (the fetcher never
+    reaches the school's own network or the cache itself)."""
+    try:
+        infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        return False
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0].split("%")[0])
+        if not address.is_global:
+            return False
+    return bool(infos)
+
+
+def check_source_url(url):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise ValueError(f"not an https URL: {url}")
+    if not public_host(parts.hostname):
+        raise ValueError(f"not a public host: {parts.hostname}")
+
+
+def extra_data_path(sha256, name):
+    return os.path.join(EXTRA_DATA, sha256, name)
+
+
+def extra_data_files():
+    """[(mtime, size, path)] of the stored extra data, oldest first."""
+    files = []
+    for root, _dirs, names in os.walk(EXTRA_DATA):
+        for name in names:
+            path = os.path.join(root, name)
+            try:
+                stat = os.lstat(path)
+            except OSError:
+                continue
+            files.append((stat.st_mtime, stat.st_blocks * 512, path))
+    return sorted(files)
+
+
+def make_room(size, log=print):
+    """Remove the least recently used extra data until SIZE more bytes fit
+    below max_size() together with the app cache. False if they cannot."""
+    limit = max_size_gib() * 2 ** 30
+    files = extra_data_files()
+    used = disk_usage(APPS_DATA) + sum(f[1] for f in files)
+    for _mtime, blocks, path in files:
+        if used + size <= limit:
+            break
+        if os.path.basename(path).startswith(".fetch-"):
+            continue
+        os.remove(path)
+        try:
+            os.rmdir(os.path.dirname(path))
+        except OSError:
+            pass
+        used -= blocks
+        log(f"Extra data removed to make room: {path}")
+    stat = os.statvfs(CACHE_DATA)
+    return used + size <= limit and size < stat.f_bavail * stat.f_frsize
+
+
+def fetch_extra_data(sha256, name, url, size, log=print):
+    """Download URL into the store as SHA256/NAME; keep it only if it has
+    SIZE bytes and that SHA-256. Raises ValueError or OSError."""
+    import ssl
+    import urllib.request
+
+    class Redirects(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            check_source_url(newurl)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    check_source_url(url)
+    if not make_room(size, log):
+        raise ValueError("no room in the cache")
+    directory = os.path.join(EXTRA_DATA, sha256)
+    os.makedirs(directory, mode=0o755, exist_ok=True)
+    temporary = os.path.join(directory, f".fetch-{os.getpid()}-{threading.get_ident()}")
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()), Redirects())
+    request = urllib.request.Request(url, headers={"User-Agent": "goldfish-os"})
+    digest = hashlib.sha256()
+    received = 0
+    try:
+        with opener.open(request, timeout=60) as response, open(temporary, "wb") as f:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                received += len(chunk)
+                if received > size:
+                    raise ValueError(f"{url} is larger than {size} bytes")
+                digest.update(chunk)
+                f.write(chunk)
+        if received != size:
+            raise ValueError(f"{url} has {received} bytes, not {size}")
+        if digest.hexdigest() != sha256:
+            raise ValueError(f"{url} has the SHA-256 {digest.hexdigest()}, not {sha256}")
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, extra_data_path(sha256, name))
+    finally:
+        try:
+            os.remove(temporary)
+        except FileNotFoundError:
+            pass
+        try:
+            os.rmdir(directory)  # only if empty (the fetch failed)
+        except OSError:
+            pass
+    log(f"Extra data {name} ({sha256[:12]}) fetched from {urllib.parse.urlsplit(url).hostname}: {size} bytes")
+
+
+def start_extra_data_fetcher(log=print):
+    """The fetcher behind nginx's /extra-data/ (127.0.0.1:FETCH_PORT), in
+    a thread of goldfish-server. Answers with X-Accel-Redirect to the stored
+    file, after fetching it if it is not there yet."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    locks = {}
+    locks_lock = threading.Lock()
+
+    class Fetcher(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def fail(self, code, text):
+            log(f"Extra data {self.path.split('?')[0]}: {text}")
+            body = (text + "\n").encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            parts = urllib.parse.urlsplit(self.path)
+            pieces = parts.path.split("/")
+            if len(pieces) != 4 or pieces[1] != "extra-data":
+                return self.fail(404, "not found")
+            sha256, name = pieces[2], urllib.parse.unquote(pieces[3])
+            if not SHA256_RE.match(sha256) or not valid_extra_data_name(name):
+                return self.fail(404, "not found")
+            query = urllib.parse.parse_qs(parts.query)
+            path = extra_data_path(sha256, name)
+            with locks_lock:
+                lock = locks.setdefault(sha256 + "/" + name, threading.Lock())
+            with lock:
+                if not os.path.isfile(path):
+                    try:
+                        url = query["uri"][0]
+                        size = int(query["size"][0])
+                    except (KeyError, IndexError, ValueError):
+                        return self.fail(404, "not in the cache (no uri and size given)")
+                    if not 0 < size <= EXTRA_DATA_MAX:
+                        return self.fail(404, f"size {size} not allowed")
+                    try:
+                        fetch_extra_data(sha256, name, url, size, log)
+                    except (OSError, ValueError) as error:
+                        return self.fail(502, f"could not fetch: {error}")
+                now = time.time()
+                os.utime(path, (now, now))  # least recently used goes first
+            self.send_response(200)
+            self.send_header("X-Accel-Redirect", f"/extra-data-files/{sha256}/{urllib.parse.quote(name)}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_HEAD = do_GET
+
+    os.makedirs(EXTRA_DATA, mode=0o755, exist_ok=True)
+    server = ThreadingHTTPServer(("127.0.0.1", FETCH_PORT), Fetcher)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    log(f"Extra data fetcher on 127.0.0.1:{FETCH_PORT}.")
+    return server
 
 
 # --- On the school server: the list of caches -----------------------------------------------
