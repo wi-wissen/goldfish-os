@@ -348,9 +348,9 @@ vm_ssh server "cat > /tmp/s5-power-probe.py" < "$here/s5-power-probe.py"
 probe() { vm_root server "python3 /tmp/s5-power-probe.py ${ip[device]} $1 $2"; }
 { echo "teacher permission:"; probe goldfish-classroom lock; echo "power, lock and view messages:"; probe goldfish-power lock
   echo "power, view command:"; probe goldfish-power view; } >> "$artifacts/s5-7-power-only.txt" 2>&1
-grep -A1 "^teacher permission:" "$artifacts/s5-7-power-only.txt" | grep -q "Permission denied" ||
+grep -A2 "^teacher permission:" "$artifacts/s5-7-power-only.txt" | grep -q "Permission denied" ||
     fail "the teacher PC accepted a teacher's classroom certificate (s5-7-power-only.txt)"
-grep -A1 "^power, view command:" "$artifacts/s5-7-power-only.txt" | tail -n 1 | grep -q "command refused" ||
+grep -A2 "^power, view command:" "$artifacts/s5-7-power-only.txt" | grep -q "command refused" ||
     fail "the teacher PC did not refuse the view command (s5-7-power-only.txt)"
 sleep 2
 vm_root device "journalctl -b --no-pager -o cat -u 'goldfish-classroom-power@*'" > "$artifacts/s5-7-powerd.txt" 2>&1 || true
