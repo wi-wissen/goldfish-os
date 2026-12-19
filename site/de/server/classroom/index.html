@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Klassenraum <em>mit Anmeldung</em>.</h1>
-      <p class="lead">Mit einem Schulserver bleibt der Schulschlüssel auf dem Server. Lehrer:innen brauchen kein Admin-Passwort mehr, und der Admin schaltet die Geräte vom Schreibtisch aus.</p>
+      <p class="lead">Mit einem Schulserver öffnen Lehrer:innen die Klassenraum-App mit ihrer Anmeldung, und der Admin schaltet die Geräte vom Schreibtisch aus. Alles andere geht wie bisher, auch ohne den Server.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,7 +104,7 @@
           <li class="card text-only" id="key">
             <div>
               <h3>Den Schulschlüssel auf den Server <span class="optional">Admin, einmal</span></h3>
-              <p><a href="../../../de/config/classroom/"><code>classroom.json</code></a> auf dem Schulserver einlesen (<em>Vom Stick einlesen</em>). Die anderen Geräte bekommen vom Server, was sie brauchen; der Schlüssel selbst bleibt dort.</p>
+              <p><a href="../../../de/config/classroom/"><code>classroom.json</code></a> auf dem Schulserver einlesen (<em>Vom Stick einlesen</em>). Jedes Gerät behält seinen Schlüssel wie bisher.</p>
             </div>
           </li>
           <li class="card" id="open">
@@ -112,6 +112,7 @@
               <h3>Anmelden, Klassenraum öffnen</h3>
               <p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden, dann <strong>Klassenraum</strong> öffnen: Die Bildschirme des Raums erscheinen, ohne Admin-Passwort.</p>
               <p>Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen bekommen die Berechtigung nie.</p>
+              <p>Ohne Anmeldung, und wenn der Server aus ist, öffnet das <strong>Admin-Passwort</strong> <em>Klassenraum</em> wie bisher. Ein Lehrerrechner braucht beides nicht.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/classroom-teacher-1180.webp" data-zoom="server">
@@ -170,7 +171,7 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Einschalten braucht Wake-on-LAN in der Firmware des Geräts und ein Netzwerkkabel. Alles geht nur für Geräte im Netz des Servers.</p>
+          <p>Einschalten braucht Wake-on-LAN in der Firmware des Geräts und ein Netzwerkkabel. Alles geht nur für Geräte im Netz des Servers. Ein Lehrerrechner nimmt vom Server nur diese Befehle an.</p>
         </div>
         <p class="note">Weiter: <a href="../../../de/server/backup/">Sicherung</a></p>
       </div>
