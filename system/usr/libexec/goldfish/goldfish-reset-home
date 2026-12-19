@@ -136,8 +136,17 @@ fi
 # screen leaves locked accounts out of its list, so "Schule" could not be
 # chosen there after logging out. Clicking it signs in without a password
 # through /etc/security/sepermit.conf (see build/30-system.sh).
+# usermod --password also writes today as the day of the last change; chage
+# empties that and the other expiry fields again. shadow-utils 4.20 (Fedora
+# 45) removed the minimum password age and with it chage's option --mindays
+# (it always empties that field now); the option is passed only where chage
+# still has it.
 if [ "$(getent shadow "$user" | cut -d: -f2)" != '*' ]; then
-    if usermod --password '*' "$user" && chage --lastday -1 --mindays -1 --maxdays -1 --warndays -1 --inactive -1 --expiredate -1 "$user"; then
+    aging=(--lastday -1 --maxdays -1 --warndays -1 --inactive -1 --expiredate -1)
+    if chage --help 2>&1 | grep -q -e --mindays; then
+        aging+=(--mindays -1)
+    fi
+    if usermod --password '*' "$user" && chage "${aging[@]}" "$user"; then
         echo "Password of ${user} set to '*' (no password matches)."
     else
         warn "could not lock the password of ${user}."
