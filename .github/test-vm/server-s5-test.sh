@@ -282,7 +282,7 @@ site_shot second pupil-gesperrt
 s5_click_text device entsperren s5-4-before-unlock.png || fail "the button \"Alle entsperren\" was not found"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b false" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b false" ] || fail "r12-03 is not unlocked again"
-vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroom'" > "$artifacts/s5-4-pupil-ssh.txt" 2>&1 || true
+vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroo[m]'" > "$artifacts/s5-4-pupil-ssh.txt" 2>&1 || true
 grep -q "ED25519-CERT.*CA ED25519 ${school_fp}" "$artifacts/s5-4-pupil-ssh.txt" ||
     vm_root second "journalctl --disk-usage; journalctl --list-boots --no-pager | tail -n 3; journalctl -b --no-pager -o short-monotonic | grep -i 'ssh\|classroom' | tail -n 60" >> "$artifacts/s5-4-pupil-ssh.txt" 2>&1 || true
 grep -q "ED25519-CERT.*CA ED25519 ${school_fp}" "$artifacts/s5-4-pupil-ssh.txt" || fail "r12-03 did not accept the app's connection with the certificate (s5-4-pupil-ssh.txt)"
@@ -336,7 +336,7 @@ summary=$(vm_root device "python3 /root/classroom-probe.py link ${pupil} ${ip[se
 echo "$summary" >> "$artifacts/s5-7-teacher-pc.txt"
 python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if 'connected' in s['types'] and True in s['locked'] and s['locked'][-1] is False else 1)" "$summary" ||
     fail "the teacher PC did not lock and unlock r12-03 with the school key (s5-7-teacher-pc.txt)"
-vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroom' | tail -n 1" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || true
+vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroo[m]' | tail -n 1" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || true
 tail -n 1 "$artifacts/s5-7-teacher-pc.txt" | grep -q "ssh2: ED25519 ${school_fp}" || fail "r12-03 did not accept the teacher PC with the school key itself (s5-7-teacher-pc.txt)"
 # Power only on the teacher PC: the server's certificate for goldfish-power,
 # nothing of the pupil side, no teacher permission.
@@ -487,7 +487,7 @@ screenshot second pupil-gesperrt-server-aus.png
 s5_click_text device entsperren s5-8-before-unlock.png || fail "the button \"Alle entsperren\" was not found"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b false" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b false" ] || fail "r12-03 is not unlocked again"
-vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroom' | tail -n 3" > "$artifacts/s5-8-pupil-ssh.txt" 2>&1 || true
+vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroo[m]' | tail -n 3" > "$artifacts/s5-8-pupil-ssh.txt" 2>&1 || true
 tail -n 1 "$artifacts/s5-8-pupil-ssh.txt" | grep -q "ssh2: ED25519 ${school_fp}" || fail "r12-03 did not accept the app with the school key itself (s5-8-pupil-ssh.txt)"
 vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules" || fail "the admin password left a permission on r12-02"
 s5_app_stop
