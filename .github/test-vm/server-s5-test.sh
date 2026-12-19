@@ -610,7 +610,9 @@ pass "power from Geräte: the row menu (app-geraete-menue.png); Update jetzt lad
 
 log "S5 check 10: no systemd ordering cycle in any boot"
 for vm in server device second; do
-    vm_root "$vm" "journalctl --no-pager -o short-monotonic | grep -i 'ordering cycle'" > "$artifacts/s5-10-cycles-$vm.txt" 2>&1 || true
+    # Only systemd's own messages (system and user managers): the journal also
+    # holds sudo's record of this very command line.
+    vm_root "$vm" "journalctl --no-pager -o short-monotonic -t systemd | grep -i 'ordering cycle'" > "$artifacts/s5-10-cycles-$vm.txt" 2>&1 || true
     [ ! -s "$artifacts/s5-10-cycles-$vm.txt" ] || fail "systemd found an ordering cycle on ${vm} (s5-10-cycles-$vm.txt)"
     boots=$(vm_root "$vm" "journalctl --list-boots --no-pager -q | wc -l")
     log "${vm}: ${boots} boots, no ordering cycle"
