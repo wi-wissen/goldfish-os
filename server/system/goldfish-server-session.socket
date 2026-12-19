@@ -1,0 +1,16 @@
+# The sign-in of a person at the school server, for Meine Dateien and the
+# app Schulserver in teacher mode in the session of the shared account
+# schule (server/goldfish-server-session). The device's token and the
+# person's session token stay with root.
+[Unit]
+Description=Goldfish OS: sign-in at the school server
+
+[Socket]
+ListenStream=/run/goldfish-server-session.sock
+SocketUser=root
+SocketGroup=schule
+SocketMode=0660
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

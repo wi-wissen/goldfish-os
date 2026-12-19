@@ -186,7 +186,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
-          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
+            smbclient tesseract-ocr tesseract-ocr-deu python3-pil
           ls -l /dev/kvm
 
       - name: Screenshots of the editor of server.json
