@@ -53,6 +53,10 @@ def section(scope):
     return menu
 
 
+SESSION_MANAGER = "org.gnome.SessionManager"
+INHIBIT_IDLE = 8    # org.gnome.SessionManager.Inhibit: the session does not become idle
+
+
 class ShowControls:
     def __init__(self, window):
         self.window = window
@@ -180,12 +184,30 @@ class ShowControls:
         watch = GLib.io_add_watch(ours.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                                   self.on_sender_data)
         self.sender = {"process": process, "sock": ours, "reader": gc.Reader(), "watch": watch}
-        # The teacher talks and touches nothing: the screen must not go
-        # dark meanwhile (a dark screen sends no pictures).
-        application = self.window.get_application()
-        if application and not self.inhibited:
-            self.inhibited = application.inhibit(self.window, Gtk.ApplicationInhibitFlags.IDLE,
-                                                 tr("The screen is shown", "Bildschirm wird gezeigt"))
+        self.keep_awake(True)
+
+    def keep_awake(self, on):
+        """The teacher talks and touches nothing: the screen must not go
+        dark meanwhile (a dark screen sends no pictures). An idle inhibitor
+        of the session manager, held while the sending side runs; it also
+        goes when the app ends."""
+        if on == bool(self.inhibited):
+            return
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            if on:
+                reply = bus.call_sync(
+                    SESSION_MANAGER, "/org/gnome/SessionManager", SESSION_MANAGER, "Inhibit",
+                    GLib.Variant("(susu)", ("io.github.wi_wissen.GoldfishOS.Classroom", 0,
+                                            tr("The screen is shown", "Bildschirm wird gezeigt"), INHIBIT_IDLE)),
+                    GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 2000, None)
+                self.inhibited = reply.unpack()[0]
+            else:
+                cookie, self.inhibited = self.inhibited, 0
+                bus.call_sync(SESSION_MANAGER, "/org/gnome/SessionManager", SESSION_MANAGER, "Uninhibit",
+                              GLib.Variant("(u)", (cookie,)), None, Gio.DBusCallFlags.NONE, 2000, None)
+        except GLib.Error as error:
+            print(f"show: the screen may go dark: {error.message}", file=sys.stderr)
 
     def on_sender_data(self, _fd, _condition):
         sender = self.sender
@@ -221,9 +243,7 @@ class ShowControls:
     def stop_sender(self):
         sender, self.sender = self.sender, None
         self.listening, self.viewers = False, 0
-        if self.inhibited:
-            self.window.get_application().uninhibit(self.inhibited)
-            self.inhibited = 0
+        self.keep_awake(False)
         if self.restart_id:
             GLib.source_remove(self.restart_id)
             self.restart_id = 0

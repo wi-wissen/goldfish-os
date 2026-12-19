@@ -636,7 +636,7 @@ measure scroll-16 16 30
 sleep 2
 measure scroll-32 32 20
 screenshot teacher 11-scroll.png
-as_schule teacher "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig --method org.freedesktop.DBus.Properties.Get org.gnome.Mutter.DisplayConfig PowerSaveMode; gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-path /org/gnome/Mutter/IdleMonitor/Core --method org.gnome.Mutter.IdleMonitor.GetIdletime; journalctl --user --no-pager -n 80 -o short-monotonic" > "$artifacts/11-teacher.txt" 2>&1 || true
+as_schule teacher "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig --method org.freedesktop.DBus.Properties.Get org.gnome.Mutter.DisplayConfig PowerSaveMode; gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-path /org/gnome/Mutter/IdleMonitor/Core --method org.gnome.Mutter.IdleMonitor.GetIdletime" > "$artifacts/11-teacher.txt" 2>&1 || true
 stop_unit teacher goldfish-test-scroll
 stop_unit teacher goldfish-test-sender
 read -r _ still_cpu still_rate _ _ still_errors size <<< "$(summary still-16)"
@@ -661,6 +661,9 @@ else
 fi
 
 # --- 12. The teacher PC restarts ----------------------------------------------------------
+
+# The teacher PC's journal so far (its restart follows).
+vm_root teacher "journalctl --no-pager -o short-monotonic _UID=1000 | grep -i -E 'classroom|capture|show|inhibit|Traceback|Error' | tail -n 300" > "$artifacts/journal-teacher-before-restart.log" 2>&1 || true
 
 log "check 12: the teacher PC restarts while it shows its screen"
 app_cmd "show fullscreen"
