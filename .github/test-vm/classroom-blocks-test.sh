@@ -189,7 +189,8 @@ cr_mtp_plug() {
     monitor "device_add usb-mtp,bus=xhci.0,id=crmtp,rootdir=${work}/mtp-root,desc=GoldPhone,readonly=on"
 }
 cr_mtp_uri() { as_schule "gio mount -li 2> /dev/null | sed -n 's/^ *activation_root=\(mtp:.*\)/\1/p' | head -n 1" || true; }
-cr_mtp_mounted() { as_schule "gio mount -l 2> /dev/null | grep -c -- '-> mtp://'; true" | tail -n 1; }
+# 1 if schule has an MTP device mounted (gvfs lists the mount twice), else 0.
+cr_mtp_mounted() { as_schule "gio mount -l 2> /dev/null | grep -q -- '-> mtp://' && echo 1 || echo 0" | tail -n 1; }
 
 cr_32p() {
     log "check 32p: \"Mediengeräte gesperrt\" (MTP, PTP)"
