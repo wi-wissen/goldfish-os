@@ -105,7 +105,7 @@
         <div class="card prose">
           <p>The <strong>school server</strong> is a Goldfish device with the role <em>Schulserver</em>. The devices of the school report to it, and its app <strong>Schulserver</strong> lists them (page <em>Geräte</em>, with export as CSV). <code>server.json</code> holds the <strong>pairing key</strong>: <strong>one key for the whole school</strong>, the same on every stick. With pictures, step by step: <a href="../../server/connect/">Set up the school server and connect devices</a>.</p>
           <p><strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href="#editor">editor on this page</a> (or in the <a href="../editor.html#en">editor with all files</a>), or with <code>openssl rand -base64 32</code>, and put the same file on every installer stick of the school.</p>
-          <p><strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only. The server never hands the file out.</p>
+          <p><strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only, and a device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away. The server never hands the file out.</p>
           <p class="without"><b>Without the file:</b> No pairing by key: a device pairs only by hand in Device setup, with the server's admin password, and no device takes the role of the school server by itself.</p>
         </div>
       </div>

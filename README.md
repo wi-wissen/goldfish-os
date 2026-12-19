@@ -361,8 +361,8 @@ The checklist for a test on real hardware is
   holds one Ed25519 key for the whole school, generated once in the configuration
   editor (*Generate key*, Web Crypto in the browser) or with `ssh-keygen`. Every device
   stores it as `/etc/goldfish/config/classroom.json` and `/run/goldfish-classroom/key`,
-  both readable by root only; `schule` cannot read it. Protecting it against a disk
-  taken out of the computer is not a goal (see the firmware password above).
+  both readable by root only; `schule` cannot read it. On a device with a TPM 2.0 the
+  file on the disk is encrypted (see [Secrets on the disk](#secrets-on-the-disk)).
 - **Who may use the app.** The app runs unprivileged; it reaches the devices through a
   root helper started with `pkexec` (polkit action
   `io.github.wi_wissen.GoldfishOS.classroom`). On the teacher PC of a room (`"role":
@@ -667,7 +667,8 @@ The version, the build date and the Git commit are recorded
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
 survives updates: `/etc/hostname`, the admin account, the NetworkManager connection
-`goldfish-wifi` (with the Wi-Fi password, readable by root only),
+`goldfish-wifi` (with the Wi-Fi password, readable by root only; encrypted on a device
+with a TPM 2.0, see [Secrets on the disk](#secrets-on-the-disk)),
 `/etc/goldfish/config/` (the configuration package without `admin.json` and without
 the Wi-Fi password), `/var/lib/goldfish/printers-state.json` (the printer queues it set up),
 the Firefox policy in `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/`, `/var/lib/goldfish/update-state.json`, the
@@ -785,7 +786,8 @@ What happens to the files:
   `server.json` mode 0600, root only): `admin.json` is never
   stored, its password only sets the account and the boot menu, and `network.json` is
   stored without `wifi.password`, which is only in NetworkManager's connection file
-  (mode 0600, root), so that `schule` cannot read it.
+  (mode 0600, root), so that `schule` cannot read it. On a device with a TPM 2.0 the
+  secrets are encrypted on the disk (see [Secrets on the disk](#secrets-on-the-disk)).
 - **Later, on one device**: *Device setup* (admin) shows the applied package and changes
   name, Wi-Fi, admin password, bookmarks and wallpaper. *Read from stick* applies the
   files of an installer stick: every file except `device.json` (a stick names one
@@ -1159,6 +1161,52 @@ downloads it from the publisher as before. So with a cache, the hosts of the ext
 (`github.com`, `release-assets.githubusercontent.com` for Concat) must be let through
 by the web filter for the cache device.
 
+## Secrets on the disk
+
+A disk taken out of a device gives nothing, if the device has a TPM 2.0: the secrets it
+holds are encrypted with a key that never leaves the TPM. Nothing has to be set up,
+typed or decided. A device without a TPM 2.0 keeps them as plain files that only root
+can read, as before, and works the same.
+
+**What this protects against, and what not.** It protects against a removed disk. It
+does not protect against someone who starts the device itself from another medium (the
+TPM opens the files for any system started on that device): set a firmware password and
+switch off booting from USB, see [Known limits](#known-limits).
+
+| Secret | Without a TPM 2.0 | With a TPM 2.0 |
+| --- | --- | --- |
+| Wi-Fi connection with its password | `/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection` | `/etc/goldfish/wifi.nmconnection.cred`; at every boot `goldfish-secrets.service` writes it to `/run/NetworkManager/system-connections/` (memory) before NetworkManager starts |
+| School key of the classroom management | `/etc/goldfish/config/classroom.json` | `/etc/goldfish/config/classroom.json.cred` |
+| School pairing key | `/etc/goldfish/config/server.json` | `/etc/goldfish/config/server.json.cred` |
+| The device's token of its pairing | `/var/lib/goldfish/server/pairing.json` | `/var/lib/goldfish/server/pairing.json.cred` |
+
+The admin password is on a device only as hashes (`/etc/shadow`, the boot menu's
+`/boot/grub2/user.cfg`). Not encrypted: what only a school server holds (accounts,
+Samba's database, TLS keys, the pupils' files) and the SSH host key.
+
+- **How.** `systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=`, systemd's own tool,
+  in `goldfish_secrets.py` (`/usr/lib/goldfish/`), which all programs read and write
+  these files with. The files are bound to the device's TPM and to nothing else, so
+  firmware and system updates and switching Secure Boot change nothing.
+  `sudo /usr/libexec/goldfish/goldfish-secrets status` shows the state of each file.
+- **Installation.** On a device with a TPM 2.0 the installer writes the files with
+  passwords and keys for the first boot to the new disk only in encrypted form.
+  Without one they are plain until the first boot has applied them, which overwrites
+  and removes them.
+- **Devices that are already installed** are changed over by themselves, at a boot
+  after an update: the plain files are encrypted, overwritten and removed. Blocks of
+  the earlier plain files may remain on the disk; for certainty, install the device
+  again or change the Wi-Fi password and the keys.
+- **Not at the first boot after the update.** An update keeps the previous system on
+  the disk, and the device can start it again. While that previous system could not
+  read encrypted files (it is from before this feature, or its systemd is older than
+  262 while the new one's is not), the files stay plain; they are encrypted at the
+  first boot after the update that follows.
+- **If the TPM is lost** (cleared in the firmware settings, which some firmware updates
+  also do, or a new main board): the device starts normally, but without Wi-Fi, school
+  key and pairing. Sign in as `admin` (that password is not affected), plug in the
+  installer stick and press *Read from stick* in *Device setup*.
+
 ## Installer stick
 
 The workflow [`build-stick`](.github/workflows/build-stick.yml) builds two stick images
@@ -1400,7 +1448,8 @@ Design notes:
   time, pinned by version and checksum. If that site no longer offers the pinned
   version, the build fails until `build/50-desktop.sh` names a newer one.
 - **Booting from another stick.** All protection ends if someone starts the computer
-  from their own USB stick. Set a firmware (BIOS/UEFI) password and switch off booting
+  from their own USB stick, including the encryption of the
+  [secrets on the disk](#secrets-on-the-disk). Set a firmware (BIOS/UEFI) password and switch off booting
   from USB in the firmware settings of every device.
 - **Boot screen in the VM test.** The Goldfish watermark is checked in the initramfs,
   but the test does not take a screenshot of the boot screen: it starts without the

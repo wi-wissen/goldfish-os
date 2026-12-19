@@ -104,7 +104,7 @@
         </div>
         <div class="card prose">
           <p>The Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, "Enterprise") is not supported.</p>
-          <p>The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read.</p>
+          <p>The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read. A device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away.</p>
           <p class="without"><b>Without the file:</b> Network cable only (the same without <code>wifi</code>).</p>
         </div>
       </div>
