@@ -119,7 +119,7 @@ def key_proof(entry, key):
 def from_server():
     """The school server's list of caches, or None if this device is not
     paired with a school server or it cannot be reached."""
-    pairing = gc.read_json(gs.PAIRING)
+    pairing = gs.read_pairing()
     if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
         return None
     try:
@@ -250,7 +250,7 @@ def status(order, apps_source=None):
 def announce_self():
     """A device with the cache role that is paired with the school server
     tells it its address and fingerprint (or that the role is off)."""
-    pairing = gc.read_json(gs.PAIRING)
+    pairing = gs.read_pairing()
     if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
         return
     is_cache = roles()["cache"]

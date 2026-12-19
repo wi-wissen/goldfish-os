@@ -43,10 +43,52 @@ label var_lib_t "$var/lib/goldfish"
 # Only root may read this directory: admin.json and network.json hold passwords.
 install -d -m 0700 "$var/lib/goldfish/setup"
 label var_lib_t "$var/lib/goldfish/setup"
+# On a device with a TPM 2.0 the files with secrets go to the disk encrypted
+# (NAME.cred, systemd-creds with the TPM's key and no PCR, as
+# goldfish_secrets.py of the image does it): the passwords and keys are
+# never on the new disk in plain form, and goldfish-apply-setup --setup
+# opens them at the first boot. Only if the installed system can read them:
+# it has goldfish_secrets.py, and its systemd is not older than 262 while
+# this live system's is not (since 262 systemd-creds writes a form older
+# versions do not read). Otherwise, and without a TPM 2.0, the files are
+# plain and the first boot overwrites and removes them, as before.
+systemd_major() { # root directory
+    local lib
+    lib=$(echo "$1"/usr/lib64/systemd/libsystemd-shared-*.so)
+    lib=${lib##*/libsystemd-shared-}
+    lib=${lib%%[!0-9]*}
+    echo "${lib:-0}"
+}
+deploy=$(echo "$mnt"/ostree/deploy/*/deploy/*.0)
+encrypt=false
+if [ "$(cat /sys/class/tpm/tpm0/tpm_version_major 2> /dev/null)" = 2 ] && [ -e /dev/tpmrm0 ] &&
+    command -v systemd-creds > /dev/null && [ -f "$deploy/usr/lib/goldfish/goldfish_secrets.py" ]; then
+    live=$(systemd_major "") installed=$(systemd_major "$deploy")
+    echo "TPM 2.0 found; systemd ${live} here, ${installed} in the installed system"
+    if [ "$installed" -gt 0 ] && { [ "$live" -lt 262 ] || [ "$installed" -ge 262 ]; }; then
+        encrypt=true
+    fi
+fi
+sealed=/run/goldfish-installer/sealed
 for file in "$setup"/*; do
     [ -f "$file" ] || continue
-    install -m 0600 "$file" "$var/lib/goldfish/setup/${file##*/}"
-    label var_lib_t "$var/lib/goldfish/setup/${file##*/}"
+    name=${file##*/}
+    case "$name" in
+        admin.json | network.json | classroom.json | server.json | goldfish.env)
+            if $encrypt && systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name="$name" "$file" "$sealed" &&
+                systemd-creds decrypt --name="$name" "$sealed" - | cmp -s - "$file"; then
+                install -m 0600 "$sealed" "$var/lib/goldfish/setup/${name}.cred"
+                label var_lib_t "$var/lib/goldfish/setup/${name}.cred"
+                rm -f "$sealed"
+                echo "${name}: encrypted with the TPM"
+                continue
+            fi
+            rm -f "$sealed"
+            echo "${name}: plain (removed at the first boot)"
+            ;;
+    esac
+    install -m 0600 "$file" "$var/lib/goldfish/setup/$name"
+    label var_lib_t "$var/lib/goldfish/setup/$name"
 done
 test -f "$var/lib/goldfish/setup/device.json"
 ls -la "$var/lib/goldfish/setup"

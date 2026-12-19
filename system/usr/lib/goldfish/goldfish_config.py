@@ -62,6 +62,9 @@ TOPICS = ("device", "network", "admin", "apps", "desktop", "rooms", "netdrives",
 # Topics written to CONFIG_DIR (admin never is; network without the Wi-Fi
 # password, see stored_network; classroom readable by root only).
 STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives", "classroom", "server")
+# Stored topics that are secrets: root only, and encrypted with the device's
+# TPM 2.0 where it has one (goldfish_secrets).
+SECRET_TOPICS = ("classroom", "server")
 # The roles of device.json: "teacher" marks the teacher PC of a room
 # (classroom management without a password, not shown to others).
 ROLES = ("teacher", "pupil")
@@ -832,12 +835,29 @@ def write_file(path, data, mode=0o644):
 # --- The applied configuration on the device ------------------------------------------
 
 def load_applied(topic, config_dir=CONFIG_DIR):
-    """The applied file of TOPIC as data, or None (missing or unreadable)."""
+    """The applied file of TOPIC as data, or None (missing or unreadable).
+    The secret files may be encrypted with the device's TPM
+    (goldfish_secrets)."""
+    path = os.path.join(config_dir, f"{topic}.json")
     try:
-        with open(os.path.join(config_dir, f"{topic}.json"), "rb") as f:
-            return parse(f"{topic}.json", f.read()).data
+        if topic in SECRET_TOPICS:
+            import goldfish_secrets
+            text = goldfish_secrets.read(path)
+            if text is None:
+                return None
+        else:
+            with open(path, "rb") as f:
+                text = f.read()
+        return parse(f"{topic}.json", text).data
     except (OSError, ConfigError):
         return None
+
+
+def write_secret_file(path, data):
+    """Write DATA as JSON for root only: encrypted with the device's TPM
+    where it has one (goldfish_secrets), otherwise plain with mode 0600."""
+    import goldfish_secrets
+    return goldfish_secrets.write(path, dumps(data).encode(), 0o600)
 
 
 def device_room(config_dir=CONFIG_DIR):

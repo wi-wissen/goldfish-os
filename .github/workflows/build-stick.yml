@@ -332,6 +332,8 @@ jobs:
         include:
           - mode: stick
             artifact: goldfish-installer
+          - mode: tpm
+            artifact: goldfish-installer
           - mode: network
             artifact: goldfish-netinstaller
           - mode: refuse
@@ -358,7 +360,7 @@ jobs:
           # answers 403; the Ubuntu indexes are fetched all the same.
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf socat mtools fdisk xz-utils jq skopeo python3-pil \
-            squashfs-tools e2fsprogs
+            squashfs-tools e2fsprogs swtpm
           ls -l /dev/kvm
 
       - name: Download stick image

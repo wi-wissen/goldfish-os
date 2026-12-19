@@ -125,6 +125,12 @@ fail() {
     exit 1
 }
 
+# MODE tpm is MODE stick in a VM with a TPM 2.0 (swtpm).
+tpm=false
+if [ "$mode" = tpm ]; then
+    tpm=true
+    mode=stick
+fi
 case "$mode" in
     stick) expected_name=r204-07 room=r204 number=07 ;;
     network) expected_name=vr1-03 room=vr1 number=03 ;;
@@ -412,6 +418,16 @@ if [ "$mode" = network ]; then
     second_disk=(-drive "file=$work/disk2.raw,format=raw,if=none,id=disk2,cache=unsafe")
     second_disk+=(-device "virtio-blk-pci,drive=disk2,serial=GOLDFISHDATA")
 fi
+tpm_device=()
+if $tpm; then
+    mkdir -p "$work/tpm"
+    sudo swtpm socket --tpm2 --tpmstate dir="$work/tpm" --ctrl type=unixio,path="$work/tpm/sock" \
+        --log file="$work/tpm/swtpm.log",level=2 --daemon
+    for _ in $(seq 20); do sudo test -S "$work/tpm/sock" && break; sleep 0.5; done
+    sudo test -S "$work/tpm/sock" || fail "swtpm did not start"
+    tpm_device=(-chardev "socket,id=chrtpm,path=$work/tpm/sock" -tpmdev "emulator,id=tpm0,chardev=chrtpm"
+        -device "tpm-crb,tpmdev=tpm0")
+fi
 cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 sudo qemu-system-x86_64 \
     -name "goldfish-stick-${mode}" -machine q35,smm=on,accel=kvm -cpu host -smp 4 -m 6144 \
@@ -421,6 +437,7 @@ sudo qemu-system-x86_64 \
     -drive file="$work/disk.raw",format=raw,if=none,id=disk,cache=unsafe \
     -device nvme,drive=disk,serial=GOLDFISHNVME \
     "${second_disk[@]}" \
+    "${tpm_device[@]}" \
     -device qemu-xhci,id=xhci \
     -drive file="$stick",format=raw,if=none,id=stickdrive,cache=unsafe \
     -device usb-storage,bus=xhci.0,drive=stickdrive,id=stick,removable=on \
@@ -855,10 +872,42 @@ if [ "$mode" = stick ]; then
         fail "the desktop does not show the stick's wallpaper (magenta share ${share})"
     pass "the desktop shows the stick's wallpaper (share of magenta pixels above the taskbar: ${share})"
     connection=$deploy/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
-    sudo test -f "$connection" || fail "the Wi-Fi connection from network.json is missing"
-    sudo grep -q -x 'hidden=true' "$connection" || fail "the Wi-Fi connection is not marked hidden (\"hidden\": true)"
-    sudo grep -q -x 'psk=test-wifi-password' "$connection" || fail "the Wi-Fi password from network.json is not in the connection"
-    pass "the Wi-Fi connection is marked hidden and has the password of network.json"
+    if $tpm && sudo test -f "$deploy/usr/lib/goldfish/goldfish_secrets.py"; then
+        # A device with a TPM 2.0: the installer put the files with secrets
+        # on the disk encrypted, and the first boot stored the Wi-Fi
+        # connection encrypted (NetworkManager has it in /run).
+        sed 's/\x1b\[[0-9;]*m//g' "$artifacts/serial.log" > "$artifacts/serial-all.log"
+        grep -a 'TPM' "$artifacts/serial-all.log" || true
+        for file in admin.json network.json; do
+            grep -a -q "${file}: encrypted with the TPM" "$artifacts/serial-all.log" ||
+                fail "the installer did not encrypt ${file} with the TPM (serial-all.log)"
+        done
+        grep -q 'Settings of the installation opened with the TPM' "$clean" ||
+            fail "the first boot did not open the installer's encrypted files"
+        sudo test ! -e "$connection" || fail "the Wi-Fi connection is on the disk in plain form"
+        sudo test -s "$deploy/etc/goldfish/wifi.nmconnection.cred" || fail "the encrypted Wi-Fi connection is missing"
+        grep -q "saved (encrypted with the TPM)" "$clean" ||
+            fail "the first boot did not store the Wi-Fi connection encrypted"
+        pass "TPM 2.0: the installer encrypted admin.json and network.json, the first boot opened them and stored the Wi-Fi connection encrypted"
+        sudo umount "$mnt"
+        # The whole disk, as someone who took it out reads it.
+        for secret in "$admin_password" test-wifi-password; do
+            hits=$(sudo grep -c -a -F -e "$secret" "$work/disk.raw" || true)
+            [ "$hits" = 0 ] || fail "the raw disk holds a password in plain form (${hits} lines; ${#secret} characters long)"
+        done
+        hits=$(sudo grep -c -a -F -e "$expected_name" "$work/disk.raw" || true)
+        [ "$hits" -gt 0 ] || fail "the search of the raw disk does not work: the device name was not found"
+        pass "the raw disk holds neither the admin password nor the Wi-Fi password (0 hits each; the device name is found, ${hits} lines)"
+        sudo mount "$root_part" "$mnt"
+    else
+        if $tpm; then
+            echo "NOTE: the image on this stick is from before the TPM encryption (no goldfish_secrets.py): secrets are plain, as without a TPM"
+        fi
+        sudo test -f "$connection" || fail "the Wi-Fi connection from network.json is missing"
+        sudo grep -q -x 'hidden=true' "$connection" || fail "the Wi-Fi connection is not marked hidden (\"hidden\": true)"
+        sudo grep -q -x 'psk=test-wifi-password' "$connection" || fail "the Wi-Fi password from network.json is not in the connection"
+        pass "the Wi-Fi connection is marked hidden and has the password of network.json"
+    fi
     # The Firefox policy: in /etc/firefox (Firefox RPM) or, with the Firefox
     # Flatpak, at its extension point below /var/lib/flatpak.
     sudo grep -q 'lernsax' "$deploy/etc/firefox/policies/policies.json" 2> /dev/null ||

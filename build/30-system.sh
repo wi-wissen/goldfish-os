@@ -94,6 +94,7 @@ python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/
 systemctl enable \
     goldfish-reset-home.service \
     goldfish-firstboot-setup.service \
+    goldfish-secrets.service \
     goldfish-device-config.service \
     goldfish-printers.service \
     goldfish-wallpaper.service \
