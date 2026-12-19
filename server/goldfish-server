@@ -176,10 +176,13 @@ def menu_entry(on):
 
 
 def cleanup():
+    # 445/tcp closes only when the role is off; a restart with the role on
+    # keeps it (and does not wait for firewall-cmd).
     try:
-        import goldfish_server_accounts
-        goldfish_server_accounts.samba_port(False)
-    except ImportError:
+        if "server" not in roles():
+            import goldfish_server_accounts
+            goldfish_server_accounts.samba_port(False)
+    except (ImportError, OSError, ValueError):
         pass
     for path in (gs.AVAHI_SERVICE,):
         try:

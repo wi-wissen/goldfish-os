@@ -12,7 +12,6 @@ Wants=network-online.target
 # Stops whenever the school server stops, also when the role is switched off
 # (a restart skipped by its condition); the server starts it again.
 BindsTo=goldfish-server.service
-After=goldfish-server.service
 
 [Container]
 ContainerName=goldfish-samba
