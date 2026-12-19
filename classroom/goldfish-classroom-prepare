@@ -109,15 +109,20 @@ def load_issued():
     try:
         with open(ROLES, encoding="utf-8") as f:
             if json.load(f).get("server") is True:
+                print("This device is the school server: it keeps the school's key.", file=sys.stderr)
                 return None
     except (OSError, ValueError, AttributeError):
         pass
     try:
         with open(gc.SERVER_ISSUED, encoding="utf-8") as f:
             issued = json.load(f)
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        print(f"{gc.SERVER_ISSUED} not readable: {e}", file=sys.stderr)
         return None
     if not isinstance(issued, dict) or not str(issued.get("public_key", "")).startswith("ssh-ed25519 "):
+        print(f"{gc.SERVER_ISSUED} holds no school key.", file=sys.stderr)
         return None
     return issued
 

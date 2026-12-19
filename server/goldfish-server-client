@@ -252,12 +252,15 @@ def keep_classroom(issued):
     if issued == current or (issued and current and current.get("host_certificate")
                              and all(issued[k] == current.get(k) for k in ("public_key", "host_key"))):
         # The same key and host key: the certificate signed earlier stays
-        # (each signature differs), and nothing is set up again.
-        return
-    if issued is None:
+        # (each signature differs), and nothing is set up again, unless the
+        # classroom management did not come up with it (at the start).
+        if not issued or os.path.exists(gc.KNOWN_HOSTS):
+            return
+        print("Classroom: set up again with the kept key of the school server.")
+    elif issued is None:
         os.remove(gc.SERVER_ISSUED)
         print("The school server issues no classroom permissions (any more).")
-    else:
+    elif issued != current:
         write_json(gc.SERVER_ISSUED, issued, 0o600)
         print("Classroom: the school's public key and the host certificate of the school server kept.")
     subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
