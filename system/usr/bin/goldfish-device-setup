@@ -21,11 +21,15 @@ admin password hash, no school key.
                    search without rooms.json)
     Network drives the services and drives of netdrives.json       read-only
     Server         the school server role (device.json "server"),  role editable,
-                   its code; on other devices the server this one  pairing
-                   is paired with, the servers found in the network
-                   and "Mit Server verbinden" (admin password of the
-                   server, after the code). Only with server/ in
-                   the image.
+                   its code, on the school server the switch       pairing,
+                   "Einstellungen verteilen", "Server wechseln"    server
+                   (the new server's address, after its code) and  actions
+                   backup and restore; on other devices the server
+                   this one is paired with (with its settings and
+                   an announced change), the servers found in the
+                   network and "Mit Server verbinden" (admin
+                   password of the server, after the code). Only
+                   with server/ in the image.
 
 The read-only topics are changed with the files of the configuration package:
 "Read from stick" applies the JSON files of an installer stick's GOLDFISH
@@ -41,7 +45,7 @@ package on stdin. It runs as root through pkexec, which asks for the admin
 password. Passwords travel on stdin and are never written to a file.
 
     goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives|server]
-                          [--read-stick DIR [--confirm]] [--connect NAME]
+                          [--read-stick DIR [--confirm]] [--connect NAME] [--change ADDRESS]
 
 --page opens a page; --read-stick starts "Read from stick" with DIR as the
 stick's drive (for the VM test's screenshots); with --confirm it applies
@@ -49,10 +53,12 @@ without waiting for the dialog's answer (VM test). With GOLDFISH_SETUP_REPORT
 set to a file name, the window writes what it shows after applying (the
 visible page and the titles of its groups and rows, as JSON) to that file
 (VM test). --connect NAME opens the dialog "Mit Server verbinden" for the
-server NAME once it is found in the network (VM test's screenshot).
+server NAME once it is found in the network (VM test's screenshot);
+--change ADDRESS opens the confirmation of "Server wechseln" for ADDRESS.
 """
 
 import base64
+import datetime
 import grp
 import hashlib
 import json
@@ -89,6 +95,8 @@ SERVER_CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
 SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
 SERVER_STATUS = "/var/lib/goldfish/server-status.json"
 SERVER_FINGERPRINT = "/var/lib/goldfish-server/fingerprint"
+SERVER_SETTINGS = "/var/lib/goldfish-server/settings.json"
+SERVER_CHANGE = "/var/lib/goldfish-server/change.json"
 PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives") + (
     ("server",) if os.path.exists(SERVER_CLIENT) else ())
 # "Reset to default" per topic: (title, what the button does and what holds
@@ -204,6 +212,17 @@ def mono(text, bold=False):
     return f'<span font_family="monospace" size="90%"{weight}>{GLib.markup_escape_text(text)}</span>'
 
 
+def short_time(text):
+    """An ISO time in UTC as local "today 10:12" or "18.12. 10:12"."""
+    try:
+        moment = datetime.datetime.fromisoformat(text).astimezone()
+    except (TypeError, ValueError):
+        return ""
+    if moment.date() == datetime.date.today():
+        return tr("today {}", "heute {}").format(moment.strftime("%H:%M"))
+    return moment.strftime("%d.%m. %H:%M")
+
+
 def read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -220,7 +239,7 @@ def group(title, description=""):
 
 
 class SetupWindow(Adw.ApplicationWindow):
-    def __init__(self, app, page=None, stick=None, confirm=False, connect=None):
+    def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
         self.toasts = None
@@ -228,6 +247,7 @@ class SetupWindow(Adw.ApplicationWindow):
         self.start_page = page
         self.stick, self.confirm = stick, confirm
         self.connect_to = connect
+        self.change_to = change
         if is_admin():
             self.open()
         else:
@@ -235,6 +255,8 @@ class SetupWindow(Adw.ApplicationWindow):
 
     def open(self):
         self.build()
+        if self.change_to:
+            GLib.timeout_add(500, lambda: self.check_new_server(self.change_to) and False)
         if self.stick:
             GLib.timeout_add(500, lambda: self.read_stick(self.stick) and False)
 
@@ -288,6 +310,8 @@ class SetupWindow(Adw.ApplicationWindow):
         self.netdrives = config.netdrive_services(config.load_applied("netdrives"))
         self.roles = read_json(SERVER_ROLES)
         self.server_status = read_json(SERVER_STATUS)
+        self.distribute = read_json(SERVER_SETTINGS).get("distribute") is True
+        self.change = read_json(SERVER_CHANGE)
 
     def page_list(self):
         return (
@@ -731,6 +755,7 @@ class SetupWindow(Adw.ApplicationWindow):
             roles.add(self.code_row(tr("Code to compare", "Code zum Vergleichen"), code))
         page.add(roles)
         if self.roles.get("server"):
+            self.school_server_groups(page)
             return page
 
         status = self.server_status
@@ -744,6 +769,21 @@ class SetupWindow(Adw.ApplicationWindow):
                 row.set_subtitle(status["last_error"])
             state.add(row)
             state.add(self.code_row(tr("Code", "Code"), server.short_code(status["fingerprint"])))
+            if status.get("settings") == "on" or status.get("settings_error"):
+                row = Adw.ActionRow(title=tr("Settings of the server", "Einstellungen des Servers"),
+                                    subtitle=status.get("settings_error", ""), use_markup=False)
+                when = short_time(status.get("settings_applied") or status.get("settings_checked"))
+                if when and not status.get("settings_error"):
+                    label = Gtk.Label(label=tr("applied {}", "übernommen {}").format(when)
+                                      if status.get("settings_applied") else tr("checked {}", "geprüft {}").format(when))
+                    label.add_css_class("dim-label")
+                    row.add_suffix(label)
+                state.add(row)
+            if status.get("change_address"):
+                row = Adw.ActionRow(title=tr("Server change to {}", "Serverwechsel zu {}").format(
+                    status["change_address"]), subtitle=status.get("change_error", ""), use_markup=False)
+                row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
+                state.add(row)
         else:
             state.add(self.info_row(tr("Not connected", "Nicht verbunden"), status.get("last_error", "")))
         page.add(state)
@@ -761,6 +801,152 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(self.found_group)
         self.search_servers()
         return page
+
+    def school_server_groups(self, page):
+        """On the school server: distributing settings, the server change,
+        backup and restore."""
+        devices = group(title=tr("Paired devices", "Verbundene Geräte"))
+        self.distribute_switch = Adw.SwitchRow(title=tr("Distribute settings", "Einstellungen verteilen"),
+                                               active=self.distribute)
+        devices.add(self.distribute_switch)
+        change = self.change if self.change.get("address") and self.change.get("fingerprint") else None
+        if change:
+            row = Adw.ActionRow(title=tr("Change to {} announced", "Wechsel zu {} angekündigt").format(
+                change["address"]), use_markup=False)
+            row.set_subtitle(server.short_code(change["fingerprint"]))
+            cancel = Gtk.Button(label=tr("Withdraw", "Zurücknehmen"), valign=Gtk.Align.CENTER)
+            cancel.connect("clicked", lambda _b: self.run_apply(["--server", "change", "--cancel"]))
+            row.add_suffix(cancel)
+        else:
+            row = Adw.ActionRow(title=tr("Change server …", "Server wechseln …"), activatable=True)
+            row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+            row.connect("activated", lambda _r: self.ask_new_server())
+        devices.add(row)
+        page.add(devices)
+
+        backup = group(title=tr("Backup", "Sicherung"))
+        for title, icon, handler in ((tr("Create backup", "Sicherung erstellen"), "document-save-symbolic",
+                                      self.create_backup),
+                                     (tr("Restore from backup", "Aus Sicherung wiederherstellen"),
+                                      "document-revert-symbolic", self.choose_backup)):
+            button = Adw.ButtonRow(title=title, start_icon_name=icon)
+            button.connect("activated", lambda _r, h=handler: h())
+            backup.add(button)
+        page.add(backup)
+
+    def ask_new_server(self):
+        dialog = Adw.AlertDialog(heading=tr("Change server", "Server wechseln"))
+        entry = Gtk.Entry(placeholder_text=tr("Name or address of the new server",
+                                              "Name oder Adresse des neuen Servers"), activates_default=True)
+        entry.update_property([Gtk.AccessibleProperty.LABEL], [tr("Name or address of the new server",
+                                                                    "Name oder Adresse des neuen Servers")])
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("next", tr("Next", "Weiter"))
+        dialog.set_response_appearance("next", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("next")
+        dialog.connect("response", lambda _d, response: response == "next"
+                       and self.check_new_server(entry.get_text().strip()))
+        dialog.present(self)
+        GLib.idle_add(entry.grab_focus)
+
+    def check_new_server(self, address):
+        if not address:
+            return
+
+        def work():
+            try:
+                pem = server.fetch_certificate(address, timeout=8)
+                found = {"address": address, "fingerprint": server.pem_fingerprint(pem)}
+            except server.ServerError as error:
+                GLib.idle_add(self.show_message, error.text(german_ui()))
+                return
+            GLib.idle_add(self.confirm_new_server, found)
+        threading.Thread(target=work, daemon=True).start()
+
+    def confirm_new_server(self, found):
+        """The code of the new server, to compare with its page Server; then
+        the change is announced to the devices."""
+        dialog = Adw.AlertDialog(
+            heading=tr("Is this the right server?", "Ist das der richtige Server?"),
+            body=tr("{}\nThe same code is on the page Server of Device setup on the new server.",
+                    "{}\nDerselbe Code steht in der Geräte-Einrichtung des neuen Servers auf der Seite Server.")
+            .format(found["address"]))
+        code = Gtk.Label()
+        code.set_markup(mono(server.short_code(found["fingerprint"]), bold=True))
+        dialog.set_extra_child(code)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("announce", tr("Announce change", "Wechsel ankündigen"))
+        dialog.set_response_appearance("announce", Adw.ResponseAppearance.SUGGESTED)
+        dialog.connect("response", lambda _d, response: response == "announce"
+                       and self.run_apply(["--server", "change", found["address"], found["fingerprint"]]))
+        dialog.present(self)
+
+    def create_backup(self):
+        day = datetime.date.today().isoformat()
+        dialog = Gtk.FileDialog(title=tr("Create backup", "Sicherung erstellen"),
+                                initial_name=f"{tr('backup', 'Sicherung')}-{socket.gethostname()}-{day}.tar.gz")
+        dialog.save(self, None, self.backup_chosen)
+
+    def backup_chosen(self, dialog, result):
+        try:
+            path = dialog.save_finish(result).get_path()
+        except GLib.Error:
+            return
+        process = subprocess.run(["pkexec", APPLY, "--server", "backup"], capture_output=True)
+        if process.returncode != 0 or not process.stdout:
+            self.server_failed(process)
+            return
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(process.stdout)
+        except OSError as error:
+            self.show_message(str(error))
+            return
+        self.show_message(tr("Backup saved.", "Sicherung gespeichert."))
+
+    def choose_backup(self):
+        dialog = Gtk.FileDialog(title=tr("Restore from backup", "Aus Sicherung wiederherstellen"))
+        dialog.open(self, None, self.backup_opened)
+
+    def backup_opened(self, dialog, result):
+        try:
+            path = dialog.open_finish(result).get_path()
+        except GLib.Error:
+            return
+        confirm = Adw.AlertDialog(
+            heading=tr("Restore from backup?", "Aus Sicherung wiederherstellen?"),
+            body=tr("The settings and the device list of this server are replaced by those of the backup.",
+                    "Die Einstellungen und die Geräteliste dieses Servers werden durch die der Sicherung ersetzt."))
+        confirm.add_response("cancel", tr("Cancel", "Abbrechen"))
+        confirm.add_response("restore", tr("Restore", "Wiederherstellen"))
+        confirm.set_response_appearance("restore", Adw.ResponseAppearance.DESTRUCTIVE)
+        confirm.set_default_response("cancel")
+        confirm.connect("response", lambda _d, response: response == "restore" and self.restore(path))
+        confirm.present(self)
+
+    def restore(self, path):
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as error:
+            self.show_message(str(error))
+            return
+        process = subprocess.run(["pkexec", APPLY, "--server", "restore"], input=data, capture_output=True)
+        if process.returncode != 0:
+            self.server_failed(process)
+            return
+        self.start_page = "server"
+        self.build()
+        self.show_message(tr("Restored from the backup.", "Aus der Sicherung wiederhergestellt."))
+
+    def server_failed(self, process):
+        if process.returncode in (126, 127):
+            self.show_message(tr("Not authorised.", "Nicht berechtigt."))
+            return
+        lines = [line for line in process.stderr.decode(errors="replace").splitlines() if line.startswith("Error:")]
+        self.show_message(lines[-1].removeprefix("Error: ") if lines else tr("Failed.", "Fehlgeschlagen."))
 
     @staticmethod
     def code_row(title, code):
@@ -939,7 +1125,10 @@ class SetupWindow(Adw.ApplicationWindow):
             self.show_message(tr("An open network has no password.", "Ein offenes Netzwerk hat kein Passwort."))
             return
         package = self.changes()
-        if not package:
+        distribute = None
+        if "server" in PAGES and self.roles.get("server") and self.distribute_switch.get_active() != self.distribute:
+            distribute = self.distribute_switch.get_active()
+        if not package and distribute is None:
             self.show_message(tr("Nothing was changed.", "Es wurde nichts geändert."))
             return
         for topic, data in package.items():
@@ -948,7 +1137,10 @@ class SetupWindow(Adw.ApplicationWindow):
             except config.ConfigError as error:
                 self.show_message(error.text(german_ui()))
                 return
-        self.run_apply(["-"], json.dumps(package))
+        if distribute is not None and not self.run_apply(["--server", "distribute", "on" if distribute else "off"]):
+            return
+        if package:
+            self.run_apply(["-"], json.dumps(package))
 
     def run_apply(self, args, stdin=None):
         process = subprocess.run(["pkexec", APPLY, *args], input=stdin, capture_output=True, text=True)
@@ -975,10 +1167,12 @@ class SetupWindow(Adw.ApplicationWindow):
             self.show_message(message)
             if os.environ.get("GOLDFISH_SETUP_REPORT"):
                 GLib.timeout_add(1500, self.write_report)
-        elif process.returncode in (126, 127):
+            return True
+        if process.returncode in (126, 127):
             self.show_message(tr("Not authorised.", "Nicht berechtigt."))
         else:
             self.show_message(process.stderr.strip() or tr("Failed.", "Fehlgeschlagen."))
+        return False
 
     def write_report(self):
         """VM test: what the window shows now (see GOLDFISH_SETUP_REPORT)."""
@@ -1078,8 +1272,9 @@ def main():
     if "--read-stick" in args:
         stick = args[args.index("--read-stick") + 1]
     connect = args[args.index("--connect") + 1] if "--connect" in args else None
+    change = args[args.index("--change") + 1] if "--change" in args else None
     app = Adw.Application(application_id=APP_ID)
-    app.connect("activate", lambda app: SetupWindow(app, page, stick, confirm, connect).present())
+    app.connect("activate", lambda app: SetupWindow(app, page, stick, confirm, connect, change).present())
     return app.run([sys.argv[0]])
 
 
