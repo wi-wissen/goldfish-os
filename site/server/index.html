@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../de/server/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>School server – Goldfish OS</title>
+  <meta name="description" content="The school server of Goldfish OS: one device of the school that knows the others, hands them their settings and caches updates. Optional.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/server/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/lang.js"></script>
+  <script src="../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../" aria-label="Goldfish OS home">
+        <img src="../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../install/" aria-current="true">Documentation</a>
+          <a href="../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../de/server/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>The <em>school server</em>.</h1>
+      <p class="lead">One Goldfish device of the school knows all the others, hands them their settings and keeps updates in the building. Optional: without it every device works as before.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../config/">Overview</a></li>
+          <li><a href="../config/device/"><code>device.json</code></a></li>
+          <li><a href="../config/network/"><code>network.json</code></a></li>
+          <li><a href="../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../config/server/"><code>server.json</code></a></li>
+          <li><a href="../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../classroom/">Classroom management</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../server/" aria-current="page">Overview</a></li>
+          <li><a href="../server/connect/">Set up, connect devices</a></li>
+          <li><a href="../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../server/cache/">Cache updates</a></li>
+          <li><a href="../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../server/folders/">Folders and files</a></li>
+          <li><a href="../server/backup/">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="roles" aria-labelledby="roles-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Two roles</span>
+          <h2 id="roles-title">One switch per role</h2>
+        </div>
+        <p>Both roles are switches in <em>Device setup</em> of the account <code>admin</code>, page <em>Server</em>. Any Goldfish device can take them; there is no separate installation.</p>
+        <ol class="install-steps">
+          <li class="card" id="role-server">
+            <div>
+              <h3>Schulserver, the school server <span class="optional">One per school</span></h3>
+              <p>Keeps the list of all devices, distributes the settings and knows the caches.</p>
+              <p>Best a device that is always on and connected by cable.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../img/server/overview-server-1176.webp" data-zoom="server">
+                <img src="../img/server/overview-server-800.webp" srcset="../img/server/overview-server-480.webp 480w, ../img/server/overview-server-800.webp 800w, ../img/server/overview-server-1176.webp 1176w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="623" loading="lazy" alt="Device setup, page Server: the switch Schulserver is on, below it the code to compare, the group of connected devices and the backup.">
+              </a>
+              <figcaption>The switch <em>Schulserver</em> is on.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="role-cache">
+            <div>
+              <h3>Updates zwischenspeichern, the cache <span class="optional">About one per room</span></h3>
+              <p>Keeps the system and the apps ready for the other devices. Every update comes from the internet only once.</p>
+              <p>Works with and without a school server.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../img/server/overview-cache-1176.webp" data-zoom="server">
+                <img src="../img/server/overview-cache-800.webp" srcset="../img/server/overview-cache-480.webp 480w, ../img/server/overview-cache-800.webp 800w, ../img/server/overview-cache-1176.webp 1176w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="623" loading="lazy" alt="Device setup, page Server: the switch Updates zwischenspeichern is on, below it how much space is used.">
+              </a>
+              <figcaption>The switch <em>Updates zwischenspeichern</em> is on.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="guides" aria-labelledby="guides-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Guides</span>
+          <h2 id="guides-title">Step by step</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3><a href="../server/connect/">Set up, connect devices</a></h3>
+            <p>Choose the school server, connect the devices and see them all in one list.</p>
+          </div>
+          <div class="card">
+            <h3><a href="../server/settings/">Distribute settings, change server</a></h3>
+            <p>Change Wi-Fi, apps, desktop and the admin password once on the server, for all devices. And move with all of them to a new server.</p>
+          </div>
+          <div class="card">
+            <h3><a href="../server/cache/">Cache updates</a></h3>
+            <p>One device per room keeps the system and the apps ready. The school's internet line stays free.</p>
+          </div>
+          <div class="card">
+            <h3><a href="../server/accounts/">Accounts and passwords</a></h3>
+            <p>Create or import accounts for pupils and teachers, print the password list, reset passwords.</p>
+          </div>
+          <div class="card">
+            <h3><a href="../server/folders/">Folders and files</a></h3>
+            <p>Own folder, group folders and school folder on the server: who sees what, who may write, how much space is used.</p>
+          </div>
+          <div class="card">
+            <h3><a href="../server/backup/">Backup</a></h3>
+            <p>Save the server's settings and device list into one file and restore them on a server.</p>
+          </div>
+        </div>
+        <p class="note">The screenshots come from the automatic test in virtual machines; all names are invented. Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#serverjson">README on GitHub</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../de/server/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

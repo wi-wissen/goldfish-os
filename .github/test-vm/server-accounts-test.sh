@@ -129,6 +129,7 @@ shot() { # FILE: a screenshot of the device, on the desktop
     press shift
     close_overview
     screenshot device "$1"
+    case "$1" in meine-dateien-* | app-*) site_shot device "${1%.png}" ;; esac
 }
 find_text() { python3 "$here/netdrives-tool.py" text "$artifacts/$1" "$2" "${@:3}"; }
 click() {
@@ -153,6 +154,7 @@ server_app() { # PAGE SCREENSHOT [OPTIONS]
     echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-server.sock" > /dev/null
     sleep 3
     screenshot server "$2"
+    site_shot server "${2%.png}"
     vm_root server "cat /root/s4-report.json" > "$artifacts/s4-$1.json" 2> /dev/null || fail "the app wrote no report of the page $1 ($2)"
 }
 server_app_stop() { gui_stop server goldfish-test-s4; }
@@ -163,6 +165,8 @@ gui_first_sign_in() { # USERNAME FIRST NEW TAG
     as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 ||
         vm_root device "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
     sleep 6
+    # For the website: the window before anything is typed.
+    [ "$tag" != schueler ] || site_shot device meine-dateien-anmelden
     click_text Benutzername "s4-${tag}-window.png" 0 0 1920 1040 ||
         echo "the label 'Benutzername' was not read on s4-${tag}-window.png; typing into the field with the focus"
     since=$(vm_ssh device date +%s)

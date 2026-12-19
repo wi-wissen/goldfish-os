@@ -123,16 +123,24 @@ vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server distribute o
 gui server goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot server device-setup-server-s2.png
+site_shot server distribute-on
 gui_stop server goldfish-test-setup
 gui server goldfish-test-change "goldfish-device-setup --page server --change ${ip[second]}"
 sleep 12
 screenshot server device-setup-change-dialog.png
+site_shot server change-dialog
 gui_stop server goldfish-test-change
 
 log "S2 check 9: the device's next update check"
 update_check_as "$(device_password)" 9-update-check.txt "$distributed_since"
 vm_root device "jq -c . /var/lib/goldfish/server-status.json; cat /etc/goldfish/config/desktop.json /etc/goldfish/config/network.json /etc/goldfish/config/device.json" >> "$artifacts/9-update-check.txt" 2>&1 || true
 grep -q "Settings of the server applied" "$artifacts/9-update-check.txt" || fail "the update check did not apply the server's settings (9-update-check.txt)"
+# For the website: the device's page Server after it took the settings over.
+# admin_password is already the new one here, which the device has now too.
+gui device goldfish-test-setup "goldfish-device-setup --page server"
+sleep 10
+site_shot device settings-applied
+gui_stop device goldfish-test-setup
 vm_ssh device "jq -e '.bookmarks[0].title == \"Schulportal\"' /etc/goldfish/config/desktop.json" > /dev/null ||
     fail "the bookmark did not reach the device (9-update-check.txt)"
 vm_ssh device "grep -q 'portal.schule.example' /var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json" ||
@@ -209,10 +217,12 @@ device_status | jq -e '.change_error | test("kennt dieses Gerät nicht|does not 
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-change-pending.png
+site_shot device change-pending
 gui_stop device goldfish-test-setup
 gui server goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot server device-setup-change-announced.png
+site_shot server change-announced
 gui_stop server goldfish-test-setup
 pass "a change announced for an unreachable address, for a wrong fingerprint and for r13-01 before its restore: the device stays with r12-01 and says why (11-*.txt, device-setup-change-pending.png)"
 
@@ -256,5 +266,6 @@ grep -q "Settings of the server: nothing changed\|Settings unchanged" "$artifact
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-after-change.png
+site_shot device after-change
 gui_stop device goldfish-test-setup
 pass "backup on r12-01 (settings and device list, without server.json, keys and plain passwords), restore on r13-01 (keeps its name and certificate), change announced: the device moved to r13-01, reports there and keeps its settings (12-*.txt, device-setup-after-change.png)"

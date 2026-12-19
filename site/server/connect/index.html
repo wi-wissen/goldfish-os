@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/server/connect/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Set up the school server and connect devices – Goldfish OS</title>
+  <meta name="description" content="Setting up the school server of Goldfish OS: the key on the stick, devices connect by themselves or by hand with the code, and the device list with its CSV export.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/server/connect/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/connect/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/connect/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/connect/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/server/connect/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Set up the server, <em>connect the devices</em>.</h1>
+      <p class="lead">One key on the stick is enough: the server takes its role by itself, and the devices find it by themselves.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../../server/">Overview</a></li>
+          <li><a href="../../server/connect/" aria-current="page">Set up, connect devices</a></li>
+          <li><a href="../../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/backup/">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="steps" aria-labelledby="steps-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Step by step</span>
+          <h2 id="steps-title">From the key to the device list</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card text-only" id="key">
+            <div>
+              <h3>Generate the key, once</h3>
+              <p>In the <a href="../../config/server/">editor for <code>server.json</code></a> click <em>Generate key</em>, enter the name of the future server (for example <code>r12-01</code>) and put the file on every stick of the school.</p>
+              <p><strong>The key is a secret:</strong> keep the stick in a safe place.</p>
+            </div>
+          </li>
+          <li class="card" id="server">
+            <div>
+              <h3>The server takes its role</h3>
+              <p>The device with the name from <code>server.json</code> becomes the school server by itself, at its first start or after <em>Vom Stick einlesen</em> (read from stick).</p>
+              <p>Without a name in the file: in <em>Device setup</em>, page <em>Server</em>, turn on the switch <em>Schulserver</em>.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/server-role-640.webp" data-zoom="server">
+                <img src="../../img/server/server-role-640.webp" srcset="../../img/server/server-role-480.webp 480w, ../../img/server/server-role-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Device setup on the server, page Server: the switch Schulserver is on, below it the code to compare, four groups of four characters.">
+              </a>
+              <figcaption>The server shows its <em>code to compare</em>.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="devices">
+            <div>
+              <h3>The devices connect by themselves</h3>
+              <p>Every device with <code>server.json</code> finds the server in the network and connects: at start and at every update check.</p>
+              <p>If the server is not there yet, the device tries again later.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/device-connected-640.webp" data-zoom="server">
+                <img src="../../img/server/device-connected-640.webp" srcset="../../img/server/device-connected-480.webp 480w, ../../img/server/device-connected-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="496" loading="lazy" alt="Device setup on a device, page Server: connected with r12-01, below it the server&#x27;s code and the servers found in the network.">
+              </a>
+              <figcaption>On the device: <em>Verbunden mit r12-01</em> (connected).</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="by-hand">
+            <div>
+              <h3>Or connect by hand <span class="optional">Without the key</span></h3>
+              <p>On the device in <em>Device setup</em>, page <em>Server</em>, click <em>Verbinden</em> (connect) next to the server found.</p>
+              <p>Compare the code with the one on the server, then enter the server's admin password.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/connect-dialog-820.webp" data-zoom="server">
+                <img src="../../img/server/connect-dialog-800.webp" srcset="../../img/server/connect-dialog-480.webp 480w, ../../img/server/connect-dialog-800.webp 800w, ../../img/server/connect-dialog-820.webp 820w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="576" loading="lazy" alt="The dialog Ist das der richtige Server? (is this the right server) with the name r12-01, the code to compare, a field for the server&#x27;s admin password and the buttons Abbrechen and Verbinden.">
+              </a>
+              <figcaption>The same code as on the server? Then the admin password.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="list">
+            <div>
+              <h3>All devices in one list</h3>
+              <p>On the server open the app <strong>Schulserver</strong>: name, room, seat, last seen, version and MAC address of every device, with search and filters.</p>
+              <p><em>Als CSV exportieren</em> writes the list into a file for a spreadsheet.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/devices-920.webp" data-zoom="server">
+                <img src="../../img/server/devices-800.webp" srcset="../../img/server/devices-480.webp 480w, ../../img/server/devices-800.webp 800w, ../../img/server/devices-920.webp 920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="183" loading="lazy" alt="The app Schulserver, page Geräte (devices): a table with the server r12-01 and the device r12-02, columns name, room, seat, last seen, version and MAC address, above it search, filters and the button Als CSV exportieren.">
+              </a>
+              <figcaption>The page <em>Geräte</em> (devices) of the app Schulserver.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="details">
+            <div>
+              <h3>Look at one device</h3>
+              <p>A click on a row shows the device's model, processor, memory, disk, addresses and version.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../img/server/device-details-520.webp" data-zoom="server">
+                <img src="../../img/server/device-details-520.webp" srcset="../../img/server/device-details-480.webp 480w, ../../img/server/device-details-520.webp 520w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="520" height="680" loading="lazy" alt="The details of the device r12-02 in the app Schulserver: room, seat, model, maker, processor, memory, disk, MAC address, IP address and version.">
+              </a>
+              <figcaption>The details of <code>r12-02</code>.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="trouble" aria-labelledby="trouble-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">If it does not work</span>
+          <h2 id="trouble-title">Two servers with the same key</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="two-servers">
+            <div>
+              <h3>The device connects with neither</h3>
+              <p>If the switch <em>Schulserver</em> is on on two devices, the page <em>Server</em> says so and names both.</p>
+              <p>Turn the switch off on one of them.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/two-servers-640.webp" data-zoom="server">
+                <img src="../../img/server/two-servers-640.webp" srcset="../../img/server/two-servers-480.webp 480w, ../../img/server/two-servers-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="566" loading="lazy" alt="Device setup on a device, page Server: not connected, with the note that two school servers have the key, below it both servers, each with a button Verbinden.">
+              </a>
+              <figcaption><em>Nicht verbunden</em> (not connected): two school servers found.</figcaption>
+            </figure>
+          </li>
+        </ol>
+        <p class="note">Next: <a href="../../server/settings/">Distribute settings, change server</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/server/connect/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
