@@ -279,6 +279,8 @@ cr_32p() {
     cr_media_describe "$after_node" "$out"
     [ "$after_node" = "$again_node" ] || fail "the device was plugged in again by unblocking (${again_node} -> ${after_node})"
     [ "$(cr_media_acl "$after_node")" = 1 ] || fail "${after_node} did not get schule's ACL back after unblocking (${out})"
+    [ "$(vm_root "stat -c '%U:%G %a' ${after_node}")" = "root:root 664" ] ||
+        fail "${after_node} did not get its owner and mode back after unblocking (${out})"
     gvfs="not tried (no emulated MTP device)"
     if [ "$kind" = mtp ]; then
         uri=$(cr_mtp_uri)
@@ -289,7 +291,7 @@ cr_32p() {
     fi
     monitor "device_del crmtp" || true
     vm_root "rm -f /run/udev/rules.d/69-goldfish-test-media.rules; udevadm control --reload" || true
-    pass "check 32p (${kind}): ${node} had schule's ACL; blocked: no ACL, root:wheel 0660, schule cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; schule cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL is back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
+    pass "check 32p (${kind}): ${node} had schule's ACL; blocked: no ACL, root:wheel 0660, schule cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; schule cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL, root:root and 0664 are back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
 }
 
 cr_32q() {

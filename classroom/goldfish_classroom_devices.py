@@ -37,8 +37,8 @@ so the programs of the shared account that have the node open are ended
 (SIGTERM; for Files that is gvfs's own process for this one device, and the
 device disappears from Files as if it had been unplugged). Lifting the block
 removes the rule; a "change" event gives the devices that are plugged in
-their owner, mode and ACL back (udev sets the node's permissions at every
-event).
+their ACL back, and the node gets udev's default owner and mode again
+(root:root, 0664; udev leaves what an earlier rule set).
 """
 
 import os
@@ -259,5 +259,11 @@ def block_media(uid, on):
         ended = end_holders(nodes, uid) if uid is not None else 0
         log(f"media devices blocked: {len(nodes)} device(s) plugged in, {ended} program(s) ended")
     elif not on:
+        for node in nodes:
+            try:
+                os.chown(node, 0, 0)
+                os.chmod(node, 0o664)   # udev's default for USB device nodes (50-udev-default.rules)
+            except OSError as error:
+                log(f"{node}: {error}")
         log(f"media devices not blocked: {len(nodes)} device(s) plugged in")
     return media_blocked()
