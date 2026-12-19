@@ -467,7 +467,9 @@ class ServerWindow(Adw.ApplicationWindow):
             self.power_option = None
             self.power_report = bool(self.report_file)
             self.ask_power(action, name, confirmed=True)
-        elif self.report_file and self.start_page == "geraete":
+        elif self.report_file and self.start_page == "geraete" and not self.power_report:
+            # (With --power the report is the command's answer; a later
+            # refresh of the list must not replace it.)
             GLib.timeout_add(1000, self.write_report)
         return GLib.SOURCE_REMOVE
 
