@@ -95,15 +95,16 @@ SAMBA_SOURCES = (("ipv4", "10.0.0.0/8"), ("ipv4", "172.16.0.0/12"), ("ipv4", "19
 
 
 def samba_port(open_it):
-    """Opens or closes 445/tcp for the private networks in the zone goldfish."""
+    """Opens or closes 445/tcp for the private networks in the zone goldfish
+    (one call of firewall-cmd; rules already there or gone are no error)."""
+    option = "--add-rich-rule" if open_it else "--remove-rich-rule"
+    command = ["firewall-cmd", "--quiet", "--zone=goldfish"]
     for family, source in SAMBA_SOURCES:
-        rule = f'rule family="{family}" source address="{source}" port port="445" protocol="tcp" accept'
-        try:
-            subprocess.run(["firewall-cmd", "--quiet", "--zone=goldfish",
-                            "--add-rich-rule" if open_it else "--remove-rich-rule", rule],
-                           capture_output=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            pass
+        command += [option, f'rule family="{family}" source address="{source}" port port="445" protocol="tcp" accept']
+    try:
+        subprocess.run(command, capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def samba_port_open():

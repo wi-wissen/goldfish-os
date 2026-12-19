@@ -593,7 +593,7 @@ def serve():
         import goldfish_server_accounts  # noqa: E402
         server.accounts = goldfish_server_accounts.AccountService()
         server.accounts.start()
-        goldfish_server_accounts.samba_port(True)
+        threading.Thread(target=goldfish_server_accounts.samba_port, args=(True,), daemon=True).start()
         menu_entry(True)
     announce(role_list)
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
