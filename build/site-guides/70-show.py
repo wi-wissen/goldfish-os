@@ -39,7 +39,7 @@ PAGE = {
                         "<p>Beim Start wird die App minimiert, damit die Klasse die Kacheln nicht sieht. Solange gezeigt wird, steht unten in der Taskleiste orange <strong>Bildschirm wird gezeigt</strong>; die Kacheln der Geräte tragen ein Zeichen.</p>\n<p>Ein Klick darauf und <strong>Zeigen beenden</strong> hört auf, ebenso <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, das dort während des Zeigens als Einziges unter <em>Zeigen</em> steht. Die App schließen, abmelden oder neu starten beendet es auch.</p>",
                         "<p>At the start the app is minimised, so the class does not see the tiles. While showing, the taskbar says <strong>Bildschirm wird gezeigt</strong> in orange; the tiles of the devices carry a mark.</p>\n<p>A click on it and <strong>Zeigen beenden</strong> stops it, as does <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, the only entry under <em>Zeigen</em> while showing. Closing the app, logging out or restarting ends it too.</p>"),
                     "shots": [{
-                        "img": "show-indicator-menu", "src": "show-indicator-menu", "crop": [0, 0, 1280, 800],
+                        "img": "show-indicator-menu", "src": "show-indicator-menu", "crop": [1180, 900, 740, 180],
                         "alt": ("Die Taskleiste des Lehrerrechners: orange Bildschirm wird gezeigt, darüber das Menü mit Zeigen beenden.",
                                 "The teacher PC's taskbar: the orange Bildschirm wird gezeigt with its menu Zeigen beenden."),
                         "caption": ("<em>Bildschirm wird gezeigt</em> in der Taskleiste.", "<em>Bildschirm wird gezeigt</em> in the taskbar."),
