@@ -63,18 +63,21 @@ state = json.load(open(sys.argv[1]))
 view = json.loads(open(sys.argv[2]).read().strip().splitlines()[-1]).get("view") or {}
 en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked", "|",
                "Show screen", "Show in a window", "Stop showing", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"],
-      "devices": ["[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Show screen", "Show in a window", "Stop showing", "|",
-                  "Remove all signs", "|", "Switch all on", "Restart all", "Switch all off"],
+      "devices": ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Show screen", "Show in a window",
+                  "Stop showing", "|", "Remove all signs", "|", "Switch on all devices", "Restart all devices", "Switch off all devices"],
+      "switches": ["Screens locked", "Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked"],
       "view": ["Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked", "|", "Show screen", "Show in a window", "Stop showing", "|",
                "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
 de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
                "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"],
-      "devices": ["[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|",
-                  "Alle Meldungen entfernen", "|", "Alle einschalten", "Alle neu starten", "Alle ausschalten"],
+      "devices": ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen",
+                  "Zeigen beenden", "|", "Alle Meldungen entfernen", "|", "Alle Geräte einschalten", "Alle Geräte neu starten", "Alle Geräte ausschalten"],
+      "switches": ["Bildschirme gesperrt", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt"],
       "view": ["Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|",
                "Meldung entfernen", "|", "Einschalten",
                "Neu starten", "Ausschalten"]}
-got = {"tile": state["menus"]["tile"], "devices": state["menus"]["devices"], "view": view.get("menu")}
+got = {"tile": state["menus"]["tile"], "devices": state["menus"]["devices"], "switches": state["menus"]["switches"],
+       "view": view.get("menu")}
 print("ok" if got in (en, de) and view.get("control_enabled") else json.dumps(got))
 PY
 )

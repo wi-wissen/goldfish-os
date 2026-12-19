@@ -258,6 +258,9 @@ source "$src/classroom/tests/outage-checks.sh"
 # The seating plan ("Anordnen").
 # shellcheck source=layout-checks.sh
 source "$src/classroom/tests/layout-checks.sh"
+
+# shellcheck source=sidebar-checks.sh
+source "$src/classroom/tests/sidebar-checks.sh"
 # The drive lock against a real SMB server.
 # shellcheck source=netdrives-smb-checks.sh
 source "$src/classroom/tests/netdrives-smb-checks.sh"

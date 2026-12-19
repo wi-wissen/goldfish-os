@@ -24,20 +24,20 @@ PAGE = {
                     "id": "show-start", "title": ("Zeigen", "Show"),
                     "tag": ("Alle oder eines", "All or one"),
                     "text": (
-                        "<p>Menü <strong>Geräte</strong>: <strong>Bildschirm zeigen</strong> für das Vollbild, <strong>Im Fenster zeigen</strong> für ein Fenster.</p>\n<p>Für ein einzelnes Gerät stehen dieselben Einträge im Menü seiner Kachel.</p>",
-                        "<p>Menu <strong>Geräte</strong>: <strong>Bildschirm zeigen</strong> for full screen, <strong>Im Fenster zeigen</strong> for a window.</p>\n<p>For a single device the same entries are in the menu of its tile.</p>"),
+                        "<p>Rechts in <strong>Alle Geräte</strong>: unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen, dann <strong>Bildschirm zeigen</strong>. Die Wahl gilt bis zum Abmelden.</p>\n<p>Für ein einzelnes Gerät: <strong>Bildschirm zeigen</strong> oder <strong>Im Fenster zeigen</strong> im Menü seiner Kachel. In einem schmalen Fenster stehen die Einträge oben im Menü <strong>Geräte</strong>.</p>",
+                        "<p>At the right, in <strong>Alle Geräte</strong>: choose <em>Vollbild</em> or <em>Fenster</em> in <strong>Zeigen als</strong>, then <strong>Bildschirm zeigen</strong>. The choice stays until logging out.</p>\n<p>For a single device: <strong>Bildschirm zeigen</strong> or <strong>Im Fenster zeigen</strong> in the menu of its tile. In a narrow window the entries are in the menu <strong>Geräte</strong> at the top.</p>"),
                     "shots": [{
-                        "img": "show-menu", "src": "show-menu", "crop": "window",
-                        "alt": ("App Klassenraum: Das Menü Geräte ist offen, darin die Einträge Bildschirm zeigen und Im Fenster zeigen.",
-                                "App Klassenraum: the menu Geräte is open with the entries Bildschirm zeigen and Im Fenster zeigen."),
-                        "caption": ("Das Menü <em>Geräte</em>.", "The menu <em>Geräte</em>."),
+                        "img": "show-sidebar", "src": "classroom-sidebar", "crop": "window",
+                        "alt": ("App Klassenraum: rechts neben den Kacheln die Leiste Alle Geräte mit den Gruppen Sperren, Zeigen (Zeigen als Vollbild, Bildschirm zeigen), Meldungen und Gerätesteuerung.",
+                                "App Klassenraum: at the right of the tiles the pane Alle Geräte with the groups Sperren, Zeigen (Zeigen als Vollbild, Bildschirm zeigen), Meldungen and Gerätesteuerung."),
+                        "caption": ("Die Leiste <em>Alle Geräte</em>.", "The pane <em>Alle Geräte</em>."),
                     }],
                 },
                 {
                     "id": "show-end", "title": ("Beenden", "End"),
                     "text": (
-                        "<p>Beim Start wird die App minimiert, damit die Klasse die Kacheln nicht sieht. Solange gezeigt wird, steht unten in der Taskleiste orange <strong>Bildschirm wird gezeigt</strong>; die Kacheln der Geräte tragen ein Zeichen.</p>\n<p>Ein Klick darauf und <strong>Zeigen beenden</strong> hört auf, ebenso <strong>Zeigen beenden</strong> unter <em>Geräte</em>. Die App schließen, abmelden oder neu starten beendet es auch.</p>",
-                        "<p>At the start the app is minimised, so the class does not see the tiles. While showing, the taskbar says <strong>Bildschirm wird gezeigt</strong> in orange; the tiles of the devices carry a mark.</p>\n<p>A click on it and <strong>Zeigen beenden</strong> stops it, as does <strong>Zeigen beenden</strong> in <em>Geräte</em>. Closing the app, logging out or restarting ends it too.</p>"),
+                        "<p>Beim Start wird die App minimiert, damit die Klasse die Kacheln nicht sieht. Solange gezeigt wird, steht unten in der Taskleiste orange <strong>Bildschirm wird gezeigt</strong>; die Kacheln der Geräte tragen ein Zeichen.</p>\n<p>Ein Klick darauf und <strong>Zeigen beenden</strong> hört auf, ebenso <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, das dort während des Zeigens als Einziges unter <em>Zeigen</em> steht. Die App schließen, abmelden oder neu starten beendet es auch.</p>",
+                        "<p>At the start the app is minimised, so the class does not see the tiles. While showing, the taskbar says <strong>Bildschirm wird gezeigt</strong> in orange; the tiles of the devices carry a mark.</p>\n<p>A click on it and <strong>Zeigen beenden</strong> stops it, as does <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, the only entry under <em>Zeigen</em> while showing. Closing the app, logging out or restarting ends it too.</p>"),
                     "shots": [{
                         "img": "show-indicator-menu", "src": "show-indicator-menu", "crop": [0, 0, 1280, 800],
                         "alt": ("Die Taskleiste des Lehrerrechners: orange Bildschirm wird gezeigt, darüber das Menü mit Zeigen beenden.",

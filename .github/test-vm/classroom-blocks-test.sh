@@ -305,13 +305,15 @@ cr_32q() {
     # Not the internet: in this VM the app reaches the device through
     # QEMU's network, which that block cuts (a controlling device of the
     # runner adds it below).
-    for key in drives storage media; do cr_app_cmd "switch ${key} on"; done
+    # Two through the menu "Geräte", one through the pane "Alle Geräte".
+    for key in drives storage; do cr_app_cmd "switch ${key} on"; done
+    cr_app_cmd "sidebar-switch media on"
     cr_app_state "$cr_state" 30 "all(s['devices']['test-01'].get(k) for k in ('drives', 'storage', 'media'))" classroom-blocks-app-on.json ||
         fail "the app's switches did not block test-01 (classroom-blocks-app-on.json)"
     [ "$(cr_prop StorageBlocked)" = "b true" ] && [ "$(cr_prop MediaBlocked)" = "b true" ] || fail "the device does not report the blocks of the app's switches"
-    cr_app_cmd "popup devices"
+    cr_app_state "$cr_state" 10 "all(s['sidebar']['switches'][k] for k in ('drives', 'storage', 'media'))" classroom-blocks-app-pane.json ||
+        fail "the pane Alle Geräte does not show the three switches on (classroom-blocks-app-pane.json)"
     screenshot classroom-blocks-devices-menu.png
-    cr_app_cmd "popdown"
     cr_app_cmd "popup tile test-01"
     screenshot classroom-blocks-tile-menu.png
     cr_app_cmd "popdown"
@@ -340,7 +342,7 @@ cr_32q() {
     for word in "Internet gesperrt" "Netzlaufwerke gesperrt" "Sticks gesperrt" "Medienger.te gesperrt"; do
         grep -q "$word" <<< "$shown" || fail "Quick Settings do not name \"${word}\" with all four blocks on (classroom-blocks-quick-settings.png)"
     done
-    pass "check 32q: the four switches of \"Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device Quick Settings name all four blocks in their rows (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png, classroom-blocks-quick-settings.png)"
+    pass "check 32q: the switches of the menu \"Geräte\" and of the pane \"Alle Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device Quick Settings name all four blocks in their rows (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png, classroom-blocks-quick-settings.png)"
 }
 
 # After a failed check of this file.

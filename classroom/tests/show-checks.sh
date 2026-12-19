@@ -94,9 +94,12 @@ show_shot show-window
 window="$(prop Shown)"
 schule pkill -f 'goldfish-classroom-[v]iewer' || true
 sleep 4
-[ "$window" = 's "window"' ] && [ "$(prop Shown)" = 's ""' ] && show_is "not s['active'] and s['devices']['r204-07']['show'] is None" &&
+# Over for this device only: a device of the room that is not connected now
+# (r204-02) gets the window when it comes, so the showing to the room goes on.
+[ "$window" = 's "window"' ] && [ "$(prop Shown)" = 's ""' ] && show_is "s['devices']['r204-07']['show'] is None" &&
     pass "Im Fenster zeigen: a window ($out/show-window.png); when it is closed the showing is over for the device and the app says so" ||
-    fail "window: $window, after closing $(prop Shown), $(cat $show_state | head -c 400)"
+    fail "window: $window, after closing $(prop Shown), $(python3 -c "import json; print(json.load(open('$show_state'))['show'])" 2>&1)"
+show_cmd "show end" 3
 
 show_cmd "show fullscreen" 8
 shown="$(prop Shown)"

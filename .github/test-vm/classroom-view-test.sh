@@ -150,18 +150,22 @@ cr_32m() {
     cr_app_cmd "popup tile test-01"
     screenshot classroom-app-tile-menu.png
     cr_app_cmd "popdown"
+    cr_app_cmd "sidebar off"
+    sleep 1
     cr_app_cmd "popup devices"
     screenshot classroom-app-devices-menu.png
     cr_app_cmd "popdown"
+    cr_app_cmd "sidebar on"
     menus=$(vm_root "cat ${cr_state}")
     python3 -c '
 import json, sys
 m = json.loads(sys.argv[1])["menus"]
 sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
                              "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"]
-         and m["devices"] == ["[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|",
-                              "Alle Meldungen entfernen", "|",
-                              "Alle einschalten", "Alle neu starten", "Alle ausschalten"] else 1)' "$menus" ||
+         and m["devices"] == ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen",
+                              "Im Fenster zeigen", "Zeigen beenden", "|", "Alle Meldungen entfernen", "|",
+                              "Alle Geräte einschalten", "Alle Geräte neu starten", "Alle Geräte ausschalten"]
+         and m["switches"] == ["Bildschirme gesperrt", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt"] else 1)' "$menus" ||
         fail "the tile's menu or \"Geräte\" is not as decided: ${menus}"
     # The large view, "Ansehen".
     cr_app_cmd "open test-01 watch"

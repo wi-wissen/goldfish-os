@@ -54,6 +54,7 @@ import goldfish_classroom as gc  # noqa: E402
 import goldfish_classroom_layout as layout  # noqa: E402
 import goldfish_classroom_room as room_controls  # noqa: E402
 import goldfish_classroom_show_app as show_app  # noqa: E402
+import goldfish_classroom_sidebar as sidebar_pane  # noqa: E402
 import goldfish_config as config  # noqa: E402
 import goldfish_rfb as rfb  # noqa: E402
 from goldfish_common import tr  # noqa: E402
@@ -473,7 +474,7 @@ class Screen(Gtk.Picture):
     """A picture of a screen in 16:10 whose width follows the space it gets
     (a plain Gtk.Picture asks for the full size of its picture)."""
 
-    def __init__(self, width=176, **kwargs):
+    def __init__(self, width=200, **kwargs):
         super().__init__(content_fit=Gtk.ContentFit.CONTAIN, css_classes=["classroom-picture"], **kwargs)
         self.width = width
         self.full = False   # in a seating plan: never narrower (the grid scrolls)
@@ -683,6 +684,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
+        self.sidebar = sidebar_pane.Sidebar(self)
         self.controls = room_controls.RoomControls(self)
         self.shows = show_app.ShowControls(self)
         self.toasts = Adw.ToastOverlay()
@@ -693,11 +695,19 @@ class ClassroomWindow(Adw.ApplicationWindow):
         # Narrow (a half screen, a small laptop): the header's labelled
         # buttons become icon buttons with their words as tooltips, as GNOME
         # apps do; the tiles reflow by themselves.
+        # Narrower still, no room for the pane "Alle Geräte" beside the
+        # tiles: the menu "Geräte" instead (goldfish_classroom_sidebar.py).
+        # Only one breakpoint applies at a time, the last that matches: the
+        # narrowest comes last and does both.
         self.set_size_request(360, 300)
-        breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760sp"))
-        breakpoint.connect("apply", lambda _b: self.set_compact(True))
-        breakpoint.connect("unapply", lambda _b: self.set_compact(False))
-        self.add_breakpoint(breakpoint)
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(sidebar_pane.NARROW))
+        narrow.connect("apply", lambda _b: self.sidebar.set_narrow(True))
+        narrow.connect("unapply", lambda _b: self.sidebar.set_narrow(False))
+        self.add_breakpoint(narrow)
+        compact = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760sp"))
+        compact.connect("apply", lambda _b: (self.sidebar.set_narrow(True), self.set_compact(True)))
+        compact.connect("unapply", lambda _b: (self.set_compact(False), self.sidebar.set_narrow(False)))
+        self.add_breakpoint(compact)
         self.navigation.connect("popped", self.on_popped)
         self.connect("close-request", self.on_close)
         self.connect("realize", self.on_realize)
@@ -708,6 +718,11 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.test_state = os.environ.get("GOLDFISH_CLASSROOM_TEST_STATE")
         if self.test_state:
             GLib.timeout_add(500, self.write_test_state)
+            # TEST ONLY: another first size (WIDTHxHEIGHT); GTK 4 does not
+            # resize a window that is shown.
+            size = os.environ.get("GOLDFISH_CLASSROOM_TEST_SIZE", "").split("x")
+            if len(size) == 2 and all(part.isdigit() for part in size):
+                self.set_default_size(int(size[0]), int(size[1]))
 
     # --- Pages ------------------------------------------------------------------------
 
@@ -719,13 +734,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.update_rooms()
         self.room_select.connect("notify::selected", self.on_room_selected)
         header.set_title_widget(self.room_select)
-        self.lock_all = Gtk.Button(label=tr("Lock all", "Alle sperren"), css_classes=["destructive-action"])
-        self.lock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), True, everyone=True))
-        self.unlock_all = Gtk.Button(label=tr("Unlock all", "Alle entsperren"))
-        self.unlock_all.connect("clicked", lambda _b: self.lock(list(self.devices.values()), False,
-                                                                everyone=True))
-        header.pack_end(self.lock_all)
-        header.pack_end(self.unlock_all)
+        # The pane "Alle Geräte" and its toggle; while the pane is hidden,
+        # the menu "Geräte" with the same entries (goldfish_classroom_sidebar.py).
+        header.pack_end(self.sidebar.toggle_button())
         header.pack_end(self.controls.devices_button())
         self.arrange_button = Gtk.ToggleButton(label=tr("Arrange", "Anordnen"),
                                                tooltip_text=tr("Arrange the devices as in the room",
@@ -776,18 +787,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
         toolbar.add_top_bar(self.arrange_bar)
-        # Narrow: "Alle entsperren" and "Alle sperren" at the bottom, with
-        # their words (the header has room for the rest only).
-        self.bottom_bar = Gtk.ActionBar(revealed=False)
-        for header_button, label, css in ((self.unlock_all, tr("Unlock all", "Alle entsperren"), []),
-                                          (self.lock_all, tr("Lock all", "Alle sperren"), ["destructive-action"])):
-            twin = Gtk.Button(label=label, css_classes=css, hexpand=True)
-            twin.connect("clicked", lambda _b, b=header_button: b.emit("clicked"))
-            header_button.bind_property("sensitive", twin, "sensitive", GObject.BindingFlags.SYNC_CREATE)
-            box = self.bottom_bar
-            (box.pack_start if not css else box.pack_end)(twin)
-        toolbar.add_bottom_bar(self.bottom_bar)
-        return Adw.NavigationPage(child=toolbar, title=tr("Classroom", "Klassenraum"), tag="overview")
+        split = self.sidebar.wrap(toolbar)
+        self.sidebar.update_layout()
+        return Adw.NavigationPage(child=split, title=tr("Classroom", "Klassenraum"), tag="overview")
 
     # --- The seating plan -------------------------------------------------------------
 
@@ -852,9 +854,6 @@ class ClassroomWindow(Adw.ApplicationWindow):
     def set_compact(self, compact):
         self.compact = compact
         self.update_header()
-        self.unlock_all.set_visible(not compact)
-        self.lock_all.set_visible(not compact)
-        self.bottom_bar.set_revealed(compact)
         # The hint above the arrange controls, and one tile a line if need be.
         self.arrange_box.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
         if self.positions is None:
@@ -865,8 +864,6 @@ class ClassroomWindow(Adw.ApplicationWindow):
         tooltips while the window is narrow."""
         arrange = tr("Done", "Fertig") if self.arranging else tr("Arrange", "Anordnen")
         buttons = ((self.arrange_button, arrange, "object-select-symbolic" if self.arranging else "view-grid-symbolic"),
-                   (self.unlock_all, tr("Unlock all", "Alle entsperren"), "changes-allow-symbolic"),
-                   (self.lock_all, tr("Lock all", "Alle sperren"), "system-lock-screen-symbolic"),
                    (self.controls.button, tr("Devices", "Geräte"), "computer-symbolic"),
                    (self.reset_button, tr("By seat number", "Nach Platznummer"), "edit-undo-symbolic"))
         for button, label, icon in buttons:
@@ -1003,8 +1000,6 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.status.set_description(description)
         self.retry.set_visible(retry)
         self.stack.set_visible_child_name("status")
-        self.lock_all.set_sensitive(False)
-        self.unlock_all.set_sensitive(False)
 
     def show_tiles(self):
         if not self.devices:
@@ -1014,8 +1009,6 @@ class ClassroomWindow(Adw.ApplicationWindow):
             return
         self.apply_layout()
         self.stack.set_visible_child_name("tiles")
-        self.lock_all.set_sensitive(True)
-        self.unlock_all.set_sensitive(True)
 
     def device_page(self, device, mode="watch"):
         self.live_picture = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, css_classes=["classroom-picture"],
@@ -1533,9 +1526,13 @@ class ClassroomWindow(Adw.ApplicationWindow):
             key NAME left|right|up|down Alt + arrow key on NAME's tile
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
-            switch KEY on|off           a switch of "Geräte" (internet, drives, storage, media)
+            switch KEY on|off           a switch of the menu "Geräte" (locked, internet, drives, storage, media)
+            sidebar on|off              the toggle of the pane "Alle Geräte"
+            tile NAME KEY on|off        a block in NAME's tile menu (internet, drives, storage, media)
+            sidebar-switch KEY on|off   a switch of the pane
+            sidebar-show-as fullscreen|window, sidebar-show   "Zeigen als", "Bildschirm zeigen"
             show fullscreen|window|end [NAME]   "Bildschirm zeigen", all or NAME
-            lock | unlock               "Alle sperren", "Alle entsperren"
+            lock | unlock               the switch Bildschirme on or off
         """
         path = self.test_state + ".cmd"
         try:
@@ -1545,7 +1542,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         except OSError:
             return
         for words in (line.split() for line in lines):
-            if self.shows.test_command(words):
+            if self.shows.test_command(words) or self.sidebar.test_command(words):
                 pass
             elif words in (["lock"], ["unlock"]):
                 self.lock(list(self.devices.values()), words == ["lock"], everyone=True)
@@ -1555,6 +1552,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.mode_toggle.set_active_name(words[1])
             elif words == ["back"] and self.open:
                 self.navigation.pop()
+            elif words[:1] == ["tile"] and len(words) == 4 and words[1] in self.devices:
+                self.devices[words[1]].tile.actions.change_action_state(words[2], GLib.Variant("b", words[3] == "on"))
             elif words == ["hide"]:          # as if minimised
                 self.test_hidden = True
                 self.sync_pictures()
@@ -1629,15 +1628,21 @@ class ClassroomWindow(Adw.ApplicationWindow):
                            "upper": round(hadj.get_upper()), "page": round(hadj.get_page_size()),
                            "value": round(hadj.get_value())}
         state["header"] = {"compact": self.compact, "width": self.get_width(),
-                           "bottom": self.bottom_bar.get_revealed(),
                            "min_width": self.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
-                           "labels": [b.get_label() for b in (self.arrange_button, self.unlock_all, self.lock_all,
-                                                              self.controls.button)],
-                           "tooltips": [b.get_tooltip_text() for b in (self.arrange_button, self.unlock_all,
-                                                                       self.lock_all, self.controls.button)]}
+                           "labels": [b.get_label() for b in (self.arrange_button, self.controls.button)],
+                           "tooltips": [b.get_tooltip_text() for b in (self.arrange_button, self.controls.button)]}
+        state["sidebar"] = self.sidebar.test_state()
+        # The tiles' width: none may be cut off.
+        tiles = [d.tile for d in self.devices.values() if d.tile and d.tile.get_mapped()]
+        tops = [round(t.compute_bounds(self.flow)[1].origin.y) for t in tiles]
+        state["tiles"] = {"width": min((t.get_width() for t in tiles), default=0),
+                          "natural": max((t.frame.measure(Gtk.Orientation.HORIZONTAL, -1)[1] for t in tiles),
+                                         default=0),
+                          "per_line": tops.count(min(tops)) if tops else 0}
         tile = next(iter(self.devices.values())).tile if self.devices else None
         state["menus"] = {"tile": menu_labels(tile.menu) if tile else [],
-                          "devices": menu_labels(self.controls.devices_menu)}
+                          "devices": menu_labels(self.controls.devices_menu),
+                          "switches": self.controls.switch_labels}
         try:
             with open(self.test_state + ".new", "w", encoding="utf-8") as f:
                 json.dump(state, f)

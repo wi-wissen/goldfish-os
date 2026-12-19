@@ -257,8 +257,8 @@ New in version 3. The app *Klassenraum* (*Classroom*) shows the devices of a roo
 tiles with a small picture of each screen, labelled and sorted by seat (the number of
 the device name). The room is chosen in the header bar (*Raum r204*): it starts with
 the device's own room and offers the rooms of `rooms.json` and every room whose devices
-it finds in the network. It locks or unlocks the screens all at once (*Alle sperren*,
-*Alle entsperren*) or one device (right click on a tile, or its menu). A click on a tile opens
+it finds in the network. It locks or unlocks the screens all at once (the switch *Bildschirme* in the
+pane *Alle Geräte*, see below) or one device (right click on a tile, or its menu). A click on a tile opens
 the large view of that screen (*Ansehen*): the whole primary monitor at its full
 resolution, scaled to the window, with arrows to the previous and next seat. *Steuern*
 in its header bar gives the teacher the device's mouse and keyboard (remote control);
@@ -292,9 +292,18 @@ In *Ansehen* the pupil side drops every key and click that arrives; in *Steuern*
 to GNOME's remote desktop interface. Measured in the container test (one 1280x800
 screen): the capture agent takes about 8 to 10 % of one CPU core while the screen changes.
 
-The header bar's menu *Geräte* acts on all devices of the room; the same actions for one
-device are in the tile's menu (right click or the three dots), together with *Ansehen*,
-*Steuern*, *Sperren* and *Entsperren*, and in the menu of the large view:
+The pane *Alle Geräte* at the right of the tiles acts on all devices of the room and
+shows at all times what is switched on: *Sperren* (switches *Bildschirme*, *Internet*,
+*Netzlaufwerke*, *USB-Sticks*, *Mediengeräte*), *Zeigen* (*Zeigen als* *Vollbild* or
+*Fenster*, *Bildschirm zeigen*), *Meldungen* (*Alle Meldungen entfernen*) and
+*Gerätesteuerung* (*Alle Geräte einschalten*, *neu starten*, *ausschalten*). A switch
+sets every device: on, also those that come (back) later; off, also those set one by
+one. When devices differ from a switch, its row says how many of the connected devices
+have it, for example *3 von 8*. The button at the right of the header bar hides the
+pane; then, and in a narrow window, the header bar has the menu *Geräte* with the same
+entries. The same actions for one device are in the tile's menu (right click or the three
+dots), together with *Ansehen*, *Steuern*, *Sperren* and *Entsperren*, and in the menu of
+the large view:
 
 - **Einschalten, Neu starten, Ausschalten.** Restarting and switching off ask first
   (*Alle Geräte ausschalten?*) and happen at once, even if a program on the device holds
@@ -425,7 +434,7 @@ The checklist for a test on real hardware is
   as one. A pupil device opens no port for it, and `schule` can neither start a showing
   nor reach a teacher PC's screen. While it is shown the app's window is minimised and the
   teacher PC's taskbar says *Bildschirm wird gezeigt* in orange; it ends with *Zeigen
-  beenden* there or in **Geräte**, with the app's window, with
+  beenden* there or in the pane (or **Geräte**), with the app's window, with
   the permission and with a restart.
 - **Leaving it out of the image.** Everything is in `classroom/`; delete that
   directory, `build/86-classroom.sh`, the line `COPY classroom /classroom` in the

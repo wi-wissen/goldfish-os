@@ -2,12 +2,16 @@
 a room besides looking and locking. Used by the window (ClassroomWindow,
 attribute "controls").
 
-Header bar, "Geräte" ("Devices"), for all devices of the room:
-    four switches: Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
-    gesperrt, Mediengeräte gesperrt
+For all devices of the room: the pane "Alle Geräte" (goldfish_classroom_sidebar.py)
+or, while it is hidden or the window is narrow, the header's menu "Geräte"
+("Devices") with the same entries:
+    five switches: Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke
+    gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt
     Bildschirm zeigen · Im Fenster zeigen, or Zeigen beenden
     Alle Meldungen entfernen
-    Alle einschalten · Alle neu starten · Alle ausschalten
+    Alle Geräte einschalten · Alle Geräte neu starten · Alle Geräte ausschalten
+A switch always sets every device of the room: on, also devices that come
+(back) later; off, also devices that were set one by one.
 Tile (right click or its menu), for one device, after Ansehen, Steuern,
 Sperren and Entsperren (goldfish-classroom): the four blocks (check items),
 Bildschirm zeigen, Im Fenster zeigen or Zeigen beenden
@@ -142,7 +146,7 @@ class RoomControls:
     def devices_button(self):
         menu = Gio.Menu()
         switches = Gio.Menu()
-        for key, *_rest in BLOCKS:
+        for key in ("locked",) + BLOCK_KEYS:
             item = Gio.MenuItem()
             item.set_attribute_value("custom", GLib.Variant("s", f"{key}-switch"))
             switches.append_item(item)
@@ -152,16 +156,20 @@ class RoomControls:
         rest.append(tr("Remove all signs", "Alle Meldungen entfernen"), "win.clear-signs")
         menu.append_section(None, rest)
         power = Gio.Menu()
-        power.append(tr("Switch all on", "Alle einschalten"), "win.wake-all")
-        power.append(tr("Restart all", "Alle neu starten"), "win.reboot-all")
-        power.append(tr("Switch all off", "Alle ausschalten"), "win.poweroff-all")
+        power.append(tr("Switch on all devices", "Alle Geräte einschalten"), "win.wake-all")
+        power.append(tr("Restart all devices", "Alle Geräte neu starten"), "win.reboot-all")
+        item = Gio.MenuItem.new(tr("Switch off all devices", "Alle Geräte ausschalten"), "win.poweroff-all")
+        power.append_item(item)
         menu.append_section(None, power)
         self.devices_menu = menu
         self.popover = Gtk.PopoverMenu.new_from_model(menu)
         self.switches = {}
-        for key, _icon, label, *_rest in BLOCKS:
+        self.switch_labels = []
+        for key, label in (("locked", ("Screens locked", "Bildschirme gesperrt")),) + \
+                tuple((block[0], block[2]) for block in BLOCKS):
             row = Gtk.Box(spacing=12, css_classes=["classroom-switch-row"])
             row.append(Gtk.Label(label=t(label), hexpand=True, xalign=0))
+            self.switch_labels.append(t(label))
             switch = Gtk.Switch(valign=Gtk.Align.CENTER)
             switch.update_property([Gtk.AccessibleProperty.LABEL], [t(label)])
             switch.connect("notify::active", self.on_switch, key)
@@ -178,6 +186,19 @@ class RoomControls:
         for key, switch in self.switches.items():
             switch.set_active(self.room_flags()[key])
         self.updating = False
+        self.window.sidebar.refresh_soon()
+
+    def count(self, key):
+        """For the pane "Alle Geräte": (devices with KEY in force, devices)
+        among the connected devices of the room, or None while all of them
+        agree with the room's switch (or none is connected). A device's own
+        state counts, as it last said it (a switch just used shows the count
+        until the devices have answered)."""
+        connected = [d for d in self.room_devices() if d.connection == "connected"]
+        on = sum(1 for d in connected if getattr(d, key))
+        if not connected or on == (len(connected) if self.room_flags()[key] else 0):
+            return None
+        return on, len(connected)
 
     def on_switch(self, switch, _param, key):
         if self.updating:
@@ -294,6 +315,7 @@ class RoomControls:
         tile.actions.lookup_action("clear-sign").set_enabled(bool(device.sign) and connected)
         tile.wake_button.set_visible(self.can_wake(device) and device.connection in ("gone", "asleep"))
         self.window.shows.update_tile(tile)
+        self.window.sidebar.refresh_soon()
         rank = self.rank(device)
         tile.sign_button.set_visible(rank is not None)
         if rank is not None:

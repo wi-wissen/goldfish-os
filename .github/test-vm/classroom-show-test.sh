@@ -19,7 +19,11 @@
 #
 # Checks (PASS/FAIL lines; a failed check is recorded and the next one runs):
 #   1. the app on the teacher PC finds both devices; the menus offer the showing
+#  1b. the pane Alle Geräte beside the tiles (also at 1366x720, no tile cut
+#      off); a narrow window has the menu Geräte instead; a block set on one
+#      device in its tile shows "1 von 2", the pane's switch sets both
 #  2a. the app's window minimises itself first; the teacher's taskbar says Bildschirm wird gezeigt
+#  2b. while it is shown the pane offers only Zeigen beenden
 #   2. full screen: both devices show the teacher's screen (read from their
 #      screenshots), keys do nothing there, no new port is open anywhere
 #   3. a change on the teacher's screen arrives on both devices
@@ -160,10 +164,16 @@ wait_prop() { # VM PROPERTY VALUE SECONDS
 # The app Klassenraum on the teacher PC: its test hook writes what the
 # window holds to a file and reads commands from FILE.cmd.
 state=/tmp/goldfish-test-classroom-state.json
-app_start() {
+app_start() { # [WIDTHxHEIGHT: the window's first size]
     vm_root teacher "rm -f ${state} ${state}.cmd"
     in_session teacher goldfish-test-classroom "--setenv=GOLDFISH_CLASSROOM_TEST_STATE=${state}" \
-        /usr/libexec/goldfish-classroom/goldfish-classroom
+        "--setenv=GOLDFISH_CLASSROOM_TEST_SIZE=${1:-}" /usr/libexec/goldfish-classroom/goldfish-classroom
+}
+app_restart() { # WIDTHxHEIGHT ARTIFACT
+    stop_unit teacher goldfish-test-classroom
+    sleep 2
+    app_start "$1"
+    app_state 60 "s['ready'] and ${connected}" "$2"
 }
 app_cmd() { as_schule teacher "echo '$*' > ${state}.cmd"; }
 app_state() { # SECONDS CONDITION ARTIFACT (Python, the state is s)
@@ -185,28 +195,21 @@ ${text}
 WORDS"
 }
 # Clicks the first word on VM's screen that matches PATTERN (grep -E),
-# found by the text recognition on the new screenshot FILE (the tablet is
-# an absolute pointer: QEMU's mouse_move takes the screen's pixels).
+# found by the text recognition on the new screenshot FILE.
 click_text() { # VM FILE PATTERN
     local at
     screenshot "$1" "$2" > /dev/null
     at=$(tesseract "$artifacts/$2" - -l deu+eng tsv 2> /dev/null |
         awk -F'\t' -v p="$3" 'NR > 1 && $12 ~ p { print int($7 + $9 / 2), int($8 + $10 / 2); exit }')
     [ -n "$at" ] || return 1
-    monitor "$1" "mouse_move ${at}"
-    sleep 0.5
-    monitor "$1" "mouse_button 1"
-    sleep 0.2
-    monitor "$1" "mouse_button 0"
-    log "clicked \"$3\" at ${at} on $1"
+    # shellcheck disable=SC2086 # two numbers
+    click_at "$1" $at
 }
 image_tool() { python3 "$here/image-tool.py" "$@"; }
+# A click through QMP's absolute pointer events (netdrives-tool.py), as the
+# other VM tests click: HMP's mouse_move did not reach the pill.
 click_at() { # VM X Y
-    monitor "$1" "mouse_move $2 $3"
-    sleep 0.5
-    monitor "$1" "mouse_button 1"
-    sleep 0.2
-    monitor "$1" "mouse_button 0"
+    sudo python3 "$here/netdrives-tool.py" click "$work/qmp-$1.sock" "$2" "$3" || return 1
     log "clicked at $2 $3 on $1"
 }
 # The orange pill "Bildschirm wird gezeigt" in the taskbar of the teacher PC:
@@ -233,6 +236,11 @@ click_pill() { # FILE
     screenshot teacher "$1" > /dev/null
     box=$(image_tool pill "$artifacts/$1") || return 1
     read -r left top right bottom <<< "$box"
+    # The pointer onto the pill first: the picture before the click (FILE)
+    # then differs from the one with the menu by the menu alone.
+    sudo python3 "$here/netdrives-tool.py" move "$work/qmp-teacher.sock" $(((left + right) / 2)) $(((top + bottom) / 2)) || return 1
+    sleep 1
+    screenshot teacher "$1" > /dev/null
     click_at teacher $(((left + right) / 2)) $(((top + bottom) / 2))
 }
 # Clicks the middle of the menu that opened since BEFORE (it holds one
@@ -386,7 +394,7 @@ ports_before="$(ports teacher) | $(ports pupil1)"
 app_start
 connected="all(s['devices'].get(n, {}).get('connection') == 'connected' for n in ('r12-02', 'r12-03'))"
 if app_state 60 "s['ready'] and ${connected} and len(s['devices']) == 2" 1-app.json; then
-    menus=$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["menus"]; print(m["devices"][5:8], m["tile"][11:14])' "$artifacts/1-app.json")
+    menus=$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["menus"]; print(m["devices"][6:9], m["tile"][11:14])' "$artifacts/1-app.json")
     if [ "$menus" = "['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden'] ['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden']" ]; then
         pass "check 1: the app on the teacher PC (schule, no password) shows r12-02 and r12-03; the menu Geräte and the tile's menu have Bildschirm zeigen, Im Fenster zeigen, Zeigen beenden"
     else
@@ -396,11 +404,53 @@ else
     fail "check 1: the app does not show both devices connected (1-app.json)"
 fi
 sleep 6
+# --- 1b. The pane "Alle Geräte" (added on 19 Dec 2026) -------------------------------------
+
+log "check 1b: the pane Alle Geräte"
+ok=yes
+note() { [ "$ok" != yes ] || ok=$1; }
+pane="s['sidebar']"
+app_state 10 "${pane}['shown'] and not ${pane}['devices_button'] and ${pane}['show'] == ['Zeigen als', 'Bildschirm zeigen'] and ${pane}['show_start_sensitive'] and ${pane}['counts'] == dict.fromkeys(('locked', 'internet', 'drives', 'storage', 'media'), '')" 1b-wide.json ||
+    note "the pane is not beside the tiles as expected at the default size (1b-wide.json)"
+site_shot teacher classroom-sidebar
+cp "$artifacts/site-shots/classroom-sidebar.png" "$artifacts/seite-breit.png"
+app_restart 1366x720 1b-1366-start.json || note "the app did not come back at 1366x720 (1b-1366-start.json)"
+app_state 10 "s['header']['width'] == 1366 and ${pane}['shown'] and s['tiles']['width'] >= s['tiles']['natural'] and s['tiles']['per_line'] == 2" 1b-1366.json ||
+    note "at 1366x720 the pane is not beside the tiles, or a tile is cut off (1b-1366.json)"
+sleep 2
+screenshot teacher seite-1366x720.png
+app_restart 820x700 1b-narrow-start.json || note "the app did not come back at 820x700 (1b-narrow-start.json)"
+app_state 10 "${pane}['narrow'] and not ${pane}['shown'] and ${pane}['devices_button']" 1b-narrow.json ||
+    note "a narrow window (820 px) has no menu Geräte instead of the pane (1b-narrow.json)"
+sleep 2
 app_cmd "popup devices"
 sleep 3
-site_shot teacher show-menu
+site_shot teacher classroom-menu-narrow
+cp "$artifacts/site-shots/classroom-menu-narrow.png" "$artifacts/seite-schmal-menue.png"
 app_cmd "popdown"
-sleep 1
+app_restart "" 1b-back-start.json || note "the app did not come back at its own size (1b-back-start.json)"
+app_state 10 "${pane}['shown']" 1b-back.json || note "the pane does not come back in a wide window (1b-back.json)"
+# A block on all, then off on one device in its tile: "1 von 2"; the pane's
+# switch off: both, also the one set by itself.
+app_cmd "sidebar-switch storage on"
+app_state 30 "all(d['storage'] for d in s['devices'].values()) and ${pane}['counts']['storage'] == ''" 1b-storage.json ||
+    note "USB-Sticks in the pane did not block both devices (1b-storage.json)"
+app_cmd "tile r12-02 storage off"
+app_state 30 "not s['devices']['r12-02']['storage'] and ${pane}['counts']['storage'] == '1 von 2' and ${pane}['switches']['storage']" 1b-mixed.json ||
+    note "one device off in its tile: the pane does not say 1 von 2 (1b-mixed.json)"
+sleep 2
+screenshot teacher seite-gemischt-1-von-2.png
+app_cmd "sidebar-switch storage off"
+app_state 30 "not any(d['storage'] for d in s['devices'].values()) and ${pane}['counts']['storage'] == ''" 1b-storage-off.json ||
+    note "USB-Sticks off in the pane did not unblock both devices (1b-storage-off.json)"
+app_cmd "sidebar off"
+app_state 10 "not ${pane}['shown'] and ${pane}['devices_button']" 1b-hidden.json || note "the pane's toggle does not hide it (1b-hidden.json)"
+app_cmd "sidebar on"
+if [ "$ok" = yes ]; then
+    pass "check 1b: the pane Alle Geräte beside the tiles (also at 1366x720, two tiles a row, none cut off); 820 px wide or the pane hidden: the menu Geräte; USB-Sticks off on r12-02 in its tile: 1 von 2, the pane's switch sets both (seite-breit.png, seite-1366x720.png, seite-schmal-menue.png, seite-gemischt-1-von-2.png)"
+else
+    fail "check 1b: ${ok}"
+fi
 app_cmd "popup tile r12-02"
 sleep 3
 screenshot teacher 1-tile-menu.png
@@ -410,7 +460,9 @@ sleep 1
 # --- 2. Full screen -----------------------------------------------------------------------
 
 log "check 2: full screen on both devices"
-app_cmd "show fullscreen"
+# Through the pane: Zeigen als Vollbild, Bildschirm zeigen.
+app_cmd "sidebar-show-as fullscreen"
+app_cmd "sidebar-show"
 shown_full="all(d['shown'] == 'fullscreen' for d in s['show']['devices'].values())"
 app_state 30 "s['show']['active'] and s['show']['viewers'] == 2 and ${shown_full}" 2-app.json ||
     fail "check 2: the app does not report two devices showing in full screen (2-app.json)"
@@ -461,6 +513,19 @@ if [ "$ok" = yes ]; then
 else
     fail "check 2: ${ok}"
 fi
+
+# While it is shown, the pane offers only Zeigen beenden (the window
+# brought back for a picture, then out of the way again).
+app_cmd "present"
+if app_state 10 "s['sidebar']['show'] == ['Zeigen beenden'] and s['show']['active']" 2-pane.json; then
+    sleep 2
+    screenshot teacher seite-zeigen.png
+    pass "check 2b: while the screen is shown the pane Alle Geräte has only Zeigen beenden (seite-zeigen.png)"
+else
+    fail "check 2b: the pane does not offer only Zeigen beenden while the screen is shown (2-pane.json)"
+fi
+app_cmd "minimize"
+sleep 2
 
 # --- 3. A change arrives ------------------------------------------------------------------
 
@@ -542,7 +607,7 @@ fi
 # --- 6. Lock and showing ------------------------------------------------------------------
 
 log "check 6: lock while the screen is shown"
-app_cmd lock
+app_cmd "sidebar-switch locked on"
 ok=yes
 wait_prop pupil1 Locked "b true" 15 || ok="pupil1 is not locked"
 screen_has pupil1 6-locked-shown.png "Seite 57" 10 || ok="a locked device does not show the teacher's screen (6-locked-shown.png)"
@@ -559,7 +624,7 @@ screenshot pupil1 6-locked-window.png
 ocr_has 6-locked-window.png gesperrt || ok="a locked device shows the window instead of the lock (6-locked-window.png)"
 app_cmd "show end"
 wait_prop pupil1 Shown 's ""' 15 || ok="the window did not end"
-app_cmd unlock
+app_cmd "sidebar-switch locked off"
 wait_prop pupil1 Locked "b false" 15 || ok="pupil1 was not unlocked"
 wait_prop pupil2 Locked "b false" 15 || ok="pupil2 was not unlocked"
 if [ "$ok" = yes ]; then
@@ -646,7 +711,8 @@ fi
 # --- 8. In a window -----------------------------------------------------------------------
 
 log "check 8: in a window"
-app_cmd "show window"
+app_cmd "sidebar-show-as window"
+app_cmd "sidebar-show"
 ok=yes
 app_state 30 "s['show']['viewers'] == 2 and all(d['shown'] == 'window' for d in s['show']['devices'].values())" 8-app.json ||
     ok="the app does not report two devices showing in a window (8-app.json)"
@@ -705,6 +771,12 @@ fi
 log "check 10: a device restarted while the screen is shown to all"
 app_start
 app_state 60 "s['ready'] and ${connected}" 10-app.json || fail "check 10: the app did not come back (10-app.json)"
+# "Zeigen als" is kept for the session: Fenster, chosen in check 8.
+if python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["sidebar"]["show_as"] == "window" else 1)' "$artifacts/10-app.json"; then
+    pass "check 10a: the app started again keeps Zeigen als Fenster for the session (10-app.json)"
+else
+    fail "check 10a: the app started again forgot Zeigen als Fenster (10-app.json)"
+fi
 app_cmd "show fullscreen"
 app_state 30 "s['show']['viewers'] == 2" 10-app-shown.json || fail "check 10: the showing did not start (10-app-shown.json)"
 vm_root pupil2 "systemctl reboot" || true
