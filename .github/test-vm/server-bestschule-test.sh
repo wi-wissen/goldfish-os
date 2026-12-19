@@ -120,7 +120,9 @@ bs_import --apply keep > "$artifacts/s6-2-import.json"
 jq -e '.poll.state == "done" and (.apply.result.new | length) == 12' "$artifacts/s6-2-import.json" > /dev/null ||
     fail "the import from the stand-in did not create 12 accounts (s6-2-import.json)"
 accounts_json > "$artifacts/s6-2-accounts.json"
-jq -e '[.groups[] | select(.source == "beste.schule") | {(.name): .kind}] | add ==
+# Chor was there from the CSV import (S4 check 10): matched by name, not made twice.
+jq -e '[.groups[] | select(.name | IN("5a", "5b", "6a", "5EN1", "6LA", "Chor", "Schülerzeitung", "11bio1", "11BIO1"))
+       | {(.name): .kind}] | add ==
        {"5a": "class", "5b": "class", "6a": "class", "5EN1": "group", "6LA": "group", "Chor": "group", "Schülerzeitung": "group",
         "11bio1": "group", "11BIO1": "group"}' \
     "$artifacts/s6-2-accounts.json" > /dev/null ||
@@ -154,6 +156,7 @@ jq -e '(.accounts[] | select(.username == "lina.becker") | .last_name == "Becker
        and (.accounts[] | select(.username == "mats.claasen") | .class == "5c")
        and (.accounts[] | select(.username == "noah.gans") | .locked)
        and ([.groups[] | select(.name == "5a")] | length) == 1
+       and ([.groups[] | select(.name == "Chor")] | length) == 1
        and (.groups[] | select(.name == "5c") | .kind == "class")' "$artifacts/s6-3-accounts.json" > /dev/null ||
     fail "after the next year's import: a username changed, 5c is no class, 5a is there twice or noah.gans is not locked (s6-3-accounts.json)"
 pass "next school year (all group ids new): the preview in the app shows 5b → 5c, the changed last name and the pupil who left (app-import-beste-neues-jahr.png); after Übernehmen lina.becker keeps her username, 5a is one class, 5c a class, noah.gans locked"
@@ -216,9 +219,9 @@ log "S6 check 7: no token and no sensitive field kept"
 vm_root server "systemctl stop goldfish-test-beste-schule; cp $bs_dir/tokens.txt /root/bs-tokens.txt; wc -l < /root/bs-tokens.txt" > "$work/s6-tokens"
 [ "$(cat "$work/s6-tokens")" -ge 10 ] || fail "the stand-in issued too few tokens for this check"
 vm_root server "{ journalctl -b --no-pager -o cat; ps axww -o args; } > /root/bs-journal.txt
-    grep -rlF -f /root/bs-tokens.txt /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-tokens-found.txt"
+    grep -rlF -D skip -f /root/bs-tokens.txt /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-tokens-found.txt"
 [ -s "$artifacts/s6-7-tokens-found.txt" ] && fail "a token is on the server's disk, in its journal or process list (s6-7-tokens-found.txt)"
-vm_root server "grep -rlF -e '+49 170 5550' -e 'Nachteilsausgleich-Marker' /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-sensitive-found.txt"
+vm_root server "grep -rlF -D skip -e '+49 170 5550' -e 'Nachteilsausgleich-Marker' /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-sensitive-found.txt"
 [ -s "$artifacts/s6-7-sensitive-found.txt" ] && fail "a phone number or a tag of the source is on the server (s6-7-sensitive-found.txt)"
 vm_root server "rm -f /root/bs-tokens.txt /root/bs-journal.txt /etc/goldfish/beste-schule-url /etc/pki/ca-trust/source/anchors/goldfish-test-beste-schule.pem; update-ca-trust"
 pass "none of the $(cat "$work/s6-tokens") tokens the stand-in issued is on the server's disk (state, /etc, /var/log, /tmp, /run, home folders), in its journal or process list; no phone number and no tag of the pupils was kept"
