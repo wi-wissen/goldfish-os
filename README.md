@@ -347,10 +347,10 @@ device are in the tile's menu (right click or the three dots), together with *An
   changing the sign keeps the place. A click on it removes it; *Alle Meldungen
   entfernen* removes all. A second click on the raised sign takes it back. Signs end
   when the app disconnects.
-- The pupil sees the blocks in the taskbar indicator's menu (*Internet ist gesperrt*,
-  *Netzlaufwerke sind gesperrt*, *USB-Sticks sind gesperrt*, *Mediengeräte sind
-  gesperrt*) and, while no app is connected, in an indicator of their own (several
-  blocks as one line: *Gesperrt: Internet, Netzlaufwerke, USB-Sticks, Mediengeräte*).
+- The pupil sees each block as a white icon among the system indicators of the taskbar
+  (next to network, volume and power, as GNOME shows its own states), with or without a
+  connected app; a click there opens Quick Settings, whose first line names them
+  (*Gesperrt: Internet, USB-Sticks*). Nothing there lifts a block.
 - Only the app's root helper can send these commands, over the same SSH channel as the
   lock; `schule` on a pupil device can neither block, lift a block nor switch anything
   off (firewalld is closed to `schule` by polkit; the service takes only signs from it).

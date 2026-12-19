@@ -149,12 +149,17 @@ On the teacher's device only:
 - [ ] **Geräte**, *Bildschirm zeigen*: every pupil device shows the teacher's screen
       in full screen within a few seconds, with the teacher's pointer; text is sharp.
       Keyboard and mouse of the pupil devices do nothing (try Super, Alt+Tab, Alt+F4,
-      Ctrl+Alt+F3). The app shows the banner *Bildschirm wird gezeigt*, the tiles a
-      mark.
+      Ctrl+Alt+F3). The app's window minimises itself at the start, so the pupils
+      never see the tiles; the teacher PC's taskbar shows the orange *Bildschirm wird
+      gezeigt*. Opened again, the app shows the banner *Bildschirm wird gezeigt*, the
+      tiles a mark.
 - [ ] Open a document on the teacher PC and scroll: the pupil devices follow within
       about a second; the teacher PC stays fluid. With the whole room connected note
       the processor load of the teacher PC while scrolling (System Monitor): ______
-- [ ] **Beenden** in the banner: every device is back on its own screen at once.
+- [ ] Click *Bildschirm wird gezeigt* in the teacher PC's taskbar, then *Zeigen beenden*:
+      every device is back on its own screen at once. Start again and end with
+      **Beenden** in the app's banner: the same. *Klassenraum öffnen* in that menu opens
+      the app.
 - [ ] **Geräte**, *Im Fenster zeigen*: every device gets a window *Lehrerrechner* in
       front; the pupil can move, resize, minimise and close it and work beside it.
       Closing it on one device: its tile loses the mark, the others keep showing.
@@ -192,20 +197,21 @@ knows it.
 - [ ] **Geräte**, switch **Internet gesperrt** on: on the pupil devices a website (for
       example wikipedia.org) does not load, a video already playing stops within a few
       seconds; printing, **Meine Dateien** and the app keep working. The pupil's
-      indicator shows a mark of the block, its menu says *Internet ist gesperrt*; the
-      tiles show a mark.
+      taskbar shows a white icon of the block next to network, volume and power; a
+      click there opens Quick Settings with *Gesperrt: Internet* at the top; the tiles
+      show a mark.
 - [ ] Restart one pupil device while the switch is on: when it is back, the app says
       *... Internet wieder gesperrt* and the device has no internet.
-- [ ] Close the app with the switch on: the pupil device shows *Internet ist gesperrt*
-      in the taskbar; after a restart it has internet again.
+- [ ] Close the app with the switch on: the pupil device keeps the icon and *Gesperrt:
+      Internet* in Quick Settings; after a restart it has internet again.
 - [ ] Switch **Internet gesperrt** off: websites load again.
 - [ ] With a pupil signed in to **Meine Dateien**, switch **Netzlaufwerke gesperrt** on:
       the drives disappear from Files; signing in says *Die Laufwerke sind gerade
       gesperrt.* Switched off, signing in works again. USB sticks are not affected.
 - [ ] With a USB stick open in Files on a pupil device, switch **USB-Sticks gesperrt**
       on: the stick's folder closes; a click on the stick in the sidebar says that
-      access is not permitted and asks for no password; the taskbar says *USB-Sticks
-      sind gesperrt*. Also with an SD card and an external disk. Switched off, the
+      access is not permitted and asks for no password; Quick Settings say *Gesperrt:
+      USB-Sticks*. Also with an SD card and an external disk. Switched off, the
       stick opens again without plugging it in again.
 - [ ] Connect a real phone (Android, file transfer allowed on the phone) and a camera
       to a pupil device and open them in Files. Switch **Mediengeräte gesperrt** on:
@@ -229,8 +235,7 @@ knows it.
       first changes to **Pause**: it stays *1.*. A second click on the checked sign in
       the pupil's menu takes it back.
 - [ ] While you control a device (*Steuern*) and its internet is blocked, its pupil
-      clicks **Fernsteuerung aktiv**: the menu shows *Internet ist gesperrt* and *Melden*
-      with the seven signs; a sign raised there shows on the tile.
+      clicks **Fernsteuerung aktiv**: the menu shows *Melden* with the seven signs; a sign raised there shows on the tile.
 - [ ] Click a sign on a tile: it is removed. **Geräte**, **Alle Meldungen entfernen**
       removes the rest. Close the app: the pupils' indicators and signs disappear.
 
