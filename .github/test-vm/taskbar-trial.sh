@@ -180,8 +180,17 @@ while read -r -u 3 label padding margin unfocused focused size radius; do
     sleep 6
     screenshot "taskbar-$label.png"
 done 3<<'EOF2'
-jetzt 4 8 METRO METRO 3 0
 a 8 8 DOTS DASHES 3 8
-b 6 8 DOTS DASHES 3 8
-c 8 8 DASHES SEGMENTED 3 8
+d 8 8 DOTS DOTS 3 8
 EOF2
+# D+: the dots lifted by 3 px with a few lines appended to the extension's
+# stylesheet (test only, on a transient /usr overlay); disable and enable
+# reloads it.
+vm_root "bootc usr-overlay > /dev/null 2>&1 || true
+    printf '\n.dtp-dots-container { padding-bottom: 3px; }\n' >> $d2p/stylesheet.css; tail -3 $d2p/stylesheet.css" > "$artifacts/dplus-css.txt" 2>&1 || true
+as_schule "gnome-extensions disable dash-to-panel@jderose9.github.com; sleep 2; gnome-extensions enable dash-to-panel@jderose9.github.com" || true
+sleep 8
+in_session gf-calc2 flatpak run org.gnome.Calculator
+sleep 6
+as_schule "gsettings get $key dot-style-focused" >> "$artifacts/values.txt" 2>&1 || true
+screenshot taskbar-dplus.png
