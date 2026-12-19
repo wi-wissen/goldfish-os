@@ -1,6 +1,6 @@
 /* The configuration editor's form: fills in, opens, checks and writes the
    files of the configuration package with GoldfishCore (config-core.js).
-   Shared by the editor with all files (site/config/editor.html, where
+   Shared by the editor with all files (build/config-editor.html.in, where
    build/site-docs.py inlines this file, so that the page works as one file
    on the stick) and the editor of one file on each file's documentation
    page (config-page.js). It loads nothing and sends nothing.

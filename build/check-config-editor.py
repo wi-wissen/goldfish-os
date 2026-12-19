@@ -4,7 +4,7 @@
 
 The editor carries a JavaScript port of the Python checks
 (site/assets/config-core.js), so that it can show the problems of a file
-while it is filled in: in the editor with all files, site/config/editor.html
+while it is filled in: in the editor with all files, installer/stick/config-editor.html
 (where build/site-docs.py inlines it), and in the editor of each file's
 documentation page. This check runs the script as the editor page carries
 it (the <script id="goldfish-core"> block) in Node with a set of files and
@@ -27,7 +27,7 @@ fails on any difference:
   and passes the checks.
 
 It also checks that the editor makes no request of any kind: no external
-script, style, font or picture in site/config/editor.html, no network call
+script, style, font or picture in installer/stick/config-editor.html, no network call
 in its script or in the scripts of the documentation pages
 (site/assets/config-*.js), and a Content-Security-Policy whose hashes match
 the inline scripts and styles (written by build/site-docs.py, which also
@@ -47,7 +47,7 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGE = os.path.join(REPO, "site/config/editor.html")
+PAGE = os.path.join(REPO, "installer/stick/config-editor.html")
 EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
@@ -517,7 +517,7 @@ for (typed, expected), got in zip(PRINTER_URIS, result["uris"]):
         problems.append(f"printer address {typed!r}: kept as typed, but the installer accepts it")
 
 if problems:
-    print("The configuration editor (site/config/editor.html) and the installer's checks disagree:\n")
+    print("The configuration editor (installer/stick/config-editor.html) and the installer's checks disagree:\n")
     for p in problems:
         print("-", p)
     sys.exit(1)

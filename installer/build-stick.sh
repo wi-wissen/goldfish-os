@@ -201,8 +201,8 @@ mkdir -p "$work/goldfish/examples"
 for file in "$repo"/installer/stick/examples/*; do
     sed 's/$/\r/' "$file" > "$work/goldfish/examples/${file##*/}"
 done
-# The configuration editor of the website: one page that works offline.
-cp "$repo/site/config/editor.html" "$work/goldfish/examples/config-editor.html"
+# The configuration editor with all files (built by build/site-docs.py): one page that works offline.
+cp "$repo/installer/stick/config-editor.html" "$work/goldfish/examples/config-editor.html"
 mkdir -p "$work/example-check"
 cp "$work/goldfish/examples/"*.json "$work/example-check/"
 sed -i 's/"change-me"/"example-password"/' "$work/example-check/admin.json"

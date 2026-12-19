@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Classroom <em>by sign-in</em>.</h1>
-      <p class="lead">With a school server teachers open the classroom app with their sign-in, and the admin switches the devices from the desk. Everything else works as before, also without the server.</p>
+      <p class="lead">With a school server the school key stays on the server. Teachers no longer need the admin password, and the admin switches the devices from the desk.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -68,7 +68,6 @@
           <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
           <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
           <li><a href="../../config/server/"><code>server.json</code></a></li>
-          <li><a href="../../config/editor.html#en">Editor</a></li>
         </ul>
       </div>
       <div class="docs-group">
@@ -87,6 +86,7 @@
           <li><a href="../../server/accounts/">Accounts and passwords</a></li>
           <li><a href="../../server/folders/">Folders and files</a></li>
           <li><a href="../../server/classroom/" aria-current="page">Classroom by sign-in, switching devices</a></li>
+          <li><a href="../../server/beste-schule/">Import from beste.schule</a></li>
           <li><a href="../../server/backup/">Backup</a></li>
         </ul>
       </div>
@@ -104,7 +104,7 @@
           <li class="card text-only" id="key">
             <div>
               <h3>The school key onto the server <span class="optional">Admin, once</span></h3>
-              <p>Read <a href="../../config/classroom/"><code>classroom.json</code></a> on the school server (<em>Vom Stick einlesen</em>). Every device keeps its key as before.</p>
+              <p>Read <a href="../../config/classroom/"><code>classroom.json</code></a> on the school server (<em>Vom Stick einlesen</em>). The other devices get what they need from the server; the key itself stays there.</p>
             </div>
           </li>
           <li class="card" id="open">
@@ -112,7 +112,6 @@
               <h3>Sign in, open Klassenraum</h3>
               <p>Sign in to <strong>Meine Dateien</strong> as a teacher, then open <strong>Klassenraum</strong>: the screens of the room appear, without the admin password.</p>
               <p>This holds until sign-out, at most until midnight. Pupils never get the permission.</p>
-              <p>Without a sign-in, and while the server is off, the <strong>admin password</strong> opens <em>Klassenraum</em> as before. A teacher PC needs neither.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/classroom-teacher-1180.webp" data-zoom="server">
@@ -171,9 +170,9 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Switching on needs Wake-on-LAN in the device's firmware and a network cable. Everything works only for devices in the server's network. A teacher PC takes only these commands from the server.</p>
+          <p>Switching on needs Wake-on-LAN in the device's firmware and a network cable. Everything works only for devices in the server's network.</p>
         </div>
-        <p class="note">Next: <a href="../../server/backup/">Backup</a></p>
+        <p class="note">Next: <a href="../../server/beste-schule/">Import from beste.schule</a></p>
       </div>
     </section>
   </main>

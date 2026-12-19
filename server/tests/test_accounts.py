@@ -139,6 +139,63 @@ class SignIn(Base):
         with mock.patch.object(gsa.time, "monotonic", return_value=gsa.time.monotonic() + 301):
             self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 200)
 
+    def lock(self, device):
+        for _ in range(5):
+            self.call("/v1/account/signin", device=device, username="paula.beispiel", password="falsch")
+
+    def test_lock_only_on_that_device(self):
+        self.first_sign_in(self.pupil)
+        self.lock("dev1")
+        self.assertEqual(self.call("/v1/account/signin", device="dev1", username="paula.beispiel",
+                                   password="geheim-123")[0], 423)
+        self.assertEqual(self.call("/v1/account/signin", device="dev2", username="paula.beispiel",
+                                   password="geheim-123")[0], 200)
+        # The wrong old password in a password change counts on the session's device too.
+        _, answer = self.call("/v1/account/signin", device="dev2", username="paula.beispiel", password="geheim-123")
+        for _ in range(5):
+            self.call("/v1/account/password", device="dev2", session=answer["session"],
+                      old_password="falsch-falsch", new_password="anderes-456")
+        self.assertEqual(self.call("/v1/account/signin", device="dev2", username="paula.beispiel",
+                                   password="geheim-123")[0], 423)
+        self.assertEqual(self.call("/v1/account/signin", device="dev3", username="paula.beispiel",
+                                   password="geheim-123")[0], 200)
+
+    def test_success_clears_count_on_that_device(self):
+        self.first_sign_in(self.pupil)
+        for device in ("dev1", "dev2"):
+            for _ in range(4):
+                self.call("/v1/account/signin", device=device, username="paula.beispiel", password="falsch")
+        self.assertEqual(self.call("/v1/account/signin", device="dev1", username="paula.beispiel",
+                                   password="geheim-123")[0], 200)
+        self.assertEqual(self.call("/v1/account/signin", device="dev1", username="paula.beispiel",
+                                   password="falsch")[0], 403)
+        self.assertEqual(self.call("/v1/account/signin", device="dev2", username="paula.beispiel",
+                                   password="falsch")[0], 423)
+
+    def test_reset_clears_lock_on_all_devices(self):
+        self.first_sign_in(self.pupil)
+        self.lock("dev1")
+        self.lock("dev2")
+        password = self.service.reset(self.pupil)
+        self.assertEqual(self.service.failures, {})
+        self.assertEqual(self.call("/v1/account/signin", device="dev1", username="paula.beispiel",
+                                   password="falsch")[0], 403)      # counted afresh, not blocked
+        status, answer = self.call("/v1/account/signin", device="dev2", username="paula.beispiel",
+                                   password=password)
+        self.assertEqual((status, answer["state"]), (200, "change"))
+
+    def test_entries_expire(self):
+        self.first_sign_in(self.pupil)
+        self.lock("dev1")
+        self.call("/v1/account/signin", device="dev2", username="paula.beispiel", password="falsch")
+        self.assertEqual(len(self.service.failures), 2)
+        later = gsa.time.monotonic() + 301
+        with mock.patch.object(gsa.time, "monotonic", return_value=later):
+            self.assertEqual(self.call("/v1/account/signin", device="dev1", username="paula.beispiel",
+                                       password="geheim-123")[0], 200)
+            self.call("/v1/account/signin", device="dev3", username="paula.beispiel", password="falsch")
+        self.assertEqual(list(self.service.failures), [(self.pupil["id"], "dev3")])
+
     def test_reset_expires_at_midnight(self):
         self.first_sign_in(self.pupil)
         password = self.service.reset(self.pupil)

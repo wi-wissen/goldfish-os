@@ -17,6 +17,7 @@ the server refuses everything else.
     goldfish-server-app [--page NAME] [--export FILE] [--report FILE [--details NAME]]
                         [--import CSV] [--export-passwords FILE] [--print-passwords PDF]
                         [--menu NAME] [--power ACTION NAME]
+                        [--beste-schule URI-FILE [--client-id ID]] [--window-size WxH]
     goldfish-server-app --teacher [--report FILE] [--reset USERNAME]
 
 --page opens a page (geraete, konten, gruppen, ordner, speicher). --export
@@ -26,7 +27,13 @@ page shows as JSON to FILE (VM test); --details opens the details of the
 device NAME first, and the report holds them. --import opens the import
 dialog with that file's preview; --export-passwords and --print-passwords
 open the password list for the whole school and write its CSV export or
-its printout as PDF. In teacher mode --reset sets a new password for the
+its printout as PDF. --beste-schule opens the import from beste.schule
+and signs in at once, but writes the address to URI-FILE instead of
+opening the browser (the VM test plays the browser), with the client id
+ID if school.env has none; the report is written while it waits and again
+with the preview, and once more after the dialog scrolled to its end.
+--window-size opens the window in that size (VM test: a small screen). In
+teacher mode --reset sets a new password for the
 pupil USERNAME as its button does, and the report holds it (VM test).
 --menu opens the menu of the device NAME on the page Geräte; --power runs
 ACTION (wake, reboot, poweroff, update) for the device NAME as its menu
@@ -121,6 +128,9 @@ class ServerWindow(Adw.ApplicationWindow):
                          default_width=1180, default_height=760)
         self.export_file, self.report_file = export, report
         self.start_page, self.options, self.status_data = page, options or {}, {}
+        size = (self.options.pop("window_size", None) or "").split("x")
+        if len(size) == 2 and all(part.isdigit() for part in size):
+            self.set_default_size(int(size[0]), int(size[1]))
         self.details_name, self.details = details, {}
         self.helper = None
         self.helper_lock = threading.Lock()
@@ -335,10 +345,16 @@ class ServerWindow(Adw.ApplicationWindow):
         if page is self.pages.get("konten"):
             if options.get("import"):
                 ui.ImportDialog(page, options.pop("import")).present(self)
+            if options.get("beste_uri"):
+                # The dialog writes the report itself (while it waits, and with the preview).
+                self.dialog_reports = True
+                ui.ImportDialog(page, beste={"uri_file": options.pop("beste_uri"),
+                                             "client_id": options.pop("client_id", None)}).present(self)
             if options.get("export_passwords") or options.get("print_passwords"):
                 ui.PasswordListDialog(page, options.pop("export_passwords", None),
                                       options.pop("print_passwords", None)).present(self)
-        if self.report_file and self.start_page != "geraete" and page is self.pages.get(self.start_page):
+        if self.report_file and self.start_page != "geraete" and page is self.pages.get(self.start_page) \
+                and not getattr(self, "dialog_reports", False):
             GLib.timeout_add(1500, self.write_page_report, page)
 
     def write_page_report(self, page):
@@ -620,7 +636,9 @@ def main():
         app.connect("activate", lambda app: ui.TeacherWindow(app, ask, report, option("--reset")).present())
         return app.run([sys.argv[0]])
     options = {"import": option("--import"), "export_passwords": option("--export-passwords"),
-               "print_passwords": option("--print-passwords"), "menu": option("--menu")}
+               "print_passwords": option("--print-passwords"), "menu": option("--menu"),
+               "beste_uri": option("--beste-schule"),
+               "client_id": option("--client-id"), "window_size": option("--window-size")}
     if "--power" in args and args.index("--power") + 2 < len(args):
         position = args.index("--power")
         options["power"] = (args[position + 1], args[position + 2])

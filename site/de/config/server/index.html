@@ -71,7 +71,6 @@
           <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
           <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
           <li><a href="../../../de/config/server/" aria-current="page"><code>server.json</code></a></li>
-          <li><a href="../../../config/editor.html#de">Editor</a></li>
         </ul>
       </div>
       <div class="docs-group">
@@ -90,6 +89,7 @@
           <li><a href="../../../de/server/accounts/">Konten und Passwörter</a></li>
           <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
           <li><a href="../../../de/server/classroom/">Klassenraum mit Anmeldung, Geräte schalten</a></li>
+          <li><a href="../../../de/server/beste-schule/">Import aus beste.schule</a></li>
           <li><a href="../../../de/server/backup/">Sicherung</a></li>
         </ul>
       </div>
@@ -105,7 +105,7 @@
         </div>
         <div class="card prose">
           <p>Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm, und seine App <strong>Schulserver</strong> listet sie auf (Seite <em>Geräte</em>, mit Export als CSV). <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Stick derselbe. Mit Bildern, Schritt für Schritt: <a href="../../server/connect/">Schulserver einrichten und Geräte verbinden</a>.</p>
-          <p><strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href="#editor">Editor auf dieser Seite</a> (oder im <a href="../../../config/editor.html#de">Editor mit allen Dateien</a>) oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.</p>
+          <p><strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href="#editor">Editor auf dieser Seite</a> oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.</p>
           <p><strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen. Der Server gibt die Datei nie weiter.</p>
           <p class="without"><b>Ohne die Datei:</b> Kein Verbinden per Schlüssel: Ein Gerät verbindet sich nur von Hand in der Geräte-Einrichtung, mit dem Admin-Passwort des Servers, und kein Gerät übernimmt die Rolle des Schulservers von selbst.</p>
         </div>
@@ -162,7 +162,7 @@
   &quot;server&quot;: &quot;r12-01&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser. Alle Dateien auf einmal: der <a href="../../../config/editor.html#de">Editor mit allen Dateien</a>.</p>
+        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="server"></div>
       </div>
     </section>
