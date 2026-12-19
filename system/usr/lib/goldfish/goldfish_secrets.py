@@ -32,6 +32,7 @@ Only root can read or write secrets; for everyone else they are missing.
 import os
 import subprocess
 import sys
+import tempfile
 
 SUFFIX = ".cred"
 CREDS = "/usr/bin/systemd-creds"
@@ -98,13 +99,19 @@ def decrypt(name, path):
 
 def _write(path, data, mode):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, "wb") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(path + ".new", mode)
-    os.replace(path + ".new", path)
+    # A temporary name of its own: two writers of the same file must not
+    # move each other's half-written file into place.
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + ".")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def _remove(path):

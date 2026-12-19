@@ -28,6 +28,7 @@ The device talks only to a peer with exactly the paired fingerprint (see
 goldfish_server.py). Messages follow the system language.
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -45,6 +46,10 @@ from goldfish_common import german  # noqa: E402
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
 # Where the fetched settings wait for goldfish-apply-setup (root only).
 SETTINGS_TMP = "/run"
+# Held while pairing or reporting: the boot unit, the update check, Device
+# setup and a manual run may start the client at the same moment, and two
+# runs must not rewrite the pairing and the status at once.
+LOCK = "/run/goldfish-server-client.lock"
 
 
 def now():
@@ -57,11 +62,15 @@ def say(error):
 
 def write_json(path, data, mode):
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
-    os.chmod(path + ".new", mode)
-    os.replace(path + ".new", path)
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def read_json(path):
@@ -445,6 +454,9 @@ def main(args):
     if os.geteuid() != 0:
         print("goldfish-server-client must run as root.", file=sys.stderr)
         return 2
+    if args[:1] in (["pair"], ["report"]):
+        lock = open(LOCK, "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
     if len(args) == 3 and args[0] == "pair":
         try:
             pair(args[1].strip(), args[2], sys.stdin.readline().rstrip("\n"))
