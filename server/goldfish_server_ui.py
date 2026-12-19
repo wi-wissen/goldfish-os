@@ -596,12 +596,20 @@ class PasswordListDialog(Adw.Dialog):
 # --- Import -----------------------------------------------------------------------------
 
 class ImportDialog(Adw.Dialog):
+    """"Konten importieren": a CSV file or beste.schule, then the same
+    preview (new, changed, no longer in the source) before anything changes.
+    The sign-in at beste.schule and the download run in the root helper
+    (goldfish_bestschule): the app only opens the address in the browser and
+    asks how far it is."""
+
     KINDS = (("new", "neu", "success"), ("changed", "geändert", "warning"),
              ("missing", "nicht mehr in der Quelle", "error"))
 
-    def __init__(self, page, path=None):
+    def __init__(self, page, path=None, beste=None):
         super().__init__(title="Konten importieren", content_width=720, content_height=680)
         self.page, self.text, self.preview = page, None, None
+        self.beste_test = beste or {}       # VM test: {"uri_file", "client_id"}
+        self.polling = None
         header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
         cancel = Gtk.Button(label="Abbrechen")
         cancel.connect("clicked", lambda _b: self.close())
@@ -610,13 +618,31 @@ class ImportDialog(Adw.Dialog):
         self.apply_button.connect("clicked", lambda _b: self.apply())
         header.pack_start(cancel)
         header.pack_end(self.apply_button)
-        file_group = Adw.PreferencesGroup()
+        self.source = Adw.ToggleGroup(homogeneous=True)
+        self.source.add(Adw.Toggle(name="csv", label="CSV-Datei"))
+        self.source.add(Adw.Toggle(name="beste", label="beste.schule"))
+        self.source.set_active_name("beste" if beste else "csv")
+        self.source.connect("notify::active", lambda *_: self.source_changed())
+        self.file_group = Adw.PreferencesGroup()
         self.file_row = Adw.ActionRow(title="CSV-Datei", subtitle="Keine Datei gewählt")
         self.file_row.add_prefix(Gtk.Image(icon_name="text-x-generic-symbolic"))
         choose = Gtk.Button(label="Datei wählen …", valign=Gtk.Align.CENTER)
         choose.connect("clicked", lambda _b: self.choose())
         self.file_row.add_suffix(choose)
-        file_group.add(self.file_row)
+        self.file_group.add(self.file_row)
+        # beste.schule: the client id only if school.env has none.
+        self.beste_group = Adw.PreferencesGroup()
+        self.client_row = Adw.EntryRow(title="Client-ID", visible=False)
+        self.client_row.connect("changed", lambda _r: self.update_sign_in_button())
+        self.beste_row = Adw.ActionRow(title="beste.schule", subtitle="Nicht angemeldet")
+        self.beste_row.add_prefix(Gtk.Image(icon_name="goldfish-cloud-import-symbolic"))
+        self.spinner = Adw.Spinner(visible=False)
+        self.sign_in_button = Gtk.Button(label="Anmelden …", valign=Gtk.Align.CENTER)
+        self.sign_in_button.connect("clicked", lambda _b: self.sign_in())
+        self.beste_row.add_suffix(self.spinner)
+        self.beste_row.add_suffix(self.sign_in_button)
+        self.beste_group.add(self.client_row)
+        self.beste_group.add(self.beste_row)
         self.error = Gtk.Label(visible=False, wrap=True, xalign=0)
         self.error.add_css_class("error")
         self.cards = Gtk.Box(spacing=12, homogeneous=True, visible=False)
@@ -642,14 +668,34 @@ class ImportDialog(Adw.Dialog):
         self.missing_group.add(self.missing)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=18,
                       margin_start=18, margin_end=18)
-        for widget in (file_group, self.error, self.cards, self.list, self.missing_group):
+        for widget in (self.source, self.file_group, self.beste_group, self.error, self.cards, self.list,
+                       self.missing_group):
             box.append(widget)
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=box, vexpand=True,
                                                           hscrollbar_policy=Gtk.PolicyType.NEVER))
         view.add_top_bar(header)
         self.set_child(view)
+        self.connect("closed", lambda _d: self.stop_sign_in())
+        self.source_changed()
+        self.page.ask({"command": "beste_status"}, self.beste_status)
         if path:
             self.read(path)
+
+    def beste(self):
+        return self.source.get_active_name() == "beste"
+
+    def source_changed(self):
+        beste = self.beste()
+        self.file_group.set_visible(not beste)
+        self.beste_group.set_visible(beste)
+        self.stop_sign_in()
+        self.clear_preview()
+
+    def clear_preview(self):
+        self.preview = None
+        for widget in (self.error, self.cards, self.list, self.missing_group):
+            widget.set_visible(False)
+        self.apply_button.set_sensitive(False)
 
     def choose(self):
         dialog = Gtk.FileDialog(title="CSV-Datei wählen")
@@ -681,6 +727,104 @@ class ImportDialog(Adw.Dialog):
         self.file_row.set_title(os.path.basename(path))
         self.page.ask({"command": "import_preview", "csv": self.text}, self.previewed)
 
+    # --- beste.schule -------------------------------------------------------------------
+
+    def beste_status(self, answer):
+        if "error" in answer:
+            return
+        self.client_row.set_visible(not answer.get("from_config"))
+        self.client_row.set_text(self.beste_test.get("client_id") or answer.get("client_id") or "")
+        self.update_sign_in_button()
+        if self.beste_test.get("uri_file"):
+            self.sign_in()
+
+    def update_sign_in_button(self):
+        self.sign_in_button.set_sensitive(not self.client_row.get_visible()
+                                          or bool(self.client_row.get_text().strip()))
+
+    def sign_in(self):
+        self.clear_preview()
+        self.beste_row.set_subtitle("Anmeldung im Browser …")
+        self.sign_in_button.set_visible(False)
+        self.spinner.set_visible(True)
+        request = {"command": "beste_start"}
+        if self.client_row.get_visible():
+            request["client_id"] = self.client_row.get_text().strip()
+        self.page.ask(request, self.started)
+
+    def started(self, answer):
+        if "error" in answer:
+            self.signed_out()
+            self.show_error(answer["error"])
+            return
+        if self.beste_test.get("uri_file"):
+            with open(self.beste_test["uri_file"], "w", encoding="utf-8") as f:
+                f.write(answer["uri"] + "\n")
+            if self.page.window.report_file:
+                self.write_test_report({"waiting": True})
+        else:
+            Gtk.UriLauncher(uri=answer["uri"]).launch(self.page.window, None, None)
+        self.polling = GLib.timeout_add(1000, self.poll)
+
+    def poll(self):
+        def done(answer):
+            if self.polling is None:
+                return
+            if answer.get("state") == "loading":
+                self.beste_row.set_subtitle("Daten werden geladen …")
+            if answer.get("state") in ("waiting", "loading"):
+                self.polling = GLib.timeout_add(1000, self.poll)
+                return
+            self.polling = None
+            self.signed_out()
+            if "error" in answer:
+                self.show_error(answer["error"])
+                self.write_test_report({"beste_error": answer["error"]})
+                return
+            counts = answer["counts"]
+            self.beste_row.set_subtitle(GLib.markup_escape_text(" · ".join(p for p in (
+                answer.get("school", ""), f"{counts['pupils']} Schüler:innen", f"{counts['teachers']} Lehrer:innen",
+                f"{counts['classes']} Klassen", f"{counts['groups']} Gruppen") if p)))
+            self.previewed(answer)
+            self.write_test_report({"beste": {"school": answer.get("school", ""), "counts": counts,
+                                              "new_groups": len(answer["preview"].get("new_groups", [])),
+                                              "refreshed": answer.get("refreshed", 0)}})
+        self.page.ask({"command": "beste_poll"}, done)
+        return GLib.SOURCE_REMOVE
+
+    def signed_out(self):
+        self.spinner.set_visible(False)
+        self.sign_in_button.set_visible(True)
+        self.sign_in_button.set_label("Erneut anmelden …" if self.preview is not None else "Anmelden …")
+        if not self.preview:
+            self.beste_row.set_subtitle("Nicht angemeldet")
+
+    def stop_sign_in(self):
+        if self.polling is not None:
+            GLib.source_remove(self.polling)
+            self.polling = None
+            self.page.ask({"command": "beste_cancel"}, lambda _a: None)
+        if hasattr(self, "spinner"):
+            self.signed_out()
+
+    def write_test_report(self, data):
+        """VM test (--beste-schule): what the dialog shows, as the page's report."""
+        path = self.page.window.report_file
+        if not self.beste_test or not path:
+            return
+        report = dict(self.page.write_report(), page="konten", **data)
+        if self.preview is not None:
+            report["import_preview"] = {k: len(self.preview[k]) for k, _t, _s in self.KINDS}
+            report["preview_items"] = {k: [{"username": i["username"], "changes": i.get("changes", []),
+                                            "groups": i.get("groups", [])} for i in self.preview[k]]
+                                       for k, _t, _s in self.KINDS}
+        report["client_id_shown"] = self.client_row.get_visible()
+        import json
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False)
+
+    # --- The preview ----------------------------------------------------------------------
+
     def show_error(self, text):
         self.error.set_label(text)
         self.error.set_visible(True)
@@ -693,7 +837,8 @@ class ImportDialog(Adw.Dialog):
             return
         self.error.set_visible(False)
         self.preview = answer["preview"]
-        self.file_row.set_subtitle(f"{answer['rows']} Zeilen")
+        if not self.beste():
+            self.file_row.set_subtitle(f"{answer['rows']} Zeilen")
         for key, _text, _style in self.KINDS:
             self.numbers[key].set_label(str(len(self.preview[key])))
         self.cards.set_visible(True)
@@ -717,7 +862,7 @@ class ImportDialog(Adw.Dialog):
         self.list.set_visible(shown > 0)
         self.missing_group.set_visible(bool(self.preview["missing"]))
         self.apply_button.set_sensitive(bool(self.preview["new"] or self.preview["changed"]
-                                             or self.preview["missing"]))
+                                             or self.preview["missing"] or self.preview.get("new_groups")))
         self.page.report["import_preview"] = {k: len(self.preview[k]) for k, _t, _s in self.KINDS}
 
     def apply(self):
@@ -734,7 +879,10 @@ class ImportDialog(Adw.Dialog):
                             + (f", {len(result['deleted'])} gelöscht" if result["deleted"] else ""))
             self.page.refresh()
         self.apply_button.set_sensitive(False)
-        self.page.ask({"command": "import_apply", "csv": self.text, "missing": missing}, done)
+        if self.beste():
+            self.page.ask({"command": "beste_apply", "missing": missing}, done)
+        else:
+            self.page.ask({"command": "import_apply", "csv": self.text, "missing": missing}, done)
 
 
 # --- Gruppen --------------------------------------------------------------------------------

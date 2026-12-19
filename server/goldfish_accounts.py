@@ -54,6 +54,7 @@ WORDS = "/usr/share/goldfish-server/nouns-de.txt"
 ROLES = ("pupil", "teacher", "admin")
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
 WRITE = ("all", "teachers")
+EXACT_SOURCES = ("beste.schule",)               # sources whose group names differ by case only
 MISSING = ("keep", "lock", "delete")             # accounts no longer in an import's source
 FIRST_UID, FIRST_GID = 200000, 300100
 GID_ALL, GID_TEACHERS = 300000, 300001          # Samba groups gf-alle and gf-lehrer
@@ -257,6 +258,44 @@ def parse_csv(text):
     return rows
 
 
+def check_rows(rows, groups=()):
+    """Rows that did not come from parse_csv (the import from beste.schule,
+    made by goldfish_bestschule in the app's root helper): the same shape
+    and limits, else AccountError. Returns (rows, groups)."""
+    def text(value, limit):
+        if not isinstance(value, str) or len(value) > limit or any(not c.isprintable() for c in value):
+            raise AccountError("Ungültige Daten der Quelle.")
+        return value.strip()
+    if not isinstance(rows, list) or not isinstance(groups, list):
+        raise AccountError("Ungültige Daten der Quelle.")
+    clean, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("role") not in ROLES:
+            raise AccountError("Ungültige Daten der Quelle.")
+        external = text(row.get("external_id", ""), 100)
+        if not external or external in seen:
+            raise AccountError("Ungültige Daten der Quelle.")
+        seen.add(external)
+        names = row.get("groups", [])
+        classes = row.get("classes", [])
+        if not isinstance(names, list) or not isinstance(classes, list):
+            raise AccountError("Ungültige Daten der Quelle.")
+        first, last = text(row.get("first_name", ""), 100), text(row.get("last_name", ""), 100)
+        if not first and not last:
+            raise AccountError("Ungültige Daten der Quelle.")
+        clean.append({"external_id": external, "first_name": first, "last_name": last, "role": row["role"],
+                      "class": text(row.get("class", ""), 60), "groups": [text(g, 60) for g in names if g],
+                      "classes": [text(c, 60) for c in classes if c], "username": "", "line": 0})
+    kinds = []
+    for item in groups:
+        if not isinstance(item, (list, tuple)) or len(item) != 2 or item[1] not in ("class", "group"):
+            raise AccountError("Ungültige Daten der Quelle.")
+        name = text(item[0], 60)
+        if name:
+            kinds.append((name, item[1]))
+    return clean, kinds
+
+
 # --- The store ----------------------------------------------------------------------------
 
 def empty_store():
@@ -324,9 +363,14 @@ class Store:
                 return g
         raise AccountError("Die Gruppe gibt es nicht.")
 
-    def group_by_name(self, name):
+    def group_by_name(self, name, exact=False):
+        """Group names are matched ignoring case (a CSV file or a person may
+        write 7A for 7a), but exactly for a source whose names differ by case
+        only (EXACT_SOURCES: beste.schule has 11bio1 and 11BIO1 as two
+        courses)."""
+        name = name.strip()
         for g in self.data["groups"]:
-            if g["name"].lower() == name.strip().lower():
+            if g["name"] == name or (not exact and g["name"].lower() == name.lower()):
                 return g
         return None
 
@@ -371,10 +415,11 @@ class Store:
     # --- Changes --------------------------------------------------------------------
 
     def new_group(self, name, kind="group", source="manual", external_id="", folder=True):
+        exact = source in EXACT_SOURCES
         name = (name or "").strip()
         if not name or len(name) > 60 or any(not c.isprintable() for c in name):
             raise AccountError("Der Gruppenname ist leer oder zu lang.")
-        if self.group_by_name(name):
+        if self.group_by_name(name, exact):
             raise AccountError(f"Die Gruppe „{name}“ gibt es schon.")
         group = {"id": secrets.token_hex(8), "external_id": external_id, "source": source, "name": name,
                  "kind": kind if kind in ("class", "group") else "group",
@@ -385,7 +430,7 @@ class Store:
         return group
 
     def ensure_group(self, name, kind, source):
-        group = self.group_by_name(name)
+        group = self.group_by_name(name, source in EXACT_SOURCES)
         if group is None:
             group = self.new_group(name, kind, source)
         elif kind == "class" and group["kind"] != "class":
@@ -468,11 +513,14 @@ class Store:
 
     # --- Import -----------------------------------------------------------------------
 
-    def preview(self, rows, source="csv"):
+    def preview(self, rows, source="csv", source_groups=()):
         """What an import would change: {"new": [...], "changed": [...],
-        "missing": [...], "unchanged": n}. Matched by id (external_id of the
-        same source) if the file has one, otherwise by username."""
+        "missing": [...], "unchanged": n, "new_groups": [names]}. Matched by
+        id (external_id of the same source) if the file has one, otherwise by
+        username. SOURCE_GROUPS: further (name, kind) the source has (beste.schule:
+        every group, also one without members); groups are matched by name."""
         new, changed, matched = [], [], set()
+        fold = (lambda n: n) if source in EXACT_SOURCES else str.lower
         accounts = self.accounts()
         taken = self.taken_names()
         for row in rows:
@@ -496,7 +544,7 @@ class Store:
                 changes.append(f"Name {current['display_name']} → {row['first_name']} {row['last_name']}".strip())
             if row["role"] != account["role"]:
                 changes.append(f"Rolle {ROLE_NAMES[account['role']]} → {ROLE_NAMES[row['role']]}")
-            if sorted(g.lower() for g in groups) != sorted(g.lower() for g in current["groups"]):
+            if sorted(map(fold, groups)) != sorted(map(fold, current["groups"])):
                 changes.append(f"Gruppen {', '.join(current['groups']) or '–'} → {', '.join(groups) or '–'}")
             if changes:
                 changed.append({"row": row, "id": account["id"], "username": account["username"],
@@ -506,34 +554,41 @@ class Store:
                     "role": a["role"], "groups": self.public(a)["groups"]}
                    for a in accounts if a.get("source") == source and a["id"] not in matched]
         unchanged = len(matched) - len(changed)
+        names = {fold(g["name"]) for g in self.data["groups"]}
+        new_groups = []
+        for name in [n for n, _k in source_groups] + [g for item in new + changed for g in item["groups"]]:
+            if fold(name) not in names:
+                names.add(fold(name))
+                new_groups.append(name)
         return {"new": new, "changed": changed, "missing": missing, "unchanged": unchanged,
-                "matched": sorted(matched)}
+                "matched": sorted(matched), "new_groups": new_groups}
 
-    def apply_import(self, rows, missing="keep", source="csv"):
+    def apply_import(self, rows, missing="keep", source="csv", source_groups=()):
         """Applies what preview() shows; accounts no longer in the source are
         kept, locked or deleted (MISSING: "keep", "lock", "delete"); an
         account of the source is unlocked. Returns the preview with the
         deleted and the locked usernames."""
         if missing not in MISSING:
             raise AccountError("Unbekannte Einstellung.")
-        result = self.preview(rows, source)
+        result = self.preview(rows, source, source_groups)
+        for name, kind in source_groups:
+            self.ensure_group(name, kind, source)
         for account_id in result["matched"]:
             self.account(account_id)["locked"] = False
 
-        def group_ids(names, cls):
-            ids = []
-            for name in names:
-                ids.append(self.ensure_group(name, "class" if name == cls else "group", source)["id"])
-            return ids
+        def group_ids(names, row):
+            classes = {row["class"], *row.get("classes", ())}
+            return [self.ensure_group(name, "class" if name in classes else "group", source)["id"]
+                    for name in names]
         for item in result["new"]:
             row = item["row"]
             self.new_account(row["first_name"], row["last_name"], row["role"],
-                             group_ids(item["groups"], row["class"]), source, row["external_id"],
+                             group_ids(item["groups"], row), source, row["external_id"],
                              username=item["username"])
         for item in result["changed"]:
             row, account = item["row"], self.account(item["id"])
             account.update(first_name=row["first_name"], last_name=row["last_name"], role=row["role"],
-                           groups=group_ids(item["groups"], row["class"]))
+                           groups=group_ids(item["groups"], row))
             if row["external_id"]:
                 account.update(external_id=row["external_id"], source=source)
         deleted, locked = [], []

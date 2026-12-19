@@ -12,6 +12,22 @@ service over its local socket (/run/goldfish-server/admin.sock, root only)
 and answered as the service answers it; {"error": ...} if the service does
 not run.
 
+The import from beste.schule runs in this helper (goldfish_bestschule),
+so that the tokens stay in a root process and never reach the app:
+
+    {"command": "beste_status"}   ->  {"client_id", "from_config"}
+    {"command": "beste_start", "client_id"}
+        ->  {"uri"}: the address the app opens in the browser; this helper
+            waits for the answer on 127.0.0.1. "client_id" only if school.env
+            has none; it is kept for the next import.
+    {"command": "beste_poll"}
+        ->  {"state": "waiting"|"loading"}, {"error"}, or {"state": "done",
+            "school", "counts", "preview", "rows"} (the preview of the service)
+    {"command": "beste_cancel"}
+    {"command": "beste_apply", "missing"}  ->  the service's answer to
+            import_apply with the rows of the last download, which are then
+            forgotten
+
 Each device: the inventory fields of goldfish_server.CSV_COLUMNS ("date":
 the day it was paired, "last_seen": ISO time in UTC) and "self" for the
 server itself. No token hash leaves this helper.
@@ -58,6 +74,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
+import goldfish_bestschule as bs  # noqa: E402
 
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
 ARCHIVE_KIND = "goldfish-server-backup"
@@ -115,6 +132,71 @@ class Service:
                 pass
             self.stream = None
         return {"error": "Der Dienst des Schulservers läuft nicht.", "offline": True}
+
+
+class BesteSchule:
+    """The import from beste.schule of this window: one sign-in at a time."""
+
+    def __init__(self, service):
+        self.service, self.sign_in, self.download = service, None, None
+
+    def answer(self, request):
+        command = request["command"]
+        try:
+            if command == "beste_status":
+                client, from_config = bs.client_id()
+                return {"client_id": client, "from_config": from_config}
+            if command == "beste_start":
+                client, from_config = bs.client_id()
+                given = str(request.get("client_id") or "").strip()
+                if not from_config and given and given != client:
+                    bs.save_client_id(given)
+                    client = given
+                if not client:
+                    return {"error": "Die Client-ID fehlt."}
+                if self.sign_in:
+                    self.sign_in.cancel()
+                self.sign_in, self.download = bs.SignIn(client), None
+                return {"uri": self.sign_in.start()}
+            if command == "beste_cancel":
+                if self.sign_in:
+                    self.sign_in.cancel()
+                self.sign_in = self.download = None
+                return {"ok": True}
+            if command == "beste_poll":
+                return self.poll()
+            if command == "beste_apply":
+                if not self.download:
+                    return {"error": "Keine Daten von beste.schule geladen."}
+                answer = self.service.ask({"command": "import_apply", "source": bs.SOURCE,
+                                           "rows": self.download["rows"], "groups": self.download["groups"],
+                                           "missing": request.get("missing") or "keep"})
+                if "error" not in answer:
+                    self.download = None
+                return answer
+        except bs.SourceError as error:
+            return {"error": str(error)}
+        except OSError:
+            return {"error": "Die Einstellung konnte nicht gespeichert werden."}
+        return {"error": "unknown command"}
+
+    def poll(self):
+        sign_in = self.sign_in
+        if sign_in is None:
+            return {"error": "Keine Anmeldung bei beste.schule begonnen."}
+        if sign_in.state in ("waiting", "loading"):
+            return {"state": sign_in.state}
+        if sign_in.state == "error":
+            self.sign_in = None
+            return {"error": sign_in.error}
+        self.download, self.sign_in = sign_in.result, None
+        answer = self.service.ask({"command": "import_preview", "source": bs.SOURCE,
+                                   "rows": self.download["rows"], "groups": self.download["groups"]})
+        if "error" in answer:
+            self.download = None
+            return answer
+        return dict(answer, state="done", school=self.download["school"], counts=self.download["counts"],
+                    refreshed=sign_in.refreshed)
 
 
 class Failure(Exception):
@@ -319,6 +401,7 @@ def main():
     # Tell the app that the password was accepted.
     print(json.dumps({"ready": True}), flush=True)
     service = Service()
+    beste = BesteSchule(service)
     for line in sys.stdin:
         try:
             request = json.loads(line)
@@ -326,6 +409,8 @@ def main():
             request = {}
         if request.get("command") == "devices":
             answer = devices()
+        elif str(request.get("command", "")).startswith("beste_"):
+            answer = beste.answer(request)
         elif isinstance(request.get("command"), str):
             answer = service.ask(request)
         else:

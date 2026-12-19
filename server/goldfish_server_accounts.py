@@ -571,15 +571,22 @@ class AccountService:
                 rows = store.password_list(request.get("group") or None)
                 return {"rows": rows, "with_first": len(rows), "accounts": len(store.accounts())}
             if command in ("import_preview", "import_apply"):
-                rows = ga.parse_csv(str(request.get("csv", "")))
+                # A CSV file ("csv"), or the rows of the import from beste.schule
+                # ("rows", "groups"; goldfish_bestschule in the app's root helper).
+                if request.get("source") == "beste.schule":
+                    source, label = "beste.schule", "beste.schule import"
+                    rows, groups = ga.check_rows(request.get("rows"), request.get("groups", []))
+                else:
+                    source, label, groups = "csv", "CSV import", []
+                    rows = ga.parse_csv(str(request.get("csv", "")))
                 if command == "import_preview":
-                    return {"preview": self._strip(store.preview(rows)), "rows": len(rows)}
+                    return {"preview": self._strip(store.preview(rows, source, groups)), "rows": len(rows)}
                 missing = request.get("missing") or ("delete" if request.get("delete_missing") else "keep")
-                result = store.apply_import(rows, missing)
+                result = store.apply_import(rows, missing, source, groups)
                 for username in result["locked"]:
                     self._end_sessions(store.by_username(username)["id"])
                 self.save(removed=result["deleted"] + result["locked"])
-                ga.audit(f"CSV import by the admin: {len(result['new'])} new, {len(result['changed'])} changed, "
+                ga.audit(f"{label} by the admin: {len(result['new'])} new, {len(result['changed'])} changed, "
                          f"{len(result['deleted'])} deleted, {len(result['locked'])} locked")
                 return {"result": self._strip(result)}
             if command == "export_csv":
