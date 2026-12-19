@@ -146,6 +146,8 @@ zot_since() { vm_root "$1" "journalctl -u goldfish-cache-zot.service -o cat --no
 caches_json() { vm_root device "cat /var/lib/goldfish/server/caches.json 2> /dev/null | jq -c 'map_values(del(.identity, .certificate))' || echo '{}'"; }
 remote_url() { vm_ssh device "flatpak remotes --system --columns=name,url" | awk -v r="$1" '$1 == r {print $2}'; }
 refresh_device() { vm_root device "/usr/libexec/goldfish-server/goldfish-cache-client refresh" >> "$artifacts/device-refresh.txt" 2>&1; }
+# shellcheck source=.github/test-vm/server-site-shots.sh
+. "$(dirname "$0")/server-site-shots.sh"
 finish() {
     for vm in "${vms[@]}"; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
@@ -292,6 +294,7 @@ wait_for_desktop cachea
 gui cachea goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot cachea device-setup-cache-on.png
+site_shot cachea cache-on
 gui_stop cachea goldfish-test-setup
 
 # --- 2. The device knows both caches ------------------------------------------------------
@@ -332,12 +335,14 @@ wait_for_desktop device
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 12
 screenshot device device-setup-caches.png
+site_shot device device-caches
 gui_stop device goldfish-test-setup
 # The school server lists the caches too (between its paired devices and the backup).
 wait_for_desktop server
 gui server goldfish-test-setup "goldfish-device-setup --page server"
 sleep 12
 screenshot server device-setup-server-caches.png
+site_shot server server-caches
 gui_stop server goldfish-test-setup
 
 # --- 3. The system image through cache A --------------------------------------------------
@@ -497,6 +502,7 @@ wait_for_desktop device
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 12
 screenshot device device-setup-cache-by-key.png
+site_shot device cache-by-key
 gui_stop device goldfish-test-setup
 
 echo "All cache checks passed (${passes} PASS)."

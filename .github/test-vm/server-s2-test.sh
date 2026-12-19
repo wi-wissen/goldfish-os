@@ -123,10 +123,12 @@ vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server distribute o
 gui server goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot server device-setup-server-s2.png
+site_shot server distribute-on
 gui_stop server goldfish-test-setup
 gui server goldfish-test-change "goldfish-device-setup --page server --change ${ip[second]}"
 sleep 12
 screenshot server device-setup-change-dialog.png
+site_shot server change-dialog
 gui_stop server goldfish-test-change
 
 log "S2 check 9: the device's next update check"
@@ -209,10 +211,12 @@ device_status | jq -e '.change_error | test("kennt dieses Gerät nicht|does not 
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-change-pending.png
+site_shot device change-pending
 gui_stop device goldfish-test-setup
 gui server goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot server device-setup-change-announced.png
+site_shot server change-announced
 gui_stop server goldfish-test-setup
 pass "a change announced for an unreachable address, for a wrong fingerprint and for r13-01 before its restore: the device stays with r12-01 and says why (11-*.txt, device-setup-change-pending.png)"
 
@@ -256,5 +260,6 @@ grep -q "Settings of the server: nothing changed\|Settings unchanged" "$artifact
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-after-change.png
+site_shot device after-change
 gui_stop device goldfish-test-setup
 pass "backup on r12-01 (settings and device list, without server.json, keys and plain passwords), restore on r13-01 (keeps its name and certificate), change announced: the device moved to r13-01, reports there and keeps its settings (12-*.txt, device-setup-after-change.png)"

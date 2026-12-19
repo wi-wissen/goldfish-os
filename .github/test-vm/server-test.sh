@@ -128,6 +128,8 @@ server_devices() {
 unpair_device() {
     vm_root device "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json"
 }
+# shellcheck source=.github/test-vm/server-site-shots.sh
+. "$(dirname "$0")/server-site-shots.sh"
 finish() {
     for vm in server device second; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
@@ -290,6 +292,7 @@ wait_for_desktop server
 gui server goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot server device-setup-server-on-server.png
+site_shot server server-role
 gui_stop server goldfish-test-setup
 
 # --- 3. The device pairs by itself at its next update check -------------------------------
@@ -366,6 +369,7 @@ wait_for_desktop device
 gui device goldfish-test-connect "goldfish-device-setup --page server --connect r12-01"
 sleep 15
 screenshot device device-setup-connect-dialog.png
+site_shot device connect-dialog
 gui_stop device goldfish-test-connect
 found=$(vm_ssh device "/usr/libexec/goldfish-server/goldfish-server-client discover 8")
 echo "$found" | jq . > "$artifacts/6-discover.json"
@@ -389,6 +393,7 @@ pass "Mit Server verbinden: the same code ${server_code} on both sides, a wrong 
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-server-on-device.png
+site_shot device device-connected
 gui_stop device goldfish-test-setup
 
 # --- 7. The app Schulserver, page Geraete -------------------------------------------------
@@ -402,6 +407,7 @@ gui server goldfish-test-app "/usr/libexec/goldfish-server/goldfish-server-app -
 for _ in $(seq 30); do vm_root server "test -s /root/app-report.json && test -s /root/app-export.csv" && break; sleep 2; done
 sleep 3
 screenshot server app-geraete.png
+site_shot server devices
 vm_root server "cat /root/app-report.json" > "$artifacts/7-app-report.json" || fail "the app wrote no report"
 vm_root server "cat /root/app-export.csv" > "$artifacts/7-app-export.csv" || fail "the app wrote no CSV export"
 gui_stop server goldfish-test-app
@@ -415,6 +421,7 @@ gui server goldfish-test-details "/usr/libexec/goldfish-server/goldfish-server-a
 for _ in $(seq 30); do vm_root server "test -s /root/app-details.json" && break; sleep 2; done
 sleep 3
 screenshot server app-geraete-details.png
+site_shot server device-details
 vm_root server "cat /root/app-details.json" > "$artifacts/7-app-details.json" || fail "the app wrote no report of the details"
 gui_stop server goldfish-test-details
 jq -e --arg mac "$dev_mac" --arg model "$dev_model" '(.details.Modell // .details.Model) == $model and ((.details["MAC-Adresse (Kabel)"] // .details["MAC address (cable)"]) == $mac)' \
@@ -474,6 +481,7 @@ device_status | jq -e '.last_error | test("Zwei Schulserver|Two school servers")
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-two-servers.png
+site_shot device two-servers
 gui_stop device goldfish-test-setup
 pass "two switched-on school servers with the key (r12-01, r13-01): the device pairs with neither and Device setup says \"$(device_status | jq -r .last_error)\" (device-setup-two-servers.png)"
 
