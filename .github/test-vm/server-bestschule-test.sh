@@ -75,10 +75,19 @@ vm_root server "set -e
     grep -q beste-schule.test /etc/hosts || echo '127.0.0.1 beste-schule.test' >> /etc/hosts
     printf '%s\n' '$bs_url' > /etc/goldfish/beste-schule-url
     : > requests.log
-    systemd-run --quiet --unit=goldfish-test-beste-schule python3 /root/beste-schule-standin.py 8443 cert.pem key.pem $bs_dir" ||
+    systemd-run --quiet --unit=goldfish-test-beste-schule python3 /root/beste-schule-standin.py 8443 \
+        $bs_dir/cert.pem $bs_dir/key.pem $bs_dir" ||
     fail "the stand-in for beste.schule could not be set up"
 bs_scenario '{"clients": ["4711"], "year": 1}'
-for _ in $(seq 20); do vm_root server "curl -sf -o /dev/null $bs_url/api/school -w '%{http_code}' || true" | grep -q 401 && break; sleep 1; done
+# Through the VM's certificate trust: 401 without a token.
+for _ in $(seq 30); do
+    [ "$(vm_root server "curl -s -o /dev/null -w '%{http_code}' $bs_url/api/school" 2> /dev/null)" = 401 ] && break
+    sleep 1
+done
+[ "$(vm_root server "curl -s -o /dev/null -w '%{http_code}' $bs_url/api/school")" = 401 ] || {
+    vm_root server "systemctl status --no-pager goldfish-test-beste-schule; journalctl --no-pager -u goldfish-test-beste-schule" > "$artifacts/s6-standin.txt" 2>&1
+    fail "the stand-in for beste.schule does not answer over HTTPS with the VM's trust (s6-standin.txt)"
+}
 before=$(accounts_json | jq '.accounts | length')
 
 # --- 1. The app: client id, sign-in, preview ----------------------------------------------

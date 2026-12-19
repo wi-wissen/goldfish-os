@@ -311,13 +311,15 @@ class ServerWindow(Adw.ApplicationWindow):
             if options.get("import"):
                 ui.ImportDialog(page, options.pop("import")).present(self)
             if options.get("beste_uri"):
+                # The dialog writes the report itself (while it waits, and with the preview).
+                self.dialog_reports = True
                 ui.ImportDialog(page, beste={"uri_file": options.pop("beste_uri"),
                                              "client_id": options.pop("client_id", None)}).present(self)
-                return
             if options.get("export_passwords") or options.get("print_passwords"):
                 ui.PasswordListDialog(page, options.pop("export_passwords", None),
                                       options.pop("print_passwords", None)).present(self)
-        if self.report_file and self.start_page != "geraete" and page is self.pages.get(self.start_page):
+        if self.report_file and self.start_page != "geraete" and page is self.pages.get(self.start_page) \
+                and not getattr(self, "dialog_reports", False):
             GLib.timeout_add(1500, self.write_page_report, page)
 
     def write_page_report(self, page):
