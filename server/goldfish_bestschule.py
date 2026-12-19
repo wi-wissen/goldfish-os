@@ -225,7 +225,7 @@ def _text(value, limit=100):
 
 def keep_group(item):
     return {"id": item.get("id"), "name": _text(item.get("name") or item.get("local_id"), 60),
-            "meta": item.get("meta") == 1 or item.get("meta") is True, "year": item.get("year_id")}
+            "meta": item.get("meta") == 1 or item.get("meta") is True}
 
 
 def keep_teacher(item):
@@ -252,20 +252,7 @@ def sees_everything(me):
     return role in FULL_ROLES or teacher.get("can_see_groups") == "all"
 
 
-def year_label(year):
-    """(ids, label) of the school year /me names as the current one: the
-    label from its first and last day ("2025-26"), for the name of a group
-    that is kept after its year."""
-    if not isinstance(year, dict):
-        return (), ""
-    ids = year.get("ids") if isinstance(year.get("ids"), list) else []
-    first, last = str(year.get("from") or "")[:4], str(year.get("to") or "")[:4]
-    if not (first.isdigit() and last.isdigit()):
-        return (), ""
-    return tuple(ids) + (year.get("id"),), first if first == last else f"{first}-{last[2:]}"
-
-
-def build_rows(groups, teachers, links, students, year=((), "")):
+def build_rows(groups, teachers, links, students):
     """The import rows of goldfish_accounts (check_rows) and every group as
     {"external_id", "name", "kind"}. People and groups are told apart by
     the ids of beste.schule alone: a row names its groups by their ids."""
@@ -275,8 +262,7 @@ def build_rows(groups, teachers, links, students, year=((), "")):
         if group["id"] is None or not group["name"]:
             return None
         external = str(group["id"])
-        entry = found.setdefault(external, {"external_id": external, "name": group["name"], "kind": "group",
-                                            "year": year[1] if group.get("year") in year[0] else ""})
+        entry = found.setdefault(external, {"external_id": external, "name": group["name"], "kind": "group"})
         if group["meta"]:
             entry["kind"] = "class"
         return external
@@ -315,7 +301,6 @@ def download(client):
                           "Bitte mit einem Konto der Schulleitung anmelden.")
     school = me.get("school") if isinstance(me.get("school"), dict) else {}
     school_name = _text(school.get("name"))
-    year = year_label(me.get("year"))
     del me
     if not school_name:
         data = client.get("/school").get("data")
@@ -324,7 +309,7 @@ def download(client):
     teachers = client.pages("/teachers", keep_teacher)
     links = client.pages("/group-teachers", keep_link)
     students = client.pages("/students?include=groups", keep_student)
-    rows, kinds = build_rows(groups, teachers, links, students, year)
+    rows, kinds = build_rows(groups, teachers, links, students)
     return {"school": school_name, "rows": rows, "groups": kinds,
             "counts": {"pupils": sum(1 for r in rows if r["role"] == "pupil"),
                        "teachers": sum(1 for r in rows if r["role"] == "teacher"),

@@ -37,10 +37,11 @@ that is renamed in beste.schule is renamed on the school server and keeps its fo
 
 **New school year.** In beste.schule every group belongs to one school year, so after the
 year change all groups are new and last year's appear under *Gruppen, die nicht mehr in
-der Quelle sind*, with the size of their folders. Choose *löschen* for all or for single
-groups to free the space (the folders are kept for 30 days, then removed); a group you
-keep is renamed with its school year, for example `5a 2025-26`, and the new `5a` starts
-with an empty folder.
+der Quelle sind*, with the size of their folders and *löschen* already chosen, which
+frees the space (the folders are kept for 30 days, then removed). A group you set to
+*behalten* stays; if a new group has its name it is renamed, for example `5a alt`, and
+the new `5a` starts with an empty folder. Groups made by hand or by a CSV file are never
+in that list.
 
 To withdraw the access later: in beste.schule, *Benutzerkonto*, *API*, *Autorisierte
 Anwendungen*, **widerrufen**. The school server does not keep the access anyway (below).
@@ -53,8 +54,8 @@ Anwendungen*, **widerrufen**. The school server does not keep the access anyway 
 - **Teachers** with first name, last name and the groups they teach.
 - **Every group** of the current school year, each with its folder. Two groups whose
   names differ only by upper and lower case (for example `11bio1` and `11BIO1`) stay two
-  groups; because folder names must differ by more than case, the second one's folder
-  gets a number (`11BIO1 2`), which the app shows next to the group.
+  groups; because folder names must differ by more than case, the folder of the one with
+  capitals gets an underscore (`11BIO1_`), which the app shows next to the group.
 - **Nothing else.** beste.schule also delivers phone numbers, e-mail addresses,
   birthdays and tags (for example notes on support or health). The school server drops
   them as soon as a page arrives; they are never stored or written to a log.

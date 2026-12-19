@@ -579,8 +579,10 @@ class AccountService:
                 else:
                     source, label, groups = "csv", "CSV import", None
                     rows = ga.parse_csv(str(request.get("csv", "")))
+                # The word for a kept old group whose name a new one takes, in the app's language.
+                old_word = "old" if request.get("old_word") == "old" else "alt"
                 if command == "import_preview":
-                    preview = self._strip(store.preview(rows, source, groups))
+                    preview = self._strip(store.preview(rows, source, groups, old_word=old_word))
                     # Groups no longer in the source: with the size of their folder (last scan).
                     sizes = {i["id"]: i["bytes"] for i in (self.usage or {}).get("items", []) if i["kind"] == "group"}
                     for item in preview["missing_groups"]:
@@ -590,7 +592,7 @@ class AccountService:
                 delete_groups = request.get("delete_groups") or []
                 if not isinstance(delete_groups, list):
                     raise ga.AccountError("Unbekannte Einstellung.")
-                result = store.apply_import(rows, missing, source, groups, delete_groups)
+                result = store.apply_import(rows, missing, source, groups, delete_groups, old_word)
                 for username in result["locked"]:
                     self._end_sessions(store.by_username(username)["id"])
                 self.save(removed=result["deleted"] + result["locked"])

@@ -143,22 +143,26 @@ def share_name(group_name, taken):
 def dir_name(group_name, taken):
     """The folder of a group (on the disk, and the name of its drive on a
     device): the group's name, unique ignoring case. TAKEN: the casefolded
-    folder names there are. On a collision the lowest free number from 2 on
-    is appended ("chor 2"), as for usernames. Characters a folder or a
-    Windows share cannot have become a hyphen."""
-    base = "".join("-" if c in '/\\:*?"<>|' else c for c in group_name).strip(" .") or "Gruppe"
-    name, number = base, 2
+    folder names there are; a folder that is there keeps its name, the later
+    group gets an underscore appended ("Chor_", then "Chor__"). Characters a
+    folder or a Windows share cannot have become a hyphen."""
+    name = "".join("-" if c in '/\\:*?"<>|' else c for c in group_name).strip(" .") or "Gruppe"
     while name.casefold() in taken:
-        name = f"{base} {number}"
-        number += 1
+        name += "_"
     return name
 
 
 def external_order(item):
-    """Source groups in the order of their ids (numbers as numbers): of two
-    groups that arrive together the lower id keeps the plain folder name."""
+    """Source groups in the order of their ids (numbers as numbers)."""
     external = item["external_id"]
     return (0, int(external), "") if external.isdigit() else (1, 0, external)
+
+
+def folder_order(item):
+    """The order in which groups that arrive together get their folder
+    names: a name all in lower case first (it keeps the plain name, the one
+    with capitals gets the underscore), then the lower id."""
+    return (item["name"] != item["name"].lower(),) + external_order(item)
 
 
 # --- Passwords ----------------------------------------------------------------------------
@@ -300,8 +304,7 @@ def check_rows(rows, groups=()):
         if not external or not name or external in known:
             raise AccountError("Ungültige Daten der Quelle.")
         known.add(external)
-        kinds.append({"external_id": external, "name": name, "kind": item["kind"],
-                      "year": text(item.get("year", ""), 20)})
+        kinds.append({"external_id": external, "name": name, "kind": item["kind"]})
     clean, seen = [], set()
     for row in rows:
         if not isinstance(row, dict) or row.get("role") not in ROLES:
@@ -456,7 +459,7 @@ class Store:
 
     # --- Changes --------------------------------------------------------------------
 
-    def new_group(self, name, kind="group", source="manual", external_id="", folder=True, unique=True, year="",
+    def new_group(self, name, kind="group", source="manual", external_id="", folder=True, unique=True,
                   folder_name=None):
         """A group's identity is its id; names need not be unique, but a group
         made by hand may not take the exact name of another one (UNIQUE). Its
@@ -469,7 +472,7 @@ class Store:
         group = {"id": secrets.token_hex(8), "external_id": external_id, "source": source, "name": name,
                  "kind": kind if kind in ("class", "group") else "group",
                  "share": share_name(name, self.taken_names()),
-                 "dir": folder_name or dir_name(name, self.taken_dirs()), "year": year, "created": now(),
+                 "dir": folder_name or dir_name(name, self.taken_dirs()),
                  "folder": bool(folder),
                  "write": "all", "gid": self.data["next_gid"]}
         self.data["next_gid"] += 1
@@ -576,7 +579,7 @@ class Store:
 
     # --- Import -----------------------------------------------------------------------
 
-    def plan_groups(self, source, source_groups, delete_groups=()):
+    def plan_groups(self, source, source_groups, delete_groups=(), old_word="alt"):
         """How the groups of a source that has ids (beste.schule) meet the
         groups here: {"match": {external id: group}, "new": [source groups
         with "dir"], "changed": [...], "missing": [...]}. A group is the group
@@ -584,12 +587,14 @@ class Store:
         group without an external id (made by hand or by a CSV file) is taken
         by its exact name, and the import then gives it the id.
 
-        Folder names: a group of the source that is no longer there and is
-        deleted (DELETE_GROUPS) gives up its folder name; one that is kept
-        and whose name a group of the source now has is renamed with its
-        school year ("5a 2025-26": "kept_name", "kept_dir"), so that the
-        current groups have the plain names. Then the renamed and the new
-        groups get their folder names in the order of their ids."""
+        A group of the source that is no longer there and whose name a group
+        of the source now has is "replaced" (beste.schule: last year's 5a
+        beside the new 5a; the app proposes to delete it). Deleted
+        (DELETE_GROUPS), it gives up its folder name; kept, it is renamed
+        "<name> OLD_WORD" ("5a alt": "kept_name", "kept_dir"; a number from 2
+        on if that name is taken), so that the current groups have the plain
+        names. Then the renamed and the new groups get their folder names
+        (folder_order)."""
         own = {g["external_id"]: g for g in self.data["groups"]
                if g.get("external_id") and g.get("source") == source}
         order = sorted(source_groups, key=external_order)
@@ -612,7 +617,8 @@ class Store:
                 entry["changes"].append(f"{KIND_NAMES[group['kind']]} → {KIND_NAMES[item['kind']]}")
             if entry["changes"]:
                 changed.append(entry)
-        incoming = {item["name"].casefold() for item in order} | {dir_name(item["name"], ()).casefold() for item in order}
+        incoming = {item["name"] for item in order}
+        names = {g["name"] for g in self.data["groups"]} | incoming
         missing, moved = [], {group["id"] for _entry, group in renamed}
         for group in own.values():
             if group["id"] in taken:
@@ -621,27 +627,32 @@ class Store:
             if group["id"] in delete_groups:
                 entry["delete"] = True
                 moved.add(group["id"])
-            elif group["name"].casefold() in incoming or self.dir_of(group).casefold() in incoming:
-                year = group.get("year") or (group.get("created") or now())[:4]
-                entry["kept_name"] = f"{group['name']} {year}"
-                moved.add(group["id"])
+            if group["name"] in incoming:
+                entry["replaced"] = True
+                if not entry.get("delete"):
+                    kept, number = f"{group['name']} {old_word}", 2
+                    while kept in names:
+                        kept, number = f"{group['name']} {old_word} {number}", number + 1
+                    names.add(kept)
+                    entry["kept_name"] = kept
+                    moved.add(group["id"])
             missing.append(entry)
         dirs = self.taken_dirs(without=moved)
         for entry in missing:
             if "kept_name" in entry:
                 entry["kept_dir"] = dir_name(entry["kept_name"], dirs)
                 dirs.add(entry["kept_dir"].casefold())
-        for entry, group in renamed:
+        for entry, group in sorted(renamed, key=lambda pair: folder_order(dict(pair[0], external_id=pair[1]["external_id"]))):
             entry["dir"] = dir_name(entry["name"], dirs)
             dirs.add(entry["dir"].casefold())
             if entry["dir"] != entry["name"]:
                 entry["changes"].append(f"Ordner {entry['dir']}")
-        for item in new:
+        for item in sorted(new, key=folder_order):
             item["dir"] = dir_name(item["name"], dirs)
             dirs.add(item["dir"].casefold())
         return {"match": match, "new": new, "changed": changed, "missing": missing}
 
-    def preview(self, rows, source="csv", source_groups=None, delete_groups=()):
+    def preview(self, rows, source="csv", source_groups=None, delete_groups=(), old_word="alt"):
         """What an import would change: {"new": [...], "changed": [...],
         "missing": [...], "unchanged": n, "new_groups": [names],
         "changed_groups": [...], "missing_groups": [...], "folders": [new groups
@@ -653,7 +664,7 @@ class Store:
         Without it (CSV) groups are matched by their exact name."""
         new, changed, matched = [], [], set()
         by_id = source_groups is not None
-        plan = self.plan_groups(source, source_groups, delete_groups) if by_id else None
+        plan = self.plan_groups(source, source_groups, delete_groups, old_word) if by_id else None
         info = {g["external_id"]: g for g in source_groups} if by_id else {}
         accounts = self.accounts()
         taken = self.taken_names()
@@ -720,7 +731,7 @@ class Store:
                 "matched": sorted(matched), "new_groups": new_groups, "changed_groups": changed_groups,
                 "missing_groups": missing_groups, "folders": folders}
 
-    def apply_import(self, rows, missing="keep", source="csv", source_groups=None, delete_groups=()):
+    def apply_import(self, rows, missing="keep", source="csv", source_groups=None, delete_groups=(), old_word="alt"):
         """Applies what preview() shows; accounts no longer in the source are
         kept, locked or deleted (MISSING: "keep", "lock", "delete"); an
         account of the source is unlocked. A group no longer in the source is
@@ -730,12 +741,12 @@ class Store:
         locked usernames and the names of the deleted groups."""
         if missing not in MISSING:
             raise AccountError("Unbekannte Einstellung.")
-        result = self.preview(rows, source, source_groups, delete_groups)
+        result = self.preview(rows, source, source_groups, delete_groups, old_word)
         store_ids, deleted_groups = {}, []
         if source_groups is not None:
             # First the groups that are gone give up their names, then the
             # renamed ones move, then the new ones are made.
-            plan = self.plan_groups(source, source_groups, delete_groups)
+            plan = self.plan_groups(source, source_groups, delete_groups, old_word)
             moves = []
             for entry in plan["missing"]:
                 group = self.group(entry["id"])
@@ -756,11 +767,9 @@ class Store:
                 group = plan["match"].get(item["external_id"])
                 if group is None:
                     group = self.new_group(item["name"], item["kind"], source, item["external_id"], unique=False,
-                                           year=item.get("year", ""), folder_name=fresh[item["external_id"]]["dir"])
+                                           folder_name=fresh[item["external_id"]]["dir"])
                 else:
                     group.update(name=item["name"], kind=item["kind"], external_id=item["external_id"], source=source)
-                    if item.get("year"):
-                        group["year"] = item["year"]
                 store_ids[item["external_id"]] = group["id"]
         for account_id in result["matched"]:
             self.account(account_id)["locked"] = False

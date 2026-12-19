@@ -138,7 +138,7 @@ class BesteSchule:
     """The import from beste.schule of this window: one sign-in at a time."""
 
     def __init__(self, service):
-        self.service, self.sign_in, self.download = service, None, None
+        self.service, self.sign_in, self.download, self.old_word = service, None, None, "alt"
 
     def answer(self, request):
         command = request["command"]
@@ -164,6 +164,7 @@ class BesteSchule:
                 self.sign_in = self.download = None
                 return {"ok": True}
             if command == "beste_poll":
+                self.old_word = request.get("old_word") or "alt"
                 return self.poll()
             if command == "beste_apply":
                 if not self.download:
@@ -171,7 +172,8 @@ class BesteSchule:
                 answer = self.service.ask({"command": "import_apply", "source": bs.SOURCE,
                                            "rows": self.download["rows"], "groups": self.download["groups"],
                                            "missing": request.get("missing") or "keep",
-                                           "delete_groups": request.get("delete_groups") or []})
+                                           "delete_groups": request.get("delete_groups") or [],
+                                           "old_word": self.old_word})
                 if "error" not in answer:
                     self.download = None
                 return answer
@@ -192,7 +194,8 @@ class BesteSchule:
             return {"error": sign_in.error}
         self.download, self.sign_in = sign_in.result, None
         answer = self.service.ask({"command": "import_preview", "source": bs.SOURCE,
-                                   "rows": self.download["rows"], "groups": self.download["groups"]})
+                                   "rows": self.download["rows"], "groups": self.download["groups"],
+                                   "old_word": self.old_word})
         if "error" in answer:
             self.download = None
             return answer

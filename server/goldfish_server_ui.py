@@ -18,6 +18,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
+from goldfish_common import tr  # noqa: E402
+
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
 ROLE_ORDER = ("pupil", "teacher", "admin")
 WRITE_NAMES = {"all": "alle", "teachers": "nur Lehrer:innen"}
@@ -802,7 +804,7 @@ class ImportDialog(Adw.Dialog):
             self.write_test_report(shown)
             if self.beste_test:
                 GLib.timeout_add(6000, self.scroll_to_end, shown)
-        self.page.ask({"command": "beste_poll"}, done)
+        self.page.ask({"command": "beste_poll", "old_word": tr("old", "alt")}, done)
         return GLib.SOURCE_REMOVE
 
     def signed_out(self):
@@ -844,7 +846,8 @@ class ImportDialog(Adw.Dialog):
                                 "folders": self.preview.get("folders", []),
                                 "changed": self.preview.get("changed_groups", []),
                                 "missing": [{"name": i["name"], "bytes": i.get("bytes"),
-                                             "kept_name": i.get("kept_name", ""), "subtitle": r.get_subtitle()}
+                                             "kept_name": i.get("kept_name", ""), "subtitle": r.get_subtitle(),
+                                             "choice": ("keep", "delete")[r.get_selected()]}
                                             for i, r in self.old_rows]}
         report["client_id_shown"] = self.client_row.get_visible()
         import json
@@ -920,17 +923,19 @@ class ImportDialog(Adw.Dialog):
         self.old_groups.set_visible(bool(groups))
         if not groups:
             return
+        # Every one of them has an id of the source that the source no longer has (a group made
+        # by hand or by a CSV file is never here): löschen is proposed.
         choices = ["behalten", "löschen"]
 
         def subtitle(item, row):
             parts = [KIND_NAMES.get(item["kind"], "Gruppe")]
             if item.get("bytes") is not None:
                 parts.append(size_text(item["bytes"]))
-            if row.get_selected() == 0 and item.get("kept_name"):
+            if row.get_selected() == 0 and item.get("replaced"):
                 parts.append(f"heißt dann {item['kept_name']}")
             row.set_subtitle(GLib.markup_escape_text(" · ".join(parts)))
         if len(groups) > 1:
-            everything = Adw.ComboRow(title="Alle", model=Gtk.StringList.new(choices))
+            everything = Adw.ComboRow(title="Alle", model=Gtk.StringList.new(choices), selected=1)
             everything.connect("notify::selected", lambda row, _p: [r.set_selected(row.get_selected())
                                                                     for _i, r in self.old_rows])
             self.old_groups.add(everything)
@@ -938,6 +943,7 @@ class ImportDialog(Adw.Dialog):
         for item in sorted(groups, key=lambda g: (-(g.get("bytes") or 0), g["name"].lower())):
             row = Adw.ComboRow(title=GLib.markup_escape_text(item["name"]), model=Gtk.StringList.new(choices))
             row.connect("notify::selected", lambda r, _p, item=item: subtitle(item, r))
+            row.set_selected(1)
             subtitle(item, row)
             self.old_groups.add(row)
             self.old_widgets.append(row)

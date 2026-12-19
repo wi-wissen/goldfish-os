@@ -118,7 +118,6 @@ class StandIn(unittest.TestCase):
         for marker in ("+49 170 5550", "Nachteilsausgleich", "birthday", "2014-05", "Klassenlehrer"):
             self.assertNotIn(marker, text)
         ids = {g["name"]: g["external_id"] for g in result["groups"]}
-        self.assertEqual({g["year"] for g in result["groups"]}, {"2025-26"})
         paul = next(r for r in result["rows"] if r["external_id"] == "student:101")
         self.assertEqual((sorted(paul["group_ids"]), paul["role"]),
                          (sorted([ids["5a"], ids["5EN1"], ids["Chor"]]), "pupil"))
@@ -144,7 +143,7 @@ class StandIn(unittest.TestCase):
             preview = store.preview(rows, "beste.schule", groups)
             self.assertEqual((len(preview["new"]), len(preview["changed"]), len(preview["missing"])), (12, 0, 0))
             self.assertEqual(len(preview["new_groups"]), 9)
-            self.assertEqual(preview["folders"], [{"name": "11BIO1", "dir": "11BIO1 2"}, {"name": "chor", "dir": "chor 2"}])
+            self.assertEqual(preview["folders"], [{"name": "11BIO1", "dir": "11BIO1_"}, {"name": "chor", "dir": "chor_"}])
             store.apply_import(rows, "keep", "beste.schule", groups)
             store.ensure_folders()
             kinds = {g["name"]: g["kind"] for g in store.data["groups"]}
@@ -152,12 +151,13 @@ class StandIn(unittest.TestCase):
                                      "Chor": "group", "Schülerzeitung": "group", "11bio1": "group",
                                      "11BIO1": "group", "chor": "group"})
             self.assertEqual((by_hand["external_id"], by_hand["source"]), (ids["Chor"], "beste.schule"))
-            # Names that differ by case only: two groups, folders unique ignoring case, the lower id plain.
+            # Names that differ by case only: two groups, folders unique ignoring case. The folder that
+            # was there keeps its name (Chor); of two new ones the lower-case one does (11bio1).
             dirs = {g["name"]: g["dir"] for g in store.data["groups"]}
             self.assertEqual((dirs["Chor"], dirs["chor"], dirs["11bio1"], dirs["11BIO1"]),
-                             ("Chor", "chor 2", "11bio1", "11BIO1 2"))
+                             ("Chor", "chor_", "11bio1", "11BIO1_"))
             self.assertEqual(len({g["share"] for g in store.data["groups"]}), 10)
-            self.assertTrue(os.path.isdir(folders + "/chor 2") and os.path.isdir(folders + "/Chor"))
+            self.assertTrue(os.path.isdir(folders + "/chor_") and os.path.isdir(folders + "/Chor"))
             again = store.preview(rows, "beste.schule", groups)
             self.assertEqual((again["new"], again["changed"], again["new_groups"], again["changed_groups"],
                               again["missing_groups"]), ([], [], [], [], []))
@@ -183,7 +183,8 @@ class StandIn(unittest.TestCase):
             self.assertTrue(os.path.isfile(folders + "/5c/heft.txt"))
             self.assertIn(renamed["id"], store.by_username("mats.claasen")["groups"])
 
-            # A new school year: every group has a new id. 5a is kept, the others are deleted.
+            # A new school year: every group has a new id (and the class is 5b again). An old group
+            # whose name a new one has is proposed for deletion; 5a is kept all the same.
             with open(folders + "/5a/alt.txt", "w") as f:
                 f.write("x")
             rows, groups = load({"year": 2})
@@ -191,28 +192,34 @@ class StandIn(unittest.TestCase):
             self.assertEqual(len(preview["new_groups"]), 10)
             self.assertEqual(len(preview["missing_groups"]), 10)
             old = {m["name"]: m for m in preview["missing_groups"]}
-            self.assertEqual((old["5a"]["kept_name"], old["5a"]["kept_dir"]), ("5a 2025-26", "5a 2025-26"))
+            self.assertEqual(sorted(n for n, m in old.items() if not m.get("replaced")), ["5c"])
+            self.assertEqual((old["5a"]["kept_name"], old["5a"]["kept_dir"]), ("5a alt", "5a alt"))
             self.assertNotIn("kept_name", old["5c"])        # no group of the new year has that name
+            self.assertEqual(store.preview(rows, "beste.schule", groups, old_word="old")["missing_groups"][0]["kept_name"][-4:], " old")
             old_5a = store.group_by_name("5a")["id"]
             result2 = store.apply_import(rows, "keep", "beste.schule", groups,
-                                         [m["id"] for m in preview["missing_groups"] if m["name"] != "5a"])
+                                         [m["id"] for m in preview["missing_groups"] if m.get("replaced") and m["name"] != "5a"])
             store.ensure_folders()
-            self.assertEqual(len(result2["deleted_groups"]), 9)
+            self.assertEqual(len(result2["deleted_groups"]), 8)
             names = sorted(g["name"] for g in store.data["groups"])
-            self.assertEqual(names, sorted(["5a 2025-26"] + [n for n, _m in ((g["name"], 0) for g in groups)]))
+            self.assertEqual(names, sorted(["5a alt", "5c"] + [g["name"] for g in groups]))
             kept = store.group(old_5a)
-            self.assertEqual((kept["name"], kept["dir"]), ("5a 2025-26", "5a 2025-26"))
-            self.assertTrue(os.path.isfile(folders + "/5a 2025-26/alt.txt"))
-            new_5a = store.group_by_name("5a")
-            self.assertEqual((new_5a["dir"], new_5a["year"]), ("5a", "2026-27"))
+            self.assertEqual((kept["name"], kept["dir"]), ("5a alt", "5a alt"))
+            self.assertTrue(os.path.isfile(folders + "/5a alt/alt.txt"))
+            self.assertEqual(store.group_by_name("5a")["dir"], "5a")
             self.assertEqual(os.listdir(folders + "/5a"), [])
-            # The deleted groups' folders left the shares; their names are free again.
-            self.assertEqual(store.group_by_name("Chor")["dir"], "Chor")
+            # The deleted groups' folders left the shares; their names are free again. Chor and chor
+            # arrive together now: the lower-case one keeps the plain name.
+            self.assertEqual((store.group_by_name("chor")["dir"], store.group_by_name("Chor")["dir"]), ("chor", "Chor_"))
             self.assertEqual(store.group_by_name("5b")["dir"], "5b")
-            self.assertEqual(os.listdir(folders + "/5b"), [])
-            self.assertEqual(len(os.listdir(store_dir + "/data/" + ga.TRASH)), 9)
+            self.assertEqual(len(os.listdir(store_dir + "/data/" + ga.TRASH)), 8)
             self.assertEqual(store.purge(days=-1), [])
             self.assertEqual(os.listdir(store_dir + "/data/" + ga.TRASH), [])
+            # Kept once more beside a new 5a: "5a alt" is taken, so a number follows.
+            rows, groups = load({"year": 3})
+            again = {m["name"]: m for m in store.preview(rows, "beste.schule", groups)["missing_groups"]}
+            self.assertEqual(again["5a"]["kept_name"], "5a alt 2")
+            self.assertFalse(again["5a alt"].get("replaced"))
 
     def test_expired_token_is_refreshed_once(self):
         self.scenario({"expire_after": 3})
