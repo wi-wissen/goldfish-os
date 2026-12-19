@@ -114,8 +114,8 @@ PAGE = {
                 },
             ],
             "callout": (
-                "<p>Fünf falsche Passwörter sperren ein Konto für fünf Minuten. Jedes Neusetzen wird auf dem Server protokolliert.</p>",
-                "<p>Five wrong passwords block an account for five minutes. Every reset is logged on the server.</p>"),
+                "<p>Fünf falsche Passwörter sperren ein Konto für fünf Minuten, nur auf diesem Gerät. Ein neu gesetztes Passwort hebt die Sperre sofort auf. Jedes Neusetzen wird auf dem Server protokolliert.</p>",
+                "<p>Five wrong passwords block an account for five minutes, on that device only. A reset password lifts the block at once. Every reset is logged on the server.</p>"),
         },
     ],
 }
