@@ -14,7 +14,9 @@ the view loses the focus, changes mode or ends. Devices can be locked and
 unlocked, all at once or one by one (right click on a tile, or its menu);
 they can also be switched on, restarted and switched off, their internet,
 network drives, USB sticks and media devices blocked, and their signs
-("Melden") are shown in order (see goldfish_classroom_room.py). A device that
+("Melden") are shown in order (see goldfish_classroom_room.py); the
+teacher's own screen can be shown on them ("Bildschirm zeigen",
+goldfish_classroom_show_app.py). A device that
 appears while the overview is open, or comes back after a restart, gets a
 message and a mark on its tile until the tile is clicked.
 
@@ -51,6 +53,7 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_classroom_layout as layout  # noqa: E402
 import goldfish_classroom_room as room_controls  # noqa: E402
+import goldfish_classroom_show_app as show_app  # noqa: E402
 import goldfish_config as config  # noqa: E402
 import goldfish_rfb as rfb  # noqa: E402
 from goldfish_common import tr  # noqa: E402
@@ -144,6 +147,10 @@ class Device:
         self.sign_at = 0.0
         self.user = ""                   # signed in to "Meine Dateien" there
         self.pictures = None             # what the device was told: overview pictures or not
+        # goldfish_classroom_show_app.py: the mode this app shows its screen
+        # in on the device (None: not), what the device was told, what it reports.
+        self.show = self.show_sent = None
+        self.shown = ""
 
 
 # --- Finding the devices (Avahi over D-Bus) ---------------------------------------------
@@ -677,6 +684,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         self.controls = room_controls.RoomControls(self)
+        self.shows = show_app.ShowControls(self)
         self.toasts = Adw.ToastOverlay()
         self.navigation = Adw.NavigationView()
         self.toasts.set_child(self.navigation)
@@ -767,6 +775,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
+        toolbar.add_top_bar(self.shows.banner())
         toolbar.add_top_bar(self.arrange_bar)
         # Narrow: "Alle entsperren" and "Alle sperren" at the bottom, with
         # their words (the header has room for the rest only).
@@ -1042,6 +1051,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             header.pack_end(button)
         toolbar = Adw.ToolbarView(content=overlay)
         toolbar.add_top_bar(header)
+        toolbar.add_top_bar(self.shows.banner())
         title = tr("Seat {} · {}", "Platz {} · {}").format(device.seat, device.name)
         page = Adw.NavigationPage(child=toolbar, title=title, tag="device")
         page.insert_action_group("tile", device.tile.actions)
@@ -1247,6 +1257,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
     def on_link_end(self, status):
         self.link = None
         self.ready = False
+        self.shows.on_link_end()
         for device in self.devices.values():
             if device.retry_id:
                 GLib.source_remove(device.retry_id)
@@ -1266,6 +1277,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         kind = header.get("type")
         if kind == "ready":
             self.ready = True
+            self.shows.update()
             self.show_tiles()
             if self.simulate:
                 self.simulate_devices()
@@ -1292,7 +1304,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             if self.devices:
                 self.apply_layout()
             return False
-        if self.controls.on_message(header):
+        if self.controls.on_message(header) or self.shows.on_message(header):
             return False
         device = self.devices.get(header.get("name"))
         if not device:
@@ -1313,6 +1325,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             if device is self.open and not self.view:
                 self.start_view()
             self.controls.on_connected(device)
+            self.shows.on_connected(device)
         elif kind == "sleep":
             # The device goes to standby (it said goodbye): no stale picture.
             device.connection = "asleep"
@@ -1322,6 +1335,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             self.schedule_reconnect(device)
         elif kind == "closed":
             device.texture = None
+            self.shows.on_closed(device)
             if device is self.open:
                 self.end_view()
             if device.connection not in ("gone", "asleep"):
@@ -1333,6 +1347,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             device.user = header.get("user") if isinstance(header.get("user"), str) else ""
             device.picture = header.get("picture", "none")
             self.controls.on_state(device, header)
+            self.shows.on_state(device, header)
         elif kind == "frame" and payload:
             try:
                 texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload))
@@ -1498,6 +1513,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.get_application().withdraw_notification(tag)
 
     def on_close(self, _window):
+        self.shows.stop_sender()
         if self.link:
             self.link.close()
         return False
@@ -1520,6 +1536,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
             switch KEY on|off           a switch of "Geräte" (internet, drives, storage, media)
+            show fullscreen|window|end [NAME]   "Bildschirm zeigen", all or NAME
+            lock | unlock               "Alle sperren", "Alle entsperren"
         """
         path = self.test_state + ".cmd"
         try:
@@ -1529,7 +1547,11 @@ class ClassroomWindow(Adw.ApplicationWindow):
         except OSError:
             return
         for words in (line.split() for line in lines):
-            if words[:1] == ["open"] and len(words) >= 2 and words[1] in self.devices:
+            if self.shows.test_command(words):
+                pass
+            elif words in (["lock"], ["unlock"]):
+                self.lock(list(self.devices.values()), words == ["lock"], everyone=True)
+            elif words[:1] == ["open"] and len(words) >= 2 and words[1] in self.devices:
                 self.open_device(self.devices[words[1]], words[2] if len(words) > 2 else "watch")
             elif words[:1] == ["mode"] and len(words) == 2 and self.open:
                 self.mode_toggle.set_active_name(words[1])
@@ -1581,6 +1603,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
                                     "user": d.user, "pictures": d.pictures,
                                     **self.controls.test_state(d)}
                              for name, d in self.devices.items()}, **self.controls.test_room()}
+        state["show"] = self.shows.test_state()
         view = self.view
         state["view"] = view and {
             "device": view.device.name, "mode": view.mode, "ended": view.ended,

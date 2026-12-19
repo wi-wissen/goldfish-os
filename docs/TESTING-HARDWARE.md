@@ -84,10 +84,10 @@ On the teacher's device only:
       device switched on later is marked **Neu**.
 - [ ] The tile's menu (right click or the three dots) reads, in this order: *Ansehen,
       Steuern | Sperren, Entsperren | Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
-      gesperrt, Mediengeräte gesperrt | Meldung
+      gesperrt, Mediengeräte gesperrt | Bildschirm zeigen, Im Fenster zeigen | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten*. **Geräte** in the header bar:
       the switches *Internet gesperrt*, *Netzlaufwerke gesperrt*, *USB-Sticks gesperrt*
-      and *Mediengeräte gesperrt*, *Alle Meldungen
+      and *Mediengeräte gesperrt*, *Bildschirm zeigen, Im Fenster zeigen*, *Alle Meldungen
       entfernen*, *Alle einschalten, Alle neu starten, Alle ausschalten*.
 - [ ] Note how long the app takes from opening until all tiles have pictures: ______
 
@@ -143,6 +143,31 @@ On the teacher's device only:
       switches back to *Ansehen*, the cover is on and *Fernsteuerung aktiv* disappears.
 - [ ] Back arrow or *Ansehen*: no key stays held on the pupil device (type there to
       check).
+
+### Showing the teacher's screen (*Bildschirm zeigen*)
+
+- [ ] **Geräte**, *Bildschirm zeigen*: every pupil device shows the teacher's screen
+      in full screen within a few seconds, with the teacher's pointer; text is sharp.
+      Keyboard and mouse of the pupil devices do nothing (try Super, Alt+Tab, Alt+F4,
+      Ctrl+Alt+F3). The app shows the banner *Bildschirm wird gezeigt*, the tiles a
+      mark.
+- [ ] Open a document on the teacher PC and scroll: the pupil devices follow within
+      about a second; the teacher PC stays fluid. With the whole room connected note
+      the processor load of the teacher PC while scrolling (System Monitor): ______
+- [ ] **Beenden** in the banner: every device is back on its own screen at once.
+- [ ] **Geräte**, *Im Fenster zeigen*: every device gets a window *Lehrerrechner* in
+      front; the pupil can move, resize, minimise and close it and work beside it.
+      Closing it on one device: its tile loses the mark, the others keep showing.
+- [ ] A tile's menu, *Bildschirm zeigen*: only that device shows it; *Zeigen beenden*
+      in the same menu ends it.
+- [ ] While the screen is shown in full screen: close the app's window, or restart
+      the teacher PC. The pupil devices are back on their own screens within half a
+      minute at most.
+- [ ] Restart a pupil device while the screen is shown to all: after the restart it
+      shows the teacher's screen again.
+- [ ] *Alle sperren* while the screen is shown in full screen: the devices keep
+      showing the teacher's screen; after *Beenden* they show *Bildschirm ist
+      gesperrt*.
 
 ### Switching off, restarting, switching on
 

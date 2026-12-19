@@ -5,10 +5,13 @@ attribute "controls").
 Header bar, "Geräte" ("Devices"), for all devices of the room:
     four switches: Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
     gesperrt, Mediengeräte gesperrt
+    Bildschirm zeigen · Im Fenster zeigen, or Zeigen beenden
     Alle Meldungen entfernen
     Alle einschalten · Alle neu starten · Alle ausschalten
 Tile (right click or its menu), for one device, after Ansehen, Steuern,
-Sperren and Entsperren (goldfish-classroom): the four blocks (check items), Meldung entfernen, Einschalten, Neu starten,
+Sperren and Entsperren (goldfish-classroom): the four blocks (check items),
+Bildschirm zeigen, Im Fenster zeigen or Zeigen beenden
+(goldfish_classroom_show_app.py), Meldung entfernen, Einschalten, Neu starten,
 Ausschalten. The large view's menu has the same for its device
 (device_menu, with the tile's actions).
 
@@ -33,6 +36,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_show_app as show_app  # noqa: E402
 import goldfish_classroom_signs as signs  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
@@ -143,6 +147,7 @@ class RoomControls:
             item.set_attribute_value("custom", GLib.Variant("s", f"{key}-switch"))
             switches.append_item(item)
         menu.append_section(None, switches)
+        menu.append_section(None, show_app.section("win"))
         rest = Gio.Menu()
         rest.append(tr("Remove all signs", "Alle Meldungen entfernen"), "win.clear-signs")
         menu.append_section(None, rest)
@@ -205,11 +210,13 @@ class RoomControls:
 
     @staticmethod
     def add_device_sections(menu):
-        """The sections for one device (actions "tile.*"): blocks, sign, power."""
+        """The sections for one device (actions "tile.*"): blocks, showing
+        the screen, sign, power."""
         blocks = Gio.Menu()
         for key, _icon, label, *_rest in BLOCKS:
             blocks.append(t(label), f"tile.{key}")
         menu.append_section(None, blocks)
+        menu.append_section(None, show_app.section("tile"))
         rest = Gio.Menu()
         rest.append(tr("Remove sign", "Meldung entfernen"), "tile.clear-sign")
         menu.append_section(None, rest)
@@ -232,6 +239,7 @@ class RoomControls:
             action.connect("change-state", self.on_tile_block, device, key)
             tile.actions.add_action(action)
         self.add_device_sections(menu)
+        self.window.shows.extend_tile(tile, caption)
         for name, callback in (("wake", lambda *_: self.wake([device])),
                                ("reboot", lambda *_: self.power([device], "reboot", False)),
                                ("poweroff", lambda *_: self.power([device], "poweroff", False)),
@@ -285,6 +293,7 @@ class RoomControls:
         tile.actions.lookup_action("wake").set_enabled(self.can_wake(device))
         tile.actions.lookup_action("clear-sign").set_enabled(bool(device.sign) and connected)
         tile.wake_button.set_visible(self.can_wake(device) and device.connection in ("gone", "asleep"))
+        self.window.shows.update_tile(tile)
         rank = self.rank(device)
         tile.sign_button.set_visible(rank is not None)
         if rank is not None:

@@ -2,7 +2,9 @@
 # image with the branch's system/ and server/ laid over it in one derived
 # layer (.github/test-vm/overlay.Containerfile), then the same test script
 # as the job "server" of test-vm.yml. A green run here predicts that job;
-# the full image build (build-image.yml) stays the final proof.
+# the full image build (build-image.yml) stays the final proof. The overlay
+# has the classroom management too: with the input script
+# classroom-show-test.sh the job "server" runs the test of "Bildschirm zeigen".
 #
 # Runs on pushes to branches other than main that change the school server,
 # and by hand (Actions tab, "Run workflow") on any branch, optionally with

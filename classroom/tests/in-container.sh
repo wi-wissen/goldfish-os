@@ -27,7 +27,7 @@ mkdir -p "$out"
 # The programs and libraries where the image has them.
 install -d $libexec /usr/lib/goldfish /usr/share/goldfish-classroom /etc/goldfish/config /etc/polkit-1/rules.d
 for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd goldfish-classroom-capture \
-    goldfish-classroom-session goldfish-classroom-prepare; do
+    goldfish-classroom-session goldfish-classroom-prepare goldfish-classroom-viewer; do
     install -m 0755 "$src/classroom/$program" "$libexec/$program"
 done
 install -m 0644 "$src"/classroom/goldfish_classroom*.py "$src/classroom/goldfish_rfb.py" \
@@ -85,6 +85,14 @@ sleep 3
 if [ -n "${SETUP_ONLY:-}" ]; then
     echo "Set up; SETUP_ONLY: no checks."
     exec sleep infinity
+fi
+
+if [ "${ONLY:-}" = show ]; then
+    # Only the checks of "Bildschirm zeigen" (a few minutes instead of all).
+    # shellcheck source=show-checks.sh
+    source "$src/classroom/tests/show-checks.sh"
+    echo "== result: $failed failed"
+    exit "$((failed > 0))"
 fi
 
 echo "== discovery"
@@ -253,6 +261,9 @@ source "$src/classroom/tests/layout-checks.sh"
 # The drive lock against a real SMB server.
 # shellcheck source=netdrives-smb-checks.sh
 source "$src/classroom/tests/netdrives-smb-checks.sh"
+# "Bildschirm zeigen": the teacher's screen on the device.
+# shellcheck source=show-checks.sh
+source "$src/classroom/tests/show-checks.sh"
 # "Steuern" takes the keyboard shortcuts without a question.
 # shellcheck source=shortcuts-checks.sh
 source "$src/classroom/tests/shortcuts-checks.sh"
