@@ -48,6 +48,10 @@ m=$(log_mark)
 sudo flatpak install --system -y --noninteractive --no-deps flathub org.gnome.Calculator; echo "A install exit: $?"
 log_since "$m"
 
+step "control: Concat from the origin directly (no cache), system installation 2"
+sudo mkdir -p /srv/ctl && sudo env FLATPAK_SYSTEM_DIR=/srv/ctl flatpak remote-add --system --gpg-import=/tmp/flatpark.gpg flatpark https://dl.flatpark.org/
+sudo env FLATPAK_SYSTEM_DIR=/srv/ctl flatpak -v install --system -y --noninteractive --no-deps flatpark app.concat.editor 2>&1 | grep -v "^F: \|Receiving" | tail -25; echo "control exit: ${PIPESTATUS[0]}"
+
 step "B: the cache's certificate in the system trust store"
 sudo cp /srv/gf/tls/cache.crt /usr/local/share/ca-certificates/goldfish-probe-cache.crt && sudo update-ca-certificates > /dev/null
 m=$(log_mark)
@@ -55,7 +59,7 @@ sudo flatpak install --system -y --noninteractive --no-deps flathub org.gnome.Ca
 log_since "$m"
 sudo flatpak remote-add --system --gpg-import=/tmp/flatpark.gpg flatpark https://localhost:47111/flatpark/
 m=$(log_mark)
-sudo flatpak install --system -y --noninteractive --no-deps flatpark app.concat.editor; echo "B flatpark install exit: $?"
+sudo flatpak -v install --system -y --noninteractive --no-deps flatpark app.concat.editor 2>&1 | grep -v "^F: \\|Receiving" | tail -25; echo "B flatpark install exit: ${PIPESTATUS[0]}"
 log_since "$m"
 sudo flatpak remotes --system --show-details
 sudo flatpak list --system --app
@@ -72,21 +76,21 @@ sudo useradd -m dev2
 sudo iptables -I OUTPUT -m owner --uid-owner dev2 ! -o lo -j REJECT
 sudo iptables -I OUTPUT -m owner --uid-owner dev2 -o lo -j ACCEPT
 sudo -u dev2 curl -sS -m 10 -o /dev/null https://dl.flathub.org/repo/config && echo "dev2 HAS internet (bad)" || echo "dev2 has no internet (good)"
-sudo -u dev2 -H flatpak --user remote-add --gpg-import=/tmp/flathub.gpg flathub https://localhost:47111/flathub/
-sudo -u dev2 -H flatpak --user remote-add --gpg-import=/tmp/flatpark.gpg flatpark https://localhost:47111/flatpark/
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remote-add --gpg-import=/tmp/flathub.gpg flathub https://localhost:47111/flathub/
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remote-add --gpg-import=/tmp/flatpark.gpg flatpark https://localhost:47111/flatpark/
 m=$(log_mark)
-sudo -u dev2 -H flatpak --user install -y --noninteractive --no-deps flathub org.gnome.Calculator; echo "C flathub exit: $?"
-sudo -u dev2 -H flatpak --user install -y --noninteractive --no-deps flatpark app.concat.editor; echo "C flatpark exit: $?"
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user install -y --noninteractive --no-deps flathub org.gnome.Calculator; echo "C flathub exit: $?"
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user install -y --noninteractive --no-deps flatpark app.concat.editor; echo "C flatpark exit: $?"
 log_since "$m" > "$out/dev2-requests.log"
 echo "dev2's requests by cache status:"; awk '{for(i=1;i<=NF;i++) if ($i ~ /^cache=/) print $i}' "$out/dev2-requests.log" | sort | uniq -c
 echo "dev2's requests that were not HIT (excluding summaries/refs/config):"
 grep -vE 'cache=HIT' "$out/dev2-requests.log" | grep -vE '/(summary|summary\.sig|summary\.idx|summary\.idx\.sig|config|refs/[^ ]*) ' | head -20
 sudo iptables -L OUTPUT -v -n | head -6
-sudo -u dev2 -H flatpak --user list --app --columns=application,origin,commit
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user list --app --columns=application,origin,commit
 
 step "D: tampered summary signature is refused"
 sudo podman exec gfcache sh -c 'ls /var/cache/nginx/apps | head -3'
-sudo -u dev2 -H flatpak --user remote-modify --url=https://localhost:47111/flathub-bogus/ flathub 2> /dev/null
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remote-modify --url=https://localhost:47111/flathub-bogus/ flathub 2> /dev/null
 echo "(skipped: no tamper endpoint)"
 
 step "nginx log summary"
