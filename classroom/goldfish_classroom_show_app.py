@@ -61,6 +61,7 @@ class ShowControls:
         self.listening = False      # it accepts the devices' connections
         self.viewers = 0            # devices that get the picture now
         self.restart_id = 0
+        self.inhibited = 0          # the cookie of the idle inhibitor while showing
         self.banners = []
         self.actions = {}
         for name, callback in ((FULLSCREEN, lambda *_: self.start(self.devices(), FULLSCREEN, True)),
@@ -179,6 +180,12 @@ class ShowControls:
         watch = GLib.io_add_watch(ours.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                                   self.on_sender_data)
         self.sender = {"process": process, "sock": ours, "reader": gc.Reader(), "watch": watch}
+        # The teacher talks and touches nothing: the screen must not go
+        # dark meanwhile (a dark screen sends no pictures).
+        application = self.window.get_application()
+        if application and not self.inhibited:
+            self.inhibited = application.inhibit(self.window, Gtk.ApplicationInhibitFlags.IDLE,
+                                                 tr("The screen is shown", "Bildschirm wird gezeigt"))
 
     def on_sender_data(self, _fd, _condition):
         sender = self.sender
@@ -214,6 +221,9 @@ class ShowControls:
     def stop_sender(self):
         sender, self.sender = self.sender, None
         self.listening, self.viewers = False, 0
+        if self.inhibited:
+            self.window.get_application().uninhibit(self.inhibited)
+            self.inhibited = 0
         if self.restart_id:
             GLib.source_remove(self.restart_id)
             self.restart_id = 0

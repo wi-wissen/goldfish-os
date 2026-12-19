@@ -185,6 +185,9 @@ WORDS"
 ports() { vm_ssh "$1" "ss -Hltn | awk '{print \$4}' | sort -u | tr '\n' ' '"; }
 overview() { as_schule "$1" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
 
+# true while something in VM's session keeps the screen from going dark (an idle inhibitor).
+awake() { as_schule "$1" "gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.IsInhibited 8" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
+
 finish() {
     for vm in "${vms[@]}"; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-classroom*' -t goldfish-classroomd; journalctl --no-pager -o short-monotonic _UID=1000 | grep -i -E 'classroom|capture|viewer' | tail -n 200" > "$artifacts/journal-$vm.log" 2>&1 || true
@@ -364,11 +367,15 @@ monitor pupil1 "sendkey ctrl-alt-f3"
 sleep 3
 [ "$(vm_ssh pupil1 "cat /sys/class/tty/tty0/active")" = "$before" ] || ok="Ctrl+Alt+F3 changed the console on pupil1"
 screen_has pupil1 2-fullscreen-keys.png "Seite 42" 10 || ok="pupil1 no longer shows the teacher's screen after Super, Alt+F4, Ctrl+Alt+F3 (2-fullscreen-keys.png)"
+# Nobody touches a device while the teacher talks: no screen goes dark meanwhile.
+for vm in teacher pupil1 pupil2; do
+    [ "$(awake "$vm")" = true ] || ok="$vm may switch its screen off while the screen is shown (no idle inhibitor: $(awake "$vm"))"
+done
 ports_shown="$(ports teacher) | $(ports pupil1)"
 [ "$ports_shown" = "$ports_before" ] || ok="listening ports changed: before ${ports_before}, while shown ${ports_shown}"
 site_shot pupil1 show-fullscreen
 if [ "$ok" = yes ]; then
-    pass "check 2: Bildschirm zeigen: r12-02 and r12-03 show the teacher's screen in full screen (\"Seite 42\" read on both), Super, Alt+F4 and Ctrl+Alt+F3 do nothing on the device, no new listening port on teacher PC or device (${ports_shown}) (2-fullscreen-pupil1.png, 2-fullscreen-pupil2.png)"
+    pass "check 2: Bildschirm zeigen: r12-02 and r12-03 show the teacher's screen in full screen (\"Seite 42\" read on both), Super, Alt+F4 and Ctrl+Alt+F3 do nothing on the device, the screens of all three stay on (idle inhibitor), no new listening port on teacher PC or device (${ports_shown}) (2-fullscreen-pupil1.png, 2-fullscreen-pupil2.png)"
 else
     fail "check 2: ${ok}"
 fi
@@ -500,6 +507,9 @@ for vm in pupil1 pupil2; do
 done
 vm_ssh teacher "pgrep -f 'goldfish-classroom-[c]apture --show'" > /dev/null && ok="the sending side still runs on the teacher PC"
 app_state 5 "not s['show']['active'] and not s['show']['banner'] and s['show']['viewers'] == 0" 7-app.json || ok="the app still reports a showing (7-app.json)"
+for vm in teacher pupil1 pupil2; do
+    [ "$(awake "$vm")" = false ] || ok="$vm still keeps its screen on after Beenden (idle inhibitor: $(awake "$vm"))"
+done
 if [ "$ok" = yes ]; then
     pass "check 7: Beenden: both devices are back on their own screens within ${took} s, no viewer runs, the sending side on the teacher PC has ended, the banner is gone (7-ended-pupil1.png, 7-ended-pupil2.png)"
 else
@@ -592,6 +602,9 @@ stop_unit teacher goldfish-test-words
 log "check 11: data volume and processor time with 1 and 16 viewers"
 measure() { # NAME VIEWERS SECONDS
     local pid
+    # The probe's sending side runs without the app and its idle inhibitor:
+    # a key keeps the screen on (a dark screen sends no pictures).
+    monitor teacher "sendkey shift"
     pid=$(vm_ssh teacher "pgrep -f 'goldfish-classroom-[c]apture --show' | head -n 1")
     vm_root teacher "python3 /tmp/show-probe.py viewers $2 $3 /run/user/1000/goldfish-classroom-show.sock ${pid}" > "$artifacts/11-$1.json" 2> "$artifacts/11-$1.err" || true
 }
@@ -623,6 +636,7 @@ measure scroll-16 16 30
 sleep 2
 measure scroll-32 32 20
 screenshot teacher 11-scroll.png
+as_schule teacher "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig --method org.freedesktop.DBus.Properties.Get org.gnome.Mutter.DisplayConfig PowerSaveMode; gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-path /org/gnome/Mutter/IdleMonitor/Core --method org.gnome.Mutter.IdleMonitor.GetIdletime; journalctl --user --no-pager -n 80 -o short-monotonic" > "$artifacts/11-teacher.txt" 2>&1 || true
 stop_unit teacher goldfish-test-scroll
 stop_unit teacher goldfish-test-sender
 read -r _ still_cpu still_rate _ _ still_errors size <<< "$(summary still-16)"

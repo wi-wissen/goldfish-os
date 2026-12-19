@@ -76,6 +76,8 @@ class Viewer(Adw.ApplicationWindow):
             self.header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=title))
             view.add_top_bar(self.header)
             self.set_content(view)
+        # Nobody touches the device while watching: its screen stays on.
+        app.inhibit(self, Gtk.ApplicationInhibitFlags.IDLE, title)
         self.client = rfb.Client(self.write, decode_jpeg, on_update=self.on_update)
         sock.setblocking(False)
         self.read_id = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT,
