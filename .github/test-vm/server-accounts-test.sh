@@ -27,8 +27,9 @@
 #       session is refused entirely
 #   15. "Passwort ändern" in the menu next to the clock: new works, old not
 #   16. permission matrix over SMB (write per folder, no foreign own folder)
-#   17. five wrong passwords block an account for five minutes; a reset
-#       password expires at midnight
+#   17. five wrong passwords block an account on that device for five
+#       minutes; a reset lifts the block at once; a reset password expires
+#       at midnight
 #   18. Speicher names the account that wrote a large file
 #   19. below the free-space limit all shares are read-only (also open
 #       connections) and the app says so; above it writable again
@@ -491,13 +492,20 @@ locked_at=$SECONDS
 # The fifth wrong password already answers "locked" (the block starts with it).
 [ "$(jq -r .result <<< "$answers" | tr '\n' ' ')" = "wrong wrong wrong wrong locked locked " ] ||
     fail "five wrong passwords did not block cem.probe (s4-17-lock.txt)"
+# A reset lifts the block at once: bea.muster, blocked on this device, signs in with the reset password.
+requests=""
+for _ in 1 2 3 4 5; do requests+='{"command": "signin", "username": "bea.muster", "password": "Falsch2026"}'$'\n'; done
+[ "$(helper "$requests" | jq -r .result | tr '\n' ' ')" = "wrong wrong wrong wrong locked " ] ||
+    fail "five wrong passwords did not block bea.muster"
 bea=$(account_id bea.muster)
 reset=$(admin "$(jq -nc --arg id "$bea" '{command: "reset_password", id: $id}')")
 keep_noun "$(jq -r .password <<< "$reset")"
+[ "$(helper "$(jq -nc --arg p "$(jq -r .password <<< "$reset")" '{command: "signin", username: "bea.muster", password: $p}')" | jq -r .result)" = change ] ||
+    fail "bea.muster, blocked on the device, cannot sign in at once with the reset password"
 expires=$(jq -r .expires <<< "$reset")
 midnight=$(vm_ssh server "date -d 'tomorrow 00:00' +%s")
 [ "$(date -d "$expires" +%s)" = "$midnight" ] || fail "the reset password expires ${expires}, not at the server's next midnight"
-pass "five wrong passwords block cem.probe (the right first password then answers 'locked'); a reset password expires at the server's midnight (${expires})"
+pass "five wrong passwords block cem.probe (the right first password then answers 'locked'); bea.muster, blocked on the device, signs in there at once with the password the admin reset; a reset password expires at the server's midnight (${expires})"
 
 # --- 18. Speicher names who wrote a large file ------------------------------------------
 
@@ -603,6 +611,10 @@ server_app_stop
 jq -e '([.rows[].title] | index("7b")) and (.rows[] | select(.title == "Schule") | .subtitle | test("MB"))' "$artifacts/s4-ordner.json" > /dev/null ||
     fail "the page Ordner does not match the folders after Mit Ordnern abgleichen (s4-ordner.json, app-ordner-abgeglichen.png)"
 pass "Mit Ordnern abgleichen: a group folder removed by hand is there again (2770), a file copied into Schule got the folder's group and mode, a folder made by hand (gruppen/fremd) stays; the page Ordner shows the groups and the new size of Schule (app-ordner-abgeglichen.png)"
+
+# Stage S6 (import from beste.schule) needs the role on: before check 23.
+# shellcheck source=server-bestschule-test.sh
+source "$here/server-bestschule-test.sh"
 
 # --- 23. The role switched off ----------------------------------------------------------
 

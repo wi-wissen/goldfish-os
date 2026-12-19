@@ -194,7 +194,8 @@ class AccountService:
         self.store = ga.Store(store_path, data_dir)
         self.sessions_path = sessions_path
         self.sessions = self._load_sessions()
-        self.failures = {}           # account id -> (count, blocked until monotonic)
+        # (account id, device id) -> (count, blocked until, last failure), all monotonic
+        self.failures = {}
         self.samba = Samba(self.store) if samba else None
         self.usage = self._load_usage()
         self.scanning = False
@@ -332,19 +333,32 @@ class AccountService:
         self.sessions = {k: v for k, v in self.sessions.items() if v.get("account") != account_id}
         self._save_sessions()
 
-    def _blocked(self, account):
-        count, until = self.failures.get(account["id"], (0, 0))
+    # Wrong passwords count per account and paired device (decided on 19 Dec 2026): a pupil
+    # who types a neighbour's name wrongly blocks that name on their own device only.
+    def _blocked(self, account, device):
+        _, until, _ = self.failures.get((account["id"], device), (0, 0, 0))
         left = until - time.monotonic()
         return int(left) + 1 if left > 0 else 0
 
-    def _failed(self, account):
-        count, until = self.failures.get(account["id"], (0, 0))
+    def _failed(self, account, device, device_name):
+        now = time.monotonic()
+        # Entries expire: a block when it ends, a count after BLOCK_SECONDS without a failure.
+        self.failures = {key: value for key, value in self.failures.items()
+                         if value[1] > now or value[2] + BLOCK_SECONDS > now}
+        key = (account["id"], device)
+        count, until, _ = self.failures.get(key, (0, 0, 0))
         count += 1
         if count >= MAX_FAILURES:
-            self.failures[account["id"]] = (0, time.monotonic() + BLOCK_SECONDS)
-            log(f"Account {account['username']} blocked for {BLOCK_SECONDS // 60} minutes after {MAX_FAILURES} wrong attempts.")
+            self.failures[key] = (0, now + BLOCK_SECONDS, now)
+            log(f"Account {account['username']} blocked on {device_name} for {BLOCK_SECONDS // 60} minutes "
+                f"after {MAX_FAILURES} wrong attempts.")
         else:
-            self.failures[account["id"]] = (count, until)
+            self.failures[key] = (count, until, now)
+
+    def _clear_failures(self, account, device=None):
+        """Forget the wrong attempts of an account on one device, or on all devices."""
+        self.failures = {key: value for key, value in self.failures.items()
+                         if key[0] != account["id"] or (device is not None and key[1] != device)}
 
     def _person(self, account, extra=None):
         answer = {"username": account["username"], "display_name": self.store.display_name(account),
@@ -394,20 +408,20 @@ class AccountService:
             time.sleep(1)
             log(f"Sign-in on {device_name} refused: unknown username.")
             return 403, {"error": "wrong"}
-        left = self._blocked(account)
+        left = self._blocked(account, device)
         if left:
             log(f"Sign-in of {account['username']} on {device_name} refused: blocked.")
             return 423, {"error": "locked", "seconds": left}
         kind = self.store.check_sign_in(account, password)
         if kind is None:
-            self._failed(account)
+            self._failed(account, device, device_name)
             time.sleep(1)
             log(f"Sign-in of {account['username']} on {device_name} refused: wrong password.")
-            left = self._blocked(account)
+            left = self._blocked(account, device)
             if left:
                 return 423, {"error": "locked", "seconds": left}
             return 403, {"error": "wrong"}
-        self.failures.pop(account["id"], None)
+        self._clear_failures(account, device)
         if kind == "first":
             # Valid for this one sign-in: it is used up now, whatever happens next.
             account["first_password"] = ""
@@ -428,11 +442,11 @@ class AccountService:
         except ga.AccountError as error:
             return 400, {"error": "weak", "message": str(error)}
         if entry["state"] == "active":
-            left = self._blocked(account)
+            left = self._blocked(account, entry["device"])
             if left:
                 return 423, {"error": "locked", "seconds": left}
             if not ga.password_matches(data.get("old_password"), account.get("password_hash")):
-                self._failed(account)
+                self._failed(account, entry["device"], device_name)
                 time.sleep(1)
                 log(f"Password change of {account['username']} on {device_name} refused: wrong old password.")
                 return 403, {"error": "wrong"}
@@ -461,7 +475,7 @@ class AccountService:
     def reset(self, account):
         password = self.store.reset_password(account)
         self._end_sessions(account["id"])
-        self.failures.pop(account["id"], None)
+        self._clear_failures(account)          # on all devices
         self.save(removed=[account["username"]])
         return password
 
@@ -571,16 +585,34 @@ class AccountService:
                 rows = store.password_list(request.get("group") or None)
                 return {"rows": rows, "with_first": len(rows), "accounts": len(store.accounts())}
             if command in ("import_preview", "import_apply"):
-                rows = ga.parse_csv(str(request.get("csv", "")))
+                # A CSV file ("csv"), or the rows of the import from beste.schule
+                # ("rows", "groups"; goldfish_bestschule in the app's root helper).
+                if request.get("source") == "beste.schule":
+                    source, label = "beste.schule", "beste.schule import"
+                    rows, groups = ga.check_rows(request.get("rows"), request.get("groups", []))
+                else:
+                    source, label, groups = "csv", "CSV import", None
+                    rows = ga.parse_csv(str(request.get("csv", "")))
+                # The word for a kept old group whose name a new one takes, in the app's language.
+                old_word = "old" if request.get("old_word") == "old" else "alt"
                 if command == "import_preview":
-                    return {"preview": self._strip(store.preview(rows)), "rows": len(rows)}
+                    preview = self._strip(store.preview(rows, source, groups, old_word=old_word))
+                    # Groups no longer in the source: with the size of their folder (last scan).
+                    sizes = {i["id"]: i["bytes"] for i in (self.usage or {}).get("items", []) if i["kind"] == "group"}
+                    for item in preview["missing_groups"]:
+                        item["bytes"] = sizes.get(item["id"])
+                    return {"preview": preview, "rows": len(rows)}
                 missing = request.get("missing") or ("delete" if request.get("delete_missing") else "keep")
-                result = store.apply_import(rows, missing)
+                delete_groups = request.get("delete_groups") or []
+                if not isinstance(delete_groups, list):
+                    raise ga.AccountError("Unbekannte Einstellung.")
+                result = store.apply_import(rows, missing, source, groups, delete_groups, old_word)
                 for username in result["locked"]:
                     self._end_sessions(store.by_username(username)["id"])
                 self.save(removed=result["deleted"] + result["locked"])
-                ga.audit(f"CSV import by the admin: {len(result['new'])} new, {len(result['changed'])} changed, "
-                         f"{len(result['deleted'])} deleted, {len(result['locked'])} locked")
+                ga.audit(f"{label} by the admin: {len(result['new'])} new, {len(result['changed'])} changed, "
+                         f"{len(result['deleted'])} deleted, {len(result['locked'])} locked, "
+                         f"{len(result['deleted_groups'])} groups deleted")
                 return {"result": self._strip(result)}
             if command == "export_csv":
                 return {"csv": store.export_csv(request.get("separator", ";"))}
@@ -648,7 +680,7 @@ class AccountService:
         """The preview without the parsed rows (the app shows the rest)."""
         clean = {}
         for key, items in result.items():
-            clean[key] = [{k: v for k, v in item.items() if k != "row"} if isinstance(item, dict) else item
+            clean[key] = [{k: v for k, v in item.items() if k not in ("row", "refs")} if isinstance(item, dict) else item
                           for item in items] if isinstance(items, list) else items
         return clean
 

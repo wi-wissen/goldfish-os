@@ -71,7 +71,6 @@
           <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
           <li><a href="../../config/classroom/" aria-current="page"><code>classroom.json</code></a></li>
           <li><a href="../../config/server/"><code>server.json</code></a></li>
-          <li><a href="../../config/editor.html#en">Editor</a></li>
         </ul>
       </div>
       <div class="docs-group">
@@ -89,6 +88,7 @@
           <li><a href="../../server/cache/">Cache updates</a></li>
           <li><a href="../../server/accounts/">Accounts and passwords</a></li>
           <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/beste-schule/">Import from beste.schule</a></li>
           <li><a href="../../server/backup/">Backup</a></li>
         </ul>
       </div>
@@ -104,7 +104,7 @@
         </div>
         <div class="card prose">
           <p>With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet or network drives and sees the signs the pupils raise (<em>Melden</em>) (<a href="../../classroom/">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.</p>
-          <p><strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href="#editor">editor on this page</a> (or in the <a href="../editor.html#en">editor with all files</a>), and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.</p>
+          <p><strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href="#editor">editor on this page</a>, and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.</p>
           <p><strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it. A device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away.</p>
           <p class="without"><b>Without the file:</b> No classroom management: no app Klassenraum, the device is not announced in the network, cannot be viewed, controlled, locked or switched, and shows no indicator.</p>
         </div>
@@ -171,7 +171,7 @@
   &quot;private_key&quot;: &quot;generate-me&quot;
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser. All files at once: the <a href="../editor.html#en">editor with all files</a>.</p>
+        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="classroom"></div>
       </div>
     </section>
