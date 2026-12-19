@@ -136,7 +136,7 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 
 ### Desktop
 
-- GNOME with **Dash to Panel**: one taskbar at the bottom with app icons and system tray area.
+- GNOME with **Dash to Panel**: one taskbar at the bottom with app icons and system tray area. *Technical note (19 Dec 2026, maintainer's decision):* app icons 32 px in the 48 px panel (`appicon-padding=8`, the start button's inset), a small dot under each running app (`DOTS`, size 3), the focused and the hovered app with a rounded highlight (radius 8).
 - **ArcMenu** as start menu; the Super (Windows) key opens it.
 - Window buttons: minimise, maximise, close.
 - Theme **adw-gtk3** for GTK 3 apps (RPM `adw-gtk3-theme` and Flathub `org.gtk.Gtk3theme.adw-gtk3`), light appearance.
