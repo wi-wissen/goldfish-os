@@ -6,7 +6,9 @@
 #
 # Runs on pushes to branches other than main that change the school server,
 # and by hand (Actions tab, "Run workflow") on any branch, optionally with
-# the base image and the test script (in .github/test-vm/).
+# the base image and the test script (in .github/test-vm/). Two jobs in
+# parallel: "server" (server-test.sh: roles, pairing, inventory) and
+# "cache" (server-cache-test.sh: the caches for the image and the apps).
 name: Test school server (fast)
 
 on:
@@ -41,7 +43,11 @@ concurrency:
 
 jobs:
   server:
-    name: School server (fast, on the published image)
+    name: School server, ${{ matrix.test }} (fast, on the published image)
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [server, cache]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -62,13 +68,18 @@ jobs:
         env:
           INPUT_BASE: ${{ inputs.base }}
           INPUT_SCRIPT: ${{ inputs.script }}
+          TEST: ${{ matrix.test }}
         run: |
           set -euo pipefail
           base="$INPUT_BASE"
           if [ -z "$base" ]; then
             base="$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE):latest"
           fi
-          script="${INPUT_SCRIPT:-server-test.sh}"
+          if [ "$TEST" = cache ]; then
+            script=server-cache-test.sh
+          else
+            script="${INPUT_SCRIPT:-server-test.sh}"
+          fi
           case "$script" in
             */* | .*) echo "::error::the script must be a file name in .github/test-vm/"; exit 1 ;;
           esac
@@ -100,6 +111,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vm-server-test-fast
+          name: vm-${{ matrix.test }}-test-fast
           path: ${{ runner.temp }}/vm/artifacts/
           if-no-files-found: warn
