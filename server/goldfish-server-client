@@ -105,8 +105,8 @@ def refused(status_code):
         raise gs.ServerError("Too many failed attempts: the server refuses for a few minutes.",
                              "Zu viele Fehlversuche: Der Server lehnt für einige Minuten ab.")
     if status_code != 200:
-        raise gs.ServerError(f"The server refused the pairing (HTTP {status_code}).",
-                             f"Der Server hat das Verbinden abgelehnt (HTTP {status_code}).")
+        print(f"Pairing answered with HTTP {status_code}.", file=sys.stderr)
+        raise gs.ServerError("The server refused the pairing.", "Der Server hat das Verbinden abgelehnt.")
 
 
 def keep(address, fingerprint, pem, data, how):
@@ -117,6 +117,18 @@ def keep(address, fingerprint, pem, data, how):
     roles = [r for r in data.get("roles", []) if r in gs.KINDS]
     kind = "server" if "server" in roles else "cache"
     name = str(data.get("name", ""))[:63]
+    if kind == "cache":
+        # A cache paired in Device setup: one more cache this device trusts
+        # (goldfish_cache.py); the pairing with the school server stays.
+        import goldfish_cache as gc
+        caches = gc.read_json(gc.CACHES, {}) or {}
+        caches[fingerprint] = {"by": how, "name": name or address, "address": address, "fingerprint": fingerprint,
+                               "room": "", "identity": pem, "added": now()}
+        os.makedirs(gs.CLIENT_DIR, mode=0o700, exist_ok=True)
+        gc.write_text(gc.CACHES, json.dumps(caches, indent=1) + "\n", mode=0o600)
+        subprocess.run(["/usr/libexec/goldfish-server/goldfish-cache-client", "refresh"], check=False)
+        print(f"Paired with the cache {name or address} ({address}, code {gs.short_code(fingerprint)}, by {how}).")
+        return
     os.makedirs(gs.CLIENT_DIR, mode=0o700, exist_ok=True)
     os.chmod(gs.CLIENT_DIR, 0o700)
     with open(gs.PAIRED_CERT + ".new", "w", encoding="ascii") as f:
@@ -281,8 +293,9 @@ def switch_server(pairing, change):
         code, _data = gs.call(address, fingerprint, pem, "POST", "/v1/report", gs.inventory(config),
                               token=pairing["token"])
         if code != 200:
-            raise gs.ServerError(f"The new server {address} does not know this device (HTTP {code}).",
-                                 f"Der neue Server {address} kennt dieses Gerät nicht (HTTP {code}).")
+            print(f"The new server {address} answered the report with HTTP {code}.", file=sys.stderr)
+            raise gs.ServerError("The new server does not know this device.",
+                                 "Der neue Server kennt dieses Gerät nicht.")
     except gs.ServerError as error:
         print(f"Server change to {address} not done, staying with {pairing.get('name') or pairing['address']}: "
               f"{say(error)}", file=sys.stderr)
@@ -329,8 +342,8 @@ def sync_settings(pairing):
             status(settings="on", settings_checked=now(), settings_error="")
             return 0
         if code != 200:
-            raise gs.ServerError(f"The server refused the settings (HTTP {code}).",
-                                 f"Der Server hat die Einstellungen verweigert (HTTP {code}).")
+            print(f"Settings answered with HTTP {code}.", file=sys.stderr)
+            raise gs.ServerError("The server refused the settings.", "Der Server hat die Einstellungen verweigert.")
         index = json.loads(raw)
         files = index.get("files") if isinstance(index, dict) else None
         if not isinstance(files, dict):

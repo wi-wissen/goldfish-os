@@ -135,7 +135,7 @@ def handle(request):
     if command == "pupils":
         status, answer, _address = server_call("/v1/teacher/pupils", body)
         if status == 200:
-            return {"result": "ok", "pupils": answer.get("pupils", [])}
+            return {"result": "ok", "pupils": answer.get("pupils", []), "own_groups": answer.get("own_groups", [])}
     elif command == "reset":
         body["account"] = str(request.get("account", ""))
         status, answer, _address = server_call("/v1/teacher/reset", body)

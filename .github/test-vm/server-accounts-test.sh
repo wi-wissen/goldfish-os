@@ -6,13 +6,14 @@
 # variables and helpers. r13-01 (a second server since S1 check 8, the
 # device's server since S2 check 12) is shut down first.
 #
-# Checks 9 to 21, "S4 check N" (PASS/FAIL lines; the first FAIL ends the test;
+# Checks 9 to 23, "S4 check N" (PASS/FAIL lines; the first FAIL ends the test;
 # artifacts start with s4-):
-#   9.  Samba runs in the Samba project's container (pinned digest), port 445,
+#   9.  Samba runs in the Samba project's container (pinned digest), port 445
+#       (open only on the server: runtime rules, not on the device),
 #       the account store and the Samba configuration are root only
 #   10. CSV import: preview first (app and server), nothing changed before
 #       "Übernehmen"; a second import with a changed last name keeps the
-#       username
+#       username; an account missing in the source can be locked
 #   11. password list of the whole school as CSV (app): group column, one
 #       line per account with its first password (one German noun)
 #   12. a Schüler:in signs in through Meine Dateien with the first password,
@@ -35,6 +36,9 @@
 #       admin may open a pupil's folder (logged), never a teacher's
 #   21. no password in journals, logs or process lists; the session is root
 #       only on the device
+#   22. "Mit Ordnern abgleichen": folders removed by hand come back, copied
+#       files get the folder's owner and mode, nothing is deleted
+#   23. the role switched off: server and Samba stop, 445/tcp closed
 #
 # Needs on the runner: smbclient, tesseract-ocr(-deu), python3-pil (text on
 # screenshots and clicks, netdrives-tool.py) and the USB tablet and QMP socket
@@ -213,13 +217,17 @@ done
 vm_root server "systemctl status --no-pager goldfish-samba.service; podman ps -a; podman image ls --digests; ls -la /var/lib/goldfish-server /var/lib/goldfish-server/samba /var/srv/goldfish; journalctl --no-pager -u goldfish-samba.service | tail -n 40" > "$artifacts/s4-9-samba.txt" 2>&1 || true
 vm_ssh server "systemctl is-active goldfish-samba.service" > /dev/null || fail "goldfish-samba.service does not run (s4-9-samba.txt)"
 vm_ssh server "ss -ltn | grep -q ':445 '" || fail "nothing listens on 445 on the server (s4-9-samba.txt)"
-pinned=$(awk '$1 == "goldfish-samba.container" {print $2}' "$here/../../server/containers.lock")
-[ "$(vm_root server "podman inspect --format '{{.ImageName}}' goldfish-samba")" = "$pinned" ] ||
+pinned=$(sed -n 's/^samba=//p' "$here/../../server/containers.lock")
+[ "$(vm_root server "podman inspect --format '{{.ImageDigest}}' goldfish-samba")" = "${pinned##*@}" ] ||
     fail "the container does not run the pinned image ${pinned} (s4-9-samba.txt)"
 [ "$(vm_root server "stat -c '%U %a' /var/lib/goldfish-server/accounts.json /var/lib/goldfish-server/samba/config.json | sort -u")" = "root 600" ] ||
     fail "the account store or the Samba configuration is not root's with mode 0600 (s4-9-samba.txt)"
 vm_root server "runuser -u schule -- cat /var/lib/goldfish-server/accounts.json" > /dev/null 2>&1 && fail "schule can read the account store"
-pass "Samba runs in the Samba project's container (${pinned##*@}), port 445; accounts.json and the Samba configuration root 0600, not readable by schule"
+rules445() { vm_root "$1" "firewall-cmd --zone=goldfish --list-rich-rules | grep -c 'port=\"445\"' || true"; }
+[ "$(rules445 server)" = 5 ] || fail "the server does not open 445/tcp for the five private networks ($(rules445 server) rules)"
+[ "$(rules445 device)" = 0 ] || fail "the device (no server role) opens 445/tcp"
+vm_root device "grep -q 'port=\"445\"' /usr/lib/firewalld/zones/goldfish.xml /etc/firewalld/zones/goldfish.xml" && fail "445 is in the zone goldfish of the image"
+pass "Samba runs in the Samba project's container (${pinned##*@}), port 445 open on the server only (5 runtime rules, none on the device, not in the image's zone); accounts.json and the Samba configuration root 0600, not readable by schule"
 
 # --- 10. CSV import -------------------------------------------------------------------------
 
@@ -255,7 +263,24 @@ jq -e '.accounts[] | select(.username == "ali.beispiel" and .last_name == "Beisp
 chor=$(admin '{"command": "accounts"}' | jq -r '.groups[] | select(.name == "Chor") | .id')
 admin "$(jq -nc --arg id "$chor" '{command: "update_group", id: $id, write: "teachers"}')" > /dev/null
 admin '{"command": "set_school_write", "write": "teachers"}' > /dev/null
-pass "CSV import: the server and the app (app-konten-import.png) show 5 new accounts before anything changes; a second import with a changed last name keeps the username ali.beispiel (s4-10-preview.json, s4-10-preview-2.json)"
+# Accounts no longer in the source: kept by default, or locked.
+csv3=$(grep -v '^t2;' <<< "$csv2")
+vm_root server "base64 -d > /root/s4-import-3.csv <<< $(base64 -w0 <<< "$csv3")"
+server_app konten app-konten-import-fehlend.png "--import /root/s4-import-3.csv"
+server_app_stop
+admin "$(jq -nc --arg csv "$csv3" '{command: "import_apply", csv: $csv, missing: "lock"}')" > "$artifacts/s4-10-lock.json"
+jq -e '.result.locked == ["emil.testlehrer"]' "$artifacts/s4-10-lock.json" > /dev/null || fail "the import did not lock emil.testlehrer (s4-10-lock.json)"
+emil_first=$(admin '{"command": "password_list"}' | jq -r '.rows[] | select(.username == "emil.testlehrer") | .password')
+echo "::add-mask::${emil_first}"
+[ "$(helper "$(jq -nc --arg p "$emil_first" '{command: "signin", username: "emil.testlehrer", password: $p}')" | jq -r .result)" = wrong ] ||
+    fail "the locked account emil.testlehrer can sign in"
+vm_root server "test -d /var/srv/goldfish/eigene/emil.testlehrer" || fail "the folder of the locked account is gone"
+server_app konten app-konten-gesperrt.png
+server_app_stop
+admin "$(jq -nc --arg csv "$csv2" '{command: "import_apply", csv: $csv}')" > /dev/null
+jq -e '.accounts[] | select(.username == "emil.testlehrer" and .locked == false)' <<< "$(admin '{"command": "accounts"}')" > /dev/null ||
+    fail "emil.testlehrer is still locked after he is back in the source"
+pass "CSV import: the server and the app (app-konten-import.png) show 5 new accounts before anything changes; a second import with a changed last name keeps the username ali.beispiel; an account missing in a third import is offered behalten/sperren/löschen (app-konten-import-fehlend.png), locked it cannot sign in and keeps its folder (app-konten-gesperrt.png), back in the source it is unlocked (s4-10-*.json)"
 
 # --- 11. Password list ----------------------------------------------------------------------
 
@@ -337,8 +362,8 @@ vm_root device "systemctl --user --machine=schule@.host stop goldfish-test-teach
 reset_pw=$(jq -r '.reset.password // empty' <<< "$teacher")
 [ -n "$reset_pw" ] && keep_noun "$reset_pw"
 jq 'del(.reset.password)' <<< "$teacher" > "$artifacts/s4-14-teacher.json" 2> /dev/null || true
-jq -e '.result == "ok" and ([.pupils[].username] | sort) == ["ali.beispiel", "bea.muster", "cem.probe"] and .reset.username == "ali.beispiel"' <<< "$teacher" > /dev/null ||
-    fail "teacher mode did not list exactly the Schüler:innen and reset ali.beispiel (s4-14-teacher.json, app-lehrermodus.png)"
+jq -e '.result == "ok" and ([.pupils[].username] | sort) == ["ali.beispiel", "bea.muster", "cem.probe"] and .reset.username == "ali.beispiel" and .scope == "own" and (.shown | sort) == ["ali.beispiel", "bea.muster"]' <<< "$teacher" > /dev/null ||
+    fail "teacher mode did not list exactly the Schüler:innen (own groups 7a and Chor shown first) and reset ali.beispiel (s4-14-teacher.json, app-lehrermodus.png)"
 [[ "$reset_pw" =~ ^[A-Z][a-z]{3,7}$ ]] || fail "the reset password is not one German noun"
 vm_root server "cat /var/lib/goldfish-server/audit.log" > "$artifacts/s4-14-audit.log"
 grep -q "password reset by dora.lehrbeispiel (Lehrer:in, device r12-02) for ali.beispiel" "$artifacts/s4-14-audit.log" ||
@@ -357,7 +382,7 @@ for call in "/v1/teacher/reset {\"account\": \"${emil}\"}" "/v1/teacher/delete {
 done
 [ "$(jq -r .status <<< "$(api /v1/teacher/pupils '{}')")" = 200 ] || fail "the teacher session cannot list the Schüler:innen"
 jq -e '.accounts[] | select(.username == "bea.muster")' <<< "$(admin '{"command": "accounts"}')" > /dev/null || fail "bea.muster is gone"
-pass "teacher mode: the app lists the three Schüler:innen and resets ali.beispiel (app-lehrermodus.png), logged with teacher and device; the same session is refused (403) for ${refused[*]}"
+pass "teacher mode: the app lists the three Schüler:innen, by default only those of the teacher's groups (ali.beispiel, bea.muster), and resets ali.beispiel (app-lehrermodus.png), logged with teacher and device; the same session is refused (403) for ${refused[*]}"
 
 # --- 15. Passwort ändern next to the clock -----------------------------------------------
 
@@ -469,7 +494,9 @@ server_app speicher app-speicher.png
 server_app_stop
 jq -e '.rows[] | select(.kind == "group" and .name == "7a" and (.subtitle | test("Film.mp4.*ali.beispiel")))' "$artifacts/s4-speicher.json" > /dev/null ||
     fail "Speicher does not name ali.beispiel for the large file in 7a (s4-speicher.json, app-speicher.png)"
-pass "Speicher names the large file in 7a and ali.beispiel, who wrote it (app-speicher.png): $(jq -r '.rows[] | select(.name == "7a") | .subtitle' "$artifacts/s4-speicher.json")"
+jq -e '[.rows[] | [-.bytes, (.name | ascii_downcase)]] as $k | $k == ($k | sort) and .rows[0].name == "7a"' "$artifacts/s4-speicher.json" > /dev/null ||
+    fail "Speicher is not sorted by used space, largest first, ties by name (s4-speicher.json)"
+pass "Speicher, sorted by used space (largest first, ties by name), names the large file in 7a and ali.beispiel, who wrote it (app-speicher.png): $(jq -r '.rows[] | select(.name == "7a") | .subtitle' "$artifacts/s4-speicher.json")"
 
 # --- 19. Below the free-space limit -----------------------------------------------------
 
@@ -542,3 +569,34 @@ for vm in server device; do
 done
 [ "$(vm_root device "stat -c '%U %a' /run/goldfish-server-session.sock")" = "root 660" ] || fail "the sign-in helper's socket is not root's with mode 0660"
 pass "no password of this test in the logs of both VMs: ${#secrets[@]} random ones nowhere in the journal, /var/log, the audit log or the process list; ${#nouns[@]} first passwords not in what the school server, Samba, Meine Dateien, sudo and sshd logged"
+
+# --- 22. Mit Ordnern abgleichen ----------------------------------------------------------
+
+log "S4 check 22: Mit Ordnern abgleichen"
+g7b=/var/srv/goldfish/gruppen/$(share_of 7b)
+vm_root server "rm -rf '$g7b'; mkdir -p /var/srv/goldfish/gruppen/fremd; echo x > /var/srv/goldfish/gruppen/fremd/datei.txt; head -c 3M /dev/zero > /var/srv/goldfish/schule/kopiert.bin; chown root:root /var/srv/goldfish/schule/kopiert.bin; chmod 600 /var/srv/goldfish/schule/kopiert.bin"
+admin '{"command": "fix_folders"}' > "$artifacts/s4-22-fix.json"
+vm_root server "stat -c '%n %u:%g %a' '$g7b' /var/srv/goldfish/schule/kopiert.bin /var/srv/goldfish/gruppen/fremd/datei.txt" > "$artifacts/s4-22-stat.txt" 2>&1 ||
+    fail "after Mit Ordnern abgleichen a folder is missing on disk (s4-22-stat.txt)"
+grep -Eq "^$g7b 0:3[0-9]{5} 2770\$" "$artifacts/s4-22-stat.txt" || fail "the removed folder of 7b was not made again with mode 2770 (s4-22-stat.txt)"
+grep -q "kopiert.bin 0:300000 660\$" "$artifacts/s4-22-stat.txt" ||
+    fail "the file copied into Schule did not get the group gf-alle and mode 660 of the folder (s4-22-stat.txt)"
+server_app ordner app-ordner-abgeglichen.png
+server_app_stop
+jq -e '([.rows[].title] | index("7b")) and (.rows[] | select(.title == "Schule") | .subtitle | test("MB"))' "$artifacts/s4-ordner.json" > /dev/null ||
+    fail "the page Ordner does not match the folders after Mit Ordnern abgleichen (s4-ordner.json, app-ordner-abgeglichen.png)"
+pass "Mit Ordnern abgleichen: a group folder removed by hand is there again (2770), a file copied into Schule got the folder's group and mode, a folder made by hand (gruppen/fremd) stays; the page Ordner shows the groups and the new size of Schule (app-ordner-abgeglichen.png)"
+
+# --- 23. The role switched off ----------------------------------------------------------
+
+log "S4 check 23: the role Schulserver switched off"
+printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "number": "01", "server": false}}' |
+    vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/s4-23-off.txt" 2>&1 ||
+    fail "the role could not be switched off (s4-23-off.txt)"
+for _ in $(seq 30); do vm_ssh server "systemctl is-active goldfish-server.service" > /dev/null 2>&1 || break; sleep 2; done
+for _ in $(seq 30); do vm_ssh server "systemctl is-active goldfish-samba.service" > /dev/null 2>&1 || break; sleep 2; done
+vm_ssh server "systemctl is-active goldfish-server.service goldfish-samba.service" >> "$artifacts/s4-23-off.txt" 2>&1 && fail "the school server or Samba still runs with the role off (s4-23-off.txt)"
+[ "$(rules445 server)" = 0 ] || fail "445/tcp stays open with the role off ($(rules445 server) rules)"
+vm_ssh server "ss -ltn | grep -q ':445 '" && fail "something still listens on 445 with the role off"
+pass "role Schulserver switched off: the school server and Samba stop, 445/tcp is closed again"
+
