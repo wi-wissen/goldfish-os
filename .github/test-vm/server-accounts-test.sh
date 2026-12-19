@@ -53,6 +53,11 @@ nouns=()     # every first password (a German noun), checked as a whole word in 
 
 keep_secret() { echo "::add-mask::$1"; secrets+=("$1"); }
 keep_noun() { echo "::add-mask::$1"; nouns+=("$1"); }
+# What the school server, Samba, Meine Dateien, sudo and sshd logged on a VM,
+# with the audit log and the process list (check 21).
+our_logs() {
+    vm_root "$1" "journalctl -b --no-pager -o cat -u 'goldfish-*'; journalctl -b --no-pager -o cat -t sudo -t sshd -t sshd-session; journalctl -b --no-pager -o cat _SYSTEMD_USER_UNIT=goldfish-netdrives.service; podman logs goldfish-samba 2>&1; cat /var/lib/goldfish-server/audit.log 2> /dev/null; ps axww -o args"
+}
 # admin JSON: a command of the app's root helper on the server; prints its answer.
 admin() {
     vm_root server "printf '%s\n' $(printf '%q' "$1") | /usr/libexec/goldfish-server/goldfish-server-admin | tail -n 1"
@@ -124,6 +129,7 @@ shot() { # FILE: a screenshot of the device, on the desktop
     press shift
     close_overview
     screenshot device "$1"
+    case "$1" in meine-dateien-* | app-*) site_shot device "${1%.png}" ;; esac
 }
 find_text() { python3 "$here/netdrives-tool.py" text "$artifacts/$1" "$2" "${@:3}"; }
 click() {
@@ -148,6 +154,7 @@ server_app() { # PAGE SCREENSHOT [OPTIONS]
     echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-server.sock" > /dev/null
     sleep 3
     screenshot server "$2"
+    site_shot server "${2%.png}"
     vm_root server "cat /root/s4-report.json" > "$artifacts/s4-$1.json" 2> /dev/null || fail "the app wrote no report of the page $1 ($2)"
 }
 server_app_stop() { gui_stop server goldfish-test-s4; }
@@ -158,6 +165,8 @@ gui_first_sign_in() { # USERNAME FIRST NEW TAG
     as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 ||
         vm_root device "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
     sleep 6
+    # For the website: the window before anything is typed.
+    [ "$tag" != schueler ] || site_shot device meine-dateien-anmelden
     click_text Benutzername "s4-${tag}-window.png" 0 0 1920 1040 ||
         echo "the label 'Benutzername' was not read on s4-${tag}-window.png; typing into the field with the focus"
     since=$(vm_ssh device date +%s)
@@ -230,6 +239,13 @@ vm_root device "grep -q 'port=\"445\"' /usr/lib/firewalld/zones/goldfish.xml /et
 pass "Samba runs in the Samba project's container (${pinned##*@}), port 445 open on the server only (5 runtime rules, none on the device, not in the image's zone); accounts.json and the Samba configuration root 0600, not readable by schule"
 
 # --- 10. CSV import -------------------------------------------------------------------------
+
+# What the programs of check 21 had logged before the first account (and so
+# the first password) existed: a first password is a common noun, and a line
+# that was there already ("Server listening on ..." of sshd) is no leak.
+for vm in server device; do
+    our_logs "$vm" > "$work/s4-before-$vm.txt" 2>&1 || true
+done
 
 log "S4 check 10: CSV import with preview"
 csv1='id;vorname;nachname;rolle;klasse;gruppen
@@ -549,10 +565,11 @@ helper '{"command": "signout"}' > /dev/null || true
 # Random passwords: nowhere in the whole journal, /var/log (text files), the
 # audit log and the process list. First passwords are common nouns that other
 # programs may log by chance: not as a word in what the school server, Samba,
-# Meine Dateien, sudo and sshd logged.
+# Meine Dateien, sudo and sshd logged, except in lines that were there, letter
+# for letter, before the first account was made (s4-before-*.txt).
 for vm in server device; do
     vm_root "$vm" "journalctl -b --no-pager -o cat; cat /var/lib/goldfish-server/audit.log 2> /dev/null; ps axww -o args; find /var/log -path /var/log/journal -prune -o -type f -exec cat {} + 2> /dev/null" > "$work/s4-logs-$vm.txt" 2>&1 || true
-    vm_root "$vm" "journalctl -b --no-pager -o cat -u 'goldfish-*'; journalctl -b --no-pager -o cat -t sudo -t sshd -t sshd-session; journalctl -b --no-pager -o cat _SYSTEMD_USER_UNIT=goldfish-netdrives.service; podman logs goldfish-samba 2>&1; cat /var/lib/goldfish-server/audit.log 2> /dev/null; ps axww -o args" > "$work/s4-ours-$vm.txt" 2>&1 || true
+    our_logs "$vm" > "$work/s4-ours-$vm.txt" 2>&1 || true
     for secret in "${secrets[@]}"; do
         [ -n "$secret" ] || continue
         if grep -F -- "$secret" "$work/s4-logs-$vm.txt" | sed "s/${secret}/***/g" > "$artifacts/s4-21-found-$vm.txt"; then
@@ -561,11 +578,11 @@ for vm in server device; do
     done
     for secret in "${nouns[@]}"; do
         [ -n "$secret" ] || continue
-        if grep -w -F -- "$secret" "$work/s4-ours-$vm.txt" | sed "s/${secret}/***/g" > "$artifacts/s4-21-found-$vm.txt"; then
+        if grep -w -F -- "$secret" "$work/s4-ours-$vm.txt" | grep -v -x -F -f "$work/s4-before-$vm.txt" | sed "s/${secret}/***/g" > "$artifacts/s4-21-found-$vm.txt"; then
             fail "a first password of this test is in a log of the ${vm} VM (s4-21-found-$vm.txt, the password masked)"
         fi
     done
-    rm -f "$work/s4-logs-$vm.txt" "$work/s4-ours-$vm.txt" "$artifacts/s4-21-found-$vm.txt"
+    rm -f "$work/s4-logs-$vm.txt" "$work/s4-ours-$vm.txt" "$work/s4-before-$vm.txt" "$artifacts/s4-21-found-$vm.txt"
 done
 [ "$(vm_root device "stat -c '%U %a' /run/goldfish-server-session.sock")" = "root 660" ] || fail "the sign-in helper's socket is not root's with mode 0660"
 pass "no password of this test in the logs of both VMs: ${#secrets[@]} random ones nowhere in the journal, /var/log, the audit log or the process list; ${#nouns[@]} first passwords not in what the school server, Samba, Meine Dateien, sudo and sshd logged"

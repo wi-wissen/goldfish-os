@@ -37,8 +37,9 @@ configuration of zot and nginx and starts their containers (pulled now if
 they are not there yet), every 10 minutes it records the cache's disk usage
 and makes the certificate of port 47111 again if the device's names or
 addresses changed; it stops the containers when the role is switched off
-(the data stays). A cache paired with the school server announces itself
-there; the school server hands the list of caches to its paired devices.
+(the data stays). It also runs the fetcher of the apps' extra data on
+127.0.0.1:47113 (behind nginx's /extra-data/). A cache paired with the
+school server announces itself there; the school server hands the list of caches to its paired devices.
 
 Settings distribution (switch "Einstellungen verteilen" in Device setup,
 /var/lib/goldfish-server/settings.json): GET /v1/settings answers a paired
@@ -696,6 +697,10 @@ def serve():
             gc.write_status()
         except (OSError, subprocess.CalledProcessError) as error:
             log(f"Could not switch the cache on: {error}")
+        try:
+            gc.start_extra_data_fetcher(log)
+        except OSError as error:
+            log(f"Could not start the extra data fetcher: {error}")
         threading.Thread(target=refresh_cache, daemon=True).start()
     else:
         gc.stop(log)

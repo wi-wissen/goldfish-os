@@ -262,6 +262,20 @@ def group(title, description=""):
                                 description=GLib.markup_escape_text(description))
 
 
+def page_scroller(page):
+    """The scrolled window inside a page (Adw.PreferencesPage has one)."""
+    queue = [page]
+    while queue:
+        widget = queue.pop(0)
+        if isinstance(widget, Gtk.ScrolledWindow):
+            return widget
+        child = widget.get_first_child()
+        while child is not None:
+            queue.append(child)
+            child = child.get_next_sibling()
+    return None
+
+
 class SetupWindow(Adw.ApplicationWindow):
     def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
@@ -360,6 +374,12 @@ class SetupWindow(Adw.ApplicationWindow):
             if old is not None:
                 self.stack.remove(old)
         for name, _title, _icon, page in pages:
+            # A page taller than the window scrolls. The scroll bar is always
+            # drawn then (not only while the pointer moves), so that a page
+            # that ends at the window's edge does not look cut off.
+            scroller = page_scroller(page)
+            if scroller is not None:
+                scroller.set_overlay_scrolling(False)
             self.stack.add_named(page, name)
         self.show_page(self.start_page if self.start_page in PAGES else "device",
                        show_content=self.start_page in PAGES)
@@ -1320,6 +1340,23 @@ class SetupWindow(Adw.ApplicationWindow):
             return
         dialog.present(self)
 
+    def write_layout_report(self, path):
+        """For the VM test: per page the height of its content, the height
+        it gets in the window and whether it scrolls vertically."""
+        report = {"window": [self.get_width(), self.get_height()], "pages": {}}
+        for name in PAGES:
+            page = self.stack.get_child_by_name(name)
+            scroller = page_scroller(page)
+            content = scroller.get_child() if scroller is not None else page
+            height = content.measure(Gtk.Orientation.VERTICAL, self.stack.get_width())[1]
+            report["pages"][name] = {
+                "content": height, "visible": self.stack.get_height(),
+                "scrolls": scroller is not None and scroller.get_policy()[1] != Gtk.PolicyType.NEVER,
+            }
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(report, f)
+        return GLib.SOURCE_REMOVE
+
     def alert(self, heading, body):
         dialog = Adw.AlertDialog(heading=heading, body=body)
         dialog.add_response("close", tr("Close", "Schließen"))
@@ -1339,8 +1376,21 @@ def main():
         stick = args[args.index("--read-stick") + 1]
     connect = args[args.index("--connect") + 1] if "--connect" in args else None
     change = args[args.index("--change") + 1] if "--change" in args else None
+    # For the VM test: --size WIDTHxHEIGHT opens the window at that size (a
+    # smaller screen), --layout-report FILE writes what write_layout_report says.
+    size = [int(v) for v in args[args.index("--size") + 1].split("x")] if "--size" in args else None
+    layout_report = args[args.index("--layout-report") + 1] if "--layout-report" in args else None
+
+    def activate(app):
+        window = SetupWindow(app, page, stick, confirm, connect, change)
+        if size:
+            window.set_default_size(*size)
+        window.present()
+        if layout_report:
+            GLib.timeout_add(3000, window.write_layout_report, layout_report)
+
     app = Adw.Application(application_id=APP_ID)
-    app.connect("activate", lambda app: SetupWindow(app, page, stick, confirm, connect, change).present())
+    app.connect("activate", activate)
     return app.run([sys.argv[0]])
 
 

@@ -22,6 +22,8 @@ Volume=/var/lib/goldfish-server/cache/nginx.conf:/etc/nginx/nginx.conf:ro,Z
 Volume=/var/lib/goldfish-server/tls/cache.crt:/tls/cache.crt:ro,Z
 Volume=/var/lib/goldfish-server/tls/cache.key:/tls/cache.key:ro,Z
 Volume=/var/cache/goldfish-server/apps:/var/cache/nginx/apps:Z
+# The apps' extra data, written by goldfish-server's fetcher (root).
+Volume=/var/cache/goldfish-server/extra-data:/var/cache/nginx/extra-data:ro,z
 
 [Service]
 # PartOf= passes a restart of goldfish-server.service on to this unit,

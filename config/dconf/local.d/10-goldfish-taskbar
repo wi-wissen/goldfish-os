@@ -13,3 +13,11 @@ panel-element-positions='{"0":[{"element":"showAppsButton","visible":false,"posi
 # With both, Dash to Panel saved the value ArcMenu had already changed and
 # restored it, which left the overview's shortcuts (Super+1 ...) off for the
 # whole session.
+# App icons 32 px in the 48 px panel (the same inset as the start button),
+# a small dot under each running app and a rounded highlight on the focused
+# and the hovered app.
+appicon-padding=8
+dot-style-unfocused='DOTS'
+dot-style-focused='DOTS'
+dot-size=3
+highlight-appicon-hover-border-radius=8

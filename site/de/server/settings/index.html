@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Einstellungen verteilen und Server wechseln – Goldfish OS</title>
+  <meta name="description" content="Der Schulserver von Goldfish OS gibt seine Einstellungen an alle verbundenen Geräte weiter. So geht es, und so ziehen die Geräte auf einen neuen Server um.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/settings/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/settings/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/settings/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/settings/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+  <script src="../../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../server/settings/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Einmal ändern, <em>überall gültig</em>.</h1>
+      <p class="lead">Was am Server eingestellt ist, holen sich die verbundenen Geräte selbst. Niemand läuft mehr mit dem Stick durch die Schule.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../../de/config/server/"><code>server.json</code></a></li>
+          <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../../de/classroom/">Klassenraum</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Schulserver</span>
+        <ul>
+          <li><a href="../../../de/server/">Überblick</a></li>
+          <li><a href="../../../de/server/connect/">Einrichten, Geräte verbinden</a></li>
+          <li><a href="../../../de/server/settings/" aria-current="page">Einstellungen verteilen, Server wechseln</a></li>
+          <li><a href="../../../de/server/cache/">Updates zwischenspeichern</a></li>
+          <li><a href="../../../de/server/accounts/">Konten und Passwörter</a></li>
+          <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
+          <li><a href="../../../de/server/backup/">Sicherung</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="distribute" aria-labelledby="distribute-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Einstellungen verteilen</span>
+          <h2 id="distribute-title">In drei Schritten</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card text-only" id="set">
+            <div>
+              <h3>Den Server einstellen</h3>
+              <p>Der Server gibt seine eigenen Einstellungen weiter. In seiner <em>Geräte-Einrichtung</em> ändern oder mit <em>Vom Stick einlesen</em> übernehmen.</p>
+              <p>Verteilt werden WLAN, Apps, Lesezeichen und Hintergrundbild, Räume mit Druckern, Netzlaufwerke, Klassenraum und das Admin-Passwort.</p>
+            </div>
+          </li>
+          <li class="card" id="switch">
+            <div>
+              <h3>Verteilen anschalten</h3>
+              <p>Auf dem Server in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, den Schalter <em>Einstellungen verteilen</em> anschalten.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/distribute-on-640.webp" data-zoom="server">
+                <img src="../../../img/server/distribute-on-640.webp" srcset="../../../img/server/distribute-on-480.webp 480w, ../../../img/server/distribute-on-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Geräte-Einrichtung auf dem Server, Seite Server: In der Gruppe Verbundene Geräte ist der Schalter Einstellungen verteilen an.">
+              </a>
+              <figcaption><em>Einstellungen verteilen</em> ist an.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="arrive">
+            <div>
+              <h3>Die Geräte holen sie sich</h3>
+              <p>Beim nächsten Start und bei jeder Updatesuche. Die Seite <em>Server</em> des Geräts zeigt, wann es die Einstellungen übernommen hat.</p>
+              <p>Name, Raum, Platz und Rollen eines Geräts bleiben, wie sie sind.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/settings-applied-640.webp" data-zoom="server">
+                <img src="../../../img/server/settings-applied-640.webp" srcset="../../../img/server/settings-applied-480.webp 480w, ../../../img/server/settings-applied-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Geräte-Einrichtung auf einem Gerät, Seite Server: Verbunden mit r12-01, darunter die Zeile Einstellungen des Servers, übernommen heute mit Uhrzeit.">
+              </a>
+              <figcaption>Auf dem Gerät: <em>Einstellungen des Servers</em>, übernommen heute.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="change" aria-labelledby="change-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Server wechseln</span>
+          <h2 id="change-title">Mit allen Geräten auf einen neuen Server</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card text-only" id="backup">
+            <div>
+              <h3>Sicherung vom alten auf den neuen Server</h3>
+              <p>Auf dem alten Server <em>Sicherung erstellen</em>, auf dem neuen den Schalter <em>Schulserver</em> anschalten und <em>Aus Sicherung wiederherstellen</em>. So kennt der neue Server alle Geräte.</p>
+              <p><a href="../../../de/server/backup/">Mehr zur Sicherung</a></p>
+            </div>
+          </li>
+          <li class="card" id="announce">
+            <div>
+              <h3>Den Wechsel ankündigen</h3>
+              <p>Auf dem alten Server <em>Server wechseln …</em> wählen und die Adresse des neuen eingeben.</p>
+              <p>Den Code mit dem auf dem neuen Server vergleichen, dann <em>Wechsel ankündigen</em>.</p>
+            </div>
+            <div>
+              <figure class="shot">
+                <a class="zoom" href="../../../img/server/change-dialog-820.webp" data-zoom="server">
+                  <img src="../../../img/server/change-dialog-800.webp" srcset="../../../img/server/change-dialog-480.webp 480w, ../../../img/server/change-dialog-800.webp 800w, ../../../img/server/change-dialog-820.webp 820w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="624" loading="lazy" alt="Dialog Ist das der richtige Server? mit der Adresse des neuen Servers, seinem Code zum Vergleichen und den Knöpfen Wechsel ankündigen und Abbrechen.">
+                </a>
+                <figcaption>Derselbe Code wie auf dem neuen Server?</figcaption>
+              </figure>
+              <figure class="shot">
+                <a class="zoom" href="../../../img/server/change-announced-640.webp" data-zoom="server">
+                  <img src="../../../img/server/change-announced-640.webp" srcset="../../../img/server/change-announced-480.webp 480w, ../../../img/server/change-announced-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Geräte-Einrichtung auf dem alten Server: In der Gruppe Verbundene Geräte steht Wechsel zu 192.168.77.13 angekündigt, daneben der Knopf Zurücknehmen.">
+                </a>
+                <figcaption>Angekündigt; <em>Zurücknehmen</em> macht es rückgängig.</figcaption>
+              </figure>
+            </div>
+          </li>
+          <li class="card" id="move">
+            <div>
+              <h3>Die Geräte ziehen um</h3>
+              <p>Jedes Gerät wechselt bei seiner nächsten Meldung, aber nur, wenn es den neuen Server erreicht, der den angekündigten Code hat und das Gerät kennt.</p>
+              <p>Sonst bleibt es beim alten Server und sagt, warum.</p>
+            </div>
+            <div>
+              <figure class="shot">
+                <a class="zoom" href="../../../img/server/change-pending-640.webp" data-zoom="server">
+                  <img src="../../../img/server/change-pending-640.webp" srcset="../../../img/server/change-pending-480.webp 480w, ../../../img/server/change-pending-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="656" loading="lazy" alt="Geräte-Einrichtung auf einem Gerät: Verbunden mit r12-01, darunter mit einem Warnzeichen Serverwechsel zu 192.168.77.13 und der Grund, warum er noch nicht geklappt hat.">
+                </a>
+                <figcaption>Noch beim alten Server, mit dem Grund.</figcaption>
+              </figure>
+              <figure class="shot">
+                <a class="zoom" href="../../../img/server/after-change-640.webp" data-zoom="server">
+                  <img src="../../../img/server/after-change-640.webp" srcset="../../../img/server/after-change-480.webp 480w, ../../../img/server/after-change-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Geräte-Einrichtung auf demselben Gerät nach dem Wechsel: Verbunden mit r13-01.">
+                </a>
+                <figcaption>Umgezogen: <em>Verbunden mit r13-01</em>.</figcaption>
+              </figure>
+            </div>
+          </li>
+        </ol>
+        <div class="callout">
+          <p>Ein Gerät, das während des ganzen Wechsels aus war, wird am neuen Server <a href="../../../de/server/connect/#by-hand">von Hand verbunden</a>.</p>
+        </div>
+        <p class="note">Weiter: <a href="../../../de/server/cache/">Updates zwischenspeichern</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../server/settings/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
