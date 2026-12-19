@@ -36,15 +36,18 @@ MARGIN = 48
 WIDTHS = (800, 480)
 
 
-def run(values, least):
-    """The longest run of values >= LEAST as (start, end)."""
-    best, start = (0, 0), None
-    for i, value in enumerate(list(values) + [0]):
-        if value >= least and start is None:
-            start = i
-        elif value < least and start is not None:
-            if i - start > best[1] - best[0]:
-                best = (start, i)
+def run(values, least, gap=16):
+    """The longest run of values >= LEAST as (start, end); up to GAP lower
+    values in a row do not end a run (a coloured bar across a window)."""
+    best, start, last = (0, 0), None, None
+    for i, value in enumerate(list(values) + [0] * (gap + 1)):
+        if value >= least:
+            if start is None:
+                start = i
+            last = i
+        elif start is not None and i - last > gap:
+            if last + 1 - start > best[1] - best[0]:
+                best = (start, last + 1)
             start = None
     return best
 
