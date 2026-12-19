@@ -135,6 +135,8 @@ server_app() { # PAGE SCREENSHOT [OPTIONS]
     vm_root server "rm -f /root/s4-report.json"
     gui server goldfish-test-s4 "/usr/libexec/goldfish-server/goldfish-server-app --page $1 --report /root/s4-report.json ${3:-}"
     for _ in $(seq 30); do vm_root server "test -s /root/s4-report.json" && break; sleep 2; done
+    # The server's screen may have gone dark meanwhile.
+    echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-server.sock" > /dev/null
     sleep 3
     screenshot server "$2"
     vm_root server "cat /root/s4-report.json" > "$artifacts/s4-$1.json" 2> /dev/null || fail "the app wrote no report of the page $1 ($2)"
