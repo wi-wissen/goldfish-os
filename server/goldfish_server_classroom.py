@@ -207,12 +207,33 @@ def local_address(device, networks):
     return None
 
 
-def classroom_command(name, address, message):
+def classroom_command(name, address, message, power_only=False):
     """Sends MESSAGE to the device NAME at ADDRESS over the classroom channel
-    with the school's key. "ok" once the device answered, else a reason."""
+    with the school's key. "ok" once the device answered, else a reason.
+    POWER_ONLY (a teacher PC): with a short certificate of the school's key
+    for the principal goldfish-power, the only one a teacher PC accepts."""
     if not (os.path.exists(gc.KEY) and os.path.exists(gc.KNOWN_HOSTS)):
         return "no_classroom"
-    command = ["ssh", "-F", "none", "-T", "-x", "-a", "-i", gc.KEY,
+    certificate = []
+    if power_only:
+        signed = sign(public_key(), "power from the school server", gc.POWER_PRINCIPAL,
+                      valid_before=datetime.now() + timedelta(minutes=10))
+        if signed is None:
+            return "no_classroom"
+        os.makedirs(WORK_DIR, mode=0o755, exist_ok=True)
+        work = tempfile.mkdtemp(prefix="classroom-power-", dir=WORK_DIR)
+        with open(os.path.join(work, "power-cert.pub"), "w", encoding="ascii") as f:
+            f.write(signed + "\n")
+        certificate = ["-o", "CertificateFile=" + os.path.join(work, "power-cert.pub")]
+        try:
+            return classroom_ssh(name, address, message, certificate)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return classroom_ssh(name, address, message, certificate)
+
+
+def classroom_ssh(name, address, message, certificate):
+    command = ["ssh", "-F", "none", "-T", "-x", "-a", "-i", gc.KEY, *certificate,
                "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
                "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={gc.KNOWN_HOSTS}",
                "-o", "GlobalKnownHostsFile=/dev/null", "-o", f"HostKeyAlias={name}",
@@ -268,8 +289,10 @@ def power(devices, action):
             continue
         message = {"cmd": "update"} if action == "update" else {"cmd": "power", "action": action, "notice": True}
 
-        def run(name=name, address=address, message=message):
-            results[name] = classroom_command(name, address, message)
+        power_only = "teacher" in str(device.get("roles", "")).split()
+
+        def run(name=name, address=address, message=message, power_only=power_only):
+            results[name] = classroom_command(name, address, message, power_only)
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
         threads.append(thread)
@@ -307,18 +330,20 @@ def certificate_info(path):
     return info
 
 
-def revoke():
+def revoke(kill=True):
     """Ends this device's teacher permission: the throw-away key, its
-    certificate, the polkit rule and (where the device holds no school key)
-    the app's menu entry."""
+    certificate, the polkit rule and (where the device holds neither the
+    school key nor the key the school server issued) the app's menu entry.
+    With KILL, the app's root helper ends with it."""
     had = os.path.exists(gc.TEACHER_DIR)
     shutil.rmtree(gc.TEACHER_DIR, ignore_errors=True)
-    for path in (gc.SESSION_TEACHER_RULE,) + (() if os.path.exists(gc.KEY) else (gc.APP_LINK,)):
+    keep_app = os.path.exists(gc.KEY) or os.path.exists(gc.SERVER_ISSUED)
+    for path in (gc.SESSION_TEACHER_RULE,) + (() if keep_app else (gc.APP_LINK,)):
         try:
             os.remove(path)
         except FileNotFoundError:
             pass
-    if had and not os.path.exists(gc.KEY):
+    if had and kill and not os.path.exists(gc.KEY):
         # The app's root helper holds open connections: they end too.
         subprocess.run(["pkill", "-TERM", "-f", f"^/usr/bin/python3 -I {gc.LIBEXEC}/goldfish-classroom-link"],
                        capture_output=True)
@@ -326,10 +351,13 @@ def revoke():
         log("Teacher permission ended.")
 
 
-def grant(call, session=None, teacher_pc=False):
+def grant(call, session=None, teacher_pc=False, rule=True, kill=True):
     """Gets a teacher permission from the school server. CALL(path, body)
-    returns (HTTP status, answer). True if the device holds one now."""
-    revoke()
+    returns (HTTP status, answer). True if the device holds one now. RULE:
+    the polkit rule for the session (not for a teacher PC, which has its own,
+    nor for the admin password, which opens the app anyway); KILL: see
+    revoke()."""
+    revoke(kill=kill)
     os.makedirs(gc.TEACHER_DIR, mode=0o700)
     os.chmod(gc.TEACHER_DIR, 0o700)
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "goldfish-classroom-teacher",
@@ -342,11 +370,11 @@ def grant(call, session=None, teacher_pc=False):
     try:
         status, answer = call("/v1/classroom/certificate", body)
     except Exception:  # noqa: BLE001 - the caller reports unreachable servers
-        revoke()
+        revoke(kill=kill)
         raise
     certificate = str(answer.get("certificate", "")) if status == 200 and isinstance(answer, dict) else ""
     if not CERTIFICATE.match(certificate):
-        revoke()
+        revoke(kill=kill)
         if status not in (403, 404):
             log(f"No teacher permission: the school server answered {status}.")
         return False
@@ -355,10 +383,10 @@ def grant(call, session=None, teacher_pc=False):
     os.replace(gc.TEACHER_CERT + ".new", gc.TEACHER_CERT)
     info = certificate_info(gc.TEACHER_CERT)
     if not info or gc.CERT_PRINCIPAL not in info["principals"]:
-        revoke()
+        revoke(kill=kill)
         log("The school server's certificate is not a teacher permission.")
         return False
-    if not teacher_pc:
+    if rule and not teacher_pc:
         # A teacher PC has its rule from goldfish-classroom-prepare (/etc).
         os.makedirs(os.path.dirname(gc.SESSION_TEACHER_RULE), mode=0o755, exist_ok=True)
         with open(gc.SESSION_TEACHER_RULE + ".new", "w", encoding="utf-8") as f:

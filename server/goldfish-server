@@ -458,7 +458,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.startswith(("/v1/account/", "/v1/teacher/", "/v1/admin/")):
             self.accounts_request()
         elif self.path == "/v1/classroom/certificate":
-            self.classroom_certificate()
+            self.classroom_certificate(address)
         elif self.path == "/v1/caches/announce":
             self.caches_announce(address)
         elif self.path in ("/v1/key/start", "/v1/key/finish"):
@@ -507,11 +507,13 @@ class Handler(BaseHTTPRequestHandler):
         status, answer = accounts.handle(self.path, self.data, device[0], device[1])
         self.answer(status, answer)
 
-    def classroom_certificate(self):
+    def classroom_certificate(self, address):
         """A teacher permission (stage S5, goldfish_server_classroom.py): an
         OpenSSH user certificate for the device's throw-away key, for the
-        session of a Lehrer:in signed in on that device, or for a device
-        that reported the role teacher."""
+        session of a Lehrer:in signed in on that device, for the admin
+        password typed into Klassenraum there (the same limit on wrong
+        attempts as pairing by password), or for a device that reported the
+        role teacher."""
         if gsc is None or "server" not in self.server.roles:
             self.answer(404, {"error": "no school server role"})
             return
@@ -533,6 +535,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.answer(status, {"error": "not allowed" if status == 403 else "not signed in"})
                 return
             identity = f"{who} on {device[1]}"
+        elif "admin_password" in data:
+            if self.server.attempts.blocked(address):
+                log(f"Classroom certificate for {device[1]} refused: too many wrong admin passwords.")
+                self.answer(429, {"error": "too many attempts"})
+                return
+            if not admin_password_ok(data.get("admin_password")):
+                self.server.attempts.failed(address)
+                log(f"Classroom certificate for {device[1]} refused: wrong admin password.")
+                self.answer(403, {"error": "wrong password"})
+                return
+            identity = f"admin on {device[1]}"
         elif "teacher" in self.server.devices.inventory(device[0]).get("roles", "").split():
             identity = f"teacher PC {device[1]}"
         else:

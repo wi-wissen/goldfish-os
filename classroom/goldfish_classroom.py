@@ -59,6 +59,15 @@ TEACHER_KEY = TEACHER_DIR + "/key"
 TEACHER_CERT = TEACHER_DIR + "/key-cert.pub"
 # The polkit rule of a signed-in Lehrer:in: the same as a teacher PC's, in
 # /run (polkitd reads /run/polkit-1/rules.d since polkit 124).
+# Where the school server issues the permissions: the app opens on every
+# device and asks for the admin password itself, which the server checks.
+# Power only on a teacher PC of a school whose server issues the permissions:
+# the school server's certificates for this principal are the only ones its
+# sshd accepts; they reach goldfish-classroom-powerd and nothing else.
+POWER_PRINCIPAL = "goldfish-power"
+POWER_MARK = RUN_DIR + "/power"
+POWER_SOCKET = "/run/goldfish-classroom-power.sock"
+SERVER_RULE = "/etc/polkit-1/rules.d/09-goldfish-classroom-server.rules"
 SESSION_TEACHER_RULE = "/run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules"
 CERT_PRINCIPAL = "goldfish-classroom"
 

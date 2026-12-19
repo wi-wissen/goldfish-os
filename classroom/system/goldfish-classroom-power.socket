@@ -1,0 +1,21 @@
+# Power only on a teacher PC of a school whose server issues the classroom
+# permissions (mark of goldfish-classroom-prepare): goldfish-classroom-session
+# passes the school server's connection here, one goldfish-classroom-powerd
+# per connection. Only the account goldfish-classroom (sshd's forced command)
+# may connect.
+[Unit]
+Description=Goldfish OS: power of a teacher PC from the school server
+Requires=goldfish-classroom-prepare.service
+After=goldfish-classroom-prepare.service
+ConditionPathExists=/run/goldfish-classroom/power
+
+[Socket]
+ListenStream=/run/goldfish-classroom-power.sock
+SocketUser=root
+SocketGroup=goldfish-classroom
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

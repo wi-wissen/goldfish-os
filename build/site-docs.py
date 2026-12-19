@@ -499,7 +499,8 @@ T["classroom"] = {
             ("With a school server", [
                 "In a school with a <a href=\"../server/\">school server</a>, put <code>classroom.json</code> on the school server too (on its stick, or <em>Read from stick</em> there). Then the <strong>school key stays on the server</strong>: at their next report the other devices get only its public half and a certificate for their name from the server, and they delete a key that came from a stick. The sticks may still carry the file.",
                 "A <strong>Lehrer:in</strong> who signs in with <em>Meine Dateien</em> on any device of the school gets the permission for <em>Klassenraum</em> on that device without the admin password, until signing out, at the latest until midnight. Schüler:innen get no permission. A teacher PC gets it at every start and every update check.",
-                "On the school server, the page <em>Geräte</em> of the app <em>Schulserver</em> switches devices on, restarts them, switches them off and loads updates (<em>Update jetzt laden</em>); a restart or switch-off is announced on the device 60 seconds before.",
+                "On every other device the app asks for the <strong>admin password</strong>; the school server checks it and gives the permission until the app is closed.",
+                "On the school server, the page <em>Geräte</em> of the app <em>Schulserver</em> switches devices on, restarts them, switches them off and loads updates (<em>Update jetzt laden</em>); a restart or switch-off is announced on the device 60 seconds before. Teacher PCs too, but only these commands.",
             ]),
         ],
         "without": "No classroom management: no app Klassenraum, the device is not announced in the network, cannot be viewed, controlled, locked or switched, and shows no indicator.",
@@ -529,7 +530,8 @@ T["classroom"] = {
             ("Mit einem Schulserver", [
                 "In einer Schule mit <a href=\"../server/\">Schulserver</a> gehört <code>classroom.json</code> auch auf den Schulserver (auf seinen Stick, oder dort <em>Vom Stick einlesen</em>). Dann <strong>bleibt der Schulschlüssel auf dem Server</strong>: Die anderen Geräte bekommen bei ihrer nächsten Meldung nur seine öffentliche Hälfte und ein Zertifikat für ihren Namen vom Server und löschen einen Schlüssel, der von einem Stick kam. Die Sticks dürfen die Datei weiter enthalten.",
                 "Eine <strong>Lehrer:in</strong>, die sich auf einem Gerät der Schule mit <em>Meine Dateien</em> anmeldet, bekommt auf diesem Gerät die Berechtigung für <em>Klassenraum</em> ohne Admin-Passwort, bis zur Abmeldung, spätestens bis Mitternacht. Schüler:innen bekommen keine Berechtigung. Ein Lehrerrechner bekommt sie bei jedem Start und jeder Updatesuche.",
-                "Auf dem Schulserver schaltet die Seite <em>Geräte</em> der App <em>Schulserver</em> Geräte ein, startet sie neu, schaltet sie aus und lädt Updates (<em>Update jetzt laden</em>); ein Neustart oder Ausschalten wird auf dem Gerät 60 Sekunden vorher angekündigt.",
+                "Auf jedem anderen Gerät fragt die App nach dem <strong>Admin-Passwort</strong>; der Schulserver prüft es und gibt die Berechtigung, bis die App geschlossen wird.",
+                "Auf dem Schulserver schaltet die Seite <em>Geräte</em> der App <em>Schulserver</em> Geräte ein, startet sie neu, schaltet sie aus und lädt Updates (<em>Update jetzt laden</em>); ein Neustart oder Ausschalten wird auf dem Gerät 60 Sekunden vorher angekündigt. Auch Lehrerrechner, aber nur diese Befehle.",
             ]),
         ],
         "without": "Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an, lässt sich weder ansehen, steuern, sperren noch schalten und zeigt keine Anzeige.",

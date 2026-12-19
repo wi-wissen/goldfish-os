@@ -256,8 +256,15 @@ def main():
         return 2
     global known, layouts, IDENTITY
     IDENTITY = gc.identity()
+    by_password = False
+    if IDENTITY is None and os.path.exists(gc.SERVER_ISSUED):
+        # The school server issues the permissions: the admin password,
+        # checked by the server, gets one for as long as the app is open.
+        IDENTITY = ask_server()
+        by_password = IDENTITY is not None
     if IDENTITY is None:
-        emit({"type": "unconfigured"})
+        if not os.path.exists(gc.SERVER_ISSUED):
+            emit({"type": "unconfigured"})
         return 1
     known = wol.Known()
     layouts = layout.Store()
@@ -285,7 +292,45 @@ def main():
         pass
     for connection in list(connections.values()):
         connection.close()
+    if by_password:
+        end_password_permission()
     return 0
+
+
+CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
+
+
+def ask_server():
+    """Asks for the admin password until the school server signs a
+    certificate for it: the identity, or None (stdin closed)."""
+    emit({"type": "password"})
+    reader = gc.Reader()
+    while True:
+        data = sys.stdin.buffer.read1(65536)
+        if not data:
+            return None
+        try:
+            messages = reader.feed(data)
+        except gc.ProtocolError:
+            return None
+        for header, _payload in messages:
+            password = header.get("password") if header.get("cmd") == "password" else None
+            if not isinstance(password, str) or not password or len(password) > 1024:
+                continue
+            try:
+                result = subprocess.run([CLIENT, "classroom-admin"], input=password + "\n", capture_output=True,
+                                        text=True, timeout=60).stdout.strip().splitlines()
+            except (OSError, subprocess.TimeoutExpired):
+                result = []
+            answer = result[-1] if result else "unreachable"
+            if answer == "ok" and gc.identity() is not None:
+                return gc.identity()
+            emit({"type": "password", "error": answer if answer in ("wrong", "blocked") else "unreachable"})
+
+
+def end_password_permission():
+    """The permission of the admin password ends with the app."""
+    subprocess.run([CLIENT, "classroom-revoke"], capture_output=True, timeout=30)
 
 
 if __name__ == "__main__":

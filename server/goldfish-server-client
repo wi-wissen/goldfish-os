@@ -29,6 +29,13 @@
     goldfish-server-client classroom-expire
         removes a teacher permission whose certificate has expired
         (goldfish-server-classroom-expire.timer, just after midnight)
+    goldfish-server-client classroom-admin < password
+        a classroom permission for the admin password typed into
+        Klassenraum (goldfish-classroom-link); prints ok, wrong, blocked
+        or unreachable
+    goldfish-server-client classroom-revoke
+        ends that permission when the app closes (not one of a signed-in
+        Lehrer:in, which has no such mark)
     goldfish-server-client discover [SECONDS]
         the servers announced in the network, as JSON, with the code of
         each one's certificate (no privileges needed)
@@ -265,7 +272,7 @@ def keep_classroom(issued):
         print("Classroom: the school's public key and the host certificate of the school server kept.")
     subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
     subprocess.run(["systemctl", "restart", "--no-block", "goldfish-classroomd.service",
-                    "goldfish-classroom-ssh.socket"], capture_output=True)
+                    "goldfish-classroom-ssh.socket", "goldfish-classroom-power.socket"], capture_output=True)
 
 
 def teacher_pc_permission(pairing, pem):
@@ -284,6 +291,44 @@ def teacher_pc_permission(pairing, pem):
         gsc.grant(call, teacher_pc=True)
     except (OSError, gs.ServerError, subprocess.CalledProcessError) as error:
         print(f"No teacher permission for this teacher PC: {say(error)}", file=sys.stderr)
+
+
+# Marks a permission of the admin password, which ends with the app.
+ADMIN_MARK = "/run/goldfish-classroom-teacher/admin"
+
+
+def admin_permission(password):
+    """A classroom permission for the admin password typed into Klassenraum
+    (root helper goldfish-classroom-link): "ok", "wrong", "blocked" (too
+    many wrong passwords) or "unreachable"."""
+    pairing = paired()
+    if gsc is None or not os.path.exists(gc.SERVER_ISSUED) or pairing is None or pairing.get("kind") != "server":
+        return "unreachable"
+    answers = []
+
+    def call(path, body):
+        with open(gs.PAIRED_CERT, encoding="ascii") as f:
+            pem = f.read()
+        body = dict(body, admin_password=password)
+        try:
+            answer = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", path, body,
+                             token=pairing["token"])
+        except gs.ServerError:
+            address = find_again(pairing)
+            if address is None:
+                raise
+            answer = gs.call(address, pairing["fingerprint"], pem, "POST", path, body, token=pairing["token"])
+        answers.append(answer[0])
+        return answer
+    try:
+        if gsc.grant(call, rule=False, kill=False):
+            with open(ADMIN_MARK, "w", encoding="ascii") as f:
+                f.write("by the admin password\n")
+            return "ok"
+    except (OSError, gs.ServerError, subprocess.CalledProcessError) as error:
+        print(f"No classroom permission: {say(error)}", file=sys.stderr)
+        return "unreachable"
+    return {403: "wrong", 429: "blocked"}.get(answers[-1] if answers else 0, "unreachable")
 
 
 def report():
@@ -534,6 +579,13 @@ def main(args):
     if args == ["classroom-expire"]:
         if gsc is not None and gsc.expire():
             print("The teacher permission expired and was removed.")
+        return 0
+    if args == ["classroom-admin"]:
+        print(admin_permission(sys.stdin.readline().rstrip("\n")))
+        return 0
+    if args == ["classroom-revoke"]:
+        if gsc is not None and os.path.exists(ADMIN_MARK):
+            gsc.revoke(kill=False)
         return 0
     print(__doc__, file=sys.stderr)
     return 2

@@ -8,7 +8,9 @@ Without a command it connects to the control socket (messages of
 goldfish_classroom.py). With the command "view <mode>" (SSH_ORIGINAL_COMMAND;
 mode as in goldfish_classroom.VIEW_MODES) it connects to the view socket,
 says the mode in a first line, and then carries the large view's RFB.
-Anything else is refused."""
+Anything else is refused. On a teacher PC of a school whose server issues
+the permissions (power only, mark of goldfish-classroom-prepare) it
+connects to goldfish-classroom-powerd instead, and refuses every command."""
 
 import json
 import os
@@ -22,7 +24,13 @@ import goldfish_classroom as gc  # noqa: E402
 
 def main():
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
-    if not command:
+    if os.path.exists(gc.POWER_MARK) and not os.path.exists(gc.PUPIL_MARK):
+        # A teacher PC: power only (goldfish-classroom-powerd), nothing else.
+        if command:
+            print("command refused", file=sys.stderr)
+            return 1
+        path, first = gc.POWER_SOCKET, b""
+    elif not command:
         path, first = gc.CONTROL_SOCKET, b""
     elif len(command) == 2 and command[0] == "view" and command[1] in gc.VIEW_MODES:
         path, first = gc.VIEW_SOCKET, json.dumps({"cmd": "view", "mode": command[1]}).encode() + b"\n"

@@ -24,19 +24,25 @@
 #      refused
 #   3. a Lehrer:in signed in on r12-02 gets the permission: throw-away key
 #      root only, certificate with the principal goldfish-classroom valid
-#      until midnight, the polkit rule in /run; polkit lets schule's session
-#      use the app without a password (not before)
+#      until midnight; before, the app's root helper only asks for the admin
+#      password
 #   4. the app Klassenraum on r12-02, opened without the admin password,
 #      shows r12-03 and locks it (a click on "Alle sperren"); the cover is on
-#      r12-03's screen; unlocked again
+#      r12-03's screen; unlocked again; Klassenraum is in the menu
 #   5. sign-out ends the permission: key, certificate and rule are gone, the
-#      app's connection to r12-03 ends, polkit asks again, the root helper
-#      has no identity
+#      app's connection to r12-03 ends, the root helper asks for the admin
+#      password again
 #   6. the pupil side refuses an expired certificate and one with another
 #      principal, and accepts a valid one (made on the server for the check)
 #   7. a teacher PC (role teacher) gets its certificate at its report and
-#      locks r12-03 with it; back to a normal device, it has none
-#   8. power from Geräte on r12-01: the row menu, "Update jetzt laden" starts
+#      locks r12-03 with it; power only there: a teacher's certificate is
+#      refused, lock and view reach nothing, the server restarts it with the
+#      notice; back to a normal device, it has none
+#   8. the admin password on r12-02 (no Lehrer:in signed in): Klassenraum
+#      asks for it, the school server checks it; a wrong one opens nothing,
+#      the right one connects to r12-03, closing the app ends the permission;
+#      with the server stopped the app says it is not reachable
+#   9. power from Geräte on r12-01: the row menu, "Update jetzt laden" starts
 #      the update check on r12-03, "Neu starten" shows the notice for 60
 #      seconds (screenshot) and restarts it after them, "Ausschalten"
 #      switches it off after 60 seconds, "Einschalten" sends the magic packet
@@ -87,6 +93,21 @@ s5_click_text() { # VM WORD SCREENSHOT
     xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/$3" "$2") || return 1
     # shellcheck disable=SC2086 # x and y
     sudo python3 "$here/netdrives-tool.py" click "$work/qmp-$1.sock" $xy
+}
+s5_menu_search() { # VM WORD SCREENSHOT: the menu's search for WORD
+    local i
+    s5_wake "$1"
+    echo "sendkey meta_l" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
+    sleep 2
+    for ((i = 0; i < ${#2}; i++)); do
+        echo "sendkey ${2:i:1}" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
+        sleep 0.3
+    done
+    sleep 2
+    screenshot "$1" "$3"
+    echo "sendkey esc" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
+    sleep 1
+    echo "sendkey esc" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
 }
 s5_boot_id() { vm_ssh second cat /proc/sys/kernel/random/boot_id 2> /dev/null || true; }
 # The app Schulserver on r12-01 with options; its report in s5-REPORT.json.
@@ -222,7 +243,8 @@ pass "a Schüler:in signed in on r12-02 gets no certificate (nothing on the devi
 # --- 3. A teacher gets the permission ------------------------------------------------------
 
 log "S5 check 3: a Lehrer:in gets the classroom permission"
-[ "$(s5_polkit)" = no ] || fail "polkit lets schule use the app before a Lehrer:in signed in"
+link=$(vm_root device "timeout 10 /usr/libexec/goldfish-classroom/goldfish-classroom-link < /dev/null" 2>&1 || true)
+grep -q '"password"' <<< "$link" || fail "without a permission the app's root helper does not ask for the admin password: ${link}"
 answers=$(s5_helper "$(jq -nc --arg u "$s5_teacher" --arg p "$s5_teacher_first" '{command: "signin", username: $u, password: $p}')
 $(jq -nc --arg p "$s5_teacher_pw" '{command: "set_password", new_password: $p}')")
 echo "$answers" > "$artifacts/s5-3-teacher-signin.txt"
@@ -242,7 +264,7 @@ if [ "$(s5_polkit)" != yes ]; then
 fi
 vm_root server "grep -q 'classroom permission for ${s5_teacher} (Lehrer:in) on device r12-02' /var/lib/goldfish-server/audit.log" ||
     fail "the permission is not in the server's log"
-pass "Lehrer:in ${s5_teacher} on r12-02: throw-away key root 0700/0600 (not readable by schule), user certificate of the school key for goldfish-classroom until ${midnight}, polkit rule in /run; polkit allows schule's session now (not before); logged on the server (s5-3-permission.txt)"
+pass "Lehrer:in ${s5_teacher} on r12-02: throw-away key root 0700/0600 (not readable by schule), user certificate of the school key for goldfish-classroom until ${midnight}, polkit rule in /run; before, the root helper only asked for the admin password; logged on the server (s5-3-permission.txt)"
 
 # --- 4. Klassenraum without the admin password locks r12-03 -------------------------------
 
@@ -264,22 +286,24 @@ for _ in $(seq 15); do [ "$(s5_locked)" = "b false" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b false" ] || fail "r12-03 is not unlocked again"
 vm_root second "journalctl -b --no-pager -o cat -u 'goldfish-classroom-ssh@*' | grep 'Accepted publickey'" > "$artifacts/s5-4-pupil-ssh.txt" 2>&1 || true
 grep -q "ED25519-CERT.*CA ED25519 ${school_fp}" "$artifacts/s5-4-pupil-ssh.txt" || fail "r12-03 did not accept the app's connection with the certificate (s5-4-pupil-ssh.txt)"
-pass "Klassenraum on r12-02, started without the admin password, connected to r12-03 with the certificate and locked it with \"Alle sperren\" (cover on r12-03), then unlocked it (klassenraum-lehrerin.png, pupil-gesperrt.png, s5-4-pupil-ssh.txt)"
+s5_menu_search device klassen menu-klassenraum.png
+python3 "$here/netdrives-tool.py" text "$artifacts/menu-klassenraum.png" Klassenraum > /dev/null ||
+    fail "Klassenraum is not in the menu of r12-02 (menu-klassenraum.png)"
+pass "Klassenraum on r12-02, started without the admin password, connected to r12-03 with the certificate and locked it with \"Alle sperren\" (cover on r12-03), then unlocked it (klassenraum-lehrerin.png, pupil-gesperrt.png, s5-4-pupil-ssh.txt); Klassenraum is in the menu (menu-klassenraum.png)"
 
 # --- 5. Sign-out ends the permission --------------------------------------------------------
 
 log "S5 check 5: sign-out ends the permission"
 s5_helper '{"command": "signout"}' > "$artifacts/s5-5-signout.txt"
 sleep 3
-vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules && test ! -e /run/goldfish-classroom/goldfish-classroom" ||
-    fail "key, rule or the app's link are still there after the sign-out"
+vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules" ||
+    fail "key or rule are still there after the sign-out"
 for _ in $(seq 15); do [ "$(s5_connected)" = "b false" ] && break; sleep 1; done
 [ "$(s5_connected)" = "b false" ] || fail "the app's connection to r12-03 did not end at the sign-out"
-[ "$(s5_polkit)" = no ] || fail "polkit still lets schule use the app after the sign-out"
-link=$(vm_root device "/usr/libexec/goldfish-classroom/goldfish-classroom-link < /dev/null" 2>&1 || true)
-grep -q '"unconfigured"' <<< "$link" || fail "the app's root helper still has an identity after the sign-out: ${link}"
+link=$(vm_root device "timeout 10 /usr/libexec/goldfish-classroom/goldfish-classroom-link < /dev/null" 2>&1 || true)
+grep -q '"password"' <<< "$link" || fail "the app's root helper still has an identity after the sign-out: ${link}"
 vm_root device "systemctl --user --machine=schule@.host stop goldfish-test-classroom" > /dev/null 2>&1 || true
-pass "sign-out: throw-away key, certificate, polkit rule and the app's link are gone, the app's connection to r12-03 ended, polkit asks for the password again, the root helper has no identity"
+pass "sign-out: throw-away key, certificate, polkit rule and the app's link are gone, the app's connection to r12-03 ended, the root helper asks for the admin password again"
 
 # --- 6. Expired certificates are refused -------------------------------------------------
 
@@ -315,15 +339,102 @@ summary=$(vm_root device "python3 /root/classroom-probe.py link ${pupil} ${ip[se
 echo "$summary" >> "$artifacts/s5-7-teacher-pc.txt"
 python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if 'connected' in s['types'] and True in s['locked'] and s['locked'][-1] is False else 1)" "$summary" ||
     fail "the teacher PC did not lock and unlock r12-03 with its certificate (s5-7-teacher-pc.txt)"
+# Power only on the teacher PC: the server's certificate for goldfish-power,
+# nothing of the pupil side, no teacher permission.
+vm_root device "systemctl is-active goldfish-classroom-power.socket goldfish-classroom-ssh.socket; systemctl is-active goldfish-classroomd.service; cat /etc/goldfish/classroom/authorized_keys" > "$artifacts/s5-7-power-only.txt" 2>&1 || true
+[ "$(sed -n 1,3p "$artifacts/s5-7-power-only.txt" | tr '\n' ' ')" = "active active inactive " ] && grep -qx "cert-authority,restrict,principals=\"goldfish-power\" ${school_public} goldfish-classroom" "$artifacts/s5-7-power-only.txt" ||
+    fail "the teacher PC is not power only: sockets, pupil side or authorized_keys (s5-7-power-only.txt)"
+vm_ssh server "cat > /tmp/s5-power-probe.py" < "$here/s5-power-probe.py"
+probe() { vm_root server "python3 /tmp/s5-power-probe.py ${ip[device]} $1 $2"; }
+{ echo "teacher permission:"; probe goldfish-classroom lock; echo "power, lock and view messages:"; probe goldfish-power lock
+  echo "power, view command:"; probe goldfish-power view; } >> "$artifacts/s5-7-power-only.txt" 2>&1
+grep -A1 "^teacher permission:" "$artifacts/s5-7-power-only.txt" | grep -q "Permission denied" ||
+    fail "the teacher PC accepted a teacher's classroom certificate (s5-7-power-only.txt)"
+grep -A1 "^power, view command:" "$artifacts/s5-7-power-only.txt" | tail -n 1 | grep -q "command refused" ||
+    fail "the teacher PC did not refuse the view command (s5-7-power-only.txt)"
+sleep 2
+vm_root device "journalctl -b --no-pager -o cat -u 'goldfish-classroom-power@*'" > "$artifacts/s5-7-powerd.txt" 2>&1 || true
+grep -q "ignored on a teacher PC (power only): lock" "$artifacts/s5-7-powerd.txt" && grep -q "ignored on a teacher PC (power only): view" "$artifacts/s5-7-powerd.txt" ||
+    fail "lock and view reached more than the power service on the teacher PC (s5-7-powerd.txt)"
+teacher_boot=$(vm_ssh device cat /proc/sys/kernel/random/boot_id)
+s5_admin '{"command": "power", "action": "reboot", "names": ["r12-02"]}' > "$artifacts/s5-7-reboot.json"
+jq -e '.results["r12-02"] == "ok"' "$artifacts/s5-7-reboot.json" > /dev/null || fail "the server could not restart the teacher PC (s5-7-reboot.json)"
+sleep 3
+s5_wake device
+screenshot device lehrerrechner-neustart-hinweis.png
+python3 "$here/netdrives-tool.py" text "$artifacts/lehrerrechner-neustart-hinweis.png" Neustart > /dev/null ||
+    fail "the teacher PC shows no notice of the restart (lehrerrechner-neustart-hinweis.png)"
+sleep 40
+[ "$(vm_ssh device cat /proc/sys/kernel/random/boot_id 2> /dev/null || true)" = "$teacher_boot" ] || fail "the teacher PC restarted before the 60 seconds were over"
+for _ in $(seq 60); do
+    now_id=$(vm_ssh device cat /proc/sys/kernel/random/boot_id 2> /dev/null || true)
+    [ -n "$now_id" ] && [ "$now_id" != "$teacher_boot" ] && break
+    sleep 5
+done
+[ -n "$now_id" ] && [ "$now_id" != "$teacher_boot" ] || fail "the teacher PC did not restart"
+vm_root device "journalctl -b -1 --no-pager -o cat -u 'goldfish-classroom-power@*'" >> "$artifacts/s5-7-powerd.txt" 2>&1 || true
+grep -q "notice shown to schule" "$artifacts/s5-7-powerd.txt" || fail "the teacher PC did not log the notice (s5-7-powerd.txt)"
+wait_for_ssh device
+wait_for_desktop device
 s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil"}}' >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "r12-02 could not be made a normal device again"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || true
 vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules" ||
     fail "a normal device keeps the teacher PC's permission (s5-7-teacher-pc.txt)"
-pass "teacher PC (role teacher): certificate at its report, without the school key, locks and unlocks r12-03; as a normal device again it holds none (s5-7-teacher-pc.txt)"
+pass "teacher PC (role teacher): certificate at its report, without the school key, locks and unlocks r12-03; power only from the server: a teacher's certificate is refused, lock and view reach nothing (s5-7-power-only.txt, s5-7-powerd.txt), the server's Neu starten shows the notice (lehrerrechner-neustart-hinweis.png) and restarts it after 60 seconds; as a normal device again it holds none (s5-7-teacher-pc.txt)"
 
-# --- 8. Power from Geräte ---------------------------------------------------------------
+# --- 8. The admin password ------------------------------------------------------------------
 
-log "S5 check 8: power from the page Geräte"
+log "S5 check 8: the admin password opens Klassenraum on r12-02"
+cr_state=/var/tmp/s5-classroom.json
+s5_app_start() {
+    vm_root device "rm -f ${cr_state} ${cr_state}.cmd; systemd-run --quiet --user --machine=schule@.host --collect --unit=goldfish-test-classroom-admin --setenv=GOLDFISH_CLASSROOM_TEST_STATE=${cr_state} /usr/libexec/goldfish-classroom/goldfish-classroom"
+}
+s5_app_stop() { vm_root device "systemctl --user --machine=schule@.host stop goldfish-test-classroom-admin" > /dev/null 2>&1 || true; }
+s5_app_state() { vm_root device "cat ${cr_state} 2> /dev/null" || true; }
+s5_app_wait() { # JQ-CONDITION: true once the app's state matches within 60 s
+    local _
+    for _ in $(seq 60); do s5_app_state | jq -e "$1" > /dev/null 2>&1 && return 0; sleep 1; done
+    return 1
+}
+s5_app_cmd() { vm_root device "printf '%s\\n' '$1' > ${cr_state}.cmd.new && chown schule ${cr_state}.cmd.new && mv ${cr_state}.cmd.new ${cr_state}.cmd"; }
+vm_root device "test ! -e /run/goldfish-classroom-teacher" || fail "r12-02 still holds a permission before the check"
+s5_app_start
+s5_app_wait '.page == "password"' || fail "Klassenraum on r12-02 does not ask for the admin password ($(s5_app_state))"
+s5_wake device
+screenshot device klassenraum-admin-passwort.png
+s5_app_cmd "password wrong-${RANDOM}"
+s5_app_wait '.password_error == "Falsches Passwort"' || fail "a wrong admin password was not refused ($(s5_app_state))"
+s5_wake device
+screenshot device klassenraum-admin-falsch.png
+vm_root device "test ! -e /run/goldfish-classroom-teacher/key-cert.pub" || fail "a wrong admin password left a certificate"
+s5_app_cmd "password ${admin_password}"
+s5_app_wait '.ready == true' || fail "the right admin password did not open Klassenraum ($(s5_app_state))"
+for _ in $(seq 30); do [ "$(s5_connected)" = "b true" ] && break; sleep 2; done
+[ "$(s5_connected)" = "b true" ] || fail "Klassenraum opened with the admin password did not connect to r12-03"
+sleep 3
+s5_wake device
+screenshot device klassenraum-admin.png
+vm_root server "journalctl -u goldfish-server.service --no-pager -o cat | grep -E 'Classroom certificate|Teacher permission for admin'" > "$artifacts/s5-8-server.txt" 2>&1 || true
+grep -q "wrong admin password" "$artifacts/s5-8-server.txt" && grep -q "Teacher permission for admin on r12-02" "$artifacts/s5-8-server.txt" ||
+    fail "the server did not log the wrong password and the permission for the admin password (s5-8-server.txt)"
+s5_app_stop
+for _ in $(seq 15); do vm_root device "test ! -e /run/goldfish-classroom-teacher" && break; sleep 1; done
+vm_root device "test ! -e /run/goldfish-classroom-teacher" || fail "closing Klassenraum did not end the permission of the admin password"
+vm_root server "systemctl stop goldfish-server.service"
+s5_app_start
+s5_app_wait '.page == "password"' || fail "Klassenraum does not ask for the admin password the second time"
+s5_app_cmd "password ${admin_password}"
+s5_app_wait '.password_error == "Schulserver nicht erreichbar"' || { vm_root server "systemctl start goldfish-server.service"; fail "with the server stopped the app does not say so ($(s5_app_state))"; }
+s5_wake device
+screenshot device klassenraum-admin-unerreichbar.png
+s5_app_stop
+vm_root server "systemctl start goldfish-server.service"
+vm_root device "rm -f ${cr_state} ${cr_state}.cmd"
+pass "the admin password on r12-02 without a Lehrer:in: Klassenraum asks for it (klassenraum-admin-passwort.png), the server refuses a wrong one (klassenraum-admin-falsch.png), signs for the right one, the app connects to r12-03 (klassenraum-admin.png); closing the app ends the permission; with the server stopped: \"Schulserver nicht erreichbar\" (klassenraum-admin-unerreichbar.png)"
+
+# --- 9. Power from Geräte ---------------------------------------------------------------
+
+log "S5 check 9: power from the page Geräte"
 wait_for_desktop server
 s5_server_app "--menu ${pupil}" menu app-geraete-menue.png 3
 log "Update jetzt laden"

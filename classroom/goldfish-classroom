@@ -764,6 +764,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.stack = Gtk.Stack()
         self.stack.add_named(self.status, "status")
         self.stack.add_named(scrolled, "tiles")
+        self.stack.add_named(self.build_password_page(), "password")
 
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
@@ -988,6 +989,47 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.controls.sync_switches()
         GLib.timeout_add_seconds(SETTLE_SECONDS, lambda: self.controls.adopt() and False)
         self.show_tiles()
+
+    def build_password_page(self):
+        """Where the school server issues the permissions: the admin
+        password, which the root helper hands to the server."""
+        self.password_page = Adw.StatusPage(icon_name="system-lock-screen-symbolic",
+                                            title=tr("Admin password", "Admin-Passwort"))
+        self.password_entry = Adw.PasswordEntryRow(title=tr("Password", "Passwort"))
+        self.password_entry.connect("entry-activated", lambda _e: self.on_password())
+        rows = Gtk.ListBox(css_classes=["boxed-list"], selection_mode=Gtk.SelectionMode.NONE)
+        rows.append(self.password_entry)
+        self.password_button = Gtk.Button(label=tr("Open", "Öffnen"), halign=Gtk.Align.CENTER,
+                                          css_classes=["pill", "suggested-action"])
+        self.password_button.connect("clicked", lambda _b: self.on_password())
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, halign=Gtk.Align.CENTER,
+                      width_request=320)
+        box.append(rows)
+        box.append(self.password_button)
+        self.password_page.set_child(box)
+        return self.password_page
+
+    def show_password(self, error=None):
+        self.password_page.set_description({
+            "wrong": tr("Wrong password", "Falsches Passwort"),
+            "blocked": tr("Too many attempts. Try again later.", "Zu viele Versuche. Später noch einmal."),
+            "unreachable": tr("School server not reachable", "Schulserver nicht erreichbar"),
+        }.get(error, ""))
+        self.password_entry.set_text("")
+        self.password_entry.set_sensitive(True)
+        self.password_button.set_sensitive(True)
+        self.stack.set_visible_child_name("password")
+        self.password_entry.grab_focus()
+        self.lock_all.set_sensitive(False)
+        self.unlock_all.set_sensitive(False)
+
+    def on_password(self):
+        password = self.password_entry.get_text()
+        if not password or not self.link:
+            return
+        self.password_entry.set_sensitive(False)
+        self.password_button.set_sensitive(False)
+        self.link.send({"cmd": "password", "password": password})
 
     def show_status(self, icon, title, description="", retry=False):
         self.status.set_icon_name(icon)
@@ -1276,6 +1318,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 for device in self.devices.values():
                     self.connect_device(device)
             return False
+        if kind == "password":
+            self.show_password(header.get("error"))
+            return False
         if kind == "unconfigured":
             self.show_status("dialog-error-symbolic", tr("No classroom management on this device",
                                                          "Keine Klassenraumsteuerung auf diesem Gerät"),
@@ -1517,6 +1562,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             arrange on|off              the "Arrange" button
             move NAME INDEX             drops NAME's tile on cell INDEX
             key NAME left|right|up|down Alt + arrow key on NAME's tile
+            password TEXT               types TEXT as the admin password and opens
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
         """
@@ -1561,6 +1607,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.cols_spin.set_value(int(words[1]))
             elif words == ["reset"]:
                 self.reset_layout()
+            elif words[:1] == ["password"] and len(words) == 2:
+                self.password_entry.set_text(words[1])
+                self.on_password()
             elif words == ["popdown"]:
                 for device in self.devices.values():
                     device.tile.popover.popdown()
@@ -1572,6 +1621,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.test_commands()
         state = {"room": self.room, "rooms": self.rooms, "ready": self.ready,
                  "page": self.stack.get_visible_child_name(), "status": self.status.get_title(),
+                 "password_error": self.password_page.get_description(),
                  "room_label": self.room_list.get_string(self.room_select.get_selected()) or "",
                  "devices": {name: {"seat": d.seat, "label": d.seat or "?", "connection": d.connection,
                                     "mark": d.mark, "locked": d.locked, "picture": d.texture is not None,

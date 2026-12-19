@@ -29,6 +29,10 @@ to this device, /var/lib/goldfish/server/classroom.json):
                                           see 09-goldfish-classroom.rules)
     /run/goldfish-classroom/pupil         on every other device: the units of
                                           the pupil side start
+    /run/goldfish-classroom/power         on a teacher PC of a school whose
+                                          server issues the permissions: power
+                                          only from the server (certificates
+                                          for goldfish-power, powerd)
     /etc/goldfish/classroom/              the public parts for sshd (pupil
                                           side): authorized_keys with the
                                           school's public key twice (the key
@@ -76,10 +80,11 @@ TEACHER_RULE_TEXT = gc.teacher_rule(
 def clean():
     shutil.rmtree(gc.RUN_DIR, ignore_errors=True)
     shutil.rmtree(gc.STATE_DIR, ignore_errors=True)
-    try:
-        os.remove(gc.TEACHER_RULE)
-    except FileNotFoundError:
-        pass
+    for path in (gc.TEACHER_RULE, gc.SERVER_RULE):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
 
 
 def load_key():
@@ -166,7 +171,7 @@ def main():
     if key:
         write(gc.KEY, key, 0o600)
     write(gc.KNOWN_HOSTS, f"@cert-authority * {public}\n", 0o644)
-    if key or gc.identity():
+    if key or issued:
         os.symlink(gc.LIBEXEC + "/goldfish-classroom", gc.APP_LINK)
 
     os.makedirs(gc.STATE_DIR, mode=0o755)
@@ -176,14 +181,40 @@ def main():
         write(gc.TEACHER_MARK, "This device is a teacher PC (device.json).\n", 0o644)
         # Through a .new file, which polkitd does not read (only *.rules).
         write(gc.TEACHER_RULE, TEACHER_RULE_TEXT, 0o644)
-        print(f"Teacher PC; school key {fingerprint} ({how}).")
+        if issued:
+            # Power only: the school server's page Geräte restarts it,
+            # switches it off and starts its update check, with a
+            # certificate for goldfish-power, which only the server makes.
+            # Teacher permissions (goldfish-classroom) are refused here, and
+            # nothing of the pupil side runs.
+            write(gc.AUTHORIZED_KEYS, f'cert-authority,restrict,principals="{gc.POWER_PRINCIPAL}" {public}\n', 0o644)
+            host_certificate(key, issued)
+            write(gc.POWER_MARK, "Power only: the school server's page Geräte.\n", 0o644)
+        print(f"Teacher PC; school key {fingerprint} ({how})" + ("; power only from the school server." if issued else "."))
         return 0
+
+    if issued:
+        # No password prompt of polkit: without a certificate the root
+        # helper can do nothing but ask the school server with the admin
+        # password typed into the app.
+        write(gc.SERVER_RULE, gc.teacher_rule(
+            "goldfish-classroom-prepare", "the school server issues the classroom permissions;\n"
+            "// Klassenraum asks for the admin password, and the school server checks it."), 0o644)
 
     # Pupil side: sshd accepts the school's key itself, and certificates the
     # school's key signed for the principal goldfish-classroom (the teacher
     # permissions of the school server), each only for the forced command.
     write(gc.AUTHORIZED_KEYS, f"restrict {public}\n"
           f'cert-authority,restrict,principals="{gc.CERT_PRINCIPAL}" {public}\n', 0o644)
+    host_certificate(key, issued)
+    write(gc.PUPIL_MARK, "This device is shown to the teacher PC of its room.\n", 0o644)
+    print(f"Pupil side for {socket.gethostname()}; school key {fingerprint} ({how}).")
+    return 0
+
+
+def host_certificate(key, issued):
+    """The host certificate sshd shows: signed here with the school's key,
+    or the one the school server issued for the current host key."""
     if not host_key_valid():
         # Empty or cut off (power lost while it was written) or missing:
         # sshd could not use it. A new one; the controlling device trusts
@@ -201,20 +232,17 @@ def main():
         subprocess.run(["ssh-keygen", "-q", "-s", gc.KEY, "-h", "-I", name, "-n", name, gc.HOST_PUB],
                        check=True, stdin=subprocess.DEVNULL)
         os.chmod(gc.HOST_CERT, 0o644)
+        return
+    with open(gc.HOST_PUB, encoding="ascii") as f:
+        host_public = f.read().split()[:2]
+    certificate = str(issued.get("host_certificate", ""))
+    if host_public == str(issued.get("host_key", "")).split()[:2] and certificate.startswith(
+            "ssh-ed25519-cert-v01@openssh.com "):
+        write(gc.HOST_CERT, certificate.strip() + "\n", 0o644)
     else:
-        with open(gc.HOST_PUB, encoding="ascii") as f:
-            host_public = f.read().split()[:2]
-        certificate = str(issued.get("host_certificate", ""))
-        if host_public == str(issued.get("host_key", "")).split()[:2] and certificate.startswith(
-                "ssh-ed25519-cert-v01@openssh.com "):
-            write(gc.HOST_CERT, certificate.strip() + "\n", 0o644)
-        else:
-            # A new host key (or the server has not signed it yet): the next
-            # report sends it, and the certificate follows.
-            print("No host certificate from the school server for this host key yet.", file=sys.stderr)
-    write(gc.PUPIL_MARK, "This device is shown to the teacher PC of its room.\n", 0o644)
-    print(f"Pupil side for {name}; school key {fingerprint} ({how}).")
-    return 0
+        # A new host key (or the server has not signed it yet): the next
+        # report sends it, and the certificate follows.
+        print("No host certificate from the school server for this host key yet.", file=sys.stderr)
 
 
 def public_fingerprint(public):

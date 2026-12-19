@@ -655,7 +655,7 @@ def classroom_changed():
     ConditionPathExists)."""
     subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
     subprocess.run(["systemctl", "restart", "--no-block", "goldfish-classroomd.service",
-                    "goldfish-classroom-ssh.socket"], capture_output=True)
+                    "goldfish-classroom-ssh.socket", "goldfish-classroom-power.socket"], capture_output=True)
 
 
 def apply(package, package_dir, reset=(), first_boot=False):

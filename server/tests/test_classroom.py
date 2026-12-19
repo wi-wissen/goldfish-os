@@ -169,6 +169,18 @@ class DeviceSideTest(Base):
         self.assertNotIn("session", self.calls[0][1])
         self.assertFalse(os.path.exists(gc.SESSION_TEACHER_RULE))
 
+    def test_admin_password_keeps_the_app(self):
+        issued = os.path.join(self.tmp, "issued.json")
+        with open(issued, "w", encoding="utf-8") as f:
+            f.write("{}")
+        with mock.patch.object(gc, "SERVER_ISSUED", issued):
+            self.assertTrue(gsc.grant(self.server(), rule=False, kill=False))
+            self.assertFalse(os.path.exists(gc.SESSION_TEACHER_RULE))
+            self.assertEqual(gc.identity(), (gc.TEACHER_KEY, gc.TEACHER_CERT))
+            gsc.revoke(kill=False)
+            self.assertIsNone(gc.identity())
+            self.assertTrue(os.path.islink(gc.APP_LINK))
+
     def test_expire(self):
         self.assertTrue(gsc.grant(self.server(until=datetime.now() + timedelta(minutes=10))))
         self.assertFalse(gsc.expire())
@@ -243,6 +255,20 @@ class PupilSideTest(Base):
             other_key = f.read()
         key, cert = self.teacher("foreign", valid_before=gsc.next_midnight(), key=other_key)
         self.assertFalse(self.connect(key, cert), "a certificate of another authority")
+
+    def test_teacher_pc_power_only(self):
+        # prepare's authorized_keys of a teacher PC in a school with a server
+        self.write("authorized_keys", f'cert-authority,restrict,principals="{gc.POWER_PRINCIPAL}" {self.ca_public}')
+        key, cert = self.teacher("power", principal=gc.POWER_PRINCIPAL,
+                                 valid_before=datetime.now() + timedelta(minutes=10))
+        self.assertTrue(self.connect(key, cert), "the school server's power certificate")
+        key, cert = self.teacher("lehrer", valid_before=gsc.next_midnight())
+        self.assertFalse(self.connect(key, cert), "a teacher permission")
+        self.assertFalse(self.connect(self.ca_path), "the school's key without a certificate")
+        # what classroom_command does: the school's key with a power certificate of itself
+        power = self.write("ca-power-cert.pub", gsc.sign(self.ca_public, "power", gc.POWER_PRINCIPAL,
+                                                         valid_before=datetime.now() + timedelta(minutes=10)))
+        self.assertTrue(self.connect(self.ca_path, power), "the server's own key with its power certificate")
 
 
 if __name__ == "__main__":

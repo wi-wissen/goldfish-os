@@ -379,12 +379,22 @@ The checklist for a test on real hardware is
   `/run/polkit-1/rules.d/`. Sign-out (which also ends the app's connections), midnight
   (`goldfish-server-classroom-expire.timer`) and a restart delete key and rule. A
   Schüler:in gets nothing. A teacher PC gets a certificate for its own throw-away key at
-  every report. On the devices of such a school the admin password no longer opens
-  *Klassenraum* (they hold no key); without a school server nothing changes. The
+  every report. On every other device *Klassenraum* asks for the admin password itself
+  (polkit lets the app's root helper start, which can do nothing without a
+  certificate): `goldfish-server-client classroom-admin` sends it over the pinned
+  connection, the server checks it like a pairing by password (same limit on wrong
+  attempts) and signs a certificate; closing the app ends it. Without a school server
+  nothing changes. The
   server's page *Geräte* switches devices on (Wake-on-LAN with the inventory's MAC
   addresses), restarts them and switches them off (a notification on the device for 60
   seconds first) and starts their update check (*Update jetzt laden*), only for devices
   in the server's own networks, through the classroom channel with the school key.
+  Teacher PCs too, but power only: their `authorized_keys` holds only
+  `cert-authority,restrict,principals="goldfish-power"`, a certificate the server
+  makes for its own connection; `goldfish-classroom-session` passes it to
+  `goldfish-classroom-powerd` (`goldfish-classroom-power.socket`), which carries out
+  restart, switch-off and update check and ignores everything else. Teacher
+  certificates are refused there.
 - **Who may use the app.** The app runs unprivileged; it reaches the devices through a
   root helper started with `pkexec` (polkit action
   `io.github.wi_wissen.GoldfishOS.classroom`). On the teacher PC of a room (`"role":
