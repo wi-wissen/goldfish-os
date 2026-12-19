@@ -109,6 +109,9 @@ s5_menu_search() { # VM WORD SCREENSHOT: the menu's search for WORD
     sleep 1
     echo "sendkey esc" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
 }
+s5_no_staged() { # VM: drop an image the update check staged: the restart must boot the image under test
+    vm_root "$1" "rpm-ostree cleanup --pending > /dev/null 2>&1 || true; bootc status --json | python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)[\"status\"][\"staged\"] is None else 1)'"
+}
 s5_boot_id() { vm_ssh second cat /proc/sys/kernel/random/boot_id 2> /dev/null || true; }
 # The app Schulserver on r12-01 with options; its report in s5-REPORT.json.
 s5_server_app() { # OPTIONS REPORT SCREENSHOT [SECONDS]
@@ -356,6 +359,7 @@ sleep 2
 vm_root device "journalctl -b --no-pager -o cat -u 'goldfish-classroom-power@*'" > "$artifacts/s5-7-powerd.txt" 2>&1 || true
 grep -q "ignored on a teacher PC (power only): lock" "$artifacts/s5-7-powerd.txt" && grep -q "ignored on a teacher PC (power only): view" "$artifacts/s5-7-powerd.txt" ||
     fail "lock and view reached more than the power service on the teacher PC (s5-7-powerd.txt)"
+s5_no_staged device || fail "an image staged on r12-02 could not be dropped before its restart"
 teacher_boot=$(vm_ssh device cat /proc/sys/kernel/random/boot_id)
 s5_admin '{"command": "power", "action": "reboot", "names": ["r12-02"]}' > "$artifacts/s5-7-reboot.json"
 jq -e '.results["r12-02"] == "ok"' "$artifacts/s5-7-reboot.json" > /dev/null || fail "the server could not restart the teacher PC (s5-7-reboot.json)"
@@ -449,6 +453,9 @@ done
 grep -q "update check requested by the school server" "$artifacts/s5-8-update.txt" && grep -q "Request from root" "$artifacts/s5-8-update.txt" ||
     fail "r12-03 did not start the update check (s5-8-update.txt)"
 
+# The update check staged the published image (without this test's
+# changes); the restart below must boot the image under test.
+s5_no_staged second || fail "the image staged by Update jetzt laden could not be dropped on r12-03"
 log "Neu starten"
 vm_root second "ls -la --time-style=+%T /var/lib/goldfish/server; findmnt -T /var/lib/goldfish/server" > "$artifacts/s5-8-before-restart.txt" 2>&1 || true
 boot_before=$(s5_boot_id)
@@ -480,6 +487,7 @@ for _ in $(seq 40); do
 done
 vm_root second "ss -ltn | grep -q ':47100 '" || fail "r12-03 does not listen for the classroom after the restart"
 
+s5_no_staged second || fail "an image staged on r12-03 could not be dropped before switching it off"
 log "Ausschalten"
 s5_server_app "--power poweroff ${pupil}" poweroff app-geraete-ausschalten.png
 jq -e --arg n "$pupil" '.answer.results[$n] == "ok"' "$artifacts/s5-poweroff.json" > /dev/null || fail "Ausschalten did not reach r12-03 (s5-poweroff.json)"
