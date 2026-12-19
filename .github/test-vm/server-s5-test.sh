@@ -28,7 +28,7 @@
 #      password
 #   4. the app Klassenraum on r12-02, opened without the admin password,
 #      shows r12-03 and locks it (a click on "Alle sperren"); the cover is on
-#      r12-03's screen; unlocked again; Klassenraum is in the menu
+#      r12-03's screen; unlocked again
 #   5. sign-out ends the permission: key, certificate and rule are gone, the
 #      app's connection to r12-03 ends, the root helper asks for the admin
 #      password again
@@ -289,10 +289,7 @@ for _ in $(seq 15); do [ "$(s5_locked)" = "b false" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b false" ] || fail "r12-03 is not unlocked again"
 vm_root second "journalctl -b --no-pager -o cat -u 'goldfish-classroom-ssh@*' | grep 'Accepted publickey'" > "$artifacts/s5-4-pupil-ssh.txt" 2>&1 || true
 grep -q "ED25519-CERT.*CA ED25519 ${school_fp}" "$artifacts/s5-4-pupil-ssh.txt" || fail "r12-03 did not accept the app's connection with the certificate (s5-4-pupil-ssh.txt)"
-s5_menu_search device klassen menu-klassenraum.png
-python3 "$here/netdrives-tool.py" text "$artifacts/menu-klassenraum.png" Klassenraum > /dev/null ||
-    fail "Klassenraum is not in the menu of r12-02 (menu-klassenraum.png)"
-pass "Klassenraum on r12-02, started without the admin password, connected to r12-03 with the certificate and locked it with \"Alle sperren\" (cover on r12-03), then unlocked it (klassenraum-lehrerin.png, pupil-gesperrt.png, s5-4-pupil-ssh.txt); Klassenraum is in the menu (menu-klassenraum.png)"
+pass "Klassenraum on r12-02, started without the admin password, connected to r12-03 with the certificate and locked it with \"Alle sperren\" (cover on r12-03), then unlocked it (klassenraum-lehrerin.png, pupil-gesperrt.png, s5-4-pupil-ssh.txt)"
 
 # --- 5. Sign-out ends the permission --------------------------------------------------------
 
@@ -401,6 +398,32 @@ s5_app_wait() { # JQ-CONDITION: true once the app's state matches within 60 s
     return 1
 }
 s5_app_cmd() { vm_root device "printf '%s\\n' '$1' > ${cr_state}.cmd.new && chown schule ${cr_state}.cmd.new && mv ${cr_state}.cmd.new ${cr_state}.cmd"; }
+# The Lehrer:in signs in through Meine Dateien (the window, typed):
+# Klassenraum is in the menu.
+s5_type() { # TEXT on r12-02's keyboard (German layout: y and z swapped)
+    local i c key
+    for ((i = 0; i < ${#1}; i++)); do
+        c=${1:i:1}
+        case "$c" in y) key=z ;; z) key=y ;; Y) key=shift-z ;; Z) key=shift-y ;; [A-Z]) key="shift-${c,,}" ;;
+            .) key="dot" ;; *) key=$c ;; esac
+        echo "sendkey ${key}" | sudo socat - "UNIX-CONNECT:${work}/monitor-device.sock" > /dev/null
+        sleep 0.2
+    done
+    echo "sendkey ret" | sudo socat - "UNIX-CONNECT:${work}/monitor-device.sock" > /dev/null
+}
+vm_root device "runuser -u schule -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u schule)/bus gdbus call --session --dest io.github.wi_wissen.GoldfishOS.NetDrives --object-path /io/github/wi_wissen/GoldfishOS/NetDrives --method io.github.wi_wissen.GoldfishOS.NetDrives1.ShowSignIn" > /dev/null 2>&1 ||
+    vm_root device "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
+sleep 6
+s5_click_text device Benutzername s5-8-signin-window.png || true
+s5_type "$s5_teacher"
+s5_type "$s5_teacher_pw"
+for _ in $(seq 30); do [ "$(s5_helper '{"command": "state"}' | jq -r .classroom)" = true ] && break; sleep 2; done
+sleep 3
+s5_menu_search device klassen menu-klassenraum.png
+python3 "$here/netdrives-tool.py" text "$artifacts/menu-klassenraum.png" Klassenraum > /dev/null ||
+    fail "Klassenraum is not in the menu of r12-02 after the Lehrer:in signed in through Meine Dateien (menu-klassenraum.png, s5-8-signin-window.png)"
+s5_helper '{"command": "signout"}' > /dev/null
+sleep 3
 vm_root device "test ! -e /run/goldfish-classroom-teacher" || fail "r12-02 still holds a permission before the check"
 s5_app_start
 s5_app_wait '.page == "password"' || fail "Klassenraum on r12-02 does not ask for the admin password ($(s5_app_state))"
@@ -434,7 +457,7 @@ screenshot device klassenraum-admin-unerreichbar.png
 s5_app_stop
 vm_root server "systemctl start goldfish-server.service"
 vm_root device "rm -f ${cr_state} ${cr_state}.cmd"
-pass "the admin password on r12-02 without a Lehrer:in: Klassenraum asks for it (klassenraum-admin-passwort.png), the server refuses a wrong one (klassenraum-admin-falsch.png), signs for the right one, the app connects to r12-03 (klassenraum-admin.png); closing the app ends the permission; with the server stopped: \"Schulserver nicht erreichbar\" (klassenraum-admin-unerreichbar.png)"
+pass "Klassenraum in the menu after the Lehrer:in signed in through Meine Dateien (menu-klassenraum.png); the admin password on r12-02 without a Lehrer:in: Klassenraum asks for it (klassenraum-admin-passwort.png), the server refuses a wrong one (klassenraum-admin-falsch.png), signs for the right one, the app connects to r12-03 (klassenraum-admin.png); closing the app ends the permission; with the server stopped: \"Schulserver nicht erreichbar\" (klassenraum-admin-unerreichbar.png)"
 
 # --- 9. Power from Geräte ---------------------------------------------------------------
 
