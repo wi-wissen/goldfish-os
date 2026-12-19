@@ -315,7 +315,7 @@ summary=$(vm_root device "python3 /root/classroom-probe.py link ${pupil} ${ip[se
 echo "$summary" >> "$artifacts/s5-7-teacher-pc.txt"
 python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if 'connected' in s['types'] and True in s['locked'] and s['locked'][-1] is False else 1)" "$summary" ||
     fail "the teacher PC did not lock and unlock r12-03 with its certificate (s5-7-teacher-pc.txt)"
-s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02"}}' >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "r12-02 could not be made a normal device again"
+s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil"}}' >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "r12-02 could not be made a normal device again"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || true
 vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules" ||
     fail "a normal device keeps the teacher PC's permission (s5-7-teacher-pc.txt)"

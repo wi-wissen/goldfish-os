@@ -237,7 +237,10 @@ def keep_classroom(issued):
             issued = None
     else:
         issued = None
-    if issued == current:
+    if issued == current or (issued and current and current.get("host_certificate")
+                             and all(issued[k] == current.get(k) for k in ("public_key", "host_key"))):
+        # The same key and host key: the certificate signed earlier stays
+        # (each signature differs), and nothing is set up again.
         return
     if issued is None:
         os.remove(gc.SERVER_ISSUED)
