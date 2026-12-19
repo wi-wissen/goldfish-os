@@ -73,13 +73,13 @@ PAGE = {
             "cards": [
                 {
                     "title": ("System und Apps", "System and apps"),
-                    "text": ("<p>Das Systemabbild und alle Apps von Flathub und FlatPark. Auch Concat kommt vollständig von dort: Seine Zusatzdaten holt der Zwischenspeicher einmal beim Anbieter. Antwortet kein Zwischenspeicher, lädt das Gerät wie bisher aus dem Internet.</p>",
-                             "<p>The system image and all apps from Flathub and FlatPark. Concat comes completely from it too: the cache fetches its extra data once from the publisher. If no cache answers, the device downloads from the internet as before.</p>"),
+                    "text": ("<p>Das Systemabbild und alle Apps von Flathub und FlatPark. Auch was eine App bei der Installation nachlädt, kommt von dort. Antwortet kein Zwischenspeicher, lädt das Gerät wie bisher aus dem Internet.</p>",
+                             "<p>The system image and all apps from Flathub and FlatPark. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet as before.</p>"),
                 },
                 {
                     "title": ("Webfilter", "Web filter"),
-                    "text": ("<p>Nur das Gerät mit dem Zwischenspeicher braucht die <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\" hreflang=\"en\">Hosts des Systems und der Apps</a>. Für Concat gehören <code>github.com</code> und <code>release-assets.githubusercontent.com</code> dazu. Die anderen Geräte brauchen keinen Zugang zu GitHub.</p>",
-                             "<p>Only the cache device needs the <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\">hosts of the system and the apps</a>. For Concat these include <code>github.com</code> and <code>release-assets.githubusercontent.com</code>. The other devices need no access to GitHub.</p>"),
+                    "text": ("<p>Nur das Gerät mit dem Zwischenspeicher braucht die <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\" hreflang=\"en\">Hosts des Systems und der Apps</a>. Die anderen Geräte brauchen keinen davon.</p>",
+                             "<p>Only the cache device needs the <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\">hosts of the system and the apps</a>. The other devices need none of them.</p>"),
                 },
                 {
                     "title": ("Ausschalten", "Turning it off"),
