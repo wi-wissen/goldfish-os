@@ -344,10 +344,26 @@ screenshot device device-setup-caches.png
 gui_stop device goldfish-test-setup
 # The school server lists the caches too (between its paired devices and the backup).
 wait_for_desktop server
-gui server goldfish-test-setup "goldfish-device-setup --page server"
-sleep 12
-screenshot server device-setup-server-caches.png
-gui_stop server goldfish-test-setup
+# With the caches this page is taller than the window at its default size:
+# every page of Device setup must scroll then, also in a window as small as
+# a maximized one on a 1366x768 screen (1366x720 above the taskbar).
+for size in default 1366x720; do
+    suffix="" option=""
+    [ "$size" = default ] || suffix="-$size" option="--size $size"
+    vm_root server "rm -f /root/layout.json"
+    gui server goldfish-test-setup "goldfish-device-setup --page server --layout-report /root/layout.json $option"
+    sleep 12
+    screenshot server "device-setup-server-caches${suffix}.png"
+    vm_root server "cat /root/layout.json" > "$artifacts/device-setup-layout${suffix}.json" || fail "Device setup wrote no layout report (${size})"
+    gui_stop server goldfish-test-setup
+    jq -e '.pages | length >= 7 and all(.[]; .scrolls)' "$artifacts/device-setup-layout${suffix}.json" > /dev/null ||
+        fail "a page of Device setup does not scroll (device-setup-layout${suffix}.json)"
+    jq -e '.pages.server | .content > .visible' "$artifacts/device-setup-layout${suffix}.json" > /dev/null ||
+        fail "the page Server with the caches is not taller than the window, so the test shows nothing (device-setup-layout${suffix}.json)"
+    [ "$size" = default ] || jq -e '.window[0] <= 1366 and .window[1] <= 720' "$artifacts/device-setup-layout${suffix}.json" > /dev/null ||
+        fail "Device setup did not open at ${size} (device-setup-layout${suffix}.json)"
+    pass "Device setup at ${size}: all $(jq '.pages | length' "$artifacts/device-setup-layout${suffix}.json") pages scroll; taller than the window: $(jq -r '[.pages | to_entries[] | select(.value.content > .value.visible) | .key] | join(", ")' "$artifacts/device-setup-layout${suffix}.json") (device-setup-server-caches${suffix}.png)"
+done
 
 # --- 3. The system image through cache A --------------------------------------------------
 
