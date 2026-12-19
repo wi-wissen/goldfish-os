@@ -159,21 +159,28 @@ log "S6 check 3: Chor and chor are two groups with two folders"
 vm_root server "ls -1 $gdir" > "$artifacts/s6-3-folders.txt"
 { grep -qx 'Chor' "$artifacts/s6-3-folders.txt" && grep -qx 'chor 2' "$artifacts/s6-3-folders.txt"; } || fail "gruppen/ has no folders Chor and chor 2 (s6-3-folders.txt)"
 [ "$(sort -f "$artifacts/s6-3-folders.txt" | uniq -di | wc -l)" = 0 ] || fail "two group folders differ by case only (s6-3-folders.txt)"
-# ali.beispiel is in Chor (S4); dora.lehrbeispiel is moved from Chor to chor. Both have their own passwords.
-admin "{\"command\": \"update_account\", \"id\": \"$(account_id dora.lehrbeispiel)\", \"groups\": [\"$(group_id chor)\"]}" > /dev/null
+# paul.abend is in Chor, ella.dorn in chor: each signs in with the first password and sets an own
+# one, as Meine Dateien does on the device (then Samba knows the account).
+own_paul="Paul$(openssl rand -hex 4)x" own_ella="Ella$(openssl rand -hex 4)x"
+firsts=$(admin '{"command": "password_list"}')
+for who in paul.abend:"$own_paul" ella.dorn:"$own_ella"; do
+    first_pw=$(jq -r --arg u "${who%%:*}" '.rows[] | select(.username == $u) | .password' <<< "$firsts")
+    answers=$(helper "$(jq -nc --arg u "${who%%:*}" --arg p "$first_pw" '{command: "signin", username: $u, password: $p}')
+$(jq -nc --arg p "${who#*:}" '{command: "set_password", new_password: $p}')")
+    [ "$(sed -n 2p <<< "$answers" | jq -r .result)" = ok ] || fail "${who%%:*} cannot set an own password after the first sign-in"
+done
 vm_root server "echo gross > '$gdir/Chor/hier-ist-Chor.txt'; echo klein > '$gdir/chor 2/hier-ist-chor.txt'"
-admin '{"command": "fix_folders"}' > /dev/null 2>&1 || true
 share_gross=$(share_of Chor) share_klein=$(share_of chor)
 { [ -n "$share_klein" ] && [ "${share_gross,,}" != "${share_klein,,}" ]; } || fail "Chor and chor have one share name ignoring case (${share_gross}, ${share_klein})"
-for _ in $(seq 20); do smb_reads dora.lehrbeispiel "$new_dora" "$share_klein" && break; sleep 3; done
-smb ali.beispiel "$own_ali2" "$share_gross" "ls" > "$artifacts/s6-3-smb-Chor.txt"
-smb dora.lehrbeispiel "$new_dora" "$share_klein" "ls" > "$artifacts/s6-3-smb-chor.txt"
+for _ in $(seq 20); do smb_reads ella.dorn "$own_ella" "$share_klein" && break; sleep 3; done
+smb paul.abend "$own_paul" "$share_gross" "ls" > "$artifacts/s6-3-smb-Chor.txt" || true
+smb ella.dorn "$own_ella" "$share_klein" "ls" > "$artifacts/s6-3-smb-chor.txt" || true
 { grep -q 'hier-ist-Chor.txt' "$artifacts/s6-3-smb-Chor.txt" && ! grep -q 'hier-ist-chor.txt' "$artifacts/s6-3-smb-Chor.txt"; } ||
-    fail "ali.beispiel (group Chor) does not see the folder Chor through Samba (s6-3-smb-Chor.txt)"
+    fail "paul.abend (group Chor) does not see the folder Chor through Samba (s6-3-smb-Chor.txt)"
 { grep -q 'hier-ist-chor.txt' "$artifacts/s6-3-smb-chor.txt" && ! grep -q 'hier-ist-Chor.txt' "$artifacts/s6-3-smb-chor.txt"; } ||
-    fail "dora.lehrbeispiel (group chor) does not see the folder chor 2 through Samba (s6-3-smb-chor.txt)"
-smb_reads ali.beispiel "$own_ali2" "$share_klein" && fail "ali.beispiel (group Chor) reads the folder of chor"
-smb_reads dora.lehrbeispiel "$new_dora" "$share_gross" && fail "dora.lehrbeispiel (group chor) reads the folder of Chor"
+    fail "ella.dorn (group chor) does not see the folder chor 2 through Samba (s6-3-smb-chor.txt)"
+smb_reads paul.abend "$own_paul" "$share_klein" && fail "paul.abend (group Chor) reads the folder of chor"
+smb_reads ella.dorn "$own_ella" "$share_gross" && fail "ella.dorn (group chor) reads the folder of Chor"
 server_app gruppen app-gruppen-chor.png
 server_app_stop
 pass "Chor and chor (also 11bio1 and 11BIO1) are two groups; their folders are Chor and chor 2 (unique ignoring case, the lower id keeps the plain name; app-gruppen-chor.png); through Samba the member of Chor sees only Chor's file and the member of chor only chor's, and neither may open the other's share (s6-3-*.txt)"
