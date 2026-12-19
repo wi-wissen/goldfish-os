@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
 """The root helper of the app "Klassenraum": holds one SSH connection per
-device of the room, with the school's key, which only root can read.
+device of the room, with the school's key, which only root can read; in a
+school whose server issues the teacher permissions, with the throw-away key
+and its certificate signed by the server (goldfish_classroom.identity()).
 
 The app starts it with pkexec (action io.github.wi_wissen.GoldfishOS.classroom).
 polkit decides: on a teacher PC the local session may use it without a
@@ -84,9 +86,13 @@ def valid_address(text):
     return not scope or bool(IFACE.match(scope))
 
 
+IDENTITY = None  # (key, certificate or None): gc.identity(), in main()
+
+
 def ssh_command(name, address, port, command=()):
+    key, certificate = IDENTITY
     return ["ssh", "-F", "none", "-T", "-x", "-a",
-            "-i", gc.KEY,
+            "-i", key, *(("-o", f"CertificateFile={certificate}") if certificate else ()),
             "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
             "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={gc.KNOWN_HOSTS}",
             "-o", "GlobalKnownHostsFile=/dev/null", "-o", f"HostKeyAlias={name}",
@@ -247,10 +253,11 @@ def main():
     if os.geteuid() != 0:
         print("goldfish-classroom-link must run as root (pkexec).", file=sys.stderr)
         return 2
-    if not os.path.exists(gc.KEY):
+    global known, layouts, IDENTITY
+    IDENTITY = gc.identity()
+    if IDENTITY is None:
         emit({"type": "unconfigured"})
         return 1
-    global known, layouts
     known = wol.Known()
     layouts = layout.Store()
     emit({"type": "ready"})

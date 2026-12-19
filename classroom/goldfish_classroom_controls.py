@@ -6,7 +6,13 @@ lock (SSH with the school's key, see goldfish-classroomd); nothing of it can
 be changed by the pupil, except raising and taking back the sign.
 
 Messages from a controlling device:
-    {"cmd": "power", "action": "poweroff"|"reboot"}
+    {"cmd": "power", "action": "poweroff"|"reboot", "notice": bool}
+                                        notice (the school server's
+                                        command): a notification on the
+                                        screen first, NOTICE_SECONDS later
+                                        the action
+    {"cmd": "update"}                   what "Check for updates now" of
+                                        Device Info starts (its socket)
     {"cmd": "internet", "on": bool}     on: the internet is blocked
     {"cmd": "drives", "on": bool}       on: the network drives are locked
     {"cmd": "clear-sign"}
@@ -68,6 +74,10 @@ FIREWALLD = "org.fedoraproject.FirewallD1"
 SYSTEMCTL = "/usr/bin/systemctl"
 POWER_ACTIONS = ("poweroff", "reboot")
 POWER_DELAY_MS = 700
+NOTICE_SECONDS = 60
+CHECK_NOW_SOCKET = "/run/goldfish/check-now.sock"
+NOTICE_TEXT = {"reboot": ("Neustart in 60 Sekunden", "Bitte die Arbeit speichern."),
+               "poweroff": ("Ausschalten in 60 Sekunden", "Bitte die Arbeit speichern.")}
 # Local networks: what stays reachable while the internet is blocked. The
 # same list is in the policy file; ss -K ends every other connection.
 LOCAL_V4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8",
@@ -204,7 +214,12 @@ class Controls:
         if cmd == "power":
             action = header.get("action")
             if action in POWER_ACTIONS:
-                self.power(action)
+                if header.get("notice"):
+                    self.power_with_notice(action)
+                else:
+                    self.power(action)
+        elif cmd == "update":
+            self.update_now()
         elif cmd == "internet":
             self.want_internet = bool(header.get("on"))
             self.run_firewall("block" if self.want_internet else "unblock")
@@ -221,6 +236,40 @@ class Controls:
         else:
             return False
         return True
+
+    def power_with_notice(self, action):
+        """The school server's restart or switch-off: a notification in the
+        graphical sessions, the action NOTICE_SECONDS later."""
+        if getattr(self, "notice_pending", None):
+            log(f"{action} requested again; the notice of {self.notice_pending} is running")
+            return
+        self.notice_pending = action
+        log(f"{action} in {NOTICE_SECONDS} s requested by the school server; notice shown")
+        title, body = NOTICE_TEXT[action]
+        threading.Thread(target=notify_sessions, args=(title, body), daemon=True).start()
+
+        def due():
+            self.notice_pending = None
+            self.power(action)
+            return False
+        GLib.timeout_add_seconds(NOTICE_SECONDS, due)
+
+    def update_now(self):
+        """Ask for "Check for updates now" (goldfish-check-now.socket, which
+        accepts root): it starts the image and the app update, and refuses a
+        second check within five minutes by itself."""
+        def run():
+            import socket
+            try:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+                    connection.settimeout(3 * 3600)
+                    connection.connect(CHECK_NOW_SOCKET)
+                    log("update check requested by the school server")
+                    answer = connection.makefile("r", encoding="utf-8").readline().strip()
+                log(f"update check finished: {answer}")
+            except OSError as error:
+                log(f"update check could not be started: {error}")
+        threading.Thread(target=run, daemon=True).start()
 
     def power(self, action):
         log(f"{action} requested by a controlling device")
@@ -308,3 +357,36 @@ def firewall(what):
             log(f"ss -K: {error}")
     return blocked
 
+
+
+def notify_sessions(title, body):
+    """A notification that stays (urgency critical) in every graphical
+    session of a person on this device."""
+    try:
+        sessions = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True,
+                                  timeout=10).stdout.split("\n")
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    for line in sessions:
+        if not line.split():
+            continue
+        try:
+            props = subprocess.run(["loginctl", "show-session", line.split()[0], "--property=Name",
+                                    "--property=Class", "--property=Type"], capture_output=True, text=True,
+                                   timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        values = dict(p.split("=", 1) for p in props.splitlines() if "=" in p)
+        if values.get("Class") != "user" or values.get("Type") not in ("wayland", "x11") or not values.get("Name"):
+            continue
+        try:
+            uid = pwd.getpwnam(values["Name"]).pw_uid
+        except KeyError:
+            continue
+        result = subprocess.run(["runuser", "-u", values["Name"], "--", "env",
+                                 f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
+                                 "notify-send", "--urgency=critical", "--app-name=Goldfish OS",
+                                 "--icon=system-shutdown-symbolic", title, body],
+                                capture_output=True, text=True)
+        log(f"notice shown to {values['Name']}: {title}" if result.returncode == 0 else
+            f"notice not shown to {values['Name']}: {result.stderr.strip()}")

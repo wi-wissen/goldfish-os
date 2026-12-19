@@ -1,7 +1,9 @@
 # sshd of the classroom management (pupil side), started per connection by
 # goldfish-classroom-ssh.socket (sshd -i -f this file). Not the system's SSH
-# server, which stays off: only the school's key (authorized_keys written
-# by goldfish-classroom-prepare from classroom.json) is accepted, only for
+# server, which stays off: only the school's key, or a certificate it
+# signed for the principal goldfish-classroom (authorized_keys written by
+# goldfish-classroom-prepare: the teacher permissions a school server
+# issues), is accepted, only for
 # the system user goldfish-classroom, and only to run
 # goldfish-classroom-session; no shell, no forwarding, no terminal.
 HostKey /etc/ssh/ssh_host_ed25519_key
@@ -13,7 +15,7 @@ TrustedUserCAKeys none
 AllowUsers goldfish-classroom
 AuthenticationMethods publickey
 PubkeyAuthentication yes
-PubkeyAcceptedAlgorithms ssh-ed25519
+PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 HostbasedAuthentication no

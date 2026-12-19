@@ -19,6 +19,7 @@ the large view's own SSH connection: after its first line it carries RFB.
 """
 
 import json
+import os
 
 # --- Paths -----------------------------------------------------------------------
 
@@ -43,6 +44,24 @@ AUTHORIZED_KEYS = STATE_DIR + "/authorized_keys"
 HOST_PUB = STATE_DIR + "/host_ed25519_key.pub"
 HOST_CERT = STATE_DIR + "/host_ed25519_key-cert.pub"
 
+# A school with a school server (server/, stage S5 of the school server):
+# the server holds the school's key as a certificate authority and no other
+# device does. What the server issued to this device (root only, written
+# by goldfish-server-client after each report): {"public_key": the school's
+# public key, "host_key": the host public key it signed, "host_certificate"}.
+SERVER_ISSUED = "/var/lib/goldfish/server/classroom.json"
+# The teacher permission: a throw-away key and the OpenSSH user certificate
+# the server signed for it (principal CERT_PRINCIPAL, valid until midnight).
+# Written by the school server's device side while a Lehrer:in is signed in
+# (or on a teacher PC); a restart empties /run.
+TEACHER_DIR = "/run/goldfish-classroom-teacher"      # root only
+TEACHER_KEY = TEACHER_DIR + "/key"
+TEACHER_CERT = TEACHER_DIR + "/key-cert.pub"
+# The polkit rule of a signed-in Lehrer:in: the same as a teacher PC's, in
+# /run (polkitd reads /run/polkit-1/rules.d since polkit 124).
+SESSION_TEACHER_RULE = "/run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules"
+CERT_PRINCIPAL = "goldfish-classroom"
+
 SSH_USER = "goldfish-classroom"
 SSH_PORT = 47100
 SERVICE_TYPE = "_goldfish-classroom._tcp"
@@ -54,6 +73,34 @@ VIEW_MODES = ("watch", "control")
 BUS_NAME = "io.github.wi_wissen.GoldfishOS.Classroom"
 OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/Classroom"
 INTERFACE = "io.github.wi_wissen.GoldfishOS.Classroom1"
+
+# The polkit rule that lets the local, active session start the app's root
+# helper without a password. Plain ECMAScript 5, as polkit's engine needs.
+TEACHER_RULE_TEMPLATE = """\
+// Written by {writer}: {why}
+polkit.addRule(function(action, subject) {{
+    if (action.id == "io.github.wi_wissen.GoldfishOS.classroom" && subject.local && subject.active) {{
+        return polkit.Result.YES;
+    }}
+    return polkit.Result.NOT_HANDLED;
+}});
+"""
+
+
+def teacher_rule(writer, why):
+    return TEACHER_RULE_TEMPLATE.format(writer=writer, why=why)
+
+
+def identity():
+    """(key, certificate or None) the root helper authenticates with: the
+    school's key where this device holds it, else the teacher permission's
+    throw-away key with its certificate; None without either."""
+    if os.path.exists(KEY):
+        return KEY, None
+    if os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
+        return TEACHER_KEY, TEACHER_CERT
+    return None
+
 
 # --- Messages --------------------------------------------------------------------
 
