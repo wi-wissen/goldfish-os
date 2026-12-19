@@ -820,6 +820,8 @@ class SetupWindow(Adw.ApplicationWindow):
             for entry in server.discover(4):
                 if "server" not in entry["roles"] and "cache" not in entry["roles"]:
                     continue
+                if entry["name"] == socket.gethostname():
+                    continue  # this device itself (a cache)
                 address = server.server_address(entry)
                 try:
                     pem = server.fetch_certificate(address, timeout=5)

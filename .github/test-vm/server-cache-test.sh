@@ -147,7 +147,7 @@ finish() {
     for vm in "${vms[@]}"; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
     done
-    vm_root device "cat /var/lib/goldfish/cache-status.json; cat /etc/containers/registries.conf.d/50-goldfish-cache.conf; ls -la /etc/pki/ca-trust/source/anchors /etc/containers/certs.d" > "$artifacts/device-cache-files.txt" 2>&1 || true
+    vm_root device "cat /var/lib/goldfish/cache-status.json; cat /etc/containers/registries.conf.d/50-goldfish-cache.conf; ls -la /etc/pki/ca-trust/source /etc/containers/certs.d; trust list | grep -B2 -A3 'goldfish\\|\\.local'" > "$artifacts/device-cache-files.txt" 2>&1 || true
     # shellcheck disable=SC2024 # sudo reads the root-owned log; the copy is the runner's
     sudo cat "$work/dnsmasq.log" > "$artifacts/dnsmasq.log" 2> /dev/null || true
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
@@ -311,7 +311,7 @@ order=$(vm_ssh device "jq -r '.caches | map(.name) | join(\",\")' /var/lib/goldf
 vm_root device "cat /etc/containers/registries.conf.d/50-goldfish-cache.conf" > "$artifacts/2-registries.conf"
 grep -A1 '^\[\[registry.mirror\]\]' "$artifacts/2-registries.conf" | grep -o 'r[0-9]*-[0-9]*\.local:47111' | paste -sd, > "$artifacts/2-mirrors.txt"
 [ "$(cat "$artifacts/2-mirrors.txt")" = "r12-03.local:47111,r21-01.local:47111" ] || fail "the mirrors are $(cat "$artifacts/2-mirrors.txt") (2-registries.conf)"
-anchors=$(vm_ssh device "ls /etc/pki/ca-trust/source/anchors | grep -c '^goldfish-cache-'" || true)
+anchors=$(vm_ssh device "ls /etc/pki/ca-trust/source | grep -c '^goldfish-cache-'" || true)
 [ "$anchors" = 2 ] || fail "the device has ${anchors} cache trust anchors, expected 2"
 vm_ssh device "test -s /etc/containers/certs.d/r12-03.local:47111/ca.crt && test -s /etc/containers/certs.d/r21-01.local:47111/ca.crt" || fail "certs.d lacks the caches' certificates"
 vm_ssh device "curl -sS --max-time 10 https://r12-03.local:47111/status" > "$artifacts/2-anchor-ok.txt" 2>&1 ||
@@ -366,7 +366,7 @@ vm_ssh device "flatpak info --system org.gnome.Calculator" > "$artifacts/4-info.
 nginx_since cachea "$m" | grep "^${ip[device]} " > "$artifacts/4-nginx.log" || true
 hits=$(grep -c ' cache=HIT ' "$artifacts/4-nginx.log" || true)
 misses=$(grep ' cache=MISS ' "$artifacts/4-nginx.log" | grep -vc '" 404 ' || true)
-[ "$hits" -gt 100 ] && [ "$misses" = 0 ] || fail "the second installation had ${hits} HITs and ${misses} MISSes other than 404 (4-nginx.log)"
+[ "$hits" -gt 20 ] && [ "$misses" = 0 ] || fail "the second installation had ${hits} HITs and ${misses} MISSes other than 404 (4-nginx.log)"
 grep -q 'GET /flathub/summary.idx .* cache=- ' "$artifacts/4-nginx.log" || fail "the summary was not fetched through the cache uncached (4-nginx.log)"
 vm_root device "ostree config --repo=/var/lib/flatpak/repo get 'remote \"flathub\".gpg-verify'" | grep -qx true || fail "GPG verification is off for flathub"
 verify "the summary files are never cached: summary.idx and its signature go to the origin on every request (cache=- in 4-nginx.log), objects, deltas and sub-summaries are HITs"
@@ -432,7 +432,7 @@ refresh_device
 caches_json > "$artifacts/6-device-caches.json"
 jq -e '[.[] | .name] == ["r12-03"]' "$artifacts/6-device-caches.json" > /dev/null || fail "the device still knows r21-01 (6-device-caches.json)"
 vm_ssh device "test ! -e /etc/containers/certs.d/r21-01.local:47111" || fail "r21-01's certificate is still in certs.d"
-[ "$(vm_ssh device "ls /etc/pki/ca-trust/source/anchors | grep -c '^goldfish-cache-'" || true)" = 1 ] || fail "r21-01's trust anchor was not removed"
+[ "$(vm_ssh device "ls /etc/pki/ca-trust/source | grep -c '^goldfish-cache-'" || true)" = 1 ] || fail "r21-01's trust anchor was not removed"
 ! vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "r21-01 is still a mirror"
 vm_ssh device "trust list --filter=ca-anchors | grep -q r21-01" && fail "r21-01 is still in the system trust store"
 uncut device

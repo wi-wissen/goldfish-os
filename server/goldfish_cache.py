@@ -26,8 +26,9 @@ for the cache's own names (NAME.local, NAME) and its current IP addresses;
 it is made again (same key) when they change. Its private key stays root's.
 A device gets it over the pinned connection to port 47110 (GET /v1/cache),
 so the identity fingerprint vouches for it, and puts exactly this
-certificate into its trust anchors and /etc/containers/certs.d/. As it is
-no CA, it can vouch for nothing but the cache's own names.
+certificate into its trust anchors (a p11-kit object in
+/etc/pki/ca-trust/source/) and /etc/containers/certs.d/. As it is no CA, it
+can vouch for nothing but the cache's own names.
 
 The protocol additions (JSON, see goldfish_server.py for the rest):
 
@@ -78,8 +79,16 @@ CACHES = gs.CLIENT_DIR + "/caches.json"               # root only: the caches th
 DEVICE_CACHE_STATUS = "/var/lib/goldfish/cache-status.json"  # world-readable, no secrets
 REGISTRIES_CONF = "/etc/containers/registries.conf.d/50-goldfish-cache.conf"
 CERTS_D = "/etc/containers/certs.d"
-ANCHORS = "/etc/pki/ca-trust/source/anchors"
+# The trust anchors: one p11-kit object per cache. Fedora's update-ca-trust
+# puts only anchors of the category "authority" into the TLS bundle, and a
+# certificate that is no CA gets the category "other entry" when it lies
+# in anchors/ as plain PEM; the p11-kit object names the category
+# explicitly. The certificate itself stays CA:FALSE, so OpenSSL refuses it
+# as the issuer of any other certificate.
+ANCHORS = "/etc/pki/ca-trust/source"
 ANCHOR_PREFIX = "goldfish-cache-"
+ANCHOR_HEADER = ("[p11-kit-object-v1]\nclass: certificate\ncertificate-category: authority\n"
+                 "trusted: true\n")
 
 
 def write_text(path, text, mode=0o644):
@@ -384,7 +393,7 @@ def host_port(address):
 
 
 def anchor_name(cache):
-    return f"{ANCHOR_PREFIX}{cache['fingerprint'][:16]}.pem"
+    return f"{ANCHOR_PREFIX}{cache['fingerprint'][:16]}.p11-kit"
 
 
 def apply_trust(caches, registry, repository, log=print):
@@ -401,7 +410,7 @@ def apply_trust(caches, registry, repository, log=print):
     for cache in usable:
         name = anchor_name(cache)
         wanted_anchors.add(name)
-        anchors_changed |= write_text(os.path.join(ANCHORS, name), cache["certificate"])
+        anchors_changed |= write_text(os.path.join(ANCHORS, name), ANCHOR_HEADER + cache["certificate"])
     for name in os.listdir(ANCHORS):
         if name.startswith(ANCHOR_PREFIX) and name not in wanted_anchors:
             os.remove(os.path.join(ANCHORS, name))

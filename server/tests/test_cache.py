@@ -133,7 +133,7 @@ class DeviceSideTest(unittest.TestCase):
                         conf.index("r12-03.local:47111/wi-wissen/goldfish-os"))
         self.assertNotIn("192.168.1.5", conf)  # no certificate yet: not used
         self.assertEqual(sorted(os.listdir(gc.ANCHORS)),
-                         [f"goldfish-cache-{'a' * 16}.pem", f"goldfish-cache-{'b' * 16}.pem"])
+                         [f"goldfish-cache-{'a' * 16}.p11-kit", f"goldfish-cache-{'b' * 16}.p11-kit"])
         self.assertEqual(open(os.path.join(gc.CERTS_D, "r21-01.local:47111", "ca.crt")).read(), "B")
         self.run_mock.assert_called_with(["update-ca-trust", "extract"], check=False)
         # Unchanged: the trust store is not extracted again.
@@ -143,7 +143,9 @@ class DeviceSideTest(unittest.TestCase):
         # r12-03 is dropped: its anchor and its certs.d directory go.
         os.makedirs(os.path.join(gc.CERTS_D, "other.example:5000"))
         self.assertTrue(gc.apply_trust(order[:1], "ghcr.io", "wi-wissen/goldfish-os", log=lambda _t: None))
-        self.assertEqual(os.listdir(gc.ANCHORS), [f"goldfish-cache-{'b' * 16}.pem"])
+        self.assertEqual(os.listdir(gc.ANCHORS), [f"goldfish-cache-{'b' * 16}.p11-kit"])
+        self.assertTrue(open(os.path.join(gc.ANCHORS, f"goldfish-cache-{'b' * 16}.p11-kit")).read().startswith(
+            "[p11-kit-object-v1]\nclass: certificate\ncertificate-category: authority\ntrusted: true\nB"))
         self.assertEqual(sorted(os.listdir(gc.CERTS_D)), ["other.example:5000", "r21-01.local:47111"])
         # None left: no mirrors.
         gc.apply_trust([], "ghcr.io", "wi-wissen/goldfish-os", log=lambda _t: None)
