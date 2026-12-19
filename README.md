@@ -808,7 +808,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `number` | text | letters a-z and digits; room and number together at most 62 characters | required |
 | `role` | text | `"teacher"` for the teacher PC of the room (the app *Klassenraum* without a password, see [classroom.json](#classroomjson)), or `"pupil"` | `"pupil"` |
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
-| `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup) and announces it in the network | `false` |
+| `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
 
 <!-- example: device.json -->
@@ -1118,6 +1118,29 @@ openssl rand -base64 32
   "server": "r12-01"
 }
 ```
+
+#### Caches
+
+A device with `"cache": true` in `device.json` (switch *Updates zwischenspeichern* on the
+page *Server* of Device setup) keeps the system image and the apps for the other devices,
+typically one per room, with or without a school server. Switching it on pulls two
+containers, pinned by digest in [`server/containers.lock`](server/containers.lock): zot, a
+pull-through cache of the image's registry, and nginx, which serves the cache on port 47111
+(HTTPS, private networks only) and caches Flathub and FlatPark (summary files are always
+fetched from the origin, everything else is kept). The data lies in
+`/var/cache/goldfish-server/`; switching the role off stops the containers and keeps it.
+
+A device uses only caches it knows by their certificate fingerprint: from the school
+server's list, by the key proof of `server.json`, or paired in Device setup. It uses the
+cache of its own room first, then the others, then the internet: bootc gets them as
+mirrors (`/etc/containers/registries.conf.d/50-goldfish-cache.conf`), and before each app
+installation and update `goldfish-apps` points the remotes `flathub` and `flatpark` to the
+first cache that answers. Port 47111 has a certificate of its own that is no CA and is
+valid only for the cache's names and addresses; the device puts exactly that certificate
+into its trust anchors and removes it again when it stops using the cache. Only the app
+sources and the image go through a cache. Apps with Flatpak *extra-data* download it
+directly from its publisher: FlatPark's Concat from GitHub (`github.com`,
+`release-assets.githubusercontent.com`), which a web filter must let through.
 
 ## Installer stick
 

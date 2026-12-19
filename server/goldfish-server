@@ -1,12 +1,15 @@
 #!/usr/bin/python3
 """goldfish-server.service: the service of a device with a role (school
-server; the cache role answers pairing only until its stage is built).
+server, cache).
 The roles come from device.json and the rule of server.json
 (goldfish_config.effective_roles). Runs as root.
 
     goldfish-server              serve (HTTPS on port 47110, mDNS announcement)
     goldfish-server --has-role   exit status 0 if this device has a role
                                  (the unit's ExecCondition)
+    goldfish-server --has-role cache
+                                 exit status 0 if this device is a cache
+                                 (the cache units' ExecCondition)
     goldfish-server --cleanup    withdraw the announcement and the app's menu
                                  entry (the unit's ExecStopPost)
 
@@ -29,6 +32,14 @@ has passed. A paired device gets a random token; only its SHA-256 hash is
 stored (devices.json, root only), with the device's inventory and the time
 it was last seen. The server lists itself too, refreshed every hour.
 
+The cache role (goldfish_cache.py): at the start the service writes the
+configuration of zot and nginx and starts their containers (pulled now if
+they are not there yet), every 10 minutes it records the cache's disk usage
+and makes the certificate of port 47111 again if the device's names or
+addresses changed; it stops the containers when the role is switched off
+(the data stays). A cache paired with the school server announces itself
+there; the school server hands the list of caches to its paired devices.
+
 Settings distribution (switch "Einstellungen verteilen" in Device setup,
 /var/lib/goldfish-server/settings.json): GET /v1/settings answers a paired
 device with this server's own configuration files (goldfish_server
@@ -37,9 +48,9 @@ GET /v1/settings/wallpaper the wallpaper. Server change ("Server wechseln",
 /var/lib/goldfish-server/change.json): every answer to a report carries the
 announced new server.
 
-The protocol is described in goldfish_server.py; the accounts, folders
-and Samba (requests under /v1/account/ and /v1/teacher/, the admin's local
-socket) in goldfish_server_accounts.py.
+The protocol is described in goldfish_server.py and goldfish_cache.py; the
+accounts, folders and Samba (requests under /v1/account/ and /v1/teacher/,
+the admin's local socket) in goldfish_server_accounts.py.
 """
 
 import ctypes
@@ -63,6 +74,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
+import goldfish_cache as gc  # noqa: E402
 
 APP = "/usr/libexec/goldfish-server/goldfish-server-app"
 ADMIN_USER = "admin"
@@ -71,6 +83,7 @@ FAIL_WINDOW = 600          # seconds
 FAIL_PER_ADDRESS = 5
 FAIL_TOTAL = 20
 SELF_REFRESH = 3600        # seconds between the server's own inventory entries
+CACHE_REFRESH = 600        # seconds between the cache's disk usage and certificate checks
 
 
 def now():
@@ -280,6 +293,15 @@ class Devices:
                     return device_id, (entry.get("inventory") or {}).get("name", "")
         return None
 
+    def device_of(self, token):
+        """The id of the paired device with TOKEN, or None."""
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with self.lock:
+            for device_id, entry in self.data.items():
+                if entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest):
+                    return device_id
+        return None
+
     def known(self, token):
         """True if TOKEN belongs to a paired device."""
         digest = hashlib.sha256(token.encode()).hexdigest()
@@ -382,6 +404,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/v1/info":
             self.answer(200, {"roles": self.server.roles, "name": socket.gethostname(), "version": gs.PROTOCOL})
+        elif self.path == "/v1/cache":
+            if "cache" not in self.server.roles:
+                self.answer(404, {"error": "no cache role"})
+                return
+            self.answer(200, {"name": socket.gethostname(), "room": config.device_room(), "port": gc.CACHE_PORT,
+                              "certificate": gc.cache_certificate()})
+        elif self.path == "/v1/caches":
+            self.caches_list()
         elif self.path in ("/v1/settings", "/v1/settings/wallpaper"):
             self.settings()
         else:
@@ -414,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(200, {"token": token, "roles": self.server.roles, "name": socket.gethostname()})
         elif self.path.startswith(("/v1/account/", "/v1/teacher/", "/v1/admin/")):
             self.accounts_request()
+        elif self.path == "/v1/caches/announce":
+            self.caches_announce(address)
         elif self.path in ("/v1/key/start", "/v1/key/finish"):
             self.key_pairing(address)
         elif self.path == "/v1/report":
@@ -453,6 +485,57 @@ class Handler(BaseHTTPRequestHandler):
             return
         status, answer = accounts.handle(self.path, self.data, device[0], device[1])
         self.answer(status, answer)
+
+    def paired_device(self):
+        """The id of the paired device that sent this request, or None
+        (then answered with 401). Only on the school server (404)."""
+        if "server" not in self.server.roles:
+            self.answer(404, {"error": "no school server role"})
+            return None
+        auth = self.headers.get("Authorization", "")
+        device = self.server.devices.device_of(auth[7:].strip()) if auth.startswith("Bearer ") else None
+        if device is None:
+            self.answer(401, {"error": "not paired"})
+        return device
+
+    def caches_list(self):
+        """The caches of the school for a paired device: the announced
+        ones and the server itself if it is a cache."""
+        if self.paired_device() is None:
+            return
+        caches = [entry for entry in gc.announced_caches().values() if gc.clean_entry(entry)]
+        if "cache" in self.server.roles:
+            caches.append({"name": socket.gethostname(), "address": socket.gethostname() + ".local",
+                           "fingerprint": self.server.fingerprint, "room": config.device_room()})
+        self.answer(200, {"caches": caches})
+
+    def caches_announce(self, address):
+        """A paired cache announces itself (or that its role is off: an
+        empty fingerprint). Kept only if the certificate at its address
+        has the fingerprint it gives."""
+        device = self.paired_device()
+        if device is None:
+            return
+        data = self.data or {}
+        if data.get("fingerprint") == "":
+            gc.withdraw(device)
+            self.answer(200, {"ok": True})
+            return
+        entry = gc.clean_entry(data)
+        if entry is None:
+            self.answer(400, {"error": "bad request"})
+            return
+        try:
+            found = gs.pem_fingerprint(gs.fetch_certificate(entry["address"], timeout=5))
+        except gs.ServerError:
+            found = None
+        if found != entry["fingerprint"]:
+            log(f"Cache announcement from {address} refused: {entry['address']} does not have its certificate.")
+            self.answer(409, {"error": "certificate does not match"})
+            return
+        gc.announce(device, entry)
+        log(f"Cache {entry['name']} ({entry['address']}, room {entry['room'] or '-'}) announced.")
+        self.answer(200, {"ok": True})
 
     def key_pairing(self, address):
         key = pairing_key()
@@ -595,6 +678,24 @@ def serve():
         server.accounts.start()
         threading.Thread(target=goldfish_server_accounts.samba_port, args=(True,), daemon=True).start()
         menu_entry(True)
+
+    def refresh_cache():
+        while True:
+            time.sleep(CACHE_REFRESH)
+            try:
+                gc.refresh(log)
+                gc.write_status()
+            except (OSError, subprocess.CalledProcessError) as error:
+                log(f"Could not check the cache: {error}")
+    if "cache" in role_list:
+        try:
+            gc.start(log)
+            gc.write_status()
+        except (OSError, subprocess.CalledProcessError) as error:
+            log(f"Could not switch the cache on: {error}")
+        threading.Thread(target=refresh_cache, daemon=True).start()
+    else:
+        gc.stop(log)
     announce(role_list)
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
     log(f"Listening on port {gs.PORT}.")
@@ -608,6 +709,8 @@ def serve():
 def main(args):
     if args == ["--has-role"]:
         return 0 if roles() else 1
+    if args == ["--has-role", "cache"]:
+        return 0 if "cache" in roles() else 1
     if args == ["--cleanup"]:
         cleanup()
         return 0

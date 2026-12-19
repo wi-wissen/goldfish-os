@@ -5,7 +5,7 @@
 # Everything of this optional part lives in server/. To build an image
 # without it, delete server/, build/87-server.sh, the line
 # "COPY server /server" in the Containerfile and the school server rules
-# (port 47110) in system/usr/lib/firewalld/zones/goldfish.xml. With it in
+# (ports 47110-47111) in system/usr/lib/firewalld/zones/goldfish.xml. With it in
 # the image, nothing of the server side runs or shows on a device without
 # the role: no service, no port, no announcement, no app in the menu; the
 # device side only pairs with and reports to the school's server.
@@ -20,21 +20,24 @@ libexec=/usr/libexec/goldfish-server
 # OpenSSL (the certificate), libxcrypt (checking the admin password), Avahi
 # and its tools (announcing and finding the server), nss-mdns (.local
 # names), GTK 4 and libadwaita, polkit.
-rpm -q python3 openssl libxcrypt avahi avahi-tools nss-mdns python3-gobject gtk4 libadwaita polkit iproute
-# Accounts and folders (stage S4): Samba runs in a container (podman,
-# quadlet), the NT hash for it comes from OpenSSL's legacy provider (MD4),
-# util-linux's nsenter switches the container's /data to read-only.
-rpm -q podman util-linux-core
+# The cache role also needs Podman (its containers), ca-certificates
+# (update-ca-trust on the devices) and flatpak.
+rpm -q python3 openssl libxcrypt avahi avahi-tools nss-mdns python3-gobject gtk4 libadwaita polkit iproute \
+    podman ca-certificates flatpak
+# Accounts and folders (stage S4): Samba runs in a container (quadlet), the
+# NT hash for it comes from OpenSSL's legacy provider (MD4), util-linux's
+# nsenter switches the container's /data to read-only.
+rpm -q util-linux-core
 printf '%s' password | iconv -t UTF-16LE | openssl dgst -md4 -provider legacy -provider default -r |
     grep -q '^8846f7eaee8fb117ad06bdd830b7586c '
 
 install -d -m 0755 "$libexec"
-for program in goldfish-server goldfish-server-client goldfish-server-admin goldfish-server-app \
+for program in goldfish-server goldfish-server-client goldfish-server-admin goldfish-server-app goldfish-cache-client \
     goldfish-server-session; do
     install -m 0755 "$src/$program" "$libexec/$program"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
-for module in goldfish_server goldfish_accounts goldfish_server_accounts goldfish_server_ui; do
+for module in goldfish_server goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_server_ui; do
     install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
 done
@@ -50,30 +53,51 @@ c.crypt_gensalt.argtypes = [ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p, ct
 h = c.crypt(b"x", c.crypt_gensalt(b"$y$", 0, None, 0))
 assert h.startswith(b"$y$") and c.crypt(b"x", h) == h'
 
-for unit in goldfish-server.service goldfish-server-client.service goldfish-server-session.socket \
-    goldfish-server-session@.service; do
+for unit in goldfish-server.service goldfish-server-client.service goldfish-cache-client.service \
+    goldfish-server-session.socket goldfish-server-session@.service; do
     install -D -m 0644 "$src/system/$unit" "/usr/lib/systemd/system/$unit"
 done
-systemctl enable goldfish-server.service goldfish-server-client.service goldfish-server-session.socket
-# The containers of the server's functions, as quadlet units; each image
-# exactly as pinned in containers.lock. Pulled only when the function is
-# switched on (goldfish-server starts the unit).
-while read -r unit image; do
-    case "$unit" in "" | "#"*) continue ;; esac
-    grep -qx "Image=$image" "$src/system/$unit" || {
-        echo "$unit does not use the image pinned in containers.lock ($image)" >&2
-        exit 1
-    }
-    install -D -m 0644 "$src/system/$unit" "/usr/share/containers/systemd/$unit"
-done < "$src/containers.lock"
-test -x /usr/lib/systemd/system-generators/podman-system-generator
-/usr/lib/systemd/system-generators/podman-system-generator --dryrun > /dev/null
+systemctl enable goldfish-server.service goldfish-server-client.service goldfish-cache-client.service \
+    goldfish-server-session.socket
 # Pairing and the report at every update check: after the check after boot
 # and after every download run ("Update now", "Check for updates now").
 for unit in goldfish-update-check.service goldfish-update.service; do
     install -D -m 0644 "$src/system/50-goldfish-server-report.conf" \
         "/usr/lib/systemd/system/${unit}.d/50-goldfish-server-report.conf"
 done
+
+# The caches: before every update check and download the list of caches
+# is brought up to date (the mirrors bootc tries).
+for unit in goldfish-update-check.service goldfish-update.service; do
+    install -D -m 0644 "$src/system/40-goldfish-cache.conf" \
+        "/usr/lib/systemd/system/${unit}.d/40-goldfish-cache.conf"
+done
+# The cache role's containers: quadlet units with the images pinned in
+# containers.lock (never enabled; goldfish-server starts them when the role
+# is switched on, which pulls their images), and their configuration.
+lock_value() {
+    local value
+    value=$(sed -n "s/^$1=//p" "$src/containers.lock")
+    [[ "$value" =~ ^[a-z0-9./-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$ ]] || {
+        echo "containers.lock: no pinned image for $1" >&2
+        exit 1
+    }
+    printf '%s' "$value"
+}
+install -d -m 0755 /usr/share/containers/systemd
+for name in zot nginx; do
+    sed "s|@IMAGE@|$(lock_value "$name")|" "$src/cache/goldfish-cache-$name.container" \
+        > "/usr/share/containers/systemd/goldfish-cache-$name.container"
+done
+# Samba of the accounts and folders (stage S4), started by goldfish-server.
+sed "s|@IMAGE@|$(lock_value samba)|" "$src/system/goldfish-samba.container" \
+    > /usr/share/containers/systemd/goldfish-samba.container
+install -D -m 0644 "$src/cache/nginx.conf" /usr/share/goldfish-server/cache/nginx.conf
+install -D -m 0644 "$src/cache/zot.json" /usr/share/goldfish-server/cache/zot.json
+install -m 0644 "$src/containers.lock" /usr/share/goldfish-server/containers.lock
+python3 -c 'import json, sys; json.load(open(sys.argv[1]))' /usr/share/goldfish-server/cache/zot.json
+# The quadlet generator must accept both units.
+QUADLET_UNIT_DIRS=/usr/share/containers/systemd /usr/libexec/podman/quadlet -dryrun > /dev/null
 
 # The app: polkit action for its root helper, menu entry, icon.
 install -D -m 0644 "$src/system/io.github.wi_wissen.GoldfishOS.server.policy" \

@@ -217,8 +217,8 @@ done
 vm_root server "systemctl status --no-pager goldfish-samba.service; podman ps -a; podman image ls --digests; ls -la /var/lib/goldfish-server /var/lib/goldfish-server/samba /var/srv/goldfish; journalctl --no-pager -u goldfish-samba.service | tail -n 40" > "$artifacts/s4-9-samba.txt" 2>&1 || true
 vm_ssh server "systemctl is-active goldfish-samba.service" > /dev/null || fail "goldfish-samba.service does not run (s4-9-samba.txt)"
 vm_ssh server "ss -ltn | grep -q ':445 '" || fail "nothing listens on 445 on the server (s4-9-samba.txt)"
-pinned=$(awk '$1 == "goldfish-samba.container" {print $2}' "$here/../../server/containers.lock")
-[ "$(vm_root server "podman inspect --format '{{.ImageName}}' goldfish-samba")" = "$pinned" ] ||
+pinned=$(sed -n 's/^samba=//p' "$here/../../server/containers.lock")
+[ "$(vm_root server "podman inspect --format '{{.ImageDigest}}' goldfish-samba")" = "${pinned##*@}" ] ||
     fail "the container does not run the pinned image ${pinned} (s4-9-samba.txt)"
 [ "$(vm_root server "stat -c '%U %a' /var/lib/goldfish-server/accounts.json /var/lib/goldfish-server/samba/config.json | sort -u")" = "root 600" ] ||
     fail "the account store or the Samba configuration is not root's with mode 0600 (s4-9-samba.txt)"

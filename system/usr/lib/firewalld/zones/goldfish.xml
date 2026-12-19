@@ -23,9 +23,10 @@
     key, see classroom/install.sh), only from private (local)
     networks. Nothing listens there without classroom.json, or on a
     teacher PC.
-  - The rules for port 47110/tcp: the school server (server/), the devices'
-    pairing and reports over HTTPS, only from private (local) networks.
-    Nothing listens there on a device without the school server role.
+  - The rules for ports 47110-47111/tcp: the school server and the caches
+    (server/), only from private (local) networks: 47110 the devices'
+    pairing and reports over HTTPS, 47111 the cache of the system image and
+    the apps (HTTPS). Nothing listens there on a device without a role.
   - Port 445/tcp (Samba of the school server) is not opened here: the
     school server adds it as runtime rules for private (local) networks
     while its role is on (server/goldfish_server_accounts.py, samba_port).
@@ -90,27 +91,27 @@
   </rule>
   <rule family="ipv4">
     <source address="10.0.0.0/8"/>
-    <port port="47110" protocol="tcp"/>
+    <port port="47110-47111" protocol="tcp"/>
     <accept/>
   </rule>
   <rule family="ipv4">
     <source address="172.16.0.0/12"/>
-    <port port="47110" protocol="tcp"/>
+    <port port="47110-47111" protocol="tcp"/>
     <accept/>
   </rule>
   <rule family="ipv4">
     <source address="192.168.0.0/16"/>
-    <port port="47110" protocol="tcp"/>
+    <port port="47110-47111" protocol="tcp"/>
     <accept/>
   </rule>
   <rule family="ipv6">
     <source address="fc00::/7"/>
-    <port port="47110" protocol="tcp"/>
+    <port port="47110-47111" protocol="tcp"/>
     <accept/>
   </rule>
   <rule family="ipv6">
     <source address="fe80::/10"/>
-    <port port="47110" protocol="tcp"/>
+    <port port="47110-47111" protocol="tcp"/>
     <accept/>
   </rule>
 </zone>
