@@ -52,6 +52,11 @@ work=$2
 artifacts=$work/artifacts
 mkdir -p "$artifacts"
 
+# shellcheck source=shell-crash.sh
+source "$(dirname "$0")/shell-crash.sh"
+# shellcheck source=no-desktop.sh
+source "$(dirname "$0")/no-desktop.sh"
+
 admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${admin_password}"
 pairing_key=$(openssl rand -base64 32)
@@ -98,8 +103,12 @@ wait_for_ssh() {
     tail -n 50 "$artifacts/serial-$1.log" || true
     fail "the $1 VM did not come up over SSH within 10 minutes"
 }
+# Waits for schule's graphical session on a VM. An ordering cycle of the units
+# fails at once (check_ordering_cycle); a timeout saves the state of the VM
+# and names the cause as far as the journal shows it (no_desktop_report).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
+    check_ordering_cycle "$1" vm_root "$1"
     while [ $SECONDS -lt $deadline ]; do
         session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
@@ -109,7 +118,8 @@ wait_for_desktop() {
         fi
         sleep 5
     done
-    fail "schule did not reach a graphical session on the $1 VM within 5 minutes"
+    screenshot "$1" "no-desktop-$1.png" || true
+    fail "schule did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
 }
 screenshot() { # VM FILE
     echo "screendump ${artifacts}/$2 -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null

@@ -123,6 +123,8 @@ mkdir -p "$artifacts"
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=shell-crash.sh
 source "$here/shell-crash.sh"
+# shellcheck source=no-desktop.sh
+source "$here/no-desktop.sh"
 
 registry_host=localhost:5000          # the registry as the runner sees it
 registry_guest=10.0.2.2:5000          # the same registry as the VM sees it (QEMU user network)
@@ -308,6 +310,7 @@ check_desktop_start() {
 # A crash of schule's GNOME Shell fails with the crash (check_shell_crash).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
+    check_ordering_cycle "" vm_root
     while [ $SECONDS -lt $deadline ]; do
         check_shell_crash
         session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
@@ -325,19 +328,11 @@ wait_for_desktop() {
     desktop_timeout_report
 }
 
-# Saves what is needed to find out why schule has no graphical session (the
-# whole journal of this boot, the sessions, the state of the units, a
-# screenshot) and fails with a summary of the state found.
+# Saves what is needed to find out why schule has no graphical session and
+# fails with the cause as far as the journal shows it (no_desktop_report).
 desktop_timeout_report() {
-    local sessions shell jobs failed
     screenshot no-desktop.png || true
-    vm_root "journalctl --no-pager -o short-monotonic -b" > "$artifacts/no-desktop-journal.log" 2>&1 || true
-    sessions=$(vm_ssh "loginctl list-sessions --no-legend" 2>&1 | tr '\n' ';' || true)
-    shell=$(vm_ssh "pgrep -a -u schule -f 'gnome-shell|gnome-session'" 2>&1 | tr '\n' ';' || true)
-    jobs=$(vm_root "systemctl list-jobs --no-legend" 2>&1 | tr '\n' ';' || true)
-    failed=$(vm_root "systemctl --failed --no-legend --plain" 2>&1 | awk '{print $1}' | tr '\n' ' ' || true)
-    vm_root "coredumpctl --no-pager list" > "$artifacts/no-desktop-coredumps.txt" 2>&1 || true
-    fail "schule did not reach a graphical session within 5 minutes; sessions: ${sessions:-none}; schule's shell processes: ${shell:-none}; open systemd jobs: ${jobs:-none}; failed units: ${failed:-none} (no-desktop.png, no-desktop-journal.log, no-desktop-coredumps.txt)"
+    fail "schule did not reach a graphical session within 5 minutes: $(no_desktop_report "" vm_root) (no-desktop.png)"
 }
 
 # Opens Device Info in the session of schule, takes a screenshot, closes it.
