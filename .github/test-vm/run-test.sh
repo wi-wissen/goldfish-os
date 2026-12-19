@@ -1329,12 +1329,13 @@ vm_root "firewall-cmd --get-default-zone; firewall-cmd --list-all; firewall-cmd 
 [ "$(vm_root "firewall-cmd --list-ports")" = "7236/tcp 7250/tcp" ] || fail "the firewall opens other ports than 7236/tcp and 7250/tcp"
 rich_rules=$(vm_root "firewall-cmd --list-rich-rules")
 # Five for Chromecast, five for the classroom management (47100/tcp,
-# classroom/), five for the school server (47110/tcp, server/).
+# classroom/), five for the school server (47110-47111/tcp: server and cache,
+# server/).
 if [ "$(grep -c . <<< "$rich_rules")" != 15 ] ||
     grep -v -e 'port port="32768-60999" protocol="tcp" accept' -e 'port port="47100" protocol="tcp" accept' \
-        -e 'port port="47110" protocol="tcp" accept' <<< "$rich_rules" ||
+        -e 'port port="47110-47111" protocol="tcp" accept' <<< "$rich_rules" ||
     [ "$(grep -c 'port port="47100" protocol="tcp" accept' <<< "$rich_rules")" != 5 ] ||
-    [ "$(grep -c 'port port="47110" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
+    [ "$(grep -c 'port port="47110-47111" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
     fail "the firewall has other rules than the five for Chromecast, the classroom management and the school server"
 fi
 [ "$(vm_root_succeeds "grep -q ssh /usr/lib/firewalld/zones/goldfish.xml")" = no ] || fail "the image's zone goldfish allows ssh"
