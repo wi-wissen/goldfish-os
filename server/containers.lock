@@ -1,10 +1,12 @@
-# Container images of the school server, pinned by digest (docs/SPEC.md,
-# "Version 4 feature: School server"). One line per image: the quadlet
-# unit in server/system/ and the image with its digest. A change of a pin
-# is one commit, made after the VM test has passed; server/install.sh
-# checks that each unit uses exactly the image listed here.
+# The container images of the school server feature, pinned by digest, so
+# that the VM test runs exactly what schools get. server/install.sh writes
+# them into the quadlet units (server/cache/*.container,
+# server/system/goldfish-samba.container). A change of a pin
+# is one commit, made after the VM test has passed with it.
 #
-# Pin a release tag's digest (Samba: v0.10, Samba 4.24.7, sambacc 0.10), never
-# one of the nightly tags: quay.io removes their older manifests within days,
-# and the pinned image could then no longer be pulled.
-goldfish-samba.container quay.io/samba.org/samba-server@sha256:cf0dbaead1fe21aa36206854d160905779b54fdd1d6fe5aa5cab550d1c84e5aa
+# NAME=IMAGE:TAG@sha256:DIGEST   (the digest of the multi-arch index)
+zot=ghcr.io/project-zot/zot:v2.1.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030
+nginx=docker.io/library/nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+# Samba: a release tag (v0.10: Samba 4.24.7, sambacc 0.10), never a nightly
+# tag: quay.io removes older nightly manifests within days.
+samba=quay.io/samba.org/samba-server:v0.10@sha256:cf0dbaead1fe21aa36206854d160905779b54fdd1d6fe5aa5cab550d1c84e5aa

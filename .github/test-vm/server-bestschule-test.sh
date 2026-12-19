@@ -61,10 +61,6 @@ bs_app() { # WAITING-SCREENSHOT RESULT-SCREENSHOT [OPTIONS]
 }
 
 log "S6: the stand-in for beste.schule"
-# The role again (S4 check 23 switched it off).
-printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "number": "01", "server": true}}' |
-    vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/s6-role-on.txt" 2>&1 ||
-    fail "the role Schulserver could not be switched on again (s6-role-on.txt)"
 for _ in $(seq 60); do vm_root server "test -S /run/goldfish-server/admin.sock" && break; sleep 2; done
 for file in beste-schule-standin.py bs-drive.py; do
     vm_root server "base64 -d > /root/$file <<< $(base64 -w0 "$here/$file")"

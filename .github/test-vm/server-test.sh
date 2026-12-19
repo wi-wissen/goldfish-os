@@ -490,7 +490,4 @@ pass "two switched-on school servers with the key (r12-01, r13-01): the device p
 # shellcheck source=server-accounts-test.sh
 source "$(dirname "$0")/server-accounts-test.sh"
 
-# shellcheck source=server-bestschule-test.sh
-source "$(dirname "$0")/server-bestschule-test.sh"
-
 echo "All school server checks passed (${passes} PASS)."

@@ -138,6 +138,19 @@ school_value() {
 
 log() { echo "==> $*"; }
 pass() { echo "PASS: $*"; }
+# A known upstream bug that is tolerated once, not hidden: a visible WARN
+# line, a GitHub warning annotation and a count in the summary.
+warnings=()
+warn() { echo "::warning::WARN: $*"; warnings+=("$*"); }
+
+# Known issues of apps at their start (check 17). Remove an entry in one
+# step when upstream fixes it.
+# org.gnome.NetworkDisplays aborts at about 4 % of its starts in libpulse
+# (https://github.com/wi-wissen/goldfish-os/issues/2): retried once.
+known_crash_app=org.gnome.NetworkDisplays
+known_crash_exe=/app/bin/gnome-network-displays
+known_crash_signature="Assertion 'c->defer_event == e' failed at ../src/pulsecore/socket-client.c"
+known_crash_issue=https://github.com/wi-wissen/goldfish-os/issues/2
 fail() {
     echo "::error::FAIL: $*"
     exit 1
@@ -1329,12 +1342,13 @@ vm_root "firewall-cmd --get-default-zone; firewall-cmd --list-all; firewall-cmd 
 [ "$(vm_root "firewall-cmd --list-ports")" = "7236/tcp 7250/tcp" ] || fail "the firewall opens other ports than 7236/tcp and 7250/tcp"
 rich_rules=$(vm_root "firewall-cmd --list-rich-rules")
 # Five for Chromecast, five for the classroom management (47100/tcp,
-# classroom/), five for the school server (47110/tcp, server/).
+# classroom/), five for the school server (47110-47111/tcp: server and cache,
+# server/).
 if [ "$(grep -c . <<< "$rich_rules")" != 15 ] ||
     grep -v -e 'port port="32768-60999" protocol="tcp" accept' -e 'port port="47100" protocol="tcp" accept' \
-        -e 'port port="47110" protocol="tcp" accept' <<< "$rich_rules" ||
+        -e 'port port="47110-47111" protocol="tcp" accept' <<< "$rich_rules" ||
     [ "$(grep -c 'port port="47100" protocol="tcp" accept' <<< "$rich_rules")" != 5 ] ||
-    [ "$(grep -c 'port port="47110" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
+    [ "$(grep -c 'port port="47110-47111" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
     fail "the firewall has other rules than the five for Chromecast, the classroom management and the school server"
 fi
 [ "$(vm_root_succeeds "grep -q ssh /usr/lib/firewalld/zones/goldfish.xml")" = no ] || fail "the image's zone goldfish allows ssh"
@@ -1436,18 +1450,49 @@ for app in "${app_ids[@]}"; do
     done
     running=$(as_schule "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
     echo "${app}: screen changed ${changed}; running: ${running}"
+    if ! grep -qw "$app" <<< "$running" && [ "$app" = "$known_crash_app" ]; then
+        app_unit="goldfish-test-app-${app//./-}.service"
+        app_exit=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -v 'COMMAND=' | grep -F '${app_unit}: Main process exited' | tail -n 1" || true)
+        known_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -v 'COMMAND=' | grep -F \"${known_crash_signature}\" | tail -n 1" || true)
+        if grep -q 'status=134' <<< "$app_exit" && [ -n "$known_abort" ]; then
+            echo "${app} aborted with the known libpulse assertion; starting it once more"
+            vm_root "systemctl --user --machine=schule@.host reset-failed ${app_unit}" > /dev/null 2>&1 || true
+            in_session "goldfish-test-app-${app//./-}" flatpak run "$app"
+            for wait in 10 10 10; do
+                sleep "$wait"
+                screenshot "app-${app}.png"
+                changed=$(image_tool changed "$artifacts/apps-baseline.png" "$artifacts/app-${app}.png")
+                awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' && break
+            done
+            running=$(as_schule "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
+            echo "${app} (second start): screen changed ${changed}; running: ${running}"
+            if grep -qw "$app" <<< "$running"; then
+                warn "known issue, see issues/2: ${app} aborted at its first start (${known_abort}), the second start runs (${known_crash_issue})"
+                known_crash_seen=1
+            fi
+        fi
+    fi
     if ! grep -qw "$app" <<< "$running"; then
         # Name the cause: the app's exit status and the line of its crash
         # (signal, the assertion it aborted on) from the journal.
         app_unit="goldfish-test-app-${app//./-}.service"
-        app_exit=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -F '${app_unit}: Main process exited' | tail -n 1" || true)
-        app_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -E 'Assertion|Aborting|dumped core' | tail -n 2 | tr '\\n' ' '" || true)
+        # sudo logs each of these commands with its pattern (COMMAND=...);
+        # those lines would match themselves and hide the real ones.
+        app_exit=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -v 'COMMAND=' | grep -F '${app_unit}: Main process exited' | tail -n 1" || true)
+        app_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -v 'COMMAND=' | grep -E 'Assertion|Aborting|dumped core' | tail -n 2 | tr '\\n' ' '" || true)
         fail "${app} is not running after the start; ${app_exit:-no exit status found}; ${app_abort:-no crash in the journal}"
     fi
     awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' || fail "${app} did not show a window (app-${app}.png)"
     close_app "$app"
 done
 coredumps=$(vm_root "coredumpctl --no-pager --no-legend list --since=@${coredump_since} 2> /dev/null" || true)
+# The one core dump of the known issue (see known_crash_app) is not counted
+# again; any other core dump fails.
+if [ -n "${known_crash_seen:-}" ]; then
+    known_dumps=$(grep -cF " ${known_crash_exe} " <<< "$coredumps" || true)
+    [ "$known_dumps" -le 1 ] || fail "${known_crash_app} crashed more than once: ${coredumps}"
+    coredumps=$(grep -vF " ${known_crash_exe} " <<< "$coredumps" || true)
+fi
 [ -z "$coredumps" ] || fail "an app crashed: ${coredumps}"
 # Apps that store a secret (through the secret portal) must not stop at a
 # password prompt: schule's login keyring is open without a password.
@@ -3525,6 +3570,10 @@ echo
 # The checks run with run_check went on after a failure: fail now (finish
 # lists them).
 [ "${#failed_checks[@]}" -eq 0 ] || exit 1
+if [ "${#warnings[@]}" -gt 0 ]; then
+    echo "${#warnings[@]} warning(s) for known issues:"
+    printf 'WARN: %s\n' "${warnings[@]}"
+fi
 if [ -n "${GOLDFISH_TEST_ONLY:-}" ]; then
     echo "The checks of ${GOLDFISH_TEST_ONLY} passed (only these groups ran)."
 else

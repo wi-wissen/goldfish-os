@@ -1,0 +1,17 @@
+# The caches a device uses for the system image and the apps
+# (server/goldfish-cache-client refresh) at every boot, once the network is
+# up and after the pairing with the school server: trust anchors, the
+# certificates for containers and the registries.conf.d mirrors. Does
+# nothing on a device that knows no cache (no server.json, no pairing).
+[Unit]
+Description=Find the Goldfish OS caches for the system image and the apps
+Wants=network-online.target
+After=network-online.target goldfish-server-client.service goldfish-server.service avahi-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish-server/goldfish-cache-client refresh
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target
