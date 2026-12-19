@@ -6,6 +6,12 @@ the password is asked for once per window.
 
     {"command": "devices"}  ->  {"devices": [...], "fingerprint": "..."}
 
+Every other command (accounts, groups, folders, storage; see
+goldfish_server_accounts.AccountService.admin) is passed on to the
+service over its local socket (/run/goldfish-server/admin.sock, root only)
+and answered as the service answers it; {"error": ...} if the service does
+not run.
+
 Each device: the inventory fields of goldfish_server.CSV_COLUMNS ("date":
 the day it was paired, "last_seen": ISO time in UTC) and "self" for the
 server itself. No token hash leaves this helper.
@@ -13,6 +19,7 @@ server itself. No token hash leaves this helper.
 
 import json
 import os
+import socket
 import sys
 
 sys.path.insert(0, "/usr/lib/goldfish")
@@ -42,12 +49,37 @@ def devices():
     return {"devices": result, "fingerprint": fingerprint}
 
 
+class Service:
+    """The connection to goldfish-server's admin socket, opened on first use."""
+
+    def __init__(self):
+        self.stream = None
+
+    def ask(self, request):
+        for attempt in (1, 2):
+            try:
+                if self.stream is None:
+                    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    connection.connect("/run/goldfish-server/admin.sock")
+                    self.stream = connection.makefile("rw", encoding="utf-8")
+                self.stream.write(json.dumps(request) + "\n")
+                self.stream.flush()
+                line = self.stream.readline()
+                if line:
+                    return json.loads(line)
+            except (OSError, ValueError):
+                pass
+            self.stream = None
+        return {"error": "Der Dienst des Schulservers läuft nicht.", "offline": True}
+
+
 def main():
     if os.geteuid() != 0:
         print("goldfish-server-admin must run as root.", file=sys.stderr)
         return 2
     # Tell the app that the password was accepted.
     print(json.dumps({"ready": True}), flush=True)
+    service = Service()
     for line in sys.stdin:
         try:
             request = json.loads(line)
@@ -55,6 +87,8 @@ def main():
             request = {}
         if request.get("command") == "devices":
             answer = devices()
+        elif isinstance(request.get("command"), str):
+            answer = service.ask(request)
         else:
             answer = {"error": "unknown command"}
         print(json.dumps(answer, ensure_ascii=False), flush=True)
