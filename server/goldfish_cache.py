@@ -63,7 +63,7 @@ CACHE_DATA = "/var/cache/goldfish-server"
 APPS_DATA = CACHE_DATA + "/apps"                      # nginx's proxy_cache
 IMAGE_DATA = CACHE_DATA + "/image"                    # zot's storage
 CACHE_STATUS = gs.STATE_DIR + "/cache-status.json"    # world-readable: Device setup shows it
-CACHES_ON_SERVER = gs.STATE_DIR + "/caches.json"      # on the school server: the announced caches
+CACHES_ON_SERVER = gs.STATE_DIR + "/caches.json"      # on the school server: the announced caches (world-readable)
 TEMPLATES = "/usr/share/goldfish-server/cache"
 UNITS = ("goldfish-cache-zot.service", "goldfish-cache-nginx.service")
 NGINX_UID = 101  # the user "nginx" of the nginx image: its workers write the app cache
@@ -341,7 +341,7 @@ def announce(device_id, entry):
     the caller. ENTRY: name, address, fingerprint, room."""
     data = announced_caches()
     data[device_id] = entry
-    fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
     os.replace(CACHES_ON_SERVER + ".new", CACHES_ON_SERVER)
@@ -350,7 +350,7 @@ def announce(device_id, entry):
 def withdraw(device_id):
     data = announced_caches()
     if data.pop(device_id, None) is not None:
-        fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
         os.replace(CACHES_ON_SERVER + ".new", CACHES_ON_SERVER)

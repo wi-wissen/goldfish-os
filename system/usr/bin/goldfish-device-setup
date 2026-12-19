@@ -102,6 +102,8 @@ SERVER_CHANGE = "/var/lib/goldfish-server/change.json"
 # (world-readable, written by goldfish-server and goldfish-cache-client).
 CACHE_USAGE = "/var/lib/goldfish-server/cache-status.json"
 CACHE_LIST = "/var/lib/goldfish/cache-status.json"
+# On the school server: the caches that announced themselves there.
+CACHES_ON_SERVER = "/var/lib/goldfish-server/caches.json"
 PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives") + (
     ("server",) if os.path.exists(SERVER_CLIENT) else ())
 # "Reset to default" per topic: (title, what the button does and what holds
@@ -833,6 +835,10 @@ class SetupWindow(Adw.ApplicationWindow):
         the one the apps come from has a check mark."""
         status = read_json(CACHE_LIST)
         caches = status.get("caches") or []
+        if self.roles.get("server"):
+            announced = read_json(CACHES_ON_SERVER)
+            caches = sorted((c for c in announced.values() if isinstance(c, dict)),
+                            key=lambda c: (str(c.get("room", "")), str(c.get("name", ""))))
         if not caches:
             return
         box = group(title=tr("Caches", "Zwischenspeicher"))
