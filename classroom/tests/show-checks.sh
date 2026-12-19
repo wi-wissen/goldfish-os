@@ -10,10 +10,10 @@ echo "== Bildschirm zeigen"
 install -m 0755 "$src/classroom/tests/fake-pkexec.py" /usr/local/bin/pkexec
 (python3 /usr/local/bin/pkexec serve > "$out/fake-pkexec.log" 2>&1 &)
 install -m 0644 "$src/classroom/io.github.wi_wissen.GoldfishOS.ClassroomShow.desktop" /usr/share/applications/
-id lehrer > /dev/null 2>&1 || useradd -u 1001 -m lehrer
-install -d -m 0700 -o lehrer -g lehrer /run/user/1001
-lehrer() { runuser -u lehrer -- env XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals "$@"; }
-lehrer dbus-daemon --session --address=unix:path=/run/user/1001/bus --fork
+id lehrer > /dev/null 2>&1 || useradd -u 1101 -m lehrer  # 1001 is anna of netdrives-smb-checks.sh
+install -d -m 0700 -o lehrer -g lehrer /run/user/1101
+lehrer() { runuser -u lehrer -- env XDG_RUNTIME_DIR=/run/user/1101 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1101/bus WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals "$@"; }
+lehrer dbus-daemon --session --address=unix:path=/run/user/1101/bus --fork
 (lehrer pipewire > "$out/pipewire-teacher.log" 2>&1 &)
 sleep 1
 (lehrer wireplumber > "$out/wireplumber-teacher.log" 2>&1 &)
@@ -25,7 +25,7 @@ done
 show_state=/tmp/show-app-state.json
 rm -f $show_state $show_state.cmd
 printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
-    "exec runuser -u lehrer -- env XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus WAYLAND_DISPLAY=wayland-0 LANG=de_DE.UTF-8 GDK_DEBUG=no-portals PATH=/usr/local/bin:/usr/bin GOLDFISH_CLASSROOM_TEST_STATE=$show_state $libexec/goldfish-classroom" > /tmp/show-app.sh
+    "exec runuser -u lehrer -- env XDG_RUNTIME_DIR=/run/user/1101 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1101/bus WAYLAND_DISPLAY=wayland-0 LANG=de_DE.UTF-8 GDK_DEBUG=no-portals PATH=/usr/local/bin:/usr/bin GOLDFISH_CLASSROOM_TEST_STATE=$show_state $libexec/goldfish-classroom" > /tmp/show-app.sh
 (unshare --uts sh /tmp/show-app.sh > "$out/show-app.log" 2>&1 &)
 show_cmd() { # command [seconds]
     rm -f $show_state.cmd
@@ -64,7 +64,7 @@ schule env WAYLAND_DISPLAY=wayland-0 "$libexec/goldfish-classroom-viewer" fullsc
 refused=$(schule python3 -c '
 import socket
 answers = []
-for path in ("/run/goldfish-classroom/view.sock", "/run/user/1001/goldfish-classroom-show.sock"):
+for path in ("/run/goldfish-classroom/view.sock", "/run/user/1101/goldfish-classroom-show.sock"):
     s = socket.socket(socket.AF_UNIX)
     try:
         s.connect(path)
