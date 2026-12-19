@@ -26,20 +26,10 @@ If the TPM no longer opens a file (cleared in the firmware, another main
 board), the file counts as missing: the device starts as one without it, and
 "Read from stick" in Device setup brings it back.
 
-An update keeps the previous system on the disk, and the device can start it
-again (rollback). A previous system that cannot read these files (one from
-before this feature, or one whose systemd is older than 262 while this one's
-is not: since 262 systemd-creds writes a form older versions do not read)
-would start without Wi-Fi, key and pairing. So nothing is encrypted while
-such a system is on the disk: the files stay plain until the update after,
-and are encrypted at the first boot then (goldfish-secrets.service).
-
 Only root can read or write secrets; for everyone else they are missing.
 """
 
-import glob
 import os
-import re
 import subprocess
 import sys
 
@@ -69,44 +59,6 @@ def has_tpm():
             return f.read().strip() == "2" and os.path.exists(TPM_DEVICE) and os.path.exists(CREDS)
     except OSError:
         return False
-
-
-# The systems on the disk (bootc/ostree deployments: the running one, the
-# previous one, a downloaded next one) and what tells that one reads the
-# encrypted files.
-DEPLOYMENTS = "/sysroot/ostree/deploy/*/deploy/*.[0-9]*"
-MODULE = "usr/lib/goldfish/goldfish_secrets.py"
-SYSTEMD_LIBRARY = "usr/lib64/systemd/libsystemd-shared-*.so"
-# systemd-creds of this version and later writes what earlier ones cannot read.
-SYSTEMD_NEW_FORM = 262
-
-
-def systemd_version(root):
-    """The major version of the systemd below ROOT, or 0."""
-    for path in glob.glob(os.path.join(root, SYSTEMD_LIBRARY)):
-        match = re.match(r"libsystemd-shared-(\d+)", os.path.basename(path))
-        if match:
-            return int(match.group(1))
-    return 0
-
-
-def every_system_reads(deployments=DEPLOYMENTS, own_root="/"):
-    """Whether every system on the disk reads what this one encrypts. False
-    also where no system is found: then nothing is known."""
-    roots = [path for path in glob.glob(deployments) if os.path.isdir(path)]
-    own = systemd_version(own_root)
-    for root in roots:
-        if not os.path.exists(os.path.join(root, MODULE)):
-            return False
-        if own >= SYSTEMD_NEW_FORM > systemd_version(root):
-            return False
-    return bool(roots)
-
-
-def can_encrypt():
-    """Encrypt on a device with a TPM 2.0, unless a system on the disk
-    could not read the result."""
-    return has_tpm() and every_system_reads()
 
 
 def _name(path):
@@ -193,7 +145,7 @@ def write(path, data, mode=0o600):
     """Store DATA (bytes) as the secret file PATH: encrypted where the
     device has a TPM 2.0, otherwise plain with MODE. Returns True if it was
     encrypted."""
-    sealed = encrypt(_name(path), data) if can_encrypt() else None
+    sealed = encrypt(_name(path), data) if has_tpm() else None
     if sealed is None:
         _write(path, data, mode)
         _remove(path + SUFFIX)
@@ -210,7 +162,7 @@ def remove(path):
 
 def migrate(path):
     """Encrypt a plain secret file of an installed device. True if done."""
-    if not can_encrypt() or not os.path.isfile(path):
+    if not has_tpm() or not os.path.isfile(path):
         return False
     with open(path, "rb") as f:
         data = f.read()
@@ -241,7 +193,7 @@ def wifi_write(text):
     """Store the connection goldfish-wifi (keyfile TEXT with the password).
     The caller reloads NetworkManager's connections."""
     data = text.encode()
-    sealed = encrypt(_name(WIFI_STORE), data) if can_encrypt() else None
+    sealed = encrypt(_name(WIFI_STORE), data) if has_tpm() else None
     if sealed is None:
         _write(WIFI_PLAIN, data, 0o600)
         _remove(WIFI_STORE + SUFFIX)
@@ -264,7 +216,7 @@ def wifi_boot():
     installed device, and give NetworkManager the encrypted one in memory.
     Returns what happened as text."""
     done = []
-    if can_encrypt() and os.path.isfile(WIFI_PLAIN):
+    if has_tpm() and os.path.isfile(WIFI_PLAIN):
         with open(WIFI_PLAIN, "rb") as f:
             data = f.read()
         sealed = encrypt(_name(WIFI_STORE), data)

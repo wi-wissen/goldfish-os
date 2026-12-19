@@ -35,11 +35,9 @@
 #      failed, Wi-Fi connection, school key and pairing count as missing;
 #      "Read from stick" brings all three back
 #   6. an installed device (r12-03, OLD_IMAGE, plain secrets) updates to
-#      IMAGE: while the previous system is OLD_IMAGE nothing is encrypted,
-#      and a rollback to OLD_IMAGE still has Wi-Fi, key and pairing
-#   7. after the next update (the previous system now reads encrypted
-#      files) the first boot encrypts all four, nothing plain is left as a
-#      file, and everything still works
+#      IMAGE: its first boot encrypts all four, nothing plain is left as a
+#      file, and everything still works. How many lines of the raw disk
+#      still hold a secret is recorded (old blocks may remain), not judged.
 #
 # No Wi-Fi network is joined: the VMs have no Wi-Fi card. What is proven is
 # that NetworkManager holds the connection with the right name and password.
@@ -289,7 +287,7 @@ sudo podman image exists "$old_image" || sudo podman pull "$old_image"
 sudo podman run --rm "$image" test -e /usr/lib/goldfish/goldfish_secrets.py || fail "${image} has no goldfish_secrets.py"
 if sudo podman run --rm "$old_image" test -e /usr/lib/goldfish/goldfish_secrets.py; then
     old_has_feature=yes
-    note "${old_image} already encrypts secrets: checks 6 and 7 run as an update between two such systems"
+    note "${old_image} already encrypts secrets: check 6 runs as an update between two such systems"
 else
     old_has_feature=no
 fi
@@ -394,8 +392,6 @@ pass "without a TPM (r12-01): the secrets are plain files of root as before, the
 log "r12-02: Read from stick"
 status_of device | tee "$artifacts/2-status-before.txt"
 grep -q -x 'TPM 2.0: yes' "$artifacts/2-status-before.txt" || fail "r12-02 does not see its TPM 2.0 (2-status-before.txt)"
-grep -q 'Every system on the disk reads encrypted secrets: yes' "$artifacts/2-status-before.txt" ||
-    fail "r12-02 does not find its own system on the disk (2-status-before.txt)"
 read_stick device > "$artifacts/2-read-stick-device.txt" 2>&1 || fail "Read from stick failed on r12-02 (2-read-stick-device.txt)"
 [ "$(grep -c 'encrypted with the TPM' "$artifacts/2-read-stick-device.txt")" -ge 3 ] ||
     fail "Read from stick did not encrypt Wi-Fi connection, classroom.json and server.json (2-read-stick-device.txt)"
@@ -505,53 +501,26 @@ log "r12-03: update to the image under test"
 update_to "$image"
 new_version=$(version_of old)
 wait_for_desktop old
-status_of old | tee "$artifacts/6-status-after-update.txt"
+status_of old | tee "$artifacts/6-status.txt"
 vm_root old "journalctl -b --no-pager -o cat -u goldfish-secrets.service" | tee "$artifacts/6-secrets-service.txt"
 if [ "$old_has_feature" = no ]; then
     [ "$new_version" != "$old_version" ] || fail "r12-03 still runs ${old_version}"
-    grep -q 'Every system on the disk reads encrypted secrets: no' "$artifacts/6-status-after-update.txt" ||
-        fail "with the previous image on the disk the status should say that not every system reads encrypted secrets"
-    [ "$(grep -c ': plain$' "$artifacts/6-status-after-update.txt")" = 4 ] || fail "the secrets were encrypted although the previous system cannot read them (6-status-after-update.txt)"
-    check_working old "$plain_wifi" "after the update, previous system on the disk"
-    pass "updated from ${old_version} to ${new_version} on a device with a TPM: while the previous system is on the disk, the secrets stay plain and everything works"
-    log "r12-03: rollback to the previous system"
-    vm_root old "bootc rollback" > "$artifacts/6-rollback.txt" 2>&1 || fail "bootc rollback failed (6-rollback.txt)"
-    reboot_vm old
-    [ "$(version_of old)" = "$old_version" ] || fail "after the rollback ${old_version} does not run"
-    check_working old "$plain_wifi" "after a rollback to the previous system"
-    pass "rollback to ${old_version}: it still has Wi-Fi connection, school key and pairing"
-    vm_root old "bootc rollback" >> "$artifacts/6-rollback.txt" 2>&1 || fail "the second bootc rollback failed (6-rollback.txt)"
-    reboot_vm old
-    [ "$(version_of old)" = "$new_version" ] || fail "back from the rollback ${new_version} does not run"
-else
-    note "checks of the plain time and the rollback skipped: ${old_image} already encrypts"
+    [ "$(grep -c 'encrypted with the TPM\|Wi-Fi connection encrypted' "$artifacts/6-secrets-service.txt")" = 4 ] ||
+        fail "the first boot after the update did not encrypt the four plain secrets (6-secrets-service.txt)"
 fi
-
-# --- 7. The next update: now everything is encrypted ------------------------------------------
-
-log "r12-03: the next update"
-mkdir -p "$work/next"
-printf 'FROM %s\nRUN touch /usr/share/goldfish/test-next-update\n' "$image" > "$work/next/Containerfile"
-sudo podman build -q -t localhost/goldfish-os-next:test "$work/next" > /dev/null
-update_to localhost/goldfish-os-next:test
-wait_for_desktop old
-vm_root old "test -e /usr/share/goldfish/test-next-update" || fail "r12-03 does not run the next update"
-status_of old | tee "$artifacts/7-status.txt"
-vm_root old "journalctl -b --no-pager -o cat -u goldfish-secrets.service" | tee "$artifacts/7-secrets-service.txt"
-grep -q 'Every system on the disk reads encrypted secrets: yes' "$artifacts/7-status.txt" || fail "after the next update a system on the disk still cannot read encrypted secrets (7-status.txt)"
-[ "$(grep -c ': encrypted$' "$artifacts/7-status.txt")" = 4 ] || fail "after the next update not all four secrets are encrypted (7-status.txt)"
-check_working old /run/NetworkManager/system-connections/goldfish-wifi.nmconnection "after the next update"
+[ "$(grep -c ': encrypted$' "$artifacts/6-status.txt")" = 4 ] || fail "after the update not all four secrets are encrypted (6-status.txt)"
+check_working old /run/NetworkManager/system-connections/goldfish-wifi.nmconnection "after the update"
 vm_root old "test ! -e /etc/goldfish/config/classroom.json && test ! -e /etc/goldfish/config/server.json &&
-    test ! -e /var/lib/goldfish/server/pairing.json && test ! -e $plain_wifi" || fail "a plain secret file is left after the migration"
-pass "after the next update the first boot encrypted all four secrets of the installed device; no plain file is left; Wi-Fi connection, school key and pairing work"
+    test ! -e /var/lib/goldfish/server/pairing.json && test ! -e $plain_wifi" || fail "a plain secret file is left after the update"
+pass "an installed device with plain secrets, updated from ${old_version} to ${new_version}: the first boot encrypted all four; no plain file is left; Wi-Fi connection, school key and pairing work"
 old_token=$(token_of old)
 echo "::add-mask::${old_token}"
 stop_vm old
 {
     for secret in wifi_password school_line pairing_key old_token; do
-        echo "$secret: $(hits "$work/disk-old.raw" "${!secret}") lines on the disk of r12-03 after the migration"
+        echo "$secret: $(hits "$work/disk-old.raw" "${!secret}") lines on the disk of r12-03 after the update"
     done
-} | tee "$artifacts/7-raw-disk.txt"
-note "raw disk of the migrated r12-03 (plain before; old blocks may remain): $(tr '\n' ';' < "$artifacts/7-raw-disk.txt")"
+} | tee "$artifacts/6-raw-disk.txt"
+note "raw disk of the updated r12-03 (plain before; old blocks may remain): $(tr '\n' ';' < "$artifacts/6-raw-disk.txt")"
 
 echo "All ${passes} checks passed."

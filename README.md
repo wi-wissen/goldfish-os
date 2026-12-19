@@ -1182,7 +1182,8 @@ switch off booting from USB, see [Known limits](#known-limits).
 
 The admin password is on a device only as hashes (`/etc/shadow`, the boot menu's
 `/boot/grub2/user.cfg`). Not encrypted: what only a school server holds (accounts,
-Samba's database, TLS keys, the pupils' files) and the SSH host key.
+Samba's database, TLS keys, the pupils' files), which is why the school server belongs
+in a locked room, and the SSH host key.
 
 - **How.** `systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=`, systemd's own tool,
   in `goldfish_secrets.py` (`/usr/lib/goldfish/`), which all programs read and write
@@ -1193,15 +1194,10 @@ Samba's database, TLS keys, the pupils' files) and the SSH host key.
   passwords and keys for the first boot to the new disk only in encrypted form.
   Without one they are plain until the first boot has applied them, which overwrites
   and removes them.
-- **Devices that are already installed** are changed over by themselves, at a boot
-  after an update: the plain files are encrypted, overwritten and removed. Blocks of
+- **Devices that are already installed** are changed over by themselves, at the first
+  boot after the update: the plain files are encrypted, overwritten and removed. Blocks of
   the earlier plain files may remain on the disk; for certainty, install the device
   again or change the Wi-Fi password and the keys.
-- **Not at the first boot after the update.** An update keeps the previous system on
-  the disk, and the device can start it again. While that previous system could not
-  read encrypted files (it is from before this feature, or its systemd is older than
-  262 while the new one's is not), the files stay plain; they are encrypted at the
-  first boot after the update that follows.
 - **If the TPM is lost** (cleared in the firmware settings, which some firmware updates
   also do, or a new main board): the device starts normally, but without Wi-Fi, school
   key and pairing. Sign in as `admin` (that password is not affected), plug in the
