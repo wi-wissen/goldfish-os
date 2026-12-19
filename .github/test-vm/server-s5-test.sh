@@ -458,7 +458,7 @@ s5_wake device
 screenshot device klassenraum-polkit-dialog.png
 s5_app_state | jq -e '.ready != true' > /dev/null || fail "Klassenraum opened on r12-02 without the admin password ($(s5_app_state))"
 dialog=no
-for word in Legitimierung Passwort Authentication Password; do
+for word in erforderlich Anmeldung Admin Passwort; do
     python3 "$here/netdrives-tool.py" text "$artifacts/klassenraum-polkit-dialog.png" "$word" > /dev/null 2>&1 && dialog=yes && break
 done
 [ "$dialog" = yes ] || fail "GNOME's password dialog of polkit is not on r12-02's screen (klassenraum-polkit-dialog.png)"
