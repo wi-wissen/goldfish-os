@@ -24,6 +24,9 @@ Volume=/var/lib/goldfish-server/tls/cache.key:/tls/cache.key:ro,Z
 Volume=/var/cache/goldfish-server/apps:/var/cache/nginx/apps:Z
 
 [Service]
+# PartOf= passes a restart of goldfish-server.service on to this unit,
+# also when the role was just switched off.
+ExecCondition=/usr/libexec/goldfish-server/goldfish-server --has-role cache
 TimeoutStartSec=900
 Restart=on-failure
 RestartSec=30

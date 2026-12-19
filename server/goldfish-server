@@ -7,6 +7,9 @@ The roles come from device.json and the rule of server.json
     goldfish-server              serve (HTTPS on port 47110, mDNS announcement)
     goldfish-server --has-role   exit status 0 if this device has a role
                                  (the unit's ExecCondition)
+    goldfish-server --has-role cache
+                                 exit status 0 if this device is a cache
+                                 (the cache units' ExecCondition)
     goldfish-server --cleanup    withdraw the announcement and the app's menu
                                  entry (the unit's ExecStopPost)
 
@@ -594,6 +597,8 @@ def serve():
 def main(args):
     if args == ["--has-role"]:
         return 0 if roles() else 1
+    if args == ["--has-role", "cache"]:
+        return 0 if "cache" in roles() else 1
     if args == ["--cleanup"]:
         cleanup()
         return 0
