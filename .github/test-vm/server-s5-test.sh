@@ -339,6 +339,7 @@ grep -q "update check requested by the school server" "$artifacts/s5-8-update.tx
     fail "r12-03 did not start the update check (s5-8-update.txt)"
 
 log "Neu starten"
+vm_root second "ls -la --time-style=+%T /var/lib/goldfish/server; findmnt -T /var/lib/goldfish/server" > "$artifacts/s5-8-before-restart.txt" 2>&1 || true
 boot_before=$(s5_boot_id)
 s5_wake second
 started=$SECONDS
@@ -360,6 +361,7 @@ done
 vm_root second "journalctl -b -1 --no-pager -o short-monotonic -u goldfish-classroomd.service | tail -n 20" > "$artifacts/s5-8-reboot.txt" 2>&1 || true
 grep -q "notice shown to schule" "$artifacts/s5-8-reboot.txt" || fail "r12-03 did not log the notice (s5-8-reboot.txt)"
 wait_for_ssh second
+vm_root second "ls -la --time-style=+%T /var/lib/goldfish/server; journalctl -b --no-pager -o short-monotonic -u goldfish-classroom-prepare.service -u goldfish-server-client.service" > "$artifacts/s5-8-after-restart.txt" 2>&1 || true
 # The pupil side listens again only once the prepare service has run.
 for _ in $(seq 40); do
     vm_root second "systemctl is-active --quiet goldfish-classroom-ssh.socket && ss -ltn | grep -q ':47100 '" 2> /dev/null && break
