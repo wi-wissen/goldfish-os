@@ -24,6 +24,12 @@
         The same for a part of the picture only (pixels), so that text beside
         it (for example a web page behind a menu) does not run into the text
         that is to be read.
+    image-tool.py enlarge-changed BEFORE.png AFTER.png OUT.png
+        The part of AFTER that differs from BEFORE above the taskbar (a menu
+        that opened), in grey at three times its size. Text recognition on that part
+        alone reads the dimmed lines of a menu, which it drops now and then
+        on the whole screen with the wallpaper around them. Fails when
+        nothing changed.
     image-tool.py module-tint APP SCREENSHOT.png
         Prints how many pixels have the colour LibreOffice (26.8) paints
         behind the tabbed interface of APP (writer, calc or impress): the
@@ -71,6 +77,17 @@ def changed(before, after):
     return histogram[255] / (a.size[0] * a.size[1])
 
 
+def changed_part(before, after):
+    a = Image.open(before).convert("RGB")
+    b = Image.open(after).convert("RGB")
+    if a.size != b.size:
+        return None
+    width, height = a.size
+    difference = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0)
+    box = difference.crop((0, 0, width, height - 50)).getbbox()
+    return b.crop(box).convert("L") if box else None
+
+
 def name_of(rgb):
     # Close to one of the test colours only; the wallpaper's orange is not red.
     best, distance = "other", 60.0 ** 2 * 3
@@ -114,6 +131,11 @@ def main(args):
         width, height = image.size
         image = ImageOps.invert(image.crop((0, height - 50, width, height)))
         image.resize((width * 3, 150), Image.LANCZOS).save(args[2])
+    elif len(args) == 4 and args[0] == "enlarge-changed":
+        image = changed_part(args[1], args[2])
+        if image is None:
+            return 1
+        image.resize((image.size[0] * 3, image.size[1] * 3), Image.LANCZOS).save(args[3])
     elif len(args) == 3 and args[0] == "module-tint" and args[1] in MODULE_TINTS:
         print(module_tint(args[1], args[2]))
     else:
