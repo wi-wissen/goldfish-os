@@ -426,7 +426,8 @@ requests+=$(jq -nc --arg p "${first[cem.probe]}" '{command: "signin", username: 
 answers=$(helper "$requests")
 echo "$answers" > "$artifacts/17-lock.txt"
 locked_at=$SECONDS
-[ "$(jq -r .result <<< "$answers" | tr '\n' ' ')" = "wrong wrong wrong wrong wrong locked " ] ||
+# The fifth wrong password already answers "locked" (the block starts with it).
+[ "$(jq -r .result <<< "$answers" | tr '\n' ' ')" = "wrong wrong wrong wrong locked locked " ] ||
     fail "five wrong passwords did not block cem.probe (17-lock.txt)"
 bea=$(account_id bea.muster)
 reset=$(admin "$(jq -nc --arg id "$bea" '{command: "reset_password", id: $id}')")
