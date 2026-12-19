@@ -6,7 +6,9 @@
 [Unit]
 Description=Goldfish OS school server
 Wants=network-online.target
-After=network-online.target avahi-daemon.service goldfish-device-config.service
+After=network-online.target avahi-daemon.service goldfish-device-config.service firewalld.service
+# Restarted with firewalld, which forgets the runtime rule for Samba (445/tcp).
+PartOf=firewalld.service
 
 [Service]
 Type=simple

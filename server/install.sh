@@ -24,26 +24,41 @@ libexec=/usr/libexec/goldfish-server
 # (update-ca-trust on the devices) and flatpak.
 rpm -q python3 openssl libxcrypt avahi avahi-tools nss-mdns python3-gobject gtk4 libadwaita polkit iproute \
     podman ca-certificates flatpak
+# Accounts and folders (stage S4): Samba runs in a container (quadlet), the
+# NT hash for it comes from OpenSSL's legacy provider (MD4), util-linux's
+# nsenter switches the container's /data to read-only.
+rpm -q util-linux-core
+printf '%s' password | iconv -t UTF-16LE | openssl dgst -md4 -provider legacy -provider default -r |
+    grep -q '^8846f7eaee8fb117ad06bdd830b7586c '
 
 install -d -m 0755 "$libexec"
-for program in goldfish-server goldfish-server-client goldfish-server-admin goldfish-server-app goldfish-cache-client; do
+for program in goldfish-server goldfish-server-client goldfish-server-admin goldfish-server-app goldfish-cache-client \
+    goldfish-server-session; do
     install -m 0755 "$src/$program" "$libexec/$program"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
-install -D -m 0644 "$src/goldfish_server.py" /usr/lib/goldfish/goldfish_server.py
-install -D -m 0644 "$src/goldfish_cache.py" /usr/lib/goldfish/goldfish_cache.py
-python3 -c 'import sys; sys.path.insert(0, "/usr/lib/goldfish"); import goldfish_server, goldfish_cache'
+for module in goldfish_server goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_server_ui; do
+    install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
+    python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
+done
+# The first passwords: one German noun each, from the list in server/words/
+# (its licence is in server/words/LICENSE.md).
+install -D -m 0644 "$src/words/nouns-de.txt" /usr/share/goldfish-server/nouns-de.txt
+test "$(grep -c -E '^[A-Z][a-z]{3,7}$' /usr/share/goldfish-server/nouns-de.txt)" -ge 1000
 # libcrypt for the admin password check (yescrypt hashes of /etc/shadow).
+# shellcheck disable=SC2016 # Python code, not shell
 python3 -c 'import ctypes, ctypes.util; c = ctypes.CDLL(ctypes.util.find_library("crypt"))
 c.crypt.restype = c.crypt_gensalt.restype = ctypes.c_char_p
 c.crypt_gensalt.argtypes = [ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p, ctypes.c_int]
 h = c.crypt(b"x", c.crypt_gensalt(b"$y$", 0, None, 0))
 assert h.startswith(b"$y$") and c.crypt(b"x", h) == h'
 
-for unit in goldfish-server.service goldfish-server-client.service goldfish-cache-client.service; do
+for unit in goldfish-server.service goldfish-server-client.service goldfish-cache-client.service \
+    goldfish-server-session.socket goldfish-server-session@.service; do
     install -D -m 0644 "$src/system/$unit" "/usr/lib/systemd/system/$unit"
 done
-systemctl enable goldfish-server.service goldfish-server-client.service goldfish-cache-client.service
+systemctl enable goldfish-server.service goldfish-server-client.service goldfish-cache-client.service \
+    goldfish-server-session.socket
 # Pairing and the report at every update check: after the check after boot
 # and after every download run ("Update now", "Check for updates now").
 for unit in goldfish-update-check.service goldfish-update.service; do
@@ -74,6 +89,9 @@ for name in zot nginx; do
     sed "s|@IMAGE@|$(lock_value "$name")|" "$src/cache/goldfish-cache-$name.container" \
         > "/usr/share/containers/systemd/goldfish-cache-$name.container"
 done
+# Samba of the accounts and folders (stage S4), started by goldfish-server.
+sed "s|@IMAGE@|$(lock_value samba)|" "$src/system/goldfish-samba.container" \
+    > /usr/share/containers/systemd/goldfish-samba.container
 install -D -m 0644 "$src/cache/nginx.conf" /usr/share/goldfish-server/cache/nginx.conf
 install -D -m 0644 "$src/cache/zot.json" /usr/share/goldfish-server/cache/zot.json
 install -m 0644 "$src/containers.lock" /usr/share/goldfish-server/containers.lock
