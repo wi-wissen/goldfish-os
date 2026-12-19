@@ -44,7 +44,7 @@ p = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(48)), GdkPixbuf.Colorsp
 assert p.save_to_bufferv("jpeg", ["quality"], ["70"])[1][:2] == b"\xff\xd8"'
 
 # Power, internet block, drive lock, signs, Wake-on-LAN (stage 2).
-for module in goldfish_classroom_controls goldfish_classroom_layout goldfish_classroom_room goldfish_classroom_signs \
+for module in goldfish_classroom_controls goldfish_classroom_devices goldfish_classroom_layout goldfish_classroom_room goldfish_classroom_signs \
     goldfish_classroom_wol; do
     install -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "/usr/lib/goldfish/$module.py"
@@ -58,6 +58,19 @@ firewall-offline-cmd --info-policy goldfish-classroom-nointernet | grep -q "disa
 install -D -m 0644 "$src/system/90-goldfish-classroom-wol.conf" \
     /usr/lib/NetworkManager/conf.d/90-goldfish-classroom-wol.conf
 command -v ethtool ss firewall-cmd > /dev/null
+# The blocks for removable storage and media devices (added on 19 Dec 2026,
+# goldfish_classroom_devices.py): a polkit rule for udisks2's actions and a
+# udev rule against the "uaccess" of MTP and PTP devices, both written below
+# /run while the block is on. polkit reads /run/polkit-1/rules.d since
+# version 124; the directory is there from the start, so that polkit
+# watches it.
+rpm -q udisks2 acl systemd-udev libmtp gvfs-mtp gvfs-gphoto2
+command -v setfacl udevadm > /dev/null
+test -e /usr/lib/udev/rules.d/70-uaccess.rules -a -e /usr/lib/udev/rules.d/73-seat-late.rules
+grep -q 'RUN{builtin}+="uaccess"' /usr/lib/udev/rules.d/73-seat-late.rules
+polkit_version=$(rpm -q --qf '%{VERSION}' polkit)
+[ "${polkit_version%%.*}" -ge 124 ]
+install -D -m 0644 "$src/system/goldfish-classroom-blocks.tmpfiles" /usr/lib/tmpfiles.d/goldfish-classroom-blocks.conf
 
 # The pupil side: units, D-Bus policy, the system account and sshd's
 # configuration for the connections of controlling devices.
@@ -94,7 +107,7 @@ install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom-symbolic
     /usr/share/icons/hicolor/symbolic/apps/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg
 # The signs ("Melden"), for the app and the extension.
 install -m 0644 "$src"/icons/signs/*.svg /usr/share/icons/hicolor/symbolic/apps/
-# The blocks' own icon (the drives struck through), for the app and the extension.
+# The blocks' own icons (drives, USB stick, phone, struck through), for the app and the extension.
 install -m 0644 "$src"/icons/blocks/*.svg /usr/share/icons/hicolor/symbolic/apps/
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
