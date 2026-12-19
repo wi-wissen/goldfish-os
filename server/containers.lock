@@ -3,4 +3,8 @@
 # unit in server/system/ and the image with its digest. A change of a pin
 # is one commit, made after the VM test has passed; server/install.sh
 # checks that each unit uses exactly the image listed here.
-goldfish-samba.container quay.io/samba.org/samba-server@sha256:d597bb411c715308b933ca6bcb74c0c27cffd0433ea4d8ed243edb335f68980b
+#
+# Pin a release tag's digest (Samba: v0.10, Samba 4.24.7, sambacc 0.10), never
+# one of the nightly tags: quay.io removes their older manifests within days,
+# and the pinned image could then no longer be pulled.
+goldfish-samba.container quay.io/samba.org/samba-server@sha256:cf0dbaead1fe21aa36206854d160905779b54fdd1d6fe5aa5cab550d1c84e5aa

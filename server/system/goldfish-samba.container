@@ -3,7 +3,7 @@
 # project, configured only by the sambacc file goldfish-server writes, with
 # the folders in /var/srv/goldfish as /data. goldfish-server starts it when
 # the school server runs (the image is pulled then, never before) and has
-# no [Install] section. The image is pinned by digest; server/install.sh
+# no [Install] section. The image is pinned by digest (release v0.10); server/install.sh
 # checks the pin against server/containers.lock.
 [Unit]
 Description=Samba of the Goldfish OS school server
@@ -14,7 +14,7 @@ PartOf=goldfish-server.service
 
 [Container]
 ContainerName=goldfish-samba
-Image=quay.io/samba.org/samba-server@sha256:d597bb411c715308b933ca6bcb74c0c27cffd0433ea4d8ed243edb335f68980b
+Image=quay.io/samba.org/samba-server@sha256:cf0dbaead1fe21aa36206854d160905779b54fdd1d6fe5aa5cab550d1c84e5aa
 Network=host
 Volume=/var/lib/goldfish-server/samba:/etc/samba-container:ro,z
 Volume=/var/srv/goldfish:/data:z
