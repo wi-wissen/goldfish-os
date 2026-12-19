@@ -40,6 +40,8 @@
 #      with neither and Device setup says so
 #   9.-23. accounts, groups, folders, files and passwords (stage S4), see
 #      server-accounts-test.sh
+#   S5 1.-8. teacher permission and power (stage S5, a third VM as pupil
+#      device), see server-s5-test.sh
 #
 # Test-only changes as in migration-test.sh: serial console, SSH, the apps
 # are not installed. Screenshots and logs end up in WORKDIR/artifacts.
@@ -492,10 +494,17 @@ pass "two switched-on school servers with the key (r12-01, r13-01): the device p
 
 # --- Later stages -------------------------------------------------------------------------
 
-# shellcheck source=.github/test-vm/server-s2-test.sh
-. "$(dirname "$0")/server-s2-test.sh"
+# SERVER_STAGES=s5 (server-s5-only.sh): only the checks of stage S5 after
+# those of stage S1, to try them faster.
+if [ "${SERVER_STAGES:-all}" = all ]; then
+    # shellcheck source=.github/test-vm/server-s2-test.sh
+    . "$(dirname "$0")/server-s2-test.sh"
 
-# shellcheck source=server-accounts-test.sh
-source "$(dirname "$0")/server-accounts-test.sh"
+    # shellcheck source=server-accounts-test.sh
+    source "$(dirname "$0")/server-accounts-test.sh"
+fi
+
+# shellcheck source=server-s5-test.sh
+source "$(dirname "$0")/server-s5-test.sh"
 
 echo "All school server checks passed (${passes} PASS)."

@@ -16,6 +16,7 @@ the server refuses everything else.
 
     goldfish-server-app [--page NAME] [--export FILE] [--report FILE [--details NAME]]
                         [--import CSV] [--export-passwords FILE] [--print-passwords PDF]
+                        [--menu NAME] [--power ACTION NAME]
     goldfish-server-app --teacher [--report FILE] [--reset USERNAME]
 
 --page opens a page (geraete, konten, gruppen, ordner, speicher). --export
@@ -27,6 +28,14 @@ dialog with that file's preview; --export-passwords and --print-passwords
 open the password list for the whole school and write its CSV export or
 its printout as PDF. In teacher mode --reset sets a new password for the
 pupil USERNAME as its button does, and the report holds it (VM test).
+--menu opens the menu of the device NAME on the page Geräte; --power runs
+ACTION (wake, reboot, poweroff, update) for the device NAME as its menu
+does, confirmed, and the report holds the result (VM test).
+
+Power (stage S5, goldfish_server_classroom.py): each row's menu, and the
+header bar's menu for all devices shown (the filters make the selection):
+Einschalten, Neu starten, Ausschalten, Update jetzt laden. Restart and
+switch-off ask first; the devices show a notice for 60 seconds.
 """
 
 import json
@@ -57,6 +66,18 @@ CSS = b"""
 /* Monospace fonts look larger than the text font at the same size. */
 .goldfish-mono { font-family: monospace; font-size: 0.9em; }
 """
+POWER_TEXTS = {   # action: (menu entry, question verb, toast)
+    "wake": (("Switch on", "Einschalten"), None, ("Switched on", "Eingeschaltet")),
+    "reboot": (("Restart", "Neu starten"), ("restart", "neu starten"), ("Restarting in 60 seconds",
+                                                                        "Neustart in 60 Sekunden")),
+    "poweroff": (("Switch off", "Ausschalten"), ("switch off", "ausschalten"), ("Switching off in 60 seconds",
+                                                                             "Ausschalten in 60 Sekunden")),
+    "update": (("Load update now", "Update jetzt laden"), None, ("Update check started",
+                                                                  "Updatesuche gestartet")),
+}
+POWER_FAILURES = {"not_local": ("not in this network", "nicht in diesem Netz"),
+                  "no_mac": ("no MAC address", "keine MAC-Adresse"),
+                  "no_classroom": ("no classroom management", "keine Klassenraumsteuerung")}
 ROLE_NAMES = {"server": ("Server", "Server"), "cache": ("Cache", "Cache"), "teacher": ("Teacher PC", "Lehrerrechner")}
 
 
@@ -104,6 +125,9 @@ class ServerWindow(Adw.ApplicationWindow):
         self.helper = None
         self.helper_lock = threading.Lock()
         self.room_list, self.version_list = [], []
+        self.menu_name = (options or {}).get("menu")
+        self.power_option = (options or {}).get("power")
+        self.power_report = False
         self.authorize()
 
     # --- The root helper ---------------------------------------------------------
@@ -198,6 +222,11 @@ class ServerWindow(Adw.ApplicationWindow):
         reload_button = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=tr("Refresh", "Aktualisieren"))
         reload_button.connect("clicked", self.refresh)
         header.pack_end(reload_button)
+        power_action = Gio.SimpleAction.new("power", GLib.VariantType.new("(ss)"))
+        power_action.connect("activate", lambda _a, value: self.ask_power(*value.unpack()))
+        self.add_action(power_action)
+        header.pack_end(Gtk.MenuButton(icon_name="system-shutdown-symbolic", menu_model=self.power_menu(""),
+                                       tooltip_text=tr("Devices shown", "Angezeigte Geräte")))
 
         self.search = Gtk.SearchEntry(hexpand=True,
                                       placeholder_text=tr("Filter by name, room, model, MAC address …",
@@ -226,6 +255,7 @@ class ServerWindow(Adw.ApplicationWindow):
             ("last_seen", tr("Last seen", "Zuletzt gesehen"), False),
             ("image_version", tr("Version", "Version"), True),
             ("mac", tr("MAC address", "MAC-Adresse"), False),
+            ("menu", "", False),
         ]
         for key, title, expand in self.columns:
             factory = Gtk.SignalListItemFactory()
@@ -319,7 +349,24 @@ class ServerWindow(Adw.ApplicationWindow):
     # --- Rows ------------------------------------------------------------------------
 
     @staticmethod
+    def power_menu(name):
+        """Einschalten, Neu starten, Ausschalten | Update jetzt laden, for the
+        device NAME ("" for every device shown)."""
+        menu, first, second = Gio.Menu(), Gio.Menu(), Gio.Menu()
+        for action in ("wake", "reboot", "poweroff", "update"):
+            item = Gio.MenuItem.new(tr(*POWER_TEXTS[action][0]), None)
+            item.set_action_and_target_value("win.power", GLib.Variant("(ss)", (action, name)))
+            (second if action == "update" else first).append_item(item)
+        menu.append_section(None, first)
+        menu.append_section(None, second)
+        return menu
+
+    @staticmethod
     def setup_cell(_factory, item, key):
+        if key == "menu":
+            item.set_child(Gtk.MenuButton(icon_name="view-more-symbolic", valign=Gtk.Align.CENTER,
+                                          tooltip_text=tr("More", "Mehr"), css_classes=["flat"]))
+            return
         box = Gtk.Box(spacing=6)
         label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
         if key == "mac":
@@ -329,6 +376,8 @@ class ServerWindow(Adw.ApplicationWindow):
 
     @staticmethod
     def cell_text(device, key):
+        if key == "menu":
+            return ""
         if key == "last_seen":
             return seen_text(device.get("last_seen", ""))
         if key == "mac":
@@ -337,6 +386,14 @@ class ServerWindow(Adw.ApplicationWindow):
 
     def bind_cell(self, _factory, item, key):
         device = item.get_item().device
+        if key == "menu":
+            button = item.get_child()
+            button.set_menu_model(self.power_menu(device.get("name", "")))
+            button.set_visible(not device.get("self"))
+            if self.menu_name and device.get("name") == self.menu_name:
+                self.menu_name = None
+                GLib.timeout_add(800, lambda: button.popup() or GLib.SOURCE_REMOVE)
+            return
         box = item.get_child()
         label = box.get_first_child()
         while label.get_next_sibling() is not None:
@@ -389,7 +446,12 @@ class ServerWindow(Adw.ApplicationWindow):
         if self.export_file:
             self.write_csv(self.export_file)
             self.export_file = None
-        if self.report_file and self.start_page == "geraete":
+        if self.power_option:
+            action, name = self.power_option
+            self.power_option = None
+            self.power_report = bool(self.report_file)
+            self.ask_power(action, name, confirmed=True)
+        elif self.report_file and self.start_page == "geraete":
             GLib.timeout_add(1000, self.write_report)
         return GLib.SOURCE_REMOVE
 
@@ -407,6 +469,53 @@ class ServerWindow(Adw.ApplicationWindow):
                                 f"{long_ago} not seen for more than 7 days",
                                 f"{len(shown)} Geräte · {seen_today} heute gesehen · "
                                 f"{long_ago} länger als 7 Tage nicht gesehen"))
+
+    # --- Power ---------------------------------------------------------------------
+
+    def ask_power(self, action, name, confirmed=False):
+        names = [name] if name else [d.get("name", "") for d in self.shown() if not d.get("self")]
+        names = [n for n in names if n]
+        if not names:
+            return
+        verb = POWER_TEXTS[action][1]
+        if verb and not confirmed:
+            what = names[0] if len(names) == 1 else tr(f"{len(names)} devices", f"{len(names)} Geräte")
+            dialog = Adw.AlertDialog(heading=tr(f"{what.capitalize() if len(names) > 1 else what} {verb[0]}?",
+                                                f"{what} {verb[1]}?"))
+            dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+            dialog.add_response("go", tr(*POWER_TEXTS[action][0]))
+            dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_default_response("cancel")
+            dialog.connect("response", lambda _d, response: response == "go" and self.power(action, names))
+            dialog.present(self)
+            return
+        self.power(action, names)
+
+    def power(self, action, names):
+        def work():
+            try:
+                return self.ask({"command": "power", "action": action, "names": names})
+            except (OSError, ValueError):
+                return {"error": tr("The helper does not answer.", "Der Helfer antwortet nicht.")}
+
+        def done(answer):
+            results = answer.get("results", {})
+            failed = {n: r for n, r in results.items() if r != "ok"}
+            ok = len(results) - len(failed)
+            if "error" in answer:
+                text = answer["error"]
+            elif not failed:
+                text = (f"{names[0]}: " if len(names) == 1 else f"{ok} " + tr("devices", "Geräte") + ": ") \
+                    + tr(*POWER_TEXTS[action][2])
+            else:
+                text = "; ".join(f"{n}: " + tr(*POWER_FAILURES.get(r.split(":")[0], ("not reached", "nicht erreicht")))
+                                 for n, r in sorted(failed.items()))
+            self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=6))
+            if self.power_report:
+                with open(self.report_file, "w", encoding="utf-8") as f:
+                    json.dump({"power": action, "names": names, "answer": answer, "toast": text}, f,
+                              ensure_ascii=False)
+        ui.background(work, done)
 
     # --- Export ------------------------------------------------------------------------
 
@@ -508,7 +617,10 @@ def main():
         app.connect("activate", lambda app: ui.TeacherWindow(app, ask, report, option("--reset")).present())
         return app.run([sys.argv[0]])
     options = {"import": option("--import"), "export_passwords": option("--export-passwords"),
-               "print_passwords": option("--print-passwords")}
+               "print_passwords": option("--print-passwords"), "menu": option("--menu")}
+    if "--power" in args and args.index("--power") + 2 < len(args):
+        position = args.index("--power")
+        options["power"] = (args[position + 1], args[position + 2])
     app = Adw.Application(application_id=APP_ID)
     app.connect("activate", lambda app: ServerWindow(app, option("--export"), report, option("--details"),
                                                      option("--page") or "geraete",

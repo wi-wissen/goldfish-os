@@ -5,6 +5,11 @@ and talks to it over stdin and stdout, one JSON object per line, so that
 the password is asked for once per window.
 
     {"command": "devices"}  ->  {"devices": [...], "fingerprint": "..."}
+    {"command": "power", "action": "wake"|"reboot"|"poweroff"|"update",
+     "names": [...]}  ->  {"results": {name: "ok" | reason}}
+        (stage S5, goldfish_server_classroom.power): only devices with an
+        address in one of this server's networks ("not_local"), through
+        the classroom channel with the school's key
 
 Every other command (accounts, groups, folders, storage; see
 goldfish_server_accounts.AccountService.admin) is passed on to the
@@ -31,9 +36,10 @@ password) and exits:
     goldfish-server-admin backup
         the backup archive on stdout (tar, gzip): the server's settings
         as it hands them out (with the Wi-Fi password and the admin
-        password's hashes, so the archive is a secret) and the device list
-        with the devices' token hashes; not server.json, not the
-        certificate and key of this server
+        password's hashes, so the archive is a secret), the school's key of
+        classroom.json (the certificate authority of the teacher
+        permissions) and the device list with the devices' token hashes;
+        not server.json, not the certificate and key of this server
     goldfish-server-admin restore
         reads such an archive on stdin: applies its settings with
         goldfish-apply-setup --package, takes over its device list (so the
@@ -66,7 +72,7 @@ ARCHIVE_LIMIT = 64 * 1024 * 1024
 MANIFEST = "goldfish-backup.json"
 # The members of the archive in this form (settings and the device list;
 # a later stage adds accounts, groups and files).
-SETTING_MEMBERS = tuple(f"settings/{topic}.json" for topic in gs.DISTRIBUTED) + ("settings/wallpaper.jpg",)
+SETTING_MEMBERS = tuple(f"settings/{topic}.json" for topic in gs.BACKED_UP) + ("settings/wallpaper.jpg",)
 SERVER_MEMBERS = ("server/devices.json", "server/settings.json")
 
 
@@ -91,6 +97,22 @@ def devices():
     except OSError:
         fingerprint = ""
     return {"devices": result, "fingerprint": fingerprint}
+
+
+def power(request):
+    """Wake, restart, switch off or start the update check of the devices
+    named in REQUEST (goldfish_server_classroom.power). Never this server."""
+    try:
+        import goldfish_server_classroom as gsc
+    except ImportError:
+        return {"error": "Die Klassenraumsteuerung fehlt in diesem System."}
+    action, names = request.get("action"), request.get("names")
+    if action not in gsc.POWER_ACTIONS or not isinstance(names, list):
+        return {"error": "unknown command"}
+    if action != "wake" and gsc.school_key() is None:
+        return {"error": "classroom.json fehlt auf dem Server."}
+    chosen = [d for d in devices()["devices"] if d.get("name") in names and not d.get("self")]
+    return {"results": gsc.power(chosen, action)}
 
 
 class Service:
@@ -186,7 +208,7 @@ def add_member(archive, name, data, mode=0o600):
 
 def backup(out):
     school_server_role()
-    files, wallpaper = gs.school_settings(config)
+    files, wallpaper = gs.school_settings(config, gs.BACKED_UP)
     try:
         with open(gs.DEVICES, encoding="utf-8") as f:
             devices = json.load(f)
@@ -254,7 +276,7 @@ def restore(data):
                 with os.fdopen(fd, "wb") as f:
                     f.write(content)
         try:
-            package = config.read_package(directory, gs.DISTRIBUTED)
+            package = config.read_package(directory, gs.BACKED_UP)
         except config.ConfigError as error:
             raise Failure(f"The settings of the backup cannot be used: {error}") from error
         # The service keeps the device list in memory: stop it while the
@@ -326,6 +348,8 @@ def main():
             request = {}
         if request.get("command") == "devices":
             answer = devices()
+        elif request.get("command") == "power":
+            answer = power(request)
         elif isinstance(request.get("command"), str):
             answer = service.ask(request)
         else:

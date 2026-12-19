@@ -18,6 +18,8 @@ on:
     paths:
       - "server/**"
       - "netdrives/**"
+      - "classroom/**"
+      - "build/86-classroom.sh"
       - "system/**"
       - "build/87-server.sh"
       - ".github/test-vm/server*"

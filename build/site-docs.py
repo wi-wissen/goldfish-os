@@ -496,6 +496,11 @@ T["classroom"] = {
                 "The <strong>teacher PC</strong> of a room is the device with the switch <strong>Lehrerrechner</strong> on the page <em>Device</em> of Device setup (then press <em>Apply</em>), or with <code>\"role\": \"teacher\"</code> in <a href=\"../device/\"><code>device.json</code></a> on a stick for that one device. On the teacher PC the app <em>Klassenraum</em> opens <strong>without a password</strong>, and the teacher PC itself does not appear among the devices.",
                 "On <strong>every other device</strong> with the school key the app asks for the <strong>admin password</strong>, every time; nothing is remembered. Devices without <code>classroom.json</code> have no app <em>Klassenraum</em>, are not announced in the network and cannot be reached.",
             ]),
+            ("With a school server", [
+                "In a school with a <a href=\"../server/\">school server</a>, put <code>classroom.json</code> on the school server too (on its stick, or <em>Read from stick</em> there). Then the <strong>school key stays on the server</strong>: at their next report the other devices get only its public half and a certificate for their name from the server, and they delete a key that came from a stick. The sticks may still carry the file.",
+                "A <strong>Lehrer:in</strong> who signs in with <em>Meine Dateien</em> on any device of the school gets the permission for <em>Klassenraum</em> on that device without the admin password, until signing out, at the latest until midnight. Schüler:innen get no permission. A teacher PC gets it at every start and every update check.",
+                "On the school server, the page <em>Geräte</em> of the app <em>Schulserver</em> switches devices on, restarts them, switches them off and loads updates (<em>Update jetzt laden</em>); a restart or switch-off is announced on the device 60 seconds before.",
+            ]),
         ],
         "without": "No classroom management: no app Klassenraum, the device is not announced in the network, cannot be viewed, controlled, locked or switched, and shows no indicator.",
         "keys": [
@@ -520,6 +525,11 @@ T["classroom"] = {
             ("Der Lehrerrechner und wer die App öffnen darf", [
                 "Der <strong>Lehrerrechner</strong> eines Raums ist das Gerät mit dem Schalter <strong>Lehrerrechner</strong> auf der Seite <em>Gerät</em> der Geräte-Einrichtung (danach <em>Übernehmen</em> drücken), oder mit <code>\"role\": \"teacher\"</code> in <a href=\"../device/\"><code>device.json</code></a> auf einem Stick für dieses eine Gerät. Auf dem Lehrerrechner öffnet sich die App <em>Klassenraum</em> <strong>ohne Passwort</strong>, und der Lehrerrechner selbst erscheint nicht unter den Geräten.",
                 "Auf <strong>jedem anderen Gerät</strong> mit dem Schulschlüssel fragt die App nach dem <strong>Admin-Passwort</strong>, jedes Mal; nichts wird gemerkt. Geräte ohne <code>classroom.json</code> haben keine App <em>Klassenraum</em>, melden sich nicht im Netz an und sind nicht erreichbar.",
+            ]),
+            ("Mit einem Schulserver", [
+                "In einer Schule mit <a href=\"../server/\">Schulserver</a> gehört <code>classroom.json</code> auch auf den Schulserver (auf seinen Stick, oder dort <em>Vom Stick einlesen</em>). Dann <strong>bleibt der Schulschlüssel auf dem Server</strong>: Die anderen Geräte bekommen bei ihrer nächsten Meldung nur seine öffentliche Hälfte und ein Zertifikat für ihren Namen vom Server und löschen einen Schlüssel, der von einem Stick kam. Die Sticks dürfen die Datei weiter enthalten.",
+                "Eine <strong>Lehrer:in</strong>, die sich auf einem Gerät der Schule mit <em>Meine Dateien</em> anmeldet, bekommt auf diesem Gerät die Berechtigung für <em>Klassenraum</em> ohne Admin-Passwort, bis zur Abmeldung, spätestens bis Mitternacht. Schüler:innen bekommen keine Berechtigung. Ein Lehrerrechner bekommt sie bei jedem Start und jeder Updatesuche.",
+                "Auf dem Schulserver schaltet die Seite <em>Geräte</em> der App <em>Schulserver</em> Geräte ein, startet sie neu, schaltet sie aus und lädt Updates (<em>Update jetzt laden</em>); ein Neustart oder Ausschalten wird auf dem Gerät 60 Sekunden vorher angekündigt.",
             ]),
         ],
         "without": "Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an, lässt sich weder ansehen, steuern, sperren noch schalten und zeigt keine Anzeige.",

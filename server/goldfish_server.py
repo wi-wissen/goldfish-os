@@ -81,10 +81,14 @@ STATUS = "/var/lib/goldfish/server-status.json"  # world-readable, no secrets: f
 CLIENT_SETTINGS = CLIENT_DIR + "/settings.json"  # the ETag and what was applied of the server's settings
 
 # --- What the school server distributes ----------------------------------------------
-# The topics of the configuration package a school server hands out (the
-# school key of classroom.json only until the server issues teacher
-# permissions, a later stage). Never device.json and server.json.
-DISTRIBUTED = ("network", "apps", "desktop", "rooms", "netdrives", "classroom", "admin")
+# The topics of the configuration package a school server hands out. Never
+# device.json and server.json; never classroom.json: since stage S5 the
+# server keeps the school's key and issues teacher permissions and host
+# certificates instead (goldfish_server_classroom.py).
+DISTRIBUTED = ("network", "apps", "desktop", "rooms", "netdrives", "admin")
+# What the backup of the school server holds: the same, and the school's key,
+# so that a new server restored from it can issue the same permissions.
+BACKED_UP = DISTRIBUTED + ("classroom",)
 SHADOW = "/etc/shadow"
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
 WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"
@@ -513,14 +517,14 @@ def admin_hashes():
     return admin
 
 
-def school_settings(config):
+def school_settings(config, topics=DISTRIBUTED):
     """The settings this school server hands out: ({topic: data}, path of
     the wallpaper or None). network.json carries the password of the
     server's own Wi-Fi connection ("" for an open network). Root only."""
     import copy
     files = {}
     wallpaper = None
-    for topic in DISTRIBUTED:
+    for topic in topics:
         if topic == "admin":
             data = admin_hashes()
         else:
