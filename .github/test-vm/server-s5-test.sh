@@ -138,7 +138,7 @@ if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"'
 fi
 wait_for_desktop device
 s5_stick device > "$artifacts/s5-0-stick-device.txt" 2>&1 || fail "Read from stick failed on r12-02 (s5-0-stick-device.txt)"
-vm_root device "test -s /etc/goldfish/config/classroom.json && test -s /run/goldfish-classroom/key" ||
+vm_root device "test -s /run/goldfish-classroom/key" ||
     fail "the stick's classroom.json did not arrive on r12-02 (s5-0-stick-device.txt)"
 vm_root device "base64 -d > /root/server-session-probe.py <<< $(base64 -w0 "$here/server-session-probe.py")"
 vm_root device "base64 -d > /root/classroom-probe.py <<< $(base64 -w0 "$here/classroom-probe.py")"
@@ -151,7 +151,7 @@ wait_for_ssh second
 s5_apply second '{"device": {"version": 1, "room": "r12", "number": "03", "server": false}}' > "$artifacts/s5-0-pupil.txt" 2>&1 ||
     fail "r13-01 could not be set up as r12-03 (s5-0-pupil.txt)"
 s5_stick second >> "$artifacts/s5-0-pupil.txt" 2>&1 || fail "Read from stick failed on r12-03 (s5-0-pupil.txt)"
-vm_root second "test -s /etc/goldfish/config/classroom.json && test -s /run/goldfish-classroom/key" ||
+vm_root second "test -s /run/goldfish-classroom/key" ||
     fail "the stick's classroom.json did not arrive on r12-03 (s5-0-pupil.txt)"
 vm_root second "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json; systemctl reboot" > /dev/null 2>&1 || true
 sleep 30
@@ -167,12 +167,12 @@ for vm in device second; do
     vm_root "$vm" "/usr/libexec/goldfish-server/goldfish-server-client report" > "$artifacts/s5-1-report-$vm.txt" 2>&1 ||
         fail "the report of ${vm} failed (s5-1-report-$vm.txt)"
     vm_root "$vm" "jq -r .name /var/lib/goldfish/server/pairing.json" | grep -qx r12-01 || fail "${vm} is not paired with r12-01 (s5-1-report-$vm.txt)"
-    vm_root "$vm" "grep -qF -- $(printf '%q' "$key_line") /etc/goldfish/config/classroom.json && grep -qF -- $(printf '%q' "$key_line") /run/goldfish-classroom/key" ||
+    vm_root "$vm" "ls /etc/goldfish/config/classroom.json* > /dev/null && grep -qF -- $(printf '%q' "$key_line") /run/goldfish-classroom/key" ||
         fail "${vm} does not hold the school key after its report (s5-1-report-$vm.txt)"
-    [ "$(vm_root "$vm" "stat -c '%U %a' /run/goldfish-classroom/key /etc/goldfish/config/classroom.json" | tr '\n' ' ')" = "root 600 root 600 " ] ||
+    [ "$(vm_root "$vm" "stat -c '%U %a' /run/goldfish-classroom/key /etc/goldfish/config/classroom.json*" | tr '\n' ' ')" = "root 600 root 600 " ] ||
         fail "the school key on ${vm} is not root only"
     vm_root "$vm" "runuser -u schule -- cat /run/goldfish-classroom/key" > /dev/null 2>&1 && fail "schule reads the school key on ${vm}"
-    vm_root "$vm" "runuser -u schule -- cat /etc/goldfish/config/classroom.json" > /dev/null 2>&1 && fail "schule reads classroom.json on ${vm}"
+    vm_root "$vm" "runuser -u schule -- cat /etc/goldfish/config/classroom.json*" > /dev/null 2>&1 && fail "schule reads classroom.json on ${vm}"
     vm_root "$vm" "test ! -e /var/lib/goldfish/server/classroom.json" || fail "${vm} keeps something issued by the server for the classroom"
     [ "$(vm_ssh "$vm" "cut -d' ' -f1-2 /etc/goldfish/classroom/school.pub")" = "$school_public" ] ||
         fail "the classroom management of ${vm} does not use the school's public key"

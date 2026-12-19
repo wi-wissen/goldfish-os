@@ -23,7 +23,7 @@
 [Unit]
 Description=Apply the device settings from the installation
 ConditionPathExists=/var/lib/goldfish/setup
-After=local-fs.target systemd-sysusers.service
+After=local-fs.target systemd-sysusers.service tpm2.target
 Before=NetworkManager.service systemd-user-sessions.service display-manager.service goldfish-device-config.service
 OnFailure=goldfish-boot-failure@%N.service
 

@@ -324,7 +324,8 @@
           </div>
           <div class="card">
             <h3>Lock the firmware</h3>
-            <p>The disk is not encrypted: anyone who starts a computer from their own USB stick can read what is stored on it, the Wi-Fi password included. Whoever cares about this sets a firmware (BIOS/UEFI) password on every device once it is installed, switches off booting from USB and from the network, and keeps Secure Boot on. This does not protect a disk that is taken out of the computer.</p>
+            <p>Anyone who starts a computer from their own USB stick can read what is stored on it, the Wi-Fi password included. Whoever cares about this sets a firmware (BIOS/UEFI) password on every device once it is installed, switches off booting from USB and from the network, and keeps Secure Boot on.</p>
+            <p>A disk that is taken out of the computer gives away no passwords or keys if the computer has a TPM 2.0: Goldfish OS encrypts them with it by itself. Without a TPM 2.0 they are readable on a removed disk.</p>
           </div>
           <div class="card">
             <h3>Change settings later</h3>

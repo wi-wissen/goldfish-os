@@ -146,8 +146,8 @@ def keep(address, fingerprint, pem, data, how):
         f.write(pem)
     os.chmod(gs.PAIRED_CERT + ".new", 0o600)
     os.replace(gs.PAIRED_CERT + ".new", gs.PAIRED_CERT)
-    write_json(gs.PAIRING, {"kind": kind, "address": address, "fingerprint": fingerprint, "token": token,
-                            "name": name, "paired": now(), "by": how}, 0o600)
+    gs.write_pairing({"kind": kind, "address": address, "fingerprint": fingerprint, "token": token,
+                            "name": name, "paired": now(), "by": how})
     status(kind=kind, address=address, fingerprint=fingerprint, name=name, paired=now(), by=how,
            last_report=None, last_result=None, last_error="")
     print(f"Paired with {name or address} ({address}, code {gs.short_code(fingerprint)}, by {how}).")
@@ -217,7 +217,7 @@ def key_pair(server_json):
 
 def paired():
     """The pairing with a server, or None."""
-    pairing = read_json(gs.PAIRING)
+    pairing = gs.read_pairing()
     if not pairing or not pairing.get("token") or not pairing.get("fingerprint"):
         return None
     return pairing
@@ -332,7 +332,7 @@ def switch_server(pairing, change):
     os.chmod(gs.PAIRED_CERT + ".new", 0o600)
     os.replace(gs.PAIRED_CERT + ".new", gs.PAIRED_CERT)
     new = dict(pairing, address=address, fingerprint=fingerprint, name=name, changed=now())
-    write_json(gs.PAIRING, new, 0o600)
+    gs.write_pairing(new)
     status(address=address, fingerprint=fingerprint, name=name, change_address="", change_error="",
            changed=now(), last_report=now())
     print(f"Switched to the new server {name or address} ({address}, code {gs.short_code(fingerprint)}).")
@@ -442,7 +442,7 @@ def find_again(pairing):
         except gs.ServerError:
             continue
         if address != pairing["address"]:
-            write_json(gs.PAIRING, dict(pairing, address=address), 0o600)
+            gs.write_pairing(dict(pairing, address=address))
             status(address=address)
             print(f"Found {pairing.get('name') or address} again at {address}.")
         return address

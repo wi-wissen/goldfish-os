@@ -72,14 +72,16 @@ def log(text):
 
 def school_key():
     """The school's private key of this server's classroom.json, or None."""
-    if not os.path.exists(gc.CONFIG):
+    # Plain, or encrypted with the device's TPM (goldfish_secrets).
+    import goldfish_secrets
+    text = goldfish_secrets.read(gc.CONFIG)
+    if text is None:
         return None
     try:
-        with open(gc.CONFIG, "rb") as f:
-            doc = config.parse("classroom.json", f.read())
+        doc = config.parse("classroom.json", text)
         if config.check_document("classroom", doc):
             return None
-    except (OSError, config.ConfigError):
+    except config.ConfigError:
         return None
     return "\n".join(line.strip() for line in doc.data["private_key"].strip().splitlines()) + "\n"
 

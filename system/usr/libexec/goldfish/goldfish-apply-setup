@@ -123,6 +123,7 @@ import uuid
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
+import goldfish_secrets as secrets_store  # noqa: E402
 from goldfish_common import DEVICE_ENV, parse_env_text, read_env_file, read_text_file  # noqa: E402
 
 ADMIN_USER = "admin"
@@ -191,7 +192,7 @@ def check_state(package):
     if not admin.get("password") and not admin.get("password_hash") and not user_exists(ADMIN_USER):
         raise SetupError("admin.json: \"password\" is needed to create the admin account.")
     wifi = package.get("network", {}).get("wifi")
-    if wifi and "password" not in wifi and not os.path.exists(WIFI_CONNECTION):
+    if wifi and "password" not in wifi and not secrets_store.wifi_path():
         raise SetupError("network.json: \"wifi\" has no \"password\" and no Wi-Fi connection is saved. "
                          "Give the password, or \"password\": \"\" for an open network.")
 
@@ -366,7 +367,7 @@ def saved_wifi_value(section_name, key):
     """A value of the saved Wi-Fi connection, as written in the file
     (already escaped), or None if there is no connection or no such key."""
     try:
-        with open(WIFI_CONNECTION, encoding="utf-8") as f:
+        with open(secrets_store.wifi_path() or WIFI_CONNECTION, encoding="utf-8") as f:
             lines = f.read().splitlines()
     except FileNotFoundError:
         return None
@@ -388,8 +389,8 @@ def set_wifi(wifi):
     card supports SAE and protected management frames
     (src/core/supplicant/nm-supplicant-config.c)."""
     if not wifi:
-        if os.path.exists(WIFI_CONNECTION):
-            os.remove(WIFI_CONNECTION)
+        if secrets_store.wifi_path() or os.path.exists(secrets_store.WIFI_STORE + secrets_store.SUFFIX):
+            secrets_store.wifi_remove()
             print("Wi-Fi connection removed.")
     else:
         if "password" in wifi:
@@ -408,13 +409,11 @@ def set_wifi(wifi):
         if password:
             lines += ["[wifi-security]", "key-mgmt=wpa-psk", f"psk={password}", ""]
         lines += ["[ipv4]", "method=auto", "", "[ipv6]", "method=auto", ""]
-        os.makedirs(os.path.dirname(WIFI_CONNECTION), exist_ok=True)
-        # NetworkManager ignores connection files that others can read.
-        fd = os.open(WIFI_CONNECTION + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
-        os.replace(WIFI_CONNECTION + ".new", WIFI_CONNECTION)
-        print(f"Wi-Fi connection to '{wifi['ssid']}' saved.")
+        # Root only (NetworkManager ignores connection files that others can
+        # read); on a device with a TPM 2.0 the disk holds it encrypted and
+        # NetworkManager reads it from /run (goldfish_secrets).
+        sealed = secrets_store.wifi_write("\n".join(lines))
+        print(f"Wi-Fi connection to '{wifi['ssid']}' saved{' (encrypted with the TPM)' if sealed else ''}.")
     # Tell NetworkManager, if it is already running.
     subprocess.run(["nmcli", "connection", "reload"], capture_output=True)
 
@@ -635,22 +634,21 @@ def sync_printers():
 
 def write_or_remove(topic, data, mode=0o644):
     path = os.path.join(CONFIG_DIR, f"{topic}.json")
+    secret = topic in config.SECRET_TOPICS
     if data is None:
-        if os.path.exists(path):
+        if secret and secrets_store.exists(path):
+            secrets_store.remove(path)
+            print(f"{topic}.json removed: back to the default.")
+        elif os.path.exists(path):
             os.remove(path)
             print(f"{topic}.json removed: back to the default.")
         return
+    if secret:
+        sealed = config.write_secret_file(path, data)
+        print(f"{topic}.json stored{' (encrypted with the TPM)' if sealed else ''}.")
+        return
     config.write_file(path, data, mode)
     print(f"{topic}.json stored.")
-
-
-def file_bytes(path):
-    """The content of PATH, or None if it is not there."""
-    try:
-        with open(path, "rb") as f:
-            return f.read()
-    except OSError:
-        return None
 
 
 def start_unit(unit, restart=False):
@@ -710,13 +708,13 @@ def apply(package, package_dir, reset=(), first_boot=False):
     if "classroom" in package or "classroom" in reset:
         # Readable by root only: the school key lets its holder lock and
         # watch every device of the school.
-        classroom_before = file_bytes(os.path.join(CONFIG_DIR, "classroom.json"))
+        classroom_before = secrets_store.read(os.path.join(CONFIG_DIR, "classroom.json"))
         write_or_remove("classroom", package.get("classroom"), mode=0o600)
         # The same key again (the school server hands it out with every
         # change of its settings) and the classroom management set up:
         # nothing to do, and no connection, lock or view is interrupted.
         classroom_same = (classroom_before is not None
-                          and classroom_before == file_bytes(os.path.join(CONFIG_DIR, "classroom.json"))
+                          and classroom_before == secrets_store.read(os.path.join(CONFIG_DIR, "classroom.json"))
                           and os.path.exists("/run/goldfish-classroom/known_hosts"))
     else:
         classroom_same = True
@@ -763,6 +761,32 @@ def pair_server(address, fingerprint, password):
     sys.stdout.write(process.stdout)
     if process.returncode != 0:
         raise SetupError(process.stderr.strip() or "pairing failed")
+
+
+def open_setup_dir(directory):
+    """The installer of a device with a TPM 2.0 leaves the files with
+    secrets encrypted (NAME.cred, see goldfish_secrets): the directory to
+    read is then a copy in memory with these files opened. A file the TPM
+    does not open stops the first boot with its name."""
+    names = [name for name in sorted(os.listdir(directory)) if name.endswith(secrets_store.SUFFIX)]
+    if not names:
+        return directory
+    opened = tempfile.mkdtemp(prefix="goldfish-setup-", dir="/run")
+    for name in sorted(os.listdir(directory)):
+        source = os.path.join(directory, name)
+        if not os.path.isfile(source):
+            continue
+        if name in names:
+            plain = name[:-len(secrets_store.SUFFIX)]
+            data = secrets_store.decrypt(plain, source)
+            if data is None:
+                raise SetupError(f"{name} of the installation cannot be opened with this device's TPM.")
+            with open(os.open(os.path.join(opened, plain), os.O_WRONLY | os.O_CREAT, 0o600), "wb") as f:
+                f.write(data)
+        else:
+            shutil.copyfile(source, os.path.join(opened, name))
+    print(f"Settings of the installation opened with the TPM: {', '.join(names)}")
+    return opened
 
 
 def read_setup_dir(directory):
@@ -861,7 +885,12 @@ def main(args):
         elif args == ["--printers"]:
             return sync_printers()
         elif len(args) == 2 and args[0] == "--setup":
-            apply(read_setup_dir(args[1]), args[1], first_boot=True)
+            setup_dir = open_setup_dir(args[1])
+            try:
+                apply(read_setup_dir(setup_dir), setup_dir, first_boot=True)
+            finally:
+                if setup_dir != args[1]:
+                    shutil.rmtree(setup_dir, ignore_errors=True)
         elif len(args) == 2 and args[0] == "--package":
             package = config.read_package(args[1])
             stick_device = package.pop("device", None)
