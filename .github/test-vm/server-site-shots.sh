@@ -19,7 +19,8 @@ site_wallpaper() { # VM image|device
 site_shot() {
     mkdir -p "$artifacts/site-shots"
     site_wallpaper "$1" image
-    # The screen may have gone dark during a long check.
+    # The screen may have gone dark during a long check; the keys of a check
+    # that types into a window are not disturbed by a shift.
     echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
     sleep 4
     screenshot "$1" "site-shots/$2.png"
