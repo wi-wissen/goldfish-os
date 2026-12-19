@@ -200,6 +200,53 @@ click_text() { # VM FILE PATTERN
     monitor "$1" "mouse_button 0"
     log "clicked \"$3\" at ${at} on $1"
 }
+image_tool() { python3 "$here/image-tool.py" "$@"; }
+click_at() { # VM X Y
+    monitor "$1" "mouse_move $2 $3"
+    sleep 0.5
+    monitor "$1" "mouse_button 1"
+    sleep 0.2
+    monitor "$1" "mouse_button 0"
+    log "clicked at $2 $3 on $1"
+}
+# The orange pill "Bildschirm wird gezeigt" in the taskbar of the teacher PC:
+# found by its colour, its text read on the pill alone (FILE-pill.png), as
+# text recognition misses it on the whole screen.
+pill_says() { # FILE SECONDS
+    local deadline=$((SECONDS + $2))
+    while :; do
+        screenshot teacher "$1" > /dev/null
+        if image_tool pill-text "$artifacts/$1" "$artifacts/${1%.png}-pill.png"; then
+            tesseract "$artifacts/${1%.png}-pill.png" - -l deu+eng 2> /dev/null > "$artifacts/${1%.png}-pill.txt" || true
+            grep -q -E "wird gezeigt" "$artifacts/${1%.png}-pill.txt" && return 0
+        fi
+        [ $SECONDS -lt "$deadline" ] || return 1
+        sleep 2
+    done
+}
+no_pill() { # FILE
+    screenshot teacher "$1" > /dev/null
+    ! image_tool pill "$artifacts/$1" > /dev/null
+}
+click_pill() { # FILE
+    local box
+    screenshot teacher "$1" > /dev/null
+    box=$(image_tool pill "$artifacts/$1") || return 1
+    read -r left top right bottom <<< "$box"
+    click_at teacher $(((left + right) / 2)) $(((top + bottom) / 2))
+}
+# Clicks the middle of the menu that opened since BEFORE (it holds one
+# entry); its text is read on the menu alone (AFTER-part.png).
+click_menu() { # BEFORE AFTER PATTERN
+    local box
+    screenshot teacher "$2" > /dev/null
+    box=$(image_tool changed-box "$artifacts/$1" "$artifacts/$2") || return 1
+    image_tool enlarge-changed "$artifacts/$1" "$artifacts/$2" "$artifacts/${2%.png}-part.png" || return 1
+    tesseract "$artifacts/${2%.png}-part.png" - -l deu+eng 2> /dev/null > "$artifacts/${2%.png}-part.txt" || true
+    grep -q -E "$3" "$artifacts/${2%.png}-part.txt" || return 1
+    read -r left top right bottom <<< "$box"
+    click_at teacher $(((left + right) / 2)) $(((top + bottom) / 2))
+}
 ports() { vm_ssh "$1" "ss -Hltn | awk '{print \$4}' | sort -u | tr '\n' ' '"; }
 overview() { as_schule "$1" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
 
@@ -374,7 +421,7 @@ ok=yes
 screenshot pupil1 2-start-pupil1.png
 ocr_has 2-start-pupil1.png "r12-0[23]|Klassenraum|Geräte" && ok="right after the start pupil1 shows the app Klassenraum (2-start-pupil1.png)"
 app_state 5 "s['minimized']" 2-app-minimized.json || ok="the app's window is not minimised while the screen is shown (2-app-minimized.json)"
-screen_has teacher 2-start-teacher.png "gezeigt" 10 || ok="the taskbar of the teacher PC does not say Bildschirm wird gezeigt (2-start-teacher.png)"
+pill_says 2-start-teacher.png 10 || ok="the taskbar of the teacher PC does not say Bildschirm wird gezeigt (2-start-teacher.png)"
 if [ "$ok" = yes ]; then
     pass "check 2a: showing started: the app's window minimised itself before the first picture, pupil1 shows no tiles (2-start-pupil1.png), the teacher's taskbar says Bildschirm wird gezeigt (2-start-teacher.png)"
 else
@@ -566,11 +613,14 @@ screen_has pupil2 7-shown.png "Seite 57" 20 || true
 # Beenden from the taskbar of the teacher PC: "Bildschirm wird gezeigt",
 # then "Zeigen beenden" in its menu.
 ok=yes
-click_text teacher 7-indicator.png "gezeigt" || ok="no Bildschirm wird gezeigt to click in the teacher's taskbar (7-indicator.png)"
+note() { [ "$ok" != yes ] || ok=$1; }
+click_pill 7-indicator.png || note "no Bildschirm wird gezeigt to click in the teacher's taskbar (7-indicator.png)"
 sleep 2
 site_shot teacher show-indicator-menu
 ended=$SECONDS
-click_text teacher 7-indicator-menu.png "beenden" || ok="no Zeigen beenden in the indicator's menu (7-indicator-menu.png)"
+click_menu 7-indicator.png 7-indicator-menu.png "Zeigen beenden" || note "no Zeigen beenden in the indicator's menu (7-indicator-menu-part.png)"
+# The menu has no other entry: "Klassenraum" is not offered there.
+! grep -q -i "Klassenraum" "$artifacts/7-indicator-menu-part.txt" || note "the indicator's menu offers more than Zeigen beenden (7-indicator-menu-part.txt)"
 for vm in pupil1 pupil2; do
     wait_prop "$vm" Shown 's ""' 15 || ok="$vm still shows after Beenden"
 done
@@ -583,8 +633,7 @@ for vm in pupil1 pupil2; do
 done
 vm_ssh teacher "pgrep -f 'goldfish-classroom-[c]apture --show'" > /dev/null && ok="the sending side still runs on the teacher PC"
 app_state 5 "not s['show']['active'] and s['show']['viewers'] == 0" 7-app.json || ok="the app still reports a showing (7-app.json)"
-screenshot teacher 7-ended-teacher.png
-ocr_has 7-ended-teacher.png "gezeigt" && ok="the teacher's taskbar still says Bildschirm wird gezeigt (7-ended-teacher.png)"
+no_pill 7-ended-teacher.png || ok="the teacher's taskbar still shows Bildschirm wird gezeigt (7-ended-teacher.png)"
 for vm in teacher pupil1 pupil2; do
     [ "$(awake "$vm")" = false ] || ok="$vm still keeps its screen on after Beenden (idle inhibitor: $(awake "$vm"))"
 done
@@ -664,8 +713,8 @@ wait_for_ssh pupil2
 wait_for_desktop pupil2
 ok=yes
 wait_prop pupil2 Shown 's "fullscreen"' 90 || ok="r12-03 does not show again after its restart ($(prop pupil2 Shown))"
-# The app, started again for this check, lies over the window with the words.
-screen_has pupil2 10-restarted.png "wird gezeigt" 40 || ok="r12-03 does not show the teacher's screen after its restart (10-restarted.png)"
+# The app, started again for this check, minimised itself: the words show.
+screen_has pupil2 10-restarted.png "Seite 57" 40 || ok="r12-03 does not show the teacher's screen after its restart (10-restarted.png)"
 if [ "$ok" = yes ]; then
     pass "check 10: r12-03 restarted while the screen was shown to all: it shows the teacher's screen again by itself (10-restarted.png)"
 else
