@@ -40,6 +40,7 @@ import sys
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_config as config  # noqa: E402
+import goldfish_secrets  # noqa: E402
 
 SYSTEM_HOST_KEY = "/etc/ssh/ssh_host_ed25519_key"
 
@@ -78,11 +79,13 @@ def clean():
 
 def load_key():
     """The school's key from classroom.json, or None."""
-    if not os.path.exists(gc.CONFIG):
+    # Plain, or encrypted with the device's TPM (goldfish_secrets); a file
+    # the TPM does not open counts as missing.
+    text = goldfish_secrets.read(gc.CONFIG)
+    if text is None:
         return None
     try:
-        with open(gc.CONFIG, "rb") as f:
-            doc = config.parse("classroom.json", f.read())
+        doc = config.parse("classroom.json", text)
         problems = config.check_document("classroom", doc)
     except (OSError, config.ConfigError) as error:
         print(f"classroom.json cannot be used: {error}", file=sys.stderr)

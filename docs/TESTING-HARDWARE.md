@@ -221,6 +221,14 @@ knows it.
       one large view stays at or below about 1 Mbit/s (optional, with a second PC).
 - Real printers are out of scope of this test.
 
+- [ ] **Secrets and the TPM** (a device with a TPM 2.0 and Wi-Fi, installed from the
+  stick with `network.json`, or updated): `sudo
+  /usr/libexec/goldfish/goldfish-secrets status` says `TPM 2.0: yes` and `encrypted`
+  for every file that is there; the device **joins the Wi-Fi** after a restart (the VM
+  tests have no Wi-Fi card: this is checked only here); after a firmware update it
+  still does. On a device without a TPM 2.0 the status says `TPM 2.0: no` and `plain`,
+  and Wi-Fi works as before.
+
 ## Report back
 
 - The version shown in Device Info.

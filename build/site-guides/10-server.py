@@ -22,8 +22,8 @@ PAGE = {
                     "id": "role-server", "title": ("Schulserver", "Schulserver, the school server"),
                     "tag": ("Einer pro Schule", "One per school"),
                     "text": (
-                        "<p>Führt die Liste aller Geräte, verteilt die Einstellungen und kennt die Zwischenspeicher.</p>\n<p>Am besten ein Gerät, das immer läuft und am Kabel hängt.</p>",
-                        "<p>Keeps the list of all devices, distributes the settings and knows the caches.</p>\n<p>Best a device that is always on and connected by cable.</p>"),
+                        "<p>Führt die Liste aller Geräte, verteilt die Einstellungen und kennt die Zwischenspeicher.</p>\n<p>Am besten ein Gerät, das immer läuft und am Kabel hängt. Es gehört in einen abgeschlossenen Raum: Konten und Dateien liegen unverschlüsselt auf seiner Festplatte.</p>",
+                        "<p>Keeps the list of all devices, distributes the settings and knows the caches.</p>\n<p>Best a device that is always on and connected by cable. It belongs in a locked room: accounts and files lie unencrypted on its disk.</p>"),
                     "shots": [{
                         "img": "overview-server", "src": "server-role", "crop": "window",
                         "alt": ("Geräte-Einrichtung, Seite Server: Der Schalter Schulserver ist an, darunter der Code zum Vergleichen, die Gruppe Verbundene Geräte und die Sicherung.",

@@ -23,6 +23,9 @@ ostree
 skopeo
 efibootmgr
 xfsprogs
+# systemd-creds encrypts the first boot's secrets with the device's TPM 2.0
+# (write-first-boot-settings); systemd loads these libraries when it does.
+tpm2-tss
 dosfstools
 e2fsprogs
 util-linux
