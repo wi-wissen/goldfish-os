@@ -50,6 +50,14 @@ file descriptor number is in GOLDFISH_CLASSROOM_FD. Messages as in goldfish_clas
     in:  {"cmd": "view", "mode": "watch"|"control", "size": n} + bytes already received,
          with the large view's socket (SCM_RIGHTS)
          {"cmd": "locked", "on": true|false}
+
+With --show it is the sending side of "Bildschirm zeigen" instead
+(goldfish_classroom_show.py): started by the app Klassenraum in the
+teacher's own session, it records the same way, takes no overview pictures
+and no input, and serves the full picture to all pupil devices at once on
+the socket of goldfish_classroom.show_socket(), which only the app's
+root helper may connect to. It reports {"type": "views", "count": n} to
+the app and ends when the app closes its socket.
 """
 
 import collections
@@ -70,6 +78,7 @@ from gi.repository import GdkPixbuf  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_show as show  # noqa: E402
 import goldfish_rfb as rfb  # noqa: E402
 
 SC = "org.gnome.Mutter.ScreenCast"
@@ -256,8 +265,10 @@ class View:
 
 
 class Capture:
-    def __init__(self, sock):
+    def __init__(self, sock, showing=False):
         self.sock = sock
+        self.showing = showing      # --show: the sending side of "Bildschirm zeigen"
+        self.sender = None
         self.loop = GLib.MainLoop()
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.reader = gc.Reader()
@@ -322,7 +333,20 @@ class Capture:
 
     @property
     def live(self):
-        return bool(self.views)
+        return bool(self.views) or bool(self.sender and self.sender.connections)
+
+    def on_show_count(self, count):
+        """--show: the number of pupil devices that get the picture changed."""
+        self.send({"type": "views", "count": count, "control": False})
+        if count and not self.session and not self.retry_id:
+            self.start_session()
+        elif not count:
+            # Nobody gets the picture: nothing is recorded.
+            if self.retry_id:
+                GLib.source_remove(self.retry_id)
+                self.retry_id = 0
+            self.end_session()
+            self.last_raw = None
 
     @property
     def wants_control(self):
@@ -416,6 +440,8 @@ class Capture:
 
     def start_session(self):
         self.retry_id = 0
+        if self.showing and not self.live:
+            return False
         try:
             options = {}
             if self.wants_control:
@@ -520,12 +546,16 @@ class Capture:
         source = (f"pipewiresrc path={self.node} do-timestamp=true ! video/x-raw,max-framerate=5/1"
                   if self.live else
                   f"pipewiresrc path={self.node} do-timestamp=true ! video/x-raw,max-framerate=1/1")
-        description = (f"{source} ! tee name=t "
-                       f"t. ! queue leaky=downstream max-size-buffers=1 ! {self.scaled(THUMB, THUMB_WIDTH)}")
-        if self.live:
-            description += " t. ! queue leaky=downstream max-size-buffers=1 ! " + RAW
+        if self.showing:
+            description = f"{source} ! {RAW}"       # only the full picture
+        else:
+            description = (f"{source} ! tee name=t "
+                           f"t. ! queue leaky=downstream max-size-buffers=1 ! {self.scaled(THUMB, THUMB_WIDTH)}")
+            if self.live:
+                description += " t. ! queue leaky=downstream max-size-buffers=1 ! " + RAW
         self.pipeline = Gst.parse_launch(description)
-        self.pipeline.get_by_name("thumb").connect("new-sample", self.on_sample, "thumb")
+        if not self.showing:
+            self.pipeline.get_by_name("thumb").connect("new-sample", self.on_sample, "thumb")
         if self.live:
             self.pipeline.get_by_name("raw").connect("new-sample", self.on_raw)
         bus = self.pipeline.get_bus()
@@ -588,6 +618,8 @@ class Capture:
             self.last_raw = frame
             for view in list(self.views):
                 view.frame(*frame)
+            if self.sender:
+                self.sender.frame(*frame)
         return False
 
     def offer_thumb(self, data):
@@ -626,8 +658,13 @@ class Capture:
         # sharing indicator) at once.
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self.quit)
         self.set_picture("starting")
+        if self.showing:
+            self.sender = show.Sender(gc.show_socket(GLib.get_user_runtime_dir()), jpeg, self.on_show_count, log)
+            self.send({"type": "views", "count": 0, "control": False})      # listening
         self.start_session()
         self.loop.run()
+        if self.sender:
+            self.sender.close()
         for view in list(self.views):
             view.close()
         self.end_session()
@@ -641,7 +678,7 @@ def main():
     Gst.init(None)
     fd = int(os.environ.get("GOLDFISH_CLASSROOM_FD", "3"))
     sock = socket.socket(fileno=fd)
-    Capture(sock).run()
+    Capture(sock, showing=sys.argv[1:] == ["--show"]).run()
     return 0
 
 

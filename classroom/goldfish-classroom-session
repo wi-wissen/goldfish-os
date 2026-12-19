@@ -7,7 +7,9 @@ until one side closes.
 Without a command it connects to the control socket (messages of
 goldfish_classroom.py). With the command "view <mode>" (SSH_ORIGINAL_COMMAND;
 mode as in goldfish_classroom.VIEW_MODES) it connects to the view socket,
-says the mode in a first line, and then carries the large view's RFB.
+says the mode in a first line, and then carries the large view's RFB; with
+"view show" the same way the teacher's screen to this device ("Bildschirm
+zeigen").
 Anything else is refused."""
 
 import json
@@ -24,7 +26,7 @@ def main():
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
     if not command:
         path, first = gc.CONTROL_SOCKET, b""
-    elif len(command) == 2 and command[0] == "view" and command[1] in gc.VIEW_MODES:
+    elif len(command) == 2 and command[0] == "view" and command[1] in gc.VIEW_MODES + (gc.SHOW,):
         path, first = gc.VIEW_SOCKET, json.dumps({"cmd": "view", "mode": command[1]}).encode() + b"\n"
     else:
         print("command refused", file=sys.stderr)

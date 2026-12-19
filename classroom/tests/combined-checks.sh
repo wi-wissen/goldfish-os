@@ -61,16 +61,16 @@ menus=$(python3 - "$out/app-state.json" "$out/app-control.txt" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
 view = json.loads(open(sys.argv[2]).read().strip().splitlines()[-1]).get("view") or {}
-en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Drives locked", "|",
+en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Show screen", "Show in a window", "Stop showing", "|", "Internet blocked", "Drives locked", "|",
                "Remove sign", "|", "Switch on", "Restart", "Switch off"],
-      "devices": ["[internet-switch]", "[drives-switch]", "|", "Remove all signs", "|",
+      "devices": ["[internet-switch]", "[drives-switch]", "|", "Show screen", "Show in a window", "Stop showing", "|", "Remove all signs", "|",
                   "Switch all on", "Restart all", "Switch all off"],
-      "view": ["Internet blocked", "Drives locked", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
-de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Laufwerke gesperrt",
+      "view": ["Show screen", "Show in a window", "Stop showing", "|", "Internet blocked", "Drives locked", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
+de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Internet gesperrt", "Laufwerke gesperrt",
                "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"],
-      "devices": ["[internet-switch]", "[drives-switch]", "|", "Alle Meldungen entfernen", "|",
+      "devices": ["[internet-switch]", "[drives-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Alle Meldungen entfernen", "|",
                   "Alle einschalten", "Alle neu starten", "Alle ausschalten"],
-      "view": ["Internet gesperrt", "Laufwerke gesperrt", "|", "Meldung entfernen", "|", "Einschalten",
+      "view": ["Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Internet gesperrt", "Laufwerke gesperrt", "|", "Meldung entfernen", "|", "Einschalten",
                "Neu starten", "Ausschalten"]}
 got = {"tile": state["menus"]["tile"], "devices": state["menus"]["devices"], "view": view.get("menu")}
 print("ok" if got in (en, de) and view.get("control_enabled") else json.dumps(got))

@@ -27,7 +27,7 @@ mkdir -p "$out"
 # The programs and libraries where the image has them.
 install -d $libexec /usr/lib/goldfish /usr/share/goldfish-classroom /etc/goldfish/config /etc/polkit-1/rules.d
 for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd goldfish-classroom-capture \
-    goldfish-classroom-session goldfish-classroom-prepare; do
+    goldfish-classroom-session goldfish-classroom-prepare goldfish-classroom-viewer; do
     install -m 0755 "$src/classroom/$program" "$libexec/$program"
 done
 install -m 0644 "$src"/classroom/goldfish_classroom*.py "$src/classroom/goldfish_rfb.py" \

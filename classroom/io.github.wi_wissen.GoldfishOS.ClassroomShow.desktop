@@ -1,0 +1,11 @@
+# The window that shows the teacher's screen on a pupil device ("Bildschirm
+# zeigen", goldfish-classroom-viewer): not in the menu; the Shell and the
+# taskbar take the window's name and icon from here. Started by hand the
+# program ends at once: only goldfish-classroomd gives it a picture.
+[Desktop Entry]
+Type=Application
+Name=Teacher PC
+Name[de]=Lehrerrechner
+Exec=/usr/libexec/goldfish-classroom/goldfish-classroom-viewer
+Icon=io.github.wi_wissen.GoldfishOS.Classroom
+NoDisplay=true

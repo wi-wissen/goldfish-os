@@ -14,6 +14,8 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
                   {"cmd": "view", "name": ..., "mode": "watch", "id": n}   a large view
                   {"cmd": "rfb", "name": ..., "size": n} + bytes for it
                   {"cmd": "endview", "name": ...}
+                  {"cmd": "show", "name": ...}     the teacher's screen to the device
+                  {"cmd": "endshow", "name": ...}
                   {"cmd": "wake", "name": ...}  Wake-on-LAN, see below
                   {"cmd": "layout", "room": ..., "layout": {...}|null}  the
                                 seating plan of a room (goldfish_classroom_layout.py)
@@ -22,6 +24,7 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
                   a message of the device with "name" added (state, frame)
                   {"type": "rfb", "name": ..., "id": n, "size": n} + bytes of the large view
                   {"type": "viewclosed", "name": ..., "id": n, "reason": ...}
+                  {"type": "showclosed", "name": ..., "reason": ...}
                   {"type": "known", "devices": [{"name", "room", "seat"}]}
                   {"type": "woken", "name": ..., "sent": n}
                   {"type": "layouts", "layouts": {room: plan}}  at the start
@@ -30,6 +33,12 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
 A large view is an SSH connection of its own to the device (command
 "view <mode>"), so that its pictures never wait behind the overview's; its
 bytes (RFB, goldfish_rfb.py) pass through here unchanged.
+
+"Bildschirm zeigen" is a third SSH connection (command "view show") whose
+two directions are a socket to the sending side in the session of the user
+who started this helper (goldfish_classroom_show.py, at
+goldfish_classroom.show_socket()): the pictures go from there to the device
+without passing through this helper or the app.
 
 The devices it was connected to are kept with their room, seat and wired
 MAC addresses in /var/lib/goldfish-classroom/devices.json (root only), so
@@ -47,6 +56,8 @@ our own cryptography.
 import ipaddress
 import os
 import re
+import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -62,7 +73,7 @@ IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 output_lock = threading.Lock()
 # What a device may be told besides lock and unlock
 # (goldfish_classroom_controls.py), and the keys its message may have.
-CONTROL_COMMANDS = ("power", "internet", "drives", "clear-sign", "pictures")
+CONTROL_COMMANDS = ("power", "internet", "drives", "clear-sign", "pictures", "show")
 known = None   # wol.Known, in main()
 layouts = None  # layout.Store, in main()
 
@@ -100,6 +111,7 @@ class Connection:
     def __init__(self, name, address, port):
         self.name, self.address, self.port = name, address, port
         self.view = None
+        self.show = None
         self.process = subprocess.Popen(ssh_command(name, address, port), stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.lock = threading.Lock()
@@ -135,6 +147,8 @@ class Connection:
                 del connections[self.name]
             if self.view:
                 self.view.close()
+            if self.show:
+                self.show.close()
         emit({"type": "closed", "name": self.name, "reason": reason})
 
     def send(self, message):
@@ -197,6 +211,46 @@ class View:
         self.process.terminate()
 
 
+class Show:
+    """The teacher's screen to a device ("Bildschirm zeigen"): an SSH
+    connection whose input and output are a socket to the sending side."""
+
+    def __init__(self, name, address, port):
+        self.name = name
+        self.process = None
+        reason = ""
+        try:
+            # The user who started this helper with pkexec, and only a
+            # listener of that user: nothing else gets the device's bytes.
+            uid = int(os.environ.get("PKEXEC_UID", os.getuid()))
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.connect(gc.show_socket(f"/run/user/{uid}"))
+            _pid, peer, _gid = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
+                                                                 struct.calcsize("3i")))
+            if peer != uid:
+                raise OSError("the sending side belongs to another user")
+            self.process = subprocess.Popen(ssh_command(name, address, port, ("view", gc.SHOW)),
+                                            stdin=sock, stdout=sock, stderr=subprocess.PIPE)
+            sock.close()
+        except (OSError, ValueError) as error:
+            reason = str(error)
+        threading.Thread(target=self.wait, args=(reason,), daemon=True).start()
+
+    def wait(self, reason):
+        if self.process:
+            reason = self.process.stderr.read().decode(errors="replace").strip()[-300:]
+            self.process.wait()
+        with connections_lock:
+            connection = connections.get(self.name)
+            if connection and connection.show is self:
+                connection.show = None
+        emit({"type": "showclosed", "name": self.name, "reason": reason})
+
+    def close(self):
+        if self.process:
+            self.process.terminate()
+
+
 connections = {}
 connections_lock = threading.Lock()
 
@@ -227,7 +281,7 @@ def handle_locked(name, header, payload):
     elif cmd == "send" and name in connections:
         message = header.get("message")
         if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock") + CONTROL_COMMANDS:
-            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on", "action")})
+            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on", "action", "mode")})
     elif cmd == "view" and name in connections and header.get("mode") in gc.VIEW_MODES \
             and isinstance(header.get("id"), int):
         connection = connections[name]
@@ -238,6 +292,13 @@ def handle_locked(name, header, payload):
         connections[name].view.send(payload)
     elif cmd == "endview" and name in connections and connections[name].view:
         connections[name].view.close()
+    elif cmd == "show" and name in connections:
+        connection = connections[name]
+        if connection.show:
+            connection.show.close()
+        connection.show = Show(name, connection.address, connection.port)
+    elif cmd == "endshow" and name in connections and connections[name].show:
+        connections[name].show.close()
     elif cmd == "wake":
         macs = known.macs(name) if known is not None else []
         emit({"type": "woken", "name": name, "sent": wol.send_magic(macs) if macs else 0})
@@ -267,6 +328,8 @@ def main():
     except gc.ProtocolError:
         pass
     for connection in list(connections.values()):
+        if connection.show:
+            connection.show.close()
         connection.close()
     return 0
 

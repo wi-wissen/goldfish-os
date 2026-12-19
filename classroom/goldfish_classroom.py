@@ -50,6 +50,18 @@ SHARED_USER = "schule"
 # The large view: watch only, or with the controlling device's keyboard and
 # mouse. The SSH command of its connection is "view <mode>".
 VIEW_MODES = ("watch", "control")
+# "Bildschirm zeigen", the other direction: the SSH command "view show"
+# carries the teacher's screen to the device (goldfish_classroom_show.py),
+# which shows it in one of SHOW_MODES (goldfish_classroom_show_pupil.py).
+SHOW = "show"
+SHOW_MODES = ("fullscreen", "window")
+
+
+def show_socket(runtime_dir):
+    """Where the sending side of "Bildschirm zeigen" listens, in the runtime
+    directory of the teacher's session (/run/user/<uid>)."""
+    return runtime_dir + "/goldfish-classroom-show.sock"
+
 
 BUS_NAME = "io.github.wi_wissen.GoldfishOS.Classroom"
 OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/Classroom"

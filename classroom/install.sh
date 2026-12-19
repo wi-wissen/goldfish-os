@@ -28,7 +28,7 @@ rpm -q openssh-server openssh-clients avahi pipewire-gstreamer gstreamer1-plugin
 
 install -d -m 0755 "$libexec"
 for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd goldfish-classroom-capture \
-    goldfish-classroom-session goldfish-classroom-prepare; do
+    goldfish-classroom-session goldfish-classroom-prepare goldfish-classroom-viewer; do
     install -m 0755 "$src/$program" "$libexec/$program"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
@@ -44,8 +44,9 @@ p = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(48)), GdkPixbuf.Colorsp
 assert p.save_to_bufferv("jpeg", ["quality"], ["70"])[1][:2] == b"\xff\xd8"'
 
 # Power, internet block, drive lock, signs, Wake-on-LAN (stage 2).
+# "Bildschirm zeigen": goldfish_classroom_show*.py.
 for module in goldfish_classroom_controls goldfish_classroom_layout goldfish_classroom_room goldfish_classroom_signs \
-    goldfish_classroom_wol; do
+    goldfish_classroom_wol goldfish_classroom_show goldfish_classroom_show_app goldfish_classroom_show_pupil; do
     install -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "/usr/lib/goldfish/$module.py"
 done
@@ -86,6 +87,10 @@ install -D -m 0644 "$src/system/09-goldfish-classroom.rules" /usr/share/polkit-1
 install -D -m 0644 "$src/io.github.wi_wissen.GoldfishOS.Classroom.desktop" \
     /usr/share/applications/io.github.wi_wissen.GoldfishOS.Classroom.desktop
 desktop-file-validate /usr/share/applications/io.github.wi_wissen.GoldfishOS.Classroom.desktop
+# The window of "Bildschirm zeigen" on a pupil device: its name and icon.
+install -D -m 0644 "$src/io.github.wi_wissen.GoldfishOS.ClassroomShow.desktop" \
+    /usr/share/applications/io.github.wi_wissen.GoldfishOS.ClassroomShow.desktop
+desktop-file-validate /usr/share/applications/io.github.wi_wissen.GoldfishOS.ClassroomShow.desktop
 # The app's icon (an aquarium on a screen) and its symbolic variant, named
 # after the app ID.
 install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom.svg" \

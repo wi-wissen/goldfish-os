@@ -1,0 +1,169 @@
+#!/usr/bin/python3 -I
+"""Shows the teacher's screen on a pupil device ("Bildschirm zeigen").
+Started by goldfish-classroomd (root) as the shared account schule in
+schule's session, with the connection to the teacher PC as an open file
+descriptor (its number in GOLDFISH_CLASSROOM_FD; bytes that already came in
+GOLDFISH_CLASSROOM_REST, hex): RFB with the teacher PC as the server
+(goldfish_rfb.py, goldfish_classroom_show.py). It only shows: it sends no
+key and no pointer, connects to nothing and listens nowhere. Without the
+descriptor it ends at once.
+
+    goldfish-classroom-viewer fullscreen
+        A full-screen window without controls. The Shell extension of the
+        classroom management puts its cover over everything while the
+        service's property Shown is "fullscreen" and shows this window's
+        picture on it; no input reaches the window.
+    goldfish-classroom-viewer window
+        A normal window: the pupil can move, resize, minimise or close it.
+
+It ends when the connection ends.
+"""
+
+import os
+import socket
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_rfb as rfb  # noqa: E402
+from goldfish_common import tr  # noqa: E402
+
+APP_ID = "io.github.wi_wissen.GoldfishOS.ClassroomShow"
+CSS = ".classroom-shown { background-color: #000000; }"
+
+
+def decode_jpeg(data):
+    """A JPEG tile as RGB bytes (GTK's own loader)."""
+    texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(data))
+    downloader = Gdk.TextureDownloader.new(texture)
+    downloader.set_format(Gdk.MemoryFormat.R8G8B8)
+    pixels, stride = downloader.download_bytes()
+    width, height = texture.get_width(), texture.get_height()
+    pixels = pixels.get_data()
+    if stride != width * 3:
+        pixels = b"".join(pixels[y * stride:y * stride + width * 3] for y in range(height))
+    return pixels, width, height
+
+
+class Viewer(Adw.ApplicationWindow):
+    def __init__(self, app, sock, rest, mode):
+        title = tr("Teacher PC", "Lehrerrechner")
+        super().__init__(application=app, title=title, default_width=1024, default_height=640)
+        self.sock = sock
+        self.out = bytearray()
+        self.write_id = 0
+        self.fullscreen_mode = mode == "fullscreen"
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.picture = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=True, hexpand=True, vexpand=True,
+                                   css_classes=["classroom-shown"])
+        if self.fullscreen_mode:
+            self.set_content(self.picture)
+            self.set_deletable(False)
+            self.fullscreen()
+            self.connect("close-request", lambda _w: True)
+        else:
+            view = Adw.ToolbarView(content=self.picture)
+            self.header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=title))
+            view.add_top_bar(self.header)
+            self.set_content(view)
+        self.client = rfb.Client(self.write, decode_jpeg, on_update=self.on_update)
+        sock.setblocking(False)
+        self.read_id = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT,
+                                         GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_read)
+        self.feed(rest)
+
+    def write(self, data):
+        self.out += data
+        if not self.write_id:
+            self.write_id = GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_OUT, self.on_write)
+
+    def on_write(self, _fd, _condition):
+        try:
+            sent = self.sock.send(self.out)
+        except BlockingIOError:
+            return True
+        except OSError:
+            self.write_id = 0
+            self.end()
+            return False
+        del self.out[:sent]
+        if self.out:
+            return True
+        self.write_id = 0
+        return False
+
+    def on_read(self, _fd, _condition):
+        try:
+            data = self.sock.recv(1 << 20)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if not data:
+            self.read_id = 0
+            self.end()
+            return False
+        self.feed(data)
+        return self.read_id != 0
+
+    def feed(self, data):
+        try:
+            self.client.feed(data)
+        except rfb.ProtocolError as error:
+            print(f"viewer: {error}", file=sys.stderr)
+            self.end()
+
+    def on_update(self):
+        c = self.client
+        if not self.fullscreen_mode and self.picture.get_paintable() is None:
+            # The window in the shape of the teacher's screen.
+            width = min(1024, c.width)
+            self.set_default_size(width, round(width * c.height / c.width) + self.header.get_height())
+        self.picture.set_paintable(Gdk.MemoryTexture.new(c.width, c.height, Gdk.MemoryFormat.B8G8R8X8,
+                                                         GLib.Bytes.new(bytes(c.framebuffer)), c.width * 4))
+        # TEST ONLY: what the window shows, for the VM test.
+        state = os.environ.get("GOLDFISH_CLASSROOM_TEST_VIEWER")
+        if state:
+            with open(state, "w", encoding="utf-8") as f:
+                f.write(f"{c.width} {c.height} {c.updates} {c.bytes_received}\n")
+
+    def end(self):
+        for source in (self.read_id, self.write_id):
+            if source:
+                GLib.source_remove(source)
+        self.read_id = self.write_id = 0
+        self.get_application().quit()
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) == 2 else ""
+    try:
+        sock = socket.socket(fileno=int(os.environ["GOLDFISH_CLASSROOM_FD"]))
+        sock.getpeername()
+        rest = bytes.fromhex(os.environ.get("GOLDFISH_CLASSROOM_REST", ""))
+    except (KeyError, ValueError, OSError):
+        sock = None
+    if mode not in gc.SHOW_MODES or sock is None:
+        print("goldfish-classroom-viewer is started by the classroom management only.", file=sys.stderr)
+        return 1
+    # The window's Wayland app ID: the Shell and the taskbar match it to
+    # the (hidden) menu entry with the name and icon.
+    GLib.set_prgname(APP_ID)
+    GLib.set_application_name(tr("Teacher PC", "Lehrerrechner"))
+    app = Adw.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda app: Viewer(app, sock, rest, mode).present())
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

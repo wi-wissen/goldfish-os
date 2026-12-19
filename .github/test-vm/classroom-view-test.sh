@@ -157,9 +157,9 @@ cr_32m() {
     python3 -c '
 import json, sys
 m = json.loads(sys.argv[1])["menus"]
-sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Laufwerke gesperrt",
+sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Internet gesperrt", "Laufwerke gesperrt",
                              "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"]
-         and m["devices"] == ["[internet-switch]", "[drives-switch]", "|", "Alle Meldungen entfernen", "|",
+         and m["devices"] == ["[internet-switch]", "[drives-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Alle Meldungen entfernen", "|",
                               "Alle einschalten", "Alle neu starten", "Alle ausschalten"] else 1)' "$menus" ||
         fail "the tile's menu or \"Geräte\" is not as decided: ${menus}"
     # The large view, "Ansehen".
@@ -172,7 +172,7 @@ sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", 
     cr_app_cmd "popup view"
     screenshot classroom-app-view-menu.png
     cr_app_cmd "popdown"
-    cr_app_state "$cr_state" 5 "s['view']['menu'] == ['Internet gesperrt', 'Laufwerke gesperrt', '|', 'Meldung entfernen', '|', 'Einschalten', 'Neu starten', 'Ausschalten'] and s['view']['control_enabled']" classroom-app-view-menu.json ||
+    cr_app_state "$cr_state" 5 "s['view']['menu'] == ['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden', '|', 'Internet gesperrt', 'Laufwerke gesperrt', '|', 'Meldung entfernen', '|', 'Einschalten', 'Neu starten', 'Ausschalten'] and s['view']['control_enabled']" classroom-app-view-menu.json ||
         fail "the large view's menu is not as decided (classroom-app-view-menu.json)"
     # "Steuern": the device reports Controlled. (Nothing is typed: the app
     # is on the screen it controls.)
