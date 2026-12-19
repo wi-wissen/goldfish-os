@@ -209,7 +209,7 @@ lg_click_check() {
     lg_wait_session schule 60 || fail "a click on Schule on the login screen did not sign schule in within a minute (login-click-schule.png)"
     pass "check 33c: after logging out the login screen lists Schule, and a click signs schule in without a password (login-after-logout.png)"
     lg_logout_schule
-    lg_click_text Administrator login-click-admin.png
+    lg_click_text Admin login-click-admin.png
     sleep 2
     screenshot login-admin-prompt.png
     since=$(vm_ssh "date '+%Y-%m-%d %H:%M:%S'")
