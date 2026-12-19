@@ -272,7 +272,9 @@ for vm in cachea cacheb; do
     for container in zot nginx; do
         pinned=$(sed -n "s/^$container=//p" "$repo/server/containers.lock")
         running=$(vm_root "$vm" "podman inspect --format '{{.ImageName}}' goldfish-cache-$container")
-        [ "$running" = "$pinned" ] || fail "${name[$vm]} runs ${running} as $container, containers.lock pins ${pinned}"
+        # Podman names an image pulled by tag and digest by its digest only.
+        [ "${running#*@}" = "${pinned#*@}" ] && [ "${running%@*}" = "${pinned%%:*}" ] ||
+            fail "${name[$vm]} runs ${running} as $container, containers.lock pins ${pinned}"
     done
     [ "$(vm_root "$vm" "stat -c '%U %a' /var/lib/goldfish-server/tls/cache.key")" = "root 600" ] || fail "the cache key on ${name[$vm]} is not root's with mode 0600"
     vm_root "$vm" "ps -o user= -C nginx" | sort -u > "$artifacts/1-nginx-users-$vm.txt"
