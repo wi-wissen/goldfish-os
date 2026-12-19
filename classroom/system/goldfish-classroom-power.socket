@@ -3,10 +3,19 @@
 # passes the school server's connection here, one goldfish-classroom-powerd
 # per connection. Only the account goldfish-classroom (sshd's forced command)
 # may connect.
+# No default dependencies, like goldfish-classroom-ssh.socket: the socket must
+# start after goldfish-classroom-prepare, which runs after basic.target. With
+# them it would also be ordered before sockets.target, and so before
+# basic.target: an ordering cycle, which systemd breaks by deleting a start
+# job, in some boots the one of goldfish-firstboot-setup.service, without
+# which the login screen does not start.
 [Unit]
 Description=Goldfish OS: power of a teacher PC from the school server
-Requires=goldfish-classroom-prepare.service
-After=goldfish-classroom-prepare.service
+DefaultDependencies=no
+Requires=goldfish-classroom-prepare.service sysinit.target
+After=goldfish-classroom-prepare.service sysinit.target
+Conflicts=shutdown.target
+Before=shutdown.target
 ConditionPathExists=/run/goldfish-classroom/power
 
 [Socket]
@@ -18,4 +27,4 @@ Accept=yes
 MaxConnections=4
 
 [Install]
-WantedBy=sockets.target
+WantedBy=multi-user.target
