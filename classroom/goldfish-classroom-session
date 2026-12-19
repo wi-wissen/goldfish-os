@@ -16,6 +16,7 @@ import os
 import selectors
 import socket
 import sys
+import time
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
@@ -23,6 +24,12 @@ import goldfish_classroom as gc  # noqa: E402
 
 def main():
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
+    for _ in range(25):
+        # goldfish-classroom-prepare writes one of the marks last; while it
+        # runs again (a changed setting), neither is there for a moment.
+        if os.path.exists(gc.POWER_MARK) or os.path.exists(gc.PUPIL_MARK):
+            break
+        time.sleep(0.2)
     if os.path.exists(gc.POWER_MARK) and not os.path.exists(gc.PUPIL_MARK):
         # A teacher PC: power only (goldfish-classroom-powerd), nothing else.
         if command:

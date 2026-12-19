@@ -46,6 +46,7 @@
 #      switches it off after 60 seconds, "Einschalten" sends the magic packet
 #      for its MAC address (received on the virtual network; QEMU cannot be
 #      woken by it, so the test then starts the VM as the firmware would)
+#  10. no boot of any of the three VMs had a systemd ordering cycle
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pupil=r12-03
@@ -126,9 +127,11 @@ s5_stick server >> "$artifacts/s5-0-server-role.txt" 2>&1 || fail "Read from sti
 for _ in $(seq 60); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
 vm_ssh server "systemctl is-active goldfish-server.service" > /dev/null || fail "goldfish-server does not run on r12-01"
 
-# The device: a schule session (S2 may have set the login screen).
+# The device: automatic login (S2 set the login screen, and the restarts
+# below must end at the desktop), and a schule session.
+s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil", "login": "automatic"}}' > "$artifacts/s5-0-login.txt" 2>&1 ||
+    fail "the login of r12-02 could not be set to automatic (s5-0-login.txt)"
 if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"' | grep -q ."; then
-    s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02"}}' > "$artifacts/s5-0-login.txt" 2>&1 || true
     vm_root device "systemctl reboot" > /dev/null 2>&1 || true
     sleep 30
     wait_for_ssh device
@@ -321,7 +324,7 @@ pass "r12-03 refuses an expired certificate of the school key (logged as expired
 # --- 7. A teacher PC --------------------------------------------------------------------
 
 log "S5 check 7: a teacher PC works with the school key; from the server power only"
-s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "teacher"}}' > "$artifacts/s5-7-teacher-pc.txt" 2>&1 ||
+s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "teacher", "login": "automatic"}}' > "$artifacts/s5-7-teacher-pc.txt" 2>&1 ||
     fail "r12-02 could not be made a teacher PC (s5-7-teacher-pc.txt)"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "the teacher PC's report failed (s5-7-teacher-pc.txt)"
 vm_root device "test -s /run/goldfish-classroom/key && test -s /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules && test ! -e /run/goldfish-classroom-teacher" ||
@@ -399,7 +402,7 @@ teacher_off_after=$((SECONDS - teacher_off_start))
 start_vm device
 wait_for_ssh device
 wait_for_desktop device
-s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil"}}' >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "r12-02 could not be made a normal device again"
+s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil", "login": "automatic"}}' >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "r12-02 could not be made a normal device again"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || true
 vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules && test ! -e /run/goldfish-classroom/power && test -s /run/goldfish-classroom/key" ||
     fail "a normal device keeps something of the teacher PC, or lost the school key (s5-7-teacher-pc.txt)"
@@ -595,3 +598,14 @@ grep -q "update check requested by the school server" "$artifacts/s5-8-update.tx
     fail "r12-03 did not start the update check (s5-8-update.txt)"
 
 pass "power from Geräte: the row menu (app-geraete-menue.png); Update jetzt laden started the update check on r12-03; Neu starten showed the notice (pupil-neustart-hinweis.png) and restarted r12-03 after 60 seconds, not before 45; Ausschalten switched it off after ${off_after}+40 seconds; Einschalten sent the magic packet for ${mac[second]} from r12-01 (s5-8-wol.txt), and the VM came up (app-geraete-*.png)"
+
+# --- 10. No ordering cycle in any boot ----------------------------------------------------
+
+log "S5 check 10: no systemd ordering cycle in any boot"
+for vm in server device second; do
+    vm_root "$vm" "journalctl --no-pager -o short-monotonic | grep -i 'ordering cycle'" > "$artifacts/s5-10-cycles-$vm.txt" 2>&1 || true
+    [ ! -s "$artifacts/s5-10-cycles-$vm.txt" ] || fail "systemd found an ordering cycle on ${vm} (s5-10-cycles-$vm.txt)"
+    boots=$(vm_root "$vm" "journalctl --list-boots --no-pager -q | wc -l")
+    log "${vm}: ${boots} boots, no ordering cycle"
+done
+pass "no systemd ordering cycle in any boot of r12-01, r12-02 and r12-03 (s5-10-cycles-*.txt)"
