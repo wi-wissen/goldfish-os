@@ -201,10 +201,11 @@ read_stick() { # VM
         /usr/libexec/goldfish/goldfish-apply-setup --package /run/stick 2>&1; status=\$?; rm -rf /run/stick; exit \$status"
 }
 status_of() { vm_root "$1" "/usr/libexec/goldfish/goldfish-secrets status"; }
-# The pairing as the device's programs read it ("" if there is none).
+# The pairing as the device's programs read it ("" if there is none); the
+# previous image has no read_pairing and a plain file.
 pairing_of() {
     vm_root "$1" "python3 -I -c 'import sys, json; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_server as gs
-p = gs.read_pairing()
+p = gs.read_pairing() if hasattr(gs, \"read_pairing\") else (json.load(open(gs.PAIRING)) if __import__(\"os\").path.exists(gs.PAIRING) else None)
 print(json.dumps({k: p.get(k) for k in (\"name\", \"by\", \"kind\")}) if p else \"\")'"
 }
 token_of() {
