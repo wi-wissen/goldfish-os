@@ -89,11 +89,10 @@ class Sidebar:
                                     model=Gtk.StringList.new([tr(*label) for _mode, label in SHOW_AS]))
         self.show_as.set_selected([mode for mode, _label in SHOW_AS].index(load_mode()))
         self.show_as.connect("notify::selected", self.on_show_as)
-        # add_css_class, not css_classes=: that would replace the row's own classes.
         self.show_start = Adw.ButtonRow(title=tr("Show screen", "Bildschirm zeigen"))
-        self.show_start.add_css_class("suggested-action")
         self.show_start.connect("activated", lambda _r: self.window.activate_action(f"win.show-{self.mode()}"))
         self.show_end = Adw.ButtonRow(title=tr("Stop showing", "Zeigen beenden"), action_name="win.show-end")
+        # add_css_class, not css_classes=: that would replace the row's own classes.
         self.show_end.add_css_class("destructive-action")
         for row in (self.show_as, self.show_start, self.show_end):
             show.add(row)
