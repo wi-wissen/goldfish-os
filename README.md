@@ -195,10 +195,12 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   locked by repeated tries.
 - **Goldfish school server.** On a device paired with a [school server](#serverjson) the
   window offers the service *Schulserver* also without `netdrives.json`. The server keeps
-  local accounts (roles Schüler:in, Lehrer:in, Admin; by hand or CSV import with preview in
-  its app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
+  local accounts (roles Schüler:in, Lehrer:in, Admin; by hand, by CSV import or by the
+  [import from beste.schule](docs/BESTE-SCHULE.md), each with the same preview, in its
+  app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
   project's container (pinned in `server/containers.lock`): the own folder, one folder per
-  group and the folder *Schule*. Port 445 is open only on the school server, while its role
+  group (named like the group; unique ignoring case, so of `chor` and `Chor` one
+  is `Chor_`) and the folder *Schule*. Port 445 is open only on the school server, while its role
   is on. Accounts missing from a new import are kept, locked or deleted, as the admin
   chooses. A first password is one German noun
   ([source](server/words/LICENSE.md)); it works for one sign-in, after which the window
@@ -485,6 +487,11 @@ it in the image as `/usr/share/goldfish/required-hosts.json`. For this repositor
 | ghcr.io (`IMAGE`) | `ghcr.io`, `pkg-containers.githubusercontent.com` | installation over the network, system updates |
 | Flathub | `dl.flathub.org` | most apps, and the runtimes of all apps |
 | dl.flatpark.org (`config/flatpakrefs/app.concat.editor.flatpakref`) | `dl.flatpark.org`, `github.com`, `release-assets.githubusercontent.com` | Concat (the app, its fonts and the Concat package it downloads from GitHub) |
+
+The [import from beste.schule](docs/BESTE-SCHULE.md) of the school server needs
+`beste.schule` (HTTPS) on the school server, and only while the admin imports.
+Its OAuth client id (public client with PKCE, not a secret) is `BESTE_SCHULE_CLIENT_ID`
+in `config/school.env`; left empty, the admin enters the school's own client id in the app.
 
 With [caches](#caches) in the school, the devices that
 use one reach these sources through it, and only the cache devices need the hosts; a

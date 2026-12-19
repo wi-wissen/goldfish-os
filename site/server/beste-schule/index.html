@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/server/beste-schule/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Import from beste.schule – Goldfish OS</title>
+  <meta name="description" content="The school server of Goldfish OS takes classes, teachers and pupils from beste.schule: sign in, check the preview, apply. With the guide for a client of your own.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/server/beste-schule/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/beste-schule/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/beste-schule/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/beste-schule/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/server/beste-schule/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Import from <em>beste.schule</em>.</h1>
+      <p class="lead">The school's accounts come from beste.schule with a few clicks. You need an account there with the role Schulleitung or Admin.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../../server/">Overview</a></li>
+          <li><a href="../../server/connect/">Set up, connect devices</a></li>
+          <li><a href="../../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/beste-schule/" aria-current="page">Import from beste.schule</a></li>
+          <li><a href="../../server/backup/">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="import" aria-labelledby="import-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Step by step</span>
+          <h2 id="import-title">Importing</h2>
+        </div>
+        <p>The pictures show a demo school with invented data.</p>
+        <ol class="install-steps">
+          <li class="card" id="open">
+            <div>
+              <h3>Open the import</h3>
+              <p>On the school server in the app <strong>Schulserver</strong>, page <em>Konten</em>: <em>Importieren</em>, then <em>beste.schule</em> at the top and <em>Anmelden …</em> (sign in).</p>
+              <p>If the dialog shows a field <em>Client-ID</em>, the school needs <a href="#client">a client of its own</a>, once.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/bs-sign-in-790.webp" data-zoom="server">
+                <img src="../../img/server/bs-sign-in-790.webp" srcset="../../img/server/bs-sign-in-480.webp 480w, ../../img/server/bs-sign-in-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="290" loading="lazy" alt="The dialog Konten importieren with the choice CSV-Datei or beste.schule, the field Client-ID and the row beste.schule, sign-in in the browser.">
+              </a>
+              <figcaption>The import waits for the sign-in in the browser.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="allow">
+            <div>
+              <h3>Allow it in the browser</h3>
+              <p>The browser opens beste.schule. Sign in; below it only <em>Lesezugriff auf die API</em> (read access) may be listed. Then <em>Erlauben</em> (allow).</p>
+              <p>At <em>Anmeldung erfolgreich</em> close the browser.</p>
+            </div>
+            <div>
+              <figure class="shot">
+                <a class="zoom" href="../../img/server/bs-allow-1195.webp" data-zoom="server">
+                  <img src="../../img/server/bs-allow-800.webp" srcset="../../img/server/bs-allow-480.webp 480w, ../../img/server/bs-allow-800.webp 800w, ../../img/server/bs-allow-1195.webp 1195w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="362" loading="lazy" alt="The question of beste.schule whether the client may access the account, with read access to the API and the buttons Erlauben and Ablehnen.">
+                </a>
+                <figcaption>Only <em>Lesezugriff auf die API</em>.</figcaption>
+              </figure>
+              <figure class="shot">
+                <a class="zoom" href="../../img/server/bs-done-700.webp" data-zoom="server">
+                  <img src="../../img/server/bs-done-700.webp" srcset="../../img/server/bs-done-480.webp 480w, ../../img/server/bs-done-700.webp 700w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="700" height="150" loading="lazy" alt="The school server&#x27;s answer page in the browser: Anmeldung erfolgreich. Dieses Fenster kann geschlossen werden.">
+                </a>
+                <figcaption>Done in the browser.</figcaption>
+              </figure>
+            </div>
+          </li>
+          <li class="card" id="preview">
+            <div>
+              <h3>Check the preview, apply</h3>
+              <p>The app shows who is new, who changed and who is no longer in beste.schule. Only <em>Übernehmen</em> (apply) changes anything.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/bs-preview-790.webp" data-zoom="server">
+                <img src="../../img/server/bs-preview-790.webp" srcset="../../img/server/bs-preview-480.webp 480w, ../../img/server/bs-preview-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="740" loading="lazy" alt="The import&#x27;s preview: the demo school with the number of its pupils, teachers, classes and groups, below it twelve new accounts with role and class.">
+              </a>
+              <figcaption>The preview: twelve new accounts.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="again">
+            <div>
+              <h3>Import again later</h3>
+              <p>The server recognises persons and groups by their number in beste.schule: whoever was renamed keeps account and files; a renamed class keeps its folder.</p>
+              <p>For accounts that are missing choose at the bottom: <em>behalten</em> (keep), <em>sperren</em> (lock) or <em>löschen</em> (delete).</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/bs-next-year-790.webp" data-zoom="server">
+                <img src="../../img/server/bs-next-year-790.webp" srcset="../../img/server/bs-next-year-480.webp 480w, ../../img/server/bs-next-year-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="740" loading="lazy" alt="The preview of a later import: the class 5c with the note Name 5b → 5c, an account with a changed name and an account that is no longer in the source.">
+              </a>
+              <figcaption>Renamed in beste.schule, renamed on the server.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="next-year">
+            <div>
+              <h3>Tidy up in the new school year</h3>
+              <p>In beste.schule all groups are new in a new school year. The old ones are listed with the size of their folders, <em>löschen</em> (delete) is chosen; that frees space. The folders stay on the server for another 30 days.</p>
+              <p>A group set to <em>behalten</em> (keep) stays; if a new group has its name, it is then called <em>5a alt</em>, for example.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/bs-old-groups-790.webp" data-zoom="server">
+                <img src="../../img/server/bs-old-groups-790.webp" srcset="../../img/server/bs-old-groups-480.webp 480w, ../../img/server/bs-old-groups-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="720" loading="lazy" alt="The list of the groups that are no longer in the source: Alle at the top, below it every old group with its kind and folder size and the choice löschen.">
+              </a>
+              <figcaption>Old groups: delete is chosen.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="what" aria-labelledby="what-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Good to know</span>
+          <h2 id="what-title">What is taken over</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Taken over</h3>
+            <p>First name, last name and groups of pupils and teachers. The main class becomes the class, every group gets its folder.</p>
+          </div>
+          <div class="card">
+            <h3>Not taken over</h3>
+            <p>Phone numbers, e-mail addresses, birthdays and tags. The server drops them at once and never stores them.</p>
+          </div>
+          <div class="card">
+            <h3>The access</h3>
+            <p>The server only reads and does not keep the access. To withdraw it in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>
+          </div>
+        </div>
+        <div class="callout">
+          <p>An ordinary teacher account sees only its own classes. The app refuses it, because the import would otherwise treat everyone else as gone.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="client" aria-labelledby="client-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Only if the app asks for a Client-ID</span>
+          <h2 id="client-title">Create a client of your own, once</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="account">
+            <div>
+              <h3>Open the user account</h3>
+              <p>In beste.schule click your name at the top right, then <em>Benutzerkonto</em>.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../img/server/bs-account-542.webp" data-zoom="server">
+                <img src="../../img/server/bs-account-542.webp" srcset="../../img/server/bs-account-480.webp 480w, ../../img/server/bs-account-542.webp 542w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="542" height="541" loading="lazy" alt="The user menu of beste.schule with the entry Benutzerkonto.">
+              </a>
+              <figcaption>The user menu.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="api">
+            <div>
+              <h3>Create a new client</h3>
+              <p>Choose <em>API</em> on the left, under <em>OAuth-Clients</em> click <em>Neuen Client erstellen</em>.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/bs-api-1200.webp" data-zoom="server">
+                <img src="../../img/server/bs-api-800.webp" srcset="../../img/server/bs-api-480.webp 480w, ../../img/server/bs-api-800.webp 800w, ../../img/server/bs-api-1200.webp 1200w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="321" loading="lazy" alt="The page API of beste.schule with the part OAuth-Clients and the button Neuen Client erstellen.">
+              </a>
+              <figcaption>The page <em>API</em>.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="fill">
+            <div>
+              <h3>Fill it in</h3>
+              <ul>
+                <li>Name: for example <code>Goldfish OS Schulserver</code></li>
+                <li>Redirect URL: <code>http://127.0.0.1/callback</code>, exactly like this, without a port number</li>
+                <li>Tick <em>Proof Key for Code Exchange verwenden</em></li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/bs-create-1200.webp" data-zoom="server">
+                <img src="../../img/server/bs-create-800.webp" srcset="../../img/server/bs-create-480.webp 480w, ../../img/server/bs-create-800.webp 800w, ../../img/server/bs-create-1200.webp 1200w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="589" loading="lazy" alt="The form to create the client with name, redirect URL and the tick at Proof Key for Code Exchange verwenden.">
+              </a>
+              <figcaption>The new client.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="id">
+            <div>
+              <h3>Enter the Client-ID</h3>
+              <p>Click <em>Erstellen</em> and enter the number from the column <em>Client-ID</em> into the app's field. It is not a secret; the app keeps it.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/bs-client-id-1200.webp" data-zoom="server">
+                <img src="../../img/server/bs-client-id-800.webp" srcset="../../img/server/bs-client-id-480.webp 480w, ../../img/server/bs-client-id-800.webp 800w, ../../img/server/bs-client-id-1200.webp 1200w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="317" loading="lazy" alt="The new client in the list of OAuth clients with its Client-ID.">
+              </a>
+              <figcaption>The <em>Client-ID</em> in the list.</figcaption>
+            </figure>
+          </li>
+        </ol>
+        <div class="callout">
+          <p>Do not use a <em>Personal Access Token</em> of the same page: it allows reading and writing and is valid for a long time.</p>
+        </div>
+        <p class="note">Next: <a href="../../server/backup/">Backup</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/server/beste-schule/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

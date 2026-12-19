@@ -571,16 +571,34 @@ class AccountService:
                 rows = store.password_list(request.get("group") or None)
                 return {"rows": rows, "with_first": len(rows), "accounts": len(store.accounts())}
             if command in ("import_preview", "import_apply"):
-                rows = ga.parse_csv(str(request.get("csv", "")))
+                # A CSV file ("csv"), or the rows of the import from beste.schule
+                # ("rows", "groups"; goldfish_bestschule in the app's root helper).
+                if request.get("source") == "beste.schule":
+                    source, label = "beste.schule", "beste.schule import"
+                    rows, groups = ga.check_rows(request.get("rows"), request.get("groups", []))
+                else:
+                    source, label, groups = "csv", "CSV import", None
+                    rows = ga.parse_csv(str(request.get("csv", "")))
+                # The word for a kept old group whose name a new one takes, in the app's language.
+                old_word = "old" if request.get("old_word") == "old" else "alt"
                 if command == "import_preview":
-                    return {"preview": self._strip(store.preview(rows)), "rows": len(rows)}
+                    preview = self._strip(store.preview(rows, source, groups, old_word=old_word))
+                    # Groups no longer in the source: with the size of their folder (last scan).
+                    sizes = {i["id"]: i["bytes"] for i in (self.usage or {}).get("items", []) if i["kind"] == "group"}
+                    for item in preview["missing_groups"]:
+                        item["bytes"] = sizes.get(item["id"])
+                    return {"preview": preview, "rows": len(rows)}
                 missing = request.get("missing") or ("delete" if request.get("delete_missing") else "keep")
-                result = store.apply_import(rows, missing)
+                delete_groups = request.get("delete_groups") or []
+                if not isinstance(delete_groups, list):
+                    raise ga.AccountError("Unbekannte Einstellung.")
+                result = store.apply_import(rows, missing, source, groups, delete_groups, old_word)
                 for username in result["locked"]:
                     self._end_sessions(store.by_username(username)["id"])
                 self.save(removed=result["deleted"] + result["locked"])
-                ga.audit(f"CSV import by the admin: {len(result['new'])} new, {len(result['changed'])} changed, "
-                         f"{len(result['deleted'])} deleted, {len(result['locked'])} locked")
+                ga.audit(f"{label} by the admin: {len(result['new'])} new, {len(result['changed'])} changed, "
+                         f"{len(result['deleted'])} deleted, {len(result['locked'])} locked, "
+                         f"{len(result['deleted_groups'])} groups deleted")
                 return {"result": self._strip(result)}
             if command == "export_csv":
                 return {"csv": store.export_csv(request.get("separator", ";"))}
@@ -648,7 +666,7 @@ class AccountService:
         """The preview without the parsed rows (the app shows the rest)."""
         clean = {}
         for key, items in result.items():
-            clean[key] = [{k: v for k, v in item.items() if k != "row"} if isinstance(item, dict) else item
+            clean[key] = [{k: v for k, v in item.items() if k not in ("row", "refs")} if isinstance(item, dict) else item
                           for item in items] if isinstance(items, list) else items
         return clean
 

@@ -604,6 +604,10 @@ jq -e '([.rows[].title] | index("7b")) and (.rows[] | select(.title == "Schule")
     fail "the page Ordner does not match the folders after Mit Ordnern abgleichen (s4-ordner.json, app-ordner-abgeglichen.png)"
 pass "Mit Ordnern abgleichen: a group folder removed by hand is there again (2770), a file copied into Schule got the folder's group and mode, a folder made by hand (gruppen/fremd) stays; the page Ordner shows the groups and the new size of Schule (app-ordner-abgeglichen.png)"
 
+# Stage S6 (import from beste.schule) needs the role on: before check 23.
+# shellcheck source=server-bestschule-test.sh
+source "$here/server-bestschule-test.sh"
+
 # --- 23. The role switched off ----------------------------------------------------------
 
 log "S4 check 23: the role Schulserver switched off"
