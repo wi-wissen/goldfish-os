@@ -203,8 +203,9 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   chooses. A first password is one German noun
   ([source](server/words/LICENSE.md)); it works for one sign-in, after which the window
   asks for a new password of at least 8 characters, and only then Samba knows the
-  account. Five wrong passwords block an account for five minutes; a password reset by a
-  Lehrer:in or the Admin expires at midnight. *Passwort ändern* in the menu next to the
+  account. Five wrong passwords block an account on that device for five minutes (other
+  devices are not affected); a password reset by a Lehrer:in or the Admin lifts the block
+  at once and expires at midnight. *Passwort ändern* in the menu next to the
   clock changes it. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
   only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
   logged in `/var/lib/goldfish-server/audit.log`. Below 5 GiB free space all shares

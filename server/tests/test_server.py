@@ -4,7 +4,7 @@ the service (server/goldfish-server) runs in this process on port 47110 of
 localhost with a temporary state directory, a fake /etc/shadow and a fake
 mDNS; the device side (server/goldfish-server-client) talks to it.
 
-    LANG=de_DE.UTF-8 python3 -m unittest server/tests/test_server.py   (or pytest)
+    python3 -m unittest server/tests/test_server.py   (or pytest)
 
 Checks: roles from device.json and server.json; pairing with the admin
 password (a wrong password pairs nothing, rate limit), pairing with the
@@ -108,9 +108,14 @@ class SchoolServerTest(unittest.TestCase):
                     break
                 except gs.ServerError:
                     time.sleep(0.1)
+        # The device's status texts follow the user's language; the checks read the German ones
+        # whatever language the test runs in.
+        cls.german = mock.patch.object(client_mod, "german", return_value=True)
+        cls.german.start()
 
     @classmethod
     def tearDownClass(cls):
+        cls.german.stop()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def client(self, side=None, entries=(SERVER_ENTRY,)):
