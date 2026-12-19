@@ -688,7 +688,11 @@ class Store:
             if row["role"] != account["role"]:
                 changes.append(f"Rolle {ROLE_NAMES[account['role']]} → {ROLE_NAMES[row['role']]}")
             if target != set(account.get("groups", [])):
-                changes.append(f"Gruppen {', '.join(current['groups']) or '–'} → {', '.join(groups) or '–'}")
+                if sorted(groups) == sorted(current["groups"]):
+                    # The same names, other groups (beste.schule: a new school year).
+                    changes.append("Gruppen neu zugeordnet")
+                else:
+                    changes.append(f"Gruppen {', '.join(current['groups']) or '–'} → {', '.join(groups) or '–'}")
             if changes:
                 changed.append({"row": row, "id": account["id"], "username": account["username"],
                                 "display_name": f"{row['first_name']} {row['last_name']}".strip(),
