@@ -10,17 +10,27 @@
       "delay": "24h",
       "policies": [
         {
-          "repositories": ["**"],
+          "repositories": [
+            "**"
+          ],
           "deleteReferrers": true,
           "deleteUntagged": true,
-          "keepTags": [{"patterns": [".*"], "mostRecentlyPulledCount": 2}]
+          "keepTags": [
+            {
+              "patterns": [
+                ".*"
+              ],
+              "mostRecentlyPulledCount": 2
+            }
+          ]
         }
       ]
     }
   },
   "http": {
     "address": "127.0.0.1",
-    "port": "47112"
+    "port": "47112",
+    "writeTimeout": "0s"
   },
   "log": {
     "level": "info"
@@ -30,12 +40,18 @@
       "enable": true,
       "registries": [
         {
-          "urls": ["https://ghcr.io"],
+          "urls": [
+            "https://ghcr.io"
+          ],
           "onDemand": true,
           "tlsVerify": true,
           "maxRetries": 2,
           "retryDelay": "10s",
-          "content": [{"prefix": "wi-wissen/goldfish-os"}]
+          "content": [
+            {
+              "prefix": "wi-wissen/goldfish-os"
+            }
+          ]
         }
       ]
     }

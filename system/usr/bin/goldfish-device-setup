@@ -815,22 +815,30 @@ class SetupWindow(Adw.ApplicationWindow):
         self.found_group.add(self.address_row)
         self.found_rows.append(searching)
 
+        # Already connected or used: not offered again.
+        known = {c.get("name") for c in read_json(CACHE_LIST).get("caches") or []}
+        if self.server_status.get("fingerprint") and self.server_status.get("name"):
+            known.add(self.server_status["name"])
+
         def work():
-            found = []
+            found, hidden = [], 0
             for entry in server.discover(4):
                 if "server" not in entry["roles"] and "cache" not in entry["roles"]:
                     continue
                 if entry["name"] == socket.gethostname():
                     continue  # this device itself (a cache)
+                if entry["name"] in known:
+                    hidden += 1
+                    continue
                 address = server.server_address(entry)
                 try:
                     pem = server.fetch_certificate(address, timeout=5)
                     found.append(dict(entry, connect=address, fingerprint=server.pem_fingerprint(pem)))
                 except server.ServerError:
                     pass
-            GLib.idle_add(show, found)
+            GLib.idle_add(show, found, hidden)
 
-        def show(found):
+        def show(found, hidden):
             for row in self.found_rows:
                 self.found_group.remove(row)
             self.found_rows = []
@@ -848,7 +856,7 @@ class SetupWindow(Adw.ApplicationWindow):
                 row.add_suffix(button)
                 self.found_group.add(row)
                 self.found_rows.append(row)
-            if not found:
+            if not found and not hidden:
                 row = self.info_row(tr("No server found", "Kein Server gefunden"))
                 self.found_group.add(row)
                 self.found_rows.append(row)
