@@ -232,7 +232,11 @@ log "S2 check 12: backup on r12-01, restore on r13-01"
 vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server backup" > "$work/backup.tar.gz" 2> "$artifacts/12-backup.txt" ||
     fail "the backup failed (12-backup.txt)"
 tar -tzvf "$work/backup.tar.gz" | tee -a "$artifacts/12-backup.txt"
-tar -tzf "$work/backup.tar.gz" | grep -qx server/devices.json || fail "the backup has no device list (12-backup.txt)"
+# The listing goes into a variable first: grep -q ends at its match, and tar
+# writing on into the closed pipe failed the pipeline (pipefail) although the
+# device list was there (build 50507535470).
+backup_listing=$(tar -tzf "$work/backup.tar.gz") || fail "the backup cannot be listed (12-backup.txt)"
+grep -qx server/devices.json <<< "$backup_listing" || fail "the backup has no device list (12-backup.txt)"
 tar -tzf "$work/backup.tar.gz" | grep -qx settings/desktop.json || fail "the backup has no settings (12-backup.txt)"
 ! tar -tzf "$work/backup.tar.gz" | grep -E 'server\.json|device\.json|\.key|\.crt' || fail "the backup holds server.json, device.json or a key (12-backup.txt)"
 ! tar -xzOf "$work/backup.tar.gz" | grep -qF -e "$new_password" || fail "the backup holds the plain admin password"
