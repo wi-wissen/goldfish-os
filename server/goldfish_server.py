@@ -18,7 +18,29 @@ The protocol (JSON in both directions, version 1):
                       403 wrong password, 429 too many attempts (Device setup)
     POST /v1/key/...  pairing with the school's key of server.json (below)
     POST /v1/report   header "Authorization: Bearer TOKEN", body: inventory()
-                      -> {"ok": true}; 401 unknown token, 404 no school server role
+                      -> {"ok": true, "change": {"address", "fingerprint"}?};
+                      401 unknown token, 404 no school server role
+    GET  /v1/settings header "Authorization: Bearer TOKEN" (and If-None-Match)
+                      -> {"version": 1, "files": {topic: data}, "wallpaper":
+                      SHA-256 or null} with an ETag; 304 unchanged, 404 the
+                      server does not distribute settings, 401 unknown token
+    GET  /v1/settings/wallpaper
+                      the wallpaper of desktop.json (bytes) with an ETag
+
+Settings distribution: with "distribute settings" switched on, the school
+server hands its paired devices its own configuration files unchanged
+(DISTRIBUTED; never device.json, server.json, tokens or keys): network.json
+with the password of its own Wi-Fi connection, and the admin password as
+admin.json with the two hashes the server holds (the account's password
+hash of /etc/shadow and the boot menu's PBKDF2 hash), never the plain
+password. A device applies a changed file with goldfish-apply-setup
+--package, as "Read from stick" does.
+
+Server change: the old server announces the new server's address and
+certificate fingerprint in its answer to every report ("change"). A device
+switches only after it reached the new server at that address, found that
+fingerprint and was accepted there with its token (the new server restored
+the old one's backup); otherwise it stays with the old one.
 
 The pairing state of a device carries "kind" ("server" or "cache"): what
 the paired peer is. Reports go to a peer of kind "server" only.
@@ -45,6 +67,8 @@ CERT = TLS_DIR + "/server.crt"
 KEY = TLS_DIR + "/server.key"
 FINGERPRINT_FILE = STATE_DIR + "/fingerprint"  # world-readable: Device setup shows the code
 DEVICES = STATE_DIR + "/devices.json"           # root only: inventory and token hashes
+SERVER_SETTINGS = STATE_DIR + "/settings.json"  # world-readable: {"distribute": bool}
+CHANGE = STATE_DIR + "/change.json"             # world-readable: the announced server change
 RUN_DIR = "/run/goldfish-server"
 APP_LINK = RUN_DIR + "/goldfish-server-app"     # TryExec of the app's menu entry
 AVAHI_SERVICE = "/etc/avahi/services/goldfish-server.service"
@@ -54,6 +78,18 @@ CLIENT_DIR = "/var/lib/goldfish/server"          # root only
 PAIRING = CLIENT_DIR + "/pairing.json"           # kind, address, fingerprint, token
 PAIRED_CERT = CLIENT_DIR + "/server.crt"         # the paired peer's certificate
 STATUS = "/var/lib/goldfish/server-status.json"  # world-readable, no secrets: for Device setup
+CLIENT_SETTINGS = CLIENT_DIR + "/settings.json"  # the ETag and what was applied of the server's settings
+
+# --- What the school server distributes ----------------------------------------------
+# The topics of the configuration package a school server hands out (the
+# school key of classroom.json only until the server issues teacher
+# permissions, a later stage). Never device.json and server.json.
+DISTRIBUTED = ("network", "apps", "desktop", "rooms", "netdrives", "classroom", "admin")
+SHADOW = "/etc/shadow"
+GRUB_USER_CFG = "/boot/grub2/user.cfg"
+WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"
+ADMIN_USER = "admin"
+WALLPAPER_LIMIT = 21 * 1024 * 1024
 
 # The columns of the CSV export: those of inventory.csv on the installer
 # stick first, in its order ("date": the day the device was paired), then
@@ -171,9 +207,10 @@ def not_paired_peer(address):
                        f"{address} ist nicht der verbundene Server (anderes Zertifikat).")
 
 
-def call(address, fingerprint, cert_pem, method, path, body=None, token=None, timeout=15):
-    """One request to the paired peer. Returns (status, data). Raises
-    ServerError if it cannot be reached or is not the paired one."""
+def request(address, fingerprint, cert_pem, method, path, body=None, token=None, headers=None, timeout=15,
+            limit=1024 * 1024):
+    """One request to the paired peer. Returns (status, headers, raw body).
+    Raises ServerError if it cannot be reached or is not the paired one."""
     fingerprint = normal_fingerprint(fingerprint)
     if pem_fingerprint(cert_pem) != fingerprint:
         raise not_paired_peer(address)
@@ -187,24 +224,33 @@ def call(address, fingerprint, cert_pem, method, path, body=None, token=None, ti
             raise unreachable(address, error) from error
         if fingerprint_of(connection.sock.getpeercert(binary_form=True)) != fingerprint:
             raise not_paired_peer(address)
-        headers = {"Content-Type": "application/json"}
+        sent = {"Content-Type": "application/json"}
+        sent.update(headers or {})
         if token:
-            headers["Authorization"] = "Bearer " + token
+            sent["Authorization"] = "Bearer " + token
         payload = json.dumps(body).encode() if body is not None else None
         try:
-            connection.request(method, path, body=payload, headers=headers)
+            connection.request(method, path, body=payload, headers=sent)
             response = connection.getresponse()
-            raw = response.read(1024 * 1024)
+            raw = response.read(limit + 1)
         except (OSError, http.client.HTTPException) as error:
             raise ServerError(f"The server {address} did not answer ({error}).",
                               f"Der Server {address} hat nicht geantwortet ({error}).") from error
-        try:
-            data = json.loads(raw) if raw else {}
-        except ValueError:
-            data = {}
-        return response.status, data
+        if len(raw) > limit:
+            raise ServerError(f"The answer of {address} is too large.", f"Die Antwort von {address} ist zu groß.")
+        return response.status, {k.lower(): v for k, v in response.getheaders()}, raw
     finally:
         connection.close()
+
+
+def call(address, fingerprint, cert_pem, method, path, body=None, token=None, timeout=15):
+    """One request with a JSON answer. Returns (status, data)."""
+    status, _headers, raw = request(address, fingerprint, cert_pem, method, path, body, token, timeout=timeout)
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = {}
+    return status, data if isinstance(data, dict) else {}
 
 
 # --- Finding servers in the network (mDNS) ---------------------------------------------
@@ -406,3 +452,140 @@ def csv_text(devices, separator=";"):
     for device in devices:
         writer.writerow([device.get(column, "") for column in CSV_COLUMNS])
     return out.getvalue()
+
+
+# --- Settings distribution ---------------------------------------------------------
+
+def _keyfile_unescape(text):
+    """A value of a NetworkManager keyfile as text (GKeyFile escapes)."""
+    out, i = [], 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            out.append({"s": " ", "n": "\n", "t": "\t", "r": "\r", "\\": "\\"}.get(text[i + 1], text[i + 1]))
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _keyfile_value(path, section, key):
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    current = ""
+    for line in lines:
+        if line.startswith("["):
+            current = line.strip()
+        elif current == section and line.startswith(key + "="):
+            return _keyfile_unescape(line[len(key) + 1:])
+    return None
+
+
+def admin_hashes():
+    """admin.json as the school server hands it out: the admin account's
+    password hash and the boot menu's PBKDF2 hash, or None. Root only."""
+    password_hash = boot_hash = None
+    try:
+        with open(SHADOW, encoding="utf-8") as f:
+            for line in f:
+                fields = line.rstrip("\n").split(":")
+                if fields[0] == ADMIN_USER and len(fields) > 1:
+                    password_hash = fields[1]
+                    break
+    except OSError:
+        pass
+    if not password_hash or password_hash[0] in "!*":
+        return None
+    try:
+        with open(GRUB_USER_CFG, encoding="ascii") as f:
+            for line in f:
+                if line.startswith("GRUB2_PASSWORD="):
+                    boot_hash = line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    admin = {"version": 1, "password_hash": password_hash}
+    if boot_hash:
+        admin["boot_hash"] = boot_hash
+    return admin
+
+
+def school_settings(config):
+    """The settings this school server hands out: ({topic: data}, path of
+    the wallpaper or None). network.json carries the password of the
+    server's own Wi-Fi connection ("" for an open network). Root only."""
+    import copy
+    files = {}
+    wallpaper = None
+    for topic in DISTRIBUTED:
+        if topic == "admin":
+            data = admin_hashes()
+        else:
+            data = copy.deepcopy(config.load_applied(topic))
+        if data is None:
+            continue
+        if topic == "network" and isinstance(data.get("wifi"), dict) and os.path.exists(WIFI_CONNECTION):
+            psk = _keyfile_value(WIFI_CONNECTION, "[wifi-security]", "psk")
+            data["wifi"]["password"] = psk or ""
+        if topic == "desktop" and data.get("wallpaper"):
+            path = os.path.join(config.CONFIG_DIR, "wallpaper.jpg")
+            if os.path.isfile(path):
+                data["wallpaper"] = "wallpaper.jpg"
+                wallpaper = path
+            else:
+                data.pop("wallpaper")
+        files[topic] = data
+    return files, wallpaper
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def settings_index(files, wallpaper):
+    """The answer of /v1/settings (bytes, the same for the same settings)
+    and its ETag."""
+    body = json.dumps({"version": 1, "files": files, "wallpaper": file_sha256(wallpaper) if wallpaper else None},
+                      sort_keys=True, ensure_ascii=False).encode()
+    return body, '"' + hashlib.sha256(body).hexdigest()[:40] + '"'
+
+
+def topic_hash(topic, data, wallpaper_sha=None):
+    """What a device remembers of an applied topic: a hash of its content
+    (desktop.json with its wallpaper)."""
+    text = json.dumps(data, sort_keys=True, ensure_ascii=False)
+    if topic == "desktop" and data.get("wallpaper"):
+        text += "|" + str(wallpaper_sha)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def read_world_json(path):
+    """A world-readable state file of the server (settings, change) or {}."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def distributing():
+    return read_world_json(SERVER_SETTINGS).get("distribute") is True
+
+
+def announced_change():
+    """The announced server change {"address", "fingerprint"} or None."""
+    change = read_world_json(CHANGE)
+    if isinstance(change.get("address"), str) and re.fullmatch(r"[0-9a-f]{64}", str(change.get("fingerprint"))):
+        return {"address": change["address"], "fingerprint": change["fingerprint"]}
+    return None
+
+
+ADDRESS = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:%-]{0,252}$")

@@ -14,6 +14,12 @@
         school's key (a mutual proof, see goldfish_server.py); then a paired
         device sends its inventory to the school server. Does nothing on a
         device without server.json and pairing, and on the server itself.
+        After the report it follows an announced server change (only once
+        it reached the new server with the announced fingerprint and was
+        accepted there) and fetches the school server's settings: a
+        changed file is applied with goldfish-apply-setup --package, as
+        "Read from stick" does; an unchanged answer (ETag) transfers
+        nothing.
     goldfish-server-client discover [SECONDS]
         the servers announced in the network, as JSON, with the code of
         each one's certificate (no privileges needed)
@@ -24,10 +30,11 @@ goldfish_server.py). Messages follow the system language.
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
-import time
+import tempfile
 from datetime import datetime, timezone
 
 sys.path.insert(0, "/usr/lib/goldfish")
@@ -35,6 +42,9 @@ import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 from goldfish_common import german  # noqa: E402
 
+APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
+# Where the fetched settings wait for goldfish-apply-setup (root only).
+SETTINGS_TMP = "/run"
 
 
 def now():
@@ -95,8 +105,8 @@ def refused(status_code):
         raise gs.ServerError("Too many failed attempts: the server refuses for a few minutes.",
                              "Zu viele Fehlversuche: Der Server lehnt für einige Minuten ab.")
     if status_code != 200:
-        raise gs.ServerError(f"The server refused the pairing (HTTP {status_code}).",
-                             f"Der Server hat das Verbinden abgelehnt (HTTP {status_code}).")
+        print(f"Pairing answered with HTTP {status_code}.", file=sys.stderr)
+        raise gs.ServerError("The server refused the pairing.", "Der Server hat das Verbinden abgelehnt.")
 
 
 def keep(address, fingerprint, pem, data, how):
@@ -228,8 +238,8 @@ def report():
         with open(gs.PAIRED_CERT, encoding="ascii") as f:
             pem = f.read()
         try:
-            code, _data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/report",
-                                  gs.inventory(config), token=pairing["token"])
+            code, data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/report",
+                                 gs.inventory(config), token=pairing["token"])
         except gs.ServerError:
             # Not at its address (another IP address, or another device
             # there): find the paired server again by mDNS and its pinned
@@ -237,8 +247,8 @@ def report():
             address = find_again(pairing)
             if address is None:
                 raise
-            code, _data = gs.call(address, pairing["fingerprint"], pem, "POST", "/v1/report",
-                                  gs.inventory(config), token=pairing["token"])
+            code, data = gs.call(address, pairing["fingerprint"], pem, "POST", "/v1/report",
+                                 gs.inventory(config), token=pairing["token"])
             pairing["address"] = address
     except (OSError, gs.ServerError) as error:
         print(f"Report not sent: {say(error)}", file=sys.stderr)
@@ -250,7 +260,148 @@ def report():
         return 1
     status(last_result="ok", last_report=now(), last_attempt=now(), last_error="")
     print(f"Reported to {pairing['address']}.")
+    change = data.get("change")
+    if isinstance(change, dict) and gs.normal_fingerprint(str(change.get("fingerprint"))) != pairing["fingerprint"]:
+        pairing = switch_server(pairing, change)
+    else:
+        status(change_address="", change_error="")
+    return sync_settings(pairing)
+
+
+def switch_server(pairing, change):
+    """Follow the server change the paired server announced: only if the
+    new server answers at the announced address with exactly the announced
+    certificate and accepts this device's token (it restored the old one's
+    backup). Otherwise the device stays with the old server. Returns the
+    pairing in use afterwards."""
+    address = str(change.get("address", ""))[:253]
+    fingerprint = gs.normal_fingerprint(str(change.get("fingerprint", "")))
+    try:
+        if not gs.ADDRESS.match(address):
+            raise gs.ServerError("The announced address is not valid.", "Die angekündigte Adresse ist ungültig.")
+        pem = gs.fetch_certificate(address)
+        found = gs.pem_fingerprint(pem)
+        if found != fingerprint:
+            raise gs.ServerError(
+                f"{address} has another certificate (code {gs.short_code(found)}) than announced "
+                f"(code {gs.short_code(fingerprint)}).",
+                f"{address} hat ein anderes Zertifikat (Code {gs.short_code(found)}) als angekündigt "
+                f"(Code {gs.short_code(fingerprint)}).")
+        code, info = gs.call(address, fingerprint, pem, "GET", "/v1/info")
+        if code != 200 or "server" not in info.get("roles", []):
+            raise gs.ServerError(f"{address} is not a school server.", f"{address} ist kein Schulserver.")
+        code, _data = gs.call(address, fingerprint, pem, "POST", "/v1/report", gs.inventory(config),
+                              token=pairing["token"])
+        if code != 200:
+            print(f"The new server {address} answered the report with HTTP {code}.", file=sys.stderr)
+            raise gs.ServerError("The new server does not know this device.",
+                                 "Der neue Server kennt dieses Gerät nicht.")
+    except gs.ServerError as error:
+        print(f"Server change to {address} not done, staying with {pairing.get('name') or pairing['address']}: "
+              f"{say(error)}", file=sys.stderr)
+        status(change_address=address, change_error=say(error), last_attempt=now())
+        return pairing
+    name = str(info.get("name", ""))[:63]
+    with open(gs.PAIRED_CERT + ".new", "w", encoding="ascii") as f:
+        f.write(pem)
+    os.chmod(gs.PAIRED_CERT + ".new", 0o600)
+    os.replace(gs.PAIRED_CERT + ".new", gs.PAIRED_CERT)
+    new = dict(pairing, address=address, fingerprint=fingerprint, name=name, changed=now())
+    write_json(gs.PAIRING, new, 0o600)
+    status(address=address, fingerprint=fingerprint, name=name, change_address="", change_error="",
+           changed=now(), last_report=now())
+    print(f"Switched to the new server {name or address} ({address}, code {gs.short_code(fingerprint)}).")
+    return new
+
+
+def sync_settings(pairing):
+    """Fetch the school server's settings and apply the changed files with
+    goldfish-apply-setup --package. Returns the exit status."""
+    try:
+        with open(gs.PAIRED_CERT, encoding="ascii") as f:
+            pem = f.read()
+    except OSError as error:
+        print(f"Settings not fetched: {error}", file=sys.stderr)
+        return 1
+    state = read_json(gs.CLIENT_SETTINGS) or {}
+    if state.get("fingerprint") != pairing["fingerprint"]:
+        # Another server (after a server change): its ETag means nothing
+        # here, but files it hands out unchanged are not applied again.
+        state.pop("etag", None)
+    headers = {"If-None-Match": state["etag"]} if state.get("etag") else {}
+    address, fingerprint = pairing["address"], pairing["fingerprint"]
+    try:
+        code, answer, raw = gs.request(address, fingerprint, pem, "GET", "/v1/settings", token=pairing["token"],
+                                       headers=headers)
+        if code == 404:
+            print("The server does not distribute settings.")
+            status(settings="off", settings_checked=now())
+            return 0
+        if code == 304:
+            print(f"Settings unchanged (ETag {state['etag']}): nothing transferred.")
+            status(settings="on", settings_checked=now(), settings_error="")
+            return 0
+        if code != 200:
+            print(f"Settings answered with HTTP {code}.", file=sys.stderr)
+            raise gs.ServerError("The server refused the settings.", "Der Server hat die Einstellungen verweigert.")
+        index = json.loads(raw)
+        files = index.get("files") if isinstance(index, dict) else None
+        if not isinstance(files, dict):
+            raise gs.ServerError("The server sent no settings.", "Der Server hat keine Einstellungen geschickt.")
+        files = {t: d for t, d in files.items() if t in gs.DISTRIBUTED and isinstance(d, dict)}
+        wallpaper_sha = index.get("wallpaper")
+        applied = state.get("applied", {})
+        hashes = {t: gs.topic_hash(t, d, wallpaper_sha) for t, d in files.items()}
+        changed = sorted(t for t in files if applied.get(t) != hashes[t])
+        if changed:
+            apply_settings(pairing, pem, {t: files[t] for t in changed}, wallpaper_sha)
+    except (OSError, ValueError, gs.ServerError) as error:
+        print(f"Settings not applied: {say(error)}", file=sys.stderr)
+        status(settings_error=say(error), settings_checked=now())
+        return 1
+    write_json(gs.CLIENT_SETTINGS, {"fingerprint": fingerprint, "etag": answer.get("etag", ""),
+                                    "applied": hashes}, 0o600)
+    if changed:
+        print(f"Settings of the server applied: {', '.join(t + '.json' for t in changed)}.")
+        status(settings="on", settings_applied=now(), settings_topics=changed, settings_checked=now(),
+               settings_error="")
+    else:
+        print("Settings of the server: nothing changed.")
+        status(settings="on", settings_checked=now(), settings_error="")
     return 0
+
+
+def apply_settings(pairing, pem, files, wallpaper_sha):
+    """Write FILES (and the wallpaper of desktop.json) to a directory
+    readable by root only and apply them with goldfish-apply-setup
+    --package. Raises ServerError."""
+    directory = tempfile.mkdtemp(prefix="goldfish-server-settings-", dir=SETTINGS_TMP)
+    try:
+        for topic, data in files.items():
+            write_json(os.path.join(directory, f"{topic}.json"), data, 0o600)
+        name = files.get("desktop", {}).get("wallpaper")
+        if name:
+            if os.path.basename(name) != name or not wallpaper_sha:
+                raise gs.ServerError("The server named a wrong wallpaper.", "Der Server nannte ein falsches Bild.")
+            code, _headers, picture = gs.request(pairing["address"], pairing["fingerprint"], pem, "GET",
+                                                 "/v1/settings/wallpaper", token=pairing["token"], timeout=60,
+                                                 limit=gs.WALLPAPER_LIMIT)
+            if code != 200 or gs.hashlib.sha256(picture).hexdigest() != wallpaper_sha:
+                raise gs.ServerError("The wallpaper did not arrive intact.",
+                                     "Das Hintergrundbild ist nicht vollständig angekommen.")
+            fd = os.open(os.path.join(directory, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(picture)
+        process = subprocess.run([APPLY, "--package", directory], capture_output=True, text=True)
+        sys.stdout.write(process.stdout)
+        sys.stderr.write(process.stderr)
+        if process.returncode != 0:
+            lines = [line for line in process.stderr.splitlines() if line.strip()]
+            raise gs.ServerError("Applying failed: " + (lines[-1] if lines else f"exit status {process.returncode}"),
+                                 "Übernehmen fehlgeschlagen: " + (lines[-1] if lines else
+                                                                  f"Status {process.returncode}"))
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
 
 
 def find_again(pairing):

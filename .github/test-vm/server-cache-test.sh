@@ -333,6 +333,12 @@ gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 12
 screenshot device device-setup-caches.png
 gui_stop device goldfish-test-setup
+# The school server lists the caches too (between its paired devices and the backup).
+wait_for_desktop server
+gui server goldfish-test-setup "goldfish-device-setup --page server"
+sleep 12
+screenshot server device-setup-server-caches.png
+gui_stop server goldfish-test-setup
 
 # --- 3. The system image through cache A --------------------------------------------------
 

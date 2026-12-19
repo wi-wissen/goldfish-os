@@ -1441,8 +1441,10 @@ for app in "${app_ids[@]}"; do
         # Name the cause: the app's exit status and the line of its crash
         # (signal, the assertion it aborted on) from the journal.
         app_unit="goldfish-test-app-${app//./-}.service"
-        app_exit=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -F '${app_unit}: Main process exited' | tail -n 1" || true)
-        app_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -E 'Assertion|Aborting|dumped core' | tail -n 2 | tr '\\n' ' '" || true)
+        # sudo logs each of these commands with its pattern (COMMAND=...);
+        # those lines would match themselves and hide the real ones.
+        app_exit=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -v 'COMMAND=' | grep -F '${app_unit}: Main process exited' | tail -n 1" || true)
+        app_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -v 'COMMAND=' | grep -E 'Assertion|Aborting|dumped core' | tail -n 2 | tr '\\n' ' '" || true)
         fail "${app} is not running after the start; ${app_exit:-no exit status found}; ${app_abort:-no crash in the journal}"
     fi
     awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' || fail "${app} did not show a window (app-${app}.png)"
