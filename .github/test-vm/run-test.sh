@@ -546,6 +546,8 @@ finish() {
         > "$artifacts/journal-goldfish.log" 2>&1 || true
     vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-schule.log" 2>&1 || true
     vm_root "coredumpctl --no-pager list" > "$artifacts/coredumps.txt" 2>&1 || true
+    # Probe only: the journal of every GNOME Shell (all accounts) and of systemd-coredump.
+    vm_root "journalctl --no-pager -o short-monotonic _COMM=gnome-shell + SYSLOG_IDENTIFIER=gnome-shell + SYSLOG_IDENTIFIER=systemd-coredump" > "$artifacts/journal-all-shells.log" 2>&1 || true
     # A crash of schule's GNOME Shell after the last login fails the run too.
     local crash_check=0
     (check_shell_crash) || crash_check=1
