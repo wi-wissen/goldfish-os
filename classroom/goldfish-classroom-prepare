@@ -100,8 +100,18 @@ def load_key():
     return "\n".join(line.strip() for line in doc.data["private_key"].strip().splitlines()) + "\n"
 
 
+ROLES = "/var/lib/goldfish/server-roles.json"   # written by the school server's device side
+
+
 def load_issued():
-    """What the school server issued to this device, or None."""
+    """What the school server issued to this device, or None; always None
+    on the school server itself, which keeps the school's key."""
+    try:
+        with open(ROLES, encoding="utf-8") as f:
+            if json.load(f).get("server") is True:
+                return None
+    except (OSError, ValueError, AttributeError):
+        pass
     try:
         with open(gc.SERVER_ISSUED, encoding="utf-8") as f:
             issued = json.load(f)
