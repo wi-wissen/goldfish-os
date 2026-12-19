@@ -109,7 +109,7 @@ class StandIn(unittest.TestCase):
         self.assertEqual(sign_in.state, "done", sign_in.error)
         result = sign_in.result
         self.assertEqual(result["school"], "Demoschule am Teich")
-        self.assertEqual(result["counts"], {"pupils": 9, "teachers": 3, "classes": 3, "groups": 6})
+        self.assertEqual(result["counts"], {"pupils": 9, "teachers": 3, "classes": 3, "groups": 7})
         # Every page of the pupils (4 per page in the stand-in).
         for page in (1, 2, 3):
             self.assertIn(f"/api/students?include=groups&page={page} 200", self.log())
@@ -117,51 +117,102 @@ class StandIn(unittest.TestCase):
         text = json.dumps(result, ensure_ascii=False)
         for marker in ("+49 170 5550", "Nachteilsausgleich", "birthday", "2014-05", "Klassenlehrer"):
             self.assertNotIn(marker, text)
+        ids = {g["name"]: g["external_id"] for g in result["groups"]}
+        self.assertEqual({g["year"] for g in result["groups"]}, {"2025-26"})
         paul = next(r for r in result["rows"] if r["external_id"] == "student:101")
-        self.assertEqual((paul["class"], paul["groups"], paul["role"]), ("5a", ["5EN1", "Chor"], "pupil"))
+        self.assertEqual((sorted(paul["group_ids"]), paul["role"]),
+                         (sorted([ids["5a"], ids["5EN1"], ids["Chor"]]), "pupil"))
         kuehn = next(r for r in result["rows"] if r["external_id"] == "teacher:9001")
-        self.assertEqual((kuehn["role"], kuehn["groups"], kuehn["classes"]), ("teacher", ["5a", "5EN1", "Chor"], ["5a"]))
-        lea = next(r for r in result["rows"] if r["external_id"] == "student:108")
-        self.assertEqual(lea["class"], "")
+        self.assertEqual(sorted(kuehn["group_ids"]), sorted([ids["5a"], ids["5EN1"], ids["Chor"]]))
 
-        # The same preview and import as a CSV file.
         store_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, store_dir)
-        with mock.patch.object(ga, "WORDS", WORDS), mock.patch.object(ga.Store, "ensure_folders", lambda s: None):
+        with mock.patch.object(ga, "WORDS", WORDS):
             store = ga.Store(store_dir + "/accounts.json", store_dir + "/data")
-            rows, groups = ga.check_rows(result["rows"], [list(g) for g in result["groups"]])
+            folders = store_dir + "/data/gruppen"
+
+            def load(scenario=None):
+                if scenario is not None:
+                    self.scenario(scenario)
+                    sign_in = self.run_sign_in()
+                    self.assertEqual(sign_in.state, "done", sign_in.error)
+                    return ga.check_rows(sign_in.result["rows"], sign_in.result["groups"])
+                return ga.check_rows(result["rows"], result["groups"])
+            # A group made by hand before the first import is taken by its exact name and gets the id.
+            by_hand = store.new_group("Chor")
+            rows, groups = load()
             preview = store.preview(rows, "beste.schule", groups)
             self.assertEqual((len(preview["new"]), len(preview["changed"]), len(preview["missing"])), (12, 0, 0))
+            self.assertEqual(len(preview["new_groups"]), 9)
+            self.assertEqual(preview["folders"], [{"name": "11BIO1", "dir": "11BIO1 2"}, {"name": "chor", "dir": "chor 2"}])
             store.apply_import(rows, "keep", "beste.schule", groups)
+            store.ensure_folders()
             kinds = {g["name"]: g["kind"] for g in store.data["groups"]}
             self.assertEqual(kinds, {"5a": "class", "5b": "class", "6a": "class", "5EN1": "group", "6LA": "group",
                                      "Chor": "group", "Schülerzeitung": "group", "11bio1": "group",
-                                     "11BIO1": "group"})
-            # Two courses whose names differ by case only stay two groups with two shares.
-            self.assertNotEqual(store.group_by_name("11bio1", True)["share"], store.group_by_name("11BIO1", True)["share"])
-            self.assertEqual(store.preview(rows, "beste.schule", groups)["changed"], [])
+                                     "11BIO1": "group", "chor": "group"})
+            self.assertEqual((by_hand["external_id"], by_hand["source"]), (ids["Chor"], "beste.schule"))
+            # Names that differ by case only: two groups, folders unique ignoring case, the lower id plain.
+            dirs = {g["name"]: g["dir"] for g in store.data["groups"]}
+            self.assertEqual((dirs["Chor"], dirs["chor"], dirs["11bio1"], dirs["11BIO1"]),
+                             ("Chor", "chor 2", "11bio1", "11BIO1 2"))
+            self.assertEqual(len({g["share"] for g in store.data["groups"]}), 10)
+            self.assertTrue(os.path.isdir(folders + "/chor 2") and os.path.isdir(folders + "/Chor"))
+            again = store.preview(rows, "beste.schule", groups)
+            self.assertEqual((again["new"], again["changed"], again["new_groups"], again["changed_groups"],
+                              again["missing_groups"]), ([], [], [], [], []))
             mats = store.by_username("mats.claasen")
             self.assertEqual((mats["external_id"], mats["source"]), ("student:103", "beste.schule"))
 
-            # Next school year: new group ids, 5b renamed to 5c, Noah left, Lina renamed.
-            self.scenario({"year": 2})
-            sign_in = self.run_sign_in()
-            self.assertEqual(sign_in.state, "done", sign_in.error)
-            rows, groups = ga.check_rows(sign_in.result["rows"], [list(g) for g in sign_in.result["groups"]])
+            # The same year: 5b renamed to 5c (same id), Noah left, Lina renamed.
+            with open(folders + "/5b/heft.txt", "w") as f:
+                f.write("x")
+            rows, groups = load({"changed": True})
             preview = store.preview(rows, "beste.schule", groups)
             self.assertEqual(preview["new"], [])
+            self.assertEqual(preview["new_groups"], [])
             self.assertEqual([m["username"] for m in preview["missing"]], ["noah.gans"])
-            changed = {c["username"]: c["changes"] for c in preview["changed"]}
-            self.assertEqual(sorted(changed), ["ella.dorn", "lina.becker", "mats.claasen", "tim.ilse",
-                                               "tobias.brandt"])
-            self.assertIn("Gruppen 5b → 5c", changed["mats.claasen"])
-            self.assertEqual(preview["new_groups"], ["5c"])
+            self.assertEqual([c["username"] for c in preview["changed"]], ["lina.becker"])
+            self.assertEqual([(c["name"], c["changes"]) for c in preview["changed_groups"]], [("5c", ["Name 5b → 5c"])])
             store.apply_import(rows, "lock", "beste.schule", groups)
-            lina = store.by_username("lina.becker")
-            self.assertEqual(lina["last_name"], "Becker-Ross")      # the username stays
+            self.assertEqual(store.by_username("lina.becker")["last_name"], "Becker-Ross")      # the username stays
             self.assertTrue(store.by_username("noah.gans")["locked"])
-            self.assertEqual(sum(1 for g in store.data["groups"] if g["name"] == "5a"), 1)
-            self.assertEqual(store.group_by_name("5c")["kind"], "class")
+            renamed = store.group_by_name("5c")
+            self.assertEqual((renamed["kind"], renamed["dir"], renamed["external_id"]), ("class", "5c", ids["5b"]))
+            self.assertIsNone(store.group_by_name("5b"))
+            self.assertTrue(os.path.isfile(folders + "/5c/heft.txt"))
+            self.assertIn(renamed["id"], store.by_username("mats.claasen")["groups"])
+
+            # A new school year: every group has a new id. 5a is kept, the others are deleted.
+            with open(folders + "/5a/alt.txt", "w") as f:
+                f.write("x")
+            rows, groups = load({"year": 2})
+            preview = store.preview(rows, "beste.schule", groups)
+            self.assertEqual(len(preview["new_groups"]), 10)
+            self.assertEqual(len(preview["missing_groups"]), 10)
+            old = {m["name"]: m for m in preview["missing_groups"]}
+            self.assertEqual((old["5a"]["kept_name"], old["5a"]["kept_dir"]), ("5a 2025-26", "5a 2025-26"))
+            self.assertNotIn("kept_name", old["5c"])        # no group of the new year has that name
+            old_5a = store.group_by_name("5a")["id"]
+            result2 = store.apply_import(rows, "keep", "beste.schule", groups,
+                                         [m["id"] for m in preview["missing_groups"] if m["name"] != "5a"])
+            store.ensure_folders()
+            self.assertEqual(len(result2["deleted_groups"]), 9)
+            names = sorted(g["name"] for g in store.data["groups"])
+            self.assertEqual(names, sorted(["5a 2025-26"] + [n for n, _m in ((g["name"], 0) for g in groups)]))
+            kept = store.group(old_5a)
+            self.assertEqual((kept["name"], kept["dir"]), ("5a 2025-26", "5a 2025-26"))
+            self.assertTrue(os.path.isfile(folders + "/5a 2025-26/alt.txt"))
+            new_5a = store.group_by_name("5a")
+            self.assertEqual((new_5a["dir"], new_5a["year"]), ("5a", "2026-27"))
+            self.assertEqual(os.listdir(folders + "/5a"), [])
+            # The deleted groups' folders left the shares; their names are free again.
+            self.assertEqual(store.group_by_name("Chor")["dir"], "Chor")
+            self.assertEqual(store.group_by_name("5b")["dir"], "5b")
+            self.assertEqual(os.listdir(folders + "/5b"), [])
+            self.assertEqual(len(os.listdir(store_dir + "/data/" + ga.TRASH)), 9)
+            self.assertEqual(store.purge(days=-1), [])
+            self.assertEqual(os.listdir(store_dir + "/data/" + ga.TRASH), [])
 
     def test_expired_token_is_refreshed_once(self):
         self.scenario({"expire_after": 3})
@@ -210,7 +261,10 @@ class Rows(unittest.TestCase):
         with self.assertRaises(ga.AccountError):
             ga.check_rows([{"external_id": "x", "first_name": "A\n", "last_name": "B", "role": "pupil"}])
         with self.assertRaises(ga.AccountError):
-            ga.check_rows([], [["a", "folder"]])
+            ga.check_rows([], [{"external_id": "1", "name": "a", "kind": "folder"}])
+        with self.assertRaises(ga.AccountError):
+            ga.check_rows([{"external_id": "x", "first_name": "A", "last_name": "B", "role": "pupil",
+                            "group_ids": ["2"]}], [{"external_id": "1", "name": "a", "kind": "group"}])
 
     def test_client_id(self):
         directory = tempfile.mkdtemp()

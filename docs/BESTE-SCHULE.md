@@ -32,8 +32,15 @@ be incomplete and would treat everyone else as gone.
 
 For the next import, for example at the start of a school year, start again at step 1.
 The app recognises every person by the id beste.schule gives them: a person who was
-renamed keeps account, username and files, and a class is recognised by its name (the
-ids of the groups change every school year at beste.schule).
+renamed keeps account, username and files. A group is recognised by its id too: a class
+that is renamed in beste.schule is renamed on the school server and keeps its folder.
+
+**New school year.** In beste.schule every group belongs to one school year, so after the
+year change all groups are new and last year's appear under *Gruppen, die nicht mehr in
+der Quelle sind*, with the size of their folders. Choose *löschen* for all or for single
+groups to free the space (the folders are kept for 30 days, then removed); a group you
+keep is renamed with its school year, for example `5a 2025-26`, and the new `5a` starts
+with an empty folder.
 
 To withdraw the access later: in beste.schule, *Benutzerkonto*, *API*, *Autorisierte
 Anwendungen*, **widerrufen**. The school server does not keep the access anyway (below).
@@ -46,7 +53,8 @@ Anwendungen*, **widerrufen**. The school server does not keep the access anyway 
 - **Teachers** with first name, last name and the groups they teach.
 - **Every group** of the current school year, each with its folder. Two groups whose
   names differ only by upper and lower case (for example `11bio1` and `11BIO1`) stay two
-  groups.
+  groups; because folder names must differ by more than case, the second one's folder
+  gets a number (`11BIO1 2`), which the app shows next to the group.
 - **Nothing else.** beste.schule also delivers phone numbers, e-mail addresses,
   birthdays and tags (for example notes on support or health). The school server drops
   them as soon as a page arrives; they are never stored or written to a log.
@@ -97,5 +105,6 @@ API calls (`https://beste.schule/api`, the public description is
 `/school`, `/groups`, `/teachers`, `/group-teachers` and `/students?include=groups`
 (100 pupils per page; every page is read). An access token that expires during the
 download is renewed once with the refresh token. The accounts get the external id
-`student:<id>` or `teacher:<id>` and the source `beste.schule`. The VM test plays
+`student:<id>` or `teacher:<id>`, the groups the id of the group, and the source
+`beste.schule`. The VM test plays
 beste.schule with a stand-in server (`.github/test-vm/beste-schule-standin.py`).

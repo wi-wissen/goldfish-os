@@ -26,12 +26,15 @@ started with pkexec). The shared account schule never sees a token:
   addresses, birthdays, tags and every other field are dropped as soon as
   a page is read and are never stored or logged.
 
-Identity: the id beste.schule delivers, kept as the account's external id
-("student:<id>" or "teacher:<id>", because the two are counted
-separately), with the source "beste.schule". Groups are recognised by
-name, never by their id, which beste.schule assigns anew each school
-year. A group marked as meta group (main class, "meta": 1) becomes the
-class, every other group a sub-group.
+Identity: the id beste.schule delivers, kept as the external id with the
+source "beste.schule": "student:<id>" or "teacher:<id>" for an account
+(the two are counted separately), the group's id for a group. A group
+that was renamed at beste.schule is the same group here. Every group of
+beste.schule belongs to one school year ("year_id") and /groups delivers
+the current year's groups only: in a new school year all groups are new
+groups with new ids, and last year's are no longer in the source. A group
+marked as meta group (main class, "meta": 1) becomes the class, every
+other group a sub-group.
 
 Machine-local, for the VM test with a stand-in server only:
 /etc/goldfish/beste-schule-url replaces https://beste.schule (it must
@@ -222,7 +225,7 @@ def _text(value, limit=100):
 
 def keep_group(item):
     return {"id": item.get("id"), "name": _text(item.get("name") or item.get("local_id"), 60),
-            "meta": item.get("meta") == 1 or item.get("meta") is True}
+            "meta": item.get("meta") == 1 or item.get("meta") is True, "year": item.get("year_id")}
 
 
 def keep_teacher(item):
@@ -249,47 +252,57 @@ def sees_everything(me):
     return role in FULL_ROLES or teacher.get("can_see_groups") == "all"
 
 
-def build_rows(groups, teachers, links, students):
-    """The import rows of goldfish_accounts (as parse_csv makes them) and
-    every group as (name, kind). A pupil's class is their first meta group
-    by name; further meta groups are classes too."""
-    by_id = {g["id"]: g for g in groups if g["name"]}
-    kinds = {}
+def year_label(year):
+    """(ids, label) of the school year /me names as the current one: the
+    label from its first and last day ("2025-26"), for the name of a group
+    that is kept after its year."""
+    if not isinstance(year, dict):
+        return (), ""
+    ids = year.get("ids") if isinstance(year.get("ids"), list) else []
+    first, last = str(year.get("from") or "")[:4], str(year.get("to") or "")[:4]
+    if not (first.isdigit() and last.isdigit()):
+        return (), ""
+    return tuple(ids) + (year.get("id"),), first if first == last else f"{first}-{last[2:]}"
+
+
+def build_rows(groups, teachers, links, students, year=((), "")):
+    """The import rows of goldfish_accounts (check_rows) and every group as
+    {"external_id", "name", "kind"}. People and groups are told apart by
+    the ids of beste.schule alone: a row names its groups by their ids."""
+    found = {}
+
+    def note(group):
+        if group["id"] is None or not group["name"]:
+            return None
+        external = str(group["id"])
+        entry = found.setdefault(external, {"external_id": external, "name": group["name"], "kind": "group",
+                                            "year": year[1] if group.get("year") in year[0] else ""})
+        if group["meta"]:
+            entry["kind"] = "class"
+        return external
     for g in groups:
-        if g["name"]:
-            kinds[g["name"]] = "class" if g["meta"] or kinds.get(g["name"]) == "class" else "group"
+        note(g)
     rows, seen = [], set()
     for s in students:
-        names = sorted({g["name"] for g in s["groups"] if g["name"]}, key=str.lower)
-        for g in s["groups"]:
-            if g["name"] and g["meta"]:
-                kinds[g["name"]] = "class"
-            elif g["name"]:
-                kinds.setdefault(g["name"], "group")
-        classes = [n for n in names if kinds.get(n) == "class"]
+        refs = [r for r in (note(g) for g in s["groups"]) if r]
         external = f"student:{s['id']}"
         if s["id"] is None or external in seen or not (s["first_name"] or s["last_name"]):
             continue
         seen.add(external)
-        cls = classes[0] if classes else ""
         rows.append({"external_id": external, "first_name": s["first_name"], "last_name": s["last_name"],
-                     "role": "pupil", "class": cls, "groups": [n for n in names if n != cls],
-                     "classes": classes, "username": "", "line": 0})
+                     "role": "pupil", "group_ids": list(dict.fromkeys(refs))})
     taught = {}
     for link in links:
-        group = by_id.get(link["group"])
-        if group:
-            taught.setdefault(link["teacher"], set()).add(group["name"])
+        if link["group"] is not None and str(link["group"]) in found:
+            taught.setdefault(link["teacher"], []).append(str(link["group"]))
     for t in teachers:
         external = f"teacher:{t['id']}"
         if t["id"] is None or external in seen or not (t["first_name"] or t["last_name"]):
             continue
         seen.add(external)
-        names = sorted(taught.get(t["id"], ()), key=str.lower)
         rows.append({"external_id": external, "first_name": t["first_name"], "last_name": t["last_name"],
-                     "role": "teacher", "class": "", "groups": names,
-                     "classes": [n for n in names if kinds.get(n) == "class"], "username": "", "line": 0})
-    return rows, sorted(kinds.items(), key=lambda item: item[0].lower())
+                     "role": "teacher", "group_ids": list(dict.fromkeys(taught.get(t["id"], ())))})
+    return rows, sorted(found.values(), key=lambda g: (g["name"].lower(), g["name"], g["external_id"]))
 
 
 def download(client):
@@ -302,6 +315,7 @@ def download(client):
                           "Bitte mit einem Konto der Schulleitung anmelden.")
     school = me.get("school") if isinstance(me.get("school"), dict) else {}
     school_name = _text(school.get("name"))
+    year = year_label(me.get("year"))
     del me
     if not school_name:
         data = client.get("/school").get("data")
@@ -310,12 +324,12 @@ def download(client):
     teachers = client.pages("/teachers", keep_teacher)
     links = client.pages("/group-teachers", keep_link)
     students = client.pages("/students?include=groups", keep_student)
-    rows, kinds = build_rows(groups, teachers, links, students)
+    rows, kinds = build_rows(groups, teachers, links, students, year)
     return {"school": school_name, "rows": rows, "groups": kinds,
             "counts": {"pupils": sum(1 for r in rows if r["role"] == "pupil"),
                        "teachers": sum(1 for r in rows if r["role"] == "teacher"),
-                       "classes": sum(1 for _n, k in kinds if k == "class"),
-                       "groups": sum(1 for _n, k in kinds if k == "group")}}
+                       "classes": sum(1 for g in kinds if g["kind"] == "class"),
+                       "groups": sum(1 for g in kinds if g["kind"] == "group")}}
 
 
 # --- The sign-in ----------------------------------------------------------------------------

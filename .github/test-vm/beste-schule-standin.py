@@ -9,8 +9,11 @@ from the real service (December 2026), with invented people.
 Serves HTTPS on 127.0.0.1:PORT. DIR/scenario.json is read at every request:
 
     {"clients": ["4711"],     client ids it knows (others: 401 invalid_client)
-     "year": 1 | 2,           year 2: new group ids, class 5b renamed to 5c,
-                              Noah Gans left, Lina Becker is now Becker-Ross
+     "year": 1 | 2,           year 2: every group has a new id (as at
+                              beste.schule, where a group belongs to one
+                              school year), the names stay
+     "changed": false,        true: class 5b is renamed to 5c (same id), Noah
+                              Gans left, Lina Becker is now Becker-Ross
      "role": "management",    "teacher" with can_see_groups "own": a user
                               who does not see the whole school
      "expire_after": 0,       an access token answers 401 after this many API
@@ -46,17 +49,16 @@ SCHOOL = {"id": 4100, "name": "Demoschule am Teich", "type": "Gymnasium", "stree
 
 # Group: (name, meta); ids are per school year as at beste.schule.
 # 11bio1 and 11BIO1 are two courses, as at the real service (names that differ by case only).
-GROUPS = {1: [("5a", 1), ("5b", 1), ("6a", 1), ("5EN1", 0), ("6LA", 0), ("Chor", 0), ("Schülerzeitung", 0),
-              ("11bio1", 0), ("11BIO1", 0)],
-          2: [("5a", 1), ("5c", 1), ("6a", 1), ("5EN1", 0), ("6LA", 0), ("Chor", 0), ("Schülerzeitung", 0),
-              ("11bio1", 0), ("11BIO1", 0)]}
+# Chor and chor: two groups; the one with the higher id gets the folder "chor 2".
+GROUPS = [("5a", 1), ("5b", 1), ("6a", 1), ("5EN1", 0), ("6LA", 0), ("Chor", 0), ("Schülerzeitung", 0),
+          ("11bio1", 0), ("11BIO1", 0), ("chor", 0)]
 TEACHERS = [(9001, "Ck", "Clara", "Kühn", ["5a", "5EN1", "Chor"]),
             (9002, "Bt", "Tobias", "Brandt", ["5b", "6a", "6LA"]),
             (9003, "So", "Ida", "Sommer", [])]
 STUDENTS = [(101, "Paul", "Abend", ["5a", "5EN1", "Chor"]),
             (102, "Lina", "Becker", ["5a", "5EN1"]),
             (103, "Mats", "Claasen", ["5b"]),
-            (104, "Ella", "Dorn", ["5b", "Chor"]),
+            (104, "Ella", "Dorn", ["5b", "chor"]),
             (105, "Jonas", "Eckert", ["6a", "6LA"]),
             (106, "Mia", "Feld", ["6a", "6LA", "Schülerzeitung", "11BIO1"]),
             (107, "Noah", "Gans", ["6a"]),
@@ -85,6 +87,7 @@ class State:
         except (OSError, ValueError):
             data = {}
         return {"clients": [str(c) for c in data.get("clients", ["4711"])], "year": int(data.get("year", 1)),
+                "changed": bool(data.get("changed", False)),
                 "role": data.get("role", "management"), "expire_after": int(data.get("expire_after", 0)),
                 "refresh": bool(data.get("refresh", True))}
 
@@ -103,30 +106,30 @@ class State:
                 "scope": "api:read"}
 
 
-def year_groups(year):
+def renamed(name, changed):
+    return "5c" if changed and name == "5b" else name
+
+
+def year_groups(year, changed):
     offset = 284000 + year * 100
-    return [{"id": offset + n, "local_id": name, "name": name, "meta": meta, "level_id": 3800 + n,
-             "year_id": 2900 + year, "tags": []} for n, (name, meta) in enumerate(GROUPS[year])]
+    return [{"id": offset + n, "local_id": renamed(name, changed), "name": renamed(name, changed), "meta": meta,
+             "level_id": 3800 + n, "year_id": 2900 + year, "tags": []} for n, (name, meta) in enumerate(GROUPS)]
 
 
-def renamed(name, year):
-    return "5c" if year == 2 and name == "5b" else name
-
-
-def students(year):
+def students(changed):
     people = []
     for sid, first, last, groups in STUDENTS:
-        if year == 2 and sid == 107:
+        if changed and sid == 107:
             continue                                # left the school
-        if year == 2 and sid == 102:
+        if changed and sid == 102:
             last = "Becker-Ross"
-        people.append((sid, first, last, [renamed(g, year) for g in groups]))
+        people.append((sid, first, last, [renamed(g, changed) for g in groups]))
     return people
 
 
-def student_json(person, year, include_groups):
+def student_json(person, year, changed, include_groups):
     sid, first, last, names = person
-    by_name = {g["name"]: g for g in year_groups(year)}
+    by_name = {g["name"]: g for g in year_groups(year, changed)}
     groups = [by_name[n] for n in names]
     item = {"id": sid, "forename": first, "nickname": first, "name": last, "gender": "diverse",
             "birthday": "2014-05-0" + str(sid % 9 + 1), "is_adult": 0, "phone": f"{SENSITIVE_PHONE}{sid}",
@@ -241,7 +244,7 @@ def make_handler(state):
             if entry is None:
                 state.log(f"GET /api{request} 401")
                 return self.send_json(401, {"message": "Unauthenticated."})
-            year = scenario["year"]
+            year, changed = scenario["year"], scenario["changed"]
             full = scenario["role"] != "teacher"
             page = int(query.get("page", "1") or 1)
             status, data = 200, None
@@ -252,14 +255,15 @@ def make_handler(state):
                                              "can_self_assign_groups": 1, "can_see_groups": "all" if full else "own",
                                              "tags": []},
                                  "school": {"id": SCHOOL["id"], "name": SCHOOL["name"]},
-                                 "year": {"id": 2900 + year, "name": f"202{5 + year}/2{6 + year}"}},
+                                 "year": {"id": 2900 + year, "ids": [2900 + year], "name": f"Schuljahr 202{4 + year}/2{5 + year}",
+                                          "from": f"202{4 + year}-08-01", "to": f"202{5 + year}-07-31"}},
                         "meta": {"version": "0.3"}}
             elif path == "/school":
                 data = {"data": SCHOOL, "meta": {"version": "0.3"}}
             elif path == "/groups":
-                groups = year_groups(year)
+                groups = year_groups(year, changed)
                 if not full:
-                    groups = [g for g in groups if g["name"] in TEACHERS[0][4]]
+                    groups = [g for g in groups if g["name"] in [renamed(n, changed) for n in TEACHERS[0][4]]]
                 data = {"data": groups, "meta": {"version": "0.3"}}
             elif path == "/teachers":
                 items = [{"id": t, "local_id": short, "forename": first, "name": last,
@@ -268,15 +272,15 @@ def make_handler(state):
                          for t, short, first, last, _g in TEACHERS]
                 data = paged(items, page, "https://beste-schule.test/api/teachers?")
             elif path == "/group-teachers":
-                by_name = {g["name"]: g["id"] for g in year_groups(year)}
-                data = {"data": [{"id": None, "group_id": by_name[renamed(g, year)], "teacher_id": t,
+                by_name = {g["name"]: g["id"] for g in year_groups(year, changed)}
+                data = {"data": [{"id": None, "group_id": by_name[renamed(g, changed)], "teacher_id": t,
                                   "can_manage_group": None, "tags": [], "source": "time_table_lessons"}
                                  for t, _s, _f, _l, groups in TEACHERS for g in groups]}
             elif path == "/students":
-                people = students(year)
+                people = students(changed)
                 if not full:
                     people = [p for p in people if set(p[3]) & set(TEACHERS[0][4])]
-                items = [student_json(p, year, query.get("include") == "groups") for p in people]
+                items = [student_json(p, year, changed, query.get("include") == "groups") for p in people]
                 base = "https://beste-schule.test/api/students?" + \
                     ("include=groups&" if query.get("include") == "groups" else "")
                 data = paged(items, page, base)

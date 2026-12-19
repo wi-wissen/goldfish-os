@@ -23,6 +23,9 @@ ROLE_ORDER = ("pupil", "teacher", "admin")
 WRITE_NAMES = {"all": "alle", "teachers": "nur Lehrer:innen"}
 
 
+KIND_NAMES = {"class": "Klasse", "group": "Gruppe"}
+
+
 def size_text(value):
     """Bytes as "0,6 GB", "412 GB", "120 MB" (decimal units, German comma)."""
     value = float(value or 0)
@@ -666,10 +669,14 @@ class ImportDialog(Adw.Dialog):
         self.missing = Adw.ComboRow(title="Konten, die nicht mehr in der Quelle sind",
                                     model=Gtk.StringList.new(["behalten", "sperren", "löschen"]))
         self.missing_group.add(self.missing)
+        # Groups no longer in the source (beste.schule: all of them in a new
+        # school year): kept or deleted, one by one or all at once.
+        self.old_groups = Adw.PreferencesGroup(title="Gruppen, die nicht mehr in der Quelle sind", visible=False)
+        self.old_rows = []
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=18,
                       margin_start=18, margin_end=18)
         for widget in (self.source, self.file_group, self.beste_group, self.error, self.cards, self.list,
-                       self.missing_group):
+                       self.missing_group, self.old_groups):
             box.append(widget)
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=box, vexpand=True,
                                                           hscrollbar_policy=Gtk.PolicyType.NEVER))
@@ -693,7 +700,7 @@ class ImportDialog(Adw.Dialog):
 
     def clear_preview(self):
         self.preview = None
-        for widget in (self.error, self.cards, self.list, self.missing_group):
+        for widget in (self.error, self.cards, self.list, self.missing_group, self.old_groups):
             widget.set_visible(False)
         self.apply_button.set_sensitive(False)
 
@@ -819,6 +826,12 @@ class ImportDialog(Adw.Dialog):
             report["preview_items"] = {k: [{"username": i["username"], "changes": i.get("changes", []),
                                             "groups": i.get("groups", [])} for i in self.preview[k]]
                                        for k, _t, _s in self.KINDS}
+            report["groups"] = {"new": len(self.preview.get("new_groups", [])),
+                                "folders": self.preview.get("folders", []),
+                                "changed": self.preview.get("changed_groups", []),
+                                "missing": [{"name": i["name"], "bytes": i.get("bytes"),
+                                             "kept_name": i.get("kept_name", ""), "subtitle": r.get_subtitle()}
+                                            for i, r in self.old_rows]}
         report["client_id_shown"] = self.client_row.get_visible()
         import json
         with open(path, "w", encoding="utf-8") as f:
@@ -840,12 +853,30 @@ class ImportDialog(Adw.Dialog):
         self.preview = answer["preview"]
         if not self.beste():
             self.file_row.set_subtitle(f"{answer['rows']} Zeilen")
+        changed_groups = self.preview.get("changed_groups", [])
+        old_groups = self.preview.get("missing_groups", [])
+        extra = {"changed": len(changed_groups), "missing": len(old_groups)}
         for key, _text, _style in self.KINDS:
-            self.numbers[key].set_label(str(len(self.preview[key])))
+            self.numbers[key].set_label(str(len(self.preview[key]) + extra.get(key, 0)))
         self.cards.set_visible(True)
         while self.list.get_first_child():
             self.list.remove(self.list.get_first_child())
         shown = 0
+        # Groups first: a new one whose folder cannot have its name, and the changed ones.
+        for style, text, items in (("success", "neu", self.preview.get("folders", [])),
+                                   ("warning", "geändert", changed_groups)):
+            for item in items[:200]:
+                row = Adw.ActionRow(title=GLib.markup_escape_text(item["name"]),
+                                    subtitle=KIND_NAMES.get(item.get("kind"), "Gruppe"))
+                tag = badge(text)
+                tag.add_css_class(style)
+                tag.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(tag)
+                detail = "; ".join(item["changes"]) if "changes" in item else f"Ordner {item['dir']}"
+                row.add_suffix(Gtk.Label(label=detail, css_classes=["dim-label"], ellipsize=Pango.EllipsizeMode.END,
+                                         max_width_chars=34))
+                self.list.append(row)
+                shown += 1
         for key, text, style in self.KINDS:
             for item in self.preview[key][:200]:
                 row = Adw.ActionRow(title=GLib.markup_escape_text(item["display_name"]),
@@ -862,12 +893,45 @@ class ImportDialog(Adw.Dialog):
                 shown += 1
         self.list.set_visible(shown > 0)
         self.missing_group.set_visible(bool(self.preview["missing"]))
+        self.show_old_groups(old_groups)
         self.apply_button.set_sensitive(bool(self.preview["new"] or self.preview["changed"]
-                                             or self.preview["missing"] or self.preview.get("new_groups")))
+                                             or self.preview["missing"] or self.preview.get("new_groups")
+                                             or changed_groups or old_groups))
         self.page.report["import_preview"] = {k: len(self.preview[k]) for k, _t, _s in self.KINDS}
+
+    def show_old_groups(self, groups):
+        for row in getattr(self, "old_widgets", []):
+            self.old_groups.remove(row)
+        self.old_widgets, self.old_rows = [], []
+        self.old_groups.set_visible(bool(groups))
+        if not groups:
+            return
+        choices = ["behalten", "löschen"]
+
+        def subtitle(item, row):
+            parts = [KIND_NAMES.get(item["kind"], "Gruppe")]
+            if item.get("bytes") is not None:
+                parts.append(size_text(item["bytes"]))
+            if row.get_selected() == 0 and item.get("kept_name"):
+                parts.append(f"heißt dann {item['kept_name']}")
+            row.set_subtitle(GLib.markup_escape_text(" · ".join(parts)))
+        if len(groups) > 1:
+            everything = Adw.ComboRow(title="Alle", model=Gtk.StringList.new(choices))
+            everything.connect("notify::selected", lambda row, _p: [r.set_selected(row.get_selected())
+                                                                    for _i, r in self.old_rows])
+            self.old_groups.add(everything)
+            self.old_widgets.append(everything)
+        for item in sorted(groups, key=lambda g: (-(g.get("bytes") or 0), g["name"].lower())):
+            row = Adw.ComboRow(title=GLib.markup_escape_text(item["name"]), model=Gtk.StringList.new(choices))
+            row.connect("notify::selected", lambda r, _p, item=item: subtitle(item, r))
+            subtitle(item, row)
+            self.old_groups.add(row)
+            self.old_widgets.append(row)
+            self.old_rows.append((item, row))
 
     def apply(self):
         missing = ("keep", "lock", "delete")[self.missing.get_selected()] if self.missing_group.get_visible() else "keep"
+        delete_groups = [item["id"] for item, row in self.old_rows if row.get_selected() == 1]
 
         def done(answer):
             if "error" in answer:
@@ -877,11 +941,13 @@ class ImportDialog(Adw.Dialog):
             self.close()
             self.page.toast(f"{len(result['new'])} neu, {len(result['changed'])} geändert"
                             + (f", {len(result['locked'])} gesperrt" if result.get("locked") else "")
-                            + (f", {len(result['deleted'])} gelöscht" if result["deleted"] else ""))
+                            + (f", {len(result['deleted'])} gelöscht" if result["deleted"] else "")
+                            + (f", {len(result['deleted_groups'])} Gruppen gelöscht"
+                               if result.get("deleted_groups") else ""))
             self.page.refresh()
         self.apply_button.set_sensitive(False)
         if self.beste():
-            self.page.ask({"command": "beste_apply", "missing": missing}, done)
+            self.page.ask({"command": "beste_apply", "missing": missing, "delete_groups": delete_groups}, done)
         else:
             self.page.ask({"command": "import_apply", "csv": self.text, "missing": missing}, done)
 
@@ -924,6 +990,8 @@ class GroupsPage(Page):
         if not parts:
             parts.append("keine Mitglieder")
         parts.append("aus dem Import" if group["source"] not in ("", "manual") else "hier angelegt")
+        if group.get("dir") and group["dir"] != group["name"]:
+            parts.append(f"Ordner {GLib.markup_escape_text(group['dir'])}")
         return " · ".join(parts)
 
     def refresh(self):

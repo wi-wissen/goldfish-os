@@ -199,7 +199,8 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   [import from beste.schule](docs/BESTE-SCHULE.md), each with the same preview, in its
   app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
   project's container (pinned in `server/containers.lock`): the own folder, one folder per
-  group and the folder *Schule*. Port 445 is open only on the school server, while its role
+  group (named like the group; unique ignoring case, so of `Chor` and `chor` the second
+  is `chor 2`) and the folder *Schule*. Port 445 is open only on the school server, while its role
   is on. Accounts missing from a new import are kept, locked or deleted, as the admin
   chooses. A first password is one German noun
   ([source](server/words/LICENSE.md)); it works for one sign-in, after which the window

@@ -24,7 +24,7 @@ so that the tokens stay in a root process and never reach the app:
         ->  {"state": "waiting"|"loading"}, {"error"}, or {"state": "done",
             "school", "counts", "preview", "rows"} (the preview of the service)
     {"command": "beste_cancel"}
-    {"command": "beste_apply", "missing"}  ->  the service's answer to
+    {"command": "beste_apply", "missing", "delete_groups"}  ->  the service's answer to
             import_apply with the rows of the last download, which are then
             forgotten
 
@@ -170,7 +170,8 @@ class BesteSchule:
                     return {"error": "Keine Daten von beste.schule geladen."}
                 answer = self.service.ask({"command": "import_apply", "source": bs.SOURCE,
                                            "rows": self.download["rows"], "groups": self.download["groups"],
-                                           "missing": request.get("missing") or "keep"})
+                                           "missing": request.get("missing") or "keep",
+                                           "delete_groups": request.get("delete_groups") or []})
                 if "error" not in answer:
                     self.download = None
                 return answer

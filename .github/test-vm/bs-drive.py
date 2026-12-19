@@ -7,10 +7,12 @@ against the stand-in server (beste-schule-standin.py).
         follows the address the app wrote (--beste-schule URI-FILE): the
         stand-in's authorize answer, then its redirect to the app's
         loopback address
-    bs-drive.py import [--client-id ID] [--apply keep|lock|delete]
+    bs-drive.py import [--client-id ID] [--apply keep|lock|delete [--keep-group NAME]]
         one import through the app's root helper, as the app does it:
         beste_status, beste_start, the browser, beste_poll until done,
-        beste_apply if asked; prints the answers as one JSON object
+        beste_apply if asked (--keep-group: every group that is no longer in
+        the source is deleted, except NAME); prints the answers as one JSON
+        object
 """
 
 import json
@@ -75,7 +77,11 @@ def main():
             time.sleep(0.5)
         out["poll"] = answer
         if apply and answer.get("state") == "done":
-            out["apply"] = ask({"command": "beste_apply", "missing": apply})
+            delete = []
+            if "--keep-group" in args:
+                keep = args[args.index("--keep-group") + 1]
+                delete = [g["id"] for g in answer["preview"]["missing_groups"] if g["name"] != keep]
+            out["apply"] = ask({"command": "beste_apply", "missing": apply, "delete_groups": delete})
     helper.stdin.close()
     helper.wait(timeout=30)
     print(json.dumps(out, ensure_ascii=False))
