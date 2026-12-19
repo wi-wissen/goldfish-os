@@ -45,6 +45,8 @@ work=$3
 artifacts=$work/artifacts
 # shellcheck source=shell-crash.sh
 source "$(dirname "$0")/shell-crash.sh"
+# shellcheck source=no-desktop.sh
+source "$(dirname "$0")/no-desktop.sh"
 mkdir -p "$artifacts"
 
 registry_host=localhost:5000
@@ -103,7 +105,8 @@ wait_for_desktop() {
         fi
         sleep 5
     done
-    fail "schule did not reach a graphical session within 5 minutes"
+    screenshot no-desktop.png || true
+    fail "schule did not reach a graphical session within 5 minutes: $(no_desktop_report "" vm_root) (no-desktop.png)"
 }
 reboot_vm() {
     local old
