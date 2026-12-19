@@ -1535,6 +1535,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
             show fullscreen|window|end [NAME]   "Bildschirm zeigen", all or NAME
+            lock | unlock               "Alle sperren", "Alle entsperren"
         """
         path = self.test_state + ".cmd"
         try:
@@ -1546,6 +1547,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
         for words in (line.split() for line in lines):
             if self.shows.test_command(words):
                 pass
+            elif words in (["lock"], ["unlock"]):
+                self.lock(list(self.devices.values()), words == ["lock"], everyone=True)
             elif words[:1] == ["open"] and len(words) >= 2 and words[1] in self.devices:
                 self.open_device(self.devices[words[1]], words[2] if len(words) > 2 else "watch")
             elif words[:1] == ["mode"] and len(words) == 2 and self.open:

@@ -3,7 +3,8 @@
 # system/ files (as build/30-system.sh does, without the rest of that step)
 # and the optional parts that change in the stages of the school server
 # (build/87-server.sh, and build/85-netdrives.sh for the sign-in of Meine
-# Dateien at the school server), and the desktop defaults of config/dconf/
+# Dateien at the school server), the classroom management
+# (build/86-classroom.sh), and the desktop defaults of config/dconf/
 # (as build/50-desktop.sh copies them). Files deleted on the branch stay in
 # the image: the full image build is the final proof.
 set -euo pipefail
@@ -27,4 +28,5 @@ for dir in /ctx/config/dconf/*.d; do
 done
 dconf update
 bash /ctx/build/85-netdrives.sh
+bash /ctx/build/86-classroom.sh
 bash /ctx/build/87-server.sh

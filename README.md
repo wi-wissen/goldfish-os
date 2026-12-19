@@ -390,6 +390,19 @@ The checklist for a test on real hardware is
   sends nothing (the app keeps the last picture). The large view gets up to 5 JPEG
   pictures per second at 1280 pixels, with the pointer. A blanked screen shows as
   *Bildschirm ist aus*.
+- **Showing the teacher's screen** (*Bildschirm zeigen*). The reverse direction, with
+  the same technique: the app starts `goldfish-classroom-capture --show` in its own
+  session, which records the teacher's screen and is the RFB server for all devices at
+  once; the root helper opens one more SSH connection per device (command `view show`)
+  and joins it to that server's socket in the teacher's runtime directory, which serves
+  only root. On the device `goldfish-classroomd` hands the connection to
+  `goldfish-classroom-viewer`, started as `schule`: full screen (the extension's cover
+  with the picture on it, no input, as when locked) or a normal window. Only changed
+  parts are sent, text lossless; every update is encoded once for all devices, at most
+  4 a second and 2 Mbit/s per device, so 16 devices cost the teacher PC about as much
+  as one. A pupil device opens no port for it, and `schule` can neither start a showing
+  nor reach a teacher PC's screen. It ends with *Beenden*, with the app's window, with
+  the permission and with a restart.
 - **Leaving it out of the image.** Everything is in `classroom/`; delete that
   directory, `build/86-classroom.sh`, the line `COPY classroom /classroom` in the
   `Containerfile` and the rules for port 47100 in

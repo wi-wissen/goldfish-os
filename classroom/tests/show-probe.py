@@ -7,11 +7,14 @@ test). Not part of the image.
         socket (as the root helper does for the devices), take its updates
         without decoding them, and report as JSON what each got and, with
         PID (the sending side's process), how much processor time it used
-        ("cpu": share of one core). "phases" are marks a caller can set by
-        writing a word to SOCKET-less file /tmp/show-probe.phase.
+        ("cpu": share of one core), second by second in "per_second".
+    show-probe.py sender SECONDS
+        In a session: the sending side alone (goldfish-classroom-capture
+        --show), as the app starts it, for SECONDS.
     show-probe.py text WORD [SECONDS]
-        In a session: a maximised window with WORD in large letters; a new
-        word in /tmp/show-probe.word replaces it.
+        In a session: a maximised window with WORD in large letters; the
+        text of /tmp/show-probe.word replaces it (first line large, the
+        other lines smaller).
     show-probe.py scroll SECONDS
         In a session: a maximised window full of text that scrolls a few
         lines four times a second.
@@ -116,10 +119,13 @@ def window(kind, argument, seconds):
                     word = f.read().strip() or argument
             except OSError:
                 word = argument
-            label.set_markup(f'<span size="90000" weight="bold">{GLib.markup_escape_text(word)}</span>')
+            first, _, rest = word.partition("\n")
+            label.set_markup(f'<span size="80000" weight="bold">{GLib.markup_escape_text(first)}</span>'
+                             + (f'\n\n<span size="40000">{GLib.markup_escape_text(rest)}</span>' if rest else ""))
             return True
         update()
         GLib.timeout_add(300, update)
+        label.set_justify(Gtk.Justification.CENTER)
         win.set_child(label)
     else:
         lines = [f"{n:04d} Der Goldfisch schwimmt durch Zeile {n} und liest dabei jedes Wort genau mit. "
@@ -144,6 +150,12 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args[:1] == ["viewers"]:
         viewers(int(args[1]), float(args[2]), args[3], int(args[4]) if len(args) > 4 else None)
+    elif args[:1] == ["sender"]:
+        import subprocess
+        ours, theirs = socket.socketpair()
+        subprocess.Popen(["/usr/libexec/goldfish-classroom/goldfish-classroom-capture", "--show"],
+                         pass_fds=(theirs.fileno(),), env={**os.environ, "GOLDFISH_CLASSROOM_FD": str(theirs.fileno())})
+        time.sleep(float(args[1]))
     elif args[:1] == ["text"]:
         window("text", args[1], float(args[2]) if len(args) > 2 else 3600)
     elif args[:1] == ["scroll"]:

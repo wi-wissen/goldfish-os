@@ -131,11 +131,6 @@ class Viewer(Adw.ApplicationWindow):
             self.set_default_size(width, round(width * c.height / c.width) + self.header.get_height())
         self.picture.set_paintable(Gdk.MemoryTexture.new(c.width, c.height, Gdk.MemoryFormat.B8G8R8X8,
                                                          GLib.Bytes.new(bytes(c.framebuffer)), c.width * 4))
-        # TEST ONLY: what the window shows, for the VM test.
-        state = os.environ.get("GOLDFISH_CLASSROOM_TEST_VIEWER")
-        if state:
-            with open(state, "w", encoding="utf-8") as f:
-                f.write(f"{c.width} {c.height} {c.updates} {c.bytes_received}\n")
 
     def end(self):
         for source in (self.read_id, self.write_id):
