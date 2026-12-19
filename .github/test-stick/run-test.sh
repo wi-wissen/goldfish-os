@@ -315,8 +315,8 @@ if [ "$mode" = stick ]; then
     mdir -i "$goldfish_at" ::examples > /dev/null || fail "the stick has no folder examples"
     mcopy -i "$goldfish_at" ::examples/config-editor.html "$work/config-editor.html" ||
         fail "the stick has no examples/config-editor.html"
-    cmp -s "$work/config-editor.html" "$repo/site/config/editor.html" ||
-        fail "examples/config-editor.html on the stick differs from site/config/editor.html"
+    cmp -s "$work/config-editor.html" "$repo/installer/stick/config-editor.html" ||
+        fail "examples/config-editor.html on the stick differs from installer/stick/config-editor.html"
     put_config admin.json "{
   \"version\": 1,
   \"password\": \"${admin_password}\"

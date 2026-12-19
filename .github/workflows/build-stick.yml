@@ -51,7 +51,6 @@ on:
       - ".github/test-stick/**"
       - ".github/test-vm/shell-crash.sh"
       - ".github/workflows/build-stick.yml"
-      - "site/config/editor.html"
       - "build/check-config-editor.py"
       - "build/check-site-editor.js"
   workflow_dispatch:
@@ -135,7 +134,7 @@ jobs:
       - name: README and website match the example configuration files
         run: python3 -B build/check-config-docs.py
 
-      # The configuration editor (site/config/editor.html, also on the stick)
+      # The configuration editor (installer/stick/config-editor.html, copied to the stick)
       # checks files with a JavaScript port of the installer's checks.
       - name: Configuration editor checks files as the installer does
         run: |
