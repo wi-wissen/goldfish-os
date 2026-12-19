@@ -128,7 +128,7 @@ jq -e '[.groups[] | select(.name | IN("5a", "5b", "6a", "5EN1", "6LA", "Chor", "
     "$artifacts/s6-2-accounts.json" > /dev/null ||
     fail "the meta groups are not the classes and the others not the groups (s6-2-accounts.json)"
 jq -e '.accounts[] | select(.username == "paul.abend" and .external_id == "student:101" and .source == "beste.schule"
-       and .class == "5a" and .groups == ["5a", "5EN1", "Chor"] and .role == "pupil" and .password == "first")' \
+       and .class == "5a" and (.groups | sort) == ["5EN1", "5a", "Chor"] and .role == "pupil" and .password == "first")' \
     "$artifacts/s6-2-accounts.json" > /dev/null || fail "paul.abend is not a Schüler:in of 5a with 5EN1 and Chor and beste.schule's id (s6-2-accounts.json)"
 jq -e '.accounts[] | select(.username == "clara.kuehn" and .role == "teacher" and .external_id == "teacher:9001"
        and (.groups | sort) == ["5EN1", "5a", "Chor"])' "$artifacts/s6-2-accounts.json" > /dev/null ||

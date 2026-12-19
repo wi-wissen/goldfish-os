@@ -776,8 +776,8 @@ class ImportDialog(Adw.Dialog):
                 self.polling = GLib.timeout_add(1000, self.poll)
                 return
             self.polling = None
-            self.signed_out()
             if "error" in answer:
+                self.signed_out()
                 self.show_error(answer["error"])
                 self.write_test_report({"beste_error": answer["error"]})
                 return
@@ -786,6 +786,7 @@ class ImportDialog(Adw.Dialog):
                 answer.get("school", ""), f"{counts['pupils']} Schüler:innen", f"{counts['teachers']} Lehrer:innen",
                 f"{counts['classes']} Klassen", f"{counts['groups']} Gruppen") if p)))
             self.previewed(answer)
+            self.signed_out()
             self.write_test_report({"beste": {"school": answer.get("school", ""), "counts": counts,
                                               "new_groups": len(answer["preview"].get("new_groups", [])),
                                               "refreshed": answer.get("refreshed", 0)}})
@@ -796,7 +797,7 @@ class ImportDialog(Adw.Dialog):
         self.spinner.set_visible(False)
         self.sign_in_button.set_visible(True)
         self.sign_in_button.set_label("Erneut anmelden …" if self.preview is not None else "Anmelden …")
-        if not self.preview:
+        if self.preview is None:
             self.beste_row.set_subtitle("Nicht angemeldet")
 
     def stop_sign_in(self):
