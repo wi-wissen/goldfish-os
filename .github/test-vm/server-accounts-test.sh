@@ -361,7 +361,9 @@ else
 fi
 sleep 4
 shot meine-dateien-passwort-aendern.png
-find_text meine-dateien-passwort-aendern.png Altes > /dev/null || fail "the window 'Passwort ändern' did not open (meine-dateien-passwort-aendern.png)"
+# The field labels are small for the text recognition: any of the words.
+{ find_text meine-dateien-passwort-aendern.png Altes || find_text meine-dateien-passwort-aendern.png Neues ||
+    find_text meine-dateien-passwort-aendern.png wiederholen; } > /dev/null || fail "the window 'Passwort ändern' did not open (meine-dateien-passwort-aendern.png)"
 click_text Altes s4-change-2.png 0 0 1920 1040 || true
 type_text "$own_dora"
 press ret
