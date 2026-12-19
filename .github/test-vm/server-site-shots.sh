@@ -4,14 +4,22 @@
 # website shows the image's own wallpaper, so site_shot puts that one behind
 # the windows for the picture and the device's own back afterwards.
 #
-#   site_shot VM NAME    the screen of VM as artifacts/site-shots/NAME.png
+#   site_shot VM NAME              the screen of VM as artifacts/site-shots/NAME.png
+#   site_wallpaper VM image|device the image's wallpaper on VM, or its own again
 #
 # build/site-shots.py turns the folder site-shots/ of a run into the WebP
 # files of the site.
+site_wallpaper() { # VM image|device
+    if [ "$2" = image ]; then
+        vm_root "$1" "ln -sfn /usr/share/goldfish/wallpaper.jpg /run/goldfish/wallpaper.jpg" > /dev/null
+    else
+        vm_root "$1" /usr/libexec/goldfish/goldfish-wallpaper > /dev/null
+    fi
+}
 site_shot() {
     mkdir -p "$artifacts/site-shots"
-    vm_root "$1" "ln -sfn /usr/share/goldfish/wallpaper.jpg /run/goldfish/wallpaper.jpg" > /dev/null
+    site_wallpaper "$1" image
     sleep 4
     screenshot "$1" "site-shots/$2.png"
-    vm_root "$1" /usr/libexec/goldfish/goldfish-wallpaper > /dev/null
+    site_wallpaper "$1" device
 }
