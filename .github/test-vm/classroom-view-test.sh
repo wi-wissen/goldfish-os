@@ -239,7 +239,7 @@ cr_32n() {
     # informational only; the container test reads the indicator's text.
     tr -d ' ' <<< "$notice" | grep -q "Fernsteuerungaktiv" ||
         echo "INFO: OCR did not read \"Fernsteuerung aktiv\" in classroom-combo-controlled.png (see classroom-combo-summary.txt)"
-    for word in Melden Frage "Internet ist gesperrt" "Netzlaufwerke sind gesperrt"; do
+    for word in Melden Frage; do
         grep -q "$word" <<< "${menu:-}" || fail "the indicator's menu while controlled lacks \"${word}\" (classroom-melden-menu.png, classroom-combo-summary.txt)"
     done
     grep -q '"sign": "question"' "$artifacts/classroom-combo.txt" ||

@@ -1527,7 +1527,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             mode watch|control          the mode of the open large view
             back                        back to the overview
             hide | show                 as if the window were minimised, and back
-            minimize                    minimises the window
+            minimize | present          minimises the window, and back
             popup tile NAME | popup devices | popup view   a menu, for a screenshot
             popdown                     closes the menus
             arrange on|off              the "Arrange" button
@@ -1565,6 +1565,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.sync_pictures()
             elif words == ["minimize"]:
                 self.minimize()
+            elif words == ["present"]:
+                self.present()
             elif words[:2] == ["popup", "tile"] and len(words) == 3 and words[2] in self.devices:
                 self.devices[words[2]].tile.popover.popup()
             elif words == ["popup", "devices"]:
@@ -1604,6 +1606,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
                                     **self.controls.test_state(d)}
                              for name, d in self.devices.items()}, **self.controls.test_room()}
         state["show"] = self.shows.test_state()
+        surface = self.get_surface()
+        state["minimized"] = bool(self.is_suspended() or (surface and surface.get_state() & Gdk.ToplevelState.MINIMIZED))
         view = self.view
         state["view"] = view and {
             "device": view.device.name, "mode": view.mode, "ended": view.ended,

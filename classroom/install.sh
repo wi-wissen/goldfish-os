@@ -121,7 +121,7 @@ gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 # nothing while goldfish-classroomd does not run.
 rm -rf "$ext_dir"
 install -d -m 0755 "$ext_dir"
-install -m 0644 "$src"/extension/metadata.json "$src"/extension/extension.js "$src"/extension/controls.js \
+install -m 0644 "$src"/extension/metadata.json "$src"/extension/extension.js "$src"/extension/controls.js "$src"/extension/teacher.js \
     "$src"/extension/stylesheet.css "$ext_dir/"
 shell_major=$(rpm -q --queryformat '%{VERSION}' gnome-shell | cut -d . -f 1)
 python3 - "$ext_dir/metadata.json" "$uuid" "$shell_major" <<'PY'

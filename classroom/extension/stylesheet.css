@@ -53,16 +53,8 @@
   color: #1B2B4B;
 }
 
-.goldfish-classroom-block-icon {
-  color: #FFB000;
-}
-
-.goldfish-classroom-block-item {
+/* The line at the top of Quick Settings that names the blocks. */
+.goldfish-classroom-blocks-line {
   font-weight: bold;
-}
-
-/* The block mark on the orange "Fernsteuerung aktiv" pill: navy like the
-   rest of it, amber would vanish there. */
-.goldfish-classroom-controlled .goldfish-classroom-block-icon {
-  color: #1B2B4B;
+  padding: 6px 12px;
 }

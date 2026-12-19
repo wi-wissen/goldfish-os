@@ -45,8 +45,19 @@ export default class ProbeExtension extends Extension {
 
     _report() {
         const main = Main.panel.statusArea[UUID];
-        const blocks = Main.panel.statusArea[`${UUID}-blocks`];
-        const state = {indicator: null, controlled: false, icons: [], blocks: null, menu: null, open: false};
+        // The blocks (controls.js): the icons among Quick Settings' system
+        // indicators, the line at the top of its menu; the teacher PC's
+        // "Bildschirm wird gezeigt" (teacher.js).
+        const quickSettings = Main.panel.statusArea.quickSettings;
+        const blockIndicator = quickSettings._indicators.get_children().find(c => c.name === 'goldfishClassroomBlocks');
+        const blockLine = quickSettings.menu.getFirstItem();
+        const show = Main.panel.statusArea[`${UUID}-show`];
+        const state = {indicator: null, controlled: false, icons: [], blocks: null, menu: null, open: false,
+            block_icons: (blockIndicator?.get_children() ?? []).filter(c => c.visible).map(c => c.icon_name),
+            blocks_placed: !!blockIndicator, show: show ? texts(show) : null,
+            show_controlled: !!show?.has_style_class_name('goldfish-classroom-controlled')};
+        if (blockLine?.name === 'goldfishClassroomBlocksLine' && blockLine.visible)
+            state.blocks = texts(blockLine).join(' ');
         if (Main.overview.visible && GLib.file_test(NO_OVERVIEW, GLib.FileTest.EXISTS))
             Main.overview.hide();
         if (main) {
@@ -70,8 +81,6 @@ export default class ProbeExtension extends Extension {
                 icon: i._icon?.icon_name ?? null,
             }));
         }
-        if (blocks)
-            state.blocks = texts(blocks);
         // The Shell's modal dialogs (their words) and the windows with the
         // app the Shell matched them to (its desktop file ID).
         const dialogs = Main.layoutManager.modalDialogGroup.get_children().filter(d => d.visible);

@@ -150,9 +150,8 @@ cr_32o() {
     [ -z "$(vm_root "grep -l -r -i 'goldfish-classroomd' /etc/polkit-1 /usr/share/polkit-1 2> /dev/null; ls /etc/polkit-1/rules.d /usr/share/polkit-1/rules.d | grep -i storage" || true)" ] ||
         fail "the block is in the permanent polkit configuration"
     sleep 2
-    screenshot classroom-storage-indicator.png
-    ocr classroom-storage-indicator.png | grep -q "Sticks sind gesperrt" ||
-        fail "the taskbar does not say \"USB-Sticks sind gesperrt\" (classroom-storage-indicator.png)"
+    cr_quick_settings classroom-storage-indicator.png | grep -q "Gesperrt.*Sticks" ||
+        fail "Quick Settings do not say \"Gesperrt: USB-Sticks\" (classroom-storage-indicator.png)"
 
     cr_peer classroom-storage-off wait:2 'send:{"cmd":"storage","on":false}' wait:5
     [ "$(cr_prop StorageBlocked)" = "b false" ] || fail "StorageBlocked is still true after unblocking"
@@ -267,9 +266,8 @@ cr_32p() {
     grep -q "^user:schule:rw" "$artifacts/classroom-media-others.txt" ||
         fail "the sound card lost schule's ACL while media devices are blocked (classroom-media-others.txt)"
     sleep 1
-    screenshot classroom-media-indicator.png
-    ocr classroom-media-indicator.png | grep -q "Medienger.te sind gesperrt" ||
-        fail "the taskbar does not say \"Mediengeräte sind gesperrt\" (classroom-media-indicator.png)"
+    cr_quick_settings classroom-media-indicator.png | grep -q "Gesperrt.*Medienger.te" ||
+        fail "Quick Settings do not say \"Gesperrt: Mediengeräte\" (classroom-media-indicator.png)"
 
     cr_peer classroom-media-off wait:2 'send:{"cmd":"media","on":false}' wait:8
     [ "$(cr_prop MediaBlocked)" = "b false" ] || fail "MediaBlocked is still true after unblocking"
@@ -330,16 +328,17 @@ cr_32q() {
     stop_as_root goldfish-test-classroom-app
     cr_peer classroom-blocks-internet wait:2 'send:{"cmd":"internet","on":true}' wait:8
     sleep 6
-    # No controlling device any more: the blocks stay and the taskbar names them.
+    # No controlling device any more: the blocks stay, with their icons in
+    # the taskbar and their names at the top of Quick Settings.
     screenshot classroom-blocks-taskbar.png
-    shown=$(ocr_taskbar classroom-blocks-taskbar.png; ocr classroom-blocks-taskbar.png)
+    shown=$(cr_quick_settings classroom-blocks-quick-settings.png)
     cr_peer classroom-blocks-off wait:2 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' \
         'send:{"cmd":"storage","on":false}' 'send:{"cmd":"media","on":false}' wait:8
     for property in InternetBlocked DrivesLocked StorageBlocked MediaBlocked; do
         [ "$(cr_prop "$property")" = "b false" ] || fail "${property} is still true after unblocking"
     done
     for word in Gesperrt Internet Netzlaufwerke Sticks Medienger; do
-        grep -q "$word" <<< "$shown" || fail "the taskbar does not name \"${word}\" with all four blocks on (classroom-blocks-taskbar.png)"
+        grep -q "$word" <<< "$shown" || fail "Quick Settings do not name \"${word}\" with all four blocks on (classroom-blocks-quick-settings.png)"
     done
     pass "check 32q: the four switches of \"Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device the taskbar says \"Gesperrt: Internet, Netzlaufwerke, USB-Sticks, Mediengeräte\" (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png)"
 }

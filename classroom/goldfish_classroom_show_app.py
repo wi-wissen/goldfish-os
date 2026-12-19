@@ -18,7 +18,14 @@ screen a picture connection that ended is opened again while the showing
 goes on (the pupil cannot leave it); in a window its end means the pupil
 closed the window, and the showing is over for that device. A device that
 joins the room, or comes back, while the screen is shown to all gets it
-too. The showing ends with Beenden, with the app's window, and when the
+too. When the showing starts, the window minimises itself first, and the
+sending side starts only after that (MINIMISE_MS), so no picture with the
+tiles of the classmates goes out. On the teacher PC the GNOME Shell
+extension (classroom/extension/teacher.js) then shows the orange
+"Bildschirm wird gezeigt" in the taskbar, with Zeigen beenden and
+Klassenraum öffnen; it reads the application's exported actions
+"showing" (state: true while the screen is shown) and "show-end". The
+showing ends with Beenden, with the app's window, and when the
 root helper ends (the permission is gone): the sending side is stopped, and
 each device ends its part when its connection closes.
 """
@@ -36,6 +43,9 @@ from goldfish_common import tr  # noqa: E402
 
 CAPTURE = gc.LIBEXEC + "/goldfish-classroom-capture"
 RETRY_SECONDS = 2
+# After the window was told to minimise: the time before the sending side
+# starts (GNOME Shell's minimise animation takes a quarter of a second).
+MINIMISE_MS = 1000
 FULLSCREEN, WINDOW = gc.SHOW_MODES
 ITEMS = ((FULLSCREEN, ("Show screen", "Bildschirm zeigen")),
          (WINDOW, ("Show in a window", "Im Fenster zeigen")),
@@ -68,6 +78,16 @@ class ShowControls:
         self.inhibited = 0          # the cookie of the idle inhibitor while showing
         self.banners = []
         self.actions = {}
+        self.hold_id = 0            # waiting for the window to be minimised
+        # For the Shell extension on the teacher PC (teacher.js): exported on
+        # the session bus with the application's other actions.
+        app = window.get_application()
+        self.showing = Gio.SimpleAction.new_stateful("showing", None, GLib.Variant("b", False))
+        self.showing.set_enabled(False)     # the extension can read it, not change it
+        app.add_action(self.showing)
+        end = Gio.SimpleAction(name="show-end")
+        end.connect("activate", lambda *_: self.stop(self.devices(), True))
+        app.add_action(end)
         for name, callback in ((FULLSCREEN, lambda *_: self.start(self.devices(), FULLSCREEN, True)),
                                (WINDOW, lambda *_: self.start(self.devices(), WINDOW, True)),
                                ("end", lambda *_: self.stop(self.devices(), True))):
@@ -118,6 +138,8 @@ class ShowControls:
         for mode in gc.SHOW_MODES:
             self.actions[mode].set_enabled(usable and not active)
         self.actions["end"].set_enabled(active)
+        if self.showing.get_state().get_boolean() != active:
+            self.showing.set_state(GLib.Variant("b", active))
         self.banners = [banner for banner in self.banners if banner.get_root() is not None or banner is self.banners[0]]
         for banner in self.banners:
             banner.set_revealed(active)
@@ -133,6 +155,10 @@ class ShowControls:
         for device in devices:
             if device.connection == "connected" or everyone:
                 device.show, device.show_sent = mode, None
+        if not self.sender and not self.hold_id and self.active():
+            # Out of the way before anything is sent: the pupils must not see the tiles.
+            self.window.minimize()
+            self.hold_id = GLib.timeout_add(MINIMISE_MS, self.on_minimised)
         self.apply()
         self.update()
 
@@ -147,11 +173,21 @@ class ShowControls:
             device.show = device.show_sent = None
         if not self.active():
             self.room_mode = None
+            if self.hold_id:
+                GLib.source_remove(self.hold_id)
+                self.hold_id = 0
             self.stop_sender()
         self.update()
 
+    def on_minimised(self):
+        self.hold_id = 0
+        self.apply()
+        return False
+
     def apply(self):
         """Tells every device that should show the screen and does not yet."""
+        if self.hold_id:
+            return False
         link = self.window.link
         wanted = [d for d in self.devices() if d.show and d.connection == "connected" and d.show_sent != d.show]
         if not wanted or not link:

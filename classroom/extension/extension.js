@@ -59,6 +59,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {RemoteAccessApplet, ScreenSharingIndicator} from 'resource:///org/gnome/shell/ui/status/remoteAccess.js';
 
 import {Controls} from './controls.js';
+import {TeacherShow} from './teacher.js';
 
 const BUS_NAME = 'io.github.wi_wissen.GoldfishOS.Classroom';
 const OBJECT_PATH = '/io/github/wi_wissen/GoldfishOS/Classroom';
@@ -79,7 +80,7 @@ let controlled = false;
 const Indicator = GObject.registerClass(
 class GoldfishClassroomIndicator extends PanelMenu.Button {
     _init() {
-        // Its menu: the signs and the blocks (controls.js).
+        // Its menu: the signs (controls.js).
         super._init(0.5, 'Goldfish classroom', false);
         const box = new St.BoxLayout({style_class: 'goldfish-classroom-indicator-box'});
         this._icon = new St.Icon({
@@ -124,6 +125,7 @@ export default class GoldfishClassroomExtension extends Extension {
         this._proxy = null;
         this._cancellable = new Gio.Cancellable();
         this._controls = new Controls(this);
+        this._teacher = new TeacherShow(this.uuid);
 
         this._injections = new InjectionManager();
         this._injections.overrideMethod(RemoteAccessApplet.prototype, '_sync', original => function () {
@@ -176,6 +178,8 @@ export default class GoldfishClassroomExtension extends Extension {
         this._setViewed(false, false, false);
         this._controls.destroy();
         this._controls = null;
+        this._teacher.destroy();
+        this._teacher = null;
         this._injections.clear();
         this._injections = null;
     }

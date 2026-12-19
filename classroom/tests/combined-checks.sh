@@ -14,21 +14,21 @@ peer combo 'send:{"cmd":"internet","on":true}' 'send:{"cmd":"drives","on":true}'
     wait:5 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' 'send:{"cmd":"clear-sign"}' wait:3 &
 combo=$!
 sleep 4
-shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and 'network-offline-symbolic' in p['icons'] and 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic' in p['icons']" &&
-    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\" with both marks (internet, drives struck through)" ||
+shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and p['blocks'] == 'Gesperrt: Internet, Netzlaufwerke' and p['blocks_placed'] and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']" &&
+    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\"; both blocks as icons in Quick Settings' indicators (internet, drives struck through) and named at the top of its menu" ||
     fail "viewed and blocked: $(cat $shell_probe)"
 python3 "$src/classroom/tests/rfb-probe.py" client "$out/school_key" r204-07 47100 control 18 "$out/combo-control" \
     > "$out/combo-control.txt" 2>&1 &
 control=$!
-if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and 'network-offline-symbolic' in p['icons'] and 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic' in p['icons']"; then
-    pass "controlled, internet and drives blocked: the orange \"Fernsteuerung aktiv\" with both marks"
+if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and p['blocks'] == 'Gesperrt: Internet, Netzlaufwerke' and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']"; then
+    pass "controlled, internet and drives blocked: the orange \"Fernsteuerung aktiv\"; both blocks as white icons among the system indicators and \"Gesperrt: Internet, Netzlaufwerke\" at the top of Quick Settings"
 else
     fail "controlled and blocked: $(cat $shell_probe)"
 fi
 raised=$(schule busctl call $bus SetSign s question 2>&1 || true)
 touch /tmp/goldfish-shell-probe-open
-if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:3] == ['Internet ist gesperrt', 'Netzlaufwerke sind gesperrt', 'Melden'] and [i['text'] for i in p['menu']][3:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
-    pass "controlled: the menu of \"Fernsteuerung aktiv\" has both blocks and \"Melden\"; a sign raised meanwhile is checked ($raised)"
+if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:1] == ['Melden'] and [i['text'] for i in p['menu']][1:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
+    pass "controlled: the menu of \"Fernsteuerung aktiv\" has \"Melden\" (no blocks); a sign raised meanwhile is checked ($raised)"
 else
     fail "the menu while controlled: $(cat $shell_probe) (SetSign: $raised)"
 fi

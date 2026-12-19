@@ -19,6 +19,7 @@
 #
 # Checks (PASS/FAIL lines; a failed check is recorded and the next one runs):
 #   1. the app on the teacher PC finds both devices; the menus offer the showing
+#  2a. the app's window minimises itself first; the teacher's taskbar says Bildschirm wird gezeigt
 #   2. full screen: both devices show the teacher's screen (read from their
 #      screenshots), keys do nothing there, no new port is open anywhere
 #   3. a change on the teacher's screen arrives on both devices
@@ -27,7 +28,7 @@
 #   5. the viewer ended by schule in full screen: the cover stays, the picture is back
 #   6. lock and showing together: the showing is seen, the lock is back afterwards
 #  6b. the four blocks stay in force while the screen is shown and after it
-#   7. Beenden: both devices are back on their own screens, nothing keeps running
+#   7. Zeigen beenden from the teacher's taskbar: both devices are back on their own screens, nothing keeps running
 #   8. in a window: both devices show it; one pupil closes the window, the other keeps it
 #   9. one device from its tile; closing the app ends it
 #  10. a pupil device restarted while the screen is shown to all gets it again
@@ -182,6 +183,22 @@ teacher_says() {
     as_schule teacher "cat > /tmp/show-probe.word << 'WORDS'
 ${text}
 WORDS"
+}
+# Clicks the first word on VM's screen that matches PATTERN (grep -E),
+# found by the text recognition on the new screenshot FILE (the tablet is
+# an absolute pointer: QEMU's mouse_move takes the screen's pixels).
+click_text() { # VM FILE PATTERN
+    local at
+    screenshot "$1" "$2" > /dev/null
+    at=$(tesseract "$artifacts/$2" - -l deu+eng tsv 2> /dev/null |
+        awk -F'\t' -v p="$3" 'NR > 1 && $12 ~ p { print int($7 + $9 / 2), int($8 + $10 / 2); exit }')
+    [ -n "$at" ] || return 1
+    monitor "$1" "mouse_move ${at}"
+    sleep 0.5
+    monitor "$1" "mouse_button 1"
+    sleep 0.2
+    monitor "$1" "mouse_button 0"
+    log "clicked \"$3\" at ${at} on $1"
 }
 ports() { vm_ssh "$1" "ss -Hltn | awk '{print \$4}' | sort -u | tr '\n' ' '"; }
 overview() { as_schule "$1" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
@@ -350,8 +367,25 @@ app_cmd "show fullscreen"
 shown_full="all(d['shown'] == 'fullscreen' for d in s['show']['devices'].values())"
 app_state 30 "s['show']['active'] and s['show']['banner'] and s['show']['viewers'] == 2 and ${shown_full}" 2-app.json ||
     fail "check 2: the app does not report two devices showing in full screen (2-app.json)"
+# The app's window is minimised before anything is sent: right after the
+# start the devices show the teacher's desktop, never the tiles of the
+# classmates; the taskbar of the teacher PC says "Bildschirm wird gezeigt".
+ok=yes
+screenshot pupil1 2-start-pupil1.png
+ocr_has 2-start-pupil1.png "r12-0[23]|Klassenraum|Geräte" && ok="right after the start pupil1 shows the app Klassenraum (2-start-pupil1.png)"
+app_state 5 "s['minimized']" 2-app-minimized.json || ok="the app's window is not minimised while the screen is shown (2-app-minimized.json)"
+screen_has teacher 2-start-teacher.png "gezeigt" 10 || ok="the taskbar of the teacher PC does not say Bildschirm wird gezeigt (2-start-teacher.png)"
+if [ "$ok" = yes ]; then
+    pass "check 2a: showing started: the app's window minimised itself before the first picture, pupil1 shows no tiles (2-start-pupil1.png), the teacher's taskbar says Bildschirm wird gezeigt (2-start-teacher.png)"
+else
+    fail "check 2a: ${ok}"
+fi
+site_shot teacher show-indicator
+app_cmd present
 sleep 4
 site_shot teacher show-banner
+app_cmd minimize
+sleep 2
 # Something to read on the teacher's screen.
 teacher_says "Brüche addieren" "Aufgabe 3, Seite 42"
 in_session teacher goldfish-test-words python3 /tmp/show-probe.py text Goldfish 3600
@@ -534,9 +568,14 @@ log "check 7: Beenden"
 app_cmd "show fullscreen"
 app_state 30 "s['show']['viewers'] == 2 and ${shown_full}" 7-app-shown.json || fail "check 7: the showing did not start again (7-app-shown.json)"
 screen_has pupil2 7-shown.png "Seite 57" 20 || true
-ended=$SECONDS
-app_cmd "show end"
+# Beenden from the taskbar of the teacher PC: "Bildschirm wird gezeigt",
+# then "Zeigen beenden" in its menu.
 ok=yes
+click_text teacher 7-indicator.png "gezeigt" || ok="no Bildschirm wird gezeigt to click in the teacher's taskbar (7-indicator.png)"
+sleep 2
+site_shot teacher show-indicator-menu
+ended=$SECONDS
+click_text teacher 7-indicator-menu.png "beenden" || ok="no Zeigen beenden in the indicator's menu (7-indicator-menu.png)"
 for vm in pupil1 pupil2; do
     wait_prop "$vm" Shown 's ""' 15 || ok="$vm still shows after Beenden"
 done
@@ -549,11 +588,13 @@ for vm in pupil1 pupil2; do
 done
 vm_ssh teacher "pgrep -f 'goldfish-classroom-[c]apture --show'" > /dev/null && ok="the sending side still runs on the teacher PC"
 app_state 5 "not s['show']['active'] and not s['show']['banner'] and s['show']['viewers'] == 0" 7-app.json || ok="the app still reports a showing (7-app.json)"
+screenshot teacher 7-ended-teacher.png
+ocr_has 7-ended-teacher.png "gezeigt" && ok="the teacher's taskbar still says Bildschirm wird gezeigt (7-ended-teacher.png)"
 for vm in teacher pupil1 pupil2; do
     [ "$(awake "$vm")" = false ] || ok="$vm still keeps its screen on after Beenden (idle inhibitor: $(awake "$vm"))"
 done
 if [ "$ok" = yes ]; then
-    pass "check 7: Beenden: both devices are back on their own screens within ${took} s, no viewer runs, the sending side on the teacher PC has ended, the banner is gone (7-ended-pupil1.png, 7-ended-pupil2.png)"
+    pass "check 7: Zeigen beenden in the menu of Bildschirm wird gezeigt in the teacher's taskbar: both devices are back on their own screens within ${took} s, no viewer runs, the sending side on the teacher PC has ended, the banner is gone (7-ended-pupil1.png, 7-ended-pupil2.png)"
 else
     fail "check 7: ${ok}"
 fi

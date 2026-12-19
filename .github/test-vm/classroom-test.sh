@@ -52,6 +52,16 @@ cr_peer() { # output-name actions... (the runner as controlling device)
     python3 "$here/classroom-probe.py" peer "$classroom_key" test-01 47100 "$artifacts/$1" "${@:2}" \
         > "$artifacts/$1.txt" 2>&1
 }
+# Opens Quick Settings (Super+S), takes the screenshot FILE, closes it and
+# prints the text on it: the line that names the blocks is at its top.
+cr_quick_settings() { # FILE
+    press meta_l-s
+    sleep 2
+    screenshot "$1"
+    press esc
+    sleep 1
+    ocr "$1"
+}
 cr_summary() { tail -n 1 "$artifacts/$1.txt"; }
 cr_locked() { vm_ssh "busctl get-property ${cr_bus} Locked"; }
 # True if schule's menu has the app (GLib leaves out an entry whose TryExec
