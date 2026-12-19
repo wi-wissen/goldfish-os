@@ -124,6 +124,7 @@ shot() { # FILE: a screenshot of the device, on the desktop
     press shift
     close_overview
     screenshot device "$1"
+    case "$1" in meine-dateien-* | app-*) site_shot device "${1%.png}" ;; esac
 }
 find_text() { python3 "$here/netdrives-tool.py" text "$artifacts/$1" "$2" "${@:3}"; }
 click() {
@@ -148,6 +149,7 @@ server_app() { # PAGE SCREENSHOT [OPTIONS]
     echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-server.sock" > /dev/null
     sleep 3
     screenshot server "$2"
+    site_shot server "${2%.png}"
     vm_root server "cat /root/s4-report.json" > "$artifacts/s4-$1.json" 2> /dev/null || fail "the app wrote no report of the page $1 ($2)"
 }
 server_app_stop() { gui_stop server goldfish-test-s4; }
