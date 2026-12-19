@@ -32,6 +32,7 @@
 #             no indicator, no capture agent, no internet block
 #   checks 32l-32n (large view, Steuern, together): classroom-view-test.sh
 #   checks 32h-32k (stage 2): classroom-stage2-test.sh
+#   checks 32o-32q (removable storage, media devices): classroom-blocks-test.sh
 #
 # The school key was made on the runner for this run only (run-test.sh).
 #
@@ -108,6 +109,7 @@ cr_recover() {
         cr_peer classroom-recover-blocks wait:2 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' wait:3 || true
     fi
     vm_root "systemctl --user --machine=schule@.host stop goldfish-test-inhibit" > /dev/null 2>&1 || true
+    cr_blocks_recover
     if vm_ssh "test -e /etc/goldfish/config/netdrives.json" 2> /dev/null && section netdrives; then
         cr_drives_off
     fi
@@ -379,7 +381,11 @@ cr_32g() {
 source "$here/classroom-view-test.sh"
 # shellcheck source=classroom-stage2-test.sh
 source "$here/classroom-stage2-test.sh"
-for cr_check in a b c d e l m n h i j k f g; do
+# The blocks for removable storage and media devices (32o-32q).
+# shellcheck source=classroom-blocks-test.sh
+source "$here/classroom-blocks-test.sh"
+# GOLDFISH_CLASSROOM_CHECKS: only these checks (classroom-blocks-fast-test.sh).
+for cr_check in ${GOLDFISH_CLASSROOM_CHECKS:-a b c d e l m n h i j o p q k f g}; do
     run_check "classroom-32${cr_check}" "cr_32${cr_check}" cr_recover
 done
 # The checks after this section expect the update check of the current boot
