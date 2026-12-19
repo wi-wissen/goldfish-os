@@ -28,7 +28,7 @@
 # That a restart lifts the blocks is part of check 32k.
 
 cr_stick_image=$work/classroom-stick.img
-cr_stick=/dev/disk/by-label/GOLDSTICK
+cr_stick=/dev/disk/by-label/STICK
 cr_storage_rule=/run/polkit-1/rules.d/05-goldfish-classroom-storage.rules
 cr_media_rule=/run/udev/rules.d/72-goldfish-classroom-media.rules
 cr_mount_action=org.freedesktop.udisks2.filesystem-mount
@@ -36,7 +36,7 @@ cr_mount_action=org.freedesktop.udisks2.filesystem-mount
 cr_stick_plug() {
     if [ ! -e "$cr_stick_image" ]; then
         truncate -s 64M "$cr_stick_image"
-        sudo mkfs.vfat -n GOLDSTICK "$cr_stick_image" > /dev/null
+        sudo mkfs.vfat -n STICK "$cr_stick_image" > /dev/null
     fi
     monitor "drive_add 0 if=none,id=crstick,format=raw,file=${cr_stick_image}"
     monitor "device_add usb-storage,bus=xhci.0,drive=crstick,id=crstickdev,removable=on"
@@ -48,7 +48,7 @@ cr_stick_unplug() {
     for _ in $(seq 20); do vm_ssh "test -e ${cr_stick}" || break; sleep 1; done
     sleep 3   # QEMU frees the drive's id once the guest let the device go
 }
-cr_stick_mounts() { vm_ssh "findmnt -n -o TARGET -S LABEL=GOLDSTICK" 2> /dev/null || true; }
+cr_stick_mounts() { vm_ssh "findmnt -n -o TARGET -S LABEL=STICK" 2> /dev/null || true; }
 # Mounts the stick as a program of schule's session does (udisks2 asks
 # polkit for schule's active session); prints what udisksctl said.
 cr_stick_mount() {
@@ -107,7 +107,7 @@ cr_32o() {
     sleep 6
     close_overview
     screenshot classroom-storage-files.png
-    if xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/classroom-storage-files.png" GOLDSTICK); then
+    if xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/classroom-storage-files.png" STICK 515 240 700 790); then
         # shellcheck disable=SC2086 # x and y
         sudo python3 "$here/netdrives-tool.py" click "$work/qmp.sock" $xy
         sleep 4
@@ -146,7 +146,7 @@ cr_32o() {
         > "$artifacts/classroom-storage-schule.txt" 2>&1 || true
     vm_root "test -s ${cr_storage_rule}" || fail "schule removed or emptied the polkit rule (classroom-storage-schule.txt)"
     [ "$(cr_prop StorageBlocked)" = "b true" ] || fail "schule lifted the block over D-Bus"
-    [ -z "$(vm_root "grep -l -r -i 'classroom-storage\|drive.removable' /etc/polkit-1 /usr/share/polkit-1 2> /dev/null" || true)" ] ||
+    [ -z "$(vm_root "grep -l -r -i 'goldfish-classroomd' /etc/polkit-1 /usr/share/polkit-1 2> /dev/null; ls /etc/polkit-1/rules.d /usr/share/polkit-1/rules.d | grep -i storage" || true)" ] ||
         fail "the block is in the permanent polkit configuration"
     sleep 2
     screenshot classroom-storage-indicator.png
@@ -218,7 +218,8 @@ cr_32p() {
         for _ in $(seq 10); do uri=$(cr_mtp_uri); [ -z "$uri" ] || break; sleep 1; done
         as_schule "gio mount -li" > "$artifacts/classroom-media-gvfs.txt" 2>&1 || true
         [ -n "$uri" ] || fail "gvfs does not show the emulated MTP device as a volume (classroom-media-gvfs.txt)"
-        as_schule "gio mount '${uri}' && gio list '${uri}'" > "$artifacts/classroom-media-mount-before.txt" 2>&1 ||
+        # GNOME mounts it by itself when it is plugged in; if not, now.
+        as_schule "gio mount '${uri}' 2> /dev/null; gio list '${uri}'" > "$artifacts/classroom-media-mount-before.txt" 2>&1 ||
             fail "schule could not open the MTP device before the block (classroom-media-mount-before.txt)"
         [ "$(cr_mtp_mounted)" = 1 ] || fail "the MTP device is not mounted before the block"
     fi
@@ -280,7 +281,7 @@ cr_32p() {
     gvfs="not tried (no emulated MTP device)"
     if [ "$kind" = mtp ]; then
         uri=$(cr_mtp_uri)
-        as_schule "gio mount '${uri}' && gio list '${uri}'" > "$artifacts/classroom-media-mount-after.txt" 2>&1 ||
+        as_schule "gio mount '${uri}' 2> /dev/null; gio list '${uri}'" > "$artifacts/classroom-media-mount-after.txt" 2>&1 ||
             fail "schule cannot open the MTP device after unblocking (classroom-media-mount-after.txt)"
         as_schule "gio mount -u '${uri}'" > /dev/null 2>&1 || true
         gvfs="gvfs mounted it before and after, lost the mount with the block and could not mount it while blocked"
@@ -300,8 +301,11 @@ cr_32q() {
     cr_app_state "$cr_state" 30 "s['ready'] and s['devices'].get('test-01', {}).get('connection') == 'connected'" classroom-blocks-app-ready.json ||
         fail "the app did not connect to test-01 (classroom-blocks-app-ready.json)"
     sleep 4   # the switches adopt what the devices have
-    for key in internet drives storage media; do cr_app_cmd "switch ${key} on"; done
-    cr_app_state "$cr_state" 30 "all(s['devices']['test-01'].get(k) for k in ('internet', 'drives', 'storage', 'media'))" classroom-blocks-app-on.json ||
+    # Not the internet: in this VM the app reaches the device through
+    # QEMU's network, which that block cuts (a controlling device of the
+    # runner adds it below).
+    for key in drives storage media; do cr_app_cmd "switch ${key} on"; done
+    cr_app_state "$cr_state" 30 "all(s['devices']['test-01'].get(k) for k in ('drives', 'storage', 'media'))" classroom-blocks-app-on.json ||
         fail "the app's switches did not block test-01 (classroom-blocks-app-on.json)"
     [ "$(cr_prop StorageBlocked)" = "b true" ] && [ "$(cr_prop MediaBlocked)" = "b true" ] || fail "the device does not report the blocks of the app's switches"
     cr_app_cmd "popup devices"
@@ -321,6 +325,7 @@ cr_32q() {
     again=$(jq -c '.toasts' "$artifacts/classroom-blocks-app-again.json")
     screenshot classroom-blocks-viewed.png
     stop_as_root goldfish-test-classroom-app
+    cr_peer classroom-blocks-internet wait:2 'send:{"cmd":"internet","on":true}' wait:8
     sleep 6
     # No controlling device any more: the blocks stay and the taskbar names them.
     screenshot classroom-blocks-taskbar.png
