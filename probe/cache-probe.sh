@@ -52,6 +52,11 @@ step "control: Concat from the origin directly (no cache), system installation 2
 sudo mkdir -p /srv/ctl && sudo env FLATPAK_SYSTEM_DIR=/srv/ctl flatpak remote-add --system --gpg-import=/tmp/flatpark.gpg flatpark https://dl.flatpark.org/
 sudo env FLATPAK_SYSTEM_DIR=/srv/ctl flatpak -v install --system -y --noninteractive --no-deps flatpark app.concat.editor 2>&1 | grep -v "^F: \|Receiving" | tail -25; echo "control exit: ${PIPESTATUS[0]}"
 
+sudo env FLATPAK_SYSTEM_DIR=/srv/ctl flatpak remote-info --system flatpark app.concat.editor
+sudo env FLATPAK_SYSTEM_DIR=/srv/ctl flatpak remote-info --system -m flatpark app.concat.editor
+sudo env FLATPAK_SYSTEM_DIR=/srv/ctl flatpak remote-ls --system flatpark
+curl -sS -o /dev/null -D - https://github.com/flatpark/prebuilt/releases/download/noto-fonts-v1/noto-fonts-noto-fonts-v1-noarch.tar.xz | grep -iE '^(HTTP|location)'
+
 step "B: the cache's certificate in the system trust store"
 sudo cp /srv/gf/tls/cache.crt /usr/local/share/ca-certificates/goldfish-probe-cache.crt && sudo update-ca-certificates > /dev/null
 m=$(log_mark)
@@ -76,7 +81,9 @@ sudo useradd -m dev2
 sudo iptables -I OUTPUT -m owner --uid-owner dev2 ! -o lo -j REJECT
 sudo iptables -I OUTPUT -m owner --uid-owner dev2 -o lo -j ACCEPT
 sudo -u dev2 curl -sS -m 10 -o /dev/null https://dl.flathub.org/repo/config && echo "dev2 HAS internet (bad)" || echo "dev2 has no internet (good)"
-sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remote-add --gpg-import=/tmp/flathub.gpg flathub https://localhost:47111/flathub/
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remote-add --gpg-import=/tmp/flathub.gpg flathub https://localhost:47111/flathub/; echo "remote-add: $?"
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remote-modify --url=https://localhost:47111/flathub/ flathub
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remotes --show-details
 sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user remote-add --gpg-import=/tmp/flatpark.gpg flatpark https://localhost:47111/flatpark/
 m=$(log_mark)
 sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user install -y --noninteractive --no-deps flathub org.gnome.Calculator; echo "C flathub exit: $?"
@@ -86,7 +93,7 @@ echo "dev2's requests by cache status:"; awk '{for(i=1;i<=NF;i++) if ($i ~ /^cac
 echo "dev2's requests that were not HIT (excluding summaries/refs/config):"
 grep -vE 'cache=HIT' "$out/dev2-requests.log" | grep -vE '/(summary|summary\.sig|summary\.idx|summary\.idx\.sig|config|refs/[^ ]*) ' | head -20
 sudo iptables -L OUTPUT -v -n | head -6
-sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user list --app --columns=application,origin,commit
+sudo -u dev2 -H env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND flatpak --user list --app --columns=application,origin,active
 
 step "D: tampered summary signature is refused"
 sudo podman exec gfcache sh -c 'ls /var/cache/nginx/apps | head -3'
