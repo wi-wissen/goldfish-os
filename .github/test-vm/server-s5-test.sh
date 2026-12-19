@@ -425,12 +425,12 @@ s5_app_wait() { # JQ-CONDITION: true once the app's state matches within 60 s
     for _ in $(seq 60); do s5_app_state | jq -e "$1" > /dev/null 2>&1 && return 0; sleep 1; done
     return 1
 }
-s5_type() { # TEXT and Enter on r12-02's keyboard (German layout: y and z swapped)
+s5_type() { # TEXT and Enter on r12-02's keyboard (German layout: y and z swapped, - on the key of /)
     local i c key
     for ((i = 0; i < ${#1}; i++)); do
         c=${1:i:1}
         case "$c" in y) key=z ;; z) key=y ;; Y) key=shift-z ;; Z) key=shift-y ;; [A-Z]) key="shift-${c,,}" ;;
-            .) key="dot" ;; *) key=$c ;; esac
+            .) key="dot" ;; -) key="slash" ;; *) key=$c ;; esac
         echo "sendkey ${key}" | sudo socat - "UNIX-CONNECT:${work}/monitor-device.sock" > /dev/null
         sleep 0.2
     done
