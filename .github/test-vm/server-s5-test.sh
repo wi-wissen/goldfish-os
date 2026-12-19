@@ -450,12 +450,14 @@ s5_helper '{"command": "signout"}' > /dev/null
 sleep 3
 vm_root device "test ! -e /run/goldfish-classroom-teacher" || fail "r12-02 still holds a permission before the check"
 
+# The server VM must start the image under test again, not one its update check staged.
+s5_no_staged server || fail "an image staged on r12-01 could not be dropped before it is switched off"
 vm_root server "systemctl poweroff" > /dev/null 2>&1 || true
 for _ in $(seq 60); do
-    sudo kill -0 "$(sudo cat "$work/qemu-server.pid")" 2> /dev/null || break
+    sudo kill -0 "$(sudo cat "$work/qemu-server.pid" 2> /dev/null)" 2> /dev/null || break
     sleep 2
 done
-sudo kill -0 "$(sudo cat "$work/qemu-server.pid")" 2> /dev/null && fail "the server VM did not switch off"
+sudo kill -0 "$(sudo cat "$work/qemu-server.pid" 2> /dev/null)" 2> /dev/null && fail "the server VM did not switch off"
 [ "$(s5_polkit)" = no ] || fail "polkit does not ask for the admin password on r12-02"
 s5_app_start
 sleep 10
@@ -504,6 +506,7 @@ start_vm server
 wait_for_ssh server
 for _ in $(seq 60); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
 vm_ssh server "systemctl is-active goldfish-server.service" > /dev/null || fail "goldfish-server does not run on r12-01 after its start"
+vm_ssh server "grep -q -- --power /usr/libexec/goldfish-server/goldfish-server-app" || fail "r12-01 started another image than the one under test"
 pass "the Lehrer:in signed in through the window of Meine Dateien has the permission; with the server VM switched off Klassenraum on r12-02 asks for the admin password in GNOME's dialog (klassenraum-polkit-dialog.png), a wrong one opens nothing (klassenraum-polkit-falsch.png), the right one opens the app, which connects to r12-03 with the school key and locks it (klassenraum-admin-server-aus.png, pupil-gesperrt-server-aus.png, s5-8-pupil-ssh.txt); the next start asks again"
 
 # --- 9. Power from Geräte ---------------------------------------------------------------
