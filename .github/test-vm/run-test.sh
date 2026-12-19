@@ -960,6 +960,9 @@ if section firefox; then
         systemctl restart goldfish-apps-update.timer"
 fi
 
+# GOLDFISH_TEST_SKIP_APPS: check 16 is left out (classroom-blocks-fast-test.sh: the
+# apps are not what it tests, and their installation goes on meanwhile).
+if [ -z "${GOLDFISH_TEST_SKIP_APPS:-}" ]; then
 log "check 16: goldfish-apps installs the apps of the list at the first boot"
 app_entries=$(vm_ssh "sed -e 's/#.*//' -e 's/[[:space:]]//g' /usr/share/goldfish/flatpaks.list | grep -v '^\$'")
 app_count=$(wc -l <<< "$app_entries")
@@ -1098,6 +1101,7 @@ pass "check 16: admin sees and can run every app"
 vm_root "firewall-cmd --info-zone=P2P-WiFi-Display" | tee "$artifacts/firewall-p2p.txt" | grep -q "7236/tcp" ||
     fail "the firewall zone of Network Displays is missing"
 pass "check 16: the firewall zone P2P-WiFi-Display of Network Displays exists (only used for Wi-Fi Direct connections)"
+fi # GOLDFISH_TEST_SKIP_APPS
 
 if section desktop; then
 # --- Stage 3: desktop and language -------------------------------------------
