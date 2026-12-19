@@ -317,7 +317,7 @@ class SetupWindow(Adw.ApplicationWindow):
         return (
             ("device", tr("Device", "Gerät"), "computer-symbolic", self.device_page()),
             ("network", tr("Network", "Netzwerk"), "network-wireless-symbolic", self.network_page()),
-            ("apps", tr("Apps", "Apps"), "system-software-install-symbolic", self.apps_page()),
+            ("apps", tr("Apps", "Apps"), "goldfish-apps-symbolic", self.apps_page()),
             ("desktop", tr("Desktop", "Desktop"), "preferences-desktop-wallpaper-symbolic", self.desktop_page()),
             ("rooms", tr("Rooms", "Räume"), "goldfish-door-symbolic", self.rooms_page()),
             ("netdrives", tr("Network drives", "Netzlaufwerke"), "folder-remote-symbolic", self.netdrives_page()),
