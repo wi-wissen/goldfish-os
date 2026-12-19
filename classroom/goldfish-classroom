@@ -12,9 +12,9 @@ keyboard layouts from config/ apply), and the pupil sees "Fernsteuerung
 aktiv". Not while the device is locked. Keys still held are let go when
 the view loses the focus, changes mode or ends. Devices can be locked and
 unlocked, all at once or one by one (right click on a tile, or its menu);
-they can also be switched on, restarted and switched off, their internet
-blocked and their network drives locked, and their signs ("Melden") are
-shown in order (see goldfish_classroom_room.py). A device that
+they can also be switched on, restarted and switched off, their internet,
+network drives, USB sticks and media devices blocked, and their signs
+("Melden") are shown in order (see goldfish_classroom_room.py). A device that
 appears while the overview is open, or comes back after a restart, gets a
 message and a mark on its tile until the tile is clicked.
 
@@ -137,7 +137,7 @@ class Device:
         self.retry_id = 0
         # goldfish_classroom_room.py: blocks as the device reports them,
         # what this app wants (None: the room's switch), the sign.
-        self.internet = self.drives = False
+        self.internet = self.drives = self.storage = self.media = False
         self.want = {}
         self.fresh = False
         self.sign = ""
@@ -1519,6 +1519,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             key NAME left|right|up|down Alt + arrow key on NAME's tile
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
+            switch KEY on|off           a switch of "Geräte" (internet, drives, storage, media)
         """
         path = self.test_state + ".cmd"
         try:
@@ -1561,6 +1562,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.cols_spin.set_value(int(words[1]))
             elif words == ["reset"]:
                 self.reset_layout()
+            elif words[:1] == ["switch"] and len(words) == 3 and words[1] in self.controls.switches:
+                self.controls.switches[words[1]].set_active(words[2] == "on")
             elif words == ["popdown"]:
                 for device in self.devices.values():
                     device.tile.popover.popdown()

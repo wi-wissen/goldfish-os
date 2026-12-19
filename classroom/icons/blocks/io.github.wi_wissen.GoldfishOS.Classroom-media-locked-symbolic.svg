@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Goldfish OS, classroom management: media devices (phones,
+       cameras, players) are blocked. A phone struck through, with a gap
+       around the stroke. -->
+  <defs>
+    <clipPath id="gap">
+      <path clip-rule="evenodd" d="M-1-1h18v18h-18z M-1 1.5L14.5 17L17 14.5L1.5 -1z"/>
+    </clipPath>
+  </defs>
+  <g fill="#2e3436">
+    <g clip-path="url(#gap)">
+      <path fill-rule="evenodd" d="M5.5 0.5h5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1 -1.5 1.5h-5a1.5 1.5 0 0 1 -1.5 -1.5v-12a1.5 1.5 0 0 1 1.5 -1.5z M5.5 2.5v9h5v-9z M8 12.5a0.9 0.9 0 1 0 0 1.8a0.9 0.9 0 1 0 0 -1.8z"/>
+    </g>
+    <path d="M0.47 1.53L1.53 0.47L15.53 14.47L14.47 15.53z"/>
+  </g>
+</svg>

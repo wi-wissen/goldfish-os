@@ -27,7 +27,7 @@ else
 fi
 raised=$(schule busctl call $bus SetSign s question 2>&1 || true)
 touch /tmp/goldfish-shell-probe-open
-if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:3] == ['Internet ist gesperrt', 'Laufwerke sind gesperrt', 'Melden'] and [i['text'] for i in p['menu']][3:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
+if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:3] == ['Internet ist gesperrt', 'Netzlaufwerke sind gesperrt', 'Melden'] and [i['text'] for i in p['menu']][3:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
     pass "controlled: the menu of \"Fernsteuerung aktiv\" has both blocks and \"Melden\"; a sign raised meanwhile is checked ($raised)"
 else
     fail "the menu while controlled: $(cat $shell_probe) (SetSign: $raised)"
@@ -61,16 +61,16 @@ menus=$(python3 - "$out/app-state.json" "$out/app-control.txt" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
 view = json.loads(open(sys.argv[2]).read().strip().splitlines()[-1]).get("view") or {}
-en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Drives locked", "|",
+en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked", "|",
                "Remove sign", "|", "Switch on", "Restart", "Switch off"],
-      "devices": ["[internet-switch]", "[drives-switch]", "|", "Remove all signs", "|",
+      "devices": ["[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Remove all signs", "|",
                   "Switch all on", "Restart all", "Switch all off"],
-      "view": ["Internet blocked", "Drives locked", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
-de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Laufwerke gesperrt",
+      "view": ["Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
+de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
                "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"],
-      "devices": ["[internet-switch]", "[drives-switch]", "|", "Alle Meldungen entfernen", "|",
+      "devices": ["[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Alle Meldungen entfernen", "|",
                   "Alle einschalten", "Alle neu starten", "Alle ausschalten"],
-      "view": ["Internet gesperrt", "Laufwerke gesperrt", "|", "Meldung entfernen", "|", "Einschalten",
+      "view": ["Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt", "|", "Meldung entfernen", "|", "Einschalten",
                "Neu starten", "Ausschalten"]}
 got = {"tile": state["menus"]["tile"], "devices": state["menus"]["devices"], "view": view.get("menu")}
 print("ok" if got in (en, de) and view.get("control_enabled") else json.dumps(got))
