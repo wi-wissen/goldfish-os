@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# VM test of the school server (server/), stages S1 and S4 of docs/SPEC.md:
-# roles, pairing, inventory; accounts, folders, passwords. Called by .github/workflows/test-vm.yml (job
+# VM test of the school server (server/), stage S1 of docs/SPEC.md: roles,
+# pairing, inventory; the checks of later stages are sourced from their own
+# files (server-s2-test.sh: settings distribution and server change;
+# server-accounts-test.sh: accounts, folders, passwords). Called by .github/workflows/test-vm.yml (job
 # "server") on a runner with KVM.
 #
 #   server-test.sh IMAGE WORKDIR
@@ -480,7 +482,10 @@ screenshot device device-setup-two-servers.png
 gui_stop device goldfish-test-setup
 pass "two switched-on school servers with the key (r12-01, r13-01): the device pairs with neither and Device setup says \"$(device_status | jq -r .last_error)\" (device-setup-two-servers.png)"
 
-# --- 9. to 21. Accounts, folders, passwords (stage S4) -------------------------------------
+# --- Later stages -------------------------------------------------------------------------
+
+# shellcheck source=.github/test-vm/server-s2-test.sh
+. "$(dirname "$0")/server-s2-test.sh"
 
 # shellcheck source=server-accounts-test.sh
 source "$(dirname "$0")/server-accounts-test.sh"

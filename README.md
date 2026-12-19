@@ -693,6 +693,30 @@ The school server has a fast test without an image build,
 `server/` over the published image in one derived layer and runs a test script of
 `.github/test-vm/` (default `server-test.sh`, the same as the `server` job of `test-vm`).
 
+**Settings from the school server** (optional, [`server/`](server/)). With *Einstellungen
+verteilen* switched on (*Device setup* → *Server* on the school server), the school
+server hands every paired device its own `network.json` (with the password of its own
+Wi-Fi connection), `apps.json`, `desktop.json` with the wallpaper, `rooms.json`,
+`netdrives.json`, `classroom.json` and the admin password, as an `admin.json` that holds
+the two hashes the server has itself (`password_hash`, the account's hash from
+`/etc/shadow`, and `boot_hash`, the boot menu's PBKDF2 hash), never the plain password.
+Only over the pinned HTTPS connection, and only to devices with a token. A device fetches
+them at every boot and update check (`goldfish-server-client report`) and applies a
+changed file with `goldfish-apply-setup --package`, exactly as *Read from stick*; the
+answer carries an ETag, so an unchanged check transfers nothing. A topic the server has
+no file for stays as it is. Never distributed: `device.json` (name, teacher PC, *Beim
+Start*, roles), `server.json`, tokens, SSH host keys and the server's TLS key.
+*Server wechseln* on the old server announces the new server's address and certificate
+fingerprint with every answer to a report; a device switches only after it reached the
+new server, found exactly that fingerprint and was accepted there with its token,
+otherwise it stays with the old one. The new server learns the tokens from the backup:
+*Sicherung erstellen* on the old server writes one archive (tar, gzip) with the settings
+as they are handed out and the device list with the tokens' hashes, *Aus Sicherung
+wiederherstellen* on the new server applies them; the new server keeps its own name,
+roles, certificate and `server.json`. **The archive holds the Wi-Fi password and the
+admin password's hashes: keep it like the stick.** A device that was off for the whole
+change is paired again by hand.
+
 ## The configuration package
 
 The settings of the devices installed from a stick are a package of JSON files on the

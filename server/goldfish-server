@@ -29,6 +29,14 @@ has passed. A paired device gets a random token; only its SHA-256 hash is
 stored (devices.json, root only), with the device's inventory and the time
 it was last seen. The server lists itself too, refreshed every hour.
 
+Settings distribution (switch "Einstellungen verteilen" in Device setup,
+/var/lib/goldfish-server/settings.json): GET /v1/settings answers a paired
+device with this server's own configuration files (goldfish_server
+.school_settings) and an ETag, 304 if the device already has them;
+GET /v1/settings/wallpaper the wallpaper. Server change ("Server wechseln",
+/var/lib/goldfish-server/change.json): every answer to a report carries the
+announced new server.
+
 The protocol is described in goldfish_server.py; the accounts, folders
 and Samba (requests under /v1/account/ and /v1/teacher/, the admin's local
 socket) in goldfish_server_accounts.py.
@@ -267,6 +275,13 @@ class Devices:
                     return device_id, (entry.get("inventory") or {}).get("name", "")
         return None
 
+    def known(self, token):
+        """True if TOKEN belongs to a paired device."""
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with self.lock:
+            return any(entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest)
+                       for entry in self.data.values())
+
     def own(self, inventory):
         with self.lock:
             entry = self.data.setdefault(inventory["device_id"], {})
@@ -294,6 +309,58 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def answer_raw(self, status, body, content_type, etag=None):
+        self.send_response(status)
+        if status != 304:
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+        if etag:
+            self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        if status != 304:
+            self.wfile.write(body)
+
+    def token(self):
+        auth = self.headers.get("Authorization", "")
+        return auth[7:].strip() if auth.startswith("Bearer ") else ""
+
+    def unchanged(self, etag):
+        sent = [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]
+        return etag in sent
+
+    def settings(self):
+        """GET /v1/settings and /v1/settings/wallpaper: this server's own
+        settings for a paired device, if distribution is switched on."""
+        if "server" not in self.server.roles:
+            self.answer(404, {"error": "no school server role"})
+            return
+        token = self.token()
+        if not token or not self.server.devices.known(token):
+            log(f"Settings for {self.client_address[0]} refused: unknown token.")
+            self.answer(401, {"error": "not paired"})
+            return
+        if not gs.distributing():
+            self.answer(404, {"error": "settings are not distributed"})
+            return
+        files, wallpaper = gs.school_settings(config)
+        if self.path == "/v1/settings":
+            body, etag = gs.settings_index(files, wallpaper)
+            content_type = "application/json"
+        else:
+            if not wallpaper:
+                self.answer(404, {"error": "no wallpaper"})
+                return
+            with open(wallpaper, "rb") as f:
+                body = f.read(gs.WALLPAPER_LIMIT)
+            etag = '"' + hashlib.sha256(body).hexdigest()[:40] + '"'
+            content_type = "application/octet-stream"
+        if self.unchanged(etag):
+            self.answer_raw(304, b"", content_type, etag)
+        else:
+            self.answer_raw(200, body, content_type, etag)
+
     def body(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -310,6 +377,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/v1/info":
             self.answer(200, {"roles": self.server.roles, "name": socket.gethostname(), "version": gs.PROTOCOL})
+        elif self.path in ("/v1/settings", "/v1/settings/wallpaper"):
+            self.settings()
         else:
             self.answer(404, {"error": "not found"})
 
@@ -353,7 +422,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.server.devices.report(auth[7:].strip(), data):
                 log(f"Report from {data.get('name', '?')} ({address}).")
-                self.answer(200, {"ok": True})
+                answer = {"ok": True}
+                change = gs.announced_change()
+                if change:
+                    answer["change"] = change
+                self.answer(200, answer)
             else:
                 log(f"Report from {address} refused: unknown token.")
                 self.answer(401, {"error": "not paired"})
