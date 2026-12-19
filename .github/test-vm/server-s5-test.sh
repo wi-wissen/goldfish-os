@@ -464,21 +464,6 @@ pass "Klassenraum in the menu after the Lehrer:in signed in through Meine Dateie
 log "S5 check 9: power from the page Geräte"
 wait_for_desktop server
 s5_server_app "--menu ${pupil}" menu app-geraete-menue.png 3
-log "Update jetzt laden"
-since=$(vm_ssh second date +%s)
-s5_server_app "--power update ${pupil}" update app-geraete-update.png
-jq -e --arg n "$pupil" '.answer.results[$n] == "ok"' "$artifacts/s5-update.json" > /dev/null || fail "Update jetzt laden did not reach r12-03 (s5-update.json)"
-for _ in $(seq 20); do
-    vm_root second "journalctl --since=@${since} --no-pager -o cat -u goldfish-classroomd.service -u 'goldfish-check-now@*'" > "$artifacts/s5-8-update.txt" 2>&1
-    grep -q "Request from root" "$artifacts/s5-8-update.txt" && break
-    sleep 3
-done
-grep -q "update check requested by the school server" "$artifacts/s5-8-update.txt" && grep -q "Request from root" "$artifacts/s5-8-update.txt" ||
-    fail "r12-03 did not start the update check (s5-8-update.txt)"
-
-# The update check staged the published image (without this test's
-# changes); the restart below must boot the image under test.
-s5_no_staged second || fail "the image staged by Update jetzt laden could not be dropped on r12-03"
 log "Neu starten"
 vm_root second "ls -la --time-style=+%T /var/lib/goldfish/server; findmnt -T /var/lib/goldfish/server" > "$artifacts/s5-8-before-restart.txt" 2>&1 || true
 boot_before=$(s5_boot_id)
@@ -510,7 +495,6 @@ for _ in $(seq 40); do
 done
 vm_root second "ss -ltn | grep -q ':47100 '" || fail "r12-03 does not listen for the classroom after the restart"
 
-s5_no_staged second || fail "an image staged on r12-03 could not be dropped before switching it off"
 log "Ausschalten"
 s5_server_app "--power poweroff ${pupil}" poweroff app-geraete-ausschalten.png
 jq -e --arg n "$pupil" '.answer.results[$n] == "ok"' "$artifacts/s5-poweroff.json" > /dev/null || fail "Ausschalten did not reach r12-03 (s5-poweroff.json)"
@@ -553,4 +537,18 @@ jq -e --arg n "$pupil" '.answer.results[$n] == "ok"' "$artifacts/s5-wake.json" >
 grep -q "^${ip[server]} ${expected}\$" "$artifacts/s5-8-wol.txt" || fail "no magic packet for ${mac[second]} from r12-01 arrived (s5-8-wol.txt)"
 start_vm second
 wait_for_ssh second
+# Last: the update check stages the published image (without this test's
+# changes), which a restart would boot.
+log "Update jetzt laden"
+since=$(vm_ssh second date +%s)
+s5_server_app "--power update ${pupil}" update app-geraete-update.png
+jq -e --arg n "$pupil" '.answer.results[$n] == "ok"' "$artifacts/s5-update.json" > /dev/null || fail "Update jetzt laden did not reach r12-03 (s5-update.json)"
+for _ in $(seq 20); do
+    vm_root second "journalctl --since=@${since} --no-pager -o cat -u goldfish-classroomd.service -u 'goldfish-check-now@*'" > "$artifacts/s5-8-update.txt" 2>&1
+    grep -q "Request from root" "$artifacts/s5-8-update.txt" && break
+    sleep 3
+done
+grep -q "update check requested by the school server" "$artifacts/s5-8-update.txt" && grep -q "Request from root" "$artifacts/s5-8-update.txt" ||
+    fail "r12-03 did not start the update check (s5-8-update.txt)"
+
 pass "power from Geräte: the row menu (app-geraete-menue.png); Update jetzt laden started the update check on r12-03; Neu starten showed the notice (pupil-neustart-hinweis.png) and restarted r12-03 after 60 seconds, not before 45; Ausschalten switched it off after ${off_after}+40 seconds; Einschalten sent the magic packet for ${mac[second]} from r12-01 (s5-8-wol.txt), and the VM came up (app-geraete-*.png)"
