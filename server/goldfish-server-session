@@ -66,7 +66,7 @@ def keep_session(data):
 
 def server_call(path, body):
     """(status, data) from the paired school server; raises gs.ServerError."""
-    pairing = read_json(gs.PAIRING)
+    pairing = gs.read_pairing()
     if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
         raise LookupError("not paired")
     with open(gs.PAIRED_CERT, encoding="ascii") as f:

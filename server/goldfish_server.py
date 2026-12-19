@@ -88,6 +88,9 @@ DISTRIBUTED = ("network", "apps", "desktop", "rooms", "netdrives", "classroom", 
 SHADOW = "/etc/shadow"
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
 WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"
+# Where NetworkManager reads it from on a device that keeps it encrypted with
+# its TPM (goldfish_secrets).
+WIFI_RUNTIME = "/run/NetworkManager/system-connections/goldfish-wifi.nmconnection"
 ADMIN_USER = "admin"
 WALLPAPER_LIMIT = 21 * 1024 * 1024
 
@@ -470,6 +473,26 @@ def _keyfile_unescape(text):
     return "".join(out)
 
 
+def read_pairing():
+    """This device's pairing (pairing.json with its token), or None. The
+    file is plain or encrypted with the device's TPM (goldfish_secrets); one
+    the TPM does not open counts as missing."""
+    import json
+    import goldfish_secrets
+    try:
+        data = json.loads(goldfish_secrets.read(PAIRING) or b"")
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def write_pairing(data):
+    import json
+    import goldfish_secrets
+    os.makedirs(os.path.dirname(PAIRING), mode=0o700, exist_ok=True)
+    goldfish_secrets.write(PAIRING, json.dumps(data, indent=1).encode(), 0o600)
+
+
 def _keyfile_value(path, section, key):
     try:
         with open(path, encoding="utf-8") as f:
@@ -527,8 +550,9 @@ def school_settings(config):
             data = copy.deepcopy(config.load_applied(topic))
         if data is None:
             continue
-        if topic == "network" and isinstance(data.get("wifi"), dict) and os.path.exists(WIFI_CONNECTION):
-            psk = _keyfile_value(WIFI_CONNECTION, "[wifi-security]", "psk")
+        connection = WIFI_CONNECTION if os.path.exists(WIFI_CONNECTION) else WIFI_RUNTIME
+        if topic == "network" and isinstance(data.get("wifi"), dict) and os.path.exists(connection):
+            psk = _keyfile_value(connection, "[wifi-security]", "psk")
             data["wifi"]["password"] = psk or ""
         if topic == "desktop" and data.get("wallpaper"):
             path = os.path.join(config.CONFIG_DIR, "wallpaper.jpg")

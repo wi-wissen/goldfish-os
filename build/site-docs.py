@@ -194,7 +194,7 @@ T["network"] = {
         "lead": "The Wi-Fi the devices join, with its password. Without it they use a network cable.",
         "purpose": [
             "The Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, \"Enterprise\") is not supported.",
-            "The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read.",
+            "The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read. A device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away.",
         ],
         "without": "Network cable only (the same without <code>wifi</code>).",
         "keys": [
@@ -208,7 +208,7 @@ T["network"] = {
         "lead": "Das WLAN, mit dem sich die Geräte verbinden, mit seinem Passwort. Ohne die Datei nutzen sie ein Netzwerkkabel.",
         "purpose": [
             "Das WLAN, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.",
-            "Das WLAN-Passwort steht in dieser Datei, beim Netz, zu dem es gehört. Ohne <code>password</code> fragt der Installer auf jedem Gerät danach. <strong>Mit dem Passwort enthält die Datei ein Geheimnis: den Stick sicher aufbewahren.</strong> Das Gerät behält seine Kopie der Datei ohne das Passwort; das Passwort steht nur in der WLAN-Verbindung, die nur das System lesen kann.",
+            "Das WLAN-Passwort steht in dieser Datei, beim Netz, zu dem es gehört. Ohne <code>password</code> fragt der Installer auf jedem Gerät danach. <strong>Mit dem Passwort enthält die Datei ein Geheimnis: den Stick sicher aufbewahren.</strong> Das Gerät behält seine Kopie der Datei ohne das Passwort; das Passwort steht nur in der WLAN-Verbindung, die nur das System lesen kann. Ein Gerät mit TPM 2.0 speichert es verschlüsselt, eine ausgebaute Festplatte verrät es also nicht.",
         ],
         "without": "Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).",
         "keys": [
@@ -513,7 +513,7 @@ T["classroom"] = {
         "purpose": [
             "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet, network drives, USB sticks or media devices and sees the signs the pupils raise (<em>Melden</em>) (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
             "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a>, and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.",
-            "<strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.",
+            "<strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it. A device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away.",
         ],
         "sections": [
             ("Getting the key onto the devices", [
@@ -538,7 +538,7 @@ T["classroom"] = {
         "purpose": [
             "Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet, Netzlaufwerke, USB-Sticks oder Mediengeräte und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
             "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a>, und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.",
-            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht.",
+            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht. Ein Gerät mit TPM 2.0 speichert ihn verschlüsselt, eine ausgebaute Festplatte verrät ihn also nicht.",
         ],
         "sections": [
             ("Den Schlüssel auf die Geräte bringen", [
@@ -578,7 +578,7 @@ T["server"] = {
         "purpose": [
             "The <strong>school server</strong> is a Goldfish device with the role <em>Schulserver</em>. The devices of the school report to it, and its app <strong>Schulserver</strong> lists them (page <em>Geräte</em>, with export as CSV). <code>server.json</code> holds the <strong>pairing key</strong>: <strong>one key for the whole school</strong>, the same on every stick. With pictures, step by step: <a href=\"../../server/connect/\">Set up the school server and connect devices</a>.",
             "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a>, or with <code>openssl rand -base64 32</code>, and put the same file on every installer stick of the school.",
-            "<strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only. The server never hands the file out.",
+            "<strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only, and a device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away. The server never hands the file out.",
         ],
         "sections": [
             ("How the devices pair", [
@@ -600,7 +600,7 @@ T["server"] = {
         "purpose": [
             "Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm, und seine App <strong>Schulserver</strong> listet sie auf (Seite <em>Geräte</em>, mit Export als CSV). <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Stick derselbe. Mit Bildern, Schritt für Schritt: <a href=\"../../server/connect/\">Schulserver einrichten und Geräte verbinden</a>.",
             "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.",
-            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen. Der Server gibt die Datei nie weiter.",
+            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen, und ein Gerät mit TPM 2.0 speichert ihn verschlüsselt, eine ausgebaute Festplatte verrät ihn also nicht. Der Server gibt die Datei nie weiter.",
         ],
         "sections": [
             ("Wie sich die Geräte verbinden", [

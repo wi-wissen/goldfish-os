@@ -12,8 +12,9 @@
 # Runs on pushes to branches other than main that change the school server,
 # and by hand (Actions tab, "Run workflow") on any branch, optionally with
 # the base image and the test script (in .github/test-vm/). Two jobs in
-# parallel: "server" (server-test.sh: roles, pairing, inventory) and
-# "cache" (server-cache-test.sh: the caches for the image and the apps).
+# parallel: "server" (server-test.sh: roles, pairing, inventory), "cache"
+# (server-cache-test.sh: the caches for the image and the apps) and
+# "secrets" (secrets-test.sh: the secrets encrypted with the TPM).
 name: Test school server (fast)
 
 on:
@@ -26,6 +27,8 @@ on:
       - "system/**"
       - "build/87-server.sh"
       - ".github/test-vm/server*"
+      - ".github/test-vm/secrets*"
+      - "classroom/goldfish-classroom-prepare"
       - ".github/test-vm/overlay*"
       - ".github/workflows/test-server.yml"
   workflow_dispatch:
@@ -51,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [server, cache]
+        test: [server, cache, secrets]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -81,6 +84,8 @@ jobs:
           fi
           if [ "$TEST" = cache ]; then
             script=server-cache-test.sh
+          elif [ "$TEST" = secrets ]; then
+            script=secrets-test.sh
           else
             script="${INPUT_SCRIPT:-server-test.sh}"
           fi
@@ -97,7 +102,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
-            smbclient tesseract-ocr tesseract-ocr-deu python3-pil
+            smbclient tesseract-ocr tesseract-ocr-deu python3-pil swtpm skopeo
           ls -l /dev/kvm
 
       - name: Lay the branch over the published image
@@ -108,8 +113,13 @@ jobs:
             -t localhost/goldfish-os-overlay:test .
           sudo podman run --rm localhost/goldfish-os-overlay:test bootc container lint
 
+      - name: Checks without a device
+        if: matrix.test == 'secrets'
+        run: python3 .github/test-vm/test-secrets-logic.py
+
       - name: Run the test
-        run: .github/test-vm/"$SCRIPT" localhost/goldfish-os-overlay:test "$RUNNER_TEMP/vm"
+        # The third argument (the published image) is only read by secrets-test.sh.
+        run: .github/test-vm/"$SCRIPT" localhost/goldfish-os-overlay:test "$RUNNER_TEMP/vm" "$BASE"
 
       - name: Upload screenshots and logs
         if: always()
