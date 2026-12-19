@@ -1,0 +1,309 @@
+#!/usr/bin/python3
+"""The device side of the caches ("Updates zwischenspeichern", see
+goldfish_cache.py). Runs as root.
+
+    goldfish-cache-client refresh
+        at every boot (goldfish-cache-client.service) and before every
+        update check and download: gathers the caches this device trusts,
+        orders them (its own room first) and writes the trust anchors, the
+        certificates for containers and the registries.conf.d file that
+        names them as mirrors of the system image. A device with the cache
+        role that is paired with the school server announces itself there.
+    goldfish-cache-client apps
+        before every app installation and update (goldfish-apps): points
+        the remotes flathub and flatpark to the first cache in that order
+        that answers, or back to their origins when none answers.
+
+A device trusts a cache only by its certificate fingerprint, from one of:
+  - the school server's list (a paired device asks it, GET /v1/caches);
+  - the key proof of server.json: every cache announced by mDNS that
+    proves it holds the school's pairing key is pinned;
+  - pairing in Device setup with the cache's admin password.
+A cache whose fingerprint is not known this way is never used. The
+certificate of the cache's port 47111 is taken only over the pinned
+connection to its port 47110.
+
+A cache is dropped (and its trust anchor removed) when the school server no
+longer lists it, when it answers that it has no cache role, or when its
+name is announced with another certificate. A cache that is only switched
+off is kept and skipped while it does not answer.
+"""
+
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import hmac
+from datetime import datetime, timezone
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
+import goldfish_server as gs  # noqa: E402
+import goldfish_cache as gc  # noqa: E402
+
+FLATPAK_ENV = dict(os.environ, LC_ALL="C.UTF-8")
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def log(text):
+    print(text, flush=True)
+
+
+def load_caches():
+    data = gc.read_json(gc.CACHES, {})
+    return data if isinstance(data, dict) else {}
+
+
+def save_caches(caches):
+    os.makedirs(gs.CLIENT_DIR, mode=0o700, exist_ok=True)
+    gc.write_text(gc.CACHES, json.dumps(caches, indent=1) + "\n", mode=0o600)
+
+
+def roles():
+    return config.effective_roles(config.load_applied("device"), config.load_applied("server"))
+
+
+def own_fingerprint():
+    try:
+        with open(gs.FINGERPRINT_FILE, encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+# --- Gathering ----------------------------------------------------------------------------
+
+def key_proof(entry, key):
+    """The first half of the key proof with a cache announced by mDNS: the
+    cache proves that it holds the school's key, bound to its certificate.
+    Returns (address, pem, fingerprint); raises ServerError."""
+    address = gs.server_address(entry)
+    pem = gs.fetch_certificate(address, timeout=5)
+    fingerprint = gs.pem_fingerprint(pem)
+    nonce = secrets.token_hex(16)
+    code, data = gs.call(address, fingerprint, pem, "POST", "/v1/key/start", {"device_nonce": nonce})
+    if code != 200:
+        raise gs.ServerError(f"{entry['name']} refused the key proof (HTTP {code}).",
+                             f"{entry['name']} hat den Schlüsselnachweis abgelehnt (HTTP {code}).")
+    expected = gs.key_mac(key, "server", fingerprint, nonce, str(data.get("server_nonce", "")))
+    if not hmac.compare_digest(str(data.get("proof", "")), expected):
+        raise gs.ServerError(f"{entry['name']} does not hold the school's key.",
+                             f"{entry['name']} hat nicht den Schlüssel der Schule.")
+    return address, pem, fingerprint
+
+
+def from_server():
+    """The school server's list of caches, or None if this device is not
+    paired with a school server or it cannot be reached."""
+    pairing = gc.read_json(gs.PAIRING)
+    if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
+        return None
+    try:
+        with open(gs.PAIRED_CERT, encoding="ascii") as f:
+            pem = f.read()
+        code, data = gs.call(pairing["address"], pairing["fingerprint"], pem, "GET", "/v1/caches",
+                             token=pairing["token"])
+    except (OSError, gs.ServerError) as error:
+        log(f"The school server's list of caches is not available: {error}")
+        return None
+    if code != 200 or not isinstance(data.get("caches"), list):
+        log(f"The school server did not give its list of caches (HTTP {code}).")
+        return None
+    return [entry for entry in map(gc.clean_entry, data["caches"]) if entry]
+
+
+def cache_info(cache):
+    """Ask a cache over its pinned port 47110 for the certificate of port
+    47111. Returns the answer (dict), "no-role" if it has no cache role,
+    "mismatch" if another certificate answers at its address, or None if
+    it cannot be reached."""
+    try:
+        pem = cache.get("identity") or gs.fetch_certificate(cache["address"], timeout=5)
+        if gs.pem_fingerprint(pem) != cache["fingerprint"]:
+            log(f"{cache['name']} ({cache['address']}) has another certificate than its pinned one: not used.")
+            return "mismatch"
+        code, data = gs.call(cache["address"], cache["fingerprint"], pem, "GET", "/v1/cache", timeout=8)
+    except gs.ServerError as error:
+        log(f"Cache {cache['name']}: {error}")
+        return "mismatch" if "another certificate" in error.english else None
+    cache["identity"] = pem
+    if code == 404:
+        return "no-role"
+    if code != 200 or not str(data.get("certificate", "")).startswith("-----BEGIN CERTIFICATE-----"):
+        return None
+    return data
+
+
+def refresh():
+    caches = load_caches()
+    mine = own_fingerprint()
+    found = [e for e in gs.discover(4) if "cache" in e["roles"]]
+
+    # 1. The school server's list (replaces the earlier entries it gave).
+    listed = from_server()
+    if listed is not None:
+        for fingerprint in [f for f, c in caches.items() if c.get("by") == "server"]:
+            if fingerprint not in {e["fingerprint"] for e in listed}:
+                log(f"Cache {caches[fingerprint]['name']} is no longer in the school server's list.")
+                del caches[fingerprint]
+        for entry in listed:
+            cache = caches.setdefault(entry["fingerprint"], {"by": "server", "added": now()})
+            if cache.get("by") == "server":
+                cache.update(entry)
+
+    # 2. The key proof with every cache announced in the network.
+    server_json = config.load_applied("server") or {}
+    key = server_json.get("key") if isinstance(server_json.get("key"), str) else ""
+    for entry in found:
+        address = gs.server_address(entry)
+        try:
+            pem = gs.fetch_certificate(address, timeout=5)
+        except gs.ServerError:
+            continue
+        fingerprint = gs.pem_fingerprint(pem)
+        if fingerprint == mine:
+            continue
+        # The name now has another certificate: drop what was pinned for it.
+        for old in [f for f, c in caches.items() if c.get("name") == entry["name"] and f != fingerprint
+                    and c.get("by") in ("key", "password")]:
+            log(f"Cache {entry['name']} is announced with another certificate; the old one is dropped.")
+            del caches[old]
+        if fingerprint in caches:
+            caches[fingerprint].update(address=address, room=entry.get("room", caches[fingerprint].get("room", "")))
+            continue
+        if not key:
+            continue
+        try:
+            address, pem, fingerprint = key_proof(entry, key)
+        except gs.ServerError as error:
+            log(f"Cache {entry['name']} not used: {error}")
+            continue
+        log(f"Cache {entry['name']} ({address}) proved the school's key; pinned.")
+        caches[fingerprint] = {"by": "key", "name": entry["name"], "address": address, "fingerprint": fingerprint,
+                               "room": entry.get("room", ""), "identity": pem, "added": now()}
+
+    # 3. Each cache's certificate of port 47111, over its pinned port 47110.
+    for fingerprint, cache in list(caches.items()):
+        if fingerprint == mine:
+            del caches[fingerprint]
+            continue
+        info = cache_info(cache)
+        if info == "no-role":
+            log(f"{cache['name']} has no cache role any more; dropped.")
+            del caches[fingerprint]
+        elif info == "mismatch":
+            # Not the pinned cache: never used, its anchor goes. An entry of
+            # the school server's list stays (without certificate) until the
+            # list changes; a pinned one is dropped.
+            if cache.get("by") == "server":
+                cache.pop("certificate", None)
+            else:
+                del caches[fingerprint]
+        elif info:
+            cache["certificate"] = info["certificate"]
+            cache["room"] = str(info.get("room") or cache.get("room", "")).lower()
+            cache["seen"] = now()
+    save_caches(caches)
+
+    order = gc.ordered(list(caches.values()), config.device_room())
+    registry, repository = gc.image_repository()
+    gc.apply_trust(order, registry, repository, log)
+    status(order)
+    announce_self()
+    log("Caches in order: " + (", ".join(f"{c['name']} ({c.get('room') or '-'})" for c in order) or "none"))
+    return 0
+
+
+def status(order, apps_source=None):
+    old = gc.read_json(gc.DEVICE_CACHE_STATUS, {}) or {}
+    data = {"caches": [{"name": c["name"], "room": c.get("room", ""), "address": c["address"],
+                        "by": c.get("by", ""), "ready": bool(c.get("certificate"))} for c in order],
+            "apps_source": apps_source if apps_source is not None else old.get("apps_source", ""),
+            "updated": now()}
+    gc.write_text(gc.DEVICE_CACHE_STATUS, json.dumps(data, ensure_ascii=False) + "\n")
+
+
+def announce_self():
+    """A device with the cache role that is paired with the school server
+    tells it its address and fingerprint (or that the role is off)."""
+    pairing = gc.read_json(gs.PAIRING)
+    if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
+        return
+    is_cache = roles()["cache"]
+    state = gc.read_json(gs.CLIENT_DIR + "/announced.json", {}) or {}
+    if not is_cache and not state.get("announced"):
+        return
+    body = {"name": socket.gethostname(), "address": socket.gethostname() + ".local",
+            "fingerprint": own_fingerprint() if is_cache else "", "room": config.device_room()}
+    if is_cache and not body["fingerprint"]:
+        return
+    try:
+        with open(gs.PAIRED_CERT, encoding="ascii") as f:
+            pem = f.read()
+        code, _data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/caches/announce",
+                              body, token=pairing["token"])
+    except (OSError, gs.ServerError) as error:
+        log(f"Could not announce this cache to the school server: {error}")
+        return
+    if code == 200:
+        gc.write_text(gs.CLIENT_DIR + "/announced.json", json.dumps({"announced": is_cache}) + "\n", mode=0o600)
+        log("Announced this cache to the school server." if is_cache else
+            "Told the school server that this device is no cache any more.")
+    else:
+        log(f"The school server refused the announcement of this cache (HTTP {code}).")
+
+
+# --- Apps ---------------------------------------------------------------------------------
+
+def remote_urls():
+    result = subprocess.run(["flatpak", "remotes", "--system", "--columns=name,url"],
+                            capture_output=True, text=True, env=FLATPAK_ENV)
+    urls = {}
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            urls[parts[0]] = parts[1]
+    return urls
+
+
+def apps():
+    caches = load_caches()
+    order = gc.ordered([c for c in caches.values() if c.get("certificate")], config.device_room())
+    chosen = None
+    for cache in order:
+        if gc.answers(cache):
+            chosen = cache
+            break
+        log(f"Cache {cache['name']} does not answer.")
+    urls = remote_urls()
+    for remote, origin, path in gc.SOURCES:
+        if remote not in urls:
+            continue
+        url = f"https://{gc.host_port(chosen['address'])}/{path}/" if chosen else origin
+        if urls[remote].rstrip("/") != url.rstrip("/"):
+            subprocess.run(["flatpak", "remote-modify", "--system", f"--url={url}", remote],
+                           check=False, env=FLATPAK_ENV)
+        log(f"Remote {remote}: {url}")
+    status(order, apps_source=chosen["name"] if chosen else "")
+    return 0
+
+
+def main(args):
+    if os.geteuid() != 0:
+        print("goldfish-cache-client must run as root.", file=sys.stderr)
+        return 2
+    if args == ["refresh"]:
+        return refresh()
+    if args == ["apps"]:
+        return apps()
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,8 @@
+# The container images of the school server feature, pinned by digest, so
+# that the VM test runs exactly what schools get. server/install.sh writes
+# them into the quadlet units (server/cache/*.container). A change of a pin
+# is one commit, made after the VM test has passed with it.
+#
+# NAME=IMAGE:TAG@sha256:DIGEST   (the digest of the multi-arch index)
+zot=ghcr.io/project-zot/zot:v2.1.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030
+nginx=docker.io/library/nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce

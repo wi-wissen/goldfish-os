@@ -61,6 +61,7 @@ import base64
 import datetime
 import grp
 import hashlib
+import ipaddress
 import json
 import os
 import socket
@@ -97,6 +98,12 @@ SERVER_STATUS = "/var/lib/goldfish/server-status.json"
 SERVER_FINGERPRINT = "/var/lib/goldfish-server/fingerprint"
 SERVER_SETTINGS = "/var/lib/goldfish-server/settings.json"
 SERVER_CHANGE = "/var/lib/goldfish-server/change.json"
+# The cache role's disk usage (on a cache) and the caches this device uses
+# (world-readable, written by goldfish-server and goldfish-cache-client).
+CACHE_USAGE = "/var/lib/goldfish-server/cache-status.json"
+CACHE_LIST = "/var/lib/goldfish/cache-status.json"
+# On the school server: the caches that announced themselves there.
+CACHES_ON_SERVER = "/var/lib/goldfish-server/caches.json"
 PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives") + (
     ("server",) if os.path.exists(SERVER_CLIENT) else ())
 # "Reset to default" per topic: (title, what the button does and what holds
@@ -212,6 +219,12 @@ def mono(text, bold=False):
     return f'<span font_family="monospace" size="90%"{weight}>{GLib.markup_escape_text(text)}</span>'
 
 
+def size_text(size):
+    """A size in GB with one decimal, German or English style."""
+    text = f"{size / 1e9:.1f} GB"
+    return text.replace(".", ",") if german_ui() else text
+
+
 def short_time(text):
     """An ISO time in UTC as local "today 10:12" or "18.12. 10:12"."""
     try:
@@ -221,6 +234,17 @@ def short_time(text):
     if moment.date() == datetime.date.today():
         return tr("today {}", "heute {}").format(moment.strftime("%H:%M"))
     return moment.strftime("%d.%m. %H:%M")
+
+
+def server_host(status):
+    """The server's mDNS name (name.local) where it is known by name,
+    otherwise the address it was connected by."""
+    address, name = status.get("address", ""), status.get("name", "")
+    try:
+        ipaddress.ip_address(address.strip("[]"))
+    except ValueError:
+        return address
+    return f"{name}.local" if name else address
 
 
 def read_json(path):
@@ -743,6 +767,10 @@ class SetupWindow(Adw.ApplicationWindow):
         self.cache_switch = Adw.SwitchRow(title=tr("Cache updates", "Updates zwischenspeichern"),
                                           active=bool(self.roles.get("cache")))
         roles.add(self.cache_switch)
+        usage = read_json(CACHE_USAGE) if self.roles.get("cache") else {}
+        if usage.get("used") is not None:
+            roles.add(self.info_row(tr("Used: {}", "Belegt: {}").format(size_text(usage["used"])),
+                                    tr("{} free", "noch {} frei").format(size_text(usage.get("free", 0)))))
         self.server_switch = Adw.SwitchRow(title=tr("School server", "Schulserver"),
                                            active=bool(self.roles.get("server")))
         roles.add(self.server_switch)
@@ -762,8 +790,7 @@ class SetupWindow(Adw.ApplicationWindow):
         state = group(title=tr("Connection", "Verbindung"))
         if status.get("fingerprint"):
             row = Adw.ActionRow(title=tr("Connected with {}", "Verbunden mit {}").format(
-                status.get("name") or status.get("address", "?")), subtitle=status.get("address", ""),
-                use_markup=False)
+                status.get("name") or status.get("address", "?")), subtitle=server_host(status), use_markup=False)
             row.add_prefix(Gtk.Image(icon_name="object-select-symbolic"))
             if status.get("last_result") not in (None, "ok") and status.get("last_error"):
                 row.set_subtitle(status["last_error"])
@@ -787,6 +814,7 @@ class SetupWindow(Adw.ApplicationWindow):
         else:
             state.add(self.info_row(tr("Not connected", "Nicht verbunden"), status.get("last_error", "")))
         page.add(state)
+        self.add_caches(page)
 
         self.found_group = group(title=tr("Servers in the network", "Gefundene Server"))
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", valign=Gtk.Align.CENTER,
@@ -801,6 +829,29 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(self.found_group)
         self.search_servers()
         return page
+
+    def add_caches(self, page):
+        """The caches this device uses, in their order (own room first);
+        the one the apps come from has a check mark."""
+        status = read_json(CACHE_LIST)
+        caches = status.get("caches") or []
+        if self.roles.get("server"):
+            announced = read_json(CACHES_ON_SERVER)
+            caches = sorted((c for c in announced.values() if isinstance(c, dict)),
+                            key=lambda c: (str(c.get("room", "")), str(c.get("name", ""))))
+        if not caches:
+            return
+        box = group(title=tr("Caches", "Zwischenspeicher"))
+        for cache in caches:
+            room = cache.get("room") or ""
+            row = Adw.ActionRow(title=cache.get("name", "?"),
+                                subtitle=tr("Room {}", "Raum {}").format(room) if room else "", use_markup=False)
+            row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
+            if cache.get("name") and cache.get("name") == status.get("apps_source"):
+                row.add_suffix(Gtk.Image(icon_name="object-select-symbolic",
+                                         tooltip_text=tr("In use", "In Verwendung")))
+            box.add(row)
+        page.add(box)
 
     def school_server_groups(self, page):
         """On the school server: distributing settings, the server change,
@@ -823,6 +874,7 @@ class SetupWindow(Adw.ApplicationWindow):
             row.connect("activated", lambda _r: self.ask_new_server())
         devices.add(row)
         page.add(devices)
+        self.add_caches(page)
 
         backup = group(title=tr("Backup", "Sicherung"))
         for title, icon, handler in ((tr("Create backup", "Sicherung erstellen"), "document-save-symbolic",
@@ -966,34 +1018,48 @@ class SetupWindow(Adw.ApplicationWindow):
         self.found_group.add(self.address_row)
         self.found_rows.append(searching)
 
+        # Already connected or used: not offered again.
+        known = {c.get("name") for c in read_json(CACHE_LIST).get("caches") or []}
+        if self.server_status.get("fingerprint") and self.server_status.get("name"):
+            known.add(self.server_status["name"])
+
         def work():
-            found = []
+            found, hidden = [], 0
             for entry in server.discover(4):
-                if "server" not in entry["roles"]:
-                    continue  # caches: a later stage
+                if "server" not in entry["roles"] and "cache" not in entry["roles"]:
+                    continue
+                if entry["name"] == socket.gethostname():
+                    continue  # this device itself (a cache)
+                if entry["name"] in known:
+                    hidden += 1
+                    continue
                 address = server.server_address(entry)
                 try:
                     pem = server.fetch_certificate(address, timeout=5)
                     found.append(dict(entry, connect=address, fingerprint=server.pem_fingerprint(pem)))
                 except server.ServerError:
                     pass
-            GLib.idle_add(show, found)
+            GLib.idle_add(show, found, hidden)
 
-        def show(found):
+        def show(found, hidden):
             for row in self.found_rows:
                 self.found_group.remove(row)
             self.found_rows = []
             self.found_group.remove(self.address_row)
             for entry in found:
-                row = Adw.ActionRow(title=entry["name"], subtitle=entry.get("room", ""), use_markup=False)
-                row.add_prefix(Gtk.Image(icon_name="network-server-symbolic"))
+                is_server = "server" in entry["roles"]
+                kind = tr("School server", "Schulserver") if is_server else tr("Cache", "Zwischenspeicher")
+                row = Adw.ActionRow(title=entry["name"], use_markup=False,
+                                    subtitle=" · ".join(t for t in (kind, entry.get("room", "")) if t))
+                row.add_prefix(Gtk.Image(icon_name="network-server-symbolic" if is_server
+                                         else "drive-harddisk-symbolic"))
                 button = Gtk.Button(label=tr("Connect", "Verbinden"), valign=Gtk.Align.CENTER)
                 button.add_css_class("suggested-action")
                 button.connect("clicked", lambda _b, e=entry: self.confirm_connect(e))
                 row.add_suffix(button)
                 self.found_group.add(row)
                 self.found_rows.append(row)
-            if not found:
+            if not found and not hidden:
                 row = self.info_row(tr("No server found", "Kein Server gefunden"))
                 self.found_group.add(row)
                 self.found_rows.append(row)
