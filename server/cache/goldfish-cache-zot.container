@@ -1,0 +1,26 @@
+# The image part of the cache role: zot, a pull-through cache of the
+# registry of the system image (sync extension, onDemand), on 127.0.0.1:47112
+# only; nginx (goldfish-cache-nginx) serves it on port 47111 with TLS.
+# Started and stopped by goldfish-server.service, never enabled: its image
+# is pulled when the role is switched on. @IMAGE@ is set from
+# server/containers.lock by server/install.sh.
+[Unit]
+Description=Goldfish OS cache: system image (zot)
+PartOf=goldfish-server.service
+After=goldfish-server.service network-online.target
+Wants=network-online.target
+
+[Container]
+ContainerName=goldfish-cache-zot
+Image=@IMAGE@
+Pull=missing
+Network=host
+Volume=/var/lib/goldfish-server/cache/zot.json:/etc/zot/config.json:ro,Z
+Volume=/var/cache/goldfish-server/image:/var/lib/registry:Z
+NoNewPrivileges=true
+DropCapability=all
+
+[Service]
+TimeoutStartSec=900
+Restart=on-failure
+RestartSec=30

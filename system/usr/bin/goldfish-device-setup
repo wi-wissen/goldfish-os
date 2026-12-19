@@ -89,6 +89,10 @@ SERVER_CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
 SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
 SERVER_STATUS = "/var/lib/goldfish/server-status.json"
 SERVER_FINGERPRINT = "/var/lib/goldfish-server/fingerprint"
+# The cache role's disk usage (on a cache) and the caches this device uses
+# (world-readable, written by goldfish-server and goldfish-cache-client).
+CACHE_USAGE = "/var/lib/goldfish-server/cache-status.json"
+CACHE_LIST = "/var/lib/goldfish/cache-status.json"
 PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives") + (
     ("server",) if os.path.exists(SERVER_CLIENT) else ())
 # "Reset to default" per topic: (title, what the button does and what holds
@@ -202,6 +206,12 @@ def mono(text, bold=False):
     the text font around it (a monospace font looks larger at the same size)."""
     weight = ' weight="bold"' if bold else ""
     return f'<span font_family="monospace" size="90%"{weight}>{GLib.markup_escape_text(text)}</span>'
+
+
+def size_text(size):
+    """A size in GB with one decimal, German or English style."""
+    text = f"{size / 1e9:.1f} GB"
+    return text.replace(".", ",") if german_ui() else text
 
 
 def read_json(path):
@@ -719,6 +729,10 @@ class SetupWindow(Adw.ApplicationWindow):
         self.cache_switch = Adw.SwitchRow(title=tr("Cache updates", "Updates zwischenspeichern"),
                                           active=bool(self.roles.get("cache")))
         roles.add(self.cache_switch)
+        usage = read_json(CACHE_USAGE) if self.roles.get("cache") else {}
+        if usage.get("used") is not None:
+            roles.add(self.info_row(tr("Used: {}", "Belegt: {}").format(size_text(usage["used"])),
+                                    tr("{} free", "noch {} frei").format(size_text(usage.get("free", 0)))))
         self.server_switch = Adw.SwitchRow(title=tr("School server", "Schulserver"),
                                            active=bool(self.roles.get("server")))
         roles.add(self.server_switch)
@@ -731,6 +745,7 @@ class SetupWindow(Adw.ApplicationWindow):
             roles.add(self.code_row(tr("Code to compare", "Code zum Vergleichen"), code))
         page.add(roles)
         if self.roles.get("server"):
+            self.add_caches(page)
             return page
 
         status = self.server_status
@@ -747,6 +762,7 @@ class SetupWindow(Adw.ApplicationWindow):
         else:
             state.add(self.info_row(tr("Not connected", "Nicht verbunden"), status.get("last_error", "")))
         page.add(state)
+        self.add_caches(page)
 
         self.found_group = group(title=tr("Servers in the network", "Gefundene Server"))
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", valign=Gtk.Align.CENTER,
@@ -761,6 +777,25 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(self.found_group)
         self.search_servers()
         return page
+
+    def add_caches(self, page):
+        """The caches this device uses, in their order (own room first);
+        the one the apps come from has a check mark."""
+        status = read_json(CACHE_LIST)
+        caches = status.get("caches") or []
+        if not caches:
+            return
+        box = group(title=tr("Caches", "Zwischenspeicher"))
+        for cache in caches:
+            room = cache.get("room") or ""
+            row = Adw.ActionRow(title=cache.get("name", "?"),
+                                subtitle=tr("Room {}", "Raum {}").format(room) if room else "", use_markup=False)
+            row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
+            if cache.get("name") and cache.get("name") == status.get("apps_source"):
+                row.add_suffix(Gtk.Image(icon_name="object-select-symbolic",
+                                         tooltip_text=tr("In use", "In Verwendung")))
+            box.add(row)
+        page.add(box)
 
     @staticmethod
     def code_row(title, code):
@@ -783,8 +818,8 @@ class SetupWindow(Adw.ApplicationWindow):
         def work():
             found = []
             for entry in server.discover(4):
-                if "server" not in entry["roles"]:
-                    continue  # caches: a later stage
+                if "server" not in entry["roles"] and "cache" not in entry["roles"]:
+                    continue
                 address = server.server_address(entry)
                 try:
                     pem = server.fetch_certificate(address, timeout=5)
@@ -799,8 +834,12 @@ class SetupWindow(Adw.ApplicationWindow):
             self.found_rows = []
             self.found_group.remove(self.address_row)
             for entry in found:
-                row = Adw.ActionRow(title=entry["name"], subtitle=entry.get("room", ""), use_markup=False)
-                row.add_prefix(Gtk.Image(icon_name="network-server-symbolic"))
+                is_server = "server" in entry["roles"]
+                kind = tr("School server", "Schulserver") if is_server else tr("Cache", "Zwischenspeicher")
+                row = Adw.ActionRow(title=entry["name"], use_markup=False,
+                                    subtitle=" · ".join(t for t in (kind, entry.get("room", "")) if t))
+                row.add_prefix(Gtk.Image(icon_name="network-server-symbolic" if is_server
+                                         else "drive-harddisk-symbolic"))
                 button = Gtk.Button(label=tr("Connect", "Verbinden"), valign=Gtk.Align.CENTER)
                 button.add_css_class("suggested-action")
                 button.connect("clicked", lambda _b, e=entry: self.confirm_connect(e))

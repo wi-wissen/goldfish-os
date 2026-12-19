@@ -38,8 +38,10 @@ next boot, and apps that this script installed earlier but that are no longer
 listed are uninstalled. Apps installed by hand (by admin) are left alone.
 
 Also applied at every run: the languages of the Flatpak apps (LANGUAGES in
-school.env), the Flatpak overrides from config/flatpak-overrides/, and the
-Flathub remote (enabled, without a filter).
+school.env), the Flatpak overrides from config/flatpak-overrides/, the
+Flathub remote (enabled, without a filter), and, on a device that knows
+caches of the school server feature, which cache the remotes flathub and
+flatpark point to (server/goldfish-cache-client apps).
 """
 
 import datetime
@@ -75,6 +77,8 @@ FAILURE_SHOWN = "/var/lib/goldfish/apps-failure-shown"
 # .flatpakref files, written by the build (build/70-apps.sh):
 # {app id: {"C": name, language: name}}.
 APP_TITLES = "/usr/share/goldfish/app-titles.json"
+# The caches of the school (server/, optional): chooses the source of the apps.
+CACHE_CLIENT = "/usr/libexec/goldfish-server/goldfish-cache-client"
 
 
 # --- Texts (English and German, in the system language) ---------------------
@@ -272,6 +276,20 @@ def remote_of_url(url):
         if len(parts) >= 2 and parts[1].rstrip("/") == url.rstrip("/"):
             return parts[0]
     return ""
+
+
+def remote_exists(name):
+    result = subprocess.run(["flatpak", "remotes", "--system", "--columns=name"], capture_output=True, text=True)
+    return name in result.stdout.split()
+
+
+def use_cache():
+    """With the school server part (server/): point the remotes flathub
+    and flatpark to the first cache of the school that answers, or back to
+    their origins (goldfish-cache-client apps). Only the app sources go
+    through a cache, never other traffic."""
+    if os.path.exists(CACHE_CLIENT):
+        subprocess.run([CACHE_CLIENT, "apps"], check=False)
 
 
 def is_online():
@@ -573,7 +591,12 @@ def install(notifier):
                "new apps appear in the start menu.",
                f"{number} von {total}: {name}. Sie können weiterarbeiten; "
                "neue Apps erscheinen im Startmenü."))
-        if is_url(entry):
+        remote = flatpakref_value(entry, "SuggestRemoteName") if is_url(entry) else ""
+        if is_url(entry) and remote and remote_exists(remote):
+            # Its remote is there already (an earlier app of the same
+            # source): install from it, also while it points to a cache.
+            command = ["install", "--system", "--noninteractive", "-y", remote, app_id]
+        elif is_url(entry):
             command = ["install", "--system", "--noninteractive", "-y", "--from", ref_file]
         else:
             command = ["install", "--system", "--noninteractive", "-y", "flathub", app_id]
@@ -691,6 +714,7 @@ def main(args):
     fcntl.flock(lock, fcntl.LOCK_EX)
 
     configure()
+    use_cache()
     try:
         install(Notifier())
     except (RuntimeError, OSError) as error:

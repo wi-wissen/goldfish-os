@@ -1,0 +1,29 @@
+# The cache role's HTTPS port 47111: nginx with the cache's own certificate
+# in front of zot (the system image) and as a proxy_cache of Flathub and
+# FlatPark (server/cache/nginx.conf). Started and stopped by
+# goldfish-server.service, never enabled: its image is pulled when the role
+# is switched on. @IMAGE@ is set from server/containers.lock by
+# server/install.sh. The master process reads the key (root's, mounted
+# read-only); the workers run as the image's user nginx.
+[Unit]
+Description=Goldfish OS cache: HTTPS for the system image and the apps (nginx)
+PartOf=goldfish-server.service
+After=goldfish-server.service goldfish-cache-zot.service network-online.target
+Wants=network-online.target
+
+[Container]
+ContainerName=goldfish-cache-nginx
+Image=@IMAGE@
+Pull=missing
+Network=host
+Entrypoint=/usr/sbin/nginx
+Exec=-c /etc/nginx/nginx.conf
+Volume=/var/lib/goldfish-server/cache/nginx.conf:/etc/nginx/nginx.conf:ro,Z
+Volume=/var/lib/goldfish-server/tls/cache.crt:/tls/cache.crt:ro,Z
+Volume=/var/lib/goldfish-server/tls/cache.key:/tls/cache.key:ro,Z
+Volume=/var/cache/goldfish-server/apps:/var/cache/nginx/apps:Z
+
+[Service]
+TimeoutStartSec=900
+Restart=on-failure
+RestartSec=30

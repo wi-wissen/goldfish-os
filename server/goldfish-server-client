@@ -25,6 +25,7 @@ goldfish_server.py). Messages follow the system language.
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -106,6 +107,18 @@ def keep(address, fingerprint, pem, data, how):
     roles = [r for r in data.get("roles", []) if r in gs.KINDS]
     kind = "server" if "server" in roles else "cache"
     name = str(data.get("name", ""))[:63]
+    if kind == "cache":
+        # A cache paired in Device setup: one more cache this device trusts
+        # (goldfish_cache.py); the pairing with the school server stays.
+        import goldfish_cache as gc
+        caches = gc.read_json(gc.CACHES, {}) or {}
+        caches[fingerprint] = {"by": how, "name": name or address, "address": address, "fingerprint": fingerprint,
+                               "room": "", "identity": pem, "added": now()}
+        os.makedirs(gs.CLIENT_DIR, mode=0o700, exist_ok=True)
+        gc.write_text(gc.CACHES, json.dumps(caches, indent=1) + "\n", mode=0o600)
+        subprocess.run(["/usr/libexec/goldfish-server/goldfish-cache-client", "refresh"], check=False)
+        print(f"Paired with the cache {name or address} ({address}, code {gs.short_code(fingerprint)}, by {how}).")
+        return
     os.makedirs(gs.CLIENT_DIR, mode=0o700, exist_ok=True)
     os.chmod(gs.CLIENT_DIR, 0o700)
     with open(gs.PAIRED_CERT + ".new", "w", encoding="ascii") as f:
