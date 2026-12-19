@@ -306,7 +306,7 @@ pass "Lehrer:in dora.lehrbeispiel: first password in Meine Dateien, new password
 # --- 14. Teacher mode -----------------------------------------------------------------------
 
 log "check 14: teacher mode on the device"
-vm_ssh device "test -f /home/schule/.local/share/applications/io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop" ||
+vm_root device "test -f /home/schule/.local/share/applications/io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop" ||
     fail "the signed-in Lehrer:in has no menu entry of Schulserver (teacher mode)"
 vm_root device "rm -f /run/user/1000/s4-teacher.json"
 vm_root device "systemd-run --quiet --user --machine=schule@.host --collect --unit=goldfish-test-teacher /usr/libexec/goldfish-server/goldfish-server-app --teacher --reset ali.beispiel --report /run/user/1000/s4-teacher.json"

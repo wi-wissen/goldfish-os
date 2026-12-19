@@ -693,9 +693,6 @@ def run(services):
                 row.connect("changed", lambda *_: self.new_error.set_visible(False))
                 group.add(row)
             box.append(group)
-            rule = Gtk.Label(label=tr("At least 8 characters.", "Mindestens 8 Zeichen."), xalign=0)
-            rule.add_css_class("dim-label")
-            box.append(rule)
             self.new_error = Gtk.Label(wrap=True, xalign=0, visible=False)
             self.new_error.add_css_class("error")
             box.append(self.new_error)
@@ -1002,13 +999,11 @@ def run(services):
             old.connect("entry-activated", lambda *_: new.grab_focus())
             new.connect("entry-activated", lambda *_: repeat.grab_focus())
             repeat.connect("entry-activated", lambda *_: submit())
-            rule = Gtk.Label(label=tr("At least 8 characters.", "Mindestens 8 Zeichen."), xalign=0)
-            rule.add_css_class("dim-label")
             error = Gtk.Label(wrap=True, xalign=0, visible=False)
             error.add_css_class("error")
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                           margin_top=12, margin_bottom=24, margin_start=24, margin_end=24)
-            for widget in (group, rule, error):
+            for widget in (group, error):
                 box.append(widget)
             for row in (old, new, repeat):
                 row.connect("changed", lambda *_: error.set_visible(False))
