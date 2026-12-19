@@ -202,8 +202,11 @@ class Client:
             meta = answer.get("meta") if isinstance(answer.get("meta"), dict) else {}
             last = meta.get("last_page") if isinstance(meta.get("last_page"), int) else 1
             del answer, data
-            if page >= last or page >= MAX_PAGES:
+            if page >= last:
                 return items
+            if page >= MAX_PAGES:
+                # Never a part of the school: the rest would count as gone.
+                raise SourceError("beste.schule liefert zu viele Daten.")
             page += 1
 
     def forget(self):
@@ -334,6 +337,8 @@ class SignIn:
         sign_in = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            timeout = 10    # a local connection that sends nothing must not hold up the answer
+
             def do_GET(self):
                 url = urllib.parse.urlsplit(self.path)
                 query = urllib.parse.parse_qs(url.query)

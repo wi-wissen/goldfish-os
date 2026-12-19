@@ -218,10 +218,13 @@ pass "with BESTE_SCHULE_CLIENT_ID in school.env the app does not ask (app-import
 log "S6 check 7: no token and no sensitive field kept"
 vm_root server "systemctl stop goldfish-test-beste-schule; cp $bs_dir/tokens.txt /root/bs-tokens.txt; wc -l < /root/bs-tokens.txt" > "$work/s6-tokens"
 [ "$(cat "$work/s6-tokens")" -ge 10 ] || fail "the stand-in issued too few tokens for this check"
-vm_root server "{ journalctl -b --no-pager -o cat; ps axww -o args; } > /root/bs-journal.txt
-    grep -rlF -D skip -f /root/bs-tokens.txt /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-tokens-found.txt"
+# The journal is searched as text (its files may be compressed), of every boot.
+vm_root server "{ journalctl --no-pager -o cat; ps axww -o args; } > /root/bs-journal.txt
+    grep -rlF -D skip --exclude-dir=journal -f /root/bs-tokens.txt /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-tokens-found.txt"
 [ -s "$artifacts/s6-7-tokens-found.txt" ] && fail "a token is on the server's disk, in its journal or process list (s6-7-tokens-found.txt)"
-vm_root server "grep -rlF -D skip -e '+49 170 5550' -e 'Nachteilsausgleich-Marker' /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-sensitive-found.txt"
+# The markers reach the VM encoded: this command line is itself logged (sudo), after the journal was read.
+vm_root server "base64 -d > /root/bs-markers.txt <<< $(printf '%s\n' '+49 170 5550' 'Nachteilsausgleich-Marker' | base64 -w0)
+    grep -rlF -D skip --exclude-dir=journal -f /root/bs-markers.txt /var/lib/goldfish-server /var/log /etc /tmp /var/tmp /run /home /root/bs-journal.txt 2> /dev/null || true" > "$artifacts/s6-7-sensitive-found.txt"
 [ -s "$artifacts/s6-7-sensitive-found.txt" ] && fail "a phone number or a tag of the source is on the server (s6-7-sensitive-found.txt)"
-vm_root server "rm -f /root/bs-tokens.txt /root/bs-journal.txt /etc/goldfish/beste-schule-url /etc/pki/ca-trust/source/anchors/goldfish-test-beste-schule.pem; update-ca-trust"
+vm_root server "rm -f /root/bs-tokens.txt /root/bs-journal.txt /root/bs-markers.txt /etc/goldfish/beste-schule-url /etc/pki/ca-trust/source/anchors/goldfish-test-beste-schule.pem; update-ca-trust"
 pass "none of the $(cat "$work/s6-tokens") tokens the stand-in issued is on the server's disk (state, /etc, /var/log, /tmp, /run, home folders), in its journal or process list; no phone number and no tag of the pupils was kept"

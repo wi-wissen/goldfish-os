@@ -489,6 +489,8 @@ it in the image as `/usr/share/goldfish/required-hosts.json`. For this repositor
 
 The [import from beste.schule](docs/BESTE-SCHULE.md) of the school server needs
 `beste.schule` (HTTPS) on the school server, and only while the admin imports.
+Its OAuth client id (public client with PKCE, not a secret) is `BESTE_SCHULE_CLIENT_ID`
+in `config/school.env`; left empty, the admin enters the school's own client id in the app.
 
 *Install over the network* also sets the clock by NTP (UDP port 123,
 `2.fedora.pool.ntp.org`); without it the firmware's clock is used.
