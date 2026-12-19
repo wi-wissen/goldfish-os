@@ -462,11 +462,14 @@ class ServerWindow(Adw.ApplicationWindow):
             row.add_css_class("property")
             group.add(row)
             self.details[title] = str(value)
-        page = Adw.PreferencesPage()
-        page.add(group)
-        view = Adw.ToolbarView(content=page)
+        # The dialog is as tall as its rows; if the window is too small for
+        # that, the rows scroll.
+        clamp = Adw.Clamp(child=group, margin_top=12, margin_bottom=24, margin_start=12, margin_end=12)
+        scroller = Gtk.ScrolledWindow(child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                      propagate_natural_height=True, overlay_scrolling=False)
+        view = Adw.ToolbarView(content=scroller)
         view.add_top_bar(Adw.HeaderBar())
-        Adw.Dialog(title=device.get("name", ""), content_width=440, content_height=640, child=view).present(self)
+        Adw.Dialog(title=device.get("name", ""), content_width=440, child=view).present(self)
 
     def write_report(self):
         if self.details_name:
