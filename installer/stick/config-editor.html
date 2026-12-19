@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-i18zHugVf4aLCQ+j2LDJ8byo5WVJyAlk4JtQuAzh7p0=' 'sha256-f8PNNJ8E57khLm1s2ONGOOXd6H/cMaqvp1XWsdNYxt4=' 'sha256-j5eMII0EfOnI10Y2zNCTGEUiXSzUshR92BBeHfSSOJ0='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-0zkKSzifrFq1ASSQlDcxA4V2lbXIsnk3VAEHzRadXM8='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-i18zHugVf4aLCQ+j2LDJ8byo5WVJyAlk4JtQuAzh7p0=' 'sha256-yfgdOloAWq4oFTjJ2QtwFqlukxCJBMeTgI/gJU3m9qQ=' 'sha256-j5eMII0EfOnI10Y2zNCTGEUiXSzUshR92BBeHfSSOJ0='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-dwJEuGwxEiHrE1q1AT8jupF1JydslDDZ/PZX0xMP/sg='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -34,7 +34,7 @@ footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
   </style>
   <style id="goldfish-editor-css">
 /* The configuration editor's form, shared by the editor with all files
-   (site/config/editor.html, where build/site-docs.py inlines this file) and
+   (build/config-editor.html.in, where build/site-docs.py inlines this file) and
    the editor of one file on each file's documentation page. Everything is
    inside an element with the class gf-editor, so that it does not touch the
    rest of a page. Plain CSS, no external resources. */
@@ -1325,7 +1325,7 @@ var GoldfishCore = (function () {
   <script id="goldfish-editor">
 /* The configuration editor's form: fills in, opens, checks and writes the
    files of the configuration package with GoldfishCore (config-core.js).
-   Shared by the editor with all files (site/config/editor.html, where
+   Shared by the editor with all files (build/config-editor.html.in, where
    build/site-docs.py inlines this file, so that the page works as one file
    on the stick) and the editor of one file on each file's documentation
    page (config-page.js). It loads nothing and sends nothing.
