@@ -1,0 +1,13 @@
+# Ends a teacher permission at midnight, when its certificate expires (see
+# goldfish-server-classroom-expire.service).
+[Unit]
+Description=End an expired teacher permission of the classroom management
+
+[Timer]
+OnCalendar=*-*-* 00:00:05
+AccuracySec=1s
+# Also after a suspend over midnight.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

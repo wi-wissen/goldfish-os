@@ -38,6 +38,31 @@ for module in goldfish_server goldfish_accounts goldfish_server_accounts goldfis
     install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
 done
+# The teacher permission and power (stage S5) build on the classroom
+# management (classroom/, installed before by build/86-classroom.sh); an
+# image without it has neither.
+if [ -f /usr/lib/goldfish/goldfish_classroom.py ]; then
+    install -D -m 0644 "$src/goldfish_server_classroom.py" /usr/lib/goldfish/goldfish_server_classroom.py
+    python3 -c 'import sys; sys.path.insert(0, "/usr/lib/goldfish"); import goldfish_server_classroom'
+    # The rule of a signed-in Lehrer:in lies in /run/polkit-1/rules.d,
+    # which polkitd reads since version 124.
+    polkit_version=$(rpm -q --queryformat '%{VERSION}' polkit)
+    [ "${polkit_version%%.*}" -ge 124 ] || {
+        echo "polkit ${polkit_version} does not read /run/polkit-1/rules.d (needs 124 or later)" >&2
+        exit 1
+    }
+    # ssh-keygen signs certificates with a validity until a time (-V).
+    tmp=$(mktemp -d)
+    ssh-keygen -q -t ed25519 -N "" -f "$tmp/ca"
+    ssh-keygen -q -t ed25519 -N "" -f "$tmp/user"
+    ssh-keygen -q -s "$tmp/ca" -I test -n goldfish-classroom -V "-5m:$(date -d tomorrow +%Y%m%d)000000" "$tmp/user.pub"
+    ssh-keygen -L -f "$tmp/user-cert.pub" | grep -q "goldfish-classroom"
+    rm -r "$tmp"
+    for unit in goldfish-server-classroom-expire.service goldfish-server-classroom-expire.timer; do
+        install -D -m 0644 "$src/system/$unit" "/usr/lib/systemd/system/$unit"
+    done
+    systemctl enable goldfish-server-classroom-expire.timer
+fi
 # The first passwords: one German noun each, from the list in server/words/
 # (its licence is in server/words/LICENSE.md).
 install -D -m 0644 "$src/words/nouns-de.txt" /usr/share/goldfish-server/nouns-de.txt
