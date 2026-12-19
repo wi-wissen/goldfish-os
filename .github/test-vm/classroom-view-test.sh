@@ -157,9 +157,9 @@ cr_32m() {
     python3 -c '
 import json, sys
 m = json.loads(sys.argv[1])["menus"]
-sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Laufwerke gesperrt",
+sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
                              "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"]
-         and m["devices"] == ["[internet-switch]", "[drives-switch]", "|", "Alle Meldungen entfernen", "|",
+         and m["devices"] == ["[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Alle Meldungen entfernen", "|",
                               "Alle einschalten", "Alle neu starten", "Alle ausschalten"] else 1)' "$menus" ||
         fail "the tile's menu or \"Geräte\" is not as decided: ${menus}"
     # The large view, "Ansehen".
@@ -172,7 +172,7 @@ sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", 
     cr_app_cmd "popup view"
     screenshot classroom-app-view-menu.png
     cr_app_cmd "popdown"
-    cr_app_state "$cr_state" 5 "s['view']['menu'] == ['Internet gesperrt', 'Laufwerke gesperrt', '|', 'Meldung entfernen', '|', 'Einschalten', 'Neu starten', 'Ausschalten'] and s['view']['control_enabled']" classroom-app-view-menu.json ||
+    cr_app_state "$cr_state" 5 "s['view']['menu'] == ['Internet gesperrt', 'Netzlaufwerke gesperrt', 'USB-Sticks gesperrt', 'Mediengeräte gesperrt', '|', 'Meldung entfernen', '|', 'Einschalten', 'Neu starten', 'Ausschalten'] and s['view']['control_enabled']" classroom-app-view-menu.json ||
         fail "the large view's menu is not as decided (classroom-app-view-menu.json)"
     # "Steuern": the device reports Controlled. (Nothing is typed: the app
     # is on the screen it controls.)
@@ -238,7 +238,7 @@ cr_32n() {
     # informational only; the container test reads the indicator's text.
     tr -d ' ' <<< "$notice" | grep -q "Fernsteuerungaktiv" ||
         echo "INFO: OCR did not read \"Fernsteuerung aktiv\" in classroom-combo-controlled.png (see classroom-combo-summary.txt)"
-    for word in Melden Frage "Internet ist gesperrt" "Laufwerke sind gesperrt"; do
+    for word in Melden Frage "Internet ist gesperrt" "Netzlaufwerke sind gesperrt"; do
         grep -q "$word" <<< "${menu:-}" || fail "the indicator's menu while controlled lacks \"${word}\" (classroom-melden-menu.png, classroom-combo-summary.txt)"
     done
     grep -q '"sign": "question"' "$artifacts/classroom-combo.txt" ||

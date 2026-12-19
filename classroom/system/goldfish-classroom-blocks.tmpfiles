@@ -1,0 +1,5 @@
+# Goldfish OS, classroom management: where goldfish-classroomd writes the
+# polkit rule of the block for removable storage while it is on
+# (goldfish_classroom_devices.py). Made at boot, before polkit starts, so
+# that polkit watches the directory.
+d /run/polkit-1/rules.d 0755 root root -

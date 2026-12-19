@@ -3,7 +3,8 @@
 //
 // While a controlling device is connected (property Connected), a click on the
 // indicator opens:
-//   - the blocks, if any: "Internet ist gesperrt", "Laufwerke sind gesperrt"
+//   - the blocks, if any: "Internet ist gesperrt", "Netzlaufwerke sind
+//     gesperrt", "USB-Sticks sind gesperrt", "Mediengeräte sind gesperrt"
 //   - "Melden": seven signs (Frage, Daumen hoch, Daumen runter, Fertig,
 //     Pause, Bitte langsamer, Bitte schneller). A click raises the sign; a
 //     click on the raised one (with the check mark) takes it back. The
@@ -43,15 +44,25 @@ export const SIGNS = [
     ['faster', tr('Faster, please', 'Bitte schneller')],
 ];
 const signIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-sign-${name}-symbolic`;
-// The blocks' icons: Adwaita's offline network, and Goldfish's struck-through
-// remote folder (icons/blocks/).
-const INTERNET_ICON = 'network-offline-symbolic';
-const DRIVES_ICON = 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic';
+// The blocks: key, property of goldfish-classroomd, icon, text alone, name
+// in the list of several. Icons: Adwaita's offline network and Goldfish's
+// own struck-through symbols (icons/blocks/).
+const blockIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-${name}-symbolic`;
+const BLOCKS = [
+    ['internet', 'InternetBlocked', 'network-offline-symbolic',
+        tr('Internet is blocked', 'Internet ist gesperrt'), 'Internet'],
+    ['drives', 'DrivesLocked', blockIcon('drives-locked'),
+        tr('Network drives are locked', 'Netzlaufwerke sind gesperrt'), tr('network drives', 'Netzlaufwerke')],
+    ['storage', 'StorageBlocked', blockIcon('storage-locked'),
+        tr('USB sticks are blocked', 'USB-Sticks sind gesperrt'), tr('USB sticks', 'USB-Sticks')],
+    ['media', 'MediaBlocked', blockIcon('media-locked'),
+        tr('Media devices are blocked', 'Mediengeräte sind gesperrt'), tr('media devices', 'Mediengeräte')],
+];
 
-// Two icons, one per block; each visible only while its block is on.
+// One icon per block; each visible only while its block is on.
 function blockIcons(box) {
     const icons = {};
-    for (const [key, name] of [['internet', INTERNET_ICON], ['drives', DRIVES_ICON]]) {
+    for (const [key, _property, name] of BLOCKS) {
         icons[key] = new St.Icon({
             icon_name: name,
             style_class: 'system-status-icon goldfish-classroom-block-icon',
@@ -63,8 +74,7 @@ function blockIcons(box) {
 }
 
 const TEXT = {
-    internet: tr('Internet is blocked', 'Internet ist gesperrt'),
-    drives: tr('Network drives are locked', 'Laufwerke sind gesperrt'),
+    blocked: tr('Blocked: ', 'Gesperrt: '),
     signs: tr('Raise a sign', 'Melden'),
 };
 
@@ -80,11 +90,15 @@ class GoldfishClassroomBlockIndicator extends PanelMenu.Button {
         this.add_child(box);
     }
 
-    show(internet, drives) {
-        this._icons.internet.visible = internet;
-        this._icons.drives.visible = drives;
-        this._label.text = [internet ? TEXT.internet : null, drives ? TEXT.drives : null]
-            .filter(Boolean).join(' · ');
+    // One block: its sentence; several: one short list, so that the
+    // taskbar keeps its room.
+    show(on) {
+        const active = BLOCKS.filter(([key]) => on[key]);
+        for (const [key] of BLOCKS)
+            this._icons[key].visible = on[key];
+        this._label.text = active.length === 1
+            ? active[0][3]
+            : TEXT.blocked + active.map(block => block[4]).join(', ');
     }
 });
 
@@ -106,8 +120,10 @@ export class Controls {
                 return fallback;
             return proxy.get_cached_property(name)?.unpack() ?? fallback;
         };
-        const internet = get('InternetBlocked', false);
-        const drives = get('DrivesLocked', false);
+        const on = {};
+        for (const [key, property] of BLOCKS)
+            on[key] = get(property, false);
+        const any = BLOCKS.some(([key]) => on[key]);
         const sign = get('Sign', '');
 
         if (indicator !== this._indicator) {
@@ -118,16 +134,16 @@ export class Controls {
                 this._build(indicator);
         }
         if (indicator) {
-            this._internetItem.visible = internet;
-            this._drivesItem.visible = drives;
-            this._blockSeparator.visible = internet || drives;
-            this._blockIcons.internet.visible = internet;
-            this._blockIcons.drives.visible = drives;
+            for (const [key] of BLOCKS) {
+                this._blockItems[key].visible = on[key];
+                this._blockIcons[key].visible = on[key];
+            }
+            this._blockSeparator.visible = any;
             for (const [name, item] of this._items)
                 item.setOrnament(name === sign ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
         }
 
-        const ownIndicator = !indicator && (internet || drives);
+        const ownIndicator = !indicator && any;
         if (ownIndicator && !this._blockIndicator) {
             this._blockIndicator = new BlockIndicator();
             Main.panel.addToStatusArea(`${this._extension.uuid}-blocks`, this._blockIndicator, 0, 'right');
@@ -135,21 +151,21 @@ export class Controls {
             this._blockIndicator.destroy();
             this._blockIndicator = null;
         }
-        this._blockIndicator?.show(internet, drives);
+        this._blockIndicator?.show(on);
     }
 
     _build(indicator) {
-        // The marks of the blocks next to "Fernansicht aktiv", both if both are on.
+        // The marks of the blocks next to "Fernansicht aktiv", one per block that is on.
         this._blockIcons = blockIcons(indicator.get_first_child());
 
         const menu = indicator.menu;
-        this._internetItem = new PopupMenu.PopupImageMenuItem(TEXT.internet, INTERNET_ICON,
-            {reactive: false, style_class: 'goldfish-classroom-block-item'});
-        this._drivesItem = new PopupMenu.PopupImageMenuItem(TEXT.drives, DRIVES_ICON,
-            {reactive: false, style_class: 'goldfish-classroom-block-item'});
+        this._blockItems = {};
+        for (const [key, _property, icon, text] of BLOCKS) {
+            this._blockItems[key] = new PopupMenu.PopupImageMenuItem(text, icon,
+                {reactive: false, style_class: 'goldfish-classroom-block-item'});
+            menu.addMenuItem(this._blockItems[key]);
+        }
         this._blockSeparator = new PopupMenu.PopupSeparatorMenuItem();
-        menu.addMenuItem(this._internetItem);
-        menu.addMenuItem(this._drivesItem);
         menu.addMenuItem(this._blockSeparator);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(TEXT.signs));
         for (const [name, label] of SIGNS) {

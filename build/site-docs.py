@@ -497,9 +497,9 @@ T["netdrives"] = {
 T["classroom"] = {
     "en": {
         "title": "School key of the classroom management",
-        "lead": "Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet and network drives.",
+        "lead": "Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet, network drives, USB sticks and media devices.",
         "purpose": [
-            "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet or network drives and sees the signs the pupils raise (<em>Melden</em>) (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
+            "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet, network drives, USB sticks or media devices and sees the signs the pupils raise (<em>Melden</em>) (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
             "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a>, and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.",
             "<strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.",
         ],
@@ -522,9 +522,9 @@ T["classroom"] = {
     },
     "de": {
         "title": "Schulschlüssel der Klassenraum-Verwaltung",
-        "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet und Netzlaufwerke.",
+        "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet, Netzlaufwerke, USB-Sticks und Mediengeräte.",
         "purpose": [
-            "Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet oder Netzlaufwerke und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
+            "Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet, Netzlaufwerke, USB-Sticks oder Mediengeräte und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
             "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a>, und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.",
             "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht.",
         ],

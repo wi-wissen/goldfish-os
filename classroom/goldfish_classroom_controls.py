@@ -1,6 +1,7 @@
 """What a controlling device can do on a pupil device besides looking and
 locking (goldfish-classroomd, root): switch it off or restart it, block its
-internet, lock its network drives; and the sign ("Melden") its pupil
+internet, lock its network drives, block removable storage and media
+devices; and the sign ("Melden") its pupil
 raises. All of it arrives over the same authenticated connection as the
 lock (SSH with the school's key, see goldfish-classroomd); nothing of it can
 be changed by the pupil, except raising and taking back the sign.
@@ -9,9 +10,11 @@ Messages from a controlling device:
     {"cmd": "power", "action": "poweroff"|"reboot"}
     {"cmd": "internet", "on": bool}     on: the internet is blocked
     {"cmd": "drives", "on": bool}       on: the network drives are locked
+    {"cmd": "storage", "on": bool}      on: removable storage is blocked
+    {"cmd": "media", "on": bool}        on: media devices are blocked
     {"cmd": "clear-sign"}
 Added to the device's "state" message:
-    "internet", "drives": bool; "sign": a name of goldfish_classroom_signs
+    "internet", "drives", "storage", "media": bool; "sign": a name of goldfish_classroom_signs
     or ""; "sign_age": seconds since the sign was raised; "room", "seat";
     "macs": the wired MAC addresses (for switching it on, see
     goldfish_classroom_wol.py).
@@ -39,8 +42,14 @@ Network drives: the property DrivesLocked; "Meine Dateien"
 (netdrives/goldfish-netdrives, in the pupil's session) disconnects the drives
 and refuses to sign in while it is true.
 
+Removable storage (USB sticks, external disks, SD cards) and media devices
+(phones, cameras, players over MTP or PTP): goldfish_classroom_devices.py,
+a polkit rule and a udev rule below /run; properties StorageBlocked and
+MediaBlocked. A restarted daemon finds them by their files.
+
 D-Bus (read by the extension, see io.github.wi_wissen.GoldfishOS.Classroom.conf):
-    properties InternetBlocked (b), DrivesLocked (b), Sign (s)
+    properties InternetBlocked (b), DrivesLocked (b), StorageBlocked (b),
+    MediaBlocked (b), Sign (s)
     method SetSign(s): only the shared account schule, only while a
     controlling device is connected; "" takes the sign back.
     property User (s), method SetUser(s): who is signed in to "Meine
@@ -60,6 +69,7 @@ from gi.repository import Gio, GLib
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_devices as devices  # noqa: E402
 import goldfish_classroom_signs as signs  # noqa: E402
 import goldfish_classroom_wol as wol  # noqa: E402
 
@@ -77,11 +87,16 @@ LOCAL_V6 = ("fc00::/7", "fe80::/10", "ff00::/8", "::1/128")
 PROPERTIES_XML = """
     <property name="InternetBlocked" type="b" access="read"/>
     <property name="DrivesLocked" type="b" access="read"/>
+    <property name="StorageBlocked" type="b" access="read"/>
+    <property name="MediaBlocked" type="b" access="read"/>
     <property name="Sign" type="s" access="read"/>
     <method name="SetSign"><arg type="s" name="sign" direction="in"/></method>
     <property name="User" type="s" access="read"/>
     <method name="SetUser"><arg type="s" name="user" direction="in"/></method>"""
-PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "Sign": "s", "User": "s"}
+PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "StorageBlocked": "b", "MediaBlocked": "b",
+                  "Sign": "s", "User": "s"}
+# The blocks of goldfish_classroom_devices.py: command and state key -> property.
+DEVICE_BLOCKS = {"storage": "StorageBlocked", "media": "MediaBlocked"}
 MAX_USER = 64
 
 
@@ -100,6 +115,12 @@ class Controls:
         self.daemon = daemon
         self.internet = False
         self.drives = False
+        # Removable storage and media devices: their files below /run say
+        # whether they are blocked (a restarted daemon keeps them).
+        self.storage = devices.storage_blocked()
+        self.media = devices.media_blocked()
+        self.device_busy = {}        # key -> a thread works on it
+        self.device_next = {}        # key -> what was asked for meanwhile
         self.sign = ""
         self.sign_since = 0.0
         self.user = ""               # who is signed in to "Meine Dateien" (netdrives), for the tile
@@ -129,8 +150,8 @@ class Controls:
         return name in PROPERTY_TYPES
 
     def get_property(self, name):
-        value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "Sign": self.sign,
-                 "User": self.user}[name]
+        value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "StorageBlocked": self.storage,
+                 "MediaBlocked": self.media, "Sign": self.sign, "User": self.user}[name]
         return GLib.Variant(PROPERTY_TYPES[name], value)
 
     def changed(self, *names):
@@ -178,7 +199,8 @@ class Controls:
     # --- State -------------------------------------------------------------------
 
     def state(self):
-        return {"internet": self.internet, "drives": self.drives, "sign": self.sign, "user": self.user,
+        return {"internet": self.internet, "drives": self.drives, "storage": self.storage, "media": self.media,
+                "sign": self.sign, "user": self.user,
                 "sign_age": round(time.monotonic() - self.sign_since, 1) if self.sign else 0,
                 "room": self.daemon.room, "seat": self.daemon.seat, "macs": self.macs}
 
@@ -216,6 +238,8 @@ class Controls:
                 self.changed("DrivesLocked")
             else:
                 self.daemon.broadcast_state()
+        elif cmd in DEVICE_BLOCKS:
+            self.run_device_block(cmd, bool(header.get("on")))
         elif cmd == "clear-sign":
             self.set_sign("")
         else:
@@ -236,6 +260,38 @@ class Controls:
                 log(f"{action} failed: {error}")
             return False
         GLib.timeout_add(POWER_DELAY_MS, run)
+
+    # --- Removable storage, media devices -------------------------------------------
+
+    def run_device_block(self, key, on):
+        """Blocks or unblocks removable storage or media devices in a thread
+        (unmounting and udev take a moment); the result comes back in the
+        main loop. One at a time per block; the last wish wins."""
+        if self.device_busy.get(key):
+            self.device_next[key] = on
+            return
+        self.device_busy[key] = True
+        self.device_next.pop(key, None)
+
+        def work():
+            if key == "storage":
+                blocked = devices.block_storage(getattr(self, "connection", None), gc.SHARED_USER, on)
+            else:
+                blocked = devices.block_media(self.shared_uid, on)
+            GLib.idle_add(done, blocked)
+
+        def done(blocked):
+            self.device_busy[key] = False
+            if blocked != getattr(self, key):
+                setattr(self, key, blocked)
+                self.changed(DEVICE_BLOCKS[key])
+            else:
+                self.daemon.broadcast_state()
+            if key in self.device_next:
+                self.run_device_block(key, self.device_next[key])
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
 
     # --- The firewall ----------------------------------------------------------------
 

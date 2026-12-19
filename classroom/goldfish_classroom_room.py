@@ -3,12 +3,12 @@ a room besides looking and locking. Used by the window (ClassroomWindow,
 attribute "controls").
 
 Header bar, "Geräte" ("Devices"), for all devices of the room:
-    two switches: Internet gesperrt, Laufwerke gesperrt
+    four switches: Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
+    gesperrt, Mediengeräte gesperrt
     Alle Meldungen entfernen
     Alle einschalten · Alle neu starten · Alle ausschalten
 Tile (right click or its menu), for one device, after Ansehen, Steuern,
-Sperren and Entsperren (goldfish-classroom): Internet gesperrt, Laufwerke
-gesperrt (check items), Meldung entfernen, Einschalten, Neu starten,
+Sperren and Entsperren (goldfish-classroom): the four blocks (check items), Meldung entfernen, Einschalten, Neu starten,
 Ausschalten. The large view's menu has the same for its device
 (device_menu, with the tile's actions).
 
@@ -17,7 +17,7 @@ Ausschalten. The large view's menu has the same for its device
 - Switching on: Wake-on-LAN, by the root helper, for devices it has seen
   before (goldfish_classroom_wol.py). Such a device has a tile while it is
   off ("Ausgeschaltet oder nicht im Netz") with a button "Einschalten".
-- Internet and drives are states: they stay until switched off again or
+- The blocks are states: they stay until switched off again or
   until the device restarts. A small mark in the tile's caption shows them.
   While the room's switch is on, a device that comes (back) into the room
   gets the block again, with a message.
@@ -50,17 +50,30 @@ BLOCKS = (
     ("internet", "network-offline-symbolic", ("Internet blocked", "Internet gesperrt"),
      ("Internet is blocked", "Internet ist gesperrt"),
      ("{}: internet blocked again", "{}: Internet wieder gesperrt")),
-    ("drives", "io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic", ("Drives locked", "Laufwerke gesperrt"),
-     ("Network drives are locked", "Laufwerke sind gesperrt"),
-     ("{}: drives locked again", "{}: Laufwerke wieder gesperrt")),
+    ("drives", "io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic",
+     ("Network drives locked", "Netzlaufwerke gesperrt"),
+     ("Network drives are locked", "Netzlaufwerke sind gesperrt"),
+     ("{}: network drives locked again", "{}: Netzlaufwerke wieder gesperrt")),
+    # Removable storage and media devices (MTP/PTP), added on 19 Dec 2026.
+    ("storage", "io.github.wi_wissen.GoldfishOS.Classroom-storage-locked-symbolic",
+     ("USB sticks blocked", "USB-Sticks gesperrt"),
+     ("USB sticks are blocked", "USB-Sticks sind gesperrt"),
+     ("{}: USB sticks blocked again", "{}: USB-Sticks wieder gesperrt")),
+    ("media", "io.github.wi_wissen.GoldfishOS.Classroom-media-locked-symbolic",
+     ("Media devices blocked", "Mediengeräte gesperrt"),
+     ("Media devices are blocked", "Mediengeräte sind gesperrt"),
+     ("{}: media devices blocked again", "{}: Mediengeräte wieder gesperrt")),
 )
+BLOCK_KEYS = tuple(block[0] for block in BLOCKS)
 
 
 # What a device that comes back gets again if this app wants it (the room's
 # switch or "Alle sperren", or the tile's menu): key, words for the message.
 REAPPLY = (("locked", ("locked again", "wieder gesperrt")),
            ("internet", ("internet blocked again", "Internet wieder gesperrt")),
-           ("drives", ("drives locked again", "Laufwerke wieder gesperrt")))
+           ("drives", ("network drives locked again", "Netzlaufwerke wieder gesperrt")),
+           ("storage", ("USB sticks blocked again", "USB-Sticks wieder gesperrt")),
+           ("media", ("media devices blocked again", "Mediengeräte wieder gesperrt")))
 
 
 def t(pair):
@@ -68,7 +81,7 @@ def t(pair):
 
 
 def command(key, on):
-    """The message to a device that switches KEY (locked, internet, drives)."""
+    """The message to a device that switches KEY (locked or one of BLOCK_KEYS)."""
     if key == "locked":
         return {"cmd": "lock" if on else "unlock"}
     return {"cmd": key, "on": on}
@@ -77,7 +90,7 @@ def command(key, on):
 class RoomControls:
     def __init__(self, window):
         self.window = window
-        self.flags = {}          # room -> {"internet": bool, "drives": bool}: the switches
+        self.flags = {}          # room -> {"locked": bool, block key: bool}: the switches
         self.touched = set()     # rooms whose switches were used (no adopting any more)
         self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
         self.updating = False
@@ -100,7 +113,7 @@ class RoomControls:
         return list(self.window.devices.values())
 
     def room_flags(self):
-        return self.flags.setdefault(self.window.room, {"locked": False, "internet": False, "drives": False})
+        return self.flags.setdefault(self.window.room, dict.fromkeys(("locked",) + BLOCK_KEYS, False))
 
     def effective(self, device, key):
         want = device.want.get(key)
@@ -313,8 +326,8 @@ class RoomControls:
         joined the room)."""
         old_sign = device.sign
         first = device.fresh   # the first state after connecting
-        device.internet = bool(header.get("internet"))
-        device.drives = bool(header.get("drives"))
+        for key in BLOCK_KEYS:
+            setattr(device, key, bool(header.get(key)))
         sign = header.get("sign") if header.get("sign") in signs.NAMES else ""
         if sign and not old_sign:
             age = header.get("sign_age", 0)
@@ -446,12 +459,12 @@ class RoomControls:
     # --- TEST ONLY -----------------------------------------------------------------------
 
     def test_state(self, device):
-        return {"internet": device.internet, "drives": device.drives, "sign": device.sign,
+        return {**{key: getattr(device, key) for key in BLOCK_KEYS}, "sign": device.sign,
                 "sign_order": self.rank(device), "can_wake": self.can_wake(device)}
 
     def test_room(self):
         flags = self.room_flags()
-        return {"switch_internet": flags["internet"], "switch_drives": flags["drives"],
+        return {**{f"switch_{key}": flags[key] for key in BLOCK_KEYS},
                 "switch_locked": flags["locked"], "known": sorted(self.known), "toasts": self.toasts[-10:],
                 "notifications": self.window.notifications[-10:]}
 
@@ -460,19 +473,20 @@ def simulated_state(device):
     """TEST ONLY (--simulate): blocks and signs of the made-up devices."""
     raised = {"02": ("question", 50), "04": ("done", 30), "09": ("thumbs-up", 12), "11": ("slower", 4)}
     sign, age = raised.get(device.seat, ("", 0))
-    return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"), "sign": sign, "sign_age": age,
+    return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"),
+            "storage": device.seat in ("02", "03", "07"), "media": device.seat in ("03", "08"), "sign": sign, "sign_age": age,
             "user": {"01": "anna.k", "04": "ben.m", "10": "lea.s"}.get(device.seat, "")}
 
 
 def simulated_command(link, device, message):
     """TEST ONLY (--simulate): what a made-up device answers."""
     state = {"type": "state", "name": device.name, "locked": device.locked, "picture": device.picture,
-             "internet": device.internet, "drives": device.drives, "sign": device.sign, "user": device.user,
+             **{key: getattr(device, key) for key in BLOCK_KEYS}, "sign": device.sign, "user": device.user,
              "sign_age": round(time.monotonic() - device.sign_at, 1) if device.sign else 0}
     cmd = message.get("cmd")
     if cmd in ("lock", "unlock"):
         state["locked"] = cmd == "lock"
-    elif cmd in ("internet", "drives"):
+    elif cmd in BLOCK_KEYS:
         state[cmd] = bool(message.get("on"))
     elif cmd == "clear-sign":
         state["sign"] = ""

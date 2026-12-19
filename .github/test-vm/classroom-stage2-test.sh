@@ -168,9 +168,11 @@ cr_32j() {
 
 cr_32k() {
     log "check 32k: restart from the controlling device despite an inhibitor; nothing survives it"
-    cr_peer classroom-before-restart wait:2 'send:{"cmd":"internet","on":true}' 'send:{"cmd":"drives","on":true}' wait:5
-    [ "$(cr_prop InternetBlocked)" = "b true" ] && [ "$(cr_prop DrivesLocked)" = "b true" ] ||
-        fail "block and lock were not on before the restart"
+    cr_peer classroom-before-restart wait:2 'send:{"cmd":"internet","on":true}' 'send:{"cmd":"drives","on":true}' \
+        'send:{"cmd":"storage","on":true}' 'send:{"cmd":"media","on":true}' wait:8
+    [ "$(cr_prop InternetBlocked)" = "b true" ] && [ "$(cr_prop DrivesLocked)" = "b true" ] &&
+        [ "$(cr_prop StorageBlocked)" = "b true" ] && [ "$(cr_prop MediaBlocked)" = "b true" ] ||
+        fail "the blocks were not on before the restart"
     # In schule's user manager, so that polkit sees schule's active seat
     # session (a shell started over SSH may not take a shutdown inhibitor).
     in_session goldfish-test-inhibit systemd-inhibit --what=shutdown --mode=block --who=test --why=test sleep 900
@@ -190,7 +192,8 @@ cr_32k() {
     vm_ssh "cat > /tmp/typing-window.py" < "$here/../../classroom/tests/typing-window.py"
     sleep 10
     {
-        vm_root "firewall-cmd --policy ${cr_policy} --query-disable; busctl get-property ${cr_bus} InternetBlocked; busctl get-property ${cr_bus} DrivesLocked"
+        vm_root "firewall-cmd --policy ${cr_policy} --query-disable; busctl get-property ${cr_bus} InternetBlocked; busctl get-property ${cr_bus} DrivesLocked;
+            busctl get-property ${cr_bus} StorageBlocked; busctl get-property ${cr_bus} MediaBlocked; ls -la /run/polkit-1/rules.d /run/udev/rules.d"
         vm_root "NetworkManager --print-config | grep -A2 goldfish-classroom-wol"
         vm_root "for c in \$(nmcli -t -f UUID,TYPE connection show | awk -F: '\$2==\"802-3-ethernet\" {print \$1}'); do nmcli -f connection.id,802-3-ethernet.wake-on-lan connection show \$c; done"
         vm_root "for d in /sys/class/net/e*; do echo \$d; ethtool \$(basename \$d) 2>&1 | grep -i wake; done"
@@ -198,7 +201,12 @@ cr_32k() {
     [ "$(vm_root "firewall-cmd --policy ${cr_policy} --query-disable")" = yes ] || fail "the internet block survived the restart"
     [ "$(cr_prop InternetBlocked)" = "b false" ] && [ "$(cr_prop DrivesLocked)" = "b false" ] ||
         fail "block or lock reported after the restart (classroom-after-restart.txt)"
+    [ "$(cr_prop StorageBlocked)" = "b false" ] && [ "$(cr_prop MediaBlocked)" = "b false" ] &&
+        vm_root "test ! -e ${cr_storage_rule} && test ! -e ${cr_media_rule}" ||
+        fail "the block for removable storage or media devices survived the restart (classroom-after-restart.txt)"
+    [ "$(polkit_check org.freedesktop.udisks2.filesystem-mount --detail drive.removable true)" = yes ] ||
+        fail "polkit still refuses schule a removable drive after the restart"
     grep -q "ethernet.wake-on-lan=64" "$artifacts/classroom-after-restart.txt" ||
         fail "NetworkManager has no Wake-on-LAN default for wired connections (classroom-after-restart.txt)"
-    pass "check 32k: the device restarted at once despite schule's inhibitor (back after ${took} s); no block and no lock afterwards; NetworkManager's default for wired connections is Wake-on-LAN magic (classroom-after-restart.txt)"
+    pass "check 32k: the device restarted at once despite schule's inhibitor (back after ${took} s); no block (internet, network drives, removable storage, media devices) and no lock afterwards; NetworkManager's default for wired connections is Wake-on-LAN magic (classroom-after-restart.txt)"
 }
