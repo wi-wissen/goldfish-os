@@ -363,6 +363,28 @@ The checklist for a test on real hardware is
   stores it as `/etc/goldfish/config/classroom.json` and `/run/goldfish-classroom/key`,
   both readable by root only; `schule` cannot read it. Protecting it against a disk
   taken out of the computer is not a goal (see the firmware password above).
+- **With a school server** (stage S5 of the [school server](#serverjson)). If the school
+  server has `classroom.json`, the key never leaves it and no other device keeps it:
+  the server's answer to every report carries the school's public key and an OpenSSH
+  host certificate for the device's SSH host key (signed with `ssh-keygen -s`, the
+  device name as principal), kept in `/var/lib/goldfish/server/classroom.json`;
+  `goldfish-classroom-prepare` then deletes a `classroom.json` that came from a stick.
+  The pupil side's `authorized_keys` holds, next to the key itself,
+  `cert-authority,restrict,principals="goldfish-classroom"` with the public key, and its
+  sshd accepts `ssh-ed25519-cert-v01@openssh.com`. A Lehrer:in signed in through
+  *Meine Dateien* gets the classroom permission on that device: the device's root
+  helper makes a throw-away Ed25519 key in `/run/goldfish-classroom-teacher/` (root
+  only), the server signs a user certificate for it (principal `goldfish-classroom`,
+  valid until midnight), and the teacher PC's polkit rule is written to
+  `/run/polkit-1/rules.d/`. Sign-out (which also ends the app's connections), midnight
+  (`goldfish-server-classroom-expire.timer`) and a restart delete key and rule. A
+  Schüler:in gets nothing. A teacher PC gets a certificate for its own throw-away key at
+  every report. On the devices of such a school the admin password no longer opens
+  *Klassenraum* (they hold no key); without a school server nothing changes. The
+  server's page *Geräte* switches devices on (Wake-on-LAN with the inventory's MAC
+  addresses), restarts them and switches them off (a notification on the device for 60
+  seconds first) and starts their update check (*Update jetzt laden*), only for devices
+  in the server's own networks, through the classroom channel with the school key.
 - **Who may use the app.** The app runs unprivileged; it reaches the devices through a
   root helper started with `pkexec` (polkit action
   `io.github.wi_wissen.GoldfishOS.classroom`). On the teacher PC of a room (`"role":
@@ -699,7 +721,7 @@ The school server has a fast test without an image build,
 verteilen* switched on (*Device setup* → *Server* on the school server), the school
 server hands every paired device its own `network.json` (with the password of its own
 Wi-Fi connection), `apps.json`, `desktop.json` with the wallpaper, `rooms.json`,
-`netdrives.json`, `classroom.json` and the admin password, as an `admin.json` that holds
+`netdrives.json` and the admin password, as an `admin.json` that holds
 the two hashes the server has itself (`password_hash`, the account's hash from
 `/etc/shadow`, and `boot_hash`, the boot menu's PBKDF2 hash), never the plain password.
 Only over the pinned HTTPS connection, and only to devices with a token. A device fetches
