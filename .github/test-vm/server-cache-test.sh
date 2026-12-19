@@ -394,7 +394,7 @@ verify "the summary files are never cached: summary.idx and its signature go to 
 verify "ostree's tls-ca-path is not used by flatpak for the summary (flatpak_load_uri trusts only the system trust store); the device trusts each cache's own certificate (CA:FALSE, its own names) as a system trust anchor instead, see check 2"
 pass "with the internet cut ($(cut_count device) packets rejected) the device installed org.gnome.Calculator through r12-03; the second time ${hits} requests were HITs and ${misses} MISSes that the cache fetched (4-nginx.log); GPG verification on"
 
-log "FlatPark's OSTree part through the FlatPark entry (without its extra-data)"
+log "FlatPark's OSTree part through the FlatPark entry (its extra-data in check 4b)"
 ref=/usr/share/goldfish/flatpakrefs/app.concat.editor.flatpakref
 flatpark_pull() {
     vm_root device "rm -rf /var/tmp/fp && ostree init --repo=/var/tmp/fp --mode=bare-user-only &&
@@ -411,8 +411,8 @@ nginx_since cachea "$m" | grep "^${ip[device]} \"GET /flatpark/" > "$artifacts/4
 hits=$(grep -c ' cache=HIT ' "$artifacts/4-flatpark-nginx.log" || true)
 misses=$(grep ' cache=MISS ' "$artifacts/4-flatpark-nginx.log" | grep -vc '" 404 ' || true)
 [ "$hits" -gt 5 ] && [ "$misses" = 0 ] || fail "the second pull through the FlatPark entry had ${hits} HITs and ${misses} MISSes (4-flatpark-nginx.log)"
-verify "FlatPark (dl.flatpark.org, Cloudflare) is an OSTree repository with summary index like Flathub; no redirects were seen; app.concat.editor's OSTree commit is small and comes through the cache (4-flatpark-nginx.log), its program files are extra-data that Flatpak downloads directly from their publisher on GitHub (github.com, release-assets.githubusercontent.com), never through a remote URL (4-flatpark-first.txt)"
-pass "Concat's OSTree part (app/app.concat.editor/x86_64/stable, GPG-verified by ostree) through the FlatPark entry of r12-03 with the internet cut: second pull ${hits} HITs, no MISS (4-flatpark-nginx.log); its extra-data is not part of this (documented)"
+verify "FlatPark (dl.flatpark.org, Cloudflare) is an OSTree repository with summary index like Flathub; no redirects were seen; app.concat.editor's OSTree commit is small and comes through the cache (4-flatpark-nginx.log), its program files are extra-data at absolute URLs on GitHub (github.com, release-assets.githubusercontent.com) that no remote URL changes (4-flatpark-first.txt); they come through the cache by Flatpak's local lookaside (check 4b)"
+pass "Concat's OSTree part (app/app.concat.editor/x86_64/stable, GPG-verified by ostree) through the FlatPark entry of r12-03 with the internet cut: second pull ${hits} HITs, no MISS (4-flatpark-nginx.log); its extra-data follows in check 4b"
 
 # --- 4b. Extra data through cache A --------------------------------------------------------
 
@@ -436,7 +436,7 @@ files=$(grep -c . "$artifacts/4b-cache-files.txt" || true)
 # files are not loaded, Flatpak downloads them from the publisher (blocked
 # here), and goldfish-apps logs a warning on every device.
 [ "$loaded" -ge "$files" ] ||
-    fail "Flatpak ${flatpak_version} did not load Concat's extra data from its local lookaside (FLATPAK_USER_DIR/extra-data): ${loaded} of ${files} files; without it extra data always comes from the publisher (4b-concat-cache.txt)"
+    fail "${flatpak_version} did not load Concat's extra data from its local lookaside (FLATPAK_USER_DIR/extra-data): ${loaded} of ${files} files; without it extra data always comes from the publisher (4b-concat-cache.txt)"
 ! grep -q "Warning: the run with the extra data from the cache failed" "$artifacts/4b-concat-cache.txt" || fail "the run with the cache's extra data failed and was repeated (4b-concat-cache.txt)"
 vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra data from the cache was not removed after the installation"
 verify "Flatpak's local extra-data lookaside works in this image (${flatpak_version}) for the system installation as goldfish-apps runs it (root, FLATPAK_USER_DIR=/var/tmp/goldfish-apps-extra-data, flatpak install --system with deploy and apply_extra): \"${lookaside_line}\" ${loaded} times (4b-concat-cache.txt)"
@@ -448,7 +448,7 @@ running=$(vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/100
 screenshot device concat-from-cache.png
 vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak kill app.concat.editor" > /dev/null 2>&1 || true
 grep -q '^app.concat.editor$' <<< "$running" || fail "Concat installed through the cache does not start (concat-from-cache.png)"
-pass "with the internet cut ($(cut_count device) packets rejected) goldfish-apps installed Concat through r12-03 completely: remote flatpark added for the cache, ${files} extra data files fetched by the cache from GitHub and served ${served} times, loaded by Flatpak ${flatpak_version} from its local lookaside, removed afterwards; Concat starts (4b-*, concat-from-cache.png)"
+pass "with the internet cut ($(cut_count device) packets rejected) goldfish-apps installed Concat through r12-03 completely: remote flatpark added for the cache, ${files} extra data files fetched by the cache from GitHub and served ${served} times, loaded by ${flatpak_version} from its local lookaside, removed afterwards; Concat starts (4b-*, concat-from-cache.png)"
 
 log "the cache refuses extra data that does not match and private hosts"
 read -r small_size small_path < "$artifacts/4b-cache-files.txt"
