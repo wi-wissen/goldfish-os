@@ -83,9 +83,11 @@ On the teacher's device only:
       **Neu gestartet**, with a notification; a click on the tile removes the mark. A
       device switched on later is marked **Neu**.
 - [ ] The tile's menu (right click or the three dots) reads, in this order: *Ansehen,
-      Steuern | Sperren, Entsperren | Internet gesperrt, Laufwerke gesperrt | Meldung
+      Steuern | Sperren, Entsperren | Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
+      gesperrt, Mediengeräte gesperrt | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten*. **Geräte** in the header bar:
-      the switches *Internet gesperrt* and *Laufwerke gesperrt*, *Alle Meldungen
+      the switches *Internet gesperrt*, *Netzlaufwerke gesperrt*, *USB-Sticks gesperrt*
+      and *Mediengeräte gesperrt*, *Alle Meldungen
       entfernen*, *Alle einschalten, Alle neu starten, Alle ausschalten*.
 - [ ] Note how long the app takes from opening until all tiles have pictures: ______
 
@@ -121,7 +123,8 @@ On the teacher's device only:
       Delay of a movement on the pupil device: ______
 - [ ] The arrows in the header bar go to the previous and next seat; the back arrow
       returns to the overview. The button there locks and unlocks just this device.
-- [ ] Its menu (three dots) has *Internet gesperrt, Laufwerke gesperrt | Meldung
+- [ ] Its menu (three dots) has *Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
+      gesperrt, Mediengeräte gesperrt | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten* for this device.
 - [ ] Play a video on the pupil device: the large view follows, coarser but smooth
       enough to see what plays. How it looks: ______
@@ -171,11 +174,25 @@ knows it.
 - [ ] Close the app with the switch on: the pupil device shows *Internet ist gesperrt*
       in the taskbar; after a restart it has internet again.
 - [ ] Switch **Internet gesperrt** off: websites load again.
-- [ ] With a pupil signed in to **Meine Dateien**, switch **Laufwerke gesperrt** on: the
-      drives disappear from Files; signing in says *Die Laufwerke sind gerade
+- [ ] With a pupil signed in to **Meine Dateien**, switch **Netzlaufwerke gesperrt** on:
+      the drives disappear from Files; signing in says *Die Laufwerke sind gerade
       gesperrt.* Switched off, signing in works again. USB sticks are not affected.
-- [ ] One device only: tile menu, *Internet gesperrt* / *Laufwerke gesperrt*; the other
-      devices are not affected.
+- [ ] With a USB stick open in Files on a pupil device, switch **USB-Sticks gesperrt**
+      on: the stick's folder closes; a click on the stick in the sidebar says that
+      access is not permitted and asks for no password; the taskbar says *USB-Sticks
+      sind gesperrt*. Also with an SD card and an external disk. Switched off, the
+      stick opens again without plugging it in again.
+- [ ] Connect a real phone (Android, file transfer allowed on the phone) and a camera
+      to a pupil device and open them in Files. Switch **Mediengeräte gesperrt** on:
+      the folder closes and the device cannot be opened; plugged in again, still not.
+      Webcam, microphone and headset keep working. Switched off, the phone opens again
+      (the phone may ask again whether to allow file transfer). Note the phone and
+      camera models: ______
+- [ ] An iPhone: note whether Files shows its photos before, and whether the block
+      closes them: ______
+- [ ] Restart a pupil device with all switches off in the app: stick and phone open.
+- [ ] One device only: tile menu, the four check items; the other devices are not
+      affected.
 - [ ] On a blocked pupil device, as `schule` in a terminal:
       `firewall-cmd --policy goldfish-classroom-nointernet --add-disable` is refused
       and the internet stays blocked.

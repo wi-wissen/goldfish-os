@@ -313,10 +313,25 @@ device are in the tile's menu (right click or the three dots), together with *An
   runtime configuration only: a restart always lifts it, and every device works on its
   own again. A proxy or DNS server inside the school network that reaches the internet
   for the devices is not blocked.
-- **Laufwerke gesperrt** (a switch): the network drives of *Meine Dateien* are
-  disconnected (also one connected by hand in Files to a server of `netdrives.json`)
-  and signing in says *Die Laufwerke sind gerade gesperrt.* until they are unlocked or
-  the device restarts. USB sticks are not affected.
+- **Netzlaufwerke gesperrt** (a switch; *Laufwerke gesperrt* until 19 Dec 2026): the
+  network drives of *Meine Dateien* are disconnected (also one connected by hand in
+  Files to a server of `netdrives.json`) and signing in says *Die Laufwerke sind gerade
+  gesperrt.* until they are unlocked or the device restarts.
+- **USB-Sticks gesperrt** (a switch): `schule` cannot mount removable storage (USB
+  sticks, external disks, SD cards), unlock an encrypted one or format it; what is
+  mounted is unmounted. Files shows the device and says that access is not permitted;
+  nothing asks for a password. It is a polkit rule for udisks2's actions on removable
+  drives, written below `/run/polkit-1/rules.d` while the block is on. `admin` is not
+  affected, nor are the internal disks.
+- **Mediengeräte gesperrt** (a switch): `schule` cannot open phones, cameras and
+  players that offer their files over MTP or PTP; an open one is disconnected (the
+  device is taken off the USB bus and put back, as if the cable were pulled). It is a
+  udev rule below `/run/udev/rules.d` that takes away the access udev gives the person
+  at the screen (`uaccess`) for these devices; `admin` keeps it (group `wheel`).
+  Webcams, microphones, headsets, keyboards and mice are not touched. A phone that
+  offers itself as a USB drive instead is removable storage.
+- The three blocks for drives and devices, like the internet block, exist only in the
+  running system: a restart lifts them.
 - While a switch of the room is on, a device that comes (back) into the room, for
   example after a restart, gets the block again, with a notification
   (*r204-07: Internet wieder gesperrt*); a small mark in the tile's caption shows
@@ -328,8 +343,10 @@ device are in the tile's menu (right click or the three dots), together with *An
   changing the sign keeps the place. A click on it removes it; *Alle Meldungen
   entfernen* removes all. A second click on the raised sign takes it back. Signs end
   when the app disconnects.
-- The pupil sees the blocks in the taskbar indicator's menu (*Internet ist gesperrt*, *Laufwerke
-  sind gesperrt*) and, while no app is connected, in an indicator of their own.
+- The pupil sees the blocks in the taskbar indicator's menu (*Internet ist gesperrt*,
+  *Netzlaufwerke sind gesperrt*, *USB-Sticks sind gesperrt*, *Mediengeräte sind
+  gesperrt*) and, while no app is connected, in an indicator of their own (several
+  blocks as one line: *Gesperrt: Internet, Netzlaufwerke, USB-Sticks, Mediengeräte*).
 - Only the app's root helper can send these commands, over the same SSH channel as the
   lock; `schule` on a pupil device can neither block, lift a block nor switch anything
   off (firewalld is closed to `schule` by polkit; the service takes only signs from it).

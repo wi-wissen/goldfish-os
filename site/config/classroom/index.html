@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>classroom.json – School key of the classroom management – Goldfish OS</title>
-  <meta name="description" content="Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet and network drives.">
+  <meta name="description" content="Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet, network drives, USB sticks and media devices.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/config/classroom/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/classroom/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/classroom/">
@@ -44,7 +44,7 @@
 
     <div class="wrap page-hero">
       <h1><code>classroom.json</code> School key of the classroom management</h1>
-      <p class="lead">Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet and network drives.</p>
+      <p class="lead">Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet, network drives, USB sticks and media devices.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -103,7 +103,7 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet or network drives and sees the signs the pupils raise (<em>Melden</em>) (<a href="../../classroom/">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.</p>
+          <p>With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet, network drives, USB sticks or media devices and sees the signs the pupils raise (<em>Melden</em>) (<a href="../../classroom/">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.</p>
           <p><strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href="#editor">editor on this page</a> (or in the <a href="../editor.html#en">editor with all files</a>), and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.</p>
           <p><strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.</p>
           <p class="without"><b>Without the file:</b> No classroom management: no app Klassenraum, the device is not announced in the network, cannot be viewed, controlled, locked or switched, and shows no indicator.</p>
