@@ -360,6 +360,12 @@ done
 vm_root second "journalctl -b -1 --no-pager -o short-monotonic -u goldfish-classroomd.service | tail -n 20" > "$artifacts/s5-8-reboot.txt" 2>&1 || true
 grep -q "notice shown to schule" "$artifacts/s5-8-reboot.txt" || fail "r12-03 did not log the notice (s5-8-reboot.txt)"
 wait_for_ssh second
+# The pupil side listens again only once the prepare service has run.
+for _ in $(seq 40); do
+    vm_root second "systemctl is-active --quiet goldfish-classroom-ssh.socket && ss -ltn | grep -q ':47100 '" 2> /dev/null && break
+    sleep 3
+done
+vm_root second "ss -ltn | grep -q ':47100 '" || fail "r12-03 does not listen for the classroom after the restart"
 
 log "Ausschalten"
 s5_server_app "--power poweroff ${pupil}" poweroff app-geraete-ausschalten.png
