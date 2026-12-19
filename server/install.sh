@@ -62,6 +62,7 @@ if [ -f /usr/lib/goldfish/goldfish_classroom.py ]; then
         install -D -m 0644 "$src/system/$unit" "/usr/lib/systemd/system/$unit"
     done
     systemctl enable goldfish-server-classroom-expire.timer
+    install -D -m 0644 "$src/system/goldfish-server-classroom.tmpfiles" /usr/lib/tmpfiles.d/goldfish-server-classroom.conf
 fi
 # The first passwords: one German noun each, from the list in server/words/
 # (its licence is in server/words/LICENSE.md).

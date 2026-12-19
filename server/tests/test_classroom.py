@@ -77,7 +77,7 @@ class SigningTest(Base):
         out = subprocess.run(["ssh-keygen", "-L", "-f", os.path.join(self.tmp, "teacher-cert.pub")],
                              capture_output=True, text=True).stdout
         self.assertIn("ED25519-CERT", out)
-        self.assertNotIn("Critical Options: (none)\n        Extensions: (none)", out)
+        self.assertIn("Extensions: (none)", out)
 
     def test_host_certificate(self):
         host = keygen(os.path.join(self.tmp, "host"))

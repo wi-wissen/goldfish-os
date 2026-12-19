@@ -132,6 +132,10 @@ def sign(public, identity, principal, host=False, valid_before=None, key=None):
         command = ["ssh-keygen", "-q", "-s", ca, "-I", identity[:120], "-n", principal]
         if host:
             command.append("-h")
+        else:
+            # No extensions: the pupil side forces its command and allows no
+            # forwarding, terminal or rc file anyway (restrict).
+            command += ["-O", "clear"]
         if valid_before is not None:
             command += ["-V", "-5m:" + valid_before.strftime("%Y%m%d%H%M%S")]
         result = subprocess.run(command + [subject], capture_output=True, text=True, stdin=subprocess.DEVNULL,

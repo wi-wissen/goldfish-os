@@ -45,7 +45,7 @@
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pupil=r12-03
-classroom_bus="--system --dest io.github.wi_wissen.GoldfishOS.Classroom --object-path /io/github/wi_wissen/GoldfishOS/Classroom"
+classroom_bus="io.github.wi_wissen.GoldfishOS.Classroom /io/github/wi_wissen/GoldfishOS/Classroom io.github.wi_wissen.GoldfishOS.Classroom1"
 
 s5_admin() {
     vm_root server "printf '%s\n' $(printf '%q' "$1") | /usr/libexec/goldfish-server/goldfish-server-admin | tail -n 1"
@@ -70,8 +70,8 @@ s5_stick() { # VM: Read from stick with classroom.json
 s5_as_schule() { # VM COMMAND
     vm_root "$1" "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$2")"
 }
-s5_locked() { vm_ssh second "busctl get-property ${classroom_bus} io.github.wi_wissen.GoldfishOS.Classroom1 Locked"; }
-s5_connected() { vm_ssh second "busctl get-property ${classroom_bus} io.github.wi_wissen.GoldfishOS.Classroom1 Connected"; }
+s5_locked() { vm_ssh second "busctl get-property ${classroom_bus} Locked"; }
+s5_connected() { vm_ssh second "busctl get-property ${classroom_bus} Connected"; }
 # Whether polkit lets schule's graphical session start the app's root helper without a password.
 s5_polkit() {
     vm_root device "pkcheck --action-id io.github.wi_wissen.GoldfishOS.classroom --process \$(pgrep -u schule -x gnome-shell | head -n 1) > /dev/null 2>&1 && echo yes || echo no"
@@ -236,7 +236,10 @@ grep -q "user certificate" "$artifacts/s5-3-permission.txt" && grep -q "Signing 
     grep -q "to ${midnight}" "$artifacts/s5-3-permission.txt" && grep -A1 "Principals:" "$artifacts/s5-3-permission.txt" | grep -q goldfish-classroom ||
     fail "the certificate is not a user certificate of the school key for goldfish-classroom until ${midnight} (s5-3-permission.txt)"
 vm_root device "runuser -u schule -- cat /run/goldfish-classroom-teacher/key" > /dev/null 2>&1 && fail "schule can read the throw-away key"
-[ "$(s5_polkit)" = yes ] || fail "polkit does not let schule's session use the app while the Lehrer:in is signed in"
+if [ "$(s5_polkit)" != yes ]; then
+    vm_root device "ls -la /run/polkit-1/rules.d; rpm -q polkit; journalctl -b --no-pager -o cat -u polkit | tail -n 30" >> "$artifacts/s5-3-permission.txt" 2>&1 || true
+    fail "polkit does not let schule's session use the app while the Lehrer:in is signed in (s5-3-permission.txt)"
+fi
 vm_root server "grep -q 'classroom permission for ${s5_teacher} (Lehrer:in) on device r12-02' /var/lib/goldfish-server/audit.log" ||
     fail "the permission is not in the server's log"
 pass "Lehrer:in ${s5_teacher} on r12-02: throw-away key root 0700/0600 (not readable by schule), user certificate of the school key for goldfish-classroom until ${midnight}, polkit rule in /run; polkit allows schule's session now (not before); logged on the server (s5-3-permission.txt)"
