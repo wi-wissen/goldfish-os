@@ -2913,10 +2913,19 @@ pass "check 31b: the note deleted before the restart is back, now without netdri
 log "check 6d: nothing of schule survived the restart"
 shadow_after=$(vm_root "getent shadow schule | cut -d: -f2")
 [ "$shadow_after" = '*' ] || fail "schule's password field is '${shadow_after}' after the restart, not '*'"
+# The reset must have done this without a warning (chage of shadow-utils 4.20
+# refused --mindays, so the expiry fields stayed and every reset warned), in
+# this boot and in every earlier one; and no expiry data is left.
+reset_warnings=$(vm_root "journalctl --no-pager -o cat -u goldfish-reset-home.service | grep -i -E 'chage|could not lock the password' || true")
+[ -z "$reset_warnings" ] || fail "goldfish-reset-home warned about the password of schule: ${reset_warnings//$'\n'/ | }"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-reset-home.service" | grep -q "^Password of schule set to '\*'" ||
+    fail "goldfish-reset-home did not report that it reset the planted password of schule"
+shadow_aging=$(vm_root "getent shadow schule | cut -d: -f3-8")
+[ "$shadow_aging" = ':::::' ] || fail "schule's account has password expiry data after the restart: '${shadow_aging}'"
 [ "$(vm_ssh "id -nG schule")" = schule ] || fail "schule is still in other groups after the restart: $(vm_ssh "id -nG schule")"
 [ "$(vm_ssh "getent passwd schule | cut -d: -f6,7")" = /var/home/schule:/bin/bash ] || fail "schule's home or shell was not restored"
 vm_ssh "loginctl list-sessions --no-legend" | awk '$3 == "schule"' | grep -q . || fail "schule is not logged in automatically after the reset of its account"
-pass "check 6: a password hash, a group and a shell planted into schule's account are gone after the restart (password field '${shadow_after}', only group schule, /bin/bash); schule still logs in automatically"
+pass "check 6: a password hash, a group and a shell planted into schule's account are gone after the restart (password field '${shadow_after}', no expiry data, no warning of the reset in any boot, only group schule, /bin/bash); schule still logs in automatically"
 for path in /var/lib/systemd/linger/schule /var/home/schule/.config/systemd/user/goldfish-test.service \
     /var/tmp/schule-service-ran /var/lib/goldfish-test-of-schule /etc/goldfish-test-of-schule \
     /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst \
