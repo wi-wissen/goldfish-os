@@ -61,14 +61,17 @@ no_desktop_report() {
 
     if crash=$(shell_crash "$journal" 1000 "$artifacts/$prefix-shell-crash.log"); then
         cause="$crash ($prefix-shell-crash.log)"
-    elif grep -a -q "deleted to break ordering cycle" "$journal"; then
-        cause="ordering cycle of the units, systemd deleted: $(grep -a -o -E 'Job [^ ]+ deleted' "$journal" | sort -u | paste -sd, || true)"
+    elif grep -a -q -E "systemd\[1\]: .* deleted to break ordering cycle" "$journal"; then
+        # Only systemd's own lines: sudo logs the command of check_ordering_cycle.
+        cause="ordering cycle of the units, systemd deleted: $(grep -a -o -E 'systemd\[1\]: .*Job [^ ]+ deleted' "$journal" | grep -o -E 'Job [^ ]+ deleted' | sort -u | paste -sd, || true)"
     elif grep -a -q "Dependency failed for gdm.service" "$journal"; then
         cause="a unit the login screen requires failed: $(grep -a -o -E 'Failed to start [^ ]+' "$journal" | sort -u | paste -sd, || true)"
     elif ! grep -a -q -E "Start(ing|ed) gdm.service" "$journal"; then
         cause="gdm.service was not started in this boot"
     elif grep -a -q -E "gdm-autologin.*session opened for user schule" "$journal"; then
         cause="the login screen opened schule's session, but GNOME Shell did not start"
+    elif grep -a -q -E "New session .* of user 'gdm-greeter' with class 'greeter'" "$journal"; then
+        cause="the login screen shows instead of the automatic login (device.json \"login\": \"screen\", or schule's session ended)"
     else
         cause="the login screen started, but did not open schule's session"
     fi
