@@ -14,6 +14,8 @@
         that netdrives-test.sh plugs into the VM: absolute
         positions through QEMU's QMP command input-send-event, so the click
         lands where it should whatever the pointer settings are.
+    netdrives-tool.py move QMP-SOCKET X Y
+        Only moves the pointer there.
 """
 
 import json
@@ -98,7 +100,7 @@ def find_text(path, word, box=None):
     return None
 
 
-def qmp_click(path, x, y):
+def qmp_click(path, x, y, press=True):
     def send(conn, command, arguments=None):
         message = {"execute": command}
         if arguments:
@@ -130,14 +132,16 @@ def qmp_click(path, x, y):
         send(conn, "qmp_capabilities")
         events(abs_("x", x, 1920), abs_("y", y, 1080))
         time.sleep(0.5)
+        if not press:
+            return
         events(btn(True))
         time.sleep(0.15)
         events(btn(False))
 
 
 def main():
-    if sys.argv[1] == "click":
-        qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
+    if sys.argv[1] in ("click", "move"):
+        qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=sys.argv[1] == "click")
         return 0
     command, path, what = sys.argv[1:4]
     box = tuple(int(v) for v in sys.argv[4:8]) or None

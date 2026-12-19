@@ -30,6 +30,20 @@
         alone reads the dimmed lines of a menu, which it drops now and then
         on the whole screen with the wallpaper around them. Fails when
         nothing changed.
+    image-tool.py taskbar-icons SCREENSHOT.png
+        Prints one line "LEFT RIGHT" per icon in the left half of the
+        taskbar (the bottom 48 pixels): the columns it covers, widened by 8
+        pixels. The first is the start button, then the apps in their order.
+    image-tool.py icon-box SCREENSHOT.png LEFT RIGHT
+        Prints "LEFT TOP RIGHT BOTTOM BACKGROUND DOTS" for the app icon
+        between the columns LEFT and RIGHT of the taskbar: the box around
+        its coloured pixels, the brightness of the taskbar beside the icon
+        (0 is black; brighter under the highlight of the focused app) and
+        the number of lit pixels in the taskbar's bottom rows (the dots of a
+        running app). The box counts pixels by their colourfulness (largest
+        minus smallest channel), which a grey highlight behind the icon does
+        not change, so it is the same box whatever the app's state is unless
+        the icon itself is drawn at another size or place.
     image-tool.py module-tint APP SCREENSHOT.png
         Prints how many pixels have the colour LibreOffice (26.8) paints
         behind the tabbed interface of APP (writer, calc or impress): the
@@ -88,6 +102,42 @@ def changed_part(before, after):
     return b.crop(box).convert("L") if box else None
 
 
+PANEL = 48  # the taskbar's height
+DOT_ROWS = 6  # its bottom rows, where Dash to Panel draws the dots
+
+
+def taskbar_icons(picture):
+    image = Image.open(picture).convert("RGB")
+    width, height = image.size
+    lit = image.crop((0, height - PANEL, width // 2, height - DOT_ROWS)).convert("L").point(lambda v: 255 if v > 60 else 0)
+    columns = [x for x in range(lit.size[0]) if lit.crop((x, 0, x + 1, lit.size[1])).getbbox()]
+    runs = []
+    for x in columns:
+        if runs and x - runs[-1][1] <= 6:
+            runs[-1][1] = x
+        else:
+            runs.append([x, x])
+    return [(max(left - 8, 0), right + 8) for left, right in runs if right - left >= 8]
+
+
+def icon_box(picture, left, right):
+    image = Image.open(picture).convert("RGB")
+    height = image.size[1]
+    slot = image.crop((left, height - PANEL, right + 1, height - DOT_ROWS))
+    red, green, blue = slot.split()
+    colourful = ImageChops.subtract(
+        ImageChops.lighter(ImageChops.lighter(red, green), blue),
+        ImageChops.darker(ImageChops.darker(red, green), blue),
+    ).point(lambda v: 255 if v > 48 else 0)
+    box = colourful.getbbox()
+    if box is None:
+        return None
+    middle = height - PANEL // 2
+    background = round(ImageStat.Stat(image.crop((left + 1, middle - 4, left + 4, middle + 4)).convert("L")).mean[0])
+    dots = image.crop((left, height - DOT_ROWS, right + 1, height)).convert("L").point(lambda v: 255 if v > 60 else 0)
+    return (left + box[0], height - PANEL + box[1], left + box[2], height - PANEL + box[3], background, dots.histogram()[255])
+
+
 def name_of(rgb):
     # Close to one of the test colours only; the wallpaper's orange is not red.
     best, distance = "other", 60.0 ** 2 * 3
@@ -136,6 +186,14 @@ def main(args):
         if image is None:
             return 1
         image.resize((image.size[0] * 3, image.size[1] * 3), Image.LANCZOS).save(args[3])
+    elif len(args) == 2 and args[0] == "taskbar-icons":
+        for left, right in taskbar_icons(args[1]):
+            print(left, right)
+    elif len(args) == 4 and args[0] == "icon-box":
+        box = icon_box(args[1], int(args[2]), int(args[3]))
+        if box is None:
+            return 1
+        print(*box)
     elif len(args) == 3 and args[0] == "module-tint" and args[1] in MODULE_TINTS:
         print(module_tint(args[1], args[2]))
     else:
