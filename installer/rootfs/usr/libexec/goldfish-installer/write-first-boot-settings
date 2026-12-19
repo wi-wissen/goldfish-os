@@ -64,7 +64,7 @@ for file in "$setup"/*; do
     case "$name" in
         admin.json | network.json | classroom.json | server.json | goldfish.env)
             if $encrypt && systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name="$name" "$file" "$sealed" &&
-                systemd-creds decrypt --name="$name" "$sealed" - | cmp -s - "$file"; then
+                [ "$(systemd-creds decrypt --name="$name" "$sealed" - | sha256sum)" = "$(sha256sum < "$file")" ]; then
                 install -m 0600 "$sealed" "$var/lib/goldfish/setup/${name}.cred"
                 label var_lib_t "$var/lib/goldfish/setup/${name}.cred"
                 rm -f "$sealed"
