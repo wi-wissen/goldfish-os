@@ -187,9 +187,10 @@ EOF2
 # stylesheet (test only, on a transient /usr overlay); disable and enable
 # reloads it.
 vm_root "bootc usr-overlay > /dev/null 2>&1 || true
-    printf '\n.dtp-dots-container { padding-bottom: 3px; }\n' >> $d2p/stylesheet.css; tail -3 $d2p/stylesheet.css" > "$artifacts/dplus-css.txt" 2>&1 || true
-as_schule "gnome-extensions disable dash-to-panel@jderose9.github.com; sleep 2; gnome-extensions enable dash-to-panel@jderose9.github.com" || true
+    printf '\n.dtp-dots-container StDrawingArea { margin-bottom: 3px; }\n' >> $d2p/stylesheet.css; tail -3 $d2p/stylesheet.css" > "$artifacts/dplus-css.txt" 2>&1 || true
+as_schule "gnome-extensions disable dash-to-panel@jderose9.github.com; sleep 4; gnome-extensions enable dash-to-panel@jderose9.github.com" || true
 sleep 8
+as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions --method org.gnome.Shell.Extensions.GetExtensionInfo dash-to-panel@jderose9.github.com" > "$artifacts/d2p-state.txt" 2>&1 || true
 in_session gf-calc2 flatpak run org.gnome.Calculator
 sleep 6
 as_schule "gsettings get $key dot-style-focused" >> "$artifacts/values.txt" 2>&1 || true
