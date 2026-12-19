@@ -37,7 +37,8 @@ for program in goldfish-server goldfish-server-client goldfish-server-admin gold
     install -m 0755 "$src/$program" "$libexec/$program"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
-for module in goldfish_server goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_server_ui; do
+for module in goldfish_server goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_server_ui \
+    goldfish_bestschule; do
     install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
 done

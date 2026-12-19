@@ -1,5 +1,5 @@
 /* The configuration editor's form, shared by the editor with all files
-   (site/config/editor.html, where build/site-docs.py inlines this file) and
+   (build/config-editor.html.in, where build/site-docs.py inlines this file) and
    the editor of one file on each file's documentation page. Everything is
    inside an element with the class gf-editor, so that it does not touch the
    rest of a page. Plain CSS, no external resources. */

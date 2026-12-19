@@ -71,7 +71,6 @@
           <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
           <li><a href="../../../de/config/classroom/" aria-current="page"><code>classroom.json</code></a></li>
           <li><a href="../../../de/config/server/"><code>server.json</code></a></li>
-          <li><a href="../../../config/editor.html#de">Editor</a></li>
         </ul>
       </div>
       <div class="docs-group">
@@ -89,6 +88,7 @@
           <li><a href="../../../de/server/cache/">Updates zwischenspeichern</a></li>
           <li><a href="../../../de/server/accounts/">Konten und Passwörter</a></li>
           <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
+          <li><a href="../../../de/server/beste-schule/">Import aus beste.schule</a></li>
           <li><a href="../../../de/server/backup/">Sicherung</a></li>
         </ul>
       </div>
@@ -104,7 +104,7 @@
         </div>
         <div class="card prose">
           <p>Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet oder Netzlaufwerke und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href="../../classroom/">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.</p>
-          <p><strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href="#editor">Editor auf dieser Seite</a> (oder im <a href="../../../config/editor.html#de">Editor mit allen Dateien</a>), und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.</p>
+          <p><strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href="#editor">Editor auf dieser Seite</a>, und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.</p>
           <p><strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht. Ein Gerät mit TPM 2.0 speichert ihn verschlüsselt, eine ausgebaute Festplatte verrät ihn also nicht.</p>
           <p class="without"><b>Ohne die Datei:</b> Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an, lässt sich weder ansehen, steuern, sperren noch schalten und zeigt keine Anzeige.</p>
         </div>
@@ -171,7 +171,7 @@
   &quot;private_key&quot;: &quot;generate-me&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser. Alle Dateien auf einmal: der <a href="../../../config/editor.html#de">Editor mit allen Dateien</a>.</p>
+        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="classroom"></div>
       </div>
     </section>

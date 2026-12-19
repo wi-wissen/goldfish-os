@@ -69,7 +69,6 @@
           <li><a href="../config/netdrives/"><code>netdrives.json</code></a></li>
           <li><a href="../config/classroom/"><code>classroom.json</code></a></li>
           <li><a href="../config/server/"><code>server.json</code></a></li>
-          <li><a href="../config/editor.html#en">Editor</a></li>
         </ul>
       </div>
       <div class="docs-group">
@@ -87,6 +86,7 @@
           <li><a href="../server/cache/">Cache updates</a></li>
           <li><a href="../server/accounts/">Accounts and passwords</a></li>
           <li><a href="../server/folders/">Folders and files</a></li>
+          <li><a href="../server/beste-schule/">Import from beste.schule</a></li>
           <li><a href="../server/backup/">Backup</a></li>
         </ul>
       </div>
@@ -173,7 +173,7 @@
           <li class="card text-only" id="settings">
             <div>
               <h3>Put your settings on the stick <span class="optional">Optional</span></h3>
-              <p>The settings for the devices are small text files on the GOLDFISH drive, one per topic: <code>admin.json</code> for the admin password, <code>network.json</code> for the Wi-Fi and its password, <code>desktop.json</code> for bookmarks and wallpaper, <code>rooms.json</code> for the rooms and their printers and a few more. The folder <code>examples</code> on the drive has one example of each: copy the ones you need to the top of the drive and fill them in with Notepad, TextEdit or any other text editor, or with the <a href="../config/editor.html#en">configuration editor</a> in the browser (also on the stick as <code>examples/config-editor.html</code>), which checks them as the installer does.</p>
+              <p>The settings for the devices are small text files on the GOLDFISH drive, one per topic: <code>admin.json</code> for the admin password, <code>network.json</code> for the Wi-Fi and its password, <code>desktop.json</code> for bookmarks and wallpaper, <code>rooms.json</code> for the rooms and their printers and a few more. The folder <code>examples</code> on the drive has one example of each: copy the ones you need to the top of the drive and fill them in with Notepad, TextEdit or any other text editor, or with the editor on each <a href="../config/">file's page</a> (all files at once, without a network: <code>examples/config-editor.html</code> on the stick), which checks them as the installer does.</p>
               <p>Every file is optional. Without <code>admin.json</code>, the installer asks for the admin password on every device; without <code>network.json</code>, the devices use a cable only. The installer checks every file before it erases anything and names the file, the line and the problem. The passwords live only on the stick and on the devices, never in the repository: keep the stick in a safe place.</p>
               <p><a href="../config/">All files, keys and examples: the configuration files</a></p>
             </div>
