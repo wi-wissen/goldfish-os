@@ -41,6 +41,14 @@ and README.md, "The configuration package"). Run as root.
                                          has FINGERPRINT; the server's admin
                                          password on stdin
                                          (server/goldfish-server-client pair)
+    goldfish-apply-setup --server COMMAND [ARG...]
+                                         the school server's actions on the
+                                         page Server of Device setup:
+                                         distribute on|off, change ADDRESS
+                                         FINGERPRINT, change --cancel,
+                                         backup (archive on stdout), restore
+                                         (archive on stdin)
+                                         (server/goldfish-server-admin)
 
 What a topic does when it is in the package, and what its default is (the
 state after --reset, or when the installer's package has no such file):
@@ -56,7 +64,9 @@ state after --reset, or when the installer's package has no such file):
                     one device, "Read from stick" is for many.
     admin.json      the admin password (account admin, created if missing,
                     and the boot menu password). Never stored; a missing
-                    file keeps what the device has.
+                    file keeps what the device has. From a school server:
+                    the account's password hash and the boot menu's hash
+                    instead of the password.
     network.json    the Wi-Fi connection goldfish-wifi with its password
                     (wifi.password; without it the saved password of the
                     connection is kept); without "wifi": none (cable only).
@@ -149,6 +159,8 @@ RESETTABLE = ("apps", "desktop", "rooms", "netdrives", "classroom")
 # The device side of the school server (server/); missing in an image built
 # without it.
 SERVER_CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
+SERVER_ADMIN = "/usr/libexec/goldfish-server/goldfish-server-admin"
+SERVER_COMMANDS = ("distribute", "change", "backup", "restore")
 # The roles of this device (school server, cache), world-readable.
 SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
 
@@ -176,7 +188,7 @@ def check_state(package):
     """Checks that need the device's state (a package is checked file by
     file when it is read). Raises SetupError."""
     admin = package.get("admin", {})
-    if not admin.get("password") and not user_exists(ADMIN_USER):
+    if not admin.get("password") and not admin.get("password_hash") and not user_exists(ADMIN_USER):
         raise SetupError("admin.json: \"password\" is needed to create the admin account.")
     wifi = package.get("network", {}).get("wifi")
     if wifi and "password" not in wifi and not os.path.exists(WIFI_CONNECTION):
@@ -260,7 +272,9 @@ def role_only(stick_device):
     return device
 
 
-def set_admin(password):
+def set_admin(password, password_hash=None):
+    """The admin account with PASSWORD, or with PASSWORD_HASH (a school
+    server's hash, chpasswd -e); both go on stdin."""
     if not user_exists(ADMIN_USER):
         # Home under /var/home (Fedora's useradd default); wheel gives sudo.
         run("useradd", "--create-home", "--groups", "wheel", "--comment", "Admin", ADMIN_USER)
@@ -270,6 +284,9 @@ def set_admin(password):
     if password:
         run("chpasswd", stdin=f"{ADMIN_USER}:{password}\n")
         print(f"Password of {ADMIN_USER} set.")
+    elif password_hash:
+        run("chpasswd", "--encrypted", stdin=f"{ADMIN_USER}:{password_hash}\n")
+        print(f"Password of {ADMIN_USER} set (the school server's hash).")
 
 
 def write_boot_file(path, text):
@@ -311,8 +328,21 @@ def set_boot_menu_password(password):
         match = re.search(r"grub\.pbkdf2\.sha512\.\S+", result.stdout)
         if not match:
             raise SetupError("grub2-mkpasswd-pbkdf2 did not return a password hash")
-        write_boot_file(GRUB_USER_CFG, f"GRUB2_PASSWORD={match.group(0)}\n")
     except (OSError, SetupError, subprocess.CalledProcessError) as error:
+        detail = error if not isinstance(error, subprocess.CalledProcessError) else \
+            f"{error.cmd[0]} failed (exit status {error.returncode})"
+        warn(f"the boot menu password could not be set ({detail}). "
+             "Set the admin password again in Device setup.")
+        return
+    set_boot_menu_hash(match.group(0))
+
+
+def set_boot_menu_hash(boot_hash):
+    """Write the boot menu's PBKDF2 hash (see set_boot_menu_password); only
+    warns on failure."""
+    try:
+        write_boot_file(GRUB_USER_CFG, f"GRUB2_PASSWORD={boot_hash}\n")
+    except (OSError, subprocess.CalledProcessError) as error:
         detail = error if not isinstance(error, subprocess.CalledProcessError) else \
             f"{error.cmd[0]} failed (exit status {error.returncode})"
         warn(f"the boot menu password could not be set ({detail}). "
@@ -634,12 +664,15 @@ def apply(package, package_dir, reset=(), first_boot=False):
     names (the wallpaper)."""
     check_state(package)
     admin_password = package.get("admin", {}).get("password", "")
+    admin_hash = package.get("admin", {}).get("password_hash", "")
     if "device" in package:
         apply_device(package["device"])
-    if admin_password or not user_exists(ADMIN_USER):
-        set_admin(admin_password)
+    if admin_password or admin_hash or not user_exists(ADMIN_USER):
+        set_admin(admin_password, admin_hash)
     if admin_password:
         set_boot_menu_password(admin_password)
+    elif package.get("admin", {}).get("boot_hash"):
+        set_boot_menu_hash(package["admin"]["boot_hash"])
     if "network" in package:
         apply_network(package["network"])
     if "apps" in package or "apps" in reset:
@@ -835,6 +868,13 @@ def main(args):
             apply({}, CONFIG_DIR, reset=args[1:])
         elif args == ["--authorize"]:
             return 0
+        elif len(args) >= 2 and args[0] == "--server":
+            if not os.path.exists(SERVER_ADMIN):
+                raise SetupError("this image has no school server part")
+            if args[1] not in SERVER_COMMANDS:
+                raise SetupError(f"unknown server command {args[1]}")
+            # stdin and stdout (the backup archive) go straight through.
+            os.execv(SERVER_ADMIN, [SERVER_ADMIN, *args[1:]])
         elif len(args) == 3 and args[0] == "--pair-server":
             pair_server(args[1], args[2], sys.stdin.readline().rstrip("\n"))
             return 0
