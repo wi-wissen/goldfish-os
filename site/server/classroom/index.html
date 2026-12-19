@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/server/classroom/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Classroom by sign-in and switching devices – Goldfish OS</title>
+  <meta name="description" content="With the school server of Goldfish OS teachers open the app Klassenraum with their sign-in, and the admin switches devices on and off or restarts them from the device list.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/server/classroom/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/classroom/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/classroom/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/classroom/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/server/classroom/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Classroom <em>by sign-in</em>.</h1>
+      <p class="lead">With a school server the school key stays on the server. Teachers no longer need the admin password, and the admin switches the devices from the desk.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../../server/">Overview</a></li>
+          <li><a href="../../server/connect/">Set up, connect devices</a></li>
+          <li><a href="../../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/classroom/" aria-current="page">Classroom by sign-in, switching devices</a></li>
+          <li><a href="../../server/backup/">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="teachers" aria-labelledby="teachers-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">In the lesson</span>
+          <h2 id="teachers-title">The classroom app for teachers</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card text-only" id="key">
+            <div>
+              <h3>The school key onto the server <span class="optional">Admin, once</span></h3>
+              <p>Read <a href="../../config/classroom/"><code>classroom.json</code></a> on the school server (<em>Vom Stick einlesen</em>). The other devices get what they need from the server; the key itself stays there.</p>
+            </div>
+          </li>
+          <li class="card" id="open">
+            <div>
+              <h3>Sign in, open Klassenraum</h3>
+              <p>Sign in to <strong>Meine Dateien</strong> as a teacher, then open <strong>Klassenraum</strong>: the screens of the room appear, without the admin password.</p>
+              <p>This holds until sign-out, at most until midnight. Pupils never get the permission.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/classroom-teacher-1180.webp" data-zoom="server">
+                <img src="../../img/server/classroom-teacher-800.webp" srcset="../../img/server/classroom-teacher-480.webp 480w, ../../img/server/classroom-teacher-800.webp 800w, ../../img/server/classroom-teacher-1180.webp 1180w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="183" loading="lazy" alt="The app Klassenraum on the device of a signed-in teacher: the screens of two devices of room r12, at the top the buttons Alle entsperren and Alle sperren.">
+              </a>
+              <figcaption><em>Klassenraum</em>, opened by sign-in.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="lock">
+            <div>
+              <h3>Lock as usual</h3>
+              <p><em>Alle sperren</em> (lock all) locks the screens of the class. Everything else is under <a href="../../classroom/">Classroom management</a>.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../img/server/classroom-locked-1000.webp" data-zoom="server">
+                <img src="../../img/server/classroom-locked-800.webp" srcset="../../img/server/classroom-locked-480.webp 480w, ../../img/server/classroom-locked-800.webp 800w, ../../img/server/classroom-locked-1000.webp 1000w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="800" height="384" loading="lazy" alt="The screen of a device of the class: a lock and the text Bildschirm ist gesperrt (screen is locked).">
+              </a>
+              <figcaption>On the devices of the class.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="power" aria-labelledby="power-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">For admins</span>
+          <h2 id="power-title">Switch devices from the list</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="menu">
+            <div>
+              <h3>A device's menu</h3>
+              <p>In the app <strong>Schulserver</strong>, page <em>Geräte</em>, at the end of the row: <em>Einschalten</em> (switch on), <em>Neu starten</em> (restart), <em>Ausschalten</em> (switch off) and <em>Update jetzt laden</em> (load update now).</p>
+              <p>The menu in the bar at the top is for all devices shown, for example one room.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/power-menu-990.webp" data-zoom="server">
+                <img src="../../img/server/power-menu-800.webp" srcset="../../img/server/power-menu-480.webp 480w, ../../img/server/power-menu-800.webp 800w, ../../img/server/power-menu-990.webp 990w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="339" loading="lazy" alt="The page Geräte of the app Schulserver with a device&#x27;s menu open: Einschalten, Neu starten, Ausschalten, Update jetzt laden.">
+              </a>
+              <figcaption>The menu at the end of the row.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="notice">
+            <div>
+              <h3>The device announces it</h3>
+              <p>Before a restart or switching off the device shows a notice for 60 seconds: time to save.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/power-notice-540.webp" data-zoom="server">
+                <img src="../../img/server/power-notice-540.webp" srcset="../../img/server/power-notice-480.webp 480w, ../../img/server/power-notice-540.webp 540w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="540" height="130" loading="lazy" alt="Notification on the device: Neustart in 60 Sekunden. Bitte die Arbeit speichern (restart in 60 seconds, please save your work).">
+              </a>
+              <figcaption>The notification on the device.</figcaption>
+            </figure>
+          </li>
+        </ol>
+        <div class="callout">
+          <p>Switching on needs Wake-on-LAN in the device's firmware and a network cable. Everything works only for devices in the server's network.</p>
+        </div>
+        <p class="note">Next: <a href="../../server/backup/">Backup</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/server/classroom/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
