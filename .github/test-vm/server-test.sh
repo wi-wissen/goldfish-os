@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# VM test of the school server (server/), stage S1 of docs/SPEC.md: roles,
-# pairing, inventory. Called by .github/workflows/test-vm.yml (job
+# VM test of the school server (server/), stages S1 and S4 of docs/SPEC.md:
+# roles, pairing, inventory; accounts, folders, passwords. Called by .github/workflows/test-vm.yml (job
 # "server") on a runner with KVM.
 #
 #   server-test.sh IMAGE WORKDIR
@@ -36,6 +36,8 @@
 #   8. server.json without "server": the device pairs with the VM where
 #      Schulserver is switched on; with a second such VM (r13-01) it pairs
 #      with neither and Device setup says so
+#   9.-21. accounts, groups, folders, files and passwords (stage S4), see
+#      server-accounts-test.sh
 #
 # Test-only changes as in migration-test.sh: serial console, SSH, the apps
 # are not installed. Screenshots and logs end up in WORKDIR/artifacts.
@@ -238,6 +240,8 @@ start_vm() {
         -device virtio-vga,xres=1920,yres=1080 -display none \
         -serial file:"$artifacts/serial-$1.log" \
         -monitor unix:"$work/monitor-$1.sock",server,nowait \
+        -qmp unix:"$work/qmp-$1.sock",server,nowait \
+        -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0 \
         -pidfile "$work/qemu-$1.pid" -daemonize
 }
 
@@ -475,5 +479,10 @@ sleep 10
 screenshot device device-setup-two-servers.png
 gui_stop device goldfish-test-setup
 pass "two switched-on school servers with the key (r12-01, r13-01): the device pairs with neither and Device setup says \"$(device_status | jq -r .last_error)\" (device-setup-two-servers.png)"
+
+# --- 9. to 21. Accounts, folders, passwords (stage S4) -------------------------------------
+
+# shellcheck source=server-accounts-test.sh
+source "$(dirname "$0")/server-accounts-test.sh"
 
 echo "All school server checks passed (${passes} PASS)."
