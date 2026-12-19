@@ -41,7 +41,9 @@ update_check() { # FILE: the device's update check, with the pairing, report and
     local since
     since=$(vm_ssh device "date '+%Y-%m-%d %H:%M:%S'")
     vm_root device "timeout 900 systemctl start goldfish-update-check.service" > "$artifacts/$1" 2>&1 || true
-    vm_root device "journalctl --no-pager -o cat -u goldfish-update-check.service --since '$since'" >> "$artifacts/$1" 2>&1 || true
+    # The check may have brought the server's admin password (check 9).
+    vm_root device "journalctl --no-pager -o cat -u goldfish-update-check.service --since '$since'" >> "$artifacts/$1" 2> /dev/null ||
+        vm_root_as "$new_password" device "journalctl --no-pager -o cat -u goldfish-update-check.service --since '$since'" >> "$artifacts/$1" 2>&1 || true
 }
 update_check_as() { # PASSWORD FILE
     local admin_password=$1
