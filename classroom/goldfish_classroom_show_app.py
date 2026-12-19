@@ -2,10 +2,11 @@
 teacher's own screen on the devices of the room. Used by the window
 (ClassroomWindow, attribute "shows").
 
-Header bar, "Geräte", for all devices: Bildschirm zeigen (full screen: the
-devices show nothing else and take no input, as when locked), Im Fenster
-zeigen (a window the pupil can move, shrink or close), and while it is
-shown Zeigen beenden instead. The tile's menu and the large view's menu
+For all devices, in the pane "Alle Geräte" (Zeigen als Vollbild or Fenster,
+then Bildschirm zeigen; goldfish_classroom_sidebar.py) or the header's menu
+"Geräte": Bildschirm zeigen (full screen: the devices show nothing else and
+take no input, as when locked), Im Fenster zeigen (a window the pupil can
+move, shrink or close), and while it is shown Zeigen beenden instead. The tile's menu and the large view's menu
 have the same for one device. A tile whose device shows the screen has a
 mark; the app itself has no banner (the taskbar says it, see below).
 
@@ -131,6 +132,7 @@ class ShowControls:
         self.actions["end"].set_enabled(active)
         if self.showing.get_state().get_boolean() != active:
             self.showing.set_state(GLib.Variant("b", active))
+        self.window.sidebar.refresh_soon()
         for device in self.devices():
             if device.tile:
                 device.tile.update()
@@ -295,7 +297,13 @@ class ShowControls:
         return True
 
     def on_state(self, device, header):
+        before = device.shown
         device.shown = header.get("shown") if header.get("shown") in gc.SHOW_MODES else ""
+        if before == WINDOW and not device.shown and device.show == WINDOW and device.show_sent == WINDOW:
+            # The pupil closed the window. The device says so in its state
+            # at once; "showclosed" follows only when the connection that
+            # carried the picture has ended, which can take a while.
+            self.stop([device])
 
     def on_connected(self, device):
         """A device joined the room or came back."""
