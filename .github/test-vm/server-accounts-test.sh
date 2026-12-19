@@ -226,7 +226,7 @@ vm_root server "runuser -u schule -- cat /var/lib/goldfish-server/accounts.json"
 rules445() { vm_root "$1" "firewall-cmd --zone=goldfish --list-rich-rules | grep -c 'port=\"445\"' || true"; }
 [ "$(rules445 server)" = 5 ] || fail "the server does not open 445/tcp for the five private networks ($(rules445 server) rules)"
 [ "$(rules445 device)" = 0 ] || fail "the device (no server role) opens 445/tcp"
-vm_root device "grep -q 445 /usr/lib/firewalld/zones/goldfish.xml /etc/firewalld/zones/goldfish.xml" && fail "445 is in the zone goldfish of the image"
+vm_root device "grep -q 'port=\"445\"' /usr/lib/firewalld/zones/goldfish.xml /etc/firewalld/zones/goldfish.xml" && fail "445 is in the zone goldfish of the image"
 pass "Samba runs in the Samba project's container (${pinned##*@}), port 445 open on the server only (5 runtime rules, none on the device, not in the image's zone); accounts.json and the Samba configuration root 0600, not readable by schule"
 
 # --- 10. CSV import -------------------------------------------------------------------------
