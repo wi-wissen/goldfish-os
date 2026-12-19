@@ -121,6 +121,8 @@ work=$2
 artifacts=$work/artifacts
 mkdir -p "$artifacts"
 here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=shell-crash.sh
+source "$here/shell-crash.sh"
 
 registry_host=localhost:5000          # the registry as the runner sees it
 registry_guest=10.0.2.2:5000          # the same registry as the VM sees it (QEMU user network)
@@ -290,21 +292,39 @@ check_desktop_start() {
 
 # Waits until schule has an active graphical session with a running GNOME
 # Shell, then checks that it started on the desktop (check_desktop_start).
+# A crash of schule's GNOME Shell fails with the crash (check_shell_crash).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     while [ $SECONDS -lt $deadline ]; do
+        check_shell_crash
         session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Type --value)" = wayland ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Active --value)" = yes ] &&
             vm_ssh pgrep -u schule -x gnome-shell > /dev/null; then
             vm_ssh loginctl show-session "$session"
+            check_shell_crash
             check_desktop_start
             return 0
         fi
         sleep 5
     done
-    fail "schule did not reach a graphical session within 5 minutes"
+    desktop_timeout_report
+}
+
+# Saves what is needed to find out why schule has no graphical session (the
+# whole journal of this boot, the sessions, the state of the units, a
+# screenshot) and fails with a summary of the state found.
+desktop_timeout_report() {
+    local sessions shell jobs failed
+    screenshot no-desktop.png || true
+    vm_root "journalctl --no-pager -o short-monotonic -b" > "$artifacts/no-desktop-journal.log" 2>&1 || true
+    sessions=$(vm_ssh "loginctl list-sessions --no-legend" 2>&1 | tr '\n' ';' || true)
+    shell=$(vm_ssh "pgrep -a -u schule -f 'gnome-shell|gnome-session'" 2>&1 | tr '\n' ';' || true)
+    jobs=$(vm_root "systemctl list-jobs --no-legend" 2>&1 | tr '\n' ';' || true)
+    failed=$(vm_root "systemctl --failed --no-legend --plain" 2>&1 | awk '{print $1}' | tr '\n' ' ' || true)
+    vm_root "coredumpctl --no-pager list" > "$artifacts/no-desktop-coredumps.txt" 2>&1 || true
+    fail "schule did not reach a graphical session within 5 minutes; sessions: ${sessions:-none}; schule's shell processes: ${shell:-none}; open systemd jobs: ${jobs:-none}; failed units: ${failed:-none} (no-desktop.png, no-desktop-journal.log, no-desktop-coredumps.txt)"
 }
 
 # Opens Device Info in the session of schule, takes a screenshot, closes it.
@@ -509,8 +529,12 @@ finish() {
         > "$artifacts/journal-goldfish.log" 2>&1 || true
     vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-schule.log" 2>&1 || true
     vm_root "coredumpctl --no-pager list" > "$artifacts/coredumps.txt" 2>&1 || true
+    # A crash of schule's GNOME Shell after the last login fails the run too.
+    local crash_check=0
+    (check_shell_crash) || crash_check=1
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
     report_failed_checks
+    [ "$crash_check" -eq 0 ] || exit 1
 }
 trap finish EXIT
 
@@ -1304,18 +1328,21 @@ vm_root "firewall-cmd --get-default-zone; firewall-cmd --list-all; firewall-cmd 
     fail "the firewall allows other services than dhcpv6-client, goldfish-localsend, mdns (and the test's ssh)"
 [ "$(vm_root "firewall-cmd --list-ports")" = "7236/tcp 7250/tcp" ] || fail "the firewall opens other ports than 7236/tcp and 7250/tcp"
 rich_rules=$(vm_root "firewall-cmd --list-rich-rules")
-# Five for Chromecast, five for the classroom management (47100/tcp, classroom/).
-if [ "$(grep -c . <<< "$rich_rules")" != 10 ] ||
-    grep -v -e 'port port="32768-60999" protocol="tcp" accept' -e 'port port="47100" protocol="tcp" accept' <<< "$rich_rules" ||
-    [ "$(grep -c 'port port="47100" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
-    fail "the firewall has other rules than the five for Chromecast and the five for the classroom management"
+# Five for Chromecast, five for the classroom management (47100/tcp,
+# classroom/), five for the school server (47110/tcp, server/).
+if [ "$(grep -c . <<< "$rich_rules")" != 15 ] ||
+    grep -v -e 'port port="32768-60999" protocol="tcp" accept' -e 'port port="47100" protocol="tcp" accept' \
+        -e 'port port="47110" protocol="tcp" accept' <<< "$rich_rules" ||
+    [ "$(grep -c 'port port="47100" protocol="tcp" accept' <<< "$rich_rules")" != 5 ] ||
+    [ "$(grep -c 'port port="47110" protocol="tcp" accept' <<< "$rich_rules")" != 5 ]; then
+    fail "the firewall has other rules than the five for Chromecast, the classroom management and the school server"
 fi
 [ "$(vm_root_succeeds "grep -q ssh /usr/lib/firewalld/zones/goldfish.xml")" = no ] || fail "the image's zone goldfish allows ssh"
 [ "$(vm_root "ls /etc/firewalld/zones")" = goldfish.xml ] || fail "/etc/firewalld/zones has other files than the test's goldfish.xml"
 vm_root "firewall-cmd --info-service=goldfish-localsend" | grep -q "ports: 53317/tcp 53317/udp" ||
     fail "the LocalSend service does not open 53317/tcp and 53317/udp"
 [ "$(vm_root "firewall-cmd --zone=P2P-WiFi-Display --list-ports")" = 7236/tcp ] || fail "the zone P2P-WiFi-Display is missing"
-pass "check 13: default zone goldfish allows exactly dhcpv6-client, mdns, goldfish-localsend (53317/tcp+udp), 7236/tcp, 7250/tcp, the Chromecast range and the classroom management's 47100/tcp from private networks; P2P-WiFi-Display exists"
+pass "check 13: default zone goldfish allows exactly dhcpv6-client, mdns, goldfish-localsend (53317/tcp+udp), 7236/tcp, 7250/tcp, the Chromecast range, the classroom management's 47100/tcp and the school server's 47110/tcp from private networks; P2P-WiFi-Display exists"
 # rpm answers in the system language, so only its exit code is used.
 for package in gnome-remote-desktop gnome-user-share rygel; do
     [ "$(vm_root_succeeds "rpm -q --quiet ${package}")" = no ] || fail "${package} is installed"
@@ -1409,7 +1436,14 @@ for app in "${app_ids[@]}"; do
     done
     running=$(as_schule "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
     echo "${app}: screen changed ${changed}; running: ${running}"
-    grep -qw "$app" <<< "$running" || fail "${app} is not running after the start"
+    if ! grep -qw "$app" <<< "$running"; then
+        # Name the cause: the app's exit status and the line of its crash
+        # (signal, the assertion it aborted on) from the journal.
+        app_unit="goldfish-test-app-${app//./-}.service"
+        app_exit=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -F '${app_unit}: Main process exited' | tail -n 1" || true)
+        app_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -E 'Assertion|Aborting|dumped core' | tail -n 2 | tr '\\n' ' '" || true)
+        fail "${app} is not running after the start; ${app_exit:-no exit status found}; ${app_abort:-no crash in the journal}"
+    fi
     awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' || fail "${app} did not show a window (app-${app}.png)"
     close_app "$app"
 done
@@ -2529,6 +2563,9 @@ for _ in $(seq 10); do
 done
 vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
 grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
+# The status rows as the window reports them (test hook), next to the OCR
+# text: tesseract sometimes drops a whole line of the screenshot.
+check_text+=$'\n'$(vm_root "jq -r '.rows // {} | .[]' /var/tmp/goldfish-info-report.json 2> /dev/null" || true)
 grep -q "Update bereit" <<< "$check_text" || fail "Device Info does not show the staged update after the check (device-info-check.png)"
 grep -q -E "Alle sind aktuell|aktualisiert" <<< "$check_text" || fail "Device Info does not show the result of the app update (device-info-check.png)"
 pass "check 23: Device Info shows the button and the result in German: system update ready, apps up to date or updated (device-info-check.png)"

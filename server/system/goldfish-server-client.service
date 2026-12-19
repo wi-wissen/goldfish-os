@@ -1,0 +1,16 @@
+# The device side of the school server at every boot, once the network is
+# up: a device with the school's key (server.json) that is not paired yet
+# pairs with the school server; a paired device reports its inventory.
+# Does nothing on a device without server.json and pairing.
+[Unit]
+Description=Pair with and report to the Goldfish OS school server
+Wants=network-online.target
+After=network-online.target goldfish-firstboot-setup.service goldfish-device-config.service avahi-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish-server/goldfish-server-client report
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

@@ -22,7 +22,9 @@ fails on any difference:
 - a ZIP the page builds holds the files unchanged;
 - a school key the page generates (classroom.json, Web Crypto in Node) is
   read by ssh-keygen, which derives the same public key, and the page's
-  fingerprint is ssh-keygen's.
+  fingerprint is ssh-keygen's;
+- a pairing key the page generates (server.json) is 32 bytes in base64
+  and passes the checks.
 
 It also checks that the editor makes no request of any kind: no external
 script, style, font or picture in site/config/editor.html, no network call
@@ -187,6 +189,17 @@ CASES = [
                          ' {"name": "i", "url": "dav://h:8080/{user}/"}, {"name": "j", "url": "SMB://H/{user}$"},'
                          ' {"name": "k", "url": "smb:///x"}, {"name": "l", "url": "smb://h/x\\u2003"}]}]')),
     ("netdrives.json", j('[{"name": "S", "domain": "' + "d" * 65 + '", "drives": [{"name": "a", "url": "smb://h/a"}]}]')),
+    # server.json
+    ("server.json", j('{"version": 1, "key": "generate-me", "server": "r12-01"}')),
+    ("server.json", j('{"version": 1, "key": "' + "A" * 43 + '="}')),
+    ("server.json", j('{"version": 1, "key": " ' + "q3J0Xo8m2v1cW9yZbT5nLr6uE4aK7sPdH0fGjMiNlOw=" + '\\n", "server": " R12-01 "}')),
+    ("server.json", j('{"version": 1, "key": "OurSchool2026"}')),
+    ("server.json", j('{"version": 1, "key": "' + "A" * 44 + '"}')),
+    ("server.json", j('{"version": 1, "key": 5, "server": "r12"}')),
+    ("server.json", j('{"version": 1, "server": "r12-01"}')),
+    ("server.json", j('{"version": 1, "key": "' + "A" * 43 + '=", "server": "r 12-01", "caches": []}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "server": true, "cache": false}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "server": "yes", "cache": 1}')),
     # classroom.json (keys made here, see KEYS below)
     ("classroom.json", j('{"version": 1, "private_key": "generate-me"}')),
     ("classroom.json", j('{"version": 1, "private_key": " generate-me\\n"}')),
@@ -368,7 +381,8 @@ const uris = JSON.parse(fs.readFileSync(urisFile, "utf8")).map((value) => C.prin
     const key = await C.generateSchoolKey(globalThis.crypto);
     keys.push([key, await C.schoolKeyFingerprint(globalThis.crypto, key)]);
   }
-  process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, uris, keys }));
+  const pairing = [0, 1, 2].map(() => C.generatePairingKey(globalThis.crypto));
+  process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, uris, keys, pairing }));
 })().catch((error) => { console.error(error); process.exit(1); });
 """
 
@@ -474,6 +488,15 @@ for key, fingerprint in result["keys"]:
         problems.append(f"the page shows the fingerprint {fingerprint}, ssh-keygen {listed.stdout.split()[1]}")
     if expected:
         problems.append(f"the checks refuse a key the page generates: {plain(expected)}")
+
+# The pairing keys of server.json the page generates: 32 random bytes each.
+pairing = result["pairing"]
+if len(set(pairing)) != len(pairing):
+    problems.append(f"the page generates the same pairing key twice: {pairing}")
+for key in pairing:
+    expected, _ = python_problems("server", "server.json", j(json.dumps({"version": 1, "key": key})))
+    if len(base64.b64decode(key)) != 32 or expected:
+        problems.append(f"the checks refuse a pairing key the page generates: {key} {plain(expected) if expected else ''}")
 
 def uri_problems(uri):
     rooms = {"version": 1, "printers": [{"name": "P", "uri": uri}]}

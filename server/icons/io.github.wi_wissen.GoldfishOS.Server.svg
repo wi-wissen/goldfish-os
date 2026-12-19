@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- The school server: a server cabinet in navy with orange lights. -->
+  <rect x="24" y="12" width="80" height="104" rx="10" fill="#1B2B4B"/>
+  <rect x="34" y="24" width="60" height="22" rx="4" fill="#F2F4F8"/>
+  <rect x="34" y="53" width="60" height="22" rx="4" fill="#F2F4F8"/>
+  <rect x="34" y="82" width="60" height="22" rx="4" fill="#F2F4F8"/>
+  <circle cx="82" cy="35" r="4" fill="#F5821F"/>
+  <circle cx="82" cy="64" r="4" fill="#FFB000"/>
+  <circle cx="82" cy="93" r="4" fill="#F5821F"/>
+  <rect x="42" y="33" width="26" height="4" rx="2" fill="#1B2B4B"/>
+  <rect x="42" y="62" width="26" height="4" rx="2" fill="#1B2B4B"/>
+  <rect x="42" y="91" width="26" height="4" rx="2" fill="#1B2B4B"/>
+</svg>

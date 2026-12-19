@@ -49,6 +49,7 @@ on:
     paths:
       - "installer/**"
       - ".github/test-stick/**"
+      - ".github/test-vm/shell-crash.sh"
       - ".github/workflows/build-stick.yml"
       - "site/config/editor.html"
       - "build/check-config-editor.py"

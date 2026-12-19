@@ -20,13 +20,17 @@ server) can carry topics an older image does not know yet.
     classroom.json  the school's key of the classroom management (an
                     OpenSSH Ed25519 private key without passphrase); kept on
                     the device readable by root only
+    server.json     the school server (or a cache) this device pairs with:
+                    its kind, address and the SHA-256 fingerprint of its
+                    certificate (see
+                    server/); kept on the device, never distributed
 
 Where packages come from: the GOLDFISH drive of the installer stick (the
 installer checks every file before it erases the disk), the first-boot
 directory the installer leaves (/var/lib/goldfish/setup/), and "Read from
 stick" in Device setup. The applied files, without admin.json and without
 the Wi-Fi password, are kept in /etc/goldfish/config/ in the same format
-(classroom.json with mode 0600).
+(classroom.json and server.json with mode 0600).
 
 The files are often edited on Windows: UTF-8 with or without a byte order
 mark, UTF-16 with a byte order mark ("Unicode" in Notepad) and CRLF line
@@ -53,10 +57,10 @@ IMAGE_APP_LIST = "/usr/share/goldfish/flatpaks.list"
 VERSION = 1
 WALLPAPER_MAX_BYTES = 20 * 1024 * 1024
 
-TOPICS = ("device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom")
+TOPICS = ("device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server")
 # Topics written to CONFIG_DIR (admin never is; network without the Wi-Fi
 # password, see stored_network; classroom readable by root only).
-STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives", "classroom")
+STORED_TOPICS = ("device", "network", "apps", "desktop", "rooms", "netdrives", "classroom", "server")
 # The roles of device.json: "teacher" marks the teacher PC of a room
 # (classroom management without a password, not shown to others).
 ROLES = ("teacher", "pupil")
@@ -72,6 +76,11 @@ EXAMPLE_SCHOOL_KEY = "generate-me"
 NAME_PART = re.compile(r"^[a-z0-9]+$")
 APP_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$")
 QUEUE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+# server.json: the school's pairing key (32 random bytes in base64, made by
+# the configuration editor or "openssl rand -base64 32") and the device
+# name of the school server (<room>-<number>).
+PAIRING_KEY = re.compile(r"^[A-Za-z0-9+/]{43}=$")
+SERVER_NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
 DOMAIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -315,7 +324,10 @@ class Checker:
 
 
 def check_device(c, obj):
-    c.keys((), obj, ("version", "room", "number", "role", "login"), ("room", "number"))
+    c.keys((), obj, ("version", "room", "number", "role", "login", "cache", "server"), ("room", "number"))
+    for key in ("cache", "server"):
+        if key in obj:
+            c.is_type((key,), obj[key], bool)
     role = c.text((), obj, "role")
     if role is not None and role not in ROLES:
         c.add(("role",), f"\"role\" is \"teacher\" or \"pupil\", not \"{role}\".",
@@ -689,9 +701,33 @@ def check_classroom(c, obj):
             c.add(("private_key",), f"\"private_key\": {error.english}", f"\"private_key\": {error.german}")
 
 
+def check_server(c, obj):
+    c.keys((), obj, ("version", "key", "server"), ("key",))
+    key = c.text((), obj, "key")
+    if key is not None and key.strip() == EXAMPLE_SCHOOL_KEY:
+        c.add(("key",), "\"key\" is still the example value. Generate the school's pairing key "
+              "with the configuration editor (\"Generate key\").",
+              "\"key\" ist noch der Beispielwert. Den Verbindungsschlüssel der Schule mit dem "
+              "Konfigurationseditor erzeugen (\"Schlüssel erzeugen\").")
+    elif key is not None and not PAIRING_KEY.match(key.strip()):
+        c.add(("key",), "\"key\" is the school's pairing key: 32 random bytes in base64 (44 characters), "
+              "from the configuration editor or \"openssl rand -base64 32\".",
+              "\"key\" ist der Verbindungsschlüssel der Schule: 32 Zufallsbytes in Base64 (44 Zeichen), "
+              "aus dem Konfigurationseditor oder von \"openssl rand -base64 32\".")
+    server = c.text((), obj, "server")
+    if server is not None and not SERVER_NAME.match(server.strip().lower()):
+        c.add(("server",), "\"server\" is the device name of the school server, for example r12-01.",
+              "\"server\" ist der Gerätename des Schulservers, zum Beispiel r12-01.")
+
+
+def server_name(server):
+    """The school server's device name of server.json, lower case, or ""."""
+    return str((server or {}).get("server", "")).strip().lower()
+
+
 CHECKS = {"device": check_device, "network": check_network, "admin": check_admin,
           "apps": check_apps, "rooms": check_rooms, "netdrives": check_netdrives,
-          "classroom": check_classroom}
+          "classroom": check_classroom, "server": check_server}
 
 
 def check_document(topic, doc, package_dir=None):
@@ -795,6 +831,22 @@ def device_role(config_dir=CONFIG_DIR):
     """"teacher" for the teacher PC of a room, otherwise "pupil"."""
     device = load_applied("device", config_dir) or {}
     return "teacher" if device.get("role") == "teacher" else "pupil"
+
+
+def effective_roles(device, server):
+    """The roles of a device from its device.json and server.json: an
+    explicit "server" or "cache" (true or false, set in Device setup) wins;
+    otherwise the device named "server" in server.json is the school
+    server. SERVER is None where server.json is missing (or not readable:
+    it is root's)."""
+    device, server = device or {}, server or {}
+    room = str(device.get("room", "")).strip().lower()
+    number = str(device.get("number", "")).strip().lower()
+    rule_server = bool(room) and server_name(server) == f"{room}-{number}"
+    roles = {"rule_server": rule_server}
+    roles["server"] = device["server"] if isinstance(device.get("server"), bool) else rule_server
+    roles["cache"] = device.get("cache") is True
+    return roles
 
 
 def device_login(config_dir=CONFIG_DIR):

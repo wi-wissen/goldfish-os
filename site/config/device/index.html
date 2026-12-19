@@ -70,6 +70,7 @@
           <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
           <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
           <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
           <li><a href="../../config/editor.html#en">Editor</a></li>
         </ul>
       </div>
@@ -119,6 +120,8 @@
           <div><dt><code>room</code> <span class="type">text</span></dt><dd>Letters a-z and digits; upper case becomes lower case. <span class="default">Default: required</span></dd></div>
           <div><dt><code>number</code> <span class="type">text</span></dt><dd>Letters a-z and digits; room and number together at most 62 characters. <span class="default">Default: required</span></dd></div>
           <div><dt><code>role</code> <span class="type">text</span></dt><dd><code>"teacher"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href="../../classroom/">classroom management</a> opens without a password, and the device is not shown in it. <code>"pupil"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup. <span class="default">Default: <code>"pupil"</code></span></dd></div>
+          <div><dt><code>server</code> <span class="type">true/false</span></dt><dd><code>true</code> makes the device the <a href="../server/">school server</a>, <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. Easier: the switch <em>Schulserver</em> on the page <em>Server</em> of Device setup. <span class="default">Default: the name in <code>server.json</code></span></dd></div>
+          <div><dt><code>cache</code> <span class="type">true/false</span></dt><dd><code>true</code> gives the device the role cache (switch <em>Updates zwischenspeichern</em> in Device setup) and announces it in the network. <span class="default">Default: <code>false</code></span></dd></div>
           <div><dt><code>login</code> <span class="type">text</span></dt><dd>What the device shows at the start. <code>"automatic"</code> signs the shared account <em>Schule</em> in automatically. <code>"screen"</code> shows the login screen instead: a click on <em>Schule</em> signs in without a password, the admin account and accounts the school added ask for their password. Easier for a device that is already installed: <em>At the start</em> in Device setup. <span class="default">Default: <code>"automatic"</code></span></dd></div>
         </dl>
       </div>

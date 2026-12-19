@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- A door in its frame (Goldfish OS, Device setup: Rooms). Drawn for this
+       project in the style of the GNOME symbolic icons; no door icon exists
+       in Adwaita or the GNOME icon library. -->
+  <path fill="#2e3436" d="M3 1v13H1v1h14v-1h-2V1zm1 1h8v12H4z"/>
+  <path fill="#2e3436" d="M5 3v11h6V3zm4 5h1v2H9z" fill-rule="evenodd"/>
+</svg>

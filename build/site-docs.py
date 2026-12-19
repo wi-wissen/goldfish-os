@@ -43,7 +43,7 @@ EXAMPLES = os.path.join(REPO, "installer/stick/examples")
 sys.path.insert(0, os.path.join(REPO, "system/usr/lib/goldfish"))
 import goldfish_config  # noqa: E402
 
-TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom"]
+TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server"]
 EDITOR_TEMPLATE = os.path.join(REPO, "build/config-editor.html.in")
 # Pages written by hand (folder under site/ and site/de/, key in the
 # navigation); this script only writes their navigation.
@@ -125,6 +125,8 @@ T["device"] = {
             ("room", "text", "Letters a-z and digits; upper case becomes lower case.", "required"),
             ("number", "text", "Letters a-z and digits; room and number together at most 62 characters.", "required"),
             ("role", "text", "<code>\"teacher\"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href=\"../../classroom/\">classroom management</a> opens without a password, and the device is not shown in it. <code>\"pupil\"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup.", "<code>\"pupil\"</code>"),
+            ("server", "true/false", "<code>true</code> makes the device the <a href=\"../server/\">school server</a>, <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. Easier: the switch <em>Schulserver</em> on the page <em>Server</em> of Device setup.", "the name in <code>server.json</code>"),
+            ("cache", "true/false", "<code>true</code> gives the device the role cache (switch <em>Updates zwischenspeichern</em> in Device setup) and announces it in the network.", "<code>false</code>"),
             ("login", "text", "What the device shows at the start. <code>\"automatic\"</code> signs the shared account <em>Schule</em> in automatically. <code>\"screen\"</code> shows the login screen instead: a click on <em>Schule</em> signs in without a password, the admin account and accounts the school added ask for their password. Easier for a device that is already installed: <em>At the start</em> in Device setup.", "<code>\"automatic\"</code>"),
         ],
     },
@@ -140,6 +142,8 @@ T["device"] = {
             ("room", "Text", "Buchstaben a-z und Ziffern; Großbuchstaben werden klein.", "Pflicht"),
             ("number", "Text", "Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen.", "Pflicht"),
             ("role", "Text", "<code>\"teacher\"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href=\"../../classroom/\">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>\"pupil\"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung.", "<code>\"pupil\"</code>"),
+            ("server", "true/false", "<code>true</code> macht das Gerät zum <a href=\"../server/\">Schulserver</a>, <code>false</code> verhindert, dass es die Rolle über den Namen in <code>server.json</code> übernimmt. Einfacher: der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung.", "der Name in <code>server.json</code>"),
+            ("cache", "true/false", "<code>true</code> gibt dem Gerät die Rolle Zwischenspeicher (Schalter <em>Updates zwischenspeichern</em> in der Geräte-Einrichtung) und meldet es im Netzwerk an.", "<code>false</code>"),
             ("login", "Text", "Was das Gerät beim Start zeigt. <code>\"automatic\"</code> meldet das gemeinsame Konto <em>Schule</em> automatisch an. <code>\"screen\"</code> zeigt stattdessen den Anmeldebildschirm: Ein Klick auf <em>Schule</em> meldet ohne Passwort an, das Admin-Konto und von der Schule angelegte Konten fragen nach ihrem Passwort. Einfacher bei einem schon installierten Gerät: <em>Beim Start</em> in der Geräte-Einrichtung.", "<code>\"automatic\"</code>"),
         ],
     },
@@ -533,6 +537,65 @@ T["classroom"] = {
          '{\n  "version": 1,\n  "private_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample goldfish-classroom"\n}\n'),
         ({"en": "The key copied without its line ends", "de": "Der Schlüssel ohne seine Zeilenenden kopiert"},
          '{\n  "version": 1,\n  "private_key": "-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjE -----END OPENSSH PRIVATE KEY-----"\n}\n'),
+    ],
+}
+
+
+T["server"] = {
+    "en": {
+        "title": "Pairing key of the school server",
+        "lead": "Lets the devices of the school find the school server and pair with it by themselves, and names the device that is the school server.",
+        "purpose": [
+            "The <strong>school server</strong> is a Goldfish device with the role <em>Schulserver</em>. The devices of the school report to it, and its app <strong>Schulserver</strong> lists them (page <em>Geräte</em>, with export as CSV). <code>server.json</code> holds the <strong>pairing key</strong>: <strong>one key for the whole school</strong>, the same on every stick.",
+            "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a> (or in the <a href=\"../editor.html#en\">editor with all files</a>), or with <code>openssl rand -base64 32</code>, and put the same file on every installer stick of the school.",
+            "<strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only. The server never hands the file out.",
+        ],
+        "sections": [
+            ("How the devices pair", [
+                "The device named in <code>server</code> takes the role <em>Schulserver</em> by itself, at its first start and after <strong>Read from stick</strong>. Every other device with the key looks for the school server in the network and pairs with it: both sides prove that they have the key, without sending it. If the server is not there yet, the device tries again at every start and every update check.",
+                "Without <code>server</code> the school server is the device on which the switch <em>Schulserver</em> is turned on in Device setup, and the other devices pair with the one school server in the network that has the key. If two have it, a device pairs with neither and Device setup says so.",
+                "<strong>Without <code>server.json</code>:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, page <em>Server</em>, press <strong>Connect</strong> next to the server and enter the server's admin password. The dialog shows a code; the same code is on the page <em>Server</em> of Device setup on the server.",
+                "The switch <em>Schulserver</em> on the page <em>Server</em> of Device setup overrides <code>server</code> for that one device.",
+            ]),
+        ],
+        "without": "No pairing by key: a device pairs only by hand in Device setup, with the server's admin password, and no device takes the role of the school server by itself.",
+        "keys": [
+            ("key", "text", "The pairing key: 32 random bytes in base64, 44 characters ending in <code>=</code>. <strong>Generate key</strong> in the editor writes it; not the example value <code>generate-me</code>.", "required"),
+            ("server", "text", "The device name of the school server, room and number with a hyphen, for example <code>r12-01</code>. That device takes the role by itself.", "none"),
+        ],
+    },
+    "de": {
+        "title": "Verbindungsschlüssel des Schulservers",
+        "lead": "Lässt die Geräte der Schule den Schulserver finden und sich von selbst mit ihm verbinden, und nennt das Gerät, das der Schulserver ist.",
+        "purpose": [
+            "Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm, und seine App <strong>Schulserver</strong> listet sie auf (Seite <em>Geräte</em>, mit Export als CSV). <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Stick derselbe.",
+            "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> (oder im <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>) oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.",
+            "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen. Der Server gibt die Datei nie weiter.",
+        ],
+        "sections": [
+            ("Wie sich die Geräte verbinden", [
+                "Das in <code>server</code> genannte Gerät übernimmt die Rolle <em>Schulserver</em> von selbst, beim ersten Start und nach <strong>Vom Stick einlesen</strong>. Jedes andere Gerät mit dem Schlüssel sucht den Schulserver im Netzwerk und verbindet sich mit ihm: Beide Seiten weisen nach, dass sie den Schlüssel haben, ohne ihn zu senden. Ist der Server noch nicht da, versucht es das Gerät bei jedem Start und jeder Update-Prüfung erneut.",
+                "Ohne <code>server</code> ist der Schulserver das Gerät, auf dem in der Geräte-Einrichtung der Schalter <em>Schulserver</em> eingeschaltet ist, und die anderen Geräte verbinden sich mit dem einen Schulserver im Netzwerk, der den Schlüssel hat. Haben ihn zwei, verbindet sich ein Gerät mit keinem, und die Geräte-Einrichtung sagt das.",
+                "<strong>Ohne <code>server.json</code>:</strong> als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, Seite <em>Server</em>, neben dem Server <strong>Verbinden</strong> drücken und das Admin-Passwort des Servers eingeben. Der Dialog zeigt einen Code; derselbe Code steht auf der Seite <em>Server</em> der Geräte-Einrichtung des Servers.",
+                "Der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung geht für dieses eine Gerät vor <code>server</code>.",
+            ]),
+        ],
+        "without": "Kein Verbinden per Schlüssel: Ein Gerät verbindet sich nur von Hand in der Geräte-Einrichtung, mit dem Admin-Passwort des Servers, und kein Gerät übernimmt die Rolle des Schulservers von selbst.",
+        "keys": [
+            ("key", "Text", "Der Verbindungsschlüssel: 32 Zufallsbytes in Base64, 44 Zeichen mit <code>=</code> am Ende. <strong>Schlüssel erzeugen</strong> im Editor schreibt ihn; nicht der Beispielwert <code>generate-me</code>.", "Pflicht"),
+            ("server", "Text", "Der Gerätename des Schulservers, Raum und Nummer mit Bindestrich, zum Beispiel <code>r12-01</code>. Dieses Gerät übernimmt die Rolle von selbst.", "keiner"),
+        ],
+    },
+    # The placeholder: a real key is never shown. build/check-config-docs.py
+    # checks this file with a key made for the check in its place.
+    "minimal": '{\n  "version": 1,\n  "key": "generate-me"\n}\n',
+    "mistakes": [
+        ({"en": "The example value instead of a key", "de": "Der Beispielwert statt eines Schlüssels"},
+         '{\n  "version": 1,\n  "key": "generate-me"\n}\n'),
+        ({"en": "A password instead of a generated key", "de": "Ein Passwort statt eines erzeugten Schlüssels"},
+         '{\n  "version": 1,\n  "key": "OurSchool2026"\n}\n'),
+        ({"en": "Only the room as the server's name", "de": "Nur der Raum als Name des Servers"},
+         '{\n  "version": 1,\n  "key": "q3J0Xo8m2v1cW9yZbT5nLr6uE4aK7sPdH0fGjMiNlOw=",\n  "server": "r12"\n}\n'),
     ],
 }
 

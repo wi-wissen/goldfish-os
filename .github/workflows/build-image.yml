@@ -36,6 +36,7 @@ on:
       - "README.md"
       - ".github/test-vm/**"
       - ".github/workflows/test-vm.yml"
+      - ".github/workflows/test-server.yml"
       - "installer/**"
       - ".github/test-stick/**"
       - ".github/workflows/build-stick.yml"

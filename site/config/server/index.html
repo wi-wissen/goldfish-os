@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/config/server/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>server.json – Pairing key of the school server – Goldfish OS</title>
+  <meta name="description" content="Lets the devices of the school find the school server and pair with it by themselves, and names the device that is the school server.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/config/server/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/server/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/server/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/config/server/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <link rel="stylesheet" href="../../assets/config-editor.css">
+  <script src="../../assets/config-core.js" defer></script>
+  <script src="../../assets/config-editor.js" defer></script>
+  <script src="../../assets/config-page.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/config/server/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><code>server.json</code> Pairing key of the school server</h1>
+      <p class="lead">Lets the devices of the school find the school server and pair with it by themselves, and names the device that is the school server.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/" aria-current="page"><code>server.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="purpose" aria-labelledby="purpose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">server.json</span>
+          <h2 id="purpose-title">What it is for</h2>
+        </div>
+        <div class="card prose">
+          <p>The <strong>school server</strong> is a Goldfish device with the role <em>Schulserver</em>. The devices of the school report to it, and its app <strong>Schulserver</strong> lists them (page <em>Geräte</em>, with export as CSV). <code>server.json</code> holds the <strong>pairing key</strong>: <strong>one key for the whole school</strong>, the same on every stick.</p>
+          <p><strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href="#editor">editor on this page</a> (or in the <a href="../editor.html#en">editor with all files</a>), or with <code>openssl rand -base64 32</code>, and put the same file on every installer stick of the school.</p>
+          <p><strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only. The server never hands the file out.</p>
+          <p class="without"><b>Without the file:</b> No pairing by key: a device pairs only by hand in Device setup, with the server's admin password, and no device takes the role of the school server by itself.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-1" aria-labelledby="more-1-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-1-title">How the devices pair</h2>
+        </div>
+        <div class="card prose">
+          <p>The device named in <code>server</code> takes the role <em>Schulserver</em> by itself, at its first start and after <strong>Read from stick</strong>. Every other device with the key looks for the school server in the network and pairs with it: both sides prove that they have the key, without sending it. If the server is not there yet, the device tries again at every start and every update check.</p>
+          <p>Without <code>server</code> the school server is the device on which the switch <em>Schulserver</em> is turned on in Device setup, and the other devices pair with the one school server in the network that has the key. If two have it, a device pairs with neither and Device setup says so.</p>
+          <p><strong>Without <code>server.json</code>:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, page <em>Server</em>, press <strong>Connect</strong> next to the server and enter the server's admin password. The dialog shows a code; the same code is on the page <em>Server</em> of Device setup on the server.</p>
+          <p>The switch <em>Schulserver</em> on the page <em>Server</em> of Device setup overrides <code>server</code> for that one device.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="minimal" aria-labelledby="minimal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="minimal-title">The smallest useful file</h2>
+        </div>
+        <pre class="code" data-minimal="server.json">{
+  &quot;version&quot;: 1,
+  &quot;key&quot;: &quot;generate-me&quot;
+}</pre>
+      </div>
+    </section>
+
+    <section class="page-section" id="keys" aria-labelledby="keys-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="keys-title">Every key</h2>
+        </div>
+        <dl class="keys" data-file="server.json">
+          <div><dt><code>key</code> <span class="type">text</span></dt><dd>The pairing key: 32 random bytes in base64, 44 characters ending in <code>=</code>. <strong>Generate key</strong> in the editor writes it; not the example value <code>generate-me</code>. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>server</code> <span class="type">text</span></dt><dd>The device name of the school server, room and number with a hyphen, for example <code>r12-01</code>. That device takes the role by itself. <span class="default">Default: none</span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="page-section" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="example-title">Full example</h2>
+        </div>
+        <p class="note">On the stick: <code>examples/server.json</code></p>
+        <pre class="code" data-example="server.json">{
+  &quot;version&quot;: 1,
+  &quot;key&quot;: &quot;generate-me&quot;,
+  &quot;server&quot;: &quot;r12-01&quot;
+}</pre>
+        <h3 id="editor">Change it in the editor</h3>
+        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser. All files at once: the <a href="../editor.html#en">editor with all files</a>.</p>
+        <div class="gf-editor ge-panel" data-editor="server"></div>
+      </div>
+    </section>
+
+    <section class="page-section" id="mistakes" aria-labelledby="mistakes-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="mistakes-title">Common mistakes</h2>
+        </div>
+        <div class="mistakes">
+          <div class="mistake card">
+            <h3>The example value instead of a key</h3>
+            <pre class="code" data-mistake="server.json">{
+  &quot;version&quot;: 1,
+  &quot;key&quot;: &quot;generate-me&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>server.json, line 3: &quot;key&quot; is still the example value. Generate the school&#x27;s pairing key with the configuration editor (&quot;Generate key&quot;).</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>A password instead of a generated key</h3>
+            <pre class="code" data-mistake="server.json">{
+  &quot;version&quot;: 1,
+  &quot;key&quot;: &quot;OurSchool2026&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>server.json, line 3: &quot;key&quot; is the school&#x27;s pairing key: 32 random bytes in base64 (44 characters), from the configuration editor or &quot;openssl rand -base64 32&quot;.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>Only the room as the server&#x27;s name</h3>
+            <pre class="code" data-mistake="server.json">{
+  &quot;version&quot;: 1,
+  &quot;key&quot;: &quot;q3J0Xo8m2v1cW9yZbT5nLr6uE4aK7sPdH0fGjMiNlOw=&quot;,
+  &quot;server&quot;: &quot;r12&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>server.json, line 4: &quot;server&quot; is the device name of the school server, for example r12-01.</samp></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap docs-pager">
+      <p><a href="../">All files</a></p>
+      <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package">README on GitHub</a>.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/config/server/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# The app of the school server. Only in the menu on the device with the
+# school server role: TryExec names a link that goldfish-server makes only
+# while it runs with that role.
+[Desktop Entry]
+Type=Application
+Name=School server
+Name[de]=Schulserver
+Comment=Devices of the school
+Comment[de]=Geräte der Schule
+Exec=/usr/libexec/goldfish-server/goldfish-server-app
+TryExec=/run/goldfish-server/goldfish-server-app
+Icon=io.github.wi_wissen.GoldfishOS.Server
+Categories=System;
+StartupNotify=true

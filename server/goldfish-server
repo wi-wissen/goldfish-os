@@ -1,0 +1,509 @@
+#!/usr/bin/python3
+"""goldfish-server.service: the service of a device with a role (school
+server; the cache role answers pairing only until its stage is built).
+The roles come from device.json and the rule of server.json
+(goldfish_config.effective_roles). Runs as root.
+
+    goldfish-server              serve (HTTPS on port 47110, mDNS announcement)
+    goldfish-server --has-role   exit status 0 if this device has a role
+                                 (the unit's ExecCondition)
+    goldfish-server --cleanup    withdraw the announcement and the app's menu
+                                 entry (the unit's ExecStopPost)
+
+At the start it creates the self-signed certificate if there is none
+(ECDSA P-256, /var/lib/goldfish-server/tls/, root only) and writes its
+SHA-256 fingerprint world-readable to /var/lib/goldfish-server/fingerprint,
+which Device setup shows as the code to compare. Switching the role off
+stops the service and keeps all data, the certificate included.
+
+Pairing with the school's key of server.json: the mutual proof described
+in goldfish_server.py (/v1/key/start, /v1/key/finish); a wrong proof counts
+as a wrong attempt like a wrong password. Without a key in its own
+server.json the server refuses this way of pairing.
+
+Pairing in Device setup: POST /v1/pair with the admin password of this device (checked
+against the admin account's password hash with libcrypt). A wrong password
+pairs nothing; after 5 wrong attempts from one address within 10 minutes,
+or 20 from anywhere, further attempts are refused (429) until the window
+has passed. A paired device gets a random token; only its SHA-256 hash is
+stored (devices.json, root only), with the device's inventory and the time
+it was last seen. The server lists itself too, refreshed every hour.
+
+The protocol is described in goldfish_server.py.
+"""
+
+import ctypes
+import errno
+import ctypes.util
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import signal
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
+import goldfish_server as gs  # noqa: E402
+
+APP = "/usr/libexec/goldfish-server/goldfish-server-app"
+ADMIN_USER = "admin"
+SHADOW = "/etc/shadow"
+FAIL_WINDOW = 600          # seconds
+FAIL_PER_ADDRESS = 5
+FAIL_TOTAL = 20
+SELF_REFRESH = 3600        # seconds between the server's own inventory entries
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def log(text):
+    print(text, flush=True)
+
+
+# --- Roles and certificate ----------------------------------------------------------
+
+def roles():
+    found = config.effective_roles(config.load_applied("device"), config.load_applied("server"))
+    return [r for r in ("server", "cache") if found[r]]
+
+
+def pairing_key():
+    key = (config.load_applied("server") or {}).get("key")
+    return key.strip() if isinstance(key, str) and key.strip() else None
+
+
+def ensure_certificate():
+    """The TLS key and self-signed certificate; made once, when a role is
+    first switched on. Returns the fingerprint."""
+    os.makedirs(gs.STATE_DIR, mode=0o755, exist_ok=True)
+    os.chmod(gs.STATE_DIR, 0o755)
+    os.makedirs(gs.TLS_DIR, mode=0o700, exist_ok=True)
+    os.chmod(gs.TLS_DIR, 0o700)
+    if not (os.path.exists(gs.CERT) and os.path.exists(gs.KEY)):
+        old = os.umask(0o077)
+        try:
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                            "-nodes", "-days", "36500", "-subj", f"/CN={socket.gethostname()} (Goldfish OS server)",
+                            "-keyout", gs.KEY + ".new", "-out", gs.CERT + ".new"],
+                           check=True, capture_output=True)
+        finally:
+            os.umask(old)
+        os.replace(gs.KEY + ".new", gs.KEY)
+        os.replace(gs.CERT + ".new", gs.CERT)
+        log("Created the server certificate.")
+    with open(gs.CERT, encoding="ascii") as f:
+        fingerprint = gs.pem_fingerprint(f.read())
+    with open(gs.FINGERPRINT_FILE + ".new", "w", encoding="ascii") as f:
+        f.write(fingerprint + "\n")
+    os.chmod(gs.FINGERPRINT_FILE + ".new", 0o644)
+    os.replace(gs.FINGERPRINT_FILE + ".new", gs.FINGERPRINT_FILE)
+    return fingerprint
+
+
+# --- Announcement and menu entry -------------------------------------------------------
+
+def announce(role_list):
+    """A static Avahi service file (avahi-daemon reads the directory again
+    when it changes): service name = host name; TXT v, the device name,
+    roles and room."""
+    room = config.device_room()
+    txt = [f"v={gs.PROTOCOL}", f"name={socket.gethostname()}", f"roles={','.join(role_list)}", f"room={room}"]
+    records = "\n".join(f"    <txt-record>{t}</txt-record>" for t in txt)
+    text = f"""<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Written by goldfish-server while the school server runs; removed when it stops. -->
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service>
+    <type>{gs.SERVICE_TYPE}</type>
+    <port>{gs.PORT}</port>
+{records}
+  </service>
+</service-group>
+"""
+    os.makedirs(os.path.dirname(gs.AVAHI_SERVICE), exist_ok=True)
+    with open(gs.AVAHI_SERVICE + ".new", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(gs.AVAHI_SERVICE + ".new", 0o644)
+    os.replace(gs.AVAHI_SERVICE + ".new", gs.AVAHI_SERVICE)
+    try:
+        subprocess.run(["restorecon", gs.AVAHI_SERVICE], capture_output=True)
+    except OSError:  # no SELinux tools (the unit tests)
+        pass
+
+
+def menu_entry(on):
+    if on:
+        os.makedirs(gs.RUN_DIR, mode=0o755, exist_ok=True)
+        if not os.path.islink(gs.APP_LINK):
+            os.symlink(APP, gs.APP_LINK)
+    elif os.path.islink(gs.APP_LINK):
+        os.remove(gs.APP_LINK)
+
+
+def cleanup():
+    for path in (gs.AVAHI_SERVICE,):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+    menu_entry(False)
+
+
+# --- Admin password ----------------------------------------------------------------------
+
+_libcrypt = ctypes.CDLL(ctypes.util.find_library("crypt") or "libcrypt.so.2", use_errno=True)
+_libcrypt.crypt.restype = ctypes.c_char_p
+_libcrypt.crypt.argtypes = (ctypes.c_char_p, ctypes.c_char_p)
+_crypt_lock = threading.Lock()
+
+
+def admin_password_ok(password):
+    """True if PASSWORD is the password of the admin account."""
+    if not isinstance(password, str) or not password or len(password) > 1024:
+        return False
+    stored = ""
+    try:
+        with open(SHADOW, encoding="utf-8") as f:
+            for line in f:
+                fields = line.rstrip("\n").split(":")
+                if fields[0] == ADMIN_USER and len(fields) > 1:
+                    stored = fields[1]
+                    break
+    except OSError:
+        return False
+    if not stored or stored[0] in "!*":
+        return False
+    with _crypt_lock:  # crypt() keeps its result in a static buffer
+        result = _libcrypt.crypt(password.encode(), stored.encode())
+    return result is not None and hmac.compare_digest(result, stored.encode())
+
+
+class Attempts:
+    """Wrong admin passwords per source address and in total."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.failures = []  # (time, address)
+
+    def _recent(self):
+        limit = time.monotonic() - FAIL_WINDOW
+        self.failures = [f for f in self.failures if f[0] > limit]
+        return self.failures
+
+    def blocked(self, address):
+        with self.lock:
+            recent = self._recent()
+            return (len(recent) >= FAIL_TOTAL
+                    or sum(1 for _t, a in recent if a == address) >= FAIL_PER_ADDRESS)
+
+    def failed(self, address):
+        with self.lock:
+            self.failures.append((time.monotonic(), address))
+
+
+# --- Devices ----------------------------------------------------------------------------
+
+class Devices:
+    """devices.json: {device id: {"token_sha256", "paired", "last_seen",
+    "inventory": {...}, "self": bool}}, root only, written atomically."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        try:
+            with open(gs.DEVICES, encoding="utf-8") as f:
+                self.data = json.load(f)
+            if not isinstance(self.data, dict):
+                self.data = {}
+        except (OSError, ValueError):
+            self.data = {}
+
+    def save(self):
+        fd = os.open(gs.DEVICES + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=1, ensure_ascii=False)
+        os.replace(gs.DEVICES + ".new", gs.DEVICES)
+
+    def pair(self, device_id, name):
+        token = secrets.token_urlsafe(32)
+        with self.lock:
+            entry = self.data.setdefault(device_id, {})
+            entry["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+            entry["paired"] = now()
+            entry.setdefault("inventory", {"name": name})
+            self.save()
+        return token
+
+    def report(self, token, inventory):
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with self.lock:
+            for entry in self.data.values():
+                if entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest):
+                    entry["inventory"] = gs.clean_inventory(inventory)
+                    entry["last_seen"] = now()
+                    self.save()
+                    return True
+        return False
+
+    def own(self, inventory):
+        with self.lock:
+            entry = self.data.setdefault(inventory["device_id"], {})
+            entry.update({"self": True, "inventory": gs.clean_inventory(inventory), "last_seen": now()})
+            entry.setdefault("paired", now())
+            self.save()
+
+
+# --- HTTPS ------------------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "goldfish-server"
+    sys_version = ""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        log(f"{self.client_address[0]} {fmt % args}")
+
+    def answer(self, status, data):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return None
+        if not 0 < length <= 64 * 1024:
+            return None
+        try:
+            data = json.loads(self.rfile.read(length))
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
+
+    def do_GET(self):
+        if self.path == "/v1/info":
+            self.answer(200, {"roles": self.server.roles, "name": socket.gethostname(), "version": gs.PROTOCOL})
+        else:
+            self.answer(404, {"error": "not found"})
+
+    def do_POST(self):
+        address = self.client_address[0]
+        # Read the whole request before answering: closing with unread data
+        # would reset the connection before the client reads the answer.
+        self.data = self.body()
+        if self.path == "/v1/pair":
+            if self.server.attempts.blocked(address):
+                log(f"Pairing from {address} refused: too many wrong passwords.")
+                self.answer(429, {"error": "too many attempts"})
+                return
+            data = self.data
+            if data is None or not isinstance(data.get("device_id"), str) or not data["device_id"].isalnum() \
+                    or len(data["device_id"]) > 64:
+                self.answer(400, {"error": "bad request"})
+                return
+            if not admin_password_ok(data.get("password")):
+                self.server.attempts.failed(address)
+                log(f"Pairing from {address} refused: wrong admin password.")
+                time.sleep(1)
+                self.answer(403, {"error": "wrong password"})
+                return
+            name = str(data.get("name", ""))[:63]
+            token = self.server.devices.pair(data["device_id"], name)
+            log(f"Paired {name} ({address}).")
+            self.answer(200, {"token": token, "roles": self.server.roles, "name": socket.gethostname()})
+        elif self.path in ("/v1/key/start", "/v1/key/finish"):
+            self.key_pairing(address)
+        elif self.path == "/v1/report":
+            if "server" not in self.server.roles:
+                self.answer(404, {"error": "no school server role"})
+                return
+            auth = self.headers.get("Authorization", "")
+            data = self.data
+            if not auth.startswith("Bearer ") or data is None:
+                self.answer(401, {"error": "not paired"})
+                return
+            if self.server.devices.report(auth[7:].strip(), data):
+                log(f"Report from {data.get('name', '?')} ({address}).")
+                self.answer(200, {"ok": True})
+            else:
+                log(f"Report from {address} refused: unknown token.")
+                self.answer(401, {"error": "not paired"})
+        else:
+            self.answer(404, {"error": "not found"})
+
+
+    def key_pairing(self, address):
+        key = pairing_key()
+        if key is None:
+            self.answer(404, {"error": "no pairing key"})
+            return
+        if self.server.attempts.blocked(address):
+            self.answer(429, {"error": "too many attempts"})
+            return
+        data = self.data
+        nonce = data.get("device_nonce") if data else None
+        if not isinstance(nonce, str) or not 16 <= len(nonce) <= 128 or not nonce.isalnum():
+            self.answer(400, {"error": "bad request"})
+            return
+        fingerprint = self.server.fingerprint
+        if self.path == "/v1/key/start":
+            server_nonce = self.server.nonces.new()
+            self.answer(200, {"server_nonce": server_nonce,
+                              "proof": gs.key_mac(key, "server", fingerprint, nonce, server_nonce)})
+            return
+        server_nonce, device, proof = data.get("server_nonce"), data.get("device_id"), data.get("proof")
+        if not all(isinstance(v, str) for v in (server_nonce, device, proof)) or not device.isalnum() \
+                or len(device) > 64:
+            self.answer(400, {"error": "bad request"})
+            return
+        expected = gs.key_mac(key, "device", fingerprint, nonce, server_nonce, device)
+        if not self.server.nonces.use(server_nonce) or not hmac.compare_digest(proof, expected):
+            self.server.attempts.failed(address)
+            log(f"Key pairing from {address} refused: wrong proof.")
+            self.answer(403, {"error": "wrong proof"})
+            return
+        name = str(data.get("name", ""))[:63]
+        token = self.server.devices.pair(device, name)
+        log(f"Paired {name} ({address}) with the school's key.")
+        self.answer(200, {"token": token, "roles": self.server.roles, "name": socket.gethostname()})
+
+
+class Nonces:
+    """The server's challenges of the key proof: each valid once, for two
+    minutes."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.open = {}
+
+    def new(self):
+        nonce = secrets.token_hex(16)
+        with self.lock:
+            limit = time.monotonic()
+            self.open = {n: t for n, t in self.open.items() if t > limit}
+            if len(self.open) > 1000:
+                self.open.pop(next(iter(self.open)))
+            self.open[nonce] = time.monotonic() + 120
+        return nonce
+
+    def use(self, nonce):
+        with self.lock:
+            deadline = self.open.pop(nonce, 0)
+        return deadline > time.monotonic()
+
+
+class Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+    daemon_threads = True
+    request_queue_size = 32
+
+    def server_bind(self):
+        # IPv4 and IPv6 on one socket.
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+    def handle_error(self, request, client_address):
+        # A client that went away (for example one that only read the
+        # certificate) is no error worth a traceback.
+        if isinstance(sys.exc_info()[1], (ConnectionError, ssl.SSLError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+    def finish_request(self, request, client_address):
+        # The TLS handshake in the request's own thread, with a time limit,
+        # so that a slow client holds up nobody else.
+        request.settimeout(20)
+        try:
+            request = self.context.wrap_socket(request, server_side=True)
+        except (OSError, ssl.SSLError):
+            return
+        try:
+            super().finish_request(request, client_address)
+        finally:
+            try:
+                request.close()
+            except OSError:
+                pass
+
+
+class Server4(Server):
+    address_family = socket.AF_INET
+
+    def server_bind(self):
+        ThreadingHTTPServer.server_bind(self)
+
+
+def serve():
+    role_list = roles()
+    if not role_list:
+        log("This device has no server role; nothing to do.")
+        return 0
+    fingerprint = ensure_certificate()
+    log(f"Roles: {', '.join(role_list)}. Certificate fingerprint {fingerprint} (code {gs.short_code(fingerprint)}).")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(gs.CERT, gs.KEY)
+    try:
+        server = Server(("::", gs.PORT), Handler)
+    except OSError as error:
+        if error.errno != errno.EAFNOSUPPORT:
+            raise
+        # IPv6 switched off in the kernel: IPv4 only.
+        server = Server4(("0.0.0.0", gs.PORT), Handler)
+    server.context = context
+    server.roles = role_list
+    server.attempts = Attempts()
+    server.devices = Devices()
+    server.nonces = Nonces()
+    server.fingerprint = fingerprint
+
+    def refresh_self():
+        while True:
+            try:
+                server.devices.own(gs.inventory(config))
+            except OSError as error:
+                log(f"Could not record this device: {error}")
+            time.sleep(SELF_REFRESH)
+    if "server" in role_list:
+        threading.Thread(target=refresh_self, daemon=True).start()
+        menu_entry(True)
+    announce(role_list)
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+    log(f"Listening on port {gs.PORT}.")
+    try:
+        server.serve_forever()
+    finally:
+        cleanup()
+    return 0
+
+
+def main(args):
+    if args == ["--has-role"]:
+        return 0 if roles() else 1
+    if args == ["--cleanup"]:
+        cleanup()
+        return 0
+    if args:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return serve()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

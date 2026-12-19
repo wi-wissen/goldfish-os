@@ -1,0 +1,20 @@
+# The school server (server/goldfish-server): HTTPS on port 47110 for the
+# devices, the mDNS announcement, the app's menu entry. Runs only on a
+# device with the role (goldfish-server --has-role); goldfish-apply-setup
+# restarts it when device.json or server.json changes, so switching the
+# role in Device setup takes effect at once. Its data stays when it is off.
+[Unit]
+Description=Goldfish OS school server
+Wants=network-online.target
+After=network-online.target avahi-daemon.service goldfish-device-config.service
+
+[Service]
+Type=simple
+ExecCondition=/usr/libexec/goldfish-server/goldfish-server --has-role
+ExecStart=/usr/libexec/goldfish-server/goldfish-server
+ExecStopPost=/usr/libexec/goldfish-server/goldfish-server --cleanup
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

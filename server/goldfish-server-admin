@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+"""The root helper of the app "Schulserver". The app starts it with pkexec
+(polkit action io.github.wi_wissen.GoldfishOS.server: the admin password)
+and talks to it over stdin and stdout, one JSON object per line, so that
+the password is asked for once per window.
+
+    {"command": "devices"}  ->  {"devices": [...], "fingerprint": "..."}
+
+Each device: the inventory fields of goldfish_server.CSV_COLUMNS ("date":
+the day it was paired, "last_seen": ISO time in UTC) and "self" for the
+server itself. No token hash leaves this helper.
+"""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_server as gs  # noqa: E402
+
+
+def devices():
+    try:
+        with open(gs.DEVICES, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    result = []
+    for entry in data.values() if isinstance(data, dict) else ():
+        inventory = gs.clean_inventory(entry.get("inventory") or {})
+        item = dict(inventory)
+        item["date"] = str(entry.get("paired", ""))[:10]
+        item["last_seen"] = entry.get("last_seen") or ""
+        item["self"] = bool(entry.get("self"))
+        result.append(item)
+    result.sort(key=lambda d: (d.get("room", ""), d.get("number", ""), d.get("name", "")))
+    try:
+        with open(gs.FINGERPRINT_FILE, encoding="ascii") as f:
+            fingerprint = f.read().strip()
+    except OSError:
+        fingerprint = ""
+    return {"devices": result, "fingerprint": fingerprint}
+
+
+def main():
+    if os.geteuid() != 0:
+        print("goldfish-server-admin must run as root.", file=sys.stderr)
+        return 2
+    # Tell the app that the password was accepted.
+    print(json.dumps({"ready": True}), flush=True)
+    for line in sys.stdin:
+        try:
+            request = json.loads(line)
+        except ValueError:
+            request = {}
+        if request.get("command") == "devices":
+            answer = devices()
+        else:
+            answer = {"error": "unknown command"}
+        print(json.dumps(answer, ensure_ascii=False), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

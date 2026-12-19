@@ -28,13 +28,17 @@ optional. Without a file the default applies:
                   config-editor.html ("Generate key") and put the same file
                   on every stick of the school. The installer refuses
                   "generate-me". Without it: no classroom management.
+  server.json     the pairing key of the school server and its device name
+                  ("server": "r12-01"); generate the key ONCE with
+                  config-editor.html and put the same file on every stick.
+                  The installer refuses "generate-me".
 
 The installer checks every file before it erases anything and names the
 file, the line and the reason of a problem. Write true/false and numbers
 without quotes, texts in double quotes, and no comma after the last entry.
 Save as UTF-8 (the default of Notepad; "Unicode" works too); a name that
 Windows saved as ".json.txt" is fine. admin.json and network.json hold
-passwords, classroom.json a secret key: keep the stick in a safe place.
+passwords, classroom.json and server.json secret keys: keep the stick in a safe place.
 Details: https://goldfish-os.wi7.net/config/
 
 config-editor.html opens in any browser and fills in and checks these files
@@ -45,9 +49,9 @@ Laufwerks GOLDFISH kopieren (neben inventory.csv) und mit einem Texteditor
 anpassen. Nur Dateien auf der obersten Ebene zählen, jede ist optional.
 device.json nur für EIN Gerät verwenden (ohne die Datei fragt der Installer
 nach Raum und Nummer). admin.json und network.json enthalten Passwörter,
-classroom.json einen geheimen Schlüssel: den Stick sicher aufbewahren.
-classroom.json EINMAL mit config-editor.html erzeugen ("Schlüssel erzeugen")
-und dieselbe Datei auf jeden Stick der Schule legen.
+classroom.json und server.json geheime Schlüssel: den Stick sicher
+aufbewahren. classroom.json und server.json EINMAL mit config-editor.html erzeugen ("Schlüssel erzeugen")
+und dieselben Dateien auf jeden Stick der Schule legen.
 Der Installer prüft alle Dateien, bevor er etwas löscht, und nennt bei
 einem Fehler Datei, Zeile und Grund.
 config-editor.html öffnet sich in jedem Browser und füllt die Dateien ohne

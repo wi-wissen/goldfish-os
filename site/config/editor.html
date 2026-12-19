@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P+TN6TOhoSxfNwYJNqrBzreMEb8/rLwtIQ/uMpmA4Ts=' 'sha256-E4KpY1zKomrzWtAB0+Wy8oiWOWdPdBDwcAL6ADaF8VY=' 'sha256-j5eMII0EfOnI10Y2zNCTGEUiXSzUshR92BBeHfSSOJ0='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-0zkKSzifrFq1ASSQlDcxA4V2lbXIsnk3VAEHzRadXM8='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-i18zHugVf4aLCQ+j2LDJ8byo5WVJyAlk4JtQuAzh7p0=' 'sha256-f8PNNJ8E57khLm1s2ONGOOXd6H/cMaqvp1XWsdNYxt4=' 'sha256-j5eMII0EfOnI10Y2zNCTGEUiXSzUshR92BBeHfSSOJ0='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-0zkKSzifrFq1ASSQlDcxA4V2lbXIsnk3VAEHzRadXM8='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -186,7 +186,7 @@ var GoldfishCore = (function () {
   "use strict";
 
   var VERSION = 1;
-  var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom"];
+  var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server"];
   var EXAMPLE_ADMIN_PASSWORD = "change-me";
   var EXAMPLE_SCHOOL_KEY = "generate-me";
   var ROLES = ["teacher", "pupil"];
@@ -200,6 +200,8 @@ var GoldfishCore = (function () {
   var APP_ID = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$/;
   var QUEUE_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
   var DOMAIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  var PAIRING_KEY = /^[A-Za-z0-9+\/]{43}=$/;
+  var SERVER_NAME = /^[a-z0-9]+-[a-z0-9]+$/;
   var WEB_URL = new RegExp("^https?://[^" + SPACE + "]+$");
 
   function strip(s) { return s.replace(STRIP, ""); }
@@ -638,7 +640,10 @@ var GoldfishCore = (function () {
   };
 
   function checkDevice(c, obj) {
-    c.keys([], obj, ["version", "room", "number", "role", "login"], ["room", "number"]);
+    c.keys([], obj, ["version", "room", "number", "role", "login", "cache", "server"], ["room", "number"]);
+    ["cache", "server"].forEach(function (key) {
+      if (obj.has(key)) c.isType([key], obj.get(key), "bool");
+    });
     var role = c.text([], obj, "role");
     if (role !== null && ROLES.indexOf(role) < 0) {
       c.add(["role"], '"role" is "teacher" or "pupil", not "' + role + '".',
@@ -794,6 +799,34 @@ var GoldfishCore = (function () {
         c.add(["private_key"], '"private_key": ' + error.en, '"private_key": ' + error.de);
       }
     }
+  }
+
+  function checkServer(c, obj) {
+    c.keys([], obj, ["version", "key", "server"], ["key"]);
+    var key = c.text([], obj, "key");
+    if (key !== null && strip(key) === EXAMPLE_SCHOOL_KEY) {
+      c.add(["key"], '"key" is still the example value. Generate the school\'s pairing key ' +
+        'with the configuration editor ("Generate key").',
+        '"key" ist noch der Beispielwert. Den Verbindungsschlüssel der Schule mit dem ' +
+        'Konfigurationseditor erzeugen ("Schlüssel erzeugen").');
+    } else if (key !== null && !matches(PAIRING_KEY, strip(key))) {
+      c.add(["key"], '"key" is the school\'s pairing key: 32 random bytes in base64 (44 characters), ' +
+        'from the configuration editor or "openssl rand -base64 32".',
+        '"key" ist der Verbindungsschlüssel der Schule: 32 Zufallsbytes in Base64 (44 Zeichen), ' +
+        'aus dem Konfigurationseditor oder von "openssl rand -base64 32".');
+    }
+    var server = c.text([], obj, "server");
+    if (server !== null && !matches(SERVER_NAME, lower(strip(server)))) {
+      c.add(["server"], '"server" is the device name of the school server, for example r12-01.',
+        '"server" ist der Gerätename des Schulservers, zum Beispiel r12-01.');
+    }
+  }
+
+  // 32 random bytes in base64: the pairing key of server.json.
+  function generatePairingKey(crypto) {
+    var bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    return toBase64(bytes);
   }
 
   function sshPack(parts) {
@@ -1049,7 +1082,8 @@ var GoldfishCore = (function () {
   }
 
   var CHECKS = { device: checkDevice, network: checkNetwork, admin: checkAdmin, apps: checkApps,
-    desktop: checkDesktop, rooms: checkRooms, netdrives: checkNetdrives, classroom: checkClassroom };
+    desktop: checkDesktop, rooms: checkRooms, netdrives: checkNetdrives, classroom: checkClassroom,
+    server: checkServer };
 
   function checkDocument(topic, doc) {
     var c = new Checker(doc);
@@ -1193,6 +1227,7 @@ var GoldfishCore = (function () {
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
     if (topic === "admin") m.set("password", "");
     if (topic === "classroom") m.set("private_key", "");
+    if (topic === "server") m.set("key", "");
     if (topic === "netdrives") m.set("services", [newService()]);
     return m;
   }
@@ -1283,7 +1318,7 @@ var GoldfishCore = (function () {
     TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
     checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
     newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri,
-    generateSchoolKey: generateSchoolKey, schoolKeyFingerprint: schoolKeyFingerprint
+    generateSchoolKey: generateSchoolKey, schoolKeyFingerprint: schoolKeyFingerprint, generatePairingKey: generatePairingKey
   };
 })();
   </script>
@@ -1387,6 +1422,10 @@ var GoldfishEditor = (function () {
       classroomNote: "The school key lets the app Classroom (Klassenraum) view, control, lock and switch the devices of a room. Generate it once and put the same classroom.json on every stick of the school. It holds a secret key: keep the stick in a safe place.",
       generateKey: "Generate key", replaceKey: "Replace the school key? Devices installed with the old key cannot be reached with the new one until they read it from a stick.",
       noGenerator: "This browser cannot generate the key (it needs Ed25519 in the Web Crypto API: a current Firefox, Chrome, Edge or Safari).",
+      // server
+      pairingKey: "Pairing key", pairingKeyHint: "32 random bytes in base64, from \u201cGenerate key\u201d or from openssl rand -base64 32.",
+      replacePairingKey: "Replace the pairing key? Devices with the old key pair only after they read the new one from a stick.",
+      serverName: "School server: device name", serverNameHint: "For example r12-01. That device takes the role by itself.",
       schoolKey: "School key", schoolKeyHint: "An Ed25519 key in OpenSSH's format without a passphrase, from \u201cGenerate key\u201d or from ssh-keygen -t ed25519 -N \"\".",
       fingerprint: "Fingerprint (shown in Device setup): ",
       // the editor on a file's documentation page
@@ -1465,6 +1504,9 @@ var GoldfishEditor = (function () {
       classroomNote: "Mit dem Schulschlüssel zeigt, steuert, sperrt und schaltet die App Klassenraum die Geräte eines Raums. Einmal erzeugen und dieselbe classroom.json auf jeden Stick der Schule legen. Sie enthält einen geheimen Schlüssel: den Stick sicher aufbewahren.",
       generateKey: "Schlüssel erzeugen", replaceKey: "Den Schulschlüssel ersetzen? Geräte mit dem alten Schlüssel sind mit dem neuen erst erreichbar, wenn sie ihn vom Stick eingelesen haben.",
       noGenerator: "Dieser Browser kann den Schlüssel nicht erzeugen (dafür braucht er Ed25519 in der Web-Crypto-API: ein aktueller Firefox, Chrome, Edge oder Safari).",
+      pairingKey: "Verbindungsschlüssel", pairingKeyHint: "32 Zufallsbytes in Base64, von \u201eSchlüssel erzeugen\u201c oder von openssl rand -base64 32.",
+      replacePairingKey: "Den Verbindungsschlüssel ersetzen? Geräte mit dem alten Schlüssel verbinden sich erst, wenn sie den neuen vom Stick eingelesen haben.",
+      serverName: "Schulserver: Gerätename", serverNameHint: "Zum Beispiel r12-01. Dieses Gerät übernimmt die Rolle von selbst.",
       schoolKey: "Schulschlüssel", schoolKeyHint: "Ein Ed25519-Schlüssel im Format von OpenSSH ohne Passphrase, von \u201eSchlüssel erzeugen\u201c oder von ssh-keygen -t ed25519 -N \"\".",
       fingerprint: "Fingerabdruck (steht in der Geräte-Einrichtung): ",
       openOne: "Eigene Datei öffnen…", dropHintOne: "Oder die Datei irgendwo auf diese Seite ziehen.",
@@ -1483,7 +1525,8 @@ var GoldfishEditor = (function () {
       desktop: ["Bookmarks, wallpaper, pointer speeds", "no bookmarks, the system's wallpaper and pointer speeds."],
       rooms: ["Rooms and their printers", "the room is typed in; printers are found in the network automatically."],
       netdrives: ["Network drives for \u201cMy files\u201d", "no network drives, no sign-in window."],
-      classroom: ["School key of the classroom management", "no classroom management."]
+      classroom: ["School key of the classroom management", "no classroom management."],
+      server: ["Pairing key of the school server", "devices pair with the school server only in Device setup."]
     },
     de: {
       device: ["Raum und Nummer eines Geräts", "Der Installer fragt auf jedem Gerät nach Raum und Nummer."],
@@ -1493,7 +1536,8 @@ var GoldfishEditor = (function () {
       desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems."],
       rooms: ["Räume und ihre Drucker", "Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden."],
       netdrives: ["Netzlaufwerke für \u201eMeine Dateien\u201c", "keine Netzlaufwerke, kein Anmeldefenster."],
-      classroom: ["Schulschlüssel der Klassenraum-Verwaltung", "keine Klassenraum-Verwaltung."]
+      classroom: ["Schulschlüssel der Klassenraum-Verwaltung", "keine Klassenraum-Verwaltung."],
+      server: ["Verbindungsschlüssel des Schulservers", "Geräte verbinden sich nur in der Geräte-Einrichtung mit dem Schulserver."]
     }
   };
 
@@ -1501,6 +1545,7 @@ var GoldfishEditor = (function () {
     network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
     admin: ["version", "password"],
     device: ["version", "room", "number", "role", "login"], classroom: ["version", "private_key"],
+    server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
     desktop: ["version", "bookmarks", "wallpaper", "pointer"], pointer: ["touchpad_speed", "mouse_speed"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
@@ -1722,6 +1767,19 @@ var GoldfishEditor = (function () {
       return [el("p", { cls: "ge-note", text: t("classroomNote") }),
         el("div", { cls: "toolbar", kids: [make] }), failed,
         field(t("schoolKey"), area, t("schoolKeyHint")), print];
+    };
+
+    FORMS.server = function (topic, m) {
+      var make = button(t("generateKey"), function () {
+        if (typeof m.get("key") === "string" && m.get("key").trim() &&
+            !window.confirm(t("replacePairingKey"))) return;
+        C.put(m, "key", C.generatePairingKey(window.crypto), ORDER.server);
+        restructure(topic);
+      });
+      if (!window.crypto || !window.crypto.getRandomValues) make.disabled = true;
+      return [el("div", { cls: "toolbar", kids: [make] }),
+        field(t("pairingKey"), text(topic, m, "key", { order: ORDER.server }), t("pairingKeyHint")),
+        field(t("serverName"), text(topic, m, "server", { order: ORDER.server, emptyDeletes: true }), t("serverNameHint"))];
     };
 
     FORMS.network = function (topic, m) {

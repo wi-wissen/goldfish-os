@@ -1,0 +1,15 @@
+// The app "Schulserver" (action io.github.wi_wissen.GoldfishOS.server) in
+// the shared account schule. Read before 10-goldfish.rules, which denies
+// Goldfish's admin actions to schule: only with the admin password, asked
+// for every time (auth_admin), and never from a remote or inactive session.
+// The same pattern as 09-goldfish-device-setup.rules.
+// (Plain ECMAScript 5, as polkit's JavaScript engine needs.)
+polkit.addRule(function(action, subject) {
+    if (action.id != "io.github.wi_wissen.GoldfishOS.server" || subject.user != "schule") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (!subject.local || !subject.active) {
+        return polkit.Result.NO;
+    }
+    return polkit.Result.AUTH_ADMIN;
+});
