@@ -150,8 +150,8 @@ cr_32o() {
     [ -z "$(vm_root "grep -l -r -i 'goldfish-classroomd' /etc/polkit-1 /usr/share/polkit-1 2> /dev/null; ls /etc/polkit-1/rules.d /usr/share/polkit-1/rules.d | grep -i storage" || true)" ] ||
         fail "the block is in the permanent polkit configuration"
     sleep 2
-    cr_quick_settings classroom-storage-indicator.png | grep -q "Gesperrt.*Sticks" ||
-        fail "Quick Settings do not say \"Gesperrt: USB-Sticks\" (classroom-storage-indicator.png)"
+    cr_quick_settings classroom-storage-indicator.png | grep -q "Sticks gesperrt" ||
+        fail "Quick Settings do not say \"USB-Sticks gesperrt\" (classroom-storage-indicator.png)"
 
     cr_peer classroom-storage-off wait:2 'send:{"cmd":"storage","on":false}' wait:5
     [ "$(cr_prop StorageBlocked)" = "b false" ] || fail "StorageBlocked is still true after unblocking"
@@ -266,8 +266,8 @@ cr_32p() {
     grep -q "^user:schule:rw" "$artifacts/classroom-media-others.txt" ||
         fail "the sound card lost schule's ACL while media devices are blocked (classroom-media-others.txt)"
     sleep 1
-    cr_quick_settings classroom-media-indicator.png | grep -q "Gesperrt.*Medienger.te" ||
-        fail "Quick Settings do not say \"Gesperrt: Mediengeräte\" (classroom-media-indicator.png)"
+    cr_quick_settings classroom-media-indicator.png | grep -q "Medienger.te gesperrt" ||
+        fail "Quick Settings do not say \"Mediengeräte gesperrt\" (classroom-media-indicator.png)"
 
     cr_peer classroom-media-off wait:2 'send:{"cmd":"media","on":false}' wait:8
     [ "$(cr_prop MediaBlocked)" = "b false" ] || fail "MediaBlocked is still true after unblocking"
@@ -337,10 +337,10 @@ cr_32q() {
     for property in InternetBlocked DrivesLocked StorageBlocked MediaBlocked; do
         [ "$(cr_prop "$property")" = "b false" ] || fail "${property} is still true after unblocking"
     done
-    for word in Gesperrt Internet Netzlaufwerke Sticks Medienger; do
+    for word in "Internet gesperrt" "Netzlaufwerke gesperrt" "Sticks gesperrt" "Medienger.te gesperrt"; do
         grep -q "$word" <<< "$shown" || fail "Quick Settings do not name \"${word}\" with all four blocks on (classroom-blocks-quick-settings.png)"
     done
-    pass "check 32q: the four switches of \"Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device the taskbar says \"Gesperrt: Internet, Netzlaufwerke, USB-Sticks, Mediengeräte\" (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png)"
+    pass "check 32q: the four switches of \"Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device Quick Settings name all four blocks in their rows (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png, classroom-blocks-quick-settings.png)"
 }
 
 # After a failed check of this file.

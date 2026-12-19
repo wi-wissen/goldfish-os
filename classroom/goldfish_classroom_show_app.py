@@ -22,8 +22,8 @@ too. When the showing starts, the window minimises itself first, and the
 sending side starts only after that (MINIMISE_MS), so no picture with the
 tiles of the classmates goes out. On the teacher PC the GNOME Shell
 extension (classroom/extension/teacher.js) then shows the orange
-"Bildschirm wird gezeigt" in the taskbar, with Zeigen beenden and
-Klassenraum öffnen; it reads the application's exported actions
+"Bildschirm wird gezeigt" in the taskbar, with Zeigen beenden as the only
+entry of its menu; it reads the application's exported actions
 "showing" (state: true while the screen is shown) and "show-end". The
 showing ends with Beenden, with the app's window, and when the
 root helper ends (the permission is gone): the sending side is stopped, and

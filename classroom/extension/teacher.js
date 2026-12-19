@@ -4,8 +4,9 @@
 // While the app Klassenraum shows this screen on pupil devices, its window
 // is minimised (goldfish_classroom_show_app.py) and this indicator takes
 // its place in the taskbar, where a pupil device shows "Fernansicht aktiv",
-// in the orange of "Fernsteuerung aktiv": "Bildschirm wird gezeigt". A
-// click opens a menu with "Zeigen beenden" and "Klassenraum öffnen".
+// as obtrusive as the pupil's "Fernsteuerung aktiv" (the orange pill):
+// "Bildschirm wird gezeigt". A click opens a menu with one entry, "Zeigen
+// beenden" (nothing that opens the app with its tiles by accident).
 //
 // It follows the app's actions exported on the session bus (GApplication,
 // org.gtk.Actions at the application's object path): "showing" (state: true
@@ -15,7 +16,6 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -45,9 +45,6 @@ class GoldfishClassroomShowIndicator extends PanelMenu.Button {
         const end = new PopupMenu.PopupImageMenuItem(tr('Stop showing', 'Zeigen beenden'), 'media-playback-stop-symbolic');
         end.connect('activate', () => actions.activate_action('show-end', null));
         this.menu.addMenuItem(end);
-        const open = new PopupMenu.PopupImageMenuItem(tr('Open Klassenraum', 'Klassenraum öffnen'), `${APP_ID}-symbolic`);
-        open.connect('activate', () => Shell.AppSystem.get_default().lookup_app(`${APP_ID}.desktop`)?.activate());
-        this.menu.addMenuItem(open);
     }
 });
 

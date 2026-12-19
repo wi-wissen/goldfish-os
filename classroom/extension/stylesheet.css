@@ -53,8 +53,11 @@
   color: #1B2B4B;
 }
 
-/* The line at the top of Quick Settings that names the blocks. */
-.goldfish-classroom-blocks-line {
-  font-weight: bold;
-  padding: 6px 12px;
+/* The rows at the top of Quick Settings that name the blocks. */
+.goldfish-classroom-block-row {
+  padding: 4px 12px;
+}
+
+.goldfish-classroom-block-row-box {
+  spacing: 12px;
 }

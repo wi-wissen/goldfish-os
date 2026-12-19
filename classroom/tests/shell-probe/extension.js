@@ -50,14 +50,16 @@ export default class ProbeExtension extends Extension {
         // "Bildschirm wird gezeigt" (teacher.js).
         const quickSettings = Main.panel.statusArea.quickSettings;
         const blockIndicator = quickSettings._indicators.get_children().find(c => c.name === 'goldfishClassroomBlocks');
-        const blockLine = quickSettings.menu.getFirstItem();
+        const grid = quickSettings.menu.getFirstItem()?.get_parent();
         const show = Main.panel.statusArea[`${UUID}-show`];
         const state = {indicator: null, controlled: false, icons: [], blocks: null, menu: null, open: false,
             block_icons: (blockIndicator?.get_children() ?? []).filter(c => c.visible).map(c => c.icon_name),
             blocks_placed: !!blockIndicator, show: show ? texts(show) : null,
             show_controlled: !!show?.has_style_class_name('goldfish-classroom-controlled')};
-        if (blockLine?.name === 'goldfishClassroomBlocksLine' && blockLine.visible)
-            state.blocks = texts(blockLine).join(' ');
+        const rows = (grid?.get_children() ?? []).filter(c => c.name === 'goldfishClassroomBlockRow' && c.visible);
+        if (rows.length)
+            state.blocks = rows.map(row => ({text: texts(row).join(' '),
+                icon: row.get_child().get_first_child().icon_name}));
         if (Main.overview.visible && GLib.file_test(NO_OVERVIEW, GLib.FileTest.EXISTS))
             Main.overview.hide();
         if (main) {

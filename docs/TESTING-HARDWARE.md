@@ -158,8 +158,7 @@ On the teacher's device only:
       the processor load of the teacher PC while scrolling (System Monitor): ______
 - [ ] Click *Bildschirm wird gezeigt* in the teacher PC's taskbar, then *Zeigen beenden*:
       every device is back on its own screen at once. Start again and end with
-      **Beenden** in the app's banner: the same. *Klassenraum öffnen* in that menu opens
-      the app.
+      **Beenden** in the app's banner: the same. The menu has no other entry.
 - [ ] **Geräte**, *Im Fenster zeigen*: every device gets a window *Lehrerrechner* in
       front; the pupil can move, resize, minimise and close it and work beside it.
       Closing it on one device: its tile loses the mark, the others keep showing.
@@ -198,20 +197,20 @@ knows it.
       example wikipedia.org) does not load, a video already playing stops within a few
       seconds; printing, **Meine Dateien** and the app keep working. The pupil's
       taskbar shows a white icon of the block next to network, volume and power; a
-      click there opens Quick Settings with *Gesperrt: Internet* at the top; the tiles
+      click there opens Quick Settings with the row *Internet gesperrt* (same icon) at the top; the tiles
       show a mark.
 - [ ] Restart one pupil device while the switch is on: when it is back, the app says
       *... Internet wieder gesperrt* and the device has no internet.
-- [ ] Close the app with the switch on: the pupil device keeps the icon and *Gesperrt:
-      Internet* in Quick Settings; after a restart it has internet again.
+- [ ] Close the app with the switch on: the pupil device keeps the icon and *Internet
+      gesperrt* in Quick Settings; after a restart it has internet again.
 - [ ] Switch **Internet gesperrt** off: websites load again.
 - [ ] With a pupil signed in to **Meine Dateien**, switch **Netzlaufwerke gesperrt** on:
       the drives disappear from Files; signing in says *Die Laufwerke sind gerade
       gesperrt.* Switched off, signing in works again. USB sticks are not affected.
 - [ ] With a USB stick open in Files on a pupil device, switch **USB-Sticks gesperrt**
       on: the stick's folder closes; a click on the stick in the sidebar says that
-      access is not permitted and asks for no password; Quick Settings say *Gesperrt:
-      USB-Sticks*. Also with an SD card and an external disk. Switched off, the
+      access is not permitted and asks for no password; Quick Settings say *USB-Sticks
+      gesperrt*. Also with an SD card and an external disk. Switched off, the
       stick opens again without plugging it in again.
 - [ ] Connect a real phone (Android, file transfer allowed on the phone) and a camera
       to a pupil device and open them in Files. Switch **Mediengeräte gesperrt** on:

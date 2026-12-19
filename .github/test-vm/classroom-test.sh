@@ -53,7 +53,7 @@ cr_peer() { # output-name actions... (the runner as controlling device)
         > "$artifacts/$1.txt" 2>&1
 }
 # Opens Quick Settings (Super+S), takes the screenshot FILE, closes it and
-# prints the text on it: the line that names the blocks is at its top.
+# prints the text on it: the rows that name the blocks are at its top.
 cr_quick_settings() { # FILE
     press meta_l-s
     sleep 2

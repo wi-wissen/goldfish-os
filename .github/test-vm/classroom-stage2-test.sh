@@ -9,7 +9,7 @@
 #             internet (IPv4 and IPv6) is rejected, the network of the room
 #             (the controlling device, DNS of the network) still works;
 #             schule cannot lift it; a reload of firewalld does not lift it;
-#             the pupil sees "Gesperrt: Internet" in Quick Settings
+#             the pupil sees "Internet gesperrt" in Quick Settings
 #   check 32i drive lock: a drive of "Meine Dateien" (Samba of check 30)
 #             mounted as schule is disconnected; the sign-in window says
 #             "Die Laufwerke sind gerade gesperrt." (only with section netdrives)
@@ -63,8 +63,8 @@ cr_32h() {
     [ "$(vm_root "firewall-cmd --policy ${cr_policy} --query-disable")" = no ] ||
         fail "a reload of firewalld lifted the block (goldfish-classroomd did not put it back)"
     sleep 2
-    cr_quick_settings classroom-blocked-indicator.png | grep -q "Gesperrt.*Internet" ||
-        fail "Quick Settings do not say \"Gesperrt: Internet\" (classroom-blocked-indicator.png)"
+    cr_quick_settings classroom-blocked-indicator.png | grep -q "Internet gesperrt" ||
+        fail "Quick Settings do not say \"Internet gesperrt\" (classroom-blocked-indicator.png)"
     cr_peer classroom-unblock wait:2 'send:{"cmd":"internet","on":false}' wait:4
     [ "$(cr_prop InternetBlocked)" = "b false" ] || fail "InternetBlocked is still true after unblocking"
     after=$(cr_curl https://example.org)

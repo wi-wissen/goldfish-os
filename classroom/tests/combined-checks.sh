@@ -14,14 +14,14 @@ peer combo 'send:{"cmd":"internet","on":true}' 'send:{"cmd":"drives","on":true}'
     wait:5 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' 'send:{"cmd":"clear-sign"}' wait:3 &
 combo=$!
 sleep 4
-shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and p['blocks'] == 'Gesperrt: Internet, Netzlaufwerke' and p['blocks_placed'] and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']" &&
-    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\"; both blocks as icons in Quick Settings' indicators (internet, drives struck through) and named at the top of its menu" ||
+shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and [b['text'] for b in p['blocks']] == ['Internet gesperrt', 'Netzlaufwerke gesperrt'] and [b['icon'] for b in p['blocks']] == p['block_icons'] and p['blocks_placed'] and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']" &&
+    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\"; both blocks as icons in Quick Settings' indicators (internet, drives struck through) and named in rows at the top of its menu" ||
     fail "viewed and blocked: $(cat $shell_probe)"
 python3 "$src/classroom/tests/rfb-probe.py" client "$out/school_key" r204-07 47100 control 18 "$out/combo-control" \
     > "$out/combo-control.txt" 2>&1 &
 control=$!
-if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and p['blocks'] == 'Gesperrt: Internet, Netzlaufwerke' and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']"; then
-    pass "controlled, internet and drives blocked: the orange \"Fernsteuerung aktiv\"; both blocks as white icons among the system indicators and \"Gesperrt: Internet, Netzlaufwerke\" at the top of Quick Settings"
+if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and [b['text'] for b in p['blocks']] == ['Internet gesperrt', 'Netzlaufwerke gesperrt'] and [b['icon'] for b in p['blocks']] == p['block_icons'] and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']"; then
+    pass "controlled, internet and drives blocked: the orange \"Fernsteuerung aktiv\"; both blocks as white icons among the system indicators and the rows \"Internet gesperrt\" and \"Netzlaufwerke gesperrt\" with the same icons at the top of Quick Settings"
 else
     fail "controlled and blocked: $(cat $shell_probe)"
 fi

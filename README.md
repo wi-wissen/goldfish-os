@@ -349,8 +349,9 @@ device are in the tile's menu (right click or the three dots), together with *An
   when the app disconnects.
 - The pupil sees each block as a white icon among the system indicators of the taskbar
   (next to network, volume and power, as GNOME shows its own states), with or without a
-  connected app; a click there opens Quick Settings, whose first line names them
-  (*Gesperrt: Internet, USB-Sticks*). Nothing there lifts a block.
+  connected app; a click there opens Quick Settings, which starts with one row per block,
+  with the same icon and its name (*Internet gesperrt*, *USB-Sticks gesperrt* …).
+  Nothing there lifts a block.
 - Only the app's root helper can send these commands, over the same SSH channel as the
   lock; `schule` on a pupil device can neither block, lift a block nor switch anything
   off (firewalld is closed to `schule` by polkit; the service takes only signs from it).

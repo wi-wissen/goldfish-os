@@ -98,12 +98,12 @@ echo "== the pupil's menu (classroom indicator)"
 peer s2-menu wait:3 &
 viewer=$!
 sleep 1.5
-if shell_shows 6 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and p['blocks'] == 'Gesperrt: Internet' and p['blocks_placed'] and p['block_icons'] == ['network-offline-symbolic']"; then
+if shell_shows 6 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and [b['text'] for b in p['blocks']] == ['Internet gesperrt'] and p['blocks'][0]['icon'] == 'network-offline-symbolic' and p['blocks_placed'] and p['block_icons'] == ['network-offline-symbolic']"; then
     touch /tmp/goldfish-shell-probe-open
     if shell_shows 4 "p['open'] and [i['text'] for i in p['menu']][:1] == ['Melden'] and \
         [i['text'] for i in p['menu']][1:] == ['Frage', 'Daumen hoch', 'Daumen runter', 'Fertig', 'Pause', 'Bitte langsamer', 'Bitte schneller'] and \
         all(i['icon'].startswith('io.github.wi_wissen.GoldfishOS.Classroom-sign-') for i in p['menu'][1:])"; then
-        pass "connected: \"Fernansicht aktiv\" opens a menu with \"Melden\" and the seven signs and their icons; the block is a white icon among the system indicators and \"Gesperrt: Internet\" in Quick Settings"
+        pass "connected: \"Fernansicht aktiv\" opens a menu with \"Melden\" and the seven signs and their icons; the block is a white icon among the system indicators and the row \"Internet gesperrt\" with the same icon in Quick Settings"
     else
         fail "the indicator's menu: $(cat $shell_probe)"
     fi
@@ -112,8 +112,8 @@ else
     fail "the indicator while connected: $(cat $shell_probe)"
 fi
 wait $viewer || true
-shell_shows 6 "p['indicator'] is None and p['blocks'] == 'Gesperrt: Internet' and p['block_icons'] == ['network-offline-symbolic']" &&
-    pass "not connected, internet still blocked: the icon and \"Gesperrt: Internet\" in Quick Settings stay" ||
+shell_shows 6 "p['indicator'] is None and [b['text'] for b in p['blocks']] == ['Internet gesperrt'] and p['blocks'][0]['icon'] == 'network-offline-symbolic' and p['block_icons'] == ['network-offline-symbolic']" &&
+    pass "not connected, internet still blocked: the icon and the row \"Internet gesperrt\" with the same icon in Quick Settings stay" ||
     fail "the block indicator without a connection: $(cat $shell_probe)"
 
 echo "== what schule cannot do"
