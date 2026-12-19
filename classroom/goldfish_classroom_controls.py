@@ -277,7 +277,7 @@ class Controls:
             if key == "storage":
                 blocked = devices.block_storage(getattr(self, "connection", None), gc.SHARED_USER, on)
             else:
-                blocked = devices.block_media(on)
+                blocked = devices.block_media(self.shared_uid, on)
             GLib.idle_add(done, blocked)
 
         def done(blocked):

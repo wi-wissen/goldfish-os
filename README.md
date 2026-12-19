@@ -324,8 +324,9 @@ device are in the tile's menu (right click or the three dots), together with *An
   drives, written below `/run/polkit-1/rules.d` while the block is on. `admin` is not
   affected, nor are the internal disks.
 - **Mediengeräte gesperrt** (a switch): `schule` cannot open phones, cameras and
-  players that offer their files over MTP or PTP; an open one is disconnected (the
-  device is taken off the USB bus and put back, as if the cable were pulled). It is a
+  players that offer their files over MTP or PTP; an open one is closed (the programs
+  of `schule` that have the device open are ended; in Files it disappears as if it had
+  been unplugged). It is a
   udev rule below `/run/udev/rules.d` that takes away the access udev gives the person
   at the screen (`uaccess`) for these devices; `admin` keeps it (group `wheel`).
   Webcams, microphones, headsets, keyboards and mice are not touched. A phone that

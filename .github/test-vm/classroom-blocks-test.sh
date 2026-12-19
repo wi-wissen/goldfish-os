@@ -14,7 +14,8 @@
 #             it again.
 #   check 32p "Mediengeräte gesperrt": an emulated MTP device (QEMU usb-mtp).
 #             Before: the device node has schule's ACL (udev's uaccess) and
-#             gvfs mounts it. Blocked: the mount ends, the node has no ACL,
+#             gvfs mounts it. Blocked: the mount ends (gvfs's process for the
+#             device is ended), the node has no ACL,
 #             schule cannot open it and gvfs cannot mount it, admin (wheel)
 #             can, a device plugged in while blocked gets no ACL, the taskbar
 #             says it. Unblocked: the ACL is back without plugging it in
@@ -229,7 +230,6 @@ cr_32p() {
     [ "$(cr_prop MediaBlocked)" = "b true" ] || fail "MediaBlocked is not true after the block (classroom-media.txt)"
     grep -q '"media": true' "$artifacts/classroom-media.txt" || fail "the controlling device got no state with the block (classroom-media.txt)"
     vm_root "cat ${cr_media_rule}" > "$artifacts/classroom-media-rule.txt" 2>&1 || fail "the udev rule is not there"
-    cr_media_wait || fail "the media device did not come back to the bus after the block"
     sleep 3
     blocked_node=$(cr_media_node)
     echo "blocked: ${blocked_node}" >> "$artifacts/$out"
@@ -289,7 +289,7 @@ cr_32p() {
     fi
     monitor "device_del crmtp" || true
     vm_root "rm -f /run/udev/rules.d/69-goldfish-test-media.rules; udevadm control --reload" || true
-    pass "check 32p (${kind}): ${node} had schule's ACL; blocked: the device was reconnected (${blocked_node}) without ACL, root:wheel 0660, schule cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; schule cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL is back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
+    pass "check 32p (${kind}): ${node} had schule's ACL; blocked: no ACL, root:wheel 0660, schule cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; schule cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL is back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
 }
 
 cr_32q() {

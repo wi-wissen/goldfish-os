@@ -30,17 +30,20 @@ rule in /run/udev/rules.d between the two files that takes the tag away
 from these devices, removes the ACL (setfacl -b) and gives the node to the
 group wheel (mode 0660): the shared account cannot open it, admin still can.
 The devices that are plugged in get a
-"change" event, so the rule applies to them at once; then they are
-disconnected from the USB bus and connected again (sysfs "authorized", the
-kernel's USB authorization), which ends what has them open (gvfs's mounts),
-as pulling the cable would. Lifting the block removes the rule; a "change"
-event gives the devices that are plugged in their owner, mode and ACL back
-(udev sets the node's permissions at every event).
+"change" event, so the rule applies to them at once. A program that had the
+device open before keeps its open file, whatever happens to the node (also
+through the kernel's USB authorization, which keeps the device's number):
+so the programs of the shared account that have the node open are ended
+(SIGTERM; for Files that is gvfs's own process for this one device, and the
+device disappears from Files as if it had been unplugged). Lifting the block
+removes the rule; a "change" event gives the devices that are plugged in
+their owner, mode and ACL back (udev sets the node's permissions at every
+event).
 """
 
 import os
+import signal
 import subprocess
-import time
 
 from gi.repository import Gio, GLib
 
@@ -196,7 +199,7 @@ def media_blocked():
 
 
 def media_devices():
-    """The sysfs paths of the USB devices that are media devices (udev's
+    """The device nodes of the USB devices that are media devices (udev's
     properties, as the rule reads them)."""
     found = []
     try:
@@ -204,36 +207,41 @@ def media_devices():
     except OSError:
         return found
     for name in names:
-        path = os.path.join(USB_DEVICES, name)
-        if ":" in name or not os.path.exists(os.path.join(path, "authorized")) or name.startswith("usb"):
+        if ":" in name or name.startswith("usb"):
             continue   # an interface, or a root hub
-        result = run("udevadm", "info", "--query=property", f"--path={path}")
+        result = run("udevadm", "info", "--query=property", f"--path={os.path.join(USB_DEVICES, name)}")
         if result is None or result.returncode != 0:
             continue
         properties = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
-        if any(properties.get(key) for key in MEDIA_PROPERTIES):
-            found.append(path)
+        if any(properties.get(key) for key in MEDIA_PROPERTIES) and properties.get("DEVNAME"):
+            found.append(properties["DEVNAME"])
     return found
 
 
-def reconnect(path):
-    """Takes the USB device off the bus and puts it back (the kernel's USB
-    authorization): whatever had it open loses it."""
-    try:
-        for value in ("0", "1"):
-            with open(os.path.join(path, "authorized"), "w", encoding="ascii") as file:
-                file.write(value)
-            time.sleep(0.3)
-        return True
-    except OSError as error:
-        log(f"{path}: {error}")
-        return False
+def end_holders(nodes, uid):
+    """Ends the processes of UID that have one of the device NODES open;
+    returns how many."""
+    ended = 0
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            if os.stat(f"/proc/{entry}").st_uid != uid:
+                continue
+            links = {os.readlink(f"/proc/{entry}/fd/{fd}") for fd in os.listdir(f"/proc/{entry}/fd")}
+            if links.intersection(nodes):
+                os.kill(int(entry), signal.SIGTERM)
+                ended += 1
+        except OSError:
+            continue   # the process ended meanwhile
+    return ended
 
 
-def block_media(on):
+def block_media(uid, on):
     """Writes or removes the udev rule and applies it to the devices that
-    are plugged in; returns whether the block is on. Takes a moment (run in
-    a thread)."""
+    are plugged in; with the block, ends the programs of UID (the shared
+    account) that have one open. Returns whether the block is on. Takes a
+    moment (run in a thread)."""
     try:
         if on:
             write_rule(MEDIA_RULE, MEDIA_RULE_TEXT)
@@ -244,12 +252,12 @@ def block_media(on):
     result = run("udevadm", "control", "--reload")
     if result is not None and result.returncode != 0:
         log(f"udevadm control --reload: {result.stderr.strip()}")
-    devices = media_devices()
-    for path in devices:
-        run("udevadm", "trigger", "--action=change", "--settle", path)
+    nodes = media_devices()
+    for node in nodes:
+        run("udevadm", "trigger", "--action=change", "--settle", f"--name-match={node}")
     if on and media_blocked():
-        ended = sum(1 for path in devices if reconnect(path))
-        log(f"media devices blocked: {ended} device(s) disconnected and connected again")
+        ended = end_holders(nodes, uid) if uid is not None else 0
+        log(f"media devices blocked: {len(nodes)} device(s) plugged in, {ended} program(s) ended")
     elif not on:
-        log(f"media devices not blocked: {len(devices)} device(s) plugged in")
+        log(f"media devices not blocked: {len(nodes)} device(s) plugged in")
     return media_blocked()
