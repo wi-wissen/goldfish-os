@@ -37,17 +37,30 @@ vm_root_as() { # PASSWORD VM SCRIPT
 admin_hash() { vm_root "$1" "getent shadow admin | cut -d: -f2"; }
 boot_hash() { vm_root "$1" "sed -n 's/^GRUB2_PASSWORD=//p' /boot/grub2/user.cfg"; }
 client_report() { vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" 2>&1; }
-update_check() { # FILE: the device's update check, with the pairing, report and settings in its ExecStopPost
-    local since
-    since=$(vm_ssh device "date '+%Y-%m-%d %H:%M:%S'")
+# The device's update check, with the pairing, report and settings in its
+# ExecStopPost; FILE gets the journal of the update checks and the device
+# side since SINCE (the device's own timer may have run one meanwhile).
+update_check() { # FILE [SINCE]
+    local since=${2:-}
+    [ -n "$since" ] || since=$(vm_ssh device "date '+%Y-%m-%d %H:%M:%S'")
     vm_root device "timeout 900 systemctl start goldfish-update-check.service" > "$artifacts/$1" 2>&1 || true
-    # The check may have brought the server's admin password (check 9).
-    vm_root device "journalctl --no-pager -o cat -u goldfish-update-check.service --since '$since'" >> "$artifacts/$1" 2> /dev/null ||
-        vm_root_as "$new_password" device "journalctl --no-pager -o cat -u goldfish-update-check.service --since '$since'" >> "$artifacts/$1" 2>&1 || true
+    local admin_password
+    admin_password=$(device_password)
+    vm_root device "journalctl --no-pager -o cat -u goldfish-update-check.service -u goldfish-server-client.service --since '$since'" >> "$artifacts/$1" 2>&1 || true
 }
-update_check_as() { # PASSWORD FILE
+# The admin password the device has now: r12-01's new one once a check
+# brought it (check 9; the device's own timer may run a check at any time).
+device_password() {
+    if sshpass -p "$new_password" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+        -o LogLevel=ERROR -o ConnectTimeout=5 "admin@${ip[device]}" true 2> /dev/null; then
+        echo "$new_password"
+    else
+        echo "$old_password"
+    fi
+}
+update_check_as() { # PASSWORD FILE [SINCE]
     local admin_password=$1
-    update_check "$2"
+    update_check "$2" "${3:-}"
 }
 # No file below these folders and no journal of VM holds SECRET.
 secret_nowhere() { # VM PASSWORD SECRET
@@ -102,6 +115,7 @@ printf '%s\n%s\n' "$admin_password" "{\"network\": {\"version\": 1, \"wifi\": {\
     vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/9-server-setup.txt" 2>&1 ||
     fail "Device setup's changes failed on r12-01 (9-server-setup.txt)"
 # From here r12-01 has the new admin password; the device gets it at its next check.
+distributed_since=$(vm_ssh device "date '+%Y-%m-%d %H:%M:%S'")
 admin_password=$new_password
 vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server distribute on" >> "$artifacts/9-server-setup.txt" 2>&1 ||
     fail "distribution could not be switched on (9-server-setup.txt)"
@@ -116,7 +130,7 @@ screenshot server device-setup-change-dialog.png
 gui_stop server goldfish-test-change
 
 log "S2 check 9: the device's next update check"
-update_check_as "$old_password" 9-update-check.txt
+update_check_as "$(device_password)" 9-update-check.txt "$distributed_since"
 vm_root device "jq -c . /var/lib/goldfish/server-status.json; cat /etc/goldfish/config/desktop.json /etc/goldfish/config/network.json /etc/goldfish/config/device.json" >> "$artifacts/9-update-check.txt" 2>&1 || true
 grep -q "Settings of the server applied" "$artifacts/9-update-check.txt" || fail "the update check did not apply the server's settings (9-update-check.txt)"
 vm_ssh device "jq -e '.bookmarks[0].title == \"Schulportal\"' /etc/goldfish/config/desktop.json" > /dev/null ||
