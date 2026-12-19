@@ -123,6 +123,8 @@ mkdir -p "$artifacts"
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=shell-crash.sh
 source "$here/shell-crash.sh"
+# shellcheck source=no-desktop.sh
+source "$here/no-desktop.sh"
 
 registry_host=localhost:5000          # the registry as the runner sees it
 registry_guest=10.0.2.2:5000          # the same registry as the VM sees it (QEMU user network)
@@ -308,6 +310,7 @@ check_desktop_start() {
 # A crash of schule's GNOME Shell fails with the crash (check_shell_crash).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
+    check_ordering_cycle "" vm_root
     while [ $SECONDS -lt $deadline ]; do
         check_shell_crash
         session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
@@ -325,19 +328,11 @@ wait_for_desktop() {
     desktop_timeout_report
 }
 
-# Saves what is needed to find out why schule has no graphical session (the
-# whole journal of this boot, the sessions, the state of the units, a
-# screenshot) and fails with a summary of the state found.
+# Saves what is needed to find out why schule has no graphical session and
+# fails with the cause as far as the journal shows it (no_desktop_report).
 desktop_timeout_report() {
-    local sessions shell jobs failed
     screenshot no-desktop.png || true
-    vm_root "journalctl --no-pager -o short-monotonic -b" > "$artifacts/no-desktop-journal.log" 2>&1 || true
-    sessions=$(vm_ssh "loginctl list-sessions --no-legend" 2>&1 | tr '\n' ';' || true)
-    shell=$(vm_ssh "pgrep -a -u schule -f 'gnome-shell|gnome-session'" 2>&1 | tr '\n' ';' || true)
-    jobs=$(vm_root "systemctl list-jobs --no-legend" 2>&1 | tr '\n' ';' || true)
-    failed=$(vm_root "systemctl --failed --no-legend --plain" 2>&1 | awk '{print $1}' | tr '\n' ' ' || true)
-    vm_root "coredumpctl --no-pager list" > "$artifacts/no-desktop-coredumps.txt" 2>&1 || true
-    fail "schule did not reach a graphical session within 5 minutes; sessions: ${sessions:-none}; schule's shell processes: ${shell:-none}; open systemd jobs: ${jobs:-none}; failed units: ${failed:-none} (no-desktop.png, no-desktop-journal.log, no-desktop-coredumps.txt)"
+    fail "schule did not reach a graphical session within 5 minutes: $(no_desktop_report "" vm_root) (no-desktop.png)"
 }
 
 # Opens Device Info in the session of schule, takes a screenshot, closes it.
@@ -2918,10 +2913,19 @@ pass "check 31b: the note deleted before the restart is back, now without netdri
 log "check 6d: nothing of schule survived the restart"
 shadow_after=$(vm_root "getent shadow schule | cut -d: -f2")
 [ "$shadow_after" = '*' ] || fail "schule's password field is '${shadow_after}' after the restart, not '*'"
+# The reset must have done this without a warning (chage of shadow-utils 4.20
+# refused --mindays, so the expiry fields stayed and every reset warned), in
+# this boot and in every earlier one; and no expiry data is left.
+reset_warnings=$(vm_root "journalctl --no-pager -o cat -u goldfish-reset-home.service | grep -i -E 'chage|could not lock the password' || true")
+[ -z "$reset_warnings" ] || fail "goldfish-reset-home warned about the password of schule: ${reset_warnings//$'\n'/ | }"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-reset-home.service" | grep -q "^Password of schule set to '\*'" ||
+    fail "goldfish-reset-home did not report that it reset the planted password of schule"
+shadow_aging=$(vm_root "getent shadow schule | cut -d: -f3-8")
+[ "$shadow_aging" = ':::::' ] || fail "schule's account has password expiry data after the restart: '${shadow_aging}'"
 [ "$(vm_ssh "id -nG schule")" = schule ] || fail "schule is still in other groups after the restart: $(vm_ssh "id -nG schule")"
 [ "$(vm_ssh "getent passwd schule | cut -d: -f6,7")" = /var/home/schule:/bin/bash ] || fail "schule's home or shell was not restored"
 vm_ssh "loginctl list-sessions --no-legend" | awk '$3 == "schule"' | grep -q . || fail "schule is not logged in automatically after the reset of its account"
-pass "check 6: a password hash, a group and a shell planted into schule's account are gone after the restart (password field '${shadow_after}', only group schule, /bin/bash); schule still logs in automatically"
+pass "check 6: a password hash, a group and a shell planted into schule's account are gone after the restart (password field '${shadow_after}', no expiry data, no warning of the reset in any boot, only group schule, /bin/bash); schule still logs in automatically"
 for path in /var/lib/systemd/linger/schule /var/home/schule/.config/systemd/user/goldfish-test.service \
     /var/tmp/schule-service-ran /var/lib/goldfish-test-of-schule /etc/goldfish-test-of-schule \
     /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst \
