@@ -1436,7 +1436,14 @@ for app in "${app_ids[@]}"; do
     done
     running=$(as_schule "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
     echo "${app}: screen changed ${changed}; running: ${running}"
-    grep -qw "$app" <<< "$running" || fail "${app} is not running after the start"
+    if ! grep -qw "$app" <<< "$running"; then
+        # Name the cause: the app's exit status and the line of its crash
+        # (signal, the assertion it aborted on) from the journal.
+        app_unit="goldfish-test-app-${app//./-}.service"
+        app_exit=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -F '${app_unit}: Main process exited' | tail -n 1" || true)
+        app_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -E 'Assertion|Aborting|dumped core' | tail -n 2 | tr '\\n' ' '" || true)
+        fail "${app} is not running after the start; ${app_exit:-no exit status found}; ${app_abort:-no crash in the journal}"
+    fi
     awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' || fail "${app} did not show a window (app-${app}.png)"
     close_app "$app"
 done
