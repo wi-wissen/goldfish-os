@@ -167,15 +167,21 @@ sleep 20
 d2p=/usr/share/gnome-shell/extensions/dash-to-panel@jderose9.github.com
 vm_ssh "jq -c '{version, \"version-name\"}' $d2p/metadata.json; grep -A3 -E 'name=\"(panel-sizes|appicon-padding|appicon-margin)\"' $d2p/schemas/*.gschema.xml; grep -n 'appicon-padding' $d2p/taskbar.js" > "$artifacts/dash-to-panel-schema.txt" 2>&1 || true
 key=org.gnome.shell.extensions.dash-to-panel
-# label padding margin
-while read -r -u 3 label padding margin; do
-    as_schule "gsettings set $key appicon-padding $padding && gsettings set $key appicon-margin $margin"
-    as_schule "echo $label: panel-sizes=\$(gsettings get $key panel-sizes) appicon-padding=\$(gsettings get $key appicon-padding) appicon-margin=\$(gsettings get $key appicon-margin)" >> "$artifacts/values.txt" 2>&1 || true
-    press shift
+in_session gf-files nautilus --new-window /var/home/schule
+sleep 8
+in_session gf-calc flatpak run org.gnome.Calculator
+sleep 12
+# label padding margin unfocused focused dot-size radius
+while read -r -u 3 label padding margin unfocused focused size radius; do
+    as_schule "gsettings set $key appicon-padding $padding && gsettings set $key appicon-margin $margin &&
+        gsettings set $key dot-style-unfocused $unfocused && gsettings set $key dot-style-focused $focused &&
+        gsettings set $key dot-size $size && gsettings set $key highlight-appicon-hover-border-radius $radius"
+    as_schule "echo $label: \$(for k in panel-sizes appicon-padding appicon-margin dot-style-unfocused dot-style-focused dot-size dot-position focus-highlight highlight-appicon-hover-border-radius; do printf '%s=%s ' \$k \$(gsettings get $key \$k); done)" >> "$artifacts/values.txt" 2>&1 || true
     sleep 6
     screenshot "taskbar-$label.png"
 done 3<<'EOF2'
-jetzt 4 8
-a 8 8
-b 6 8
+jetzt 4 8 METRO METRO 3 0
+a 8 8 DOTS DASHES 3 8
+b 6 8 DOTS DASHES 3 8
+c 8 8 DASHES SEGMENTED 3 8
 EOF2
