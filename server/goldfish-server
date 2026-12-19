@@ -182,7 +182,7 @@ def cleanup():
         if "server" not in roles():
             import goldfish_server_accounts
             goldfish_server_accounts.samba_port(False)
-    except (ImportError, OSError, ValueError):
+    except Exception:  # noqa: BLE001 - cleanup must go on
         pass
     for path in (gs.AVAHI_SERVICE,):
         try:
