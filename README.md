@@ -1506,3 +1506,6 @@ The wallpaper credit is in [config/WALLPAPER-CREDITS.md](config/WALLPAPER-CREDIT
 The German nouns for first passwords on the school server come from
 [dys2p/wordlists-de](https://github.com/dys2p/wordlists-de) (CC0 1.0), see
 [server/words/LICENSE.md](server/words/LICENSE.md).
+The "apps" icon of Device setup (`goldfish-apps-symbolic`) comes from the GNOME
+[Icon Development Kit](https://gitlab.gnome.org/Teams/Design/icon-development-kit) (CC0-1.0);
+its door icon (`goldfish-door-symbolic`) is the project's own, under the project's licence.
