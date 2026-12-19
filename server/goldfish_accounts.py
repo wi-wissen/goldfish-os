@@ -735,7 +735,7 @@ class Store:
         items.append({"kind": "school", "id": SCHOOL_SHARE, "name": "Schule", "bytes": total,
                       "largest": largest, "largest_bytes": size,
                       "largest_by": owner.get(os.path.join(self.data_dir, SCHOOL_SHARE), "")})
-        items.sort(key=lambda i: -i["bytes"])
+        items.sort(key=lambda i: (-i["bytes"], i["name"].lower()))
         return items
 
 

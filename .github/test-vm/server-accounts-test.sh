@@ -494,7 +494,9 @@ server_app speicher app-speicher.png
 server_app_stop
 jq -e '.rows[] | select(.kind == "group" and .name == "7a" and (.subtitle | test("Film.mp4.*ali.beispiel")))' "$artifacts/s4-speicher.json" > /dev/null ||
     fail "Speicher does not name ali.beispiel for the large file in 7a (s4-speicher.json, app-speicher.png)"
-pass "Speicher names the large file in 7a and ali.beispiel, who wrote it (app-speicher.png): $(jq -r '.rows[] | select(.name == "7a") | .subtitle' "$artifacts/s4-speicher.json")"
+jq -e '[.rows[] | [-.bytes, (.name | ascii_downcase)]] as $k | $k == ($k | sort) and .rows[0].name == "7a"' "$artifacts/s4-speicher.json" > /dev/null ||
+    fail "Speicher is not sorted by used space, largest first, ties by name (s4-speicher.json)"
+pass "Speicher, sorted by used space (largest first, ties by name), names the large file in 7a and ali.beispiel, who wrote it (app-speicher.png): $(jq -r '.rows[] | select(.name == "7a") | .subtitle' "$artifacts/s4-speicher.json")"
 
 # --- 19. Below the free-space limit -----------------------------------------------------
 
