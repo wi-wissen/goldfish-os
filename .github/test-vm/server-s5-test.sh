@@ -97,6 +97,7 @@ s5_server_app() { # OPTIONS REPORT SCREENSHOT [SECONDS]
     s5_wake server
     sleep "${4:-1}"
     screenshot server "$3"
+    case "$3" in app-*) site_shot server "${3%.png}" ;; esac
     vm_root server "cat /root/s5-report.json" > "$artifacts/s5-$2.json" 2> /dev/null || fail "the app wrote no report ($3)"
     gui_stop server goldfish-test-s5
 }
@@ -252,6 +253,13 @@ for _ in $(seq 30); do [ "$(s5_connected)" = "b true" ] && break; sleep 2; done
 sleep 5
 s5_wake device
 screenshot device klassenraum-lehrerin.png
+# For the website: the image's wallpaper on the screens in the overview too.
+site_wallpaper server image
+site_wallpaper second image
+sleep 15
+site_shot device klassenraum-lehrerin
+site_wallpaper server device
+site_wallpaper second device
 [ "$(s5_connected)" = "b true" ] || fail "the app on r12-02 did not connect to r12-03 (klassenraum-lehrerin.png)"
 s5_click_text device sperren s5-4-before-lock.png || fail "the button \"Alle sperren\" was not found (s5-4-before-lock.png)"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b true" ] && break; sleep 1; done
@@ -259,6 +267,7 @@ for _ in $(seq 15); do [ "$(s5_locked)" = "b true" ] && break; sleep 1; done
 sleep 3
 s5_wake second
 screenshot second pupil-gesperrt.png
+site_shot second pupil-gesperrt
 s5_click_text device entsperren s5-4-before-unlock.png || fail "the button \"Alle entsperren\" was not found"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b false" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b false" ] || fail "r12-03 is not unlocked again"
@@ -347,6 +356,7 @@ s5_server_app "--power reboot ${pupil}" reboot app-geraete-neustart.png
 jq -e --arg n "$pupil" '.answer.results[$n] == "ok"' "$artifacts/s5-reboot.json" > /dev/null || fail "Neu starten did not reach r12-03 (s5-reboot.json)"
 sleep 3
 screenshot second pupil-neustart-hinweis.png
+site_shot second pupil-neustart-hinweis
 python3 "$here/netdrives-tool.py" text "$artifacts/pupil-neustart-hinweis.png" Neustart > /dev/null ||
     fail "r12-03 shows no notice of the restart (pupil-neustart-hinweis.png)"
 wait_s=$((started + 45 - SECONDS))
