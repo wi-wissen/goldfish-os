@@ -775,7 +775,6 @@ class ClassroomWindow(Adw.ApplicationWindow):
 
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
-        toolbar.add_top_bar(self.shows.banner())
         toolbar.add_top_bar(self.arrange_bar)
         # Narrow: "Alle entsperren" and "Alle sperren" at the bottom, with
         # their words (the header has room for the rest only).
@@ -1051,7 +1050,6 @@ class ClassroomWindow(Adw.ApplicationWindow):
             header.pack_end(button)
         toolbar = Adw.ToolbarView(content=overlay)
         toolbar.add_top_bar(header)
-        toolbar.add_top_bar(self.shows.banner())
         title = tr("Seat {} · {}", "Platz {} · {}").format(device.seat, device.name)
         page = Adw.NavigationPage(child=toolbar, title=title, tag="device")
         page.insert_action_group("tile", device.tile.actions)

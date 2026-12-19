@@ -151,14 +151,14 @@ On the teacher's device only:
       Keyboard and mouse of the pupil devices do nothing (try Super, Alt+Tab, Alt+F4,
       Ctrl+Alt+F3). The app's window minimises itself at the start, so the pupils
       never see the tiles; the teacher PC's taskbar shows the orange *Bildschirm wird
-      gezeigt*. Opened again, the app shows the banner *Bildschirm wird gezeigt*, the
-      tiles a mark.
+      gezeigt*. Opened again, the app has no banner; **Geräte** offers only *Zeigen
+      beenden*, the tiles have a mark.
 - [ ] Open a document on the teacher PC and scroll: the pupil devices follow within
       about a second; the teacher PC stays fluid. With the whole room connected note
       the processor load of the teacher PC while scrolling (System Monitor): ______
 - [ ] Click *Bildschirm wird gezeigt* in the teacher PC's taskbar, then *Zeigen beenden*:
       every device is back on its own screen at once. Start again and end with
-      **Beenden** in the app's banner: the same. The menu has no other entry.
+      *Zeigen beenden* in **Geräte**: the same. The menu has no other entry.
 - [ ] **Geräte**, *Im Fenster zeigen*: every device gets a window *Lehrerrechner* in
       front; the pupil can move, resize, minimise and close it and work beside it.
       Closing it on one device: its tile loses the mark, the others keep showing.

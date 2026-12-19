@@ -6,9 +6,8 @@ Header bar, "Geräte", for all devices: Bildschirm zeigen (full screen: the
 devices show nothing else and take no input, as when locked), Im Fenster
 zeigen (a window the pupil can move, shrink or close), and while it is
 shown Zeigen beenden instead. The tile's menu and the large view's menu
-have the same for one device. While the screen is shown to any device a
-banner says so, with the button Beenden; a tile whose device shows it has
-a mark.
+have the same for one device. A tile whose device shows the screen has a
+mark; the app itself has no banner (the taskbar says it, see below).
 
 How: the app starts goldfish-classroom-capture --show in its own session
 (the sending side, goldfish_classroom_show.py), tells each device the mode
@@ -76,7 +75,6 @@ class ShowControls:
         self.viewers = 0            # devices that get the picture now
         self.restart_id = 0
         self.inhibited = 0          # the cookie of the idle inhibitor while showing
-        self.banners = []
         self.actions = {}
         self.hold_id = 0            # waiting for the window to be minimised
         # For the Shell extension on the teacher PC (teacher.js): exported on
@@ -104,13 +102,6 @@ class ShowControls:
         return any(device.show for device in self.devices())
 
     # --- The window's parts ---------------------------------------------------------------
-
-    def banner(self):
-        banner = Adw.Banner(title=tr("The screen is shown", "Bildschirm wird gezeigt"),
-                            button_label=tr("Stop", "Beenden"), revealed=self.active())
-        banner.connect("button-clicked", lambda _b: self.stop(self.devices(), True))
-        self.banners.append(banner)
-        return banner
 
     def extend_tile(self, tile, caption):
         device = tile.device
@@ -140,9 +131,6 @@ class ShowControls:
         self.actions["end"].set_enabled(active)
         if self.showing.get_state().get_boolean() != active:
             self.showing.set_state(GLib.Variant("b", active))
-        self.banners = [banner for banner in self.banners if banner.get_root() is not None or banner is self.banners[0]]
-        for banner in self.banners:
-            banner.set_revealed(active)
         for device in self.devices():
             if device.tile:
                 device.tile.update()
@@ -349,5 +337,5 @@ class ShowControls:
 
     def test_state(self):
         return {"mode": self.room_mode, "active": self.active(), "listening": self.listening,
-                "viewers": self.viewers, "banner": bool(self.banners) and self.banners[0].get_revealed(),
+                "viewers": self.viewers,
                 "devices": {d.name: {"show": d.show, "shown": d.shown} for d in self.devices()}}

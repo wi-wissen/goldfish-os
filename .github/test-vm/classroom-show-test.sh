@@ -365,7 +365,7 @@ sleep 1
 log "check 2: full screen on both devices"
 app_cmd "show fullscreen"
 shown_full="all(d['shown'] == 'fullscreen' for d in s['show']['devices'].values())"
-app_state 30 "s['show']['active'] and s['show']['banner'] and s['show']['viewers'] == 2 and ${shown_full}" 2-app.json ||
+app_state 30 "s['show']['active'] and s['show']['viewers'] == 2 and ${shown_full}" 2-app.json ||
     fail "check 2: the app does not report two devices showing in full screen (2-app.json)"
 # The app's window is minimised before anything is sent: right after the
 # start the devices show the teacher's desktop, never the tiles of the
@@ -381,11 +381,6 @@ else
     fail "check 2a: ${ok}"
 fi
 site_shot teacher show-indicator
-app_cmd present
-sleep 4
-site_shot teacher show-banner
-app_cmd minimize
-sleep 2
 # Something to read on the teacher's screen.
 teacher_says "Brüche addieren" "Aufgabe 3, Seite 42"
 in_session teacher goldfish-test-words python3 /tmp/show-probe.py text Goldfish 3600
@@ -587,14 +582,14 @@ for vm in pupil1 pupil2; do
     vm_ssh "$vm" "pgrep -f 'goldfish-classroom-[v]iewer'" > /dev/null && ok="a viewer still runs on $vm"
 done
 vm_ssh teacher "pgrep -f 'goldfish-classroom-[c]apture --show'" > /dev/null && ok="the sending side still runs on the teacher PC"
-app_state 5 "not s['show']['active'] and not s['show']['banner'] and s['show']['viewers'] == 0" 7-app.json || ok="the app still reports a showing (7-app.json)"
+app_state 5 "not s['show']['active'] and s['show']['viewers'] == 0" 7-app.json || ok="the app still reports a showing (7-app.json)"
 screenshot teacher 7-ended-teacher.png
 ocr_has 7-ended-teacher.png "gezeigt" && ok="the teacher's taskbar still says Bildschirm wird gezeigt (7-ended-teacher.png)"
 for vm in teacher pupil1 pupil2; do
     [ "$(awake "$vm")" = false ] || ok="$vm still keeps its screen on after Beenden (idle inhibitor: $(awake "$vm"))"
 done
 if [ "$ok" = yes ]; then
-    pass "check 7: Zeigen beenden in the menu of Bildschirm wird gezeigt in the teacher's taskbar: both devices are back on their own screens within ${took} s, no viewer runs, the sending side on the teacher PC has ended, the banner is gone (7-ended-pupil1.png, 7-ended-pupil2.png)"
+    pass "check 7: Zeigen beenden in the menu of Bildschirm wird gezeigt in the teacher's taskbar: both devices are back on their own screens within ${took} s, no viewer runs, the sending side on the teacher PC has ended (7-ended-pupil1.png, 7-ended-pupil2.png)"
 else
     fail "check 7: ${ok}"
 fi
@@ -622,7 +617,7 @@ sleep 2
 # The pupil closes the window: it has the focus.
 monitor pupil1 "sendkey alt-f4"
 wait_prop pupil1 Shown 's ""' 15 || ok="Alt+F4 on pupil1 did not end the showing there ($(prop pupil1 Shown))"
-app_state 15 "s['show']['devices']['r12-02']['show'] is None and s['show']['devices']['r12-03']['shown'] == 'window' and s['show']['banner'] and s['show']['viewers'] == 1" 8-app-closed.json ||
+app_state 15 "s['show']['devices']['r12-02']['show'] is None and s['show']['devices']['r12-03']['shown'] == 'window' and s['show']['active'] and s['show']['viewers'] == 1" 8-app-closed.json ||
     ok="after the pupil closed the window the app does not show one device left (8-app-closed.json)"
 screenshot pupil1 8-window-closed.png
 ocr_has 8-window-closed.png "Seite 57" && ok="pupil1 still shows the window (8-window-closed.png)"
@@ -643,7 +638,7 @@ ok=yes
 wait_prop pupil1 Shown 's "fullscreen"' 20 || ok="r12-02 does not show"
 screen_has pupil1 9-one.png "Seite 57" 20 || ok="r12-02 does not show the teacher's screen (9-one.png)"
 [ "$(prop pupil2 Shown)" = 's ""' ] || ok="r12-03 shows too ($(prop pupil2 Shown))"
-app_state 5 "s['show']['viewers'] == 1 and s['show']['banner'] and s['show']['mode'] is None" 9-app.json || ok="the app does not report one device (9-app.json)"
+app_state 5 "s['show']['viewers'] == 1 and s['show']['active'] and s['show']['mode'] is None" 9-app.json || ok="the app does not report one device (9-app.json)"
 closed=$SECONDS
 stop_unit teacher goldfish-test-classroom
 wait_prop pupil1 Shown 's ""' 40 || ok="r12-02 still shows 40 s after the app was closed"

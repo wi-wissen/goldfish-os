@@ -423,7 +423,9 @@ The checklist for a test on real hardware is
   parts are sent, text lossless; every update is encoded once for all devices, at most
   4 a second and 2 Mbit/s per device, so 16 devices cost the teacher PC about as much
   as one. A pupil device opens no port for it, and `schule` can neither start a showing
-  nor reach a teacher PC's screen. It ends with *Beenden*, with the app's window, with
+  nor reach a teacher PC's screen. While it is shown the app's window is minimised and the
+  teacher PC's taskbar says *Bildschirm wird gezeigt* in orange; it ends with *Zeigen
+  beenden* there or in **Geräte**, with the app's window, with
   the permission and with a restart.
 - **Leaving it out of the image.** Everything is in `classroom/`; delete that
   directory, `build/86-classroom.sh`, the line `COPY classroom /classroom` in the

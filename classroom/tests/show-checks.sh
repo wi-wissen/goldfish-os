@@ -45,9 +45,9 @@ show_shot() { # name: the device's screen, through its large view
 
 show_cmd "show fullscreen" 9
 show_shot show-fullscreen
-show_is "s['active'] and s['banner'] and s['viewers'] == 1 and s['devices']['r204-07']['shown'] == 'fullscreen'" &&
+show_is "s['active'] and s['viewers'] == 1 and s['devices']['r204-07']['shown'] == 'fullscreen'" &&
     [ "$(prop Shown)" = 's "fullscreen"' ] && [ "$(prop ShownPid)" != "u 0" ] &&
-    pass "Bildschirm zeigen: the device shows the teacher's screen in full screen, the app has the banner ($out/show-fullscreen.png)" ||
+    pass "Bildschirm zeigen: the device shows the teacher's screen in full screen, the app reports it ($out/show-fullscreen.png)" ||
     fail "full screen: $(cat $show_state | head -c 600) Shown $(prop Shown)"
 
 old=$(prop ShownPid)
@@ -84,7 +84,7 @@ locked_shown="$(prop Locked) $(prop Shown)"
 show_cmd "show end" 4
 after="$(prop Locked) $(prop Shown) $(prop ShownPid)"
 peer show-unlock wait:1 unlock wait:1
-[ "$locked_shown" = 'b true s "fullscreen"' ] && [ "$after" = 'b true s "" u 0' ] && show_is "not s['active'] and not s['banner']" &&
+[ "$locked_shown" = 'b true s "fullscreen"' ] && [ "$after" = 'b true s "" u 0' ] && show_is "not s['active']" &&
     ! pgrep -f 'goldfish-classroom-[c]apture --show' > /dev/null &&
     pass "locked while shown: the showing stays; Beenden ends it (no viewer, no sending side), the lock stays" ||
     fail "lock and show: $locked_shown; after Beenden: $after"
