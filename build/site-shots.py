@@ -8,8 +8,8 @@ of the artifacts of a school server test (.github/test-vm/server-site-shots.sh),
 or any other folder with pictures a guide names. For every picture named in
 build/site-guides/*.py ("img", from the file "src".png, cut as "crop" says)
 whose source is in one of the folders, it writes
-site/img/server/IMG-WIDTH.webp in the full width of the cut and in 800 and 480
-pixels. Pictures whose source is in none of the folders stay as they are.
+site/img/server/IMG-WIDTH.webp (or in the folder the guide names with
+"images") in the full width of the cut and in 800 and 480 pixels. Pictures whose source is in none of the folders stay as they are.
 
 "crop": "window" cuts to the window on the screen (the light area in the
 middle of the wallpaper) with a margin of wallpaper around it; ["window", x,
@@ -79,15 +79,18 @@ def main():
         def collect(node):
             if isinstance(node, dict):
                 if "img" in node and "src" in node:
-                    shots[node["img"]] = node
+                    shots[node["img"]] = dict(node, out=out)
                 for value in node.values():
                     collect(value)
             elif isinstance(node, (list, tuple)):
                 for value in node:
                     collect(value)
-        collect(runpy.run_path(path)["PAGE"])
-    os.makedirs(OUT, exist_ok=True)
+        page = runpy.run_path(path)["PAGE"]
+        out = os.path.join(REPO, "site", page["images"]) if "images" in page else OUT
+        collect(page)
     for name, shot in sorted(shots.items()):
+        out = shot["out"]
+        os.makedirs(out, exist_ok=True)
         source = next((f for f in (os.path.join(d, shot["src"] + ".png") for d in folders) if os.path.exists(f)), None)
         if source is None:
             print(f"{name}: no {shot['src']}.png in the folders, left as it is")
@@ -106,12 +109,12 @@ def main():
             image = image.crop(box)
         elif crop:
             image = image.crop((crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]))
-        for old in glob.glob(os.path.join(OUT, name + "-*.webp")):
+        for old in glob.glob(os.path.join(out, name + "-*.webp")):
             os.remove(old)
         for width in sorted({image.width, *(w for w in WIDTHS if w < image.width)}):
             scaled = image if width == image.width else image.resize(
                 (width, round(image.height * width / image.width)), Image.LANCZOS)
-            scaled.save(os.path.join(OUT, f"{name}-{width}.webp"), "WEBP", quality=84, method=6)
+            scaled.save(os.path.join(out, f"{name}-{width}.webp"), "WEBP", quality=84, method=6)
         print(f"{name}: {image.width}x{image.height} from {os.path.relpath(source)}")
 
 

@@ -131,6 +131,8 @@ ocr_has() {
     ocr "$1"
     grep -q -E "$2" "$artifacts/${1%.png}.txt"
 }
+# Words of the start menu (the Super key opens it), as check 8 reads them.
+start_menu="Firefox|LibreOffice|Dateien|Einstellungen|Suche|Abmelden|Ausschalten"
 # Takes screenshots of VM until its text has PATTERN (grep -E), up to SECONDS.
 screen_has() { # VM FILE PATTERN SECONDS
     local deadline=$((SECONDS + $4))
@@ -354,6 +356,9 @@ before=$(vm_ssh pupil1 "cat /sys/class/tty/tty0/active")
 monitor pupil1 "sendkey meta_l"
 sleep 2
 [ "$(overview pupil1)" = false ] || ok="the Super key opened the overview on pupil1 ($(overview pupil1))"
+screenshot pupil1 2-fullscreen-super.png
+ocr_has 2-fullscreen-super.png "$start_menu" && ok="the Super key opened the start menu on pupil1 (2-fullscreen-super.png)"
+monitor pupil1 "sendkey esc"
 monitor pupil1 "sendkey alt-f4"
 monitor pupil1 "sendkey ctrl-alt-f3"
 sleep 3
@@ -513,11 +518,13 @@ for vm in pupil1 pupil2; do
     grep -q "Lehrerrechner" "$artifacts/8-window-$vm.txt" || ok="the window on $vm is not titled Lehrerrechner (8-window-$vm.png)"
 done
 site_shot pupil1 show-window
-# The pupil works on: the overview opens (no cover), and closes again.
+# The pupil works on: the Super key opens the start menu (no cover), Esc closes it.
 monitor pupil1 "sendkey meta_l"
-sleep 2
-[ "$(overview pupil1)" = true ] || ok="the Super key does not open the overview while shown in a window"
-monitor pupil1 "sendkey meta_l"
+sleep 3
+screenshot pupil1 8-window-menu.png
+ocr_has 8-window-menu.png "$start_menu" ||
+    ok="the Super key does not open the start menu while shown in a window (8-window-menu.png)"
+monitor pupil1 "sendkey esc"
 sleep 2
 # The pupil closes the window: it has the focus.
 monitor pupil1 "sendkey alt-f4"
@@ -530,7 +537,7 @@ screen_has pupil2 8-window-other.png "Seite 57" 10 || ok="pupil2 lost its window
 app_cmd "show end"
 wait_prop pupil2 Shown 's ""' 15 || ok="the window on pupil2 did not end"
 if [ "$ok" = yes ]; then
-    pass "check 8: Im Fenster zeigen: both devices show the teacher's screen in a window Lehrerrechner, the pupil keeps working (the overview opens); Alt+F4 on r12-02 closes its window and ends the showing there only, r12-03 keeps it (8-window-pupil1.png, 8-window-pupil2.png, 8-window-closed.png)"
+    pass "check 8: Im Fenster zeigen: both devices show the teacher's screen in a window Lehrerrechner, the pupil keeps working (the start menu opens, 8-window-menu.png); Alt+F4 on r12-02 closes its window and ends the showing there only, r12-03 keeps it (8-window-pupil1.png, 8-window-pupil2.png, 8-window-closed.png)"
 else
     fail "check 8: ${ok}"
 fi
@@ -569,7 +576,8 @@ wait_for_ssh pupil2
 wait_for_desktop pupil2
 ok=yes
 wait_prop pupil2 Shown 's "fullscreen"' 90 || ok="r12-03 does not show again after its restart ($(prop pupil2 Shown))"
-screen_has pupil2 10-restarted.png "Seite 57" 40 || ok="r12-03 does not show the teacher's screen after its restart (10-restarted.png)"
+# The app, started again for this check, lies over the window with the words.
+screen_has pupil2 10-restarted.png "wird gezeigt" 40 || ok="r12-03 does not show the teacher's screen after its restart (10-restarted.png)"
 if [ "$ok" = yes ]; then
     pass "check 10: r12-03 restarted while the screen was shown to all: it shows the teacher's screen again by itself (10-restarted.png)"
 else

@@ -137,7 +137,9 @@ def window(kind, argument, seconds):
 
         def scroll():
             adjustment = scrolled.get_vadjustment()
-            adjustment.set_value(adjustment.get_value() + 57)
+            value = adjustment.get_value() + 57
+            # Endless: at the end of the text it starts again from the top.
+            adjustment.set_value(0 if value > adjustment.get_upper() - adjustment.get_page_size() else value)
             return True
         GLib.timeout_add(250, scroll)
     win.maximize()

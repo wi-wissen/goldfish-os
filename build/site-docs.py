@@ -63,6 +63,18 @@ GUIDE_DIR = os.path.join(REPO, "build/site-guides")
 GUIDES = sorted((runpy.run_path(f)["PAGE"] for f in glob.glob(os.path.join(GUIDE_DIR, "*.py"))),
                 key=lambda g: g["order"])
 GUIDE_IMAGES = "img/server/"
+
+
+def guide_group(guide):
+    """The group of the navigation a guide belongs to: "server" (the
+    default) or "classroom" (its key "group")."""
+    return guide.get("group", "server")
+
+
+def guide_images(guide):
+    """The folder of a guide's pictures under site/ (its key "images")."""
+    return guide.get("images", GUIDE_IMAGES)
+
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
@@ -121,8 +133,8 @@ UI = {
 NAV = [
     ("group_install", [("install", None)]),
     ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS] + [("editor", None)]),
-    ("group_classroom", [("teaching", None)]),
-    ("group_server", [(g["path"], None) for g in GUIDES]),
+    ("group_classroom", [("teaching", None)] + [(g["path"], None) for g in GUIDES if guide_group(g) == "classroom"]),
+    ("group_server", [(g["path"], None) for g in GUIDES if guide_group(g) == "server"]),
 ]
 
 # Per file: short title, purpose (HTML), without, the smallest useful file,
@@ -1065,19 +1077,19 @@ def webp_size(path):
     raise SystemExit(f"site-docs: {path} has an unknown WebP format.")
 
 
-def guide_shot(lang, here, shot):
-    """A picture of a guide: the files site/img/server/NAME-WIDTH.webp, the
-    widest one behind the link."""
+def guide_shot(lang, here, shot, images=GUIDE_IMAGES):
+    """A picture of a guide: the files site/img/server/NAME-WIDTH.webp (or in
+    the guide's own folder IMAGES), the widest one behind the link."""
     en = lang != "de"
     found = {}
-    for f in glob.glob(os.path.join(REPO, "site", GUIDE_IMAGES, shot["img"] + "-*.webp")):
-        width = f[len(os.path.join(REPO, "site", GUIDE_IMAGES, shot["img"])) + 1:-5]
+    for f in glob.glob(os.path.join(REPO, "site", images, shot["img"] + "-*.webp")):
+        width = f[len(os.path.join(REPO, "site", images, shot["img"])) + 1:-5]
         if width.isdigit():
             found[int(width)] = webp_size(f)
     if not found:
-        raise SystemExit(f"site-docs: no picture site/{GUIDE_IMAGES}{shot['img']}-*.webp "
+        raise SystemExit(f"site-docs: no picture site/{images}{shot['img']}-*.webp "
                          "(build/site-shots.py makes them).")
-    base = rel(here, GUIDE_IMAGES) + shot["img"] + "-"
+    base = rel(here, images) + shot["img"] + "-"
     widths = sorted(found)
     shown = 800 if 800 in found else widths[-1]
     img = '<img src="' + base + str(shown) + '.webp"'
@@ -1100,12 +1112,15 @@ def guide_page(lang, guide):
     """A guide with pictures from its file in build/site-guides/."""
     en = lang != "de"
     here = ("de/" if lang == "de" else "") + guide["path"]
+    images = guide_images(guide)
+    peers = [g for g in GUIDES if guide_group(g) == guide_group(guide)]
 
     def text(pair):
         # {home}: the start page in this language, {site}: the site's root,
         # {server}: the overview page of the school server.
         return (pair[en].replace("{home}", rel(here, "de/" if lang == "de" else ""))
                 .replace("{server}", rel(here, ("de/" if lang == "de" else "") + "server/"))
+                .replace("{classroom}", rel(here, ("de/" if lang == "de" else "") + "classroom/"))
                 .replace("{site}", rel(here, "")).replace("{lang}", lang))
 
     body = []
@@ -1122,9 +1137,9 @@ def guide_page(lang, guide):
                 inner += ["    <div>", "      <h3>" + text(step["title"]) + tag + "</h3>",
                           indent(text(step["text"]), 6), "    </div>"]
                 if len(shots) == 1:
-                    inner.append(indent(guide_shot(lang, here, shots[0]), 4))
+                    inner.append(indent(guide_shot(lang, here, shots[0], images), 4))
                 elif shots:
-                    inner += ["    <div>"] + [indent(guide_shot(lang, here, s), 6) for s in shots] + ["    </div>"]
+                    inner += ["    <div>"] + [indent(guide_shot(lang, here, s, images), 6) for s in shots] + ["    </div>"]
                 inner.append("  </li>")
             inner.append("</ol>")
         if "cards" in part:
@@ -1132,13 +1147,13 @@ def guide_page(lang, guide):
             for card in part["cards"]:
                 inner += ['  <div class="card">', "    <h3>" + text(card["title"]) + "</h3>"]
                 for shot in card.get("shots", []):
-                    inner.append(indent(guide_shot(lang, here, shot), 4))
+                    inner.append(indent(guide_shot(lang, here, shot, images), 4))
                 inner += [indent(text(card["text"]), 4), "  </div>"]
             inner.append("</div>")
         if part.get("pages"):
             # One card per other guide, in their order.
             inner.append('<div class="next-steps">')
-            for other in GUIDES:
+            for other in peers:
                 if other is not guide:
                     inner += ['  <div class="card">',
                               '    <h3><a href="' + rel(here, ("de/" if lang == "de" else "") + other["path"]) + '">'
@@ -1149,8 +1164,8 @@ def guide_page(lang, guide):
             inner += ['<div class="callout">', indent(text(part["callout"]), 2), "</div>"]
         if "note" in part:
             inner.append('<p class="note">' + text(part["note"]) + "</p>")
-        following = GUIDES[GUIDES.index(guide) + 1:]
-        if number == len(guide["sections"]) - 1 and following and guide is not GUIDES[0]:
+        following = peers[peers.index(guide) + 1:]
+        if number == len(guide["sections"]) - 1 and following and guide is not peers[0]:
             inner.append('<p class="note">' + UI[lang]["next"] + ' <a href="'
                          + rel(here, ("de/" if lang == "de" else "") + following[0]["path"]) + '">'
                          + E(following[0]["nav"][en]) + "</a></p>")

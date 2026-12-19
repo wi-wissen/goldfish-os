@@ -253,6 +253,9 @@ source "$src/classroom/tests/layout-checks.sh"
 # The drive lock against a real SMB server.
 # shellcheck source=netdrives-smb-checks.sh
 source "$src/classroom/tests/netdrives-smb-checks.sh"
+# "Bildschirm zeigen": the teacher's screen on the device.
+# shellcheck source=show-checks.sh
+source "$src/classroom/tests/show-checks.sh"
 # "Steuern" takes the keyboard shortcuts without a question.
 # shellcheck source=shortcuts-checks.sh
 source "$src/classroom/tests/shortcuts-checks.sh"

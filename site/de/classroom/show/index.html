@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Bildschirm zeigen – Goldfish OS</title>
+  <meta name="description" content="Bildschirm zeigen in Goldfish OS: Der Lehrerrechner zeigt seinen Bildschirm auf allen Geräten des Raums oder auf einem, im Vollbild oder im Fenster.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/classroom/show/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/classroom/show/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/classroom/show/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/classroom/show/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+  <script src="../../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../classroom/show/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Bildschirm <em>zeigen</em>.</h1>
+      <p class="lead">Der Lehrerrechner zeigt seinen Bildschirm auf den Geräten des Raums: im Vollbild oder im Fenster, allen oder einem Gerät. Nur Bild, kein Ton.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../../de/config/server/"><code>server.json</code></a></li>
+          <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../../de/classroom/">Klassenraum</a></li>
+          <li><a href="../../../de/classroom/show/" aria-current="page">Bildschirm zeigen</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Schulserver</span>
+        <ul>
+          <li><a href="../../../de/server/">Überblick</a></li>
+          <li><a href="../../../de/server/connect/">Einrichten, Geräte verbinden</a></li>
+          <li><a href="../../../de/server/settings/">Einstellungen verteilen, Server wechseln</a></li>
+          <li><a href="../../../de/server/cache/">Updates zwischenspeichern</a></li>
+          <li><a href="../../../de/server/accounts/">Konten und Passwörter</a></li>
+          <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
+          <li><a href="../../../de/server/backup/">Sicherung</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="show" aria-labelledby="show-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Am Lehrerrechner</span>
+          <h2 id="show-title">Zeigen und beenden</h2>
+        </div>
+        <p>In der App <a href="../../../de/classroom/">Klassenraum</a>. Gezeigt wird der ganze Bildschirm des Lehrerrechners, auch die App Klassenraum selbst.</p>
+        <ol class="install-steps">
+          <li class="card" id="show-start">
+            <div>
+              <h3>Zeigen <span class="optional">Alle oder eines</span></h3>
+              <p>Menü <strong>Geräte</strong>: <strong>Bildschirm zeigen</strong> für das Vollbild, <strong>Im Fenster zeigen</strong> für ein Fenster.</p>
+              <p>Für ein einzelnes Gerät stehen dieselben Einträge im Menü seiner Kachel.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/classroom/show-menu-1276.webp" data-zoom="server">
+                <img src="../../../img/classroom/show-menu-800.webp" srcset="../../../img/classroom/show-menu-480.webp 480w, ../../../img/classroom/show-menu-800.webp 800w, ../../../img/classroom/show-menu-1276.webp 1276w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="537" loading="lazy" alt="App Klassenraum: Das Menü Geräte ist offen, darin die Einträge Bildschirm zeigen und Im Fenster zeigen.">
+              </a>
+              <figcaption>Das Menü <em>Geräte</em>.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="show-end">
+            <div>
+              <h3>Beenden</h3>
+              <p>Solange gezeigt wird, steht oben <strong>Bildschirm wird gezeigt</strong>; die Kacheln der Geräte tragen ein Zeichen.</p>
+              <p><strong>Beenden</strong> hört auf. Die App schließen, abmelden oder neu starten beendet es auch.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/classroom/show-banner-1276.webp" data-zoom="server">
+                <img src="../../../img/classroom/show-banner-800.webp" srcset="../../../img/classroom/show-banner-480.webp 480w, ../../../img/classroom/show-banner-800.webp 800w, ../../../img/classroom/show-banner-1276.webp 1276w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="537" loading="lazy" alt="App Klassenraum: oben der Streifen Bildschirm wird gezeigt mit dem Knopf Beenden, die Kacheln der Geräte tragen ein Zeichen.">
+              </a>
+              <figcaption>Der Streifen mit <em>Beenden</em>.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section" id="pupils" aria-labelledby="pupils-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Am Schülergerät</span>
+          <h2 id="pupils-title">Was Schüler:innen sehen</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Vollbild</h3>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/classroom/show-fullscreen-1920.webp" data-zoom="server">
+                <img src="../../../img/classroom/show-fullscreen-800.webp" srcset="../../../img/classroom/show-fullscreen-480.webp 480w, ../../../img/classroom/show-fullscreen-800.webp 800w, ../../../img/classroom/show-fullscreen-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="Schülergerät: Der ganze Bildschirm zeigt den Bildschirm des Lehrerrechners.">
+              </a>
+              <figcaption>Der Bildschirm des Lehrerrechners füllt den Bildschirm.</figcaption>
+            </figure>
+            <p>Wie beim Sperren: Maus und Tastatur ruhen, schließen geht nicht. Danach ist alles wie vorher; ein gesperrtes Gerät ist wieder gesperrt.</p>
+          </div>
+          <div class="card">
+            <h3>Fenster</h3>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/classroom/show-window-1920.webp" data-zoom="server">
+                <img src="../../../img/classroom/show-window-800.webp" srcset="../../../img/classroom/show-window-480.webp 480w, ../../../img/classroom/show-window-800.webp 800w, ../../../img/classroom/show-window-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="Schülergerät: Ein Fenster mit dem Titel Lehrerrechner zeigt den Bildschirm des Lehrerrechners, daneben die eigene Arbeit.">
+              </a>
+              <figcaption>Das Fenster <em>Lehrerrechner</em>.</figcaption>
+            </figure>
+            <p>Ein Fenster zum Verschieben, Vergrößern, Verkleinern und Schließen, neben der eigenen Arbeit. Wer es schließt, bekommt es beim nächsten Zeigen wieder.</p>
+          </div>
+        </div>
+        <p class="note">Übertragen wird nur, was sich ändert, über die Verbindung der App Klassenraum; ein Schülergerät kann das Zeigen nicht selbst starten. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../classroom/show/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
