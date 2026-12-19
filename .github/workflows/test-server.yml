@@ -3,8 +3,11 @@
 # layer (.github/test-vm/overlay.Containerfile), then the same test script
 # as the job "server" of test-vm.yml. A green run here predicts that job;
 # the full image build (build-image.yml) stays the final proof. The overlay
-# has the classroom management too: with the input script
-# classroom-show-test.sh the job "server" runs the test of "Bildschirm zeigen".
+# has the classroom management too (build/86-classroom.sh), and the input
+# script runs its fast tests on it in the job "server":
+# classroom-show-test.sh ("Bildschirm zeigen", teacher VM and two pupil
+# VMs) and classroom-blocks-fast-test.sh (the blocks, run-test.sh's section
+# "classroom" with the checks GOLDFISH_CLASSROOM_CHECKS).
 #
 # Runs on pushes to branches other than main that change the school server,
 # and by hand (Actions tab, "Run workflow") on any branch, optionally with
@@ -38,7 +41,8 @@ on:
         default: server-test.sh
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # One run per branch and test script: the classroom tests run beside the server test.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.script || 'server-test.sh' }}
   cancel-in-progress: true
 
 jobs:
