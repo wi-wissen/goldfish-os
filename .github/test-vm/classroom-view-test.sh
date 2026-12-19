@@ -218,7 +218,9 @@ cr_32n() {
         clicker=$!
         sleep 4
         screenshot classroom-melden-menu.png
-        menu=$(ocr classroom-melden-menu.png)
+        # Only the menu is read: on the whole screen the text recognition
+        # dropped its dimmed first line now and then.
+        menu=$(ocr_changed classroom-combo-controlled.png classroom-melden-menu.png)
         wait "$clicker" || true
         press esc
     fi

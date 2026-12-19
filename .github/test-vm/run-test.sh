@@ -445,6 +445,15 @@ ocr() { # screenshot
     cat "$artifacts/${1%.png}.txt"
 }
 
+# The text of what appeared between two screenshots (a menu that opened),
+# read on that part alone; empty when nothing changed.
+ocr_changed() { # screenshot-before screenshot-after
+    : > "$artifacts/${2%.png}.txt"
+    image_tool enlarge-changed "$artifacts/$1" "$artifacts/$2" "$work/ocr.png" || return 0
+    tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/${2%.png}.txt" || true
+    cat "$artifacts/${2%.png}.txt"
+}
+
 # The same for light text on a coloured background (a suggested button).
 ocr_inverted() { # screenshot
     image_tool enlarge-inverted "$artifacts/$1" "$work/ocr.png"

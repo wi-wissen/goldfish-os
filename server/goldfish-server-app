@@ -1,20 +1,32 @@
 #!/usr/bin/python3
-"""The app "Schulserver" (admin mode) on the device with the school server
-role: the devices paired with it (page "Geräte"), filterable by room, name
-and version, with CSV export. The layout of Device setup: a sidebar with
-the pages; later stages add Konten, Gruppen, Ordner and Import, and the
-teacher mode.
+"""The app "Schulserver".
 
-It reads the server's data through its root helper (goldfish-server-admin,
-started with pkexec: the admin password, asked for once per window).
+Admin mode, on the device with the school server role: the devices paired
+with it (page "Geräte", filterable by room, name and version, with CSV
+export), and the accounts, groups, folders and storage (pages "Konten",
+"Gruppen", "Ordner", "Speicher"; goldfish_server_ui.py). The layout of
+Device setup: a sidebar with the pages. It reads and changes the server's
+data through its root helper (goldfish-server-admin, started with pkexec:
+the admin password, asked for once per window).
 
-    goldfish-server-app [--export FILE] [--report FILE [--details NAME]]
+Teacher mode (--teacher), on a paired device while a Lehrer:in is signed in
+through Meine Dateien: the accounts with the role Schüler:in and "Passwort
+neu setzen", through the device's sign-in helper (goldfish-server-session);
+the server refuses everything else.
 
---export writes the CSV export to FILE once the list is loaded, as the
-button "Als CSV exportieren" does (VM test); --report writes what the page
-shows (the visible rows with their column texts, and the count line) as
-JSON to FILE (VM test); --details opens the details of the device NAME
-first, and the report holds them.
+    goldfish-server-app [--page NAME] [--export FILE] [--report FILE [--details NAME]]
+                        [--import CSV] [--export-passwords FILE] [--print-passwords PDF]
+    goldfish-server-app --teacher [--report FILE] [--reset USERNAME]
+
+--page opens a page (geraete, konten, gruppen, ordner, speicher). --export
+writes the CSV export of the devices to FILE once the list is loaded, as
+the button "Als CSV exportieren" does (VM test); --report writes what the
+page shows as JSON to FILE (VM test); --details opens the details of the
+device NAME first, and the report holds them. --import opens the import
+dialog with that file's preview; --export-passwords and --print-passwords
+open the password list for the whole school and write its CSV export or
+its printout as PDF. In teacher mode --reset sets a new password for the
+pupil USERNAME as its button does, and the report holds it (VM test).
 """
 
 import json
@@ -33,6 +45,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_server as gs  # noqa: E402
 from goldfish_common import german, tr  # noqa: E402
+import goldfish_server_ui as ui  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.Server"
 HELPER = "/usr/libexec/goldfish-server/goldfish-server-admin"
@@ -82,10 +95,11 @@ class Row(GObject.Object):
 
 
 class ServerWindow(Adw.ApplicationWindow):
-    def __init__(self, app, export=None, report=None, details=None):
+    def __init__(self, app, export=None, report=None, details=None, page="geraete", options=None):
         super().__init__(application=app, title=tr("School server", "Schulserver"),
                          default_width=1180, default_height=760)
         self.export_file, self.report_file = export, report
+        self.start_page, self.options, self.status_data = page, options or {}, {}
         self.details_name, self.details = details, {}
         self.helper = None
         self.helper_lock = threading.Lock()
@@ -114,6 +128,7 @@ class ServerWindow(Adw.ApplicationWindow):
             self.helper = helper
             self.build()
             self.refresh()
+            self.show_page(self.start_page)
             return GLib.SOURCE_REMOVE
 
         def work():
@@ -150,14 +165,25 @@ class ServerWindow(Adw.ApplicationWindow):
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.sidebar.add_css_class("navigation-sidebar")
-        box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
-        box.append(Gtk.Image(icon_name="computer-symbolic"))
-        box.append(Gtk.Label(label=tr("Devices", "Geräte"), xalign=0, hexpand=True))
-        self.sidebar_count = Gtk.Label(label="")
-        self.sidebar_count.add_css_class("dim-label")
-        box.append(self.sidebar_count)
-        self.sidebar.append(Gtk.ListBoxRow(child=box))
+        self.counts = {}
+        for key, icon, title in (("geraete", "computer-symbolic", tr("Devices", "Geräte")),
+                                 ("konten", "avatar-default-symbolic", "Konten"),
+                                 ("gruppen", "system-users-symbolic", "Gruppen"),
+                                 ("ordner", "folder-symbolic", "Ordner"),
+                                 ("speicher", "drive-harddisk-symbolic", "Speicher")):
+            box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+            box.append(Gtk.Image(icon_name=icon))
+            box.append(Gtk.Label(label=title, xalign=0, hexpand=True))
+            count = Gtk.Label(label="")
+            count.add_css_class("dim-label")
+            box.append(count)
+            self.counts[key] = count
+            row = Gtk.ListBoxRow(child=box)
+            row.page = key
+            self.sidebar.append(row)
+        self.sidebar_count = self.counts["geraete"]
         self.sidebar.select_row(self.sidebar.get_row_at_index(0))
+        self.sidebar.connect("row-selected", lambda _l, row: row and self.show_page(row.page))
         sidebar_view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.sidebar,
                                                                   hscrollbar_policy=Gtk.PolicyType.NEVER))
         sidebar_view.add_top_bar(Adw.HeaderBar())
@@ -216,16 +242,79 @@ class ServerWindow(Adw.ApplicationWindow):
         page.append(self.count)
         content_view = Adw.ToolbarView(content=page)
         content_view.add_top_bar(header)
-        content_page = Adw.NavigationPage(title=tr("Devices", "Geräte"), tag="content", child=content_view)
+        self.devices_banner = Adw.Banner(title="Speicher fast voll – alle Ordner sind nur noch lesbar")
+        content_view.add_top_bar(self.devices_banner)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.stack.add_named(content_view, "geraete")
+        self.pages = {"konten": ui.AccountsPage(self), "gruppen": ui.GroupsPage(self),
+                      "ordner": ui.FoldersPage(self), "speicher": ui.StoragePage(self)}
+        for key, widget in self.pages.items():
+            self.stack.add_named(widget, key)
+        content_page = Adw.NavigationPage(title=tr("School server", "Schulserver"), tag="content", child=self.stack)
+        self.split_content = content_page
         split = Adw.NavigationSplitView(sidebar=sidebar_page, content=content_page,
                                         min_sidebar_width=200, max_sidebar_width=260)
         split.set_show_content(True)
+        self.split = split
         self.toasts = Adw.ToastOverlay(child=split)
         self.set_content(self.toasts)
         self.set_size_request(360, 480)
         breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 640sp"))
         breakpoint.add_setter(split, "collapsed", True)
         self.add_breakpoint(breakpoint)
+
+    # --- Pages -------------------------------------------------------------------------
+
+    def show_page(self, key):
+        if key not in ("geraete",) + tuple(self.pages):
+            key = "geraete"
+        self.stack.set_visible_child_name(key)
+        for index in range(5):
+            row = self.sidebar.get_row_at_index(index)
+            if row is not None and row.page == key and self.sidebar.get_selected_row() is not row:
+                self.sidebar.select_row(row)
+        self.split.set_show_content(True)
+        if key in self.pages:
+            self.pages[key].refresh()
+        else:
+            self.update_status()
+
+    def update_status(self):
+        def work():
+            try:
+                return self.ask({"command": "status"})
+            except (OSError, ValueError):
+                return {}
+        ui.background(work, lambda answer: "error" not in answer and self.sidebar_counts(answer))
+
+    def sidebar_counts(self, status):
+        """The counts in the sidebar and the banner of the full disk."""
+        self.status_data.update({k: v for k, v in status.items() if not isinstance(v, list)})
+        for key, field in (("konten", "accounts"), ("gruppen", "groups")):
+            if field in status:
+                value = status[field]
+                self.counts[key].set_label(str(len(value) if isinstance(value, list) else value))
+        if "read_only" in status:
+            self.devices_banner.set_revealed(bool(status["read_only"]))
+            for page in self.pages.values():
+                page.banner.set_revealed(bool(status["read_only"]))
+
+    def page_loaded(self, page):
+        """A page has its data: the options of the VM test."""
+        options = self.options
+        if page is self.pages.get("konten"):
+            if options.get("import"):
+                ui.ImportDialog(page, options.pop("import")).present(self)
+            if options.get("export_passwords") or options.get("print_passwords"):
+                ui.PasswordListDialog(page, options.pop("export_passwords", None),
+                                      options.pop("print_passwords", None)).present(self)
+        if self.report_file and self.start_page != "geraete" and page is self.pages.get(self.start_page):
+            GLib.timeout_add(1500, self.write_page_report, page)
+
+    def write_page_report(self, page):
+        with open(self.report_file, "w", encoding="utf-8") as f:
+            json.dump(dict(page.write_report(), page=self.start_page), f, ensure_ascii=False)
+        return GLib.SOURCE_REMOVE
 
     # --- Rows ------------------------------------------------------------------------
 
@@ -300,7 +389,7 @@ class ServerWindow(Adw.ApplicationWindow):
         if self.export_file:
             self.write_csv(self.export_file)
             self.export_file = None
-        if self.report_file:
+        if self.report_file and self.start_page == "geraete":
             GLib.timeout_add(1000, self.write_report)
         return GLib.SOURCE_REMOVE
 
@@ -373,11 +462,14 @@ class ServerWindow(Adw.ApplicationWindow):
             row.add_css_class("property")
             group.add(row)
             self.details[title] = str(value)
-        page = Adw.PreferencesPage()
-        page.add(group)
-        view = Adw.ToolbarView(content=page)
+        # The dialog is as tall as its rows; if the window is too small for
+        # that, the rows scroll.
+        clamp = Adw.Clamp(child=group, margin_top=12, margin_bottom=24, margin_start=12, margin_end=12)
+        scroller = Gtk.ScrolledWindow(child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                      propagate_natural_height=True, overlay_scrolling=False)
+        view = Adw.ToolbarView(content=scroller)
         view.add_top_bar(Adw.HeaderBar())
-        Adw.Dialog(title=device.get("name", ""), content_width=440, content_height=640, child=view).present(self)
+        Adw.Dialog(title=device.get("name", ""), content_width=440, child=view).present(self)
 
     def write_report(self):
         if self.details_name:
@@ -391,13 +483,39 @@ class ServerWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
 
+def session_ask(request):
+    """Teacher mode: one request to the device's sign-in helper."""
+    import socket
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(60)
+        connection.connect("/run/goldfish-server-session.sock")
+        stream = connection.makefile("rw", encoding="utf-8")
+        stream.write(json.dumps(request) + "\n")
+        stream.flush()
+        return json.loads(stream.readline() or "{}")
+
+
 def main():
     args = sys.argv[1:]
-    export = args[args.index("--export") + 1] if "--export" in args else None
-    report = args[args.index("--report") + 1] if "--report" in args else None
-    details = args[args.index("--details") + 1] if "--details" in args else None
+
+    def option(name):
+        return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+    report = option("--report")
+    if "--teacher" in args:
+        def ask(request):
+            try:
+                return session_ask(request)
+            except (OSError, ValueError):
+                return {"result": "unreachable"}
+        app = Adw.Application(application_id=APP_ID + ".Teacher")
+        app.connect("activate", lambda app: ui.TeacherWindow(app, ask, report, option("--reset")).present())
+        return app.run([sys.argv[0]])
+    options = {"import": option("--import"), "export_passwords": option("--export-passwords"),
+               "print_passwords": option("--print-passwords")}
     app = Adw.Application(application_id=APP_ID)
-    app.connect("activate", lambda app: ServerWindow(app, export, report, details).present())
+    app.connect("activate", lambda app: ServerWindow(app, option("--export"), report, option("--details"),
+                                                     option("--page") or "geraete",
+                                                     {k: v for k, v in options.items() if v}).present())
     return app.run([sys.argv[0]])
 
 

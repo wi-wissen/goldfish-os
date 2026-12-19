@@ -2,8 +2,10 @@
 # Runs in the derived layer of overlay.Containerfile: installs the branch's
 # system/ files (as build/30-system.sh does, without the rest of that step)
 # and the optional parts that change in the stages of the school server
-# (build/87-server.sh). Files deleted on the branch stay in the image: the
-# full image build is the final proof.
+# (build/87-server.sh, and build/85-netdrives.sh for the sign-in of Meine
+# Dateien at the school server), and the desktop defaults of config/dconf/
+# (as build/50-desktop.sh copies them). Files deleted on the branch stay in
+# the image: the full image build is the final proof.
 set -euo pipefail
 cd /ctx/system
 find . -mindepth 1 -type d | while IFS= read -r path; do
@@ -17,4 +19,12 @@ find . -type f | while IFS= read -r path; do
     install -m "$mode" "$path" "/${path#./}"
 done
 find . -type l -exec cp -P {} /{} \;
+for dir in /ctx/config/dconf/*.d; do
+    db=/etc/dconf/db/$(basename "$dir")
+    install -d -m 0755 "$db" "$db/locks"
+    find "$dir" -maxdepth 1 -type f -exec install -m 0644 -t "$db" {} +
+    [ ! -d "$dir/locks" ] || find "$dir/locks" -maxdepth 1 -type f -exec install -m 0644 -t "$db/locks" {} +
+done
+dconf update
+bash /ctx/build/85-netdrives.sh
 bash /ctx/build/87-server.sh
