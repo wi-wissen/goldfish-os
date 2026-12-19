@@ -110,6 +110,9 @@ wait_for_desktop() {
     fail "schule did not reach a graphical session on the $1 VM within 5 minutes"
 }
 screenshot() { # VM FILE
+    # Wakes the display first: after a long check the screen is blanked.
+    echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
+    sleep 3
     echo "screendump ${artifacts}/$2 -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
     sleep 1
     sudo chown "$(id -u):$(id -g)" "$artifacts/$2"

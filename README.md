@@ -732,6 +732,13 @@ the example files; this section is the technical reference. `build/check-config-
 deployment) checks that both document the same keys, carry exactly the example files of
 `installer/stick/examples/`, and that every example passes the device's checks.
 
+The guides of the school server on the website ([site/server/](site/server/index.html),
+a step is a picture and one or two sentences) are written by the same script from one
+file per page in [`build/site-guides/`](build/site-guides/README.md). Their pictures come
+from the school server's VM tests, which save the screens with the image's wallpaper in
+`artifacts/site-shots/` (`site_shot` in `.github/test-vm/server-site-shots.sh`);
+`build/site-shots.py` cuts them and writes the WebP files in `site/img/server/`.
+
 Each file's page on the website ends with its complete example and an editor for that
 file: it opens the example, the default list or the school's own file (button or drag and
 drop), checks it while typing and downloads it. The same editor for all files at once,
