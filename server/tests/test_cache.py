@@ -27,6 +27,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [os.path.join(REPO, "server"), os.path.join(REPO, "system/usr/lib/goldfish")]
 import goldfish_cache as gc  # noqa: E402
 
+CHECK_SOURCE_URL = gc.check_source_url
+
 FP_A, FP_B = "a" * 64, "b" * 64
 
 
@@ -178,6 +180,82 @@ class ConfigurationTest(unittest.TestCase):
         self.assertIn("proxy_ssl_verify on;", nginx)
         self.assertIn("proxy_cache off;", nginx)
 
+
+
+class ExtraDataTest(unittest.TestCase):
+    """The fetcher behind nginx's /extra-data/, against a local HTTP server
+    (the check of the source URL is replaced for it)."""
+
+    def setUp(self):
+        import hashlib
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.dir = tempfile.mkdtemp()
+        self.data = os.urandom(5000)
+        self.sha = hashlib.sha256(self.data).hexdigest()
+        data = self.data
+
+        class Origin(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.origin = ThreadingHTTPServer(("127.0.0.1", 0), Origin)
+        threading.Thread(target=self.origin.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.origin.server_address[1]}/files/app.deb"
+        patches = [mock.patch.object(gc, "CACHE_DATA", self.dir),
+                   mock.patch.object(gc, "APPS_DATA", self.dir + "/apps"),
+                   mock.patch.object(gc, "EXTRA_DATA", self.dir + "/extra-data"),
+                   mock.patch.object(gc, "FETCH_PORT", 0),
+                   mock.patch.object(gc, "check_source_url", lambda url: None)]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.fetcher = gc.start_extra_data_fetcher(log=lambda text: None)
+        self.addCleanup(self.fetcher.server_close)
+        self.addCleanup(self.fetcher.shutdown)
+        self.addCleanup(self.origin.server_close)
+        self.addCleanup(self.origin.shutdown)
+
+    def get(self, sha, name, url=None, size=None):
+        import http.client
+        import urllib.parse
+        query = "?" + urllib.parse.urlencode({"uri": url, "size": size}) if url else ""
+        connection = http.client.HTTPConnection("127.0.0.1", self.fetcher.server_address[1], timeout=10)
+        connection.request("GET", f"/extra-data/{sha}/{name}{query}")
+        response = connection.getresponse()
+        response.read()
+        connection.close()
+        return response.status, response.getheader("X-Accel-Redirect")
+
+    def test_fetch_once_then_from_the_store(self):
+        self.assertEqual(self.get(self.sha, "app.deb", self.url, len(self.data)),
+                         (200, f"/extra-data-files/{self.sha}/app.deb"))
+        with open(f"{self.dir}/extra-data/{self.sha}/app.deb", "rb") as f:
+            self.assertEqual(f.read(), self.data)
+        self.origin.shutdown()
+        self.assertEqual(self.get(self.sha, "app.deb")[0], 200)
+
+    def test_wrong_checksum_or_size_not_kept(self):
+        self.assertEqual(self.get("0" * 64, "app.deb", self.url, len(self.data))[0], 502)
+        self.assertEqual(self.get(self.sha, "app.deb", self.url, len(self.data) - 1)[0], 502)
+        self.assertEqual(self.get(self.sha, "app.deb", self.url, len(self.data) + 1)[0], 502)
+        self.assertEqual(os.listdir(self.dir + "/extra-data"), [])
+
+    def test_refused_requests(self):
+        self.assertEqual(self.get(self.sha, "app.deb")[0], 404)  # not stored, no uri
+        self.assertEqual(self.get("ABC", "app.deb", self.url, 1)[0], 404)
+        self.assertEqual(self.get(self.sha, "..", self.url, len(self.data))[0], 404)
+        self.assertEqual(self.get(self.sha, "app.deb", self.url, gc.EXTRA_DATA_MAX + 1)[0], 404)
+
+    def test_source_urls(self):
+        for url in ("http://example.org/a", "https://127.0.0.1/a", "https://192.168.1.5/a", "file:///etc/passwd"):
+            with self.assertRaises(ValueError):
+                CHECK_SOURCE_URL(url)
 
 if __name__ == "__main__":
     unittest.main()
