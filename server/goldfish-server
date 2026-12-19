@@ -63,6 +63,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
+try:
+    # The teacher permission and power (stage S5): needs the classroom
+    # management (classroom/) in the image.
+    import goldfish_server_classroom as gsc  # noqa: E402
+except ImportError:
+    gsc = None
 
 APP = "/usr/libexec/goldfish-server/goldfish-server-app"
 ADMIN_USER = "admin"
@@ -280,6 +286,10 @@ class Devices:
                     return device_id, (entry.get("inventory") or {}).get("name", "")
         return None
 
+    def inventory(self, device_id):
+        with self.lock:
+            return dict((self.data.get(device_id) or {}).get("inventory") or {})
+
     def known(self, token):
         """True if TOKEN belongs to a paired device."""
         digest = hashlib.sha256(token.encode()).hexdigest()
@@ -414,6 +424,8 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(200, {"token": token, "roles": self.server.roles, "name": socket.gethostname()})
         elif self.path.startswith(("/v1/account/", "/v1/teacher/", "/v1/admin/")):
             self.accounts_request()
+        elif self.path == "/v1/classroom/certificate":
+            self.classroom_certificate()
         elif self.path in ("/v1/key/start", "/v1/key/finish"):
             self.key_pairing(address)
         elif self.path == "/v1/report":
@@ -428,6 +440,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.devices.report(auth[7:].strip(), data):
                 log(f"Report from {data.get('name', '?')} ({address}).")
                 answer = {"ok": True}
+                if gsc is not None:
+                    # The school's public key and the device's host
+                    # certificate (stage S5); nothing without classroom.json.
+                    issued = gsc.issued_for(str(data.get("name", "")), data.get("ssh_host_key"))
+                    if issued:
+                        answer["classroom"] = issued
                 change = gs.announced_change()
                 if change:
                     answer["change"] = change
@@ -453,6 +471,45 @@ class Handler(BaseHTTPRequestHandler):
             return
         status, answer = accounts.handle(self.path, self.data, device[0], device[1])
         self.answer(status, answer)
+
+    def classroom_certificate(self):
+        """A teacher permission (stage S5, goldfish_server_classroom.py): an
+        OpenSSH user certificate for the device's throw-away key, for the
+        session of a Lehrer:in signed in on that device, or for a device
+        that reported the role teacher."""
+        if gsc is None or "server" not in self.server.roles:
+            self.answer(404, {"error": "no school server role"})
+            return
+        auth = self.headers.get("Authorization", "")
+        device = self.server.devices.find(auth[7:].strip()) if auth.startswith("Bearer ") else None
+        if device is None:
+            log(f"Classroom certificate for {self.client_address[0]} refused: not paired.")
+            self.answer(401, {"error": "not paired"})
+            return
+        data = self.data
+        public = gsc.valid_public(data.get("public_key")) if data else None
+        if public is None:
+            self.answer(400, {"error": "bad request"})
+            return
+        if data.get("session"):
+            accounts = getattr(self.server, "accounts", None)
+            status, who = accounts.teacher_permission(data, device[0], device[1]) if accounts else (404, "")
+            if status != 200:
+                self.answer(status, {"error": "not allowed" if status == 403 else "not signed in"})
+                return
+            identity = f"{who} on {device[1]}"
+        elif "teacher" in self.server.devices.inventory(device[0]).get("roles", "").split():
+            identity = f"teacher PC {device[1]}"
+        else:
+            log(f"Classroom certificate for {device[1]} refused: no session and not a teacher PC.")
+            self.answer(401, {"error": "not signed in"})
+            return
+        signed = gsc.user_certificate(public, identity)
+        if signed is None:
+            self.answer(404, {"error": "no classroom.json"})
+            return
+        log(f"Teacher permission for {identity} until {signed[1]}.")
+        self.answer(200, {"certificate": signed[0], "valid_before": signed[1]})
 
     def key_pairing(self, address):
         key = pairing_key()

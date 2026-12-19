@@ -20,6 +20,15 @@
         changed file is applied with goldfish-apply-setup --package, as
         "Read from stick" does; an unchanged answer (ETag) transfers
         nothing.
+        The report carries the device's SSH host public key; the answer of a
+        school server with classroom.json carries the school's public key
+        and a host certificate, kept for goldfish-classroom-prepare
+        (goldfish_classroom.SERVER_ISSUED), which then removes a school
+        key that came from a stick. A teacher PC then gets its teacher
+        permission (goldfish_server_classroom.grant).
+    goldfish-server-client classroom-expire
+        removes a teacher permission whose certificate has expired
+        (goldfish-server-classroom-expire.timer, just after midnight)
     goldfish-server-client discover [SECONDS]
         the servers announced in the network, as JSON, with the code of
         each one's certificate (no privileges needed)
@@ -41,6 +50,11 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 from goldfish_common import german  # noqa: E402
+try:
+    import goldfish_classroom as gc  # noqa: E402
+    import goldfish_server_classroom as gsc  # noqa: E402
+except ImportError:  # an image without the classroom management
+    gc = gsc = None
 
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
 # Where the fetched settings wait for goldfish-apply-setup (root only).
@@ -200,6 +214,60 @@ def paired():
     return pairing
 
 
+def report_body():
+    body = gs.inventory(config)
+    try:
+        with open("/etc/ssh/ssh_host_ed25519_key.pub", encoding="ascii") as f:
+            body["ssh_host_key"] = " ".join(f.read().split()[:2])
+    except OSError:
+        pass
+    return body
+
+
+def keep_classroom(issued):
+    """What the school server issued for the classroom management (the
+    answer's "classroom", or None): kept for goldfish-classroom-prepare,
+    which is run again when it changed."""
+    if gc is None:
+        return
+    current = read_json(gc.SERVER_ISSUED)
+    if isinstance(issued, dict):
+        issued = {k: str(issued.get(k, ""))[:4000] for k in ("public_key", "host_key", "host_certificate")}
+        if not gsc.valid_public(issued["public_key"]):
+            issued = None
+    else:
+        issued = None
+    if issued == current:
+        return
+    if issued is None:
+        os.remove(gc.SERVER_ISSUED)
+        print("The school server issues no classroom permissions (any more).")
+    else:
+        write_json(gc.SERVER_ISSUED, issued, 0o600)
+        print("Classroom: the school's public key and the host certificate of the school server kept.")
+    subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
+    subprocess.run(["systemctl", "restart", "--no-block", "goldfish-classroomd.service",
+                    "goldfish-classroom-ssh.socket"], capture_output=True)
+
+
+def teacher_pc_permission(pairing, pem):
+    """A teacher PC of a school whose server issues the permissions renews
+    its certificate at every report."""
+    device = config.load_applied("device") or {}
+    if gsc is None or device.get("role") != "teacher" or not os.path.exists(gc.SERVER_ISSUED):
+        if gsc is not None and device.get("role") != "teacher" and os.path.exists(gc.TEACHER_CERT) \
+                and not os.path.exists("/run/goldfish/server-session.json"):
+            gsc.revoke()
+        return
+
+    def call(path, body):
+        return gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", path, body, token=pairing["token"])
+    try:
+        gsc.grant(call, teacher_pc=True)
+    except (OSError, gs.ServerError, subprocess.CalledProcessError) as error:
+        print(f"No teacher permission for this teacher PC: {say(error)}", file=sys.stderr)
+
+
 def report():
     roles = config.effective_roles(config.load_applied("device"), config.load_applied("server"))
     if roles["server"]:
@@ -227,7 +295,7 @@ def report():
             pem = f.read()
         try:
             code, data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/report",
-                                 gs.inventory(config), token=pairing["token"])
+                                 report_body(), token=pairing["token"])
         except gs.ServerError:
             # Not at its address (another IP address, or another device
             # there): find the paired server again by mDNS and its pinned
@@ -236,7 +304,7 @@ def report():
             if address is None:
                 raise
             code, data = gs.call(address, pairing["fingerprint"], pem, "POST", "/v1/report",
-                                 gs.inventory(config), token=pairing["token"])
+                                 report_body(), token=pairing["token"])
             pairing["address"] = address
     except (OSError, gs.ServerError) as error:
         print(f"Report not sent: {say(error)}", file=sys.stderr)
@@ -248,6 +316,8 @@ def report():
         return 1
     status(last_result="ok", last_report=now(), last_attempt=now(), last_error="")
     print(f"Reported to {pairing['address']}.")
+    keep_classroom(data.get("classroom"))
+    teacher_pc_permission(pairing, pem)
     change = data.get("change")
     if isinstance(change, dict) and gs.normal_fingerprint(str(change.get("fingerprint"))) != pairing["fingerprint"]:
         pairing = switch_server(pairing, change)
@@ -442,6 +512,10 @@ def main(args):
         return 0
     if args == ["report"]:
         return report()
+    if args == ["classroom-expire"]:
+        if gsc is not None and gsc.expire():
+            print("The teacher permission expired and was removed.")
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 
