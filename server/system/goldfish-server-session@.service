@@ -1,0 +1,11 @@
+# One connection to goldfish-server-session.socket.
+[Unit]
+Description=Goldfish OS: sign-in at the school server (one connection)
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/goldfish-server/goldfish-server-session
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=10min
