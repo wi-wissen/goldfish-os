@@ -1,10 +1,10 @@
 #!/usr/bin/python3 -I
-"""Power only, on a teacher PC of a school whose server issues the
-classroom permissions: one connection of the school server's page Geräte,
-passed on by goldfish-classroom-session (goldfish-classroom-power.socket,
-stdin and stdout are the connection). sshd let it in only with a
-certificate of the school's key for the principal goldfish-power, which only
-the school server makes; teacher permissions (principal goldfish-classroom)
+"""Power only, on a teacher PC paired with a school server: one connection
+of the school server's page Geräte, passed on by goldfish-classroom-session
+(goldfish-classroom-power.socket, stdin and stdout are the connection). sshd
+let it in only with a certificate of the school's key for the principal
+goldfish-power, which the school server makes for its own connection; the
+school's key itself and teacher permissions (principal goldfish-classroom)
 are refused there.
 
 Messages of goldfish_classroom.py. Only these are carried out:

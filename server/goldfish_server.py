@@ -81,14 +81,14 @@ STATUS = "/var/lib/goldfish/server-status.json"  # world-readable, no secrets: f
 CLIENT_SETTINGS = CLIENT_DIR + "/settings.json"  # the ETag and what was applied of the server's settings
 
 # --- What the school server distributes ----------------------------------------------
-# The topics of the configuration package a school server hands out. Never
-# device.json and server.json; never classroom.json: since stage S5 the
-# server keeps the school's key and issues teacher permissions and host
-# certificates instead (goldfish_server_classroom.py).
-DISTRIBUTED = ("network", "apps", "desktop", "rooms", "netdrives", "admin")
-# What the backup of the school server holds: the same, and the school's key,
-# so that a new server restored from it can issue the same permissions.
-BACKED_UP = DISTRIBUTED + ("classroom",)
+# The topics of the configuration package a school server hands out, with
+# the school key of classroom.json: every device keeps it, so that the
+# classroom management works without the server (the server only adds the
+# teacher permission, goldfish_server_classroom.py). Never device.json and
+# server.json.
+DISTRIBUTED = ("network", "apps", "desktop", "rooms", "netdrives", "classroom", "admin")
+# What the backup of the school server holds: the same.
+BACKED_UP = DISTRIBUTED
 SHADOW = "/etc/shadow"
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
 WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"

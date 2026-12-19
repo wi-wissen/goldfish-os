@@ -8,9 +8,8 @@ Without a command it connects to the control socket (messages of
 goldfish_classroom.py). With the command "view <mode>" (SSH_ORIGINAL_COMMAND;
 mode as in goldfish_classroom.VIEW_MODES) it connects to the view socket,
 says the mode in a first line, and then carries the large view's RFB.
-Anything else is refused. On a teacher PC of a school whose server issues
-the permissions (power only, mark of goldfish-classroom-prepare) it
-connects to goldfish-classroom-powerd instead, and refuses every command."""
+Anything else is refused. On a teacher PC paired with a school server
+(power only, mark of goldfish-classroom-prepare) it connects to goldfish-classroom-powerd instead, and refuses every command."""
 
 import json
 import os

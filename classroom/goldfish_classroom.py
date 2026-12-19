@@ -44,30 +44,25 @@ AUTHORIZED_KEYS = STATE_DIR + "/authorized_keys"
 HOST_PUB = STATE_DIR + "/host_ed25519_key.pub"
 HOST_CERT = STATE_DIR + "/host_ed25519_key-cert.pub"
 
-# A school with a school server (server/, stage S5 of the school server):
-# the server holds the school's key as a certificate authority and no other
-# device does. What the server issued to this device (root only, written
-# by goldfish-server-client after each report): {"public_key": the school's
-# public key, "host_key": the host public key it signed, "host_certificate"}.
-SERVER_ISSUED = "/var/lib/goldfish/server/classroom.json"
-# The teacher permission: a throw-away key and the OpenSSH user certificate
-# the server signed for it (principal CERT_PRINCIPAL, valid until midnight).
-# Written by the school server's device side while a Lehrer:in is signed in
-# (or on a teacher PC); a restart empties /run.
+# A school with a school server (server/, stage S5 of the school server).
+# Every device keeps the school's key as before; the server adds the teacher
+# permission: a throw-away key and the OpenSSH user certificate the server
+# signed for it with the school's key (principal CERT_PRINCIPAL, valid until
+# midnight). Written by the school server's device side while a Lehrer:in is
+# signed in; a restart empties /run.
 TEACHER_DIR = "/run/goldfish-classroom-teacher"      # root only
 TEACHER_KEY = TEACHER_DIR + "/key"
 TEACHER_CERT = TEACHER_DIR + "/key-cert.pub"
-# The polkit rule of a signed-in Lehrer:in: the same as a teacher PC's, in
-# /run (polkitd reads /run/polkit-1/rules.d since polkit 124).
-# Where the school server issues the permissions: the app opens on every
-# device and asks for the admin password itself, which the server checks.
-# Power only on a teacher PC of a school whose server issues the permissions:
-# the school server's certificates for this principal are the only ones its
-# sshd accepts; they reach goldfish-classroom-powerd and nothing else.
+# Power only on a teacher PC paired with a school server (SERVER_PAIRING,
+# kind "server"): certificates of the school's key for this principal are
+# the only thing its sshd accepts; they reach goldfish-classroom-powerd and
+# nothing else.
+SERVER_PAIRING = "/var/lib/goldfish/server/pairing.json"
 POWER_PRINCIPAL = "goldfish-power"
 POWER_MARK = RUN_DIR + "/power"
 POWER_SOCKET = "/run/goldfish-classroom-power.sock"
-SERVER_RULE = "/etc/polkit-1/rules.d/09-goldfish-classroom-server.rules"
+# The polkit rule of a signed-in Lehrer:in: the same as a teacher PC's, in
+# /run (polkitd reads /run/polkit-1/rules.d since polkit 124).
 SESSION_TEACHER_RULE = "/run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules"
 CERT_PRINCIPAL = "goldfish-classroom"
 
@@ -101,14 +96,17 @@ def teacher_rule(writer, why):
 
 
 def identity():
-    """(key, certificate or None) the root helper authenticates with: the
-    school's key where this device holds it, else the teacher permission's
-    throw-away key with its certificate; None without either."""
-    if os.path.exists(KEY):
-        return KEY, None
-    if os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
+    """(key, certificate or None) the root helper authenticates with; None
+    without classroom.json. While a Lehrer:in is signed in to the school
+    server (and this is no teacher PC), the throw-away key with its
+    certificate, so that the permission ends on the pupil side too when the
+    certificate expires; otherwise (teacher PC, admin password) the school's
+    key."""
+    if not os.path.exists(KEY):
+        return None
+    if not os.path.exists(TEACHER_MARK) and os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
         return TEACHER_KEY, TEACHER_CERT
-    return None
+    return KEY, None
 
 
 # --- Messages --------------------------------------------------------------------

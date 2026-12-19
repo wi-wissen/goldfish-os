@@ -87,9 +87,10 @@ def server_call(path, body):
 
 
 def classroom_permission(session, role):
-    """The classroom permission for a signed-in Lehrer:in, if the paired
-    server issues them (it handed this device the school's public key)."""
-    if gsc is None or role != "teacher" or not os.path.exists(gc.SERVER_ISSUED):
+    """The classroom permission for a signed-in Lehrer:in, on a device with
+    the classroom management (classroom.json) that is no teacher PC, which
+    needs none."""
+    if gsc is None or role != "teacher" or not os.path.exists(gc.KEY) or os.path.exists(gc.TEACHER_MARK):
         return False
     try:
         return gsc.grant(lambda path, body: server_call(path, body)[:2], session=session)

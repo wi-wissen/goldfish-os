@@ -79,22 +79,8 @@ class SigningTest(Base):
         self.assertIn("ED25519-CERT", out)
         self.assertIn("Extensions: (none)", out)
 
-    def test_host_certificate(self):
-        host = keygen(os.path.join(self.tmp, "host"))
-        issued = gsc.issued_for("r12-03", host)
-        self.assertEqual(issued["public_key"], self.ca_public)
-        self.assertEqual(issued["host_key"], host)
-        path = self.write("host-cert.pub", issued["host_certificate"])
-        out = subprocess.run(["ssh-keygen", "-L", "-f", path], capture_output=True, text=True).stdout
-        self.assertIn("host certificate", out)
-        self.assertIn("r12-03", out)
-        # A bad name or key: the public key only.
-        self.assertEqual(set(gsc.issued_for("../x", host)), {"public_key"})
-        self.assertEqual(set(gsc.issued_for("r12-03", "ssh-ed25519 nonsense")), {"public_key"})
-
     def test_no_key(self):
         with mock.patch.object(gsc, "school_key", lambda: None):
-            self.assertIsNone(gsc.issued_for("r12-03", keygen(os.path.join(self.tmp, "h"))))
             self.assertIsNone(gsc.user_certificate(keygen(os.path.join(self.tmp, "u")), "x"))
 
     def test_signing_leaves_no_key(self):
@@ -125,8 +111,12 @@ class DeviceSideTest(Base):
         os.makedirs(run)
         paths = {"TEACHER_DIR": run + "/teacher", "TEACHER_KEY": run + "/teacher/key",
                  "TEACHER_CERT": run + "/teacher/key-cert.pub", "SESSION_TEACHER_RULE": run + "/polkit/09.rules",
-                 "RUN_DIR": run + "/classroom", "APP_LINK": run + "/classroom/app", "KEY": run + "/classroom/key"}
+                 "RUN_DIR": run + "/classroom", "KEY": run + "/classroom/key",
+                 "TEACHER_MARK": run + "/classroom/teacher"}
         os.makedirs(paths["RUN_DIR"])
+        # Every device holds the school's key (classroom.json).
+        with open(paths["KEY"], "w", encoding="ascii") as f:
+            f.write("key")
         for name, value in paths.items():
             patch = mock.patch.object(gc, name, value)
             patch.start()
@@ -144,6 +134,8 @@ class DeviceSideTest(Base):
         return call
 
     def test_grant_and_revoke(self):
+        # Without a permission: the school's key (teacher PC, admin password).
+        self.assertEqual(gc.identity(), (gc.KEY, None))
         self.assertTrue(gsc.grant(self.server(), session="s"))
         self.assertEqual(self.calls[0][0], "/v1/classroom/certificate")
         self.assertEqual(self.calls[0][1]["session"], "s")
@@ -151,11 +143,17 @@ class DeviceSideTest(Base):
         self.assertEqual(gc.identity(), (gc.TEACHER_KEY, gc.TEACHER_CERT))
         with open(gc.SESSION_TEACHER_RULE, encoding="utf-8") as f:
             self.assertIn("polkit.Result.YES", f.read())
-        self.assertTrue(os.path.islink(gc.APP_LINK))
         self.assertTrue(gsc.holds_permission())
+        # A teacher PC always uses the school's key.
+        with open(gc.TEACHER_MARK, "w", encoding="ascii") as f:
+            f.write("teacher")
+        self.assertEqual(gc.identity(), (gc.KEY, None))
+        os.remove(gc.TEACHER_MARK)
         gsc.revoke()
-        for path in (gc.TEACHER_DIR, gc.SESSION_TEACHER_RULE, gc.APP_LINK):
+        for path in (gc.TEACHER_DIR, gc.SESSION_TEACHER_RULE):
             self.assertFalse(os.path.lexists(path), path)
+        self.assertEqual(gc.identity(), (gc.KEY, None))
+        os.remove(gc.KEY)
         self.assertIsNone(gc.identity())
 
     def test_refused(self):
@@ -164,25 +162,8 @@ class DeviceSideTest(Base):
             self.assertFalse(os.path.exists(gc.TEACHER_DIR))
             self.assertFalse(os.path.exists(gc.SESSION_TEACHER_RULE))
 
-    def test_teacher_pc_has_no_session_rule(self):
-        self.assertTrue(gsc.grant(self.server(), teacher_pc=True))
-        self.assertNotIn("session", self.calls[0][1])
-        self.assertFalse(os.path.exists(gc.SESSION_TEACHER_RULE))
-
-    def test_admin_password_keeps_the_app(self):
-        issued = os.path.join(self.tmp, "issued.json")
-        with open(issued, "w", encoding="utf-8") as f:
-            f.write("{}")
-        with mock.patch.object(gc, "SERVER_ISSUED", issued):
-            self.assertTrue(gsc.grant(self.server(), rule=False, kill=False))
-            self.assertFalse(os.path.exists(gc.SESSION_TEACHER_RULE))
-            self.assertEqual(gc.identity(), (gc.TEACHER_KEY, gc.TEACHER_CERT))
-            gsc.revoke(kill=False)
-            self.assertIsNone(gc.identity())
-            self.assertTrue(os.path.islink(gc.APP_LINK))
-
     def test_expire(self):
-        self.assertTrue(gsc.grant(self.server(until=datetime.now() + timedelta(minutes=10))))
+        self.assertTrue(gsc.grant(self.server(until=datetime.now() + timedelta(minutes=10)), session="s"))
         self.assertFalse(gsc.expire())
         self.assertTrue(gsc.expire(now=datetime.now() + timedelta(minutes=11)))
         self.assertFalse(os.path.exists(gc.TEACHER_DIR))
@@ -257,7 +238,7 @@ class PupilSideTest(Base):
         self.assertFalse(self.connect(key, cert), "a certificate of another authority")
 
     def test_teacher_pc_power_only(self):
-        # prepare's authorized_keys of a teacher PC in a school with a server
+        # prepare's authorized_keys of a teacher PC paired with a school server
         self.write("authorized_keys", f'cert-authority,restrict,principals="{gc.POWER_PRINCIPAL}" {self.ca_public}')
         key, cert = self.teacher("power", principal=gc.POWER_PRINCIPAL,
                                  valid_before=datetime.now() + timedelta(minutes=10))

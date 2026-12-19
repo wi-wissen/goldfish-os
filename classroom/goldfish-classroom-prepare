@@ -4,21 +4,15 @@ Device setup (goldfish-classroom-prepare.service, root). Without a valid
 /etc/goldfish/config/classroom.json it removes everything below and
 nothing of the classroom management runs or shows.
 
-With it (or, in a school with a school server, with what the server issued
-to this device, /var/lib/goldfish/server/classroom.json):
+With it:
     /run/goldfish-classroom/key           the school's key, root only (for
-                                          goldfish-classroom-link's SSH);
-                                          never in a school whose server
-                                          issues the permissions: a key
-                                          from a stick is removed there
+                                          goldfish-classroom-link's SSH)
     /run/goldfish-classroom/known_hosts   "@cert-authority * <school key>":
                                           a device must show a host
                                           certificate signed with that key
     /run/goldfish-classroom/goldfish-classroom
                                           link to the app: the TryExec of
-                                          its menu entry (with the server:
-                                          only while this device holds a
-                                          teacher permission)
+                                          its menu entry
     /run/goldfish-classroom/teacher       on a teacher PC (device.json
                                           "role": "teacher")
     /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules
@@ -29,22 +23,21 @@ to this device, /var/lib/goldfish/server/classroom.json):
                                           see 09-goldfish-classroom.rules)
     /run/goldfish-classroom/pupil         on every other device: the units of
                                           the pupil side start
-    /run/goldfish-classroom/power         on a teacher PC of a school whose
-                                          server issues the permissions: power
-                                          only from the server (certificates
-                                          for goldfish-power, powerd)
+    /run/goldfish-classroom/power         on a teacher PC paired with a school
+                                          server: power only from the server
+                                          (certificates for goldfish-power,
+                                          goldfish-classroom-powerd)
     /etc/goldfish/classroom/              the public parts for sshd (pupil
                                           side): authorized_keys with the
                                           school's public key twice (the key
                                           itself, and as certificate
                                           authority for the principal
                                           goldfish-classroom: the teacher
-                                          permissions the school server
+                                          permissions a school server
                                           signs), and this device's SSH host
                                           key with a certificate for its
                                           name, signed with the school's
-                                          key (ssh-keygen -s here, or by the
-                                          school server)
+                                          key (ssh-keygen -s)
 """
 
 import json
@@ -80,11 +73,10 @@ TEACHER_RULE_TEXT = gc.teacher_rule(
 def clean():
     shutil.rmtree(gc.RUN_DIR, ignore_errors=True)
     shutil.rmtree(gc.STATE_DIR, ignore_errors=True)
-    for path in (gc.TEACHER_RULE, gc.SERVER_RULE):
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
+    try:
+        os.remove(gc.TEACHER_RULE)
+    except FileNotFoundError:
+        pass
 
 
 def load_key():
@@ -105,33 +97,6 @@ def load_key():
     return "\n".join(line.strip() for line in doc.data["private_key"].strip().splitlines()) + "\n"
 
 
-ROLES = "/var/lib/goldfish/server-roles.json"   # written by the school server's device side
-
-
-def load_issued():
-    """What the school server issued to this device, or None; always None
-    on the school server itself, which keeps the school's key."""
-    try:
-        with open(ROLES, encoding="utf-8") as f:
-            if json.load(f).get("server") is True:
-                print("This device is the school server: it keeps the school's key.", file=sys.stderr)
-                return None
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
-        with open(gc.SERVER_ISSUED, encoding="utf-8") as f:
-            issued = json.load(f)
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as e:
-        print(f"{gc.SERVER_ISSUED} not readable: {e}", file=sys.stderr)
-        return None
-    if not isinstance(issued, dict) or not str(issued.get("public_key", "")).startswith("ssh-ed25519 "):
-        print(f"{gc.SERVER_ISSUED} holds no school key.", file=sys.stderr)
-        return None
-    return issued
-
-
 def host_key_valid():
     """Whether the SSH host key and its public half are there and match."""
     try:
@@ -149,72 +114,63 @@ def main():
         print("goldfish-classroom-prepare must run as root.", file=sys.stderr)
         return 2
     os.umask(0o022)
-    issued = load_issued()
-    key = None
-    if issued is not None:
-        if os.path.exists(gc.CONFIG):
-            # The school server issues the permissions: no device but the
-            # server holds the school's key.
-            os.remove(gc.CONFIG)
-            print("The school server issues the classroom permissions: the school key of classroom.json removed.")
-    else:
-        key = load_key()
+    key = load_key()
     clean()
-    if key is None and issued is None:
+    if key is None:
         print("No classroom.json: the classroom management is off.")
         return 0
-    public = config.school_public_key(key) if key else " ".join(issued["public_key"].split()[:2]) + " goldfish-classroom"
-    fingerprint = config.school_key_fingerprint(key) if key else public_fingerprint(public)
+    public = config.school_public_key(key)
     role = config.device_role()
 
     os.makedirs(gc.RUN_DIR, mode=0o755)
-    if key:
-        write(gc.KEY, key, 0o600)
+    write(gc.KEY, key, 0o600)
     write(gc.KNOWN_HOSTS, f"@cert-authority * {public}\n", 0o644)
-    if key or issued:
-        os.symlink(gc.LIBEXEC + "/goldfish-classroom", gc.APP_LINK)
+    os.symlink(gc.LIBEXEC + "/goldfish-classroom", gc.APP_LINK)
 
     os.makedirs(gc.STATE_DIR, mode=0o755)
     write(gc.SCHOOL_PUB, public + "\n", 0o644)
-    how = "own key" if key else "issued by the school server"
     if role == "teacher":
         write(gc.TEACHER_MARK, "This device is a teacher PC (device.json).\n", 0o644)
         # Through a .new file, which polkitd does not read (only *.rules).
         write(gc.TEACHER_RULE, TEACHER_RULE_TEXT, 0o644)
-        if issued:
+        power = paired_with_school_server()
+        if power:
             # Power only: the school server's page Geräte restarts it,
             # switches it off and starts its update check, with a
-            # certificate for goldfish-power, which only the server makes.
-            # Teacher permissions (goldfish-classroom) are refused here, and
+            # certificate for goldfish-power. The school's key itself and
+            # teacher permissions (goldfish-classroom) are refused here, and
             # nothing of the pupil side runs.
             write(gc.AUTHORIZED_KEYS, f'cert-authority,restrict,principals="{gc.POWER_PRINCIPAL}" {public}\n', 0o644)
-            host_certificate(key, issued)
+            host_certificate()
             write(gc.POWER_MARK, "Power only: the school server's page Geräte.\n", 0o644)
-        print(f"Teacher PC; school key {fingerprint} ({how})" + ("; power only from the school server." if issued else "."))
+        print(f"Teacher PC; school key {config.school_key_fingerprint(key)}"
+              + ("; power only from the school server." if power else "."))
         return 0
-
-    if issued:
-        # No password prompt of polkit: without a certificate the root
-        # helper can do nothing but ask the school server with the admin
-        # password typed into the app.
-        write(gc.SERVER_RULE, gc.teacher_rule(
-            "goldfish-classroom-prepare", "the school server issues the classroom permissions;\n"
-            "// Klassenraum asks for the admin password, and the school server checks it."), 0o644)
 
     # Pupil side: sshd accepts the school's key itself, and certificates the
     # school's key signed for the principal goldfish-classroom (the teacher
-    # permissions of the school server), each only for the forced command.
+    # permissions of a school server), each only for the forced command.
     write(gc.AUTHORIZED_KEYS, f"restrict {public}\n"
           f'cert-authority,restrict,principals="{gc.CERT_PRINCIPAL}" {public}\n', 0o644)
-    host_certificate(key, issued)
+    host_certificate()
     write(gc.PUPIL_MARK, "This device is shown to the teacher PC of its room.\n", 0o644)
-    print(f"Pupil side for {socket.gethostname()}; school key {fingerprint} ({how}).")
+    print(f"Pupil side for {socket.gethostname()}; school key {config.school_key_fingerprint(key)}.")
     return 0
 
 
-def host_certificate(key, issued):
-    """The host certificate sshd shows: signed here with the school's key,
-    or the one the school server issued for the current host key."""
+def paired_with_school_server():
+    """Whether this device is paired with a school server (the pairing state
+    of server/, written by goldfish-server-client)."""
+    try:
+        with open(gc.SERVER_PAIRING, encoding="utf-8") as f:
+            return json.load(f).get("kind") == "server"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def host_certificate():
+    """The host certificate sshd shows: this device's SSH host key, signed
+    with the school's key for the device's name."""
     if not host_key_valid():
         # Empty or cut off (power lost while it was written) or missing:
         # sshd could not use it. A new one; the controlling device trusts
@@ -228,27 +184,9 @@ def host_certificate(key, issued):
     shutil.copyfile(SYSTEM_HOST_KEY + ".pub", gc.HOST_PUB)
     os.chmod(gc.HOST_PUB, 0o644)
     name = socket.gethostname()
-    if key:
-        subprocess.run(["ssh-keygen", "-q", "-s", gc.KEY, "-h", "-I", name, "-n", name, gc.HOST_PUB],
-                       check=True, stdin=subprocess.DEVNULL)
-        os.chmod(gc.HOST_CERT, 0o644)
-        return
-    with open(gc.HOST_PUB, encoding="ascii") as f:
-        host_public = f.read().split()[:2]
-    certificate = str(issued.get("host_certificate", ""))
-    if host_public == str(issued.get("host_key", "")).split()[:2] and certificate.startswith(
-            "ssh-ed25519-cert-v01@openssh.com "):
-        write(gc.HOST_CERT, certificate.strip() + "\n", 0o644)
-    else:
-        # A new host key (or the server has not signed it yet): the next
-        # report sends it, and the certificate follows.
-        print("No host certificate from the school server for this host key yet.", file=sys.stderr)
-
-
-def public_fingerprint(public):
-    result = subprocess.run(["ssh-keygen", "-l", "-E", "sha256", "-f", "-"], input=public + "\n",
-                            capture_output=True, text=True)
-    return result.stdout.split()[1] if result.returncode == 0 and len(result.stdout.split()) > 1 else "?"
+    subprocess.run(["ssh-keygen", "-q", "-s", gc.KEY, "-h", "-I", name, "-n", name, gc.HOST_PUB],
+                   check=True, stdin=subprocess.DEVNULL)
+    os.chmod(gc.HOST_CERT, 0o644)
 
 
 if __name__ == "__main__":

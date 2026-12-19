@@ -1,26 +1,28 @@
 """The school server and the classroom management (stage S5 of the school
 server in docs/SPEC.md): the teacher permission and power control.
 
+Every device keeps the school's key of classroom.json as before (the school
+server hands it out with its settings), so the classroom management works
+without the server: fixed teacher PCs, and the admin password through
+polkit. The server adds two things.
+
 On the school server (root, goldfish-server.service and the app's root
 helper):
 
-- The school's key of classroom.json acts as an OpenSSH certificate
-  authority and never leaves the server. It signs, with ssh-keygen -s:
-  a host certificate for each paired device's SSH host key (its device
-  name as principal; the device sends the public key with its report), and
-  a user certificate for a throw-away key (principal goldfish-classroom,
-  valid until the next midnight) when a Lehrer:in is signed in on a paired
-  device, or for a teacher PC. The key is written for ssh-keygen only, to a
-  folder of root's that is removed at once.
-- Each answer to a report carries "classroom": {"public_key",
-  "host_key", "host_certificate"}, so the devices trust certificates of the
-  school's key without holding it (goldfish-classroom-prepare removes a key
-  that came from a stick).
+- The teacher permission: the school's key of the server's classroom.json
+  signs, as an OpenSSH certificate authority (ssh-keygen -s), a user
+  certificate for a device's throw-away key (principal goldfish-classroom,
+  valid until the next midnight) while a Lehrer:in is signed in on that
+  paired device. The key is written for ssh-keygen only, to a folder of
+  root's that is removed at once.
 - Power: wake (Wake-on-LAN with the inventory's wired MAC addresses),
   restart and switch off (with a notice on the device for 60 seconds first)
   and "Update jetzt laden", only for devices with an address in one of the
   server's own networks, through the classroom channel (SSH on port 47100
-  with the school's key; the device shows a host certificate for its name).
+  with the school's key; the device shows a host certificate for its name,
+  which it signed itself with the school's key). A teacher PC accepts only a
+  certificate for the principal goldfish-power, made here for each
+  connection.
 
 On a paired device (root, goldfish-server-session and goldfish-server-client):
 
@@ -29,12 +31,12 @@ On a paired device (root, goldfish-server-session and goldfish-server-client):
   makes this device a teacher PC for the app Klassenraum, to /run. revoke()
   deletes both (sign-out); expire() deletes them once the certificate has
   expired (goldfish-server-classroom-expire.timer, just after midnight); a
-  restart empties /run.
+  restart empties /run. Without the permission polkit asks for the admin
+  password, as on every device.
 
 The request: POST /v1/classroom/certificate {"public_key", "session"} with
-the device's token: the session of a signed-in Lehrer:in on this device
-(goldfish_server_accounts), or without a session from a device that
-reported the role teacher. 401 not paired or not signed in, 403 not a
+the device's token and the session of a signed-in Lehrer:in on this device
+(goldfish_server_accounts). 401 not paired or not signed in, 403 not a
 Lehrer:in, 404 the server has no classroom.json.
 """
 
@@ -148,22 +150,6 @@ def sign(public, identity, principal, host=False, valid_before=None, key=None):
         return certificate if CERTIFICATE.match(certificate) else None
     finally:
         shutil.rmtree(work, ignore_errors=True)
-
-
-def issued_for(name, host_public):
-    """What a report's answer carries for the device NAME: the school's
-    public key and a host certificate for HOST_PUBLIC; None without
-    classroom.json on this server."""
-    key = school_key()
-    if not key:
-        return None
-    answer = {"public_key": public_key(key)}
-    host = valid_public(host_public)
-    if host and NAME.match(str(name)):
-        certificate = sign(host, name, name, host=True, key=key)
-        if certificate:
-            answer.update(host_key=host, host_certificate=certificate)
-    return answer
 
 
 def user_certificate(public, identity):
@@ -330,20 +316,16 @@ def certificate_info(path):
     return info
 
 
-def revoke(kill=True):
+def revoke():
     """Ends this device's teacher permission: the throw-away key, its
-    certificate, the polkit rule and (where the device holds neither the
-    school key nor the key the school server issued) the app's menu entry.
-    With KILL, the app's root helper ends with it."""
+    certificate and the polkit rule; the app's root helper ends with it."""
     had = os.path.exists(gc.TEACHER_DIR)
     shutil.rmtree(gc.TEACHER_DIR, ignore_errors=True)
-    keep_app = os.path.exists(gc.KEY) or os.path.exists(gc.SERVER_ISSUED)
-    for path in (gc.SESSION_TEACHER_RULE,) + (() if keep_app else (gc.APP_LINK,)):
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
-    if had and kill and not os.path.exists(gc.KEY):
+    try:
+        os.remove(gc.SESSION_TEACHER_RULE)
+    except FileNotFoundError:
+        pass
+    if had and not os.path.exists(gc.TEACHER_MARK):
         # The app's root helper holds open connections: they end too.
         subprocess.run(["pkill", "-TERM", "-f", f"^/usr/bin/python3 -I {gc.LIBEXEC}/goldfish-classroom-link"],
                        capture_output=True)
@@ -351,30 +333,25 @@ def revoke(kill=True):
         log("Teacher permission ended.")
 
 
-def grant(call, session=None, teacher_pc=False, rule=True, kill=True):
-    """Gets a teacher permission from the school server. CALL(path, body)
-    returns (HTTP status, answer). True if the device holds one now. RULE:
-    the polkit rule for the session (not for a teacher PC, which has its own,
-    nor for the admin password, which opens the app anyway); KILL: see
-    revoke()."""
-    revoke(kill=kill)
+def grant(call, session):
+    """Gets a teacher permission from the school server for the SESSION of a
+    signed-in Lehrer:in. CALL(path, body) returns (HTTP status, answer).
+    True if the device holds one now."""
+    revoke()
     os.makedirs(gc.TEACHER_DIR, mode=0o700)
     os.chmod(gc.TEACHER_DIR, 0o700)
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "goldfish-classroom-teacher",
                     "-f", gc.TEACHER_KEY], check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     with open(gc.TEACHER_KEY + ".pub", encoding="ascii") as f:
         public = " ".join(f.read().split()[:2])
-    body = {"public_key": public}
-    if session:
-        body["session"] = session
     try:
-        status, answer = call("/v1/classroom/certificate", body)
+        status, answer = call("/v1/classroom/certificate", {"public_key": public, "session": session})
     except Exception:  # noqa: BLE001 - the caller reports unreachable servers
-        revoke(kill=kill)
+        revoke()
         raise
     certificate = str(answer.get("certificate", "")) if status == 200 and isinstance(answer, dict) else ""
     if not CERTIFICATE.match(certificate):
-        revoke(kill=kill)
+        revoke()
         if status not in (403, 404):
             log(f"No teacher permission: the school server answered {status}.")
         return False
@@ -383,22 +360,17 @@ def grant(call, session=None, teacher_pc=False, rule=True, kill=True):
     os.replace(gc.TEACHER_CERT + ".new", gc.TEACHER_CERT)
     info = certificate_info(gc.TEACHER_CERT)
     if not info or gc.CERT_PRINCIPAL not in info["principals"]:
-        revoke(kill=kill)
+        revoke()
         log("The school server's certificate is not a teacher permission.")
         return False
-    if rule and not teacher_pc:
-        # A teacher PC has its rule from goldfish-classroom-prepare (/etc).
-        os.makedirs(os.path.dirname(gc.SESSION_TEACHER_RULE), mode=0o755, exist_ok=True)
-        with open(gc.SESSION_TEACHER_RULE + ".new", "w", encoding="utf-8") as f:
-            f.write(gc.teacher_rule("the school server's device side",
-                                    "a Lehrer:in is signed in on this device.\n"
-                                    "// Removed at sign-out, at midnight and by a restart."))
-        os.chmod(gc.SESSION_TEACHER_RULE + ".new", 0o644)
-        os.replace(gc.SESSION_TEACHER_RULE + ".new", gc.SESSION_TEACHER_RULE)
-    if os.path.isdir(gc.RUN_DIR) and not os.path.lexists(gc.APP_LINK):
-        os.symlink(gc.LIBEXEC + "/goldfish-classroom", gc.APP_LINK)
-    log(f"Teacher permission until {answer.get('valid_before', '?')}"
-        + (" (teacher PC)." if teacher_pc else "."))
+    os.makedirs(os.path.dirname(gc.SESSION_TEACHER_RULE), mode=0o755, exist_ok=True)
+    with open(gc.SESSION_TEACHER_RULE + ".new", "w", encoding="utf-8") as f:
+        f.write(gc.teacher_rule("the school server's device side",
+                                "a Lehrer:in is signed in on this device.\n"
+                                "// Removed at sign-out, at midnight and by a restart."))
+    os.chmod(gc.SESSION_TEACHER_RULE + ".new", 0o644)
+    os.replace(gc.SESSION_TEACHER_RULE + ".new", gc.SESSION_TEACHER_RULE)
+    log(f"Teacher permission until {answer.get('valid_before', '?')}.")
     return True
 
 
