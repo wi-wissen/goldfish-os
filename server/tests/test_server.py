@@ -4,14 +4,18 @@ the service (server/goldfish-server) runs in this process on port 47110 of
 localhost with a temporary state directory, a fake /etc/shadow and a fake
 mDNS; the device side (server/goldfish-server-client) talks to it.
 
-    python3 -m unittest server/tests/test_server.py      (or pytest)
+    LANG=de_DE.UTF-8 python3 -m unittest server/tests/test_server.py   (or pytest)
 
 Checks: roles from device.json and server.json; pairing with the admin
 password (a wrong password pairs nothing, rate limit), pairing with the
 school's key in both directions (a wrong key, a server without the key and
 two servers with the key pair nothing), reports with last seen, no report
-to a server with another certificate, the code and the CSV columns. The VM
-test does the rest (.github/test-vm/server-test.sh).
+to a server with another certificate, the code and the CSV columns;
+settings distribution (only when switched on, only changed files applied,
+a second fetch answered 304 by the ETag, the admin password only as its
+hashes), a server change that is not followed to an unreachable server or
+one with another certificate, and the backup archive. The VM test does the
+rest (.github/test-vm/server-test.sh).
 """
 
 import base64
@@ -74,7 +78,10 @@ class SchoolServerTest(unittest.TestCase):
                    "DEVICES": state + "/devices.json", "RUN_DIR": cls.tmp + "/run",
                    "APP_LINK": cls.tmp + "/run/app", "AVAHI_SERVICE": cls.tmp + "/avahi/goldfish-server.service",
                    "CLIENT_DIR": cls.tmp + "/client", "PAIRING": cls.tmp + "/client/pairing.json",
-                   "PAIRED_CERT": cls.tmp + "/client/server.crt", "STATUS": cls.tmp + "/server-status.json"}
+                   "PAIRED_CERT": cls.tmp + "/client/server.crt", "STATUS": cls.tmp + "/server-status.json",
+                   "SERVER_SETTINGS": state + "/settings.json", "CHANGE": state + "/change.json",
+                   "CLIENT_SETTINGS": cls.tmp + "/client/settings.json", "SHADOW": cls.tmp + "/shadow",
+                   "GRUB_USER_CFG": cls.tmp + "/user.cfg", "WIFI_CONNECTION": cls.tmp + "/goldfish-wifi.nmconnection"}
         for name, value in patches.items():
             setattr(gs, name, value)
         hashed = subprocess.run(["openssl", "passwd", "-6", PASSWORD], capture_output=True, text=True,
@@ -274,6 +281,96 @@ class SchoolServerTest(unittest.TestCase):
         config.check_data("device", {"version": 1, "room": "r1", "number": "1", "server": True, "cache": False})
         with self.assertRaises(config.ConfigError):
             config.check_data("device", {"version": 1, "room": "r1", "number": "1", "server": "yes"})
+
+    def paired_by_password(self):
+        self.forget()
+        with self.client():
+            client_mod.pair("127.0.0.1", self.fingerprint(), PASSWORD)
+        return json.load(open(gs.PAIRING))
+
+    def test_10_settings(self):
+        side = self.server_side.config_dir
+        config.write_file(os.path.join(side, "desktop.json"),
+                          {"version": 1, "bookmarks": [{"title": "Schule", "url": "https://schule.example/"}]})
+        config.write_file(os.path.join(side, "network.json"), {"version": 1, "wifi": {"ssid": "Schule-Neu"}})
+        with open(gs.WIFI_CONNECTION, "w") as f:
+            f.write("[wifi]\nssid=Schule-Neu\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=\\sgeheim\\\\wlan\n")
+        with open(gs.GRUB_USER_CFG, "w") as f:
+            f.write("GRUB2_PASSWORD=grub.pbkdf2.sha512.10000." + "AB" * 32 + "." + "CD" * 32 + "\n")
+        pairing = self.paired_by_password()
+        applied = []
+
+        def fake_apply(command, **_kwargs):
+            directory = command[2]
+            applied.append({name: json.load(open(os.path.join(directory, name)))
+                            for name in sorted(os.listdir(directory))})
+            return subprocess.CompletedProcess(command, 0, "", "")
+        client_mod.SETTINGS_TMP = self.tmp
+        with mock.patch.object(client_mod.subprocess, "run", side_effect=fake_apply):
+            # Switched off: nothing.
+            self.assertEqual(client_mod.sync_settings(pairing), 0)
+            self.assertEqual(applied, [])
+            self.assertEqual(json.load(open(gs.STATUS))["settings"], "off")
+            gs_settings = {"distribute": True}
+            config.write_file(gs.SERVER_SETTINGS, gs_settings)
+            self.assertEqual(client_mod.sync_settings(pairing), 0)
+            self.assertEqual(sorted(applied[0]), ["admin.json", "desktop.json", "network.json"])
+            self.assertEqual(applied[0]["network.json"]["wifi"], {"ssid": "Schule-Neu", "password": " geheim\\wlan"})
+            admin = applied[0]["admin.json"]
+            self.assertNotIn("password", admin)
+            self.assertTrue(admin["password_hash"].startswith("$6$"))
+            config.check_data("admin", admin)
+            config.check_data("network", applied[0]["network.json"])
+            for name in ("device.json", "server.json"):
+                self.assertNotIn(name, applied[0])
+            # The same settings again: 304, nothing applied.
+            self.assertEqual(client_mod.sync_settings(pairing), 0)
+            self.assertEqual(len(applied), 1)
+            # One changed file: only that one.
+            config.write_file(os.path.join(side, "desktop.json"), {"version": 1})
+            self.assertEqual(client_mod.sync_settings(pairing), 0)
+            self.assertEqual(sorted(applied[1]), ["desktop.json"])
+        self.assertNotIn(PASSWORD, open(gs.CLIENT_SETTINGS).read())
+        # A device that is not paired gets nothing.
+        status, _data = gs.call("127.0.0.1", self.fingerprint(), open(gs.PAIRED_CERT).read(), "GET",
+                                "/v1/settings", token="unknown")
+        self.assertEqual(status, 401)
+        os.remove(gs.SERVER_SETTINGS)
+
+    def test_11_change_not_followed(self):
+        pairing = self.paired_by_password()
+        inventory = {"name": "r14-07", "room": "r14"}
+        for address, fingerprint, reason in (("127.0.0.2", "ab" * 32, "anderes Zertifikat"),
+                                             ("192.0.2.1", "ab" * 32, "nicht erreichbar")):
+            config.write_file(gs.CHANGE, {"address": address, "fingerprint": fingerprint})
+            with self.client(), mock.patch.object(gs, "inventory", return_value=inventory), \
+                    mock.patch.object(gs, "fetch_certificate", side_effect=(
+                        lambda a, timeout=8: open(gs.CERT).read() if a == "127.0.0.2" else
+                        (_ for _ in ()).throw(gs.unreachable(a, "timed out")))):
+                self.assertEqual(client_mod.report(), 0)
+            self.assertEqual(json.load(open(gs.PAIRING))["fingerprint"], pairing["fingerprint"])
+            status = json.load(open(gs.STATUS))
+            self.assertEqual(status["change_address"], address)
+            self.assertIn(reason, status["change_error"])
+        os.remove(gs.CHANGE)
+
+    def test_12_backup_archive(self):
+        admin = load_script("goldfish-server-admin")
+        admin.config = mock.Mock(wraps=config)
+        admin.config.load_applied = self.server_side.load
+        admin.config.effective_roles = config.effective_roles
+        out = mock.Mock()
+        written = []
+        out.write = written.append
+        admin.backup(out)
+        members = admin.read_archive(written[0])
+        self.assertIn("server/devices.json", members)
+        self.assertNotIn("settings/server.json", members)
+        self.assertNotIn("settings/device.json", members)
+        self.assertNotIn(KEY.encode(), b"".join(members.values()))
+        self.assertNotIn(PASSWORD.encode(), b"".join(members.values()))
+        with self.assertRaises(admin.Failure):
+            admin.read_archive(b"not an archive")
 
 
 if __name__ == "__main__":
