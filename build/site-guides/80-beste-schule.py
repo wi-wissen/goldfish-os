@@ -61,15 +61,27 @@ PAGE = {
                     }],
                 },
                 {
-                    "id": "next-year", "title": ("Im neuen Schuljahr noch einmal", "Again in the new school year"),
+                    "id": "again", "title": ("Später noch einmal importieren", "Import again later"),
                     "text": (
-                        "<p>Personen erkennt der Server an ihrer Nummer in beste.schule: Wer umbenannt wurde oder die Klasse wechselt, behält Konto und Dateien.</p>\n<p>Für Konten, die fehlen, unten wählen: <em>behalten</em>, <em>sperren</em> oder <em>löschen</em>.</p>",
-                        "<p>The server recognises persons by their number in beste.schule: whoever was renamed or changes class keeps account and files.</p>\n<p>For accounts that are missing choose at the bottom: <em>behalten</em> (keep), <em>sperren</em> (lock) or <em>löschen</em> (delete).</p>"),
+                        "<p>Personen und Gruppen erkennt der Server an ihrer Nummer in beste.schule: Wer umbenannt wurde, behält Konto und Dateien; eine umbenannte Klasse behält ihren Ordner.</p>\n<p>Für Konten, die fehlen, unten wählen: <em>behalten</em>, <em>sperren</em> oder <em>löschen</em>.</p>",
+                        "<p>The server recognises persons and groups by their number in beste.schule: whoever was renamed keeps account and files; a renamed class keeps its folder.</p>\n<p>For accounts that are missing choose at the bottom: <em>behalten</em> (keep), <em>sperren</em> (lock) or <em>löschen</em> (delete).</p>"),
                     "shots": [{
-                        "img": "bs-next-year", "src": "app-import-beste-neues-jahr", "crop": ["window", 200, 0, 790, 740],
-                        "alt": ("Die Vorschau im neuen Schuljahr: fünf geänderte Konten mit neuem Namen oder neuen Gruppen, ein Konto, das nicht mehr in der Quelle steht, und die Auswahl, was mit solchen Konten geschieht.",
-                                "The preview in the new school year: five changed accounts with a new name or new groups, one account that is no longer in the source, and the choice what happens to such accounts."),
-                        "caption": ("Neues Schuljahr: geändert und nicht mehr dabei.", "New school year: changed and no longer there."),
+                        "img": "bs-next-year", "src": "app-import-beste-umbenannt", "crop": ["window", 200, 0, 790, 740],
+                        "alt": ("Die Vorschau eines späteren Imports: die Klasse 5c mit dem Vermerk Name 5b → 5c, ein Konto mit geändertem Namen und ein Konto, das nicht mehr in der Quelle steht.",
+                                "The preview of a later import: the class 5c with the note Name 5b → 5c, an account with a changed name and an account that is no longer in the source."),
+                        "caption": ("Umbenannt in beste.schule, umbenannt auf dem Server.", "Renamed in beste.schule, renamed on the server."),
+                    }],
+                },
+                {
+                    "id": "next-year", "title": ("Im neuen Schuljahr aufräumen", "Tidy up in the new school year"),
+                    "text": (
+                        "<p>In beste.schule sind im neuen Schuljahr alle Gruppen neu. Die alten stehen mit der Größe ihres Ordners in der Liste, <em>löschen</em> ist vorgewählt; das schafft Platz. Die Ordner bleiben noch 30 Tage auf dem Server.</p>\n<p>Eine Gruppe auf <em>behalten</em> bleibt; gibt es ihren Namen neu, heißt sie danach zum Beispiel <em>5a alt</em>.</p>",
+                        "<p>In beste.schule all groups are new in a new school year. The old ones are listed with the size of their folders, <em>löschen</em> (delete) is chosen; that frees space. The folders stay on the server for another 30 days.</p>\n<p>A group set to <em>behalten</em> (keep) stays; if a new group has its name, it is then called <em>5a alt</em>, for example.</p>"),
+                    "shots": [{
+                        "img": "bs-old-groups", "src": "app-import-beste-neues-jahr-unten", "crop": ["window", 293, 0, 790, 720],
+                        "alt": ("Die Liste der Gruppen, die nicht mehr in der Quelle sind: oben Alle, darunter jede alte Gruppe mit Art und Ordnergröße und der Auswahl löschen.",
+                                "The list of the groups that are no longer in the source: Alle at the top, below it every old group with its kind and folder size and the choice löschen."),
+                        "caption": ("Alte Gruppen: löschen ist vorgewählt.", "Old groups: delete is chosen."),
                     }],
                 },
             ],
