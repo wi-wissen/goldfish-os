@@ -27,15 +27,23 @@ The site itself stays plain HTML without a build step; run this script after
 changing it or the editor's parts and commit the result.
 build/check-config-docs.py runs --check.
 
+The guides with pictures (the school server, site/server/ and site/de/server/)
+are written from the files in build/site-guides/, one per page, see the
+README there; their pictures in site/img/server/ are made from the VM tests'
+screenshots by build/site-shots.py.
+
 To add a group to the navigation (for example a later part of the
 documentation), add it to NAV below.
 """
 
 import base64
+import glob
 import hashlib
 import html
 import os
 import re
+import runpy
+import struct
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,6 +57,12 @@ EDITOR_TEMPLATE = os.path.join(REPO, "build/config-editor.html.in")
 # navigation); this script only writes their navigation.
 HANDWRITTEN = [("install", "install"), ("classroom", "teaching")]
 EDITOR_PAGE = os.path.join(REPO, "site/config/editor.html")
+# The guides with pictures: one file per page, each defines PAGE (see
+# build/site-guides/README.md). Texts are pairs (German, English).
+GUIDE_DIR = os.path.join(REPO, "build/site-guides")
+GUIDES = sorted((runpy.run_path(f)["PAGE"] for f in glob.glob(os.path.join(GUIDE_DIR, "*.py"))),
+                key=lambda g: g["order"])
+GUIDE_IMAGES = "img/server/"
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
@@ -67,6 +81,7 @@ UI = {
         "language": "Language", "main_nav": "Main", "docs_nav": "Documentation",
         "group_install": "Installation", "group_config": "Configuration",
         "group_classroom": "In the classroom", "teaching": "Classroom management",
+        "group_server": "School server", "zoom_group": "server",
         "install": "Step by step", "overview": "Overview", "editor": "Editor",
         "purpose": "What it is for", "minimal": "The smallest useful file", "full": "Full example",
         "keys": "Every key", "mistakes": "Common mistakes", "message": "The message",
@@ -85,6 +100,7 @@ UI = {
         "language": "Sprache", "main_nav": "Hauptmenü", "docs_nav": "Dokumentation",
         "group_install": "Installation", "group_config": "Konfiguration",
         "group_classroom": "Im Unterricht", "teaching": "Klassenraum",
+        "group_server": "Schulserver", "zoom_group": "server",
         "install": "Schritt für Schritt", "overview": "Überblick", "editor": "Editor",
         "purpose": "Wofür", "minimal": "Die kleinste sinnvolle Datei", "full": "Vollständiges Beispiel",
         "keys": "Alle Schlüssel", "mistakes": "Häufige Fehler", "message": "Die Meldung",
@@ -106,6 +122,7 @@ NAV = [
     ("group_install", [("install", None)]),
     ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS] + [("editor", None)]),
     ("group_classroom", [("teaching", None)]),
+    ("group_server", [(g["path"], None) for g in GUIDES]),
 ]
 
 # Per file: short title, purpose (HTML), without, the smallest useful file,
@@ -126,7 +143,7 @@ T["device"] = {
             ("number", "text", "Letters a-z and digits; room and number together at most 62 characters.", "required"),
             ("role", "text", "<code>\"teacher\"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href=\"../../classroom/\">classroom management</a> opens without a password, and the device is not shown in it. <code>\"pupil\"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup.", "<code>\"pupil\"</code>"),
             ("server", "true/false", "<code>true</code> makes the device the <a href=\"../server/\">school server</a>, <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. Easier: the switch <em>Schulserver</em> on the page <em>Server</em> of Device setup.", "the name in <code>server.json</code>"),
-            ("cache", "true/false", "<code>true</code> gives the device the role cache (switch <em>Updates zwischenspeichern</em> in Device setup): it keeps the system image and the apps for the other devices, which use the cache of their own room first, then another, then the internet. Apps with Flatpak extra-data (FlatPark's Concat) always download it from their publisher on GitHub.", "<code>false</code>"),
+            ("cache", "true/false", "<code>true</code> gives the device the role cache (switch <em>Updates zwischenspeichern</em> in Device setup): it keeps the system image and the apps for the other devices, which use the cache of their own room first, then another, then the internet. Apps with Flatpak extra-data (FlatPark's Concat) always download it from their publisher on GitHub. <a href=\"../../server/cache/\">Cache updates, step by step</a>.", "<code>false</code>"),
             ("login", "text", "What the device shows at the start. <code>\"automatic\"</code> signs the shared account <em>Schule</em> in automatically. <code>\"screen\"</code> shows the login screen instead: a click on <em>Schule</em> signs in without a password, the admin account and accounts the school added ask for their password. Easier for a device that is already installed: <em>At the start</em> in Device setup.", "<code>\"automatic\"</code>"),
         ],
     },
@@ -143,7 +160,7 @@ T["device"] = {
             ("number", "Text", "Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen.", "Pflicht"),
             ("role", "Text", "<code>\"teacher\"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href=\"../../classroom/\">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>\"pupil\"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung.", "<code>\"pupil\"</code>"),
             ("server", "true/false", "<code>true</code> macht das Gerät zum <a href=\"../server/\">Schulserver</a>, <code>false</code> verhindert, dass es die Rolle über den Namen in <code>server.json</code> übernimmt. Einfacher: der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung.", "der Name in <code>server.json</code>"),
-            ("cache", "true/false", "<code>true</code> gibt dem Gerät die Rolle Zwischenspeicher (Schalter <em>Updates zwischenspeichern</em> in der Geräte-Einrichtung): Es hält System-Image und Apps für die anderen Geräte bereit; diese nehmen zuerst den Zwischenspeicher ihres Raums, dann einen anderen, dann das Internet. Apps mit Flatpak-Zusatzdaten (Concat von FlatPark) laden diese immer direkt beim Anbieter auf GitHub.", "<code>false</code>"),
+            ("cache", "true/false", "<code>true</code> gibt dem Gerät die Rolle Zwischenspeicher (Schalter <em>Updates zwischenspeichern</em> in der Geräte-Einrichtung): Es hält System-Image und Apps für die anderen Geräte bereit; diese nehmen zuerst den Zwischenspeicher ihres Raums, dann einen anderen, dann das Internet. Apps mit Flatpak-Zusatzdaten (Concat von FlatPark) laden diese immer direkt beim Anbieter auf GitHub. <a href=\"../../server/cache/\">Updates zwischenspeichern, Schritt für Schritt</a>.", "<code>false</code>"),
             ("login", "Text", "Was das Gerät beim Start zeigt. <code>\"automatic\"</code> meldet das gemeinsame Konto <em>Schule</em> automatisch an. <code>\"screen\"</code> zeigt stattdessen den Anmeldebildschirm: Ein Klick auf <em>Schule</em> meldet ohne Passwort an, das Admin-Konto und von der Schule angelegte Konten fragen nach ihrem Passwort. Einfacher bei einem schon installierten Gerät: <em>Beim Start</em> in der Geräte-Einrichtung.", "<code>\"automatic\"</code>"),
         ],
     },
@@ -556,7 +573,7 @@ T["server"] = {
         "title": "Pairing key of the school server",
         "lead": "Lets the devices of the school find the school server and pair with it by themselves, and names the device that is the school server.",
         "purpose": [
-            "The <strong>school server</strong> is a Goldfish device with the role <em>Schulserver</em>. The devices of the school report to it, and its app <strong>Schulserver</strong> lists them (page <em>Geräte</em>, with export as CSV). <code>server.json</code> holds the <strong>pairing key</strong>: <strong>one key for the whole school</strong>, the same on every stick.",
+            "The <strong>school server</strong> is a Goldfish device with the role <em>Schulserver</em>. The devices of the school report to it, and its app <strong>Schulserver</strong> lists them (page <em>Geräte</em>, with export as CSV). <code>server.json</code> holds the <strong>pairing key</strong>: <strong>one key for the whole school</strong>, the same on every stick. With pictures, step by step: <a href=\"../../server/connect/\">Set up the school server and connect devices</a>.",
             "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a> (or in the <a href=\"../editor.html#en\">editor with all files</a>), or with <code>openssl rand -base64 32</code>, and put the same file on every installer stick of the school.",
             "<strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only. The server never hands the file out.",
         ],
@@ -578,7 +595,7 @@ T["server"] = {
         "title": "Verbindungsschlüssel des Schulservers",
         "lead": "Lässt die Geräte der Schule den Schulserver finden und sich von selbst mit ihm verbinden, und nennt das Gerät, das der Schulserver ist.",
         "purpose": [
-            "Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm, und seine App <strong>Schulserver</strong> listet sie auf (Seite <em>Geräte</em>, mit Export als CSV). <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Stick derselbe.",
+            "Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm, und seine App <strong>Schulserver</strong> listet sie auf (Seite <em>Geräte</em>, mit Export als CSV). <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Stick derselbe. Mit Bildern, Schritt für Schritt: <a href=\"../../server/connect/\">Schulserver einrichten und Geräte verbinden</a>.",
             "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> (oder im <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>) oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.",
             "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen. Der Server gibt die Datei nie weiter.",
         ],
@@ -783,13 +800,17 @@ def docs_nav(lang, here, current):
               "editor": "config/editor.html#" + lang, "teaching": prefix + "classroom/"}
     for t in TOPICS:
         target[t] = prefix + "config/" + t + "/"
+    labels = dict(ui)
+    for g in GUIDES:
+        target[g["path"]] = prefix + g["path"]
+        labels[g["path"]] = E(g["nav"][lang != "de"])
     out = ['<nav class="docs-nav" aria-label="' + ui["docs_nav"] + '">', '  <div class="wrap">']
     for group, items in NAV:
         out.append('    <div class="docs-group">')
         out.append('      <span class="docs-group-title">' + ui[group] + "</span>")
         out.append("      <ul>")
         for key, label in items:
-            text = code(label) if label else ui[key]
+            text = code(label) if label else labels[key]
             href = rel(here, target[key])
             if key == current:
                 out.append('        <li><a href="' + href + '" aria-current="page">' + text + "</a></li>")
@@ -801,13 +822,17 @@ def docs_nav(lang, here, current):
     return "\n".join(out)
 
 
-def page(lang, topic, title, description, h1, lead, body, editor=False):
+def page(lang, topic, title, description, h1, lead, body, editor=False, path=None):
+    """A page of the configuration part (TOPIC), or, with PATH, the page at
+    that site path (without "de/"), whose key in the navigation is PATH."""
     ui = UI[lang]
-    here = page_path(lang, topic)
-    other = page_path("en" if lang == "de" else "de", topic)
+    if path is None:
+        en_path, de_path = page_path("en", topic), page_path("de", topic)
+    else:
+        en_path, de_path, topic = path, "de/" + path, path
+    here, other = (de_path, en_path) if lang == "de" else (en_path, de_path)
     root = rel(here, "")
     home = rel(here, "de/" if lang == "de" else "")
-    en_path, de_path = page_path("en", topic), page_path("de", topic)
     head = [
         "<!DOCTYPE html>",
         '<html lang="' + lang + '" data-page-lang="' + lang + '"'
@@ -830,6 +855,8 @@ def page(lang, topic, title, description, h1, lead, body, editor=False):
         '  <link rel="stylesheet" href="' + root + 'assets/style.css">',
         '  <script src="' + root + 'assets/lang.js"></script>',
     ]
+    if path is not None:
+        head += ['  <script src="' + root + 'assets/lightbox.js" defer></script>']
     if editor:
         # The editor of this page's file (see build/config-editor.html.in for
         # the one with all files).
@@ -1030,6 +1057,119 @@ def overview_page(lang):
     return page(lang, None, o["title"], o["description"], o["h1"], o["lead"], "\n\n".join(parts))
 
 
+def webp_size(path):
+    """(width, height) of a WebP file, read from its header."""
+    with open(path, "rb") as f:
+        head = f.read(30)
+    if head[:4] != b"RIFF" or head[8:12] != b"WEBP":
+        raise SystemExit(f"site-docs: {path} is not a WebP file.")
+    kind = head[12:16]
+    if kind == b"VP8 ":
+        width, height = struct.unpack("<HH", head[26:30])
+        return width & 0x3FFF, height & 0x3FFF
+    if kind == b"VP8L":
+        bits = struct.unpack("<I", head[21:25])[0]
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    if kind == b"VP8X":
+        return (int.from_bytes(head[24:27], "little") + 1, int.from_bytes(head[27:30], "little") + 1)
+    raise SystemExit(f"site-docs: {path} has an unknown WebP format.")
+
+
+def guide_shot(lang, here, shot):
+    """A picture of a guide: the files site/img/server/NAME-WIDTH.webp, the
+    widest one behind the link."""
+    en = lang != "de"
+    found = {}
+    for f in glob.glob(os.path.join(REPO, "site", GUIDE_IMAGES, shot["img"] + "-*.webp")):
+        width = f[len(os.path.join(REPO, "site", GUIDE_IMAGES, shot["img"])) + 1:-5]
+        if width.isdigit():
+            found[int(width)] = webp_size(f)
+    if not found:
+        raise SystemExit(f"site-docs: no picture site/{GUIDE_IMAGES}{shot['img']}-*.webp "
+                         "(build/site-shots.py makes them).")
+    base = rel(here, GUIDE_IMAGES) + shot["img"] + "-"
+    widths = sorted(found)
+    shown = 800 if 800 in found else widths[-1]
+    img = '<img src="' + base + str(shown) + '.webp"'
+    if len(widths) > 1:
+        img += (' srcset="' + ", ".join(base + str(w) + ".webp " + str(w) + "w" for w in widths) + '"'
+                ' sizes="(max-width: 48rem) calc(100vw - 5rem), ' + ("20rem" if shot.get("narrow") else "36rem") + '"')
+    img += (' width="' + str(found[shown][0]) + '" height="' + str(found[shown][1]) + '" loading="lazy" alt="'
+            + E(shot["alt"][en]) + '">')
+    return "\n".join([
+        '<figure class="shot' + (" narrow" if shot.get("narrow") else "") + '">',
+        '  <a class="zoom" href="' + base + str(widths[-1]) + '.webp" data-zoom="' + UI[lang]["zoom_group"] + '">',
+        "    " + img,
+        "  </a>",
+        "  <figcaption>" + shot["caption"][en] + "</figcaption>",
+        "</figure>",
+    ])
+
+
+def guide_page(lang, guide):
+    """A guide with pictures from its file in build/site-guides/."""
+    en = lang != "de"
+    here = ("de/" if lang == "de" else "") + guide["path"]
+
+    def text(pair):
+        # {home}: the start page in this language, {site}: the site's root,
+        # {server}: the overview page of the school server.
+        return (pair[en].replace("{home}", rel(here, "de/" if lang == "de" else ""))
+                .replace("{server}", rel(here, ("de/" if lang == "de" else "") + "server/"))
+                .replace("{site}", rel(here, "")).replace("{lang}", lang))
+
+    body = []
+    for number, part in enumerate(guide["sections"]):
+        inner = []
+        if "intro" in part:
+            inner.append("<p>" + text(part["intro"]) + "</p>")
+        if "steps" in part:
+            inner.append('<ol class="install-steps">')
+            for step in part["steps"]:
+                shots = step.get("shots", [])
+                tag = (' <span class="optional">' + text(step["tag"]) + "</span>") if "tag" in step else ""
+                inner.append('  <li class="card' + ("" if shots else " text-only") + '" id="' + step["id"] + '">')
+                inner += ["    <div>", "      <h3>" + text(step["title"]) + tag + "</h3>",
+                          indent(text(step["text"]), 6), "    </div>"]
+                if len(shots) == 1:
+                    inner.append(indent(guide_shot(lang, here, shots[0]), 4))
+                elif shots:
+                    inner += ["    <div>"] + [indent(guide_shot(lang, here, s), 6) for s in shots] + ["    </div>"]
+                inner.append("  </li>")
+            inner.append("</ol>")
+        if "cards" in part:
+            inner.append('<div class="next-steps">')
+            for card in part["cards"]:
+                inner += ['  <div class="card">', "    <h3>" + text(card["title"]) + "</h3>"]
+                for shot in card.get("shots", []):
+                    inner.append(indent(guide_shot(lang, here, shot), 4))
+                inner += [indent(text(card["text"]), 4), "  </div>"]
+            inner.append("</div>")
+        if part.get("pages"):
+            # One card per other guide, in their order.
+            inner.append('<div class="next-steps">')
+            for other in GUIDES:
+                if other is not guide:
+                    inner += ['  <div class="card">',
+                              '    <h3><a href="' + rel(here, ("de/" if lang == "de" else "") + other["path"]) + '">'
+                              + E(other["nav"][en]) + "</a></h3>",
+                              "    <p>" + other["summary"][en] + "</p>", "  </div>"]
+            inner.append("</div>")
+        if "callout" in part:
+            inner += ['<div class="callout">', indent(text(part["callout"]), 2), "</div>"]
+        if "note" in part:
+            inner.append('<p class="note">' + text(part["note"]) + "</p>")
+        following = GUIDES[GUIDES.index(guide) + 1:]
+        if number == len(guide["sections"]) - 1 and following and guide is not GUIDES[0]:
+            inner.append('<p class="note">' + UI[lang]["next"] + ' <a href="'
+                         + rel(here, ("de/" if lang == "de" else "") + following[0]["path"]) + '">'
+                         + E(following[0]["nav"][en]) + "</a></p>")
+        body.append(section(part["id"], text(part["eyebrow"]) if "eyebrow" in part else "", text(part["heading"]),
+                            "\n".join(inner), "page-section fork" if part.get("fork") else "page-section"))
+    return page(lang, None, text(guide["title"]), text(guide["description"]), text(guide["h1"]),
+                text(guide["lead"]), "\n\n".join(body), path=guide["path"])
+
+
 def csp_of(page_text):
     """The Content-Security-Policy of the editor with all files: nothing but
     its own inline scripts and styles, by their hashes."""
@@ -1070,6 +1210,8 @@ def outputs():
         files[os.path.join(base, "index.html")] = overview_page(lang)
         for topic in TOPICS:
             files[os.path.join(base, topic, "index.html")] = topic_page(lang, topic)
+        for guide in GUIDES:
+            files[os.path.join(REPO, "site", *(["de"] if lang == "de" else []), guide["path"], "index.html")] = guide_page(lang, guide)
         # The pages written by hand get the navigation in their marked part.
         for folder, key in HANDWRITTEN:
             hand = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), folder, "index.html")
