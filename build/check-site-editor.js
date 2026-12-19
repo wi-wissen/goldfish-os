@@ -17,7 +17,7 @@
  *   the fingerprint the installer's checks compute (Device setup shows it);
  * - the page of server.json, English and German: "Generate key" in its
  *   editor writes a pairing key the installer accepts;
- * - the editor with all files, site/config/editor.html, opened as a file
+ * - the editor with all files, installer/stick/config-editor.html, opened as a file
  *   with every request blocked (as on the stick): it shows all nine files
  *   and fills them from the examples.
  *
@@ -264,7 +264,7 @@ async function checkStandalone(browser) {
     requests.push(url);
     return route.abort();
   });
-  await page.goto("file://" + path.join(SITE, "config/editor.html") + "#de");
+  await page.goto("file://" + path.join(REPO, "installer/stick/config-editor.html") + "#de");
   await page.waitForSelector(".topic");
   ok(await page.locator(".topic").count() === 9, "editor.html: it does not show the nine files");
   const files = fs.readdirSync(EXAMPLES).filter((n) => n.endsWith(".json")).map((n) => path.join(EXAMPLES, n));

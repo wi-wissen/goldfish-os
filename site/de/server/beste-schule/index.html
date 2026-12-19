@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Import aus beste.schule – Goldfish OS</title>
+  <meta name="description" content="Der Schulserver von Goldfish OS übernimmt Klassen, Lehrer:innen und Schüler:innen aus beste.schule: anmelden, Vorschau prüfen, übernehmen. Mit Anleitung für den eigenen Client.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/beste-schule/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/beste-schule/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/beste-schule/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/beste-schule/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+  <script src="../../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../server/beste-schule/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Import aus <em>beste.schule</em>.</h1>
+      <p class="lead">Die Konten der Schule kommen mit wenigen Klicks aus beste.schule. Nötig ist dort ein Konto mit der Rolle Schulleitung oder Admin.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../../de/config/server/"><code>server.json</code></a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../../de/classroom/">Klassenraum</a></li>
+          <li><a href="../../../de/classroom/show/">Bildschirm zeigen</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Schulserver</span>
+        <ul>
+          <li><a href="../../../de/server/">Überblick</a></li>
+          <li><a href="../../../de/server/connect/">Einrichten, Geräte verbinden</a></li>
+          <li><a href="../../../de/server/settings/">Einstellungen verteilen, Server wechseln</a></li>
+          <li><a href="../../../de/server/cache/">Updates zwischenspeichern</a></li>
+          <li><a href="../../../de/server/accounts/">Konten und Passwörter</a></li>
+          <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
+          <li><a href="../../../de/server/beste-schule/" aria-current="page">Import aus beste.schule</a></li>
+          <li><a href="../../../de/server/backup/">Sicherung</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="import" aria-labelledby="import-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Schritt für Schritt</span>
+          <h2 id="import-title">Importieren</h2>
+        </div>
+        <p>Die Bilder zeigen eine Demo-Schule mit erfundenen Daten.</p>
+        <ol class="install-steps">
+          <li class="card" id="open">
+            <div>
+              <h3>Den Import öffnen</h3>
+              <p>Auf dem Schulserver in der App <strong>Schulserver</strong>, Seite <em>Konten</em>: <em>Importieren</em>, dann oben <em>beste.schule</em> und <em>Anmelden …</em>.</p>
+              <p>Zeigt der Dialog ein Feld <em>Client-ID</em>, braucht die Schule einmalig <a href="#client">einen eigenen Client</a>.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/bs-sign-in-790.webp" data-zoom="server">
+                <img src="../../../img/server/bs-sign-in-790.webp" srcset="../../../img/server/bs-sign-in-480.webp 480w, ../../../img/server/bs-sign-in-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="290" loading="lazy" alt="Dialog Konten importieren mit der Auswahl CSV-Datei oder beste.schule, dem Feld Client-ID und der Zeile beste.schule, Anmeldung im Browser.">
+              </a>
+              <figcaption>Der Import wartet auf die Anmeldung im Browser.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="allow">
+            <div>
+              <h3>Im Browser erlauben</h3>
+              <p>Der Browser öffnet beste.schule. Anmelden; darunter darf nur <em>Lesezugriff auf die API</em> stehen. Dann <em>Erlauben</em>.</p>
+              <p>Bei <em>Anmeldung erfolgreich</em> den Browser schließen.</p>
+            </div>
+            <div>
+              <figure class="shot">
+                <a class="zoom" href="../../../img/server/bs-allow-1195.webp" data-zoom="server">
+                  <img src="../../../img/server/bs-allow-800.webp" srcset="../../../img/server/bs-allow-480.webp 480w, ../../../img/server/bs-allow-800.webp 800w, ../../../img/server/bs-allow-1195.webp 1195w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="362" loading="lazy" alt="Die Nachfrage von beste.schule, ob der Client auf das Konto zugreifen darf, mit Lesezugriff auf die API und den Knöpfen Erlauben und Ablehnen.">
+                </a>
+                <figcaption>Nur <em>Lesezugriff auf die API</em>.</figcaption>
+              </figure>
+              <figure class="shot">
+                <a class="zoom" href="../../../img/server/bs-done-700.webp" data-zoom="server">
+                  <img src="../../../img/server/bs-done-700.webp" srcset="../../../img/server/bs-done-480.webp 480w, ../../../img/server/bs-done-700.webp 700w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="700" height="150" loading="lazy" alt="Die Antwortseite des Schulservers im Browser: Anmeldung erfolgreich. Dieses Fenster kann geschlossen werden.">
+                </a>
+                <figcaption>Fertig im Browser.</figcaption>
+              </figure>
+            </div>
+          </li>
+          <li class="card" id="preview">
+            <div>
+              <h3>Vorschau prüfen, übernehmen</h3>
+              <p>Die App zeigt, wer neu ist, wer sich geändert hat und wer nicht mehr in beste.schule steht. Erst <em>Übernehmen</em> ändert etwas.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/bs-preview-790.webp" data-zoom="server">
+                <img src="../../../img/server/bs-preview-790.webp" srcset="../../../img/server/bs-preview-480.webp 480w, ../../../img/server/bs-preview-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="740" loading="lazy" alt="Die Vorschau des Imports: die Demoschule mit der Zahl ihrer Schüler:innen, Lehrer:innen, Klassen und Gruppen, darunter zwölf neue Konten mit Rolle und Klasse.">
+              </a>
+              <figcaption>Die Vorschau: zwölf neue Konten.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="again">
+            <div>
+              <h3>Später noch einmal importieren</h3>
+              <p>Personen und Gruppen erkennt der Server an ihrer Nummer in beste.schule: Wer umbenannt wurde, behält Konto und Dateien; eine umbenannte Klasse behält ihren Ordner.</p>
+              <p>Für Konten, die fehlen, unten wählen: <em>behalten</em>, <em>sperren</em> oder <em>löschen</em>.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/bs-next-year-790.webp" data-zoom="server">
+                <img src="../../../img/server/bs-next-year-790.webp" srcset="../../../img/server/bs-next-year-480.webp 480w, ../../../img/server/bs-next-year-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="740" loading="lazy" alt="Die Vorschau eines späteren Imports: die Klasse 5c mit dem Vermerk Name 5b → 5c, ein Konto mit geändertem Namen und ein Konto, das nicht mehr in der Quelle steht.">
+              </a>
+              <figcaption>Umbenannt in beste.schule, umbenannt auf dem Server.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="next-year">
+            <div>
+              <h3>Im neuen Schuljahr aufräumen</h3>
+              <p>In beste.schule sind im neuen Schuljahr alle Gruppen neu. Die alten stehen mit der Größe ihres Ordners in der Liste, <em>löschen</em> ist vorgewählt; das schafft Platz. Die Ordner bleiben noch 30 Tage auf dem Server.</p>
+              <p>Eine Gruppe auf <em>behalten</em> bleibt; gibt es ihren Namen neu, heißt sie danach zum Beispiel <em>5a alt</em>.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/bs-old-groups-790.webp" data-zoom="server">
+                <img src="../../../img/server/bs-old-groups-790.webp" srcset="../../../img/server/bs-old-groups-480.webp 480w, ../../../img/server/bs-old-groups-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="720" loading="lazy" alt="Die Liste der Gruppen, die nicht mehr in der Quelle sind: oben Alle, darunter jede alte Gruppe mit Art und Ordnergröße und der Auswahl löschen.">
+              </a>
+              <figcaption>Alte Gruppen: löschen ist vorgewählt.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="what" aria-labelledby="what-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Gut zu wissen</span>
+          <h2 id="what-title">Was übernommen wird</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Übernommen</h3>
+            <p>Vorname, Nachname und Gruppen der Schüler:innen und Lehrer:innen. Die Stammklasse wird die Klasse, jede Gruppe bekommt ihren Ordner.</p>
+          </div>
+          <div class="card">
+            <h3>Nicht übernommen</h3>
+            <p>Telefonnummern, E-Mail-Adressen, Geburtstage und Vermerke. Der Server verwirft sie sofort und speichert sie nie.</p>
+          </div>
+          <div class="card">
+            <h3>Der Zugang</h3>
+            <p>Der Server liest nur und merkt sich den Zugang nicht. Zurücknehmen in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>
+          </div>
+        </div>
+        <div class="callout">
+          <p>Ein gewöhnliches Lehrerkonto sieht nur seine eigenen Klassen. Die App lehnt es ab, weil der Import sonst alle anderen für abgegangen hielte.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="client" aria-labelledby="client-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Nur wenn die App nach einer Client-ID fragt</span>
+          <h2 id="client-title">Einen eigenen Client anlegen, einmal</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="account">
+            <div>
+              <h3>Benutzerkonto öffnen</h3>
+              <p>In beste.schule oben rechts auf den eigenen Namen klicken, dann <em>Benutzerkonto</em>.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../../img/server/bs-account-542.webp" data-zoom="server">
+                <img src="../../../img/server/bs-account-542.webp" srcset="../../../img/server/bs-account-480.webp 480w, ../../../img/server/bs-account-542.webp 542w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="542" height="541" loading="lazy" alt="Das Benutzermenü von beste.schule mit dem Eintrag Benutzerkonto.">
+              </a>
+              <figcaption>Das Benutzermenü.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="api">
+            <div>
+              <h3>Neuen Client erstellen</h3>
+              <p>Links <em>API</em> wählen, unter <em>OAuth-Clients</em> auf <em>Neuen Client erstellen</em> klicken.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/bs-api-1200.webp" data-zoom="server">
+                <img src="../../../img/server/bs-api-800.webp" srcset="../../../img/server/bs-api-480.webp 480w, ../../../img/server/bs-api-800.webp 800w, ../../../img/server/bs-api-1200.webp 1200w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="321" loading="lazy" alt="Die Seite API von beste.schule mit dem Abschnitt OAuth-Clients und dem Knopf Neuen Client erstellen.">
+              </a>
+              <figcaption>Die Seite <em>API</em>.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="fill">
+            <div>
+              <h3>Ausfüllen</h3>
+              <ul>
+                <li>Name: zum Beispiel <code>Goldfish OS Schulserver</code></li>
+                <li>Redirect URL: <code>http://127.0.0.1/callback</code>, genau so, ohne Portnummer</li>
+                <li><em>Proof Key for Code Exchange verwenden</em> ankreuzen</li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/bs-create-1200.webp" data-zoom="server">
+                <img src="../../../img/server/bs-create-800.webp" srcset="../../../img/server/bs-create-480.webp 480w, ../../../img/server/bs-create-800.webp 800w, ../../../img/server/bs-create-1200.webp 1200w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="589" loading="lazy" alt="Das Formular Client erstellen mit Name, Redirect URL und dem Haken bei Proof Key for Code Exchange verwenden.">
+              </a>
+              <figcaption>Der neue Client.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="id">
+            <div>
+              <h3>Die Client-ID eintragen</h3>
+              <p><em>Erstellen</em> klicken und die Zahl aus der Spalte <em>Client-ID</em> in das Feld der App eintragen. Sie ist kein Geheimnis; die App merkt sie sich.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/bs-client-id-1200.webp" data-zoom="server">
+                <img src="../../../img/server/bs-client-id-800.webp" srcset="../../../img/server/bs-client-id-480.webp 480w, ../../../img/server/bs-client-id-800.webp 800w, ../../../img/server/bs-client-id-1200.webp 1200w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="317" loading="lazy" alt="Der neue Client in der Liste der OAuth-Clients mit seiner Client-ID.">
+              </a>
+              <figcaption>Die <em>Client-ID</em> in der Liste.</figcaption>
+            </figure>
+          </li>
+        </ol>
+        <div class="callout">
+          <p>Kein <em>Personal Access Token</em> derselben Seite verwenden: Es erlaubt Lesen und Schreiben und gilt lange.</p>
+        </div>
+        <p class="note">Weiter: <a href="../../../de/server/backup/">Sicherung</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../server/beste-schule/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
