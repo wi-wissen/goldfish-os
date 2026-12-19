@@ -1,0 +1,6 @@
+# Container images of the school server, pinned by digest (docs/SPEC.md,
+# "Version 4 feature: School server"). One line per image: the quadlet
+# unit in server/system/ and the image with its digest. A change of a pin
+# is one commit, made after the VM test has passed; server/install.sh
+# checks that each unit uses exactly the image listed here.
+goldfish-samba.container quay.io/samba.org/samba-server@sha256:d597bb411c715308b933ca6bcb74c0c27cffd0433ea4d8ed243edb335f68980b

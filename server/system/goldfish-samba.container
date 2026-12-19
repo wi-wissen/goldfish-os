@@ -1,0 +1,26 @@
+# Samba of the Goldfish OS school server (server/goldfish_server_accounts.py),
+# a quadlet unit (podman-systemd.unit(5)): the official image of the Samba
+# project, configured only by the sambacc file goldfish-server writes, with
+# the folders in /var/srv/goldfish as /data. goldfish-server starts it when
+# the school server runs (the image is pulled then, never before) and has
+# no [Install] section. The image is pinned by digest; server/install.sh
+# checks the pin against server/containers.lock.
+[Unit]
+Description=Samba of the Goldfish OS school server
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+ContainerName=goldfish-samba
+Image=quay.io/samba.org/samba-server@sha256:d597bb411c715308b933ca6bcb74c0c27cffd0433ea4d8ed243edb335f68980b
+Network=host
+Volume=/var/lib/goldfish-server/samba:/etc/samba-container:ro,z
+Volume=/var/srv/goldfish:/data:z
+Environment=SAMBACC_CONFIG=/etc/samba-container/config.json
+Environment=SAMBA_CONTAINER_ID=goldfish
+
+[Service]
+Restart=on-failure
+RestartSec=10
+# The first start pulls the image (about 560 MB).
+TimeoutStartSec=30min

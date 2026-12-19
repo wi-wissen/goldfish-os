@@ -29,7 +29,9 @@ has passed. A paired device gets a random token; only its SHA-256 hash is
 stored (devices.json, root only), with the device's inventory and the time
 it was last seen. The server lists itself too, refreshed every hour.
 
-The protocol is described in goldfish_server.py.
+The protocol is described in goldfish_server.py; the accounts, folders
+and Samba (requests under /v1/account/ and /v1/teacher/, the admin's local
+socket) in goldfish_server_accounts.py.
 """
 
 import ctypes
@@ -256,6 +258,15 @@ class Devices:
                     return True
         return False
 
+    def find(self, token):
+        """(device id, device name) of the paired device with TOKEN, or None."""
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with self.lock:
+            for device_id, entry in self.data.items():
+                if entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest):
+                    return device_id, (entry.get("inventory") or {}).get("name", "")
+        return None
+
     def own(self, inventory):
         with self.lock:
             entry = self.data.setdefault(inventory["device_id"], {})
@@ -327,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
             token = self.server.devices.pair(data["device_id"], name)
             log(f"Paired {name} ({address}).")
             self.answer(200, {"token": token, "roles": self.server.roles, "name": socket.gethostname()})
+        elif self.path.startswith(("/v1/account/", "/v1/teacher/", "/v1/admin/")):
+            self.accounts_request()
         elif self.path in ("/v1/key/start", "/v1/key/finish"):
             self.key_pairing(address)
         elif self.path == "/v1/report":
@@ -347,6 +360,21 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.answer(404, {"error": "not found"})
 
+
+    def accounts_request(self):
+        """The persons' API (goldfish_server_accounts.py): only from a paired
+        device, only on the school server."""
+        accounts = getattr(self.server, "accounts", None)
+        if accounts is None:
+            self.answer(404, {"error": "no school server role"})
+            return
+        auth = self.headers.get("Authorization", "")
+        device = self.server.devices.find(auth[7:].strip()) if auth.startswith("Bearer ") else None
+        if device is None:
+            self.answer(401, {"error": "not paired"})
+            return
+        status, answer = accounts.handle(self.path, self.data, device[0], device[1])
+        self.answer(status, answer)
 
     def key_pairing(self, address):
         key = pairing_key()
@@ -480,8 +508,13 @@ def serve():
             except OSError as error:
                 log(f"Could not record this device: {error}")
             time.sleep(SELF_REFRESH)
+    server.accounts = None
     if "server" in role_list:
         threading.Thread(target=refresh_self, daemon=True).start()
+        # Accounts, folders and Samba (stage S4).
+        import goldfish_server_accounts  # noqa: E402
+        server.accounts = goldfish_server_accounts.AccountService()
+        server.accounts.start()
         menu_entry(True)
     announce(role_list)
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
