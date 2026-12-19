@@ -47,7 +47,7 @@ bs_app() { # WAITING-SCREENSHOT RESULT-SCREENSHOT [OPTIONS]
     vm_root server "test -s /root/bs-uri.txt" || fail "the app did not start the sign-in at beste.schule (${1})"
     echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-server.sock" > /dev/null
     sleep 2
-    [ -n "$1" ] && screenshot server "$1"
+    [ -n "$1" ] && screenshot server "$1" && site_shot server "${1%.png}"
     vm_root server "pgrep -f goldfish-server-admin | head -n 1 | xargs -I{} awk '/^Uid:/ {print \$2}' /proc/{}/status" > "$work/s6-helper-uid"
     vm_root server "python3 /root/bs-drive.py browse /root/bs-uri.txt" > "$artifacts/s6-browser.txt" 2>&1 || true
     for _ in $(seq 40); do
@@ -56,6 +56,7 @@ bs_app() { # WAITING-SCREENSHOT RESULT-SCREENSHOT [OPTIONS]
     done
     sleep 2
     screenshot server "$2"
+    site_shot server "${2%.png}"
     vm_root server "cat /root/s6-report.json" > "$artifacts/s6-report-${2%.png}.json"
     gui_stop server goldfish-test-s6
 }
