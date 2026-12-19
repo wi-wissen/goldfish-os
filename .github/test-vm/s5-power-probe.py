@@ -1,5 +1,6 @@
 """TEST ONLY, on the school server: connects to a device's classroom port
-with a fresh key and a certificate of the school's key for PRINCIPAL;
+with a fresh key and a certificate of the school's key for PRINCIPAL
+(PRINCIPAL "none": with the school's key itself, without a certificate);
 MODE "lock" sends lock and view messages, "view" asks for the view command.
 Prints sshd's verdict: the exit status of ssh and the end of its errors."""
 import subprocess
@@ -11,9 +12,13 @@ import goldfish_classroom as gc  # noqa: E402
 address, principal, mode = sys.argv[1:4]
 work = tempfile.mkdtemp()
 subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", work + "/k"], check=True)
-subprocess.run(["ssh-keygen", "-q", "-s", gc.KEY, "-I", "s5-test", "-n", principal, "-V", "-5m:+10m",
-                work + "/k.pub"], check=True)
-command = ["ssh", "-F", "none", "-T", "-i", work + "/k", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+identity = work + "/k"
+if principal == "none":
+    identity = gc.KEY   # the school's key itself, without a certificate
+else:
+    subprocess.run(["ssh-keygen", "-q", "-s", gc.KEY, "-I", "s5-test", "-n", principal, "-V", "-5m:+10m",
+                    work + "/k.pub"], check=True)
+command = ["ssh", "-F", "none", "-T", "-i", identity, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
            "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=5",
            "-p", str(gc.SSH_PORT), "-l", gc.SSH_USER, address]
 data = b""
