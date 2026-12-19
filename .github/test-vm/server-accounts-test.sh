@@ -160,6 +160,8 @@ gui_first_sign_in() { # USERNAME FIRST NEW TAG
     as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 ||
         vm_root device "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
     sleep 6
+    # For the website: the window before anything is typed.
+    [ "$tag" != schueler ] || site_shot device meine-dateien-anmelden
     click_text Benutzername "s4-${tag}-window.png" 0 0 1920 1040 ||
         echo "the label 'Benutzername' was not read on s4-${tag}-window.png; typing into the field with the focus"
     since=$(vm_ssh device date +%s)
