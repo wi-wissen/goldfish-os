@@ -9,14 +9,59 @@ the password is asked for once per window.
 Each device: the inventory fields of goldfish_server.CSV_COLUMNS ("date":
 the day it was paired, "last_seen": ISO time in UTC) and "self" for the
 server itself. No token hash leaves this helper.
+
+With arguments it runs one action of the page Server of Device setup
+(through goldfish-apply-setup --server, which pkexec allows with the admin
+password) and exits:
+
+    goldfish-server-admin distribute on|off
+        hand this server's settings to the paired devices, or stop
+    goldfish-server-admin change ADDRESS FINGERPRINT
+        announce the new server (its address and certificate fingerprint)
+        to every device that reports; a device switches only once it
+        reached that server with that fingerprint and was accepted there
+    goldfish-server-admin change --cancel
+        withdraw the announcement
+    goldfish-server-admin backup
+        the backup archive on stdout (tar, gzip): the server's settings
+        as it hands them out (with the Wi-Fi password and the admin
+        password's hashes, so the archive is a secret) and the device list
+        with the devices' token hashes; not server.json, not the
+        certificate and key of this server
+    goldfish-server-admin restore
+        reads such an archive on stdin: applies its settings with
+        goldfish-apply-setup --package, takes over its device list (so the
+        paired devices are accepted here with their tokens) and the switch
+        of the settings distribution. This server keeps its own name, roles,
+        certificate and server.json.
 """
 
+import io
 import json
 import os
+import re
+import shutil
+import socket
+import subprocess
 import sys
+import tarfile
+import tempfile
+import time
+from datetime import datetime, timezone
 
 sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
+
+APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
+ARCHIVE_KIND = "goldfish-server-backup"
+ARCHIVE_VERSION = 1
+ARCHIVE_LIMIT = 64 * 1024 * 1024
+MANIFEST = "goldfish-backup.json"
+# The members of the archive in this form (settings and the device list;
+# a later stage adds accounts, groups and files).
+SETTING_MEMBERS = tuple(f"settings/{topic}.json" for topic in gs.DISTRIBUTED) + ("settings/wallpaper.jpg",)
+SERVER_MEMBERS = ("server/devices.json", "server/settings.json")
 
 
 def devices():
@@ -42,10 +87,205 @@ def devices():
     return {"devices": result, "fingerprint": fingerprint}
 
 
+class Failure(Exception):
+    pass
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def write_world_json(path, data):
+    os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+    config.write_file(path, data, 0o644)
+
+
+def school_server_role():
+    roles = config.effective_roles(config.load_applied("device"), config.load_applied("server"))
+    if not roles["server"]:
+        raise Failure("This device is not the school server.")
+
+
+def own_fingerprint():
+    try:
+        with open(gs.FINGERPRINT_FILE, encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def distribute(value):
+    school_server_role()
+    write_world_json(gs.SERVER_SETTINGS, dict(gs.read_world_json(gs.SERVER_SETTINGS), distribute=value == "on"))
+    print("Settings are distributed to the paired devices." if value == "on" else "Settings are not distributed.")
+
+
+def change(address, fingerprint):
+    school_server_role()
+    fingerprint = gs.normal_fingerprint(fingerprint)
+    if not gs.ADDRESS.match(address):
+        raise Failure(f"Not a name or address: {address}")
+    if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        raise Failure("The fingerprint is 64 hexadecimal digits (SHA-256).")
+    if fingerprint == own_fingerprint():
+        raise Failure("That is this server's own certificate.")
+    try:
+        found = gs.pem_fingerprint(gs.fetch_certificate(address, timeout=8))
+        if found != fingerprint:
+            print(f"Warning: {address} has another certificate now (code {gs.short_code(found)}); "
+                  "devices will not switch to it.", file=sys.stderr)
+    except gs.ServerError as error:
+        print(f"Warning: {error}; devices switch once they reach it.", file=sys.stderr)
+    write_world_json(gs.CHANGE, {"address": address, "fingerprint": fingerprint, "announced": now()})
+    print(f"Server change announced: {address} (code {gs.short_code(fingerprint)}).")
+
+
+def cancel_change():
+    try:
+        os.remove(gs.CHANGE)
+        print("Server change withdrawn.")
+    except FileNotFoundError:
+        print("No server change was announced.")
+
+
+def add_member(archive, name, data, mode=0o600):
+    info = tarfile.TarInfo(name)
+    info.size, info.mode, info.mtime = len(data), mode, int(time.time())
+    archive.addfile(info, io.BytesIO(data))
+
+
+def backup(out):
+    school_server_role()
+    files, wallpaper = gs.school_settings(config)
+    try:
+        with open(gs.DEVICES, encoding="utf-8") as f:
+            devices = json.load(f)
+    except (OSError, ValueError):
+        devices = {}
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        manifest = {"kind": ARCHIVE_KIND, "version": ARCHIVE_VERSION, "created": now(),
+                    "server": socket.gethostname(), "contents": ["settings", "devices"]}
+        add_member(archive, MANIFEST, json.dumps(manifest, indent=1).encode(), 0o644)
+        for topic, data in files.items():
+            add_member(archive, f"settings/{topic}.json", config.dumps(data).encode())
+        if wallpaper:
+            with open(wallpaper, "rb") as f:
+                add_member(archive, "settings/wallpaper.jpg", f.read())
+        add_member(archive, "server/devices.json", json.dumps(devices, indent=1, ensure_ascii=False).encode())
+        add_member(archive, "server/settings.json",
+                   json.dumps(gs.read_world_json(gs.SERVER_SETTINGS)).encode())
+    out.write(buffer.getvalue())
+    out.flush()
+    print(f"Backup: settings ({', '.join(sorted(files)) or 'none'}) and {len(devices)} device(s).", file=sys.stderr)
+
+
+def read_archive(data):
+    """{member name: bytes} of a backup archive of this form. Raises Failure."""
+    try:
+        archive = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
+    except (tarfile.TarError, OSError, EOFError) as error:
+        raise Failure(f"This is not a backup of a school server ({error}).") from error
+    members = {}
+    with archive:
+        for member in archive.getmembers():
+            if not member.isfile() or member.name not in (MANIFEST, *SETTING_MEMBERS, *SERVER_MEMBERS):
+                continue  # members of a later form, folders
+            members[member.name] = archive.extractfile(member).read(gs.WALLPAPER_LIMIT + 1)
+    try:
+        manifest = json.loads(members.get(MANIFEST, b""))
+    except ValueError:
+        manifest = None
+    if not isinstance(manifest, dict) or manifest.get("kind") != ARCHIVE_KIND:
+        raise Failure("This is not a backup of a school server.")
+    if manifest.get("version") != ARCHIVE_VERSION:
+        raise Failure(f"The backup has form {manifest.get('version')}; this system reads form {ARCHIVE_VERSION}.")
+    return members
+
+
+def restore(data):
+    school_server_role()
+    if len(data) > ARCHIVE_LIMIT:
+        raise Failure("The backup is too large.")
+    members = read_archive(data)
+    try:
+        devices = json.loads(members.get("server/devices.json", b"{}"))
+        distribution = json.loads(members.get("server/settings.json", b"{}"))
+    except ValueError as error:
+        raise Failure(f"The device list of the backup is damaged ({error}).") from error
+    if not isinstance(devices, dict) or not isinstance(distribution, dict):
+        raise Failure("The device list of the backup is damaged.")
+    os.makedirs(gs.RUN_DIR, mode=0o755, exist_ok=True)
+    directory = tempfile.mkdtemp(prefix="restore-", dir=gs.RUN_DIR)
+    try:
+        for name, content in members.items():
+            if name.startswith("settings/"):
+                fd = os.open(os.path.join(directory, os.path.basename(name)), os.O_WRONLY | os.O_CREAT, 0o600)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(content)
+        try:
+            package = config.read_package(directory, gs.DISTRIBUTED)
+        except config.ConfigError as error:
+            raise Failure(f"The settings of the backup cannot be used: {error}") from error
+        # The service keeps the device list in memory: stop it while the
+        # list is replaced.
+        subprocess.run(["systemctl", "stop", "goldfish-server.service"], capture_output=True)
+        try:
+            with open(gs.DEVICES, encoding="utf-8") as f:
+                current = json.load(f)
+        except (OSError, ValueError):
+            current = {}
+        merged = {key: entry for key, entry in current.items() if isinstance(entry, dict) and entry.get("self")}
+        for key, entry in devices.items():
+            if isinstance(entry, dict) and not entry.get("self") and key not in merged:
+                merged[key] = entry
+        os.makedirs(gs.STATE_DIR, mode=0o755, exist_ok=True)
+        config.write_file(gs.DEVICES, merged, 0o600)
+        write_world_json(gs.SERVER_SETTINGS, {"distribute": distribution.get("distribute") is True})
+        if os.path.exists(gs.CHANGE):
+            os.remove(gs.CHANGE)
+        if package:
+            process = subprocess.run([APPLY, "--package", directory], capture_output=True, text=True)
+            sys.stderr.write(process.stdout + process.stderr)
+            if process.returncode != 0:
+                raise Failure("The settings of the backup could not be applied.")
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+        subprocess.run(["systemctl", "start", "goldfish-server.service"], capture_output=True)
+    print(f"Restored: settings ({', '.join(sorted(package)) or 'none'}), "
+          f"{len(merged) - sum(1 for e in merged.values() if e.get('self'))} device(s), "
+          f"distribution {'on' if distribution.get('distribute') is True else 'off'}.")
+
+
+def command(args):
+    try:
+        if args in (["distribute", "on"], ["distribute", "off"]):
+            distribute(args[1])
+        elif args == ["change", "--cancel"]:
+            cancel_change()
+        elif len(args) == 3 and args[0] == "change":
+            change(args[1].strip(), args[2])
+        elif args == ["backup"]:
+            if sys.stdout.isatty():
+                raise Failure("The backup is binary: send stdout to a file.")
+            backup(sys.stdout.buffer)
+        elif args == ["restore"]:
+            restore(sys.stdin.buffer.read(ARCHIVE_LIMIT + 1))
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    except (Failure, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main():
     if os.geteuid() != 0:
         print("goldfish-server-admin must run as root.", file=sys.stderr)
         return 2
+    if len(sys.argv) > 1:
+        return command(sys.argv[1:])
     # Tell the app that the password was accepted.
     print(json.dumps({"ready": True}), flush=True)
     for line in sys.stdin:

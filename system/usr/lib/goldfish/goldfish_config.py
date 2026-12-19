@@ -10,7 +10,8 @@ server) can carry topics an older image does not know yet.
                     on the device has no password (it is in NetworkManager's
                     connection, readable by root only)
     admin.json      the admin password (never stored as a file on the
-                    device)
+                    device); from a school server the two hashes it holds
+                    instead (password_hash, boot_hash), never the password
     apps.json       the Flatpak apps (instead of, or changing, the image's list)
     desktop.json    Firefox bookmarks, wallpaper, pointer speeds
     rooms.json      the school's rooms and the printers of each room
@@ -81,6 +82,10 @@ QUEUE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 # name of the school server (<room>-<number>).
 PAIRING_KEY = re.compile(r"^[A-Za-z0-9+/]{43}=$")
 SERVER_NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
+# admin.json as a school server hands it out: the account's crypt(3) hash
+# (yescrypt, SHA-512, ...) and GRUB's PBKDF2 hash of the boot menu.
+PASSWORD_HASH = re.compile(r"^\$(y|gy|7|2b|6|5)\$[./0-9A-Za-z$=]{8,400}$")
+BOOT_HASH = re.compile(r"^grub\.pbkdf2\.sha512\.[0-9]{1,7}\.[0-9A-F]{16,256}\.[0-9A-F]{16,256}$")
 DOMAIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -365,6 +370,19 @@ def check_network(c, obj):
 
 
 def check_admin(c, obj):
+    if "password_hash" in obj and "password" not in obj:
+        # The form a school server hands out (server/): the two hashes it
+        # holds itself, never the plain password. Not for sticks.
+        c.keys((), obj, ("version", "password_hash", "boot_hash"), ("password_hash",))
+        value = c.text((), obj, "password_hash")
+        if value is not None and not PASSWORD_HASH.match(value):
+            c.add(("password_hash",), "\"password_hash\" is not a password hash.",
+                  "\"password_hash\" ist kein Passwort-Hash.")
+        value = c.text((), obj, "boot_hash")
+        if value is not None and not BOOT_HASH.match(value):
+            c.add(("boot_hash",), "\"boot_hash\" is not a boot menu password hash.",
+                  "\"boot_hash\" ist kein Hash eines Startmenü-Passworts.")
+        return
     c.keys((), obj, ("version", "password"), ("password",))
     password = c.text((), obj, "password")
     if password == EXAMPLE_ADMIN_PASSWORD:
