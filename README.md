@@ -198,7 +198,9 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   local accounts (roles Schüler:in, Lehrer:in, Admin; by hand or CSV import with preview in
   its app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
   project's container (pinned in `server/containers.lock`): the own folder, one folder per
-  group and the folder *Schule*. A first password is one German noun
+  group and the folder *Schule*. Port 445 is open only on the school server, while its role
+  is on. Accounts missing from a new import are kept, locked or deleted, as the admin
+  chooses. A first password is one German noun
   ([source](server/words/LICENSE.md)); it works for one sign-in, after which the window
   asks for a new password of at least 8 characters, and only then Samba knows the
   account. Five wrong passwords block an account for five minutes; a password reset by a

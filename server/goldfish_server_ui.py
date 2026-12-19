@@ -21,7 +21,6 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
 ROLE_ORDER = ("pupil", "teacher", "admin")
 WRITE_NAMES = {"all": "alle", "teachers": "nur Lehrer:innen"}
-MONO = "goldfish-mono"
 
 
 def size_text(value):
@@ -59,7 +58,6 @@ def two_lines(title, subtitle):
     top = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END)
     bottom = Gtk.Label(label=subtitle, xalign=0, ellipsize=Pango.EllipsizeMode.END)
     bottom.add_css_class("dim-label")
-    bottom.add_css_class(MONO)
     box.append(top)
     box.append(bottom)
     return box
@@ -197,6 +195,8 @@ class AccountsPage(Page):
             box.remove(box.get_first_child())
         if key == "name":
             box.append(two_lines(account["display_name"], account["username"]))
+            if account.get("locked"):
+                box.append(badge("gesperrt"))
         elif key == "role":
             box.append(Gtk.Label(label=ROLE_NAMES[account["role"]], xalign=0))
         elif key == "groups":
@@ -271,10 +271,13 @@ class AccountsPage(Page):
         role.set_selected(ROLE_ORDER.index(account["role"]))
         role.connect("notify::selected", lambda row, _p: self.update(account, role=ROLE_ORDER[row.get_selected()]))
         group.add(role)
+        locked = Adw.SwitchRow(title="Gesperrt", active=account.get("locked", False))
+        locked.connect("notify::active", lambda row, _p: self.update(account, locked=row.get_active()))
         groups = Adw.ActionRow(title="Gruppen", subtitle=", ".join(account["groups"]) or "–", activatable=True)
         groups.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
         groups.connect("activated", lambda _r: self.groups_dialog(account))
         group.add(groups)
+        group.add(locked)
         used = self.usage.get(account["id"])
         for title, value in (("Belegt", size_text(used) if used is not None else "–"),
                              ("Passwort", {"first": "Erstpasswort", "own": "selbst gewählt"}.get(account["password"], "–"))):
@@ -308,8 +311,7 @@ class AccountsPage(Page):
         self.ask({"command": "reset_password", "id": account["id"]}, done)
 
     def delete(self, account):
-        dialog = Adw.AlertDialog(heading=f"{account['display_name']} löschen?",
-                                 body=f"Die Dateien bleiben 30 Tage erhalten.")
+        dialog = Adw.AlertDialog(heading=f"{account['display_name']} löschen?")
         dialog.add_response("cancel", "Abbrechen")
         dialog.add_response("delete", "Löschen")
         dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
@@ -636,7 +638,7 @@ class ImportDialog(Adw.Dialog):
         self.list.add_css_class("boxed-list")
         self.missing_group = Adw.PreferencesGroup(visible=False)
         self.missing = Adw.ComboRow(title="Konten, die nicht mehr in der Quelle sind",
-                                    model=Gtk.StringList.new(["behalten", "löschen"]))
+                                    model=Gtk.StringList.new(["behalten", "sperren", "löschen"]))
         self.missing_group.add(self.missing)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=18,
                       margin_start=18, margin_end=18)
@@ -719,7 +721,7 @@ class ImportDialog(Adw.Dialog):
         self.page.report["import_preview"] = {k: len(self.preview[k]) for k, _t, _s in self.KINDS}
 
     def apply(self):
-        delete = self.missing.get_selected() == 1 and self.missing_group.get_visible()
+        missing = ("keep", "lock", "delete")[self.missing.get_selected()] if self.missing_group.get_visible() else "keep"
 
         def done(answer):
             if "error" in answer:
@@ -728,10 +730,11 @@ class ImportDialog(Adw.Dialog):
             result = answer["result"]
             self.close()
             self.page.toast(f"{len(result['new'])} neu, {len(result['changed'])} geändert"
+                            + (f", {len(result['locked'])} gesperrt" if result.get("locked") else "")
                             + (f", {len(result['deleted'])} gelöscht" if result["deleted"] else ""))
             self.page.refresh()
         self.apply_button.set_sensitive(False)
-        self.page.ask({"command": "import_apply", "csv": self.text, "delete_missing": delete}, done)
+        self.page.ask({"command": "import_apply", "csv": self.text, "missing": missing}, done)
 
 
 # --- Gruppen --------------------------------------------------------------------------------
@@ -920,7 +923,7 @@ class FoldersPage(Page):
         own.add(row)
         self.page.add(own)
         groups = Adw.PreferencesGroup(title="Gruppen")
-        groups.set_header_suffix(Gtk.Label(label="Wer darf schreiben?", css_classes=["dim-label"],
+        groups.set_header_suffix(Gtk.Label(label="Schreibrecht", css_classes=["dim-label"],
                                            valign=Gtk.Align.END))
         with_folder = [g for g in sorted(self.groups, key=lambda g: (g["kind"] != "class", g["name"].lower()))
                        if g["folder"]]
@@ -951,7 +954,7 @@ class FoldersPage(Page):
                 row = Adw.ActionRow(title=GLib.markup_escape_text(account["display_name"]),
                                     subtitle=" · ".join([account["username"]] + account["groups"][:1]))
                 button = Gtk.Button(child=Adw.ButtonContent(icon_name="folder-open-symbolic",
-                                                            label="Ordner öffnen (wird protokolliert)"),
+                                                            label="Ordner öffnen"),
                                     valign=Gtk.Align.CENTER)
                 button.add_css_class("flat")
                 button.connect("clicked", lambda _b, a=account: self.open_folder(a))
@@ -1032,7 +1035,7 @@ class StoragePage(Page):
         frame.add_css_class("card")
         box.append(frame)
         head = Gtk.Box(spacing=12)
-        title = Gtk.Label(label="Wer belegt wie viel", xalign=0, hexpand=True)
+        title = Gtk.Label(label="Belegung", xalign=0, hexpand=True)
         title.add_css_class("heading")
         self.kind = Adw.ToggleGroup()
         for name, label in (("all", "Alle"), ("account", "Konten"), ("group", "Gruppenordner")):
@@ -1121,12 +1124,16 @@ class TeacherWindow(Adw.ApplicationWindow):
     def __init__(self, app, ask, report=None, reset=None):
         super().__init__(application=app, title="Schulserver", default_width=900, default_height=640)
         self.ask_helper, self.report_file, self.reset_name = ask, report, reset
-        self.pupils, self.last_reset = [], {}
+        self.pupils, self.last_reset, self.own_groups = [], {}, []
         self.toasts = Adw.ToastOverlay()
         header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="Schüler:innen"))
         self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="Name, Benutzername, Gruppe …",
                                       margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
         self.search.connect("search-changed", lambda _e: self.filter.changed(Gtk.FilterChange.DIFFERENT))
+        # Meine Gruppen (the teacher's own groups) or all Schüler:innen.
+        self.scope = Gtk.DropDown(model=Gtk.StringList.new(["Meine Gruppen", "Alle"]), valign=Gtk.Align.CENTER,
+                                  margin_end=12)
+        self.scope.connect("notify::selected", lambda *_: self.filter.changed(Gtk.FilterChange.DIFFERENT))
         self.store = Gio.ListStore(item_type=Item)
         self.filter = Gtk.CustomFilter.new(self.matches)
         self.filtered = Gtk.FilterListModel(model=self.store, filter=self.filter)
@@ -1139,7 +1146,10 @@ class TeacherWindow(Adw.ApplicationWindow):
             factory.connect("bind", self.bind_cell, key)
             view.append_column(Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.append(self.search)
+        bar = Gtk.Box()
+        bar.append(self.search)
+        bar.append(self.scope)
+        box.append(bar)
         box.append(Gtk.ScrolledWindow(child=view, vexpand=True))
         self.stack = Gtk.Stack()
         self.stack.add_named(box, "list")
@@ -1172,13 +1182,13 @@ class TeacherWindow(Adw.ApplicationWindow):
                 widget.append(badge(name, grey=True))
         else:
             label = Gtk.Label(label=pupil[key], xalign=0)
-            if key == "username":
-                label.add_css_class(MONO)
             widget.append(label)
 
     def matches(self, item):
         text = self.search.get_text().strip().lower()
         pupil = item.data
+        if self.scope.get_selected() == 0 and not set(pupil["groups"]) & set(self.own_groups):
+            return False
         return not text or any(text in s.lower() for s in [pupil["display_name"], pupil["username"]] + pupil["groups"])
 
     def load(self):
@@ -1190,6 +1200,8 @@ class TeacherWindow(Adw.ApplicationWindow):
                 self.write_report(answer.get("result"))
                 return
             self.pupils = answer["pupils"]
+            self.own_groups = answer.get("own_groups", [])
+            self.scope.set_selected(0 if self.own_groups else 1)
             self.store.remove_all()
             for pupil in self.pupils:
                 self.store.append(Item(pupil))
@@ -1220,4 +1232,7 @@ class TeacherWindow(Adw.ApplicationWindow):
             return
         import json
         with open(self.report_file, "w", encoding="utf-8") as f:
-            json.dump({"result": result, "pupils": self.pupils, "reset": self.last_reset}, f, ensure_ascii=False)
+            json.dump({"result": result, "pupils": self.pupils, "reset": self.last_reset,
+                       "scope": ["own", "all"][self.scope.get_selected()],
+                       "shown": [self.filtered.get_item(i).data["username"] for i in range(self.filtered.get_n_items())]},
+                      f, ensure_ascii=False)

@@ -202,6 +202,22 @@ class Import(Base):
         missing = self.service.admin({"command": "import_preview", "csv": changed.split("3;Lena")[0]})["preview"]
         self.assertEqual([m["username"] for m in missing["missing"]], ["lena.muster"])
 
+    def test_missing_locked_then_back(self):
+        self.service.admin({"command": "import_apply", "csv": self.CSV})
+        lena = self.store.by_username("lena.muster")
+        self.store.set_password(lena, "geheim-2026")
+        self.assertIn(lena, self.store.samba_users())
+        short = self.CSV.split("3;Lena")[0]
+        result = self.service.admin({"command": "import_apply", "csv": short, "missing": "lock"})["result"]
+        self.assertEqual(result["locked"], ["lena.muster"])
+        self.assertIsNone(self.store.check_sign_in(lena, "geheim-2026"))
+        self.assertNotIn(lena, self.store.samba_users())
+        self.assertEqual(len(self.store.accounts()), 3)            # kept, files too
+        self.service.admin({"command": "import_apply", "csv": self.CSV})
+        self.assertEqual(self.store.check_sign_in(lena, "geheim-2026"), "own")
+        self.service.admin({"command": "update_account", "id": lena["id"], "locked": True})
+        self.assertIsNone(self.store.check_sign_in(lena, "geheim-2026"))
+
     def test_password_list(self):
         self.service.admin({"command": "import_apply", "csv": self.CSV})
         rows = self.service.admin({"command": "password_list"})["rows"]

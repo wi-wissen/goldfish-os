@@ -9,6 +9,8 @@
 Description=Samba of the Goldfish OS school server
 After=network-online.target
 Wants=network-online.target
+# Stops with the school server (role switched off).
+PartOf=goldfish-server.service
 
 [Container]
 ContainerName=goldfish-samba

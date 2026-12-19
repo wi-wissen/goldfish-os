@@ -85,6 +85,37 @@ def _digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# Port 445 is open only while the school server runs (not in the image's
+# zone goldfish): runtime rules of firewalld, added when the role starts and
+# removed when it stops. goldfish-server.service is PartOf firewalld.service
+# (a restart adds them again), and the periodic check adds them after a
+# reload of firewalld.
+SAMBA_SOURCES = (("ipv4", "10.0.0.0/8"), ("ipv4", "172.16.0.0/12"), ("ipv4", "192.168.0.0/16"),
+                 ("ipv6", "fc00::/7"), ("ipv6", "fe80::/10"))
+
+
+def samba_port(open_it):
+    """Opens or closes 445/tcp for the private networks in the zone goldfish."""
+    for family, source in SAMBA_SOURCES:
+        rule = f'rule family="{family}" source address="{source}" port port="445" protocol="tcp" accept'
+        try:
+            subprocess.run(["firewall-cmd", "--quiet", "--zone=goldfish",
+                            "--add-rich-rule" if open_it else "--remove-rich-rule", rule],
+                           capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def samba_port_open():
+    family, source = SAMBA_SOURCES[0]
+    rule = f'rule family="{family}" source address="{source}" port port="445" protocol="tcp" accept'
+    try:
+        return subprocess.run(["firewall-cmd", "--quiet", "--zone=goldfish", "--query-rich-rule", rule],
+                              capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return True   # no firewalld: nothing to do
+
+
 class Samba:
     """The container and its configuration."""
 
@@ -236,6 +267,9 @@ class AccountService:
         last_scan = 0
         while True:
             time.sleep(TICK)
+            if self.samba and not samba_port_open():
+                log("Port 445 was closed (firewalld reloaded?); opening it again.")
+                samba_port(True)
             with self.lock:
                 try:
                     self.check_space()
@@ -344,7 +378,7 @@ class AccountService:
                     pupils = [{k: info[k] for k in ("id", "display_name", "username", "groups")}
                               for info in (self.store.public(a) for a in self.store.accounts() if a["role"] == "pupil")]
                     pupils.sort(key=lambda p: (p["display_name"].lower(), p["username"]))
-                    return 200, {"pupils": pupils}
+                    return 200, {"pupils": pupils, "own_groups": self.store.public(account)["groups"]}
                 if path == "/v1/teacher/reset":
                     return self.teacher_reset(account, data, device_name)
             log(f"Refused {path} for {account['username']} ({ga.ROLE_NAMES[account['role']]}) from {device_name}.")
@@ -508,7 +542,14 @@ class AccountService:
                 for key in ("first_name", "last_name"):
                     if key in request:
                         account[key] = str(request[key]).strip()[:100]
-                self.save()
+                removed = []
+                if "locked" in request and bool(request["locked"]) != bool(account.get("locked")):
+                    account["locked"] = bool(request["locked"])
+                    ga.audit(f"account {account['username']} {'locked' if account['locked'] else 'unlocked'} by the admin")
+                    if account["locked"]:
+                        self._end_sessions(account["id"])
+                        removed.append(account["username"])
+                self.save(removed=removed)
                 return {"account": store.public(account)}
             if command == "delete_account":
                 account = store.account(request.get("id"))
@@ -532,10 +573,13 @@ class AccountService:
                 rows = ga.parse_csv(str(request.get("csv", "")))
                 if command == "import_preview":
                     return {"preview": self._strip(store.preview(rows)), "rows": len(rows)}
-                result = store.apply_import(rows, bool(request.get("delete_missing")))
-                self.save(removed=result["deleted"])
+                missing = request.get("missing") or ("delete" if request.get("delete_missing") else "keep")
+                result = store.apply_import(rows, missing)
+                for username in result["locked"]:
+                    self._end_sessions(store.by_username(username)["id"])
+                self.save(removed=result["deleted"] + result["locked"])
                 ga.audit(f"CSV import by the admin: {len(result['new'])} new, {len(result['changed'])} changed, "
-                         f"{len(result['deleted'])} deleted")
+                         f"{len(result['deleted'])} deleted, {len(result['locked'])} locked")
                 return {"result": self._strip(result)}
             if command == "export_csv":
                 return {"csv": store.export_csv(request.get("separator", ";"))}
@@ -603,8 +647,8 @@ class AccountService:
         """The preview without the parsed rows (the app shows the rest)."""
         clean = {}
         for key, items in result.items():
-            clean[key] = [{k: v for k, v in item.items() if k != "row"} for item in items] \
-                if isinstance(items, list) else items
+            clean[key] = [{k: v for k, v in item.items() if k != "row"} if isinstance(item, dict) else item
+                          for item in items] if isinstance(items, list) else items
         return clean
 
 

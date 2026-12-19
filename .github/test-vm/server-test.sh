@@ -38,7 +38,7 @@
 #   8. server.json without "server": the device pairs with the VM where
 #      Schulserver is switched on; with a second such VM (r13-01) it pairs
 #      with neither and Device setup says so
-#   9.-21. accounts, groups, folders, files and passwords (stage S4), see
+#   9.-23. accounts, groups, folders, files and passwords (stage S4), see
 #      server-accounts-test.sh
 #
 # Test-only changes as in migration-test.sh: serial console, SSH, the apps

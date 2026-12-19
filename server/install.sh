@@ -5,7 +5,7 @@
 # Everything of this optional part lives in server/. To build an image
 # without it, delete server/, build/87-server.sh, the line
 # "COPY server /server" in the Containerfile and the school server rules
-# (ports 47110 and 445) in system/usr/lib/firewalld/zones/goldfish.xml. With it in
+# (port 47110) in system/usr/lib/firewalld/zones/goldfish.xml. With it in
 # the image, nothing of the server side runs or shows on a device without
 # the role: no service, no port, no announcement, no app in the menu; the
 # device side only pairs with and reports to the school's server.

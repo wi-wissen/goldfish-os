@@ -163,6 +163,11 @@ def menu_entry(on):
 
 
 def cleanup():
+    try:
+        import goldfish_server_accounts
+        goldfish_server_accounts.samba_port(False)
+    except ImportError:
+        pass
     for path in (gs.AVAHI_SERVICE,):
         try:
             os.remove(path)
@@ -588,6 +593,7 @@ def serve():
         import goldfish_server_accounts  # noqa: E402
         server.accounts = goldfish_server_accounts.AccountService()
         server.accounts.start()
+        goldfish_server_accounts.samba_port(True)
         menu_entry(True)
     announce(role_list)
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())

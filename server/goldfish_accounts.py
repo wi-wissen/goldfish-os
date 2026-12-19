@@ -54,6 +54,7 @@ WORDS = "/usr/share/goldfish-server/nouns-de.txt"
 ROLES = ("pupil", "teacher", "admin")
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
 WRITE = ("all", "teachers")
+MISSING = ("keep", "lock", "delete")             # accounts no longer in an import's source
 FIRST_UID, FIRST_GID = 200000, 300100
 GID_ALL, GID_TEACHERS = 300000, 300001          # Samba groups gf-alle and gf-lehrer
 MIN_PASSWORD = 8
@@ -356,7 +357,7 @@ class Store:
                 "groups": [g["name"] for g in groups], "group_ids": [g["id"] for g in groups],
                 "class": self.class_of(account),
                 "password": "first" if account.get("first_password") else ("own" if account.get("nt_hash") else "none"),
-                "first_expires": account.get("first_expires") or ""}
+                "first_expires": account.get("first_expires") or "", "locked": bool(account.get("locked"))}
 
     def public_group(self, group):
         members = [a for a in self.accounts() if group["id"] in a.get("groups", [])]
@@ -451,7 +452,10 @@ class Store:
     # --- Sign-in --------------------------------------------------------------------
 
     def check_sign_in(self, account, password):
-        """"own", "first" or None (wrong, or a first password that expired)."""
+        """"own", "first" or None (wrong, a first password that expired, or
+        a locked account)."""
+        if account.get("locked"):
+            return None
         if account.get("first_password"):
             expires = parse_time(account.get("first_expires") or "")
             if expires and expires <= datetime.now(timezone.utc):
@@ -502,11 +506,19 @@ class Store:
                     "role": a["role"], "groups": self.public(a)["groups"]}
                    for a in accounts if a.get("source") == source and a["id"] not in matched]
         unchanged = len(matched) - len(changed)
-        return {"new": new, "changed": changed, "missing": missing, "unchanged": unchanged}
+        return {"new": new, "changed": changed, "missing": missing, "unchanged": unchanged,
+                "matched": sorted(matched)}
 
-    def apply_import(self, rows, delete_missing=False, source="csv"):
-        """Applies what preview() shows; returns it and the deleted accounts."""
+    def apply_import(self, rows, missing="keep", source="csv"):
+        """Applies what preview() shows; accounts no longer in the source are
+        kept, locked or deleted (MISSING: "keep", "lock", "delete"); an
+        account of the source is unlocked. Returns the preview with the
+        deleted and the locked usernames."""
+        if missing not in MISSING:
+            raise AccountError("Unbekannte Einstellung.")
         result = self.preview(rows, source)
+        for account_id in result["matched"]:
+            self.account(account_id)["locked"] = False
 
         def group_ids(names, cls):
             ids = []
@@ -524,12 +536,15 @@ class Store:
                            groups=group_ids(item["groups"], row["class"]))
             if row["external_id"]:
                 account.update(external_id=row["external_id"], source=source)
-        deleted = []
-        if delete_missing:
-            for item in result["missing"]:
+        deleted, locked = [], []
+        for item in result["missing"]:
+            if missing == "delete":
                 self.delete_account(self.account(item["id"]))
                 deleted.append(item["username"])
-        result["deleted"] = deleted
+            elif missing == "lock":
+                self.account(item["id"])["locked"] = True
+                locked.append(item["username"])
+        result["deleted"], result["locked"] = deleted, locked
         return result
 
     def export_csv(self, separator=";"):
@@ -576,7 +591,7 @@ class Store:
 
     def samba_users(self):
         """The accounts Samba knows: not deleted and with an own password."""
-        return [a for a in self.accounts() if a.get("nt_hash")]
+        return [a for a in self.accounts() if a.get("nt_hash") and not a.get("locked")]
 
     def samba_config(self, read_only=False):
         """The sambacc configuration (samba-container-config v0). Users and
