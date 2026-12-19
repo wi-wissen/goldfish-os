@@ -16,12 +16,13 @@ cannot drift from what a user sees.
     python3 build/site-docs.py           write the pages
     python3 build/site-docs.py --check   fail if a page is not up to date
 
-It also writes the configuration editor with all files, site/config/editor.html,
+It also writes the configuration editor with all files, installer/stick/config-editor.html,
 from build/config-editor.html.in with the shared parts inlined
 (site/assets/config-core.js, config-editor.js and config-editor.css, which the
 file pages load as they are), so that the editor stays one file that works
-without a network, also on the stick (examples/config-editor.html), with a
-Content-Security-Policy that allows exactly its inline script and style.
+without a network. It is not part of the website: the stick build copies it
+to examples/config-editor.html. It has a Content-Security-Policy that allows
+exactly its inline script and style.
 
 The site itself stays plain HTML without a build step; run this script after
 changing it or the editor's parts and commit the result.
@@ -56,7 +57,7 @@ EDITOR_TEMPLATE = os.path.join(REPO, "build/config-editor.html.in")
 # Pages written by hand (folder under site/ and site/de/, key in the
 # navigation); this script only writes their navigation.
 HANDWRITTEN = [("install", "install"), ("classroom", "teaching")]
-EDITOR_PAGE = os.path.join(REPO, "site/config/editor.html")
+EDITOR_PAGE = os.path.join(REPO, "installer/stick/config-editor.html")
 # The guides with pictures: one file per page, each defines PAGE (see
 # build/site-guides/README.md). Texts are pairs (German, English).
 GUIDE_DIR = os.path.join(REPO, "build/site-guides")
@@ -94,13 +95,13 @@ UI = {
         "group_install": "Installation", "group_config": "Configuration",
         "group_classroom": "In the classroom", "teaching": "Classroom management",
         "group_server": "School server", "zoom_group": "server",
-        "install": "Step by step", "overview": "Overview", "editor": "Editor",
+        "install": "Step by step", "overview": "Overview",
         "purpose": "What it is for", "minimal": "The smallest useful file", "full": "Full example",
         "keys": "Every key", "mistakes": "Common mistakes", "message": "The message",
         "without": "Without the file:", "default": "Default:", "on_stick": "On the stick",
         "next": "Next:", "back": "All files",
         "editor_head": "Change it in the editor",
-        "editor_intro": "Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser. All files at once: the <a href=\"../editor.html#en\">editor with all files</a>.",
+        "editor_intro": "Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.",
         "footer_licence": "Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.",
         "footer_photo": 'Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).',
         "footer_privacy": "This website uses no cookies, no tracking and no external services.",
@@ -113,13 +114,13 @@ UI = {
         "group_install": "Installation", "group_config": "Konfiguration",
         "group_classroom": "Im Unterricht", "teaching": "Klassenraum",
         "group_server": "Schulserver", "zoom_group": "server",
-        "install": "Schritt für Schritt", "overview": "Überblick", "editor": "Editor",
+        "install": "Schritt für Schritt", "overview": "Überblick",
         "purpose": "Wofür", "minimal": "Die kleinste sinnvolle Datei", "full": "Vollständiges Beispiel",
         "keys": "Alle Schlüssel", "mistakes": "Häufige Fehler", "message": "Die Meldung",
         "without": "Ohne die Datei:", "default": "Voreinstellung:", "on_stick": "Auf dem Stick",
         "next": "Weiter:", "back": "Alle Dateien",
         "editor_head": "Im Editor ändern",
-        "editor_intro": "Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser. Alle Dateien auf einmal: der <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>.",
+        "editor_intro": "Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.",
         "footer_licence": "Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.",
         "footer_photo": 'Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).',
         "footer_privacy": "Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.",
@@ -132,7 +133,7 @@ UI = {
 # part of the documentation is one more group here.
 NAV = [
     ("group_install", [("install", None)]),
-    ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS] + [("editor", None)]),
+    ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS]),
     ("group_classroom", [("teaching", None)] + [(g["path"], None) for g in GUIDES if guide_group(g) == "classroom"]),
     ("group_server", [(g["path"], None) for g in GUIDES if guide_group(g) == "server"]),
 ]
@@ -511,7 +512,7 @@ T["classroom"] = {
         "lead": "Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet and network drives.",
         "purpose": [
             "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet or network drives and sees the signs the pupils raise (<em>Melden</em>) (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
-            "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a> (or in the <a href=\"../editor.html#en\">editor with all files</a>), and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.",
+            "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a>, and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.",
             "<strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it.",
         ],
         "sections": [
@@ -536,7 +537,7 @@ T["classroom"] = {
         "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet und Netzlaufwerke.",
         "purpose": [
             "Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet oder Netzlaufwerke und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
-            "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> (oder im <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>), und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.",
+            "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a>, und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.",
             "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht.",
         ],
         "sections": [
@@ -576,7 +577,7 @@ T["server"] = {
         "lead": "Lets the devices of the school find the school server and pair with it by themselves, and names the device that is the school server.",
         "purpose": [
             "The <strong>school server</strong> is a Goldfish device with the role <em>Schulserver</em>. The devices of the school report to it, and its app <strong>Schulserver</strong> lists them (page <em>Geräte</em>, with export as CSV). <code>server.json</code> holds the <strong>pairing key</strong>: <strong>one key for the whole school</strong>, the same on every stick. With pictures, step by step: <a href=\"../../server/connect/\">Set up the school server and connect devices</a>.",
-            "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a> (or in the <a href=\"../editor.html#en\">editor with all files</a>), or with <code>openssl rand -base64 32</code>, and put the same file on every installer stick of the school.",
+            "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a>, or with <code>openssl rand -base64 32</code>, and put the same file on every installer stick of the school.",
             "<strong>The file holds a secret.</strong> Whoever has it can pair a device with the school server or pose as it. Keep the stick in a safe place. On the device the key is readable by root only. The server never hands the file out.",
         ],
         "sections": [
@@ -598,7 +599,7 @@ T["server"] = {
         "lead": "Lässt die Geräte der Schule den Schulserver finden und sich von selbst mit ihm verbinden, und nennt das Gerät, das der Schulserver ist.",
         "purpose": [
             "Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm, und seine App <strong>Schulserver</strong> listet sie auf (Seite <em>Geräte</em>, mit Export als CSV). <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Stick derselbe. Mit Bildern, Schritt für Schritt: <a href=\"../../server/connect/\">Schulserver einrichten und Geräte verbinden</a>.",
-            "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> (oder im <a href=\"../../../config/editor.html#de\">Editor mit allen Dateien</a>) oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.",
+            "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a> oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.",
             "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen. Der Server gibt die Datei nie weiter.",
         ],
         "sections": [
@@ -716,8 +717,8 @@ OVERVIEW = {
             "The settings for the devices are small text files (JSON) on the stick's drive <strong>GOLDFISH</strong>, one per topic. <strong>Every file is optional</strong>: without a file the default applies, or the feature stays off.",
             "The folder <code>examples</code> on every stick holds an example of each file. Copy the ones you need to the <strong>top level</strong> of the drive, next to <code>inventory.csv</code>, and change them with Notepad, TextEdit or any other text editor.",
         ],
-        "editor_head": "Easier: the configuration editor",
-        "editor": "The <a href=\"editor.html#en\"><strong>configuration editor</strong></a> fills in the files in your browser with a form, checks them with the same rules as the installer and downloads them, one by one or as a ZIP. Nothing leaves your computer. It is also on every stick, as <code>examples/config-editor.html</code>. Each file's page below has the same editor for that one file, next to its example.",
+        "editor_head": "Easier: the editor on each page",
+        "editor": "Each file's page below has an editor next to its example: a form that checks the file with the same rules as the installer and downloads it. Nothing leaves your computer. All nine files in one page that works without a network: <code>examples/config-editor.html</code> on every stick.",
         "files_head": "The files",
         "rules_head": "Rules for every file",
         "rules": [
@@ -750,8 +751,8 @@ OVERVIEW = {
             "Die Einstellungen für die Geräte sind kleine Textdateien (JSON) auf dem Laufwerk <strong>GOLDFISH</strong> des Sticks, eine pro Thema. <strong>Jede Datei ist optional</strong>: Ohne Datei gilt die Voreinstellung, oder die Funktion bleibt aus.",
             "Im Ordner <code>examples</code> auf jedem Stick liegt ein Beispiel jeder Datei. Die benötigten auf die <strong>oberste Ebene</strong> des Laufwerks kopieren, neben <code>inventory.csv</code>, und mit dem Editor, TextEdit oder einem anderen Texteditor anpassen.",
         ],
-        "editor_head": "Einfacher: der Konfigurations-Editor",
-        "editor": "Der <a href=\"../../config/editor.html#de\"><strong>Konfigurations-Editor</strong></a> füllt die Dateien im Browser mit einem Formular aus, prüft sie mit denselben Regeln wie der Installer und lädt sie herunter, einzeln oder als ZIP. Nichts verlässt den Computer. Er liegt auch auf jedem Stick, als <code>examples/config-editor.html</code>. Jede Seite einer Datei unten hat denselben Editor für diese eine Datei, neben ihrem Beispiel.",
+        "editor_head": "Einfacher: der Editor auf jeder Seite",
+        "editor": "Jede Seite einer Datei unten hat neben ihrem Beispiel einen Editor: ein Formular, das die Datei mit denselben Regeln wie der Installer prüft und herunterlädt. Nichts verlässt den Computer. Alle neun Dateien in einer Seite, die ohne Netz funktioniert: <code>examples/config-editor.html</code> auf jedem Stick.",
         "files_head": "Die Dateien",
         "rules_head": "Regeln für jede Datei",
         "rules": [
@@ -799,7 +800,7 @@ def docs_nav(lang, here, current):
     ui = UI[lang]
     prefix = "de/" if lang == "de" else ""
     target = {"install": prefix + "install/", "overview": prefix + "config/",
-              "editor": "config/editor.html#" + lang, "teaching": prefix + "classroom/"}
+              "teaching": prefix + "classroom/"}
     for t in TOPICS:
         target[t] = prefix + "config/" + t + "/"
     labels = dict(ui)
@@ -1187,7 +1188,7 @@ def csp_of(page_text):
 
 
 def editor_page():
-    """site/config/editor.html: build/config-editor.html.in with the shared
+    """installer/stick/config-editor.html: build/config-editor.html.in with the shared
     parts inlined (<!-- inline: PATH --> becomes the file in a <script> or
     <style> element) and its Content-Security-Policy."""
     with open(EDITOR_TEMPLATE, encoding="utf-8") as f:

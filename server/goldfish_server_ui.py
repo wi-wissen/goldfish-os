@@ -18,9 +18,14 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
+from goldfish_common import tr  # noqa: E402
+
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
 ROLE_ORDER = ("pupil", "teacher", "admin")
 WRITE_NAMES = {"all": "alle", "teachers": "nur Lehrer:innen"}
+
+
+KIND_NAMES = {"class": "Klasse", "group": "Gruppe"}
 
 
 def size_text(value):
@@ -596,12 +601,20 @@ class PasswordListDialog(Adw.Dialog):
 # --- Import -----------------------------------------------------------------------------
 
 class ImportDialog(Adw.Dialog):
+    """"Konten importieren": a CSV file or beste.schule, then the same
+    preview (new, changed, no longer in the source) before anything changes.
+    The sign-in at beste.schule and the download run in the root helper
+    (goldfish_bestschule): the app only opens the address in the browser and
+    asks how far it is."""
+
     KINDS = (("new", "neu", "success"), ("changed", "geändert", "warning"),
              ("missing", "nicht mehr in der Quelle", "error"))
 
-    def __init__(self, page, path=None):
+    def __init__(self, page, path=None, beste=None):
         super().__init__(title="Konten importieren", content_width=720, content_height=680)
         self.page, self.text, self.preview = page, None, None
+        self.beste_test = beste or {}       # VM test: {"uri_file", "client_id"}
+        self.polling = None
         header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
         cancel = Gtk.Button(label="Abbrechen")
         cancel.connect("clicked", lambda _b: self.close())
@@ -610,13 +623,31 @@ class ImportDialog(Adw.Dialog):
         self.apply_button.connect("clicked", lambda _b: self.apply())
         header.pack_start(cancel)
         header.pack_end(self.apply_button)
-        file_group = Adw.PreferencesGroup()
+        self.source = Adw.ToggleGroup(homogeneous=True)
+        self.source.add(Adw.Toggle(name="csv", label="CSV-Datei"))
+        self.source.add(Adw.Toggle(name="beste", label="beste.schule"))
+        self.source.set_active_name("beste" if beste else "csv")
+        self.source.connect("notify::active", lambda *_: self.source_changed())
+        self.file_group = Adw.PreferencesGroup()
         self.file_row = Adw.ActionRow(title="CSV-Datei", subtitle="Keine Datei gewählt")
         self.file_row.add_prefix(Gtk.Image(icon_name="text-x-generic-symbolic"))
         choose = Gtk.Button(label="Datei wählen …", valign=Gtk.Align.CENTER)
         choose.connect("clicked", lambda _b: self.choose())
         self.file_row.add_suffix(choose)
-        file_group.add(self.file_row)
+        self.file_group.add(self.file_row)
+        # beste.schule: the client id only if school.env has none.
+        self.beste_group = Adw.PreferencesGroup()
+        self.client_row = Adw.EntryRow(title="Client-ID", visible=False)
+        self.client_row.connect("changed", lambda _r: self.update_sign_in_button())
+        self.beste_row = Adw.ActionRow(title="beste.schule", subtitle="Nicht angemeldet")
+        self.beste_row.add_prefix(Gtk.Image(icon_name="goldfish-cloud-import-symbolic"))
+        self.spinner = Adw.Spinner(visible=False)
+        self.sign_in_button = Gtk.Button(label="Anmelden …", valign=Gtk.Align.CENTER)
+        self.sign_in_button.connect("clicked", lambda _b: self.sign_in())
+        self.beste_row.add_suffix(self.spinner)
+        self.beste_row.add_suffix(self.sign_in_button)
+        self.beste_group.add(self.client_row)
+        self.beste_group.add(self.beste_row)
         self.error = Gtk.Label(visible=False, wrap=True, xalign=0)
         self.error.add_css_class("error")
         self.cards = Gtk.Box(spacing=12, homogeneous=True, visible=False)
@@ -640,16 +671,42 @@ class ImportDialog(Adw.Dialog):
         self.missing = Adw.ComboRow(title="Konten, die nicht mehr in der Quelle sind",
                                     model=Gtk.StringList.new(["behalten", "sperren", "löschen"]))
         self.missing_group.add(self.missing)
+        # Groups no longer in the source (beste.schule: all of them in a new
+        # school year): kept or deleted, one by one or all at once.
+        self.old_groups = Adw.PreferencesGroup(title="Gruppen, die nicht mehr in der Quelle sind", visible=False)
+        self.old_rows = []
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=18,
                       margin_start=18, margin_end=18)
-        for widget in (file_group, self.error, self.cards, self.list, self.missing_group):
+        for widget in (self.source, self.file_group, self.beste_group, self.error, self.cards, self.list,
+                       self.missing_group, self.old_groups):
             box.append(widget)
-        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=box, vexpand=True,
-                                                          hscrollbar_policy=Gtk.PolicyType.NEVER))
+        # The content scrolls; a shadow at an edge says that there is more beyond it.
+        self.scroller = Gtk.ScrolledWindow(child=box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                           css_classes=["undershoot-top", "undershoot-bottom"])
+        view = Adw.ToolbarView(content=self.scroller)
         view.add_top_bar(header)
         self.set_child(view)
+        self.connect("closed", lambda _d: self.stop_sign_in())
+        self.source_changed()
+        self.page.ask({"command": "beste_status"}, self.beste_status)
         if path:
             self.read(path)
+
+    def beste(self):
+        return self.source.get_active_name() == "beste"
+
+    def source_changed(self):
+        beste = self.beste()
+        self.file_group.set_visible(not beste)
+        self.beste_group.set_visible(beste)
+        self.stop_sign_in()
+        self.clear_preview()
+
+    def clear_preview(self):
+        self.preview = None
+        for widget in (self.error, self.cards, self.list, self.missing_group, self.old_groups):
+            widget.set_visible(False)
+        self.apply_button.set_sensitive(False)
 
     def choose(self):
         dialog = Gtk.FileDialog(title="CSV-Datei wählen")
@@ -681,6 +738,124 @@ class ImportDialog(Adw.Dialog):
         self.file_row.set_title(os.path.basename(path))
         self.page.ask({"command": "import_preview", "csv": self.text}, self.previewed)
 
+    # --- beste.schule -------------------------------------------------------------------
+
+    def beste_status(self, answer):
+        if "error" in answer:
+            return
+        self.client_row.set_visible(not answer.get("from_config"))
+        self.client_row.set_text(self.beste_test.get("client_id") or answer.get("client_id") or "")
+        self.update_sign_in_button()
+        if self.beste_test.get("uri_file"):
+            self.sign_in()
+
+    def update_sign_in_button(self):
+        self.sign_in_button.set_sensitive(not self.client_row.get_visible()
+                                          or bool(self.client_row.get_text().strip()))
+
+    def sign_in(self):
+        self.clear_preview()
+        self.beste_row.set_subtitle("Anmeldung im Browser …")
+        self.sign_in_button.set_visible(False)
+        self.spinner.set_visible(True)
+        request = {"command": "beste_start"}
+        if self.client_row.get_visible():
+            request["client_id"] = self.client_row.get_text().strip()
+        self.page.ask(request, self.started)
+
+    def started(self, answer):
+        if "error" in answer:
+            self.signed_out()
+            self.show_error(answer["error"])
+            return
+        if self.beste_test.get("uri_file"):
+            with open(self.beste_test["uri_file"], "w", encoding="utf-8") as f:
+                f.write(answer["uri"] + "\n")
+            if self.page.window.report_file:
+                self.write_test_report({"waiting": True})
+        else:
+            Gtk.UriLauncher(uri=answer["uri"]).launch(self.page.window, None, None)
+        self.polling = GLib.timeout_add(1000, self.poll)
+
+    def poll(self):
+        def done(answer):
+            if self.polling is None:
+                return
+            if answer.get("state") == "loading":
+                self.beste_row.set_subtitle("Daten werden geladen …")
+            if answer.get("state") in ("waiting", "loading"):
+                self.polling = GLib.timeout_add(1000, self.poll)
+                return
+            self.polling = None
+            if "error" in answer:
+                self.signed_out()
+                self.show_error(answer["error"])
+                self.write_test_report({"beste_error": answer["error"]})
+                return
+            counts = answer["counts"]
+            self.beste_row.set_subtitle(GLib.markup_escape_text(" · ".join(p for p in (
+                answer.get("school", ""), f"{counts['pupils']} Schüler:innen", f"{counts['teachers']} Lehrer:innen",
+                f"{counts['classes']} Klassen", f"{counts['groups']} Gruppen") if p)))
+            self.previewed(answer)
+            self.signed_out()
+            shown = {"beste": {"school": answer.get("school", ""), "counts": counts,
+                               "new_groups": len(answer["preview"].get("new_groups", [])),
+                               "refreshed": answer.get("refreshed", 0)}}
+            self.write_test_report(shown)
+            if self.beste_test:
+                GLib.timeout_add(6000, self.scroll_to_end, shown)
+        self.page.ask({"command": "beste_poll", "old_word": tr("old", "alt")}, done)
+        return GLib.SOURCE_REMOVE
+
+    def signed_out(self):
+        self.spinner.set_visible(False)
+        self.sign_in_button.set_visible(True)
+        self.sign_in_button.set_label("Erneut anmelden …" if self.preview is not None else "Anmelden …")
+        if self.preview is None:
+            self.beste_row.set_subtitle("Nicht angemeldet")
+
+    def stop_sign_in(self):
+        if self.polling is not None:
+            GLib.source_remove(self.polling)
+            self.polling = None
+            self.page.ask({"command": "beste_cancel"}, lambda _a: None)
+        if hasattr(self, "spinner"):
+            self.signed_out()
+
+    def scroll_to_end(self, shown):
+        """VM test: the end of the content, for a second screenshot; the
+        report says how far the content scrolls."""
+        adjustment = self.scroller.get_vadjustment()
+        adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
+        self.write_test_report(dict(shown, scroll={"upper": adjustment.get_upper(), "page": adjustment.get_page_size(),
+                                                   "value": adjustment.get_value()}))
+        return GLib.SOURCE_REMOVE
+
+    def write_test_report(self, data):
+        """VM test (--beste-schule): what the dialog shows, as the page's report."""
+        path = self.page.window.report_file
+        if not self.beste_test or not path:
+            return
+        report = dict(self.page.write_report(), page="konten", **data)
+        if self.preview is not None:
+            report["import_preview"] = {k: len(self.preview[k]) for k, _t, _s in self.KINDS}
+            report["preview_items"] = {k: [{"username": i["username"], "changes": i.get("changes", []),
+                                            "groups": i.get("groups", [])} for i in self.preview[k]]
+                                       for k, _t, _s in self.KINDS}
+            report["groups"] = {"new": len(self.preview.get("new_groups", [])),
+                                "folders": self.preview.get("folders", []),
+                                "changed": self.preview.get("changed_groups", []),
+                                "missing": [{"name": i["name"], "bytes": i.get("bytes"),
+                                             "kept_name": i.get("kept_name", ""), "subtitle": r.get_subtitle(),
+                                             "choice": ("keep", "delete")[r.get_selected()]}
+                                            for i, r in self.old_rows]}
+        report["client_id_shown"] = self.client_row.get_visible()
+        import json
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False)
+
+    # --- The preview ----------------------------------------------------------------------
+
     def show_error(self, text):
         self.error.set_label(text)
         self.error.set_visible(True)
@@ -693,13 +868,32 @@ class ImportDialog(Adw.Dialog):
             return
         self.error.set_visible(False)
         self.preview = answer["preview"]
-        self.file_row.set_subtitle(f"{answer['rows']} Zeilen")
+        if not self.beste():
+            self.file_row.set_subtitle(f"{answer['rows']} Zeilen")
+        changed_groups = self.preview.get("changed_groups", [])
+        old_groups = self.preview.get("missing_groups", [])
+        extra = {"changed": len(changed_groups), "missing": len(old_groups)}
         for key, _text, _style in self.KINDS:
-            self.numbers[key].set_label(str(len(self.preview[key])))
+            self.numbers[key].set_label(str(len(self.preview[key]) + extra.get(key, 0)))
         self.cards.set_visible(True)
         while self.list.get_first_child():
             self.list.remove(self.list.get_first_child())
         shown = 0
+        # Groups first: a new one whose folder cannot have its name, and the changed ones.
+        for style, text, items in (("success", "neu", self.preview.get("folders", [])),
+                                   ("warning", "geändert", changed_groups)):
+            for item in items[:200]:
+                row = Adw.ActionRow(title=GLib.markup_escape_text(item["name"]),
+                                    subtitle=KIND_NAMES.get(item.get("kind"), "Gruppe"))
+                tag = badge(text)
+                tag.add_css_class(style)
+                tag.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(tag)
+                detail = "; ".join(item["changes"]) if "changes" in item else f"Ordner {item['dir']}"
+                row.add_suffix(Gtk.Label(label=detail, css_classes=["dim-label"], ellipsize=Pango.EllipsizeMode.END,
+                                         max_width_chars=34))
+                self.list.append(row)
+                shown += 1
         for key, text, style in self.KINDS:
             for item in self.preview[key][:200]:
                 row = Adw.ActionRow(title=GLib.markup_escape_text(item["display_name"]),
@@ -716,12 +910,48 @@ class ImportDialog(Adw.Dialog):
                 shown += 1
         self.list.set_visible(shown > 0)
         self.missing_group.set_visible(bool(self.preview["missing"]))
+        self.show_old_groups(old_groups)
         self.apply_button.set_sensitive(bool(self.preview["new"] or self.preview["changed"]
-                                             or self.preview["missing"]))
+                                             or self.preview["missing"] or self.preview.get("new_groups")
+                                             or changed_groups or old_groups))
         self.page.report["import_preview"] = {k: len(self.preview[k]) for k, _t, _s in self.KINDS}
+
+    def show_old_groups(self, groups):
+        for row in getattr(self, "old_widgets", []):
+            self.old_groups.remove(row)
+        self.old_widgets, self.old_rows = [], []
+        self.old_groups.set_visible(bool(groups))
+        if not groups:
+            return
+        # Every one of them has an id of the source that the source no longer has (a group made
+        # by hand or by a CSV file is never here): löschen is proposed.
+        choices = ["behalten", "löschen"]
+
+        def subtitle(item, row):
+            parts = [KIND_NAMES.get(item["kind"], "Gruppe")]
+            if item.get("bytes") is not None:
+                parts.append(size_text(item["bytes"]))
+            if row.get_selected() == 0 and item.get("replaced"):
+                parts.append(f"heißt dann {item['kept_name']}")
+            row.set_subtitle(GLib.markup_escape_text(" · ".join(parts)))
+        if len(groups) > 1:
+            everything = Adw.ComboRow(title="Alle", model=Gtk.StringList.new(choices), selected=1)
+            everything.connect("notify::selected", lambda row, _p: [r.set_selected(row.get_selected())
+                                                                    for _i, r in self.old_rows])
+            self.old_groups.add(everything)
+            self.old_widgets.append(everything)
+        for item in sorted(groups, key=lambda g: (-(g.get("bytes") or 0), g["name"].lower())):
+            row = Adw.ComboRow(title=GLib.markup_escape_text(item["name"]), model=Gtk.StringList.new(choices))
+            row.connect("notify::selected", lambda r, _p, item=item: subtitle(item, r))
+            row.set_selected(1)
+            subtitle(item, row)
+            self.old_groups.add(row)
+            self.old_widgets.append(row)
+            self.old_rows.append((item, row))
 
     def apply(self):
         missing = ("keep", "lock", "delete")[self.missing.get_selected()] if self.missing_group.get_visible() else "keep"
+        delete_groups = [item["id"] for item, row in self.old_rows if row.get_selected() == 1]
 
         def done(answer):
             if "error" in answer:
@@ -731,10 +961,15 @@ class ImportDialog(Adw.Dialog):
             self.close()
             self.page.toast(f"{len(result['new'])} neu, {len(result['changed'])} geändert"
                             + (f", {len(result['locked'])} gesperrt" if result.get("locked") else "")
-                            + (f", {len(result['deleted'])} gelöscht" if result["deleted"] else ""))
+                            + (f", {len(result['deleted'])} gelöscht" if result["deleted"] else "")
+                            + (f", {len(result['deleted_groups'])} Gruppen gelöscht"
+                               if result.get("deleted_groups") else ""))
             self.page.refresh()
         self.apply_button.set_sensitive(False)
-        self.page.ask({"command": "import_apply", "csv": self.text, "missing": missing}, done)
+        if self.beste():
+            self.page.ask({"command": "beste_apply", "missing": missing, "delete_groups": delete_groups}, done)
+        else:
+            self.page.ask({"command": "import_apply", "csv": self.text, "missing": missing}, done)
 
 
 # --- Gruppen --------------------------------------------------------------------------------
@@ -775,6 +1010,8 @@ class GroupsPage(Page):
         if not parts:
             parts.append("keine Mitglieder")
         parts.append("aus dem Import" if group["source"] not in ("", "manual") else "hier angelegt")
+        if group.get("dir") and group["dir"] != group["name"]:
+            parts.append(f"Ordner {GLib.markup_escape_text(group['dir'])}")
         return " · ".join(parts)
 
     def refresh(self):

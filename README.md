@@ -68,9 +68,9 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 4. **Add the configuration files.** The `GOLDFISH` drive has a folder `examples` with
    one JSON file per topic. Copy the files you need to the top level of the drive and
    edit them with any text editor; every file is optional. Or fill them in with the
-   [configuration editor](https://goldfish-os.wi7.net/config/editor.html) (also on the
-   stick as `examples/config-editor.html`), which checks them as the installer does and
-   sends nothing anywhere:
+   configuration editor (each file's page on the [website](https://goldfish-os.wi7.net/config/)
+   has one; all files at once, without a network, as `examples/config-editor.html` on the
+   stick), which checks them as the installer does and sends nothing anywhere:
 
    | File | Without it |
    | --- | --- |
@@ -195,16 +195,19 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   locked by repeated tries.
 - **Goldfish school server.** On a device paired with a [school server](#serverjson) the
   window offers the service *Schulserver* also without `netdrives.json`. The server keeps
-  local accounts (roles Schüler:in, Lehrer:in, Admin; by hand or CSV import with preview in
-  its app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
+  local accounts (roles Schüler:in, Lehrer:in, Admin; by hand, by CSV import or by the
+  [import from beste.schule](docs/BESTE-SCHULE.md), each with the same preview, in its
+  app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
   project's container (pinned in `server/containers.lock`): the own folder, one folder per
-  group and the folder *Schule*. Port 445 is open only on the school server, while its role
+  group (named like the group; unique ignoring case, so of `chor` and `Chor` one
+  is `Chor_`) and the folder *Schule*. Port 445 is open only on the school server, while its role
   is on. Accounts missing from a new import are kept, locked or deleted, as the admin
   chooses. A first password is one German noun
   ([source](server/words/LICENSE.md)); it works for one sign-in, after which the window
   asks for a new password of at least 8 characters, and only then Samba knows the
-  account. Five wrong passwords block an account for five minutes; a password reset by a
-  Lehrer:in or the Admin expires at midnight. *Passwort ändern* in the menu next to the
+  account. Five wrong passwords block an account on that device for five minutes (other
+  devices are not affected); a password reset by a Lehrer:in or the Admin lifts the block
+  at once and expires at midnight. *Passwort ändern* in the menu next to the
   clock changes it. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
   only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
   logged in `/var/lib/goldfish-server/audit.log`. Below 5 GiB free space all shares
@@ -499,6 +502,11 @@ it in the image as `/usr/share/goldfish/required-hosts.json`. For this repositor
 | Flathub | `dl.flathub.org` | most apps, and the runtimes of all apps |
 | dl.flatpark.org (`config/flatpakrefs/app.concat.editor.flatpakref`) | `dl.flatpark.org`, `github.com`, `release-assets.githubusercontent.com` | Concat (the app, its fonts and the Concat package it downloads from GitHub) |
 
+The [import from beste.schule](docs/BESTE-SCHULE.md) of the school server needs
+`beste.schule` (HTTPS) on the school server, and only while the admin imports.
+Its OAuth client id (public client with PKCE, not a secret) is `BESTE_SCHULE_CLIENT_ID`
+in `config/school.env`; left empty, the admin enters the school's own client id in the app.
+
 With [caches](#caches) in the school, the devices that
 use one reach these sources through it, and only the cache devices need the hosts; a
 device without a cache (or whose caches do not answer) needs them itself.
@@ -759,13 +767,13 @@ from the school server's VM tests, which save the screens with the image's wallp
 Each file's page on the website ends with its complete example and an editor for that
 file: it opens the example, the default list or the school's own file (button or drag and
 drop), checks it while typing and downloads it. The same editor for all files at once,
-`site/config/editor.html`, is one self-contained page (plain JavaScript, no external
+`installer/stick/config-editor.html`, is one self-contained page (plain JavaScript, no external
 scripts, fonts or requests, enforced by its Content-Security-Policy) that fills in, opens
 and checks these files in the browser and downloads them one by one or as a ZIP built in
 the page. `build/site-docs.py` writes it from `build/config-editor.html.in` by inlining
 the shared `site/assets/config-core.js`, `config-editor.js` and `config-editor.css`, which
-the file pages load directly; `--check` fails when it is stale. It is published on the
-website and copied to the stick as `examples/config-editor.html`.
+the file pages load directly; `--check` fails when it is stale. It is not on the website; the
+stick build copies it as `examples/config-editor.html`.
 `build/check-site-editor.js` opens the pages for `apps.json`, `rooms.json` and
 `netdrives.json` in Chromium, in both languages at 1280 and 390 pixels wide, and the
 all-in-one editor offline, and checks layout, examples, downloads and messages. Its checks are a JavaScript
