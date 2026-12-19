@@ -1,0 +1,22 @@
+# TEMPORARY probe of stage S3 (branch claude/server-s3-probe only, never merged).
+name: S3 cache probe
+on:
+  push:
+    branches: [claude/server-s3-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probe
+        run: cd probe && ./cache-probe.sh "$RUNNER_TEMP/probe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: s3-probe
+          path: ${{ runner.temp }}/probe/
