@@ -49,6 +49,7 @@ our own cryptography.
 import ipaddress
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -263,6 +264,15 @@ def main():
     emit({"type": "ready"})
     emit({"type": "known", "devices": known.listing()})
     emit({"type": "layouts", "layouts": layouts.rooms})
+    def terminate(*_):
+        # The teacher permission ended (sign-out): end every connection.
+        with connections_lock:
+            for connection in list(connections.values()):
+                if connection.view:
+                    connection.view.close()
+                connection.close()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, terminate)
     reader = gc.Reader()
     try:
         while True:

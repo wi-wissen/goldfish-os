@@ -314,6 +314,10 @@ def revoke():
             os.remove(path)
         except FileNotFoundError:
             pass
+    if had and not os.path.exists(gc.KEY):
+        # The app's root helper holds open connections: they end too.
+        subprocess.run(["pkill", "-TERM", "-f", f"^/usr/bin/python3 -I {gc.LIBEXEC}/goldfish-classroom-link"],
+                       capture_output=True)
     if had:
         log("Teacher permission ended.")
 
