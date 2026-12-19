@@ -193,6 +193,25 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   no keyring entry, nothing in the journal or on a command line (checked by the VM
   test). A wrong password is not tried on the other drives, so that an account is not
   locked by repeated tries.
+- **Goldfish school server.** On a device paired with a [school server](#serverjson) the
+  window offers the service *Schulserver* also without `netdrives.json`. The server keeps
+  local accounts (roles Schüler:in, Lehrer:in, Admin; by hand, by CSV import or by the
+  [import from beste.schule](docs/BESTE-SCHULE.md), each with the same preview, in its
+  app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
+  project's container (pinned in `server/containers.lock`): the own folder, one folder per
+  group and the folder *Schule*. Port 445 is open only on the school server, while its role
+  is on. Accounts missing from a new import are kept, locked or deleted, as the admin
+  chooses. A first password is one German noun
+  ([source](server/words/LICENSE.md)); it works for one sign-in, after which the window
+  asks for a new password of at least 8 characters, and only then Samba knows the
+  account. Five wrong passwords block an account for five minutes; a password reset by a
+  Lehrer:in or the Admin expires at midnight. *Passwort ändern* in the menu next to the
+  clock changes it. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
+  only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
+  logged in `/var/lib/goldfish-server/audit.log`. Below 5 GiB free space all shares
+  become read-only until space is free again; there are no quotas. Files of a deleted
+  account stay 30 days in `/var/srv/goldfish/eigene/`, then go. Opening a pupil's folder in the
+  app is logged; teachers' folders cannot be opened.
 - **Configuration.** `netdrives.json` of the [configuration package](#netdrivesjson)
   (keys and example there): on the installer stick, or later with *Read from stick* in
   *Device setup*, whose page *Network drives* shows the services. The device keeps it
@@ -467,6 +486,11 @@ it in the image as `/usr/share/goldfish/required-hosts.json`. For this repositor
 | ghcr.io (`IMAGE`) | `ghcr.io`, `pkg-containers.githubusercontent.com` | installation over the network, system updates |
 | Flathub | `dl.flathub.org` | most apps, and the runtimes of all apps |
 | dl.flatpark.org (`config/flatpakrefs/app.concat.editor.flatpakref`) | `dl.flatpark.org`, `github.com`, `release-assets.githubusercontent.com` | Concat (the app, its fonts and the Concat package it downloads from GitHub) |
+
+The [import from beste.schule](docs/BESTE-SCHULE.md) of the school server needs
+`beste.schule` (HTTPS) on the school server, and only while the admin imports.
+Its OAuth client id (public client with PKCE, not a secret) is `BESTE_SCHULE_CLIENT_ID`
+in `config/school.env`; left empty, the admin enters the school's own client id in the app.
 
 *Install over the network* also sets the clock by NTP (UDP port 123,
 `2.fedora.pool.ntp.org`); without it the firmware's clock is used.
@@ -1485,3 +1509,9 @@ so that schools that change it give their changes back. Releases up to v1.0-rc6 
 published under the Apache License 2.0 and stay so. The build workflow is based on the
 Universal Blue [image-template](https://github.com/ublue-os/image-template) (Apache-2.0).
 The wallpaper credit is in [config/WALLPAPER-CREDITS.md](config/WALLPAPER-CREDITS.md).
+The German nouns for first passwords on the school server come from
+[dys2p/wordlists-de](https://github.com/dys2p/wordlists-de) (CC0 1.0), see
+[server/words/LICENSE.md](server/words/LICENSE.md).
+The "apps" icon of Device setup (`goldfish-apps-symbolic`) comes from the GNOME
+[Icon Development Kit](https://gitlab.gnome.org/Teams/Design/icon-development-kit) (CC0-1.0);
+its door icon (`goldfish-door-symbolic`) is the project's own, under the project's licence.

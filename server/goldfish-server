@@ -48,7 +48,9 @@ GET /v1/settings/wallpaper the wallpaper. Server change ("Server wechseln",
 /var/lib/goldfish-server/change.json): every answer to a report carries the
 announced new server.
 
-The protocol is described in goldfish_server.py and goldfish_cache.py.
+The protocol is described in goldfish_server.py and goldfish_cache.py; the
+accounts, folders and Samba (requests under /v1/account/ and /v1/teacher/,
+the admin's local socket) in goldfish_server_accounts.py.
 """
 
 import ctypes
@@ -174,6 +176,14 @@ def menu_entry(on):
 
 
 def cleanup():
+    # 445/tcp closes only when the role is off; a restart with the role on
+    # keeps it (and does not wait for firewall-cmd).
+    try:
+        if "server" not in roles():
+            import goldfish_server_accounts
+            goldfish_server_accounts.samba_port(False)
+    except Exception:  # noqa: BLE001 - cleanup must go on
+        pass
     for path in (gs.AVAHI_SERVICE,):
         try:
             os.remove(path)
@@ -276,6 +286,15 @@ class Devices:
                     self.save()
                     return True
         return False
+
+    def find(self, token):
+        """(device id, device name) of the paired device with TOKEN, or None."""
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with self.lock:
+            for device_id, entry in self.data.items():
+                if entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest):
+                    return device_id, (entry.get("inventory") or {}).get("name", "")
+        return None
 
     def device_of(self, token):
         """The id of the paired device with TOKEN, or None."""
@@ -426,6 +445,8 @@ class Handler(BaseHTTPRequestHandler):
             token = self.server.devices.pair(data["device_id"], name)
             log(f"Paired {name} ({address}).")
             self.answer(200, {"token": token, "roles": self.server.roles, "name": socket.gethostname()})
+        elif self.path.startswith(("/v1/account/", "/v1/teacher/", "/v1/admin/")):
+            self.accounts_request()
         elif self.path == "/v1/caches/announce":
             self.caches_announce(address)
         elif self.path in ("/v1/key/start", "/v1/key/finish"):
@@ -452,6 +473,21 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.answer(404, {"error": "not found"})
 
+
+    def accounts_request(self):
+        """The persons' API (goldfish_server_accounts.py): only from a paired
+        device, only on the school server."""
+        accounts = getattr(self.server, "accounts", None)
+        if accounts is None:
+            self.answer(404, {"error": "no school server role"})
+            return
+        auth = self.headers.get("Authorization", "")
+        device = self.server.devices.find(auth[7:].strip()) if auth.startswith("Bearer ") else None
+        if device is None:
+            self.answer(401, {"error": "not paired"})
+            return
+        status, answer = accounts.handle(self.path, self.data, device[0], device[1])
+        self.answer(status, answer)
 
     def paired_device(self):
         """The id of the paired device that sent this request, or None
@@ -636,8 +672,14 @@ def serve():
             except OSError as error:
                 log(f"Could not record this device: {error}")
             time.sleep(SELF_REFRESH)
+    server.accounts = None
     if "server" in role_list:
         threading.Thread(target=refresh_self, daemon=True).start()
+        # Accounts, folders and Samba (stage S4).
+        import goldfish_server_accounts  # noqa: E402
+        server.accounts = goldfish_server_accounts.AccountService()
+        server.accounts.start()
+        threading.Thread(target=goldfish_server_accounts.samba_port, args=(True,), daemon=True).start()
         menu_entry(True)
 
     def refresh_cache():
