@@ -1,0 +1,5 @@
+# set device network apps desktop rooms netdrives server geraete
+jetzt computer-symbolic network-wireless-symbolic system-software-install-symbolic preferences-desktop-wallpaper-symbolic goldfish-door-symbolic folder-remote-symbolic network-server-symbolic computer-symbolic
+adwaita computer-symbolic network-wireless-symbolic goldfish-trial-idk-apps-symbolic preferences-desktop-wallpaper-symbolic goldfish-trial-idk-door-symbolic folder-remote-symbolic network-server-symbolic goldfish-trial-idk-workgroup-symbolic
+tabler goldfish-trial-tabler-device-desktop-symbolic goldfish-trial-tabler-wifi-symbolic goldfish-trial-tabler-apps-symbolic goldfish-trial-tabler-photo-symbolic goldfish-trial-tabler-door-symbolic goldfish-trial-tabler-folder-share-symbolic goldfish-trial-tabler-server-symbolic goldfish-trial-tabler-devices-pc-symbolic
+mix computer-symbolic network-wireless-symbolic goldfish-trial-tabler-apps-symbolic preferences-desktop-wallpaper-symbolic goldfish-trial-tabler-door-symbolic folder-remote-symbolic network-server-symbolic goldfish-trial-idk-workgroup-symbolic
