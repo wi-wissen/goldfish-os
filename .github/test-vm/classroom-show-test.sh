@@ -175,7 +175,12 @@ app_restart() { # WIDTHxHEIGHT ARTIFACT
     app_start "$1"
     app_state 60 "s['ready'] and ${connected}" "$2"
 }
-app_cmd() { as_schule teacher "echo '$*' > ${state}.cmd"; }
+# One command file, read and removed by the app every half second: a command
+# waits until the app has taken the one before it.
+app_cmd() {
+    as_schule teacher "for _ in \$(seq 50); do [ -e ${state}.cmd ] || break; sleep 0.2; done
+        [ ! -e ${state}.cmd ] && echo '$*' > ${state}.cmd" || fail "the app did not take the command before '$*'"
+}
 app_state() { # SECONDS CONDITION ARTIFACT (Python, the state is s)
     local deadline=$((SECONDS + $1)) text
     while :; do
