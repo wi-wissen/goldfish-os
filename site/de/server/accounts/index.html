@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Konten und Passwörter auf dem Schulserver – Goldfish OS</title>
+  <meta name="description" content="Konten auf dem Schulserver von Goldfish OS: anlegen oder aus einer CSV-Datei importieren, Erstpasswörter als Liste, die erste Anmeldung und Passwort neu setzen durch Lehrer:innen.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/accounts/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/accounts/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/accounts/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/accounts/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+  <script src="../../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../server/accounts/" hreflang="en" lang="en" data-set-lang="en">English</a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Konten und <em>Passwörter</em>.</h1>
+      <p class="lead">Der Schulserver führt die Konten der Schule selbst. Schüler:innen und Lehrer:innen melden sich damit an jedem Gerät bei ihren Dateien an.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../../de/config/server/"><code>server.json</code></a></li>
+          <li><a href="../../../config/editor.html#de">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../../de/classroom/">Klassenraum</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Schulserver</span>
+        <ul>
+          <li><a href="../../../de/server/">Überblick</a></li>
+          <li><a href="../../../de/server/connect/">Einrichten, Geräte verbinden</a></li>
+          <li><a href="../../../de/server/settings/">Einstellungen verteilen, Server wechseln</a></li>
+          <li><a href="../../../de/server/cache/">Updates zwischenspeichern</a></li>
+          <li><a href="../../../de/server/accounts/" aria-current="page">Konten und Passwörter</a></li>
+          <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
+          <li><a href="../../../de/server/backup/">Sicherung</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="admin" aria-labelledby="admin-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Für Admins</span>
+          <h2 id="admin-title">Konten anlegen</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="import">
+            <div>
+              <h3>Eine Liste importieren</h3>
+              <p>In der App <strong>Schulserver</strong>, Seite <em>Konten</em>, auf <em>Importieren</em> klicken und eine CSV-Datei wählen: Spalten <code>vorname</code>, <code>nachname</code>, <code>rolle</code>, dazu nach Wunsch <code>klasse</code> und <code>gruppen</code>.</p>
+              <p>Die Vorschau zeigt, wer neu ist und was sich ändert. Erst <em>Übernehmen</em> legt die Konten an.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/accounts-import-790.webp" data-zoom="server">
+                <img src="../../../img/server/accounts-import-790.webp" srcset="../../../img/server/accounts-import-480.webp 480w, ../../../img/server/accounts-import-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="560" loading="lazy" alt="Dialog Konten importieren: die gewählte Datei, drei Zahlen für neu, geändert und nicht mehr in der Quelle, darunter fünf neue Konten mit Rolle und Klasse.">
+              </a>
+              <figcaption>Die Vorschau: fünf neue Konten.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="list">
+            <div>
+              <h3>Die Konten der Schule</h3>
+              <p>Die Seite <em>Konten</em> zeigt alle mit Benutzername, Rolle und Gruppen. <em>Konto anlegen</em> legt ein einzelnes Konto von Hand an.</p>
+              <p>Fehlt jemand beim nächsten Import, bleibt das Konto, wird gesperrt oder gelöscht: Das wählt der Admin in der Vorschau.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/accounts-920.webp" data-zoom="server">
+                <img src="../../../img/server/accounts-800.webp" srcset="../../../img/server/accounts-480.webp 480w, ../../../img/server/accounts-800.webp 800w, ../../../img/server/accounts-920.webp 920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="313" loading="lazy" alt="Die App Schulserver, Seite Konten: fünf Konten mit Name, Benutzername, Rolle und Gruppen, darüber die Knöpfe Konto anlegen, Importieren und Passwortliste.">
+              </a>
+              <figcaption>Die Seite <em>Konten</em>.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="passwords">
+            <div>
+              <h3>Die Passwortliste austeilen</h3>
+              <p><em>Passwortliste</em> zeigt die Erstpasswörter, für die ganze Schule oder eine Klasse, zum Drucken oder als CSV-Datei.</p>
+              <p>Ein Erstpasswort ist ein deutsches Wort und gilt für genau eine Anmeldung.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/password-list-800.webp" data-zoom="server">
+                <img src="../../../img/server/password-list-800.webp" srcset="../../../img/server/password-list-480.webp 480w, ../../../img/server/password-list-800.webp 800w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="420" loading="lazy" alt="Dialog Passwortliste: Auswahl Ganze Schule, darunter fünf Konten mit Name, Benutzername, Gruppe und Erstpasswort, oben die Knöpfe Als CSV exportieren und Drucken.">
+              </a>
+              <figcaption>Erstpasswörter, erfundene Namen.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="sign-in" aria-labelledby="sign-in-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Für alle</span>
+          <h2 id="sign-in-title">Anmelden und Passwort wählen</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="first">
+            <div>
+              <h3>Mit dem Erstpasswort anmelden</h3>
+              <p>Auf einem verbundenen Gerät <strong>Meine Dateien</strong> öffnen, Benutzername und Erstpasswort eingeben.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../../img/server/sign-in-536.webp" data-zoom="server">
+                <img src="../../../img/server/sign-in-536.webp" srcset="../../../img/server/sign-in-480.webp 480w, ../../../img/server/sign-in-536.webp 536w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="536" height="466" loading="lazy" alt="Das Fenster Meine Dateien: Melde dich an, um deine Dateien zu holen, Felder für Benutzername und Passwort, die Knöpfe Anmelden und Ohne Anmeldung weiter.">
+              </a>
+              <figcaption>Das Fenster <em>Meine Dateien</em>.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="new">
+            <div>
+              <h3>Ein eigenes Passwort wählen</h3>
+              <p>Gleich danach fragt das Fenster nach einem neuen Passwort, zweimal, mindestens 8 Zeichen.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../../img/server/new-password-536.webp" data-zoom="server">
+                <img src="../../../img/server/new-password-536.webp" srcset="../../../img/server/new-password-480.webp 480w, ../../../img/server/new-password-536.webp 536w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="536" height="466" loading="lazy" alt="Das Fenster Meine Dateien: Neues Passwort, zwei Felder, die Knöpfe Passwort speichern und Abbrechen.">
+              </a>
+              <figcaption><em>Neues Passwort</em>, zweimal.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="change">
+            <div>
+              <h3>Später ändern</h3>
+              <p>Im Menü neben der Uhr, beim eigenen Benutzernamen: <em>Passwort ändern</em>.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../../img/server/password-change-516.webp" data-zoom="server">
+                <img src="../../../img/server/password-change-516.webp" srcset="../../../img/server/password-change-480.webp 480w, ../../../img/server/password-change-516.webp 516w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="516" height="342" loading="lazy" alt="Das Fenster Passwort ändern mit den Feldern Altes Passwort, Neues Passwort und Neues Passwort wiederholen und den Knöpfen Abbrechen und Ändern.">
+              </a>
+              <figcaption><em>Passwort ändern</em>.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section" id="forgotten" aria-labelledby="forgotten-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Für Lehrer:innen</span>
+          <h2 id="forgotten-title">Passwort vergessen</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="reset">
+            <div>
+              <h3>Passwort neu setzen</h3>
+              <p>Als Lehrer:in in <em>Meine Dateien</em> anmelden und die App <strong>Schulserver</strong> öffnen: Sie zeigt nur die Schüler:innen, die eigenen Gruppen zuerst.</p>
+              <p><em>Passwort neu setzen</em> zeigt ein neues Wort. Es gilt für eine Anmeldung, bis Mitternacht.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/teacher-mode-900.webp" data-zoom="server">
+                <img src="../../../img/server/teacher-mode-800.webp" srcset="../../../img/server/teacher-mode-480.webp 480w, ../../../img/server/teacher-mode-800.webp 800w, ../../../img/server/teacher-mode-900.webp 900w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="409" loading="lazy" alt="Die App Schulserver für Lehrer:innen: eine Liste der Schüler:innen mit je einem Knopf Passwort neu setzen, davor ein Dialog mit dem neuen Passwort für eine Schülerin, gültig für eine Anmeldung bis heute Mitternacht.">
+              </a>
+              <figcaption>Ein neues Passwort, gültig bis Mitternacht.</figcaption>
+            </figure>
+          </li>
+        </ol>
+        <div class="callout">
+          <p>Fünf falsche Passwörter sperren ein Konto für fünf Minuten. Jedes Neusetzen wird auf dem Server protokolliert.</p>
+        </div>
+        <p class="note">Weiter: <a href="../../../de/server/folders/">Ordner und Dateien</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../server/accounts/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

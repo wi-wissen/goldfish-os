@@ -514,6 +514,10 @@ it in the image as `/usr/share/goldfish/required-hosts.json`. For this repositor
 | Flathub | `dl.flathub.org` | most apps, and the runtimes of all apps |
 | dl.flatpark.org (`config/flatpakrefs/app.concat.editor.flatpakref`) | `dl.flatpark.org`, `github.com`, `release-assets.githubusercontent.com` | Concat (the app, its fonts and the Concat package it downloads from GitHub) |
 
+With [caches](#caches) in the school, the devices that
+use one reach these sources through it, and only the cache devices need the hosts; a
+device without a cache (or whose caches do not answer) needs them itself.
+
 *Install over the network* also sets the clock by NTP (UDP port 123,
 `2.fedora.pool.ntp.org`); without it the firmware's clock is used.
 
@@ -759,6 +763,13 @@ German ([site/config/](site/config/index.html)), written by `build/site-docs.py`
 the example files; this section is the technical reference. `build/check-config-docs.py` (run by the stick workflow and before every site
 deployment) checks that both document the same keys, carry exactly the example files of
 `installer/stick/examples/`, and that every example passes the device's checks.
+
+The guides of the school server on the website ([site/server/](site/server/index.html),
+a step is a picture and one or two sentences) are written by the same script from one
+file per page in [`build/site-guides/`](build/site-guides/README.md). Their pictures come
+from the school server's VM tests, which save the screens with the image's wallpaper in
+`artifacts/site-shots/` (`site_shot` in `.github/test-vm/server-site-shots.sh`);
+`build/site-shots.py` cuts them and writes the WebP files in `site/img/server/`.
 
 Each file's page on the website ends with its complete example and an editor for that
 file: it opens the example, the default list or the school's own file (button or drag and
@@ -1166,9 +1177,15 @@ installation and update `goldfish-apps` points the remotes `flathub` and `flatpa
 first cache that answers. Port 47111 has a certificate of its own that is no CA and is
 valid only for the cache's names and addresses; the device puts exactly that certificate
 into its trust anchors and removes it again when it stops using the cache. Only the app
-sources and the image go through a cache. Apps with Flatpak *extra-data* download it
-directly from its publisher: FlatPark's Concat from GitHub (`github.com`,
-`release-assets.githubusercontent.com`), which a web filter must let through.
+sources and the image go through a cache. Apps with Flatpak *extra-data* (files an app
+downloads at installation from its publisher, such as FlatPark's Concat from GitHub) get
+them through the cache too: the cache fetches each file once from its publisher and keeps
+it only if its size and SHA-256 match; `goldfish-apps` puts it into Flatpak's local
+extra-data lookaside before the installation, and Flatpak checks it against the app's
+signed commit. Without a cache, or when the cache cannot give a file, the device
+downloads it from the publisher as before. So with a cache, the hosts of the extra data
+(`github.com`, `release-assets.githubusercontent.com` for Concat) must be let through
+by the web filter for the cache device.
 
 ## Installer stick
 

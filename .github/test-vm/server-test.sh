@@ -112,6 +112,9 @@ wait_for_desktop() {
     fail "schule did not reach a graphical session on the $1 VM within 5 minutes"
 }
 screenshot() { # VM FILE
+    # Wakes the display first: after a long check the screen is blanked.
+    echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
+    sleep 3
     echo "screendump ${artifacts}/$2 -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
     sleep 1
     sudo chown "$(id -u):$(id -g)" "$artifacts/$2"
@@ -133,6 +136,8 @@ server_devices() {
 unpair_device() {
     vm_root device "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json"
 }
+# shellcheck source=.github/test-vm/server-site-shots.sh
+. "$(dirname "$0")/server-site-shots.sh"
 finish() {
     for vm in server device second; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
@@ -294,9 +299,60 @@ server_code=$(vm_root server "python3 -c 'import sys; sys.path.insert(0, \"/usr/
 pass "r12-01 took the server role by itself (name in server.json): service, port 47110, key folder 0700, mDNS with name, roles and certificate, code ${server_code}"
 
 wait_for_desktop server
+
+# The taskbar draws an app's icon at the same size and place whether the app
+# is not running, focused, or running behind another window. Files, pinned
+# to the taskbar, in all three states: the box around the icon's coloured
+# pixels must not change (image-tool.py icon-box).
+log "taskbar: the icon of Files not running, focused, running without focus"
+tools=$(cd "$(dirname "$0")" && pwd)
+pointer() { sudo python3 "$tools/netdrives-tool.py" "$1" "$work/qmp-server.sock" "$2" "$3" || fail "the pointer ($1 $2 $3) through QMP failed"; }
+sleep 10
+screenshot server taskbar-files-idle.png
+# The first icon is the start button, the second Files (the other pinned
+# apps are not installed in this test).
+read -r slot_left slot_right <<< "$(python3 "$tools/image-tool.py" taskbar-icons "$artifacts/taskbar-files-idle.png" | sed -n 2p)"
+[ -n "${slot_right:-}" ] || fail "no app icon next to the start button in the taskbar (taskbar-files-idle.png)"
+icon_box() { python3 "$tools/image-tool.py" icon-box "$artifacts/$1" "$slot_left" "$slot_right" || echo none; }
+read -r -a idle <<< "$(icon_box taskbar-files-idle.png)"
+pointer click $(((slot_left + slot_right) / 2)) 1056
+for _ in $(seq 20); do vm_ssh server "pgrep -u schule -x nautilus > /dev/null" && break; sleep 1; done
+vm_ssh server "pgrep -u schule -x nautilus > /dev/null" || fail "the click on the second taskbar icon did not start Files (taskbar-files-idle.png)"
+pointer move 960 400
+sleep 6
+screenshot server taskbar-files-focused.png
+read -r -a focused <<< "$(icon_box taskbar-files-focused.png)"
+# Another window takes the focus; Files keeps running behind it.
+gui server goldfish-test-taskbar "goldfish-device-setup"
+sleep 10
+screenshot server taskbar-files-running.png
+read -r -a running <<< "$(icon_box taskbar-files-running.png)"
+gui_stop server goldfish-test-taskbar
+vm_root server "pkill -u schule -x nautilus" || true
+sleep 3
+{
+    echo "state: left top right bottom, brightness beside the icon, lit pixels in the dot rows"
+    echo "not running: ${idle[*]}"
+    echo "focused: ${focused[*]}"
+    echo "running without focus: ${running[*]}"
+} | tee "$artifacts/taskbar-icon-states.txt"
+[ "${#idle[@]}" = 6 ] && [ "${#focused[@]}" = 6 ] && [ "${#running[@]}" = 6 ] ||
+    fail "the icon of Files was not found in every state (taskbar-icon-states.txt, taskbar-files-*.png)"
+# The states really were the three: no dot and no highlight; dot and
+# highlight; dot without highlight.
+[ "${idle[5]}" = 0 ] && [ "${idle[4]}" -lt 20 ] || fail "Files looks running before it was started (taskbar-icon-states.txt, taskbar-files-idle.png)"
+[ "${focused[5]}" -gt 0 ] && [ "${focused[4]}" -ge $((idle[4] + 20)) ] ||
+    fail "Files is not shown as the focused app after the click on its icon (taskbar-icon-states.txt, taskbar-files-focused.png)"
+[ "${running[5]}" -gt 0 ] && [ "${running[4]}" -lt $((idle[4] + 20)) ] ||
+    fail "Files is not shown as running without focus behind another window (taskbar-icon-states.txt, taskbar-files-running.png)"
+[ "${idle[*]:0:4}" = "${focused[*]:0:4}" ] && [ "${idle[*]:0:4}" = "${running[*]:0:4}" ] ||
+    fail "the icon of Files changes its size or place with the app's state (taskbar-icon-states.txt, taskbar-files-*.png)"
+pass "taskbar: the icon of Files has the same box (${idle[*]:0:4}) not running, focused and running without focus (taskbar-icon-states.txt, taskbar-files-idle.png, taskbar-files-focused.png, taskbar-files-running.png)"
+
 gui server goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot server device-setup-server-on-server.png
+site_shot server server-role
 gui_stop server goldfish-test-setup
 
 # --- 3. The device pairs by itself at its next update check -------------------------------
@@ -373,6 +429,7 @@ wait_for_desktop device
 gui device goldfish-test-connect "goldfish-device-setup --page server --connect r12-01"
 sleep 15
 screenshot device device-setup-connect-dialog.png
+site_shot device connect-dialog
 gui_stop device goldfish-test-connect
 found=$(vm_ssh device "/usr/libexec/goldfish-server/goldfish-server-client discover 8")
 echo "$found" | jq . > "$artifacts/6-discover.json"
@@ -396,6 +453,7 @@ pass "Mit Server verbinden: the same code ${server_code} on both sides, a wrong 
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-server-on-device.png
+site_shot device device-connected
 gui_stop device goldfish-test-setup
 
 # --- 7. The app Schulserver, page Geraete -------------------------------------------------
@@ -409,6 +467,7 @@ gui server goldfish-test-app "/usr/libexec/goldfish-server/goldfish-server-app -
 for _ in $(seq 30); do vm_root server "test -s /root/app-report.json && test -s /root/app-export.csv" && break; sleep 2; done
 sleep 3
 screenshot server app-geraete.png
+site_shot server devices
 vm_root server "cat /root/app-report.json" > "$artifacts/7-app-report.json" || fail "the app wrote no report"
 vm_root server "cat /root/app-export.csv" > "$artifacts/7-app-export.csv" || fail "the app wrote no CSV export"
 gui_stop server goldfish-test-app
@@ -422,6 +481,7 @@ gui server goldfish-test-details "/usr/libexec/goldfish-server/goldfish-server-a
 for _ in $(seq 30); do vm_root server "test -s /root/app-details.json" && break; sleep 2; done
 sleep 3
 screenshot server app-geraete-details.png
+site_shot server device-details
 vm_root server "cat /root/app-details.json" > "$artifacts/7-app-details.json" || fail "the app wrote no report of the details"
 gui_stop server goldfish-test-details
 jq -e --arg mac "$dev_mac" --arg model "$dev_model" '(.details.Modell // .details.Model) == $model and ((.details["MAC-Adresse (Kabel)"] // .details["MAC address (cable)"]) == $mac)' \
@@ -481,6 +541,7 @@ device_status | jq -e '.last_error | test("Zwei Schulserver|Two school servers")
 gui device goldfish-test-setup "goldfish-device-setup --page server"
 sleep 10
 screenshot device device-setup-two-servers.png
+site_shot device two-servers
 gui_stop device goldfish-test-setup
 pass "two switched-on school servers with the key (r12-01, r13-01): the device pairs with neither and Device setup says \"$(device_status | jq -r .last_error)\" (device-setup-two-servers.png)"
 

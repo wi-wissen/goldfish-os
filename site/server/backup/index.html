@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/server/backup/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Backup of the school server – Goldfish OS</title>
+  <meta name="description" content="The backup of the school server of Goldfish OS: one file with the settings and the device list, created and restored in Device setup.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/server/backup/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/backup/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/backup/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/backup/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
+          <a href="../../de/server/backup/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1><em>Back up</em> the server.</h1>
+      <p class="lead">One file holds what the server distributes and which devices it knows. With it another device takes over its work.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
+          <li><a href="../../config/editor.html#en">Editor</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../../server/">Overview</a></li>
+          <li><a href="../../server/connect/">Set up, connect devices</a></li>
+          <li><a href="../../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/backup/" aria-current="page">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="steps" aria-labelledby="steps-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Step by step</span>
+          <h2 id="steps-title">Create and restore</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="create">
+            <div>
+              <h3>Create the backup</h3>
+              <p>On the server in <em>Device setup</em>, page <em>Server</em>, at the very bottom <em>Sicherung erstellen</em> (create backup) and choose a place, best a USB stick.</p>
+              <p><strong>The file holds the Wi-Fi password.</strong> Keep it as safe as the stick.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/backup-640.webp" data-zoom="server">
+                <img src="../../img/server/backup-640.webp" srcset="../../img/server/backup-480.webp 480w, ../../img/server/backup-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="180" loading="lazy" alt="Device setup on the server, page Server: at the bottom the group Sicherung (backup) with the buttons Sicherung erstellen and Aus Sicherung wiederherstellen.">
+              </a>
+              <figcaption>The group <em>Sicherung</em> at the bottom of the page <em>Server</em>.</figcaption>
+            </figure>
+          </li>
+          <li class="card text-only" id="restore">
+            <div>
+              <h3>Restore</h3>
+              <p>On the server that takes over: <em>Aus Sicherung wiederherstellen</em> (restore from backup), choose the file and confirm.</p>
+              <p>Its settings and its device list are replaced. The server's name, roles and code stay.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section fork" id="content" aria-labelledby="content-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Good to know</span>
+          <h2 id="content-title">What the file holds</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>In it</h3>
+            <p>The settings as the server distributes them, and the list of the connected devices.</p>
+          </div>
+          <div class="card">
+            <h3>Not in it</h3>
+            <p>The key from <code>server.json</code>, the server's name and its certificate. The admin password is not readable in it, only as a hash.</p>
+          </div>
+          <div class="card">
+            <h3>What for</h3>
+            <p>For the <a href="../../server/settings/#change">change to a new server</a>, and in case the server fails.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/server/backup/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
