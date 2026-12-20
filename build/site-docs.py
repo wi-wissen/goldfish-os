@@ -103,7 +103,7 @@ UI = {
         "editor_head": "Change it in the editor",
         "editor_intro": "Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.",
         "footer_licence": "Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.",
-        "footer_photo": 'Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).',
+        "footer_photo": 'Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.',
         "footer_privacy": "This website uses no cookies, no tracking and no external services.",
         "spec": "Specification", "other": "Deutsche Version",
         "readme_note": 'Technical details are in the <a href="' + REPO_URL + '#the-configuration-package">README on GitHub</a>.',
@@ -122,7 +122,7 @@ UI = {
         "editor_head": "Im Editor ändern",
         "editor_intro": "Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.",
         "footer_licence": "Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.",
-        "footer_photo": 'Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).',
+        "footer_photo": 'Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.',
         "footer_privacy": "Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.",
         "spec": "Spezifikation (Englisch)", "other": "English version",
         "readme_note": 'Technische Einzelheiten stehen in der <a href="' + REPO_URL + '#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).',
@@ -888,7 +888,7 @@ def page(lang, topic, title, description, h1, lead, body, editor=False, path=Non
         '  <div class="top">',
         '    <header class="wrap site-header">',
         '      <a class="brand" href="' + home + '" aria-label="' + ui["home"] + '">',
-        '        <img src="' + root + 'img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">',
+        '        <picture><source media="(max-width: 40rem)" srcset="' + root + 'img/mark.svg" width="44" height="44"><img src="' + root + 'img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>',
         "      </a>",
         '      <div class="header-links">',
         '        <nav class="site-nav" aria-label="' + ui["main_nav"] + '">',
@@ -898,11 +898,11 @@ def page(lang, topic, title, description, h1, lead, body, editor=False, path=Non
         '        <nav class="lang-switch" aria-label="' + ui["language"] + '">',
     ]
     if lang == "en":
-        head += ['          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>',
-                 '          <a href="' + rel(here, other) + '" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>']
+        head += ['          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>',
+                 '          <a href="' + rel(here, other) + '" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>']
     else:
-        head += ['          <a href="' + rel(here, other) + '" hreflang="en" lang="en" data-set-lang="en">English</a>',
-                 '          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>']
+        head += ['          <a href="' + rel(here, other) + '" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>',
+                 '          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>']
     head += [
         "        </nav>",
         "      </div>",
