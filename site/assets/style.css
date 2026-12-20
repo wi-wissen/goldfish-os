@@ -1671,3 +1671,293 @@ pre.code {
     display: none;
   }
 }
+
+/* ---------- Start page: classroom, school server, finder, operation ---------- */
+
+.hero .lead { max-width: 30em; }
+
+/* Feature sections: picture next to a short list */
+.feature-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 2rem 2.5rem;
+  align-items: start;
+}
+
+.feature-shot { margin: 0; }
+.feature-shot figcaption,
+.feature-more figcaption,
+.server-shots figcaption {
+  margin-top: 0.6rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.feature-list { margin: 0; }
+.feature-list > div {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+.feature-list > div:first-child { border-top: 0; padding-top: 0; }
+.feature-list dt {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.feature-list dd {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+.tags span {
+  padding: 0.15rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(245, 130, 31, 0.14);
+  color: var(--accent-text);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.feature-more {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 1.25rem;
+  margin-top: 2rem;
+  align-items: start;
+}
+.feature-more figure { margin: 0; }
+.feature-more .zoom img { aspect-ratio: 16 / 9; object-fit: cover; }
+
+.setup h3 { margin-bottom: 0.4rem; }
+.setup ol {
+  margin: 0 0 0.75rem;
+  padding-left: 1.3rem;
+  color: var(--muted);
+}
+.setup ol li::marker {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--accent-text);
+}
+.setup p { color: var(--muted); font-size: 0.98rem; }
+.setup .button { padding: 0.6rem 1.1rem; font-size: 0.95rem; }
+
+/* School server */
+.server-shots {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+  margin-bottom: 1.5rem;
+}
+.server-shots figure { margin: 0; }
+.server-shots .zoom img { background: var(--surface); }
+
+.server-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.server-cards .card {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.15s ease;
+}
+.server-cards .card:hover { transform: translateY(-2px); }
+.server-cards h3 {
+  font-size: 1.15rem;
+  margin-bottom: 0.35rem;
+}
+.server-cards h3::after {
+  content: " →";
+  color: var(--accent-text);
+}
+.server-cards p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+}
+
+/* Finder */
+.finder-form {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.5rem;
+}
+.finder-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.finder-form legend {
+  padding: 0;
+  margin-bottom: 0.6rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.chips label { position: relative; }
+.chips input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.chips span {
+  display: block;
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 650;
+  font-size: 0.98rem;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.chips label:hover span { border-color: var(--muted); }
+.chips input:checked + span {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--light);
+}
+.chips input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  .chips input:checked + span {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: var(--navy);
+  }
+}
+
+.answers {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+.answer { border-top: 6px solid var(--amber); }
+.answer h3 { font-size: 1.35rem; margin-bottom: 0.6rem; }
+.answer-lead { font-size: 1.06rem; margin: 0 0 0.75rem; }
+.answer-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: astep;
+}
+.answer-steps li {
+  counter-increment: astep;
+  position: relative;
+  padding: 0.6rem 0 0.6rem 2.75rem;
+  border-top: 1px solid var(--line);
+}
+.answer-steps li:first-child { border-top: 0; }
+.answer-steps li::before {
+  content: counter(astep);
+  position: absolute;
+  left: 0;
+  top: 0.55rem;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--amber);
+  color: var(--navy);
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+.answer-steps a {
+  white-space: nowrap;
+  font-size: 0.95rem;
+}
+.answer-steps a::before { content: "→ "; }
+.answer-note {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.answer-empty {
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+  border: 2px dashed var(--line);
+  box-shadow: none;
+  background: transparent;
+}
+
+/* Without JavaScript: no questions, every answer listed. */
+.finder-form,
+.finder-intro,
+.answer-empty { display: none; }
+.js .finder-form { display: grid; }
+.js .finder-intro { display: block; }
+.js .finder-nojs { display: none; }
+.js .answer-empty { display: block; }
+.js .answer { display: none; }
+.js .answer.is-shown { display: block; }
+
+
+
+/* Operation */
+.ops {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.ops h3 { font-size: 1.15rem; margin-bottom: 0.4rem; }
+.ops p { color: var(--muted); font-size: 0.98rem; }
+.ops p:last-child { margin-bottom: 0; }
+.ops a { font-size: 0.95rem; font-weight: 600; }
+
+@media (max-width: 60rem) {
+  .feature-grid { grid-template-columns: 1fr; }
+  .feature-more { grid-template-columns: 1fr 1fr; }
+  .feature-more .setup { grid-column: 1 / -1; }
+  .server-cards { grid-template-columns: 1fr 1fr; }
+  .ops { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 48rem) {
+  .feature-more,
+  .server-shots,
+  .server-cards,
+  .ops { grid-template-columns: 1fr; }
+  .answer-steps li { padding-left: 2.5rem; }
+  .answer-steps a { white-space: normal; }
+}
+.js .answer-empty[hidden] { display: none; }
+
+
+.answer-for {
+  margin: 0 0 0.25rem;
+  color: var(--accent-text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.answer-steps a + a { margin-left: 0.6rem; }
+.answer h3 em { font-style: normal; }
+
+/* Strip pictures of other sizes are cut to the strip's 16:9 from the top. */
+.strip .zoom img {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: top left;
+}
