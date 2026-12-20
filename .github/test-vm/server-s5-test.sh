@@ -25,7 +25,7 @@
 #      root only, certificate with the principal goldfish-classroom valid
 #      until midnight, polkit rule in /run; before, polkit asks
 #   4. the app Klassenraum on r12-02, opened without the admin password,
-#      shows r12-03 and locks it (a click on "Alle sperren") through the
+#      shows r12-03 and locks it (a click on Bildschirme in the pane) through the
 #      certificate; the cover is on r12-03's screen; unlocked again
 #   5. sign-out ends the permission: key, certificate and rule are gone, the
 #      app's connection to r12-03 ends, polkit asks again
@@ -272,21 +272,22 @@ site_shot device klassenraum-lehrerin
 site_wallpaper server device
 site_wallpaper second device
 [ "$(s5_connected)" = "b true" ] || fail "the app on r12-02 did not connect to r12-03 (klassenraum-lehrerin.png)"
-s5_click_text device sperren s5-4-before-lock.png || fail "the button \"Alle sperren\" was not found (s5-4-before-lock.png)"
+# The row Bildschirme in the pane Alle Geräte switches the lock of the room.
+s5_click_text device Bildschirme s5-4-before-lock.png || fail "the row Bildschirme of the pane Alle Geräte was not found (s5-4-before-lock.png)"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b true" ] && break; sleep 1; done
-[ "$(s5_locked)" = "b true" ] || fail "r12-03 is not locked after \"Alle sperren\" in the app"
+[ "$(s5_locked)" = "b true" ] || fail "r12-03 is not locked after the switch Bildschirme in the app"
 sleep 3
 s5_wake second
 screenshot second pupil-gesperrt.png
 site_shot second pupil-gesperrt
-s5_click_text device entsperren s5-4-before-unlock.png || fail "the button \"Alle entsperren\" was not found"
+s5_click_text device Bildschirme s5-4-before-unlock.png || fail "the row Bildschirme was not found to unlock (s5-4-before-unlock.png)"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b false" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b false" ] || fail "r12-03 is not unlocked again"
 vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroo[m]'" > "$artifacts/s5-4-pupil-ssh.txt" 2>&1 || true
 grep -q "ED25519-CERT.*CA ED25519 ${school_fp}" "$artifacts/s5-4-pupil-ssh.txt" ||
     vm_root second "journalctl --disk-usage; journalctl --list-boots --no-pager | tail -n 3; journalctl -b --no-pager -o short-monotonic | grep -i 'ssh\|classroom' | tail -n 60" >> "$artifacts/s5-4-pupil-ssh.txt" 2>&1 || true
 grep -q "ED25519-CERT.*CA ED25519 ${school_fp}" "$artifacts/s5-4-pupil-ssh.txt" || fail "r12-03 did not accept the app's connection with the certificate (s5-4-pupil-ssh.txt)"
-pass "Klassenraum on r12-02, started without the admin password, connected to r12-03 with the certificate and locked it with \"Alle sperren\" (cover on r12-03), then unlocked it (klassenraum-lehrerin.png, pupil-gesperrt.png, s5-4-pupil-ssh.txt)"
+pass "Klassenraum on r12-02, started without the admin password, connected to r12-03 with the certificate and locked it with the switch Bildschirme (cover on r12-03), then unlocked it (klassenraum-lehrerin.png, pupil-gesperrt.png, s5-4-pupil-ssh.txt)"
 
 # --- 5. Sign-out ends the permission --------------------------------------------------------
 
@@ -480,13 +481,13 @@ s5_app_wait '.ready == true' || fail "the admin password did not open Klassenrau
 for _ in $(seq 30); do [ "$(s5_connected)" = "b true" ] && break; sleep 2; done
 [ "$(s5_connected)" = "b true" ] || fail "Klassenraum opened with the admin password did not connect to r12-03"
 sleep 5
-s5_click_text device sperren klassenraum-admin-server-aus.png || fail "the button \"Alle sperren\" was not found (klassenraum-admin-server-aus.png)"
+s5_click_text device Bildschirme klassenraum-admin-server-aus.png || fail "the row Bildschirme of the pane Alle Geräte was not found (klassenraum-admin-server-aus.png)"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b true" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b true" ] || fail "r12-03 is not locked by the app opened with the admin password"
 sleep 3
 s5_wake second
 screenshot second pupil-gesperrt-server-aus.png
-s5_click_text device entsperren s5-8-before-unlock.png || fail "the button \"Alle entsperren\" was not found"
+s5_click_text device Bildschirme s5-8-before-unlock.png || fail "the row Bildschirme was not found to unlock (s5-8-before-unlock.png)"
 for _ in $(seq 15); do [ "$(s5_locked)" = "b false" ] && break; sleep 1; done
 [ "$(s5_locked)" = "b false" ] || fail "r12-03 is not unlocked again"
 vm_root second "journalctl -b --no-pager -o cat | grep 'Accepted publickey for goldfish-classroo[m]' | tail -n 3" > "$artifacts/s5-8-pupil-ssh.txt" 2>&1 || true
