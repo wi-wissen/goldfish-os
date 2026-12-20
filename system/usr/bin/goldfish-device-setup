@@ -56,7 +56,7 @@ password. Passwords travel on stdin and are never written to a file.
 --page opens a page; --read-stick opens the page USB stick with DIR as the
 stick's drive instead of a plugged-in stick (VM test); --stick-off switches
 the rows of these topics off there, and --confirm presses its "Apply" once
-the page is shown (VM test). With GOLDFISH_SETUP_REPORT set to a file name,
+the page shows a stick with files (VM test). With GOLDFISH_SETUP_REPORT set to a file name,
 the window writes what it shows after applying (the visible page and the
 titles of its groups and rows, as JSON) to that file (VM test); with
 GOLDFISH_STICK_REPORT set, it writes what the page USB stick shows (the
@@ -338,10 +338,6 @@ class SetupWindow(Adw.ApplicationWindow):
         self.build()
         if self.change_to:
             GLib.timeout_add(500, lambda: self.check_new_server(self.change_to) and False)
-        if self.confirm:
-            # VM test (--confirm): "Apply" on the page USB stick, once it is shown.
-            self.confirm = False
-            GLib.timeout_add(1500, lambda: self.apply_stick() and False)
 
     def authorize(self, _button=None):
         """Other accounts than admin: ask for the admin password first (pkexec,
@@ -1396,6 +1392,10 @@ class SetupWindow(Adw.ApplicationWindow):
             box.add(self.stick_button)
             page.add(box)
             self.update_stick_button()
+            if self.confirm:
+                # VM test (--confirm): "Apply", once the page shows a stick with files.
+                self.confirm = False
+                GLib.timeout_add(1500, lambda: self.apply_stick() and False)
         self.stick_stack.add_named(page, "stick")
         self.stick_stack.set_visible_child_name("stick")
         self.write_stick_report()
