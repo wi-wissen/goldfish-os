@@ -25,7 +25,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
-        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../../img/mark.svg" width="44" height="44"><img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
@@ -33,15 +33,15 @@
           <a href="../../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../../server/accounts/" hreflang="en" lang="en" data-set-lang="en">English</a>
-          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+          <a href="../../../server/accounts/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1>Konten und <em>Passwörter</em>.</h1>
-      <p class="lead">Der Schulserver führt die Konten der Schule selbst. Schüler:innen und Lehrer:innen melden sich damit an jedem Gerät bei ihren Dateien an.</p>
+      <p class="lead">Der Schulserver führt die Konten der Schule. Mit ihrem Konto melden sich Schüler:innen und Lehrer:innen an jedem Gerät in Meine Dateien an.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -106,7 +106,7 @@
           <li class="card" id="import">
             <div>
               <h3>Eine Liste importieren</h3>
-              <p>In der App <strong>Schulserver</strong>, Seite <em>Konten</em>, auf <em>Importieren</em> klicken und eine CSV-Datei wählen: Spalten <code>vorname</code>, <code>nachname</code>, <code>rolle</code>, dazu nach Wunsch <code>klasse</code> und <code>gruppen</code>.</p>
+              <p>In der App <strong>Schulserver</strong> die Seite <em>Konten</em> öffnen. Auf <em>Importieren</em> klicken und eine CSV-Datei wählen. Die Datei braucht die Spalten <code>vorname</code>, <code>nachname</code> und <code>rolle</code>. Die Spalten <code>klasse</code> und <code>gruppen</code> sind freiwillig.</p>
               <p>Die Vorschau zeigt, wer neu ist und was sich ändert. Erst <em>Übernehmen</em> legt die Konten an.</p>
             </div>
             <figure class="shot">
@@ -119,8 +119,8 @@
           <li class="card" id="list">
             <div>
               <h3>Die Konten der Schule</h3>
-              <p>Die Seite <em>Konten</em> zeigt alle mit Benutzername, Rolle und Gruppen. <em>Konto anlegen</em> legt ein einzelnes Konto von Hand an.</p>
-              <p>Fehlt jemand beim nächsten Import, bleibt das Konto, wird gesperrt oder gelöscht: Das wählt der Admin in der Vorschau.</p>
+              <p>Die Seite <em>Konten</em> zeigt alle Konten mit Benutzername, Rolle und Gruppen. <em>Konto anlegen</em> legt ein einzelnes Konto an.</p>
+              <p>Fehlt ein Konto beim nächsten Import, wählt der Admin in der Vorschau: behalten, sperren oder löschen.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/accounts-920.webp" data-zoom="server">
@@ -132,8 +132,8 @@
           <li class="card" id="passwords">
             <div>
               <h3>Die Passwortliste austeilen</h3>
-              <p><em>Passwortliste</em> zeigt die Erstpasswörter, für die ganze Schule oder eine Klasse, zum Drucken oder als CSV-Datei.</p>
-              <p>Ein Erstpasswort ist ein deutsches Wort und gilt für genau eine Anmeldung.</p>
+              <p>Auf <em>Passwortliste</em> klicken. Die Liste zeigt die Erstpasswörter der ganzen Schule oder einer Klasse. Sie lässt sich drucken oder als CSV-Datei speichern.</p>
+              <p>Ein Erstpasswort ist ein deutsches Wort. Es gilt für genau eine Anmeldung.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/password-list-800.webp" data-zoom="server">
@@ -156,7 +156,7 @@
           <li class="card" id="first">
             <div>
               <h3>Mit dem Erstpasswort anmelden</h3>
-              <p>Auf einem verbundenen Gerät <strong>Meine Dateien</strong> öffnen, Benutzername und Erstpasswort eingeben.</p>
+              <p>Auf einem verbundenen Gerät <strong>Meine Dateien</strong> öffnen. Benutzername und Erstpasswort eingeben und auf <em>Anmelden</em> klicken.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../../img/server/sign-in-536.webp" data-zoom="server">
@@ -168,7 +168,7 @@
           <li class="card" id="new">
             <div>
               <h3>Ein eigenes Passwort wählen</h3>
-              <p>Gleich danach fragt das Fenster nach einem neuen Passwort, zweimal, mindestens 8 Zeichen.</p>
+              <p>Danach fragt das Fenster nach einem neuen Passwort. Es braucht mindestens 8 Zeichen und wird zweimal eingegeben.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../../img/server/new-password-536.webp" data-zoom="server">
@@ -180,7 +180,7 @@
           <li class="card" id="change">
             <div>
               <h3>Später ändern</h3>
-              <p>Im Menü neben der Uhr, beim eigenen Benutzernamen: <em>Passwort ändern</em>.</p>
+              <p>Neben der Uhr auf den eigenen Benutzernamen klicken, dann auf <em>Passwort ändern</em>.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../../img/server/password-change-516.webp" data-zoom="server">
@@ -203,8 +203,8 @@
           <li class="card" id="reset">
             <div>
               <h3>Passwort neu setzen</h3>
-              <p>Als Lehrer:in in <em>Meine Dateien</em> anmelden und die App <strong>Schulserver</strong> öffnen: Sie zeigt nur die Schüler:innen, die eigenen Gruppen zuerst.</p>
-              <p><em>Passwort neu setzen</em> zeigt ein neues Wort. Es gilt für eine Anmeldung, bis Mitternacht.</p>
+              <p>Als Lehrer:in in <em>Meine Dateien</em> anmelden und die App <strong>Schulserver</strong> öffnen. Sie zeigt nur die Schüler:innen, die eigenen Gruppen zuerst.</p>
+              <p>Neben dem Namen auf <em>Passwort neu setzen</em> klicken. Die App zeigt ein neues Passwort. Es gilt für eine Anmeldung und nur bis Mitternacht.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/teacher-mode-900.webp" data-zoom="server">
@@ -215,7 +215,7 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Fünf falsche Passwörter sperren ein Konto für fünf Minuten, nur auf diesem Gerät. Ein neu gesetztes Passwort hebt die Sperre sofort auf. Jedes Neusetzen wird auf dem Server protokolliert.</p>
+          <p>Nach fünf falschen Passwörtern ist das Konto auf diesem Gerät fünf Minuten gesperrt. Ein neu gesetztes Passwort hebt die Sperre sofort auf. Der Schulserver protokolliert jedes Neusetzen.</p>
         </div>
         <p class="note">Weiter: <a href="../../../de/server/folders/">Ordner und Dateien</a></p>
       </div>
@@ -232,7 +232,7 @@
           </picture>
         </a>
         <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
-        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
       </div>
       <ul>

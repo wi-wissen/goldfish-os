@@ -25,7 +25,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
-        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../../img/mark.svg" width="44" height="44"><img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
@@ -33,15 +33,15 @@
           <a href="../../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../../classroom/show/" hreflang="en" lang="en" data-set-lang="en">English</a>
-          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+          <a href="../../../classroom/show/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1>Bildschirm <em>zeigen</em>.</h1>
-      <p class="lead">Der Lehrerrechner zeigt seinen Bildschirm auf den Geräten des Raums: im Vollbild oder im Fenster, allen oder einem Gerät. Nur Bild, kein Ton.</p>
+      <p class="lead">Der Lehrerrechner zeigt seinen Bildschirm auf allen Geräten des Raums oder auf einem, im Vollbild oder im Fenster. Übertragen wird nur das Bild, kein Ton.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -102,13 +102,14 @@
           <span class="eyebrow">Am Lehrerrechner</span>
           <h2 id="show-title">Zeigen und beenden</h2>
         </div>
-        <p>In der App <a href="../../../de/classroom/">Klassenraum</a>. Gezeigt wird der ganze Bildschirm des Lehrerrechners, auch die App Klassenraum selbst.</p>
+        <p>Die App <a href="../../../de/classroom/">Klassenraum</a> öffnen. Gezeigt wird der ganze Bildschirm des Lehrerrechners, auch die App Klassenraum selbst.</p>
         <ol class="install-steps">
           <li class="card" id="show-start">
             <div>
               <h3>Zeigen <span class="optional">Alle oder eines</span></h3>
-              <p>Rechts in <strong>Alle Geräte</strong>: unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen, dann <strong>Bildschirm zeigen</strong>. Die Wahl gilt bis zum Abmelden.</p>
-              <p>Für ein einzelnes Gerät: <strong>Bildschirm zeigen</strong> oder <strong>Im Fenster zeigen</strong> im Menü seiner Kachel. In einem schmalen Fenster stehen die Einträge oben im Menü <strong>Geräte</strong>.</p>
+              <p>Rechts in der Leiste <strong>Alle Geräte</strong> unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen. Dann auf <strong>Bildschirm zeigen</strong> klicken. Die Wahl gilt bis zum Abmelden.</p>
+              <p>Für ein einzelnes Gerät im Menü seiner Kachel auf <strong>Bildschirm zeigen</strong> oder <strong>Im Fenster zeigen</strong> klicken.</p>
+              <p>In einem schmalen Fenster stehen die Einträge oben im Menü <strong>Geräte</strong>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/classroom/show-sidebar-1276.webp" data-zoom="server">
@@ -120,8 +121,9 @@
           <li class="card" id="show-end">
             <div>
               <h3>Beenden</h3>
-              <p>Beim Start wird die App minimiert, damit die Klasse die Kacheln nicht sieht. Solange gezeigt wird, steht unten in der Taskleiste orange <strong>Bildschirm wird gezeigt</strong>; die Kacheln der Geräte tragen ein Zeichen.</p>
-              <p>Ein Klick darauf und <strong>Zeigen beenden</strong> hört auf, ebenso <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, das dort während des Zeigens als Einziges unter <em>Zeigen</em> steht. Die App schließen, abmelden oder neu starten beendet es auch.</p>
+              <p>Beim Zeigen wird die App minimiert. So sieht die Klasse die Kacheln nicht. In der Taskleiste steht orange <strong>Bildschirm wird gezeigt</strong>. Die Kacheln der Geräte tragen ein Zeichen.</p>
+              <p>Zum Beenden in der Taskleiste auf <strong>Bildschirm wird gezeigt</strong> klicken, dann auf <strong>Zeigen beenden</strong>. <strong>Zeigen beenden</strong> steht auch in der Leiste <em>Alle Geräte</em> unter <em>Zeigen</em>.</p>
+              <p>Das Zeigen endet auch, wenn die App geschlossen wird, beim Abmelden und beim Neustart.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/classroom/show-indicator-menu-740.webp" data-zoom="server">
@@ -137,7 +139,7 @@
     <section class="page-section" id="pupils" aria-labelledby="pupils-title">
       <div class="wrap">
         <div class="section-head">
-          <span class="eyebrow">Am Schülergerät</span>
+          <span class="eyebrow">Auf den Geräten der Klasse</span>
           <h2 id="pupils-title">Was Schüler:innen sehen</h2>
         </div>
         <div class="next-steps">
@@ -145,24 +147,24 @@
             <h3>Vollbild</h3>
             <figure class="shot">
               <a class="zoom" href="../../../img/classroom/show-fullscreen-1920.webp" data-zoom="server">
-                <img src="../../../img/classroom/show-fullscreen-800.webp" srcset="../../../img/classroom/show-fullscreen-480.webp 480w, ../../../img/classroom/show-fullscreen-800.webp 800w, ../../../img/classroom/show-fullscreen-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="Schülergerät: Der ganze Bildschirm zeigt den Bildschirm des Lehrerrechners.">
+                <img src="../../../img/classroom/show-fullscreen-800.webp" srcset="../../../img/classroom/show-fullscreen-480.webp 480w, ../../../img/classroom/show-fullscreen-800.webp 800w, ../../../img/classroom/show-fullscreen-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="Gerät der Klasse: Der ganze Bildschirm zeigt den Bildschirm des Lehrerrechners.">
               </a>
               <figcaption>Der Bildschirm des Lehrerrechners füllt den Bildschirm.</figcaption>
             </figure>
-            <p>Wie beim Sperren: Maus und Tastatur ruhen, schließen geht nicht. Danach ist alles wie vorher; ein gesperrtes Gerät ist wieder gesperrt.</p>
+            <p>Maus und Tastatur reagieren nicht, wie beim Sperren. Das Bild lässt sich nicht schließen. Danach ist alles wie vorher. Ein gesperrtes Gerät ist wieder gesperrt.</p>
           </div>
           <div class="card">
             <h3>Fenster</h3>
             <figure class="shot">
               <a class="zoom" href="../../../img/classroom/show-window-1920.webp" data-zoom="server">
-                <img src="../../../img/classroom/show-window-800.webp" srcset="../../../img/classroom/show-window-480.webp 480w, ../../../img/classroom/show-window-800.webp 800w, ../../../img/classroom/show-window-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="Schülergerät: Ein Fenster mit dem Titel Lehrerrechner zeigt den Bildschirm des Lehrerrechners, daneben die eigene Arbeit.">
+                <img src="../../../img/classroom/show-window-800.webp" srcset="../../../img/classroom/show-window-480.webp 480w, ../../../img/classroom/show-window-800.webp 800w, ../../../img/classroom/show-window-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="Gerät der Klasse: Ein Fenster mit dem Titel Lehrerrechner zeigt den Bildschirm des Lehrerrechners, daneben die eigene Arbeit.">
               </a>
               <figcaption>Das Fenster <em>Lehrerrechner</em>.</figcaption>
             </figure>
-            <p>Ein Fenster zum Verschieben, Vergrößern, Verkleinern und Schließen, neben der eigenen Arbeit. Wer es schließt, bekommt es beim nächsten Zeigen wieder.</p>
+            <p>Das Fenster steht neben der eigenen Arbeit. Es lässt sich verschieben, vergrößern, verkleinern und schließen. Beim nächsten Zeigen öffnet es sich wieder.</p>
           </div>
         </div>
-        <p class="note">Übertragen wird nur, was sich ändert, über die Verbindung der App Klassenraum; ein Schülergerät kann das Zeigen nicht selbst starten. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.</p>
+        <p class="note">Übertragen wird nur, was sich auf dem Bildschirm ändert. Das Zeigen läuft über die Verbindung der App Klassenraum. Ein Gerät der Klasse kann das Zeigen nicht starten. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.</p>
       </div>
     </section>
   </main>
@@ -177,7 +179,7 @@
           </picture>
         </a>
         <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
-        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
       </div>
       <ul>

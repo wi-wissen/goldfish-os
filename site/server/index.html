@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>School server – Goldfish OS</title>
-  <meta name="description" content="The school server of Goldfish OS: one device of the school that knows the others, hands them their settings and caches updates. Optional.">
+  <meta name="description" content="The school server of Goldfish OS is one device of the school. It knows the other devices, distributes the settings and caches updates. Optional.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/server/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/">
@@ -25,7 +25,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../" aria-label="Goldfish OS home">
-        <img src="../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../img/mark.svg" width="44" height="44"><img src="../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -33,15 +33,15 @@
           <a href="../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../de/server/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../de/server/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1>The <em>school server</em>.</h1>
-      <p class="lead">One Goldfish device of the school knows all the others, hands them their settings and keeps updates in the building. Optional: without it every device works as before.</p>
+      <p class="lead">The school server is one Goldfish device of the school. It knows all the other devices, distributes the settings and keeps updates ready. Without a school server every device works as before.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -102,32 +102,32 @@
           <span class="eyebrow">Two roles</span>
           <h2 id="roles-title">One switch per role</h2>
         </div>
-        <p>Both roles are switches in <em>Device setup</em> of the account <code>admin</code>, page <em>Server</em>. Any Goldfish device can take them; there is no separate installation.</p>
+        <p>Sign in as <code>admin</code> and open <em>Device setup</em>. On the page <em>Server</em> each role has a switch. Any Goldfish device can take both roles. There is no separate installation.</p>
         <ol class="install-steps">
           <li class="card" id="role-server">
             <div>
-              <h3>Schulserver, the school server <span class="optional">One per school</span></h3>
-              <p>Keeps the list of all devices, distributes the settings and knows the caches.</p>
-              <p>Best a device that is always on and connected by cable. It belongs in a locked room: accounts and files lie unencrypted on its disk.</p>
+              <h3>School server <span class="optional">One per school</span></h3>
+              <p>The school server keeps the list of all devices, distributes the settings and knows the caches.</p>
+              <p>Choose a device that is always on and connected by cable. It belongs in a locked room. Accounts and files are unencrypted on its disk.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/server/overview-server-1176.webp" data-zoom="server">
                 <img src="../img/server/overview-server-800.webp" srcset="../img/server/overview-server-480.webp 480w, ../img/server/overview-server-800.webp 800w, ../img/server/overview-server-1176.webp 1176w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="623" loading="lazy" alt="Device setup, page Server: the switch Schulserver is on, below it the code to compare, the group of connected devices and the backup.">
               </a>
-              <figcaption>The switch <em>Schulserver</em> is on.</figcaption>
+              <figcaption>The switch <em>School server</em> (Schulserver) is on.</figcaption>
             </figure>
           </li>
           <li class="card" id="role-cache">
             <div>
-              <h3>Updates zwischenspeichern, the cache <span class="optional">About one per room</span></h3>
-              <p>Keeps the system and the apps ready for the other devices. Every update comes from the internet only once.</p>
-              <p>Works with and without a school server.</p>
+              <h3>Cache updates <span class="optional">About one per room</span></h3>
+              <p>A cache downloads the system and the apps from the internet once. The other devices get them from it.</p>
+              <p>This works with and without a school server.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/server/overview-cache-1176.webp" data-zoom="server">
                 <img src="../img/server/overview-cache-800.webp" srcset="../img/server/overview-cache-480.webp 480w, ../img/server/overview-cache-800.webp 800w, ../img/server/overview-cache-1176.webp 1176w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="623" loading="lazy" alt="Device setup, page Server: the switch Updates zwischenspeichern is on, below it how much space is used.">
               </a>
-              <figcaption>The switch <em>Updates zwischenspeichern</em> is on.</figcaption>
+              <figcaption>The switch <em>Cache updates</em> (Updates zwischenspeichern) is on.</figcaption>
             </figure>
           </li>
         </ol>
@@ -147,7 +147,7 @@
           </div>
           <div class="card">
             <h3><a href="../server/settings/">Distribute settings, change server</a></h3>
-            <p>Change Wi-Fi, apps, desktop and the admin password once on the server, for all devices. And move with all of them to a new server.</p>
+            <p>Change Wi-Fi, apps, desktop and the admin password once on the school server, for all devices. Move with all devices to a new school server.</p>
           </div>
           <div class="card">
             <h3><a href="../server/cache/">Cache updates</a></h3>
@@ -163,11 +163,11 @@
           </div>
           <div class="card">
             <h3><a href="../server/folders/">Folders and files</a></h3>
-            <p>Own folder, group folders and school folder on the server: who sees what, who may write, how much space is used.</p>
+            <p>Own folder, group folders and school folder on the school server: who sees what, who may write, how much space is used.</p>
           </div>
           <div class="card">
             <h3><a href="../server/classroom/">Classroom by sign-in, switching devices</a></h3>
-            <p>Teachers open the classroom management with their sign-in, without the admin password. The admin switches devices on and off from the list.</p>
+            <p>Teachers open the app Classroom with their sign-in, without the admin password. The admin switches devices on and off in the device list.</p>
           </div>
           <div class="card">
             <h3><a href="../server/beste-schule/">Import from beste.schule</a></h3>
@@ -175,10 +175,10 @@
           </div>
           <div class="card">
             <h3><a href="../server/backup/">Backup</a></h3>
-            <p>Save accounts, groups, settings, the device list and, if wanted, all files into one file and restore them on a server.</p>
+            <p>Save accounts, groups, settings, the device list and, if wanted, all files into one file and restore them on a school server.</p>
           </div>
         </div>
-        <p class="note">The screenshots come from the automatic test in virtual machines; all names are invented. Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#serverjson">README on GitHub</a>.</p>
+        <p class="note">The screenshots come from the automatic test in virtual machines. All names are invented. Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#serverjson">README on GitHub</a>.</p>
       </div>
     </section>
   </main>
@@ -193,7 +193,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>

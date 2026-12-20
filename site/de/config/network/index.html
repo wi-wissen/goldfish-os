@@ -28,7 +28,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
-        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../../img/mark.svg" width="44" height="44"><img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
@@ -36,8 +36,8 @@
           <a href="../../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../../config/network/" hreflang="en" lang="en" data-set-lang="en">English</a>
-          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+          <a href="../../../config/network/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
@@ -106,8 +106,8 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Das WLAN, mit dem sich die Geräte verbinden: WPA2 oder WPA3 Personal (ein Passwort für alle) oder ein offenes Netz. WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) wird nicht unterstützt.</p>
-          <p>Das WLAN-Passwort steht in dieser Datei, beim Netz, zu dem es gehört. Ohne <code>password</code> fragt der Installer auf jedem Gerät danach. <strong>Mit dem Passwort enthält die Datei ein Geheimnis: den Stick sicher aufbewahren.</strong> Das Gerät behält seine Kopie der Datei ohne das Passwort; das Passwort steht nur in der WLAN-Verbindung, die nur das System lesen kann. Ein Gerät mit TPM 2.0 speichert es verschlüsselt, eine ausgebaute Festplatte verrät es also nicht.</p>
+          <p>Die Datei nennt das WLAN, mit dem sich die Geräte verbinden. Es geht WPA2 oder WPA3 Personal, also ein Passwort für alle, oder ein offenes WLAN. Ein WLAN mit eigenem Benutzernamen pro Person (802.1X, „Enterprise“) geht nicht.</p>
+          <p>Das WLAN-Passwort steht in dieser Datei. Ohne <code>password</code> fragt der Installer auf jedem Gerät danach. <strong>Mit dem Passwort ist die Datei geheim. Den Stick sicher aufbewahren.</strong> Das Gerät behält seine Kopie der Datei ohne das Passwort. Das Passwort steht nur in der WLAN-Verbindung, und die kann nur das System lesen. Ein Gerät mit TPM 2.0 speichert das Passwort verschlüsselt. Eine ausgebaute Festplatte verrät es dann nicht.</p>
           <p class="without"><b>Ohne die Datei:</b> Nur Netzwerkkabel (ebenso ohne <code>wifi</code>).</p>
         </div>
       </div>
@@ -153,7 +153,7 @@
   }
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="network"></div>
       </div>
     </section>
@@ -200,7 +200,7 @@
           </picture>
         </a>
         <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
-        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
       </div>
       <ul>

@@ -25,7 +25,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../" aria-label="Goldfish OS home">
-        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -33,15 +33,15 @@
           <a href="../../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../../de/server/beste-schule/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/server/beste-schule/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1>Import from <em>beste.schule</em>.</h1>
-      <p class="lead">The school's accounts come from beste.schule with a few clicks. You need an account there with the role Schulleitung or Admin.</p>
+      <p class="lead">The school server takes the school's accounts from beste.schule. For that you need an account in beste.schule with the role Schulleitung or Admin.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -107,8 +107,8 @@
           <li class="card" id="open">
             <div>
               <h3>Open the import</h3>
-              <p>On the school server in the app <strong>Schulserver</strong>, page <em>Konten</em>: <em>Importieren</em>, then <em>beste.schule</em> at the top and <em>Anmelden …</em> (sign in).</p>
-              <p>If the dialog shows a field <em>Client-ID</em>, the school needs <a href="#client">a client of its own</a>, once.</p>
+              <p>On the school server open the page <em>Konten</em> in the app <strong>School server</strong> (Schulserver). Click <em>Importieren</em>, choose <em>beste.schule</em> at the top and click <em>Sign in …</em> (Anmelden …).</p>
+              <p>If the dialog shows the field <em>Client-ID</em>, the school needs <a href="#client">a client of its own</a>, once.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/bs-sign-in-790.webp" data-zoom="server">
@@ -120,8 +120,8 @@
           <li class="card" id="allow">
             <div>
               <h3>Allow it in the browser</h3>
-              <p>The browser opens beste.schule. Sign in; below it only <em>Lesezugriff auf die API</em> (read access) may be listed. Then <em>Erlauben</em> (allow).</p>
-              <p>At <em>Anmeldung erfolgreich</em> close the browser.</p>
+              <p>The browser opens beste.schule. Sign in there. beste.schule asks whether the client may have access. Only <em>Lesezugriff auf die API</em> (read access) may be listed. Then click <em>Erlauben</em> (allow).</p>
+              <p>When the browser shows <em>Anmeldung erfolgreich</em>, close the browser.</p>
             </div>
             <div>
               <figure class="shot">
@@ -141,7 +141,7 @@
           <li class="card" id="preview">
             <div>
               <h3>Check the preview, apply</h3>
-              <p>The app shows who is new, who changed and who is no longer in beste.schule. Only <em>Übernehmen</em> (apply) changes anything.</p>
+              <p>The app shows who is new, who changed and who is no longer in beste.schule. Only a click on <em>Apply</em> (Übernehmen) changes anything on the school server.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/bs-preview-790.webp" data-zoom="server">
@@ -153,8 +153,8 @@
           <li class="card" id="again">
             <div>
               <h3>Import again later</h3>
-              <p>The server recognises persons and groups by their number in beste.schule: whoever was renamed keeps account and files; a renamed class keeps its folder.</p>
-              <p>For accounts that are missing choose at the bottom: <em>behalten</em> (keep), <em>sperren</em> (lock) or <em>löschen</em> (delete).</p>
+              <p>The school server recognises persons and groups by their number in beste.schule. Whoever was renamed keeps account and files. A renamed class keeps its folder.</p>
+              <p>For accounts that are no longer in beste.schule choose at the bottom: <em>behalten</em> (keep), <em>sperren</em> (lock) or <em>löschen</em> (delete).</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/bs-next-year-790.webp" data-zoom="server">
@@ -166,14 +166,14 @@
           <li class="card" id="next-year">
             <div>
               <h3>Tidy up in the new school year</h3>
-              <p>In beste.schule all groups are new in a new school year. The old ones are listed with the size of their folders, <em>löschen</em> (delete) is chosen; that frees space. The folders stay on the server for another 30 days.</p>
-              <p>A group set to <em>behalten</em> (keep) stays; if a new group has its name, it is then called <em>5a alt</em>, for example.</p>
+              <p>In a new school year all groups in beste.schule are new. The old groups are listed, each with the size of its folder. For them <em>löschen</em> (delete) is preselected. That frees space. The folders stay on the school server for another 30 days.</p>
+              <p>A group set to <em>behalten</em> (keep) stays. If a new group has the same name, the old one is then called <em>5a alt</em>, for example.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/bs-old-groups-790.webp" data-zoom="server">
                 <img src="../../img/server/bs-old-groups-790.webp" srcset="../../img/server/bs-old-groups-480.webp 480w, ../../img/server/bs-old-groups-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="720" loading="lazy" alt="The list of the groups that are no longer in the source: Alle at the top, below it every old group with its kind and folder size and the choice löschen.">
               </a>
-              <figcaption>Old groups: delete is chosen.</figcaption>
+              <figcaption>Old groups: <em>löschen</em> is preselected.</figcaption>
             </figure>
           </li>
         </ol>
@@ -189,19 +189,19 @@
         <div class="next-steps">
           <div class="card">
             <h3>Taken over</h3>
-            <p>First name, last name and groups of pupils and teachers. The main class becomes the class, every group gets its folder.</p>
+            <p>The school server takes first name, last name and groups of pupils and teachers. The main class becomes the class. Every group gets a folder.</p>
           </div>
           <div class="card">
             <h3>Not taken over</h3>
-            <p>Phone numbers, e-mail addresses, birthdays and tags. The server drops them at once and never stores them.</p>
+            <p>The school server does not take phone numbers, e-mail addresses, birthdays and tags. It drops them at once and never stores them.</p>
           </div>
           <div class="card">
             <h3>The access</h3>
-            <p>The server only reads and does not keep the access. To withdraw it in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>
+            <p>The school server only reads and does not keep the access. You can withdraw the access in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>
           </div>
         </div>
         <div class="callout">
-          <p>An ordinary teacher account sees only its own classes. The app refuses it, because the import would otherwise treat everyone else as gone.</p>
+          <p>A teacher's account without the role Schulleitung or Admin sees only its own classes. The app refuses such an account. Otherwise the import would treat everyone else as gone.</p>
         </div>
       </div>
     </section>
@@ -256,7 +256,7 @@
           <li class="card" id="id">
             <div>
               <h3>Enter the Client-ID</h3>
-              <p>Click <em>Erstellen</em> and enter the number from the column <em>Client-ID</em> into the app's field. It is not a secret; the app keeps it.</p>
+              <p>Click <em>Erstellen</em>. Enter the number from the column <em>Client-ID</em> into the app's field. The Client-ID is not secret. The app keeps it.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/bs-client-id-1200.webp" data-zoom="server">
@@ -267,7 +267,7 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Do not use a <em>Personal Access Token</em> of the same page: it allows reading and writing and is valid for a long time.</p>
+          <p>Do not use a <em>Personal Access Token</em> from the same page. It allows reading and writing and is valid for a long time.</p>
         </div>
         <p class="note">Next: <a href="../../server/backup/">Backup</a></p>
       </div>
@@ -284,7 +284,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>

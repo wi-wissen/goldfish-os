@@ -28,7 +28,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
-        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../../img/mark.svg" width="44" height="44"><img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
@@ -36,8 +36,8 @@
           <a href="../../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../../config/apps/" hreflang="en" lang="en" data-set-lang="en">English</a>
-          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+          <a href="../../../config/apps/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
@@ -107,8 +107,8 @@
         </div>
         <div class="card prose">
           <p>Jedes Gerät installiert beim ersten Start die <a href="#default">Standardliste der Apps</a> weiter unten. <code>apps.json</code> ändert diese Liste für die Geräte dieses Sticks, auf eine von zwei Arten:</p>
-          <p><strong>Die Standardliste behalten und ändern:</strong> <code>add</code> nennt Apps, die zusätzlich installiert werden, <code>remove</code> nennt Apps der Standardliste, die wegfallen. Alles andere bleibt Standard, auch wenn eine spätere Version von Goldfish OS die Standardliste ändert.</p>
-          <p><strong>Die ganze Liste selbst schreiben:</strong> <code>apps</code> ist die vollständige Liste, und die Geräte installieren genau diese Apps. Dafür die Standardliste unten kopieren und anpassen.</p>
+          <p><strong>Die Standardliste behalten und ändern:</strong> <code>add</code> nennt Apps, die dazukommen. <code>remove</code> nennt Apps der Standardliste, die wegfallen. Der Rest folgt der Standardliste, auch wenn eine spätere Version von Goldfish OS sie ändert.</p>
+          <p><strong>Die ganze Liste selbst schreiben:</strong> <code>apps</code> ist die vollständige Liste. Die Geräte installieren genau diese Apps. Als Vorlage die Standardliste unten kopieren und ändern.</p>
           <p class="without"><b>Ohne die Datei:</b> Die Standardliste.</p>
         </div>
       </div>
@@ -182,7 +182,7 @@
           <h2 id="more-1-title">Flatpak und Flathub</h2>
         </div>
         <div class="card prose">
-          <p>Die Apps kommen als <strong>Flatpaks</strong>: eine Art, unter Linux Apps zu installieren, die auf jedem System gleich funktioniert und die App vom übrigen System trennt. Die meisten Flatpaks kommen von <a href="https://flathub.org"><strong>Flathub</strong></a>, dem zentralen App-Store für Linux, mit über 3.000 Apps, die kostenlos installiert werden können, von Schulsoftware über Grafik und Musik bis zum Programmieren. Goldfish OS kann jede App von Flathub installieren und beschränkt Flathub nicht auf eine Auswahl.</p>
+          <p>Die Apps sind <strong>Flatpaks</strong>. Ein Flatpak läuft auf jedem Linux gleich und ist vom übrigen System getrennt. Die meisten Flatpaks kommen von <a href="https://flathub.org"><strong>Flathub</strong></a>, dem zentralen App-Store für Linux. Flathub hat über 3.000 kostenlose Apps, von Schulsoftware über Grafik und Musik bis zum Programmieren. Goldfish OS kann jede App von Flathub installieren.</p>
         </div>
       </div>
     </section>
@@ -193,7 +193,7 @@
           <h2 id="more-2-title">Eine App und ihre ID finden</h2>
         </div>
         <div class="card prose">
-          <p>Die App auf <a href="https://flathub.org">flathub.org</a> suchen und ihre Seite öffnen. Ihre <strong>App-ID</strong> ist der letzte Teil der Adresse der Seite: Beim GNOME-Taschenrechner heißt die Seite <code>flathub.org/apps/org.gnome.Calculator</code>, die ID ist also <code>org.gnome.Calculator</code>. Die ID genau abschreiben, mit Groß- und Kleinschreibung.</p>
+          <p>Die App auf <a href="https://flathub.org">flathub.org</a> suchen und ihre Seite öffnen. Die <strong>App-ID</strong> ist der letzte Teil der Adresse. Die Seite des GNOME-Taschenrechners hat die Adresse <code>flathub.org/apps/org.gnome.Calculator</code>. Seine ID ist <code>org.gnome.Calculator</code>. Die ID genau übernehmen, mit Groß- und Kleinschreibung.</p>
         </div>
       </div>
     </section>
@@ -204,7 +204,7 @@
           <h2 id="more-3-title">Apps außerhalb von Flathub</h2>
         </div>
         <div class="card prose">
-          <p>Manche Apps werden anderswo veröffentlicht, mit einer <code>.flatpakref</code>-Datei. Dann statt einer ID deren <code>https://</code>-Adresse in die Liste schreiben, zum Beispiel <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, so vorinstalliert).</p>
+          <p>Manche Apps gibt es nur anderswo, als <code>.flatpakref</code>-Datei. Dann statt einer ID die <code>https://</code>-Adresse dieser Datei in die Liste schreiben, zum Beispiel <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code>. So ist Concat vorinstalliert.</p>
         </div>
       </div>
     </section>
@@ -215,7 +215,7 @@
           <h2 id="more-4-title">Gut zu wissen</h2>
         </div>
         <div class="card prose">
-          <p>Apps, die nicht mehr in der Liste stehen, werden deinstalliert. Bevor er etwas löscht, prüft der Installer, ob Flathub und jede <code>.flatpakref</code>-Adresse erreichbar sind. Die Apps werden beim ersten Start des Geräts heruntergeladen (etwa 2,5 GB für die Standardliste); viele Geräte daher in Gruppen einschalten.</p>
+          <p>Das Gerät deinstalliert Apps, die nicht mehr in der Liste stehen. Der Installer prüft, ob Flathub und jede <code>.flatpakref</code>-Adresse erreichbar sind, bevor er etwas löscht. Das Gerät lädt die Apps beim ersten Start herunter, bei der Standardliste etwa 2,5 GB. Viele Geräte deshalb nicht alle gleichzeitig zum ersten Mal einschalten.</p>
         </div>
       </div>
     </section>
@@ -240,7 +240,7 @@
         <dl class="keys" data-file="apps.json">
           <div><dt><code>add</code> <span class="type">Liste von Texten</span></dt><dd>App-IDs oder <code>.flatpakref</code>-Adressen, die zur Standardliste kommen. <span class="default">Voreinstellung: keine</span></dd></div>
           <div><dt><code>remove</code> <span class="type">Liste von Texten</span></dt><dd>Einträge, die aus der Standardliste entfernt werden. <span class="default">Voreinstellung: keine</span></dd></div>
-          <div><dt><code>apps</code> <span class="type">Liste von Texten</span></dt><dd>Die ganze Liste statt der Standardliste; nicht zusammen mit <code>add</code> oder <code>remove</code>. <span class="default">Voreinstellung: die Standardliste</span></dd></div>
+          <div><dt><code>apps</code> <span class="type">Liste von Texten</span></dt><dd>Die ganze Liste statt der Standardliste. Geht nicht zusammen mit <code>add</code> oder <code>remove</code>. <span class="default">Voreinstellung: die Standardliste</span></dd></div>
         </dl>
       </div>
     </section>
@@ -257,7 +257,7 @@
   &quot;remove&quot;: [&quot;org.nickvision.tubeconverter&quot;]
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="apps"></div>
       </div>
     </section>
@@ -313,7 +313,7 @@
           </picture>
         </a>
         <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
-        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
       </div>
       <ul>

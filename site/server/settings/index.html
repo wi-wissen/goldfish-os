@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Distribute settings and change the server – Goldfish OS</title>
-  <meta name="description" content="The school server of Goldfish OS hands its settings to all connected devices. How to do it, and how the devices move to a new server.">
+  <meta name="description" content="The school server of Goldfish OS hands its settings to all connected devices. The page also shows how the devices move to a new school server.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/server/settings/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/settings/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/settings/">
@@ -25,7 +25,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../" aria-label="Goldfish OS home">
-        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -33,15 +33,15 @@
           <a href="../../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../../de/server/settings/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/server/settings/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1>Change once, <em>valid everywhere</em>.</h1>
-      <p class="lead">The connected devices fetch what is set on the server. Nobody walks through the school with the stick any more.</p>
+      <p class="lead">The connected devices fetch the settings from the school server. The installer stick no longer has to go to every device.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -105,34 +105,34 @@
         <ol class="install-steps">
           <li class="card text-only" id="set">
             <div>
-              <h3>Set up the server</h3>
-              <p>The server hands on its own settings. Change them in its <em>Device setup</em> or take them over on its page <em>USB-Stick</em> (USB stick).</p>
-              <p>Distributed are Wi-Fi, apps, bookmarks and wallpaper, rooms with printers, network drives, classroom management and the admin password.</p>
+              <h3>Set up the school server</h3>
+              <p>The school server distributes its own settings. Change them in its <em>Device setup</em>, or apply them there from a stick on the page <em>USB stick</em> (USB-Stick).</p>
+              <p>It distributes Wi-Fi, apps, bookmarks, wallpaper, rooms with printers, network drives, the school key and the admin password.</p>
             </div>
           </li>
           <li class="card" id="switch">
             <div>
               <h3>Turn distribution on</h3>
-              <p>On the server in <em>Device setup</em>, page <em>Server</em>, turn on the switch <em>Einstellungen verteilen</em> (distribute settings).</p>
+              <p>On the school server open <em>Device setup</em>. On the page <em>Server</em> turn on the switch <em>Distribute settings</em> (Einstellungen verteilen).</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/distribute-on-640.webp" data-zoom="server">
                 <img src="../../img/server/distribute-on-640.webp" srcset="../../img/server/distribute-on-480.webp 480w, ../../img/server/distribute-on-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Device setup on the server, page Server: in the group of connected devices the switch Einstellungen verteilen is on.">
               </a>
-              <figcaption><em>Einstellungen verteilen</em> is on.</figcaption>
+              <figcaption><em>Distribute settings</em> is on.</figcaption>
             </figure>
           </li>
           <li class="card" id="arrive">
             <div>
-              <h3>The devices fetch them</h3>
-              <p>At the next start and at every update check. The page <em>Server</em> of the device shows when it took the settings over.</p>
-              <p>A device's name, room, seat and roles stay as they are.</p>
+              <h3>The devices fetch the settings</h3>
+              <p>Every connected device fetches the settings at its next start and at every update check. The page <em>Server</em> of the device shows when it applied them.</p>
+              <p>The device's name, room, seat and roles do not change.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/settings-applied-640.webp" data-zoom="server">
                 <img src="../../img/server/settings-applied-640.webp" srcset="../../img/server/settings-applied-480.webp 480w, ../../img/server/settings-applied-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Device setup on a device, page Server: connected with r12-01, below it the row Einstellungen des Servers (settings of the server), taken over today with the time.">
               </a>
-              <figcaption>On the device: <em>Einstellungen des Servers</em>, taken over today.</figcaption>
+              <figcaption>On the device: <em>Settings of the server</em> (Einstellungen des Servers), taken over today.</figcaption>
             </figure>
           </li>
         </ol>
@@ -143,21 +143,22 @@
       <div class="wrap">
         <div class="section-head">
           <span class="eyebrow">Change the server</span>
-          <h2 id="change-title">With all devices to a new server</h2>
+          <h2 id="change-title">With all devices to a new school server</h2>
         </div>
         <ol class="install-steps">
           <li class="card text-only" id="backup">
             <div>
-              <h3>Backup from the old to the new server</h3>
-              <p>On the old server <em>Sicherung erstellen</em> (create backup), on the new one turn on the switch <em>Schulserver</em> and <em>Aus Sicherung wiederherstellen</em> (restore from backup). Now the new server knows all devices, accounts and groups, with <em>Mit Dateien</em> (with files) also all files.</p>
+              <h3>Bring the backup onto the new school server</h3>
+              <p>On the old school server click <em>Create backup</em> (Sicherung erstellen). On the new device turn on the switch <em>School server</em> (Schulserver) and click <em>Restore from backup</em> (Aus Sicherung wiederherstellen).</p>
+              <p>After that the new school server knows all devices, accounts and groups. If <em>With files</em> (Mit Dateien) was on, it also has all files.</p>
               <p><a href="../../server/backup/">More about the backup</a></p>
             </div>
           </li>
           <li class="card" id="announce">
             <div>
               <h3>Announce the change</h3>
-              <p>On the old server choose <em>Server wechseln …</em> (change server) and enter the address of the new one.</p>
-              <p>Compare the code with the one on the new server, then <em>Wechsel ankündigen</em> (announce change).</p>
+              <p>On the old school server click <em>Change server …</em> (Server wechseln …) and enter the address of the new one.</p>
+              <p>The dialog shows a code. Compare it with the code on the new school server. If it is the same, click <em>Announce change</em> (Wechsel ankündigen).</p>
             </div>
             <div>
               <figure class="shot">
@@ -170,15 +171,15 @@
                 <a class="zoom" href="../../img/server/change-announced-640.webp" data-zoom="server">
                   <img src="../../img/server/change-announced-640.webp" srcset="../../img/server/change-announced-480.webp 480w, ../../img/server/change-announced-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Device setup on the old server: in the group of connected devices it says Wechsel zu 192.168.77.13 angekündigt (change announced), next to it the button Zurücknehmen (withdraw).">
                 </a>
-                <figcaption>Announced; <em>Zurücknehmen</em> undoes it.</figcaption>
+                <figcaption>Announced. <em>Withdraw</em> (Zurücknehmen) undoes it.</figcaption>
               </figure>
             </div>
           </li>
           <li class="card" id="move">
             <div>
               <h3>The devices move</h3>
-              <p>Every device changes at its next report, but only if it reaches the new server, which has the announced code and knows the device.</p>
-              <p>Otherwise it stays with the old server and says why.</p>
+              <p>Every device changes the next time it reports to the old school server. For that it must reach the new school server. The new school server must have the announced code and know the device.</p>
+              <p>Otherwise the device stays with the old school server and names the reason.</p>
             </div>
             <div>
               <figure class="shot">
@@ -191,13 +192,13 @@
                 <a class="zoom" href="../../img/server/after-change-640.webp" data-zoom="server">
                   <img src="../../img/server/after-change-640.webp" srcset="../../img/server/after-change-480.webp 480w, ../../img/server/after-change-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Device setup on the same device after the change: connected with r13-01.">
                 </a>
-                <figcaption>Moved: <em>Verbunden mit r13-01</em>.</figcaption>
+                <figcaption>Moved: <em>Connected with r13-01</em> (Verbunden mit r13-01).</figcaption>
               </figure>
             </div>
           </li>
         </ol>
         <div class="callout">
-          <p>A device that was off during the whole change is <a href="../../server/connect/#by-hand">connected by hand</a> with the new server.</p>
+          <p>A device that was off during the whole change is <a href="../../server/connect/#by-hand">connected by hand</a> with the new school server.</p>
         </div>
         <p class="note">Next: <a href="../../server/cache/">Cache updates</a></p>
       </div>
@@ -214,7 +215,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>

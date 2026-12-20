@@ -24,7 +24,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../de/" aria-label="Goldfish OS – Startseite">
-        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
@@ -32,8 +32,8 @@
           <a href="../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../config/" hreflang="en" lang="en" data-set-lang="en">English</a>
-          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+          <a href="../../config/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
@@ -101,8 +101,8 @@
           <h2 id="package-title">Eine kleine Datei pro Thema, alle optional</h2>
         </div>
         <div class="card prose">
-          <p>Die Einstellungen für die Geräte sind kleine Textdateien (JSON) auf dem Laufwerk <strong>GOLDFISH</strong> des Sticks, eine pro Thema. <strong>Jede Datei ist optional</strong>: Ohne Datei gilt die Voreinstellung, oder die Funktion bleibt aus.</p>
-          <p>Im Ordner <code>examples</code> auf jedem Stick liegt ein Beispiel jeder Datei. Die benötigten auf die <strong>oberste Ebene</strong> des Laufwerks kopieren, neben <code>inventory.csv</code>, und mit dem Editor, TextEdit oder einem anderen Texteditor anpassen.</p>
+          <p>Die Einstellungen für die Geräte sind kleine Textdateien (JSON) auf dem Laufwerk <strong>GOLDFISH</strong> des Sticks, eine pro Thema. <strong>Jede Datei ist optional.</strong> Ohne Datei gilt die Voreinstellung, oder die Funktion bleibt ausgeschaltet.</p>
+          <p>Im Ordner <code>examples</code> auf jedem Stick liegt zu jeder Datei ein Beispiel. Die benötigten Beispiele auf die <strong>oberste Ebene</strong> des Laufwerks kopieren, neben <code>inventory.csv</code>. Dann mit dem Windows-Editor, TextEdit oder einem anderen Texteditor ändern.</p>
         </div>
       </div>
     </section>
@@ -113,7 +113,7 @@
           <h2 id="editor-title">Einfacher: der Editor auf jeder Seite</h2>
         </div>
         <div class="callout">
-          <p>Jede Seite einer Datei unten hat neben ihrem Beispiel einen Editor: ein Formular, das die Datei mit denselben Regeln wie der Installer prüft und herunterlädt. Nichts verlässt den Computer. Alle neun Dateien in einer Seite, die ohne Netz funktioniert: <code>examples/config-editor.html</code> auf jedem Stick.</p>
+          <p>Die Seite jeder Datei hat einen Editor. Das Formular prüft die Datei mit den Regeln des Installers und lädt sie herunter. Nichts verlässt den Computer. Auf jedem Stick liegt außerdem <code>examples/config-editor.html</code>. Diese Seite bearbeitet alle neun Dateien und funktioniert ohne Netzwerk.</p>
         </div>
       </div>
     </section>
@@ -129,18 +129,18 @@
           <li class="card" id="admin"><a href="admin/"><code>admin.json</code></a><span>Admin-Passwort</span><span class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.</span></li>
           <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps hinzufügen, entfernen oder ersetzen</span><span class="without"><b>Ohne die Datei:</b> Die Standardliste.</span></li>
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</span><span class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</span></li>
-          <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</span></li>
-          <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</span></li>
-          <li class="card" id="classroom"><a href="classroom/"><code>classroom.json</code></a><span>Schulschlüssel der Klassenraum-Verwaltung</span><span class="without"><b>Ohne die Datei:</b> Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an, lässt sich weder ansehen, steuern, sperren noch schalten und zeigt keine Anzeige.</span></li>
-          <li class="card" id="server"><a href="server/"><code>server.json</code></a><span>Verbindungsschlüssel des Schulservers</span><span class="without"><b>Ohne die Datei:</b> Kein Verbinden per Schlüssel: Ein Gerät verbindet sich nur von Hand in der Geräte-Einrichtung, mit dem Admin-Passwort des Servers, und kein Gerät übernimmt die Rolle des Schulservers von selbst.</span></li>
+          <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Räume und ihre Drucker</span><span class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt. Die Geräte finden Drucker im Netzwerk von selbst.</span></li>
+          <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Netzlaufwerke für „Meine Dateien“</span><span class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke. Das Fenster öffnet sich nicht.</span></li>
+          <li class="card" id="classroom"><a href="classroom/"><code>classroom.json</code></a><span>Schulschlüssel der Klassenraum-Verwaltung</span><span class="without"><b>Ohne die Datei:</b> Keine Klassenraum-Verwaltung. Das Gerät hat keine App Klassenraum, meldet sich nicht im Netzwerk, lässt sich nicht ansehen, steuern, sperren oder schalten und zeigt keine Anzeige.</span></li>
+          <li class="card" id="server"><a href="server/"><code>server.json</code></a><span>Verbindungsschlüssel des Schulservers</span><span class="without"><b>Ohne die Datei:</b> Kein Verbinden per Schlüssel. Ein Gerät verbindet sich nur von Hand in der Geräte-Einrichtung, mit dem Admin-Passwort des Schulservers. Kein Gerät wird von selbst zum Schulserver.</span></li>
         </ul>
         <div class="callout">
           <h3>Regeln für jede Datei</h3>
           <ul>
-            <li>Nur Dateien auf der obersten Ebene des Laufwerks GOLDFISH zählen; andere Dateien und Ordner werden nicht beachtet.</li>
-            <li>Texte in doppelten Anführungszeichen, <code>true</code>/<code>false</code> und Zahlen ohne, ein Komma zwischen den Einträgen, aber keins nach dem letzten, keine Kommentare.</li>
+            <li>Es zählen nur Dateien auf der obersten Ebene des Laufwerks GOLDFISH. Andere Dateien und Ordner beachtet der Installer nicht.</li>
+            <li>Texte stehen in doppelten Anführungszeichen, <code>true</code>/<code>false</code> und Zahlen ohne. Zwischen den Einträgen steht ein Komma, nach dem letzten keins. Kommentare gehen nicht.</li>
             <li>Jede Datei beginnt mit <code>"version": 1</code>.</li>
-            <li>Unbekannte Schlüssel werden abgelehnt, damit ein Tippfehler nicht unbemerkt bleibt.</li>
+            <li>Der Installer lehnt unbekannte Schlüssel ab. So fällt ein Tippfehler auf.</li>
             <li>Der Installer prüft alle Dateien, bevor er etwas fragt oder löscht. Lässt sich eine Datei nicht verwenden, nennt er Datei, Zeile und Grund und hält an.</li>
           </ul>
         </div>
@@ -153,8 +153,9 @@
           <h2 id="later-title">Die Einstellungen installierter Geräte ändern</h2>
         </div>
         <div class="card prose">
-          <p>Jedes Gerät behält seine Dateien, ohne <code>admin.json</code> und ohne das WLAN-Passwort. Das Admin-Werkzeug <strong>Geräte-Einrichtung</strong> zeigt sie an, eine Seite pro Thema, und ändert Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild direkt.</p>
-          <p>Apps, Räume und Drucker, Netzlaufwerke und der Schulschlüssel ändern sich mit den Dateien auf einem Stick: die neuen Dateien auf einen Installations-Stick legen, als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen und den Stick einstecken. Ihre Seite <strong>USB-Stick</strong> zeigt den Stick und einen Schalter pro Datei darauf; <strong>Übernehmen</strong> dort übernimmt die eingeschalteten Dateien, aber nie den Gerätenamen aus <code>device.json</code>. Geprüft werden nur die eingeschalteten Dateien. Was ausgeschaltet ist oder nicht auf dem Stick liegt, bleibt, wie es ist (ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort). Um <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> oder <code>classroom.json</code> von einem Gerät zu entfernen, auf der jeweiligen Seite der <strong>Geräte-Einrichtung</strong> <strong>Zurücksetzen</strong> drücken (beim Schulschlüssel: <strong>Entfernen</strong>). Setzt die <code>device.json</code> des Sticks <code>role</code>, wird diese Rolle übernommen; sonst behält das Gerät die in der <strong>Geräte-Einrichtung</strong> eingestellte Rolle.</p>
+          <p>Jedes Gerät behält seine Dateien, aber nicht <code>admin.json</code> und nicht das WLAN-Passwort. Die <strong>Geräte-Einrichtung</strong> des Kontos <code>admin</code> zeigt sie, eine Seite pro Thema. Gerätename, WLAN, Admin-Passwort, Lesezeichen und Hintergrundbild lassen sich dort direkt ändern.</p>
+          <p>Apps, Räume und Drucker, Netzlaufwerke und der Schulschlüssel ändern sich mit den Dateien auf einem Stick. Die neuen Dateien auf einen Installations-Stick legen. Als <code>admin</code> anmelden, die <strong>Geräte-Einrichtung</strong> öffnen und den Stick einstecken. Die Seite <strong>USB-Stick</strong> zeigt einen Schalter pro Datei auf dem Stick. <strong>Übernehmen</strong> übernimmt die eingeschalteten Dateien und prüft nur diese. Den Gerätenamen aus <code>device.json</code> übernimmt das Gerät nie. Was ausgeschaltet ist oder nicht auf dem Stick liegt, bleibt. Ohne <code>network.json</code> behält das Gerät sein WLAN, ohne <code>admin.json</code> sein Admin-Passwort.</p>
+          <p>Um <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> oder <code>classroom.json</code> von einem Gerät zu entfernen, in der <strong>Geräte-Einrichtung</strong> auf der Seite der Datei auf <strong>Zurücksetzen</strong> klicken. Beim Schulschlüssel heißt der Knopf <strong>Entfernen</strong>. Setzt die <code>device.json</code> des Sticks <code>role</code>, übernimmt das Gerät diese Rolle. Sonst behält es die Rolle aus der <strong>Geräte-Einrichtung</strong>.</p>
         </div>
       </div>
     </section>
@@ -166,10 +167,10 @@
         </div>
         <div class="card prose">
           <ul>
-            <li>Die Dateien mit dem Editor öffnen (Rechtsklick, <em>Öffnen mit</em>). Am besten als <strong>UTF-8</strong> speichern, die Voreinstellung des Editors; eine als „Unicode“ (UTF-16) gespeicherte Datei geht auch.</li>
-            <li>Blendet Windows Dateiendungen aus, heißt eine Kopie womöglich <code>apps.json.txt</code>. Das ist in Ordnung: Der Installer liest sie als <code>apps.json</code>. Groß- und Kleinschreibung im Namen spielen ebenfalls keine Rolle.</li>
-            <li>Das Hintergrundbild gehört neben <code>desktop.json</code>, unter dem Namen, den die Datei nennt, zum Beispiel <code>wallpaper.jpg</code>.</li>
-            <li>Den Stick in Windows auswerfen, bevor er abgezogen wird, damit die Dateien vollständig geschrieben sind.</li>
+            <li>Die Dateien mit dem Windows-Editor öffnen: Rechtsklick, <em>Öffnen mit</em>. Am besten als <strong>UTF-8</strong> speichern. Das ist die Voreinstellung des Editors. Eine als „Unicode“ (UTF-16) gespeicherte Datei geht auch.</li>
+            <li>Blendet Windows die Dateiendungen aus, heißt eine Kopie vielleicht <code>apps.json.txt</code>. Der Installer liest sie trotzdem als <code>apps.json</code>. Groß- und Kleinschreibung im Namen sind egal.</li>
+            <li>Das Hintergrundbild liegt neben <code>desktop.json</code>. Es trägt den Namen, den die Datei nennt, zum Beispiel <code>wallpaper.jpg</code>.</li>
+            <li>Den Stick in Windows auswerfen und erst dann abziehen. Sonst sind die Dateien vielleicht nicht vollständig geschrieben.</li>
           </ul>
         </div>
         <p class="note">Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package" hreflang="en">README auf GitHub</a> (Englisch).</p>
@@ -187,7 +188,7 @@
           </picture>
         </a>
         <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
-        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
       </div>
       <ul>

@@ -25,7 +25,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../" aria-label="Goldfish OS home">
-        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -33,15 +33,15 @@
           <a href="../../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../../de/server/backup/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/server/backup/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1><em>Back up</em> the server.</h1>
-      <p class="lead">One file holds what the server knows: accounts, groups, settings, the devices and, if wanted, all files. With it another device takes over its work.</p>
+      <p class="lead">The backup is one file with accounts, groups, settings, the device list and, if wanted, all files. With it another device takes over the school server's work.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -106,21 +106,21 @@
           <li class="card" id="create">
             <div>
               <h3>Create the backup</h3>
-              <p>On the server in <em>Device setup</em>, page <em>Server</em>, at the very bottom: <em>Mit Dateien</em> (with files) on or off, then <em>Sicherung erstellen</em> (create backup) and choose a place, best a USB stick or a USB disk.</p>
-              <p>With files the file becomes as large as all files of the server together. A stick with FAT32 takes at most 4 GB; for more, exFAT or ext4.</p>
+              <p>On the school server open <em>Device setup</em>. At the very bottom of the page <em>Server</em> turn the switch <em>With files</em> (Mit Dateien) on or off. Click <em>Create backup</em> (Sicherung erstellen) and choose a place, best a USB stick or a USB disk.</p>
+              <p>With files the backup becomes as large as all files of the school server together. A USB stick with FAT32 stores at most 4 GB per file. A larger backup needs exFAT or ext4.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/backup-640.webp" data-zoom="server">
                 <img src="../../img/server/backup-640.webp" srcset="../../img/server/backup-480.webp 480w, ../../img/server/backup-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="195" loading="lazy" alt="Device setup on the server, page Server: at the bottom the group Sicherung (backup) with the switch Mit Dateien and the buttons Sicherung erstellen and Aus Sicherung wiederherstellen.">
               </a>
-              <figcaption>The group <em>Sicherung</em> at the bottom of the page <em>Server</em>.</figcaption>
+              <figcaption>The group <em>Backup</em> (Sicherung) at the bottom of the page <em>Server</em>.</figcaption>
             </figure>
           </li>
           <li class="card" id="wait">
             <div>
               <h3>Wait</h3>
-              <p>With many files it takes a while. The backup is done when <em>Sicherung gespeichert.</em> (backup saved) appears at the bottom.</p>
-              <p><strong>The file holds the Wi-Fi password and, with files, all files.</strong> Keep it as safe as the stick.</p>
+              <p>With many files the backup takes a while. It is done when <em>Backup saved.</em> (Sicherung gespeichert.) appears at the bottom.</p>
+              <p><strong>The backup holds the Wi-Fi password and, with files, all files.</strong> Keep it as safe as the installer stick.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/backup-busy-420.webp" data-zoom="server">
@@ -132,8 +132,8 @@
           <li class="card" id="restore">
             <div>
               <h3>Restore</h3>
-              <p>On the server that takes over: switch <em>Schulserver</em> on, <em>Aus Sicherung wiederherstellen</em> (restore from backup), choose the file. The question names the server and time of the backup.</p>
-              <p>Accounts, groups, settings and the device list are replaced, with files all files too. The server's name, roles and code stay.</p>
+              <p>On the device that takes over, turn on the switch <em>School server</em> (Schulserver). Click <em>Restore from backup</em> (Aus Sicherung wiederherstellen) and choose the file. A question names the school server and the time of the backup.</p>
+              <p>The backup replaces accounts, groups, settings and the device list, with files all files too. The device's name, roles and code stay.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/restore-confirm-400.webp" data-zoom="server">
@@ -144,8 +144,8 @@
           </li>
           <li class="card text-only" id="change">
             <div>
-              <h3>Then: change the server</h3>
-              <p>For a new server, on the old one <a href="../../server/settings/#change"><em>Server wechseln</em></a> (change server). The devices follow by themselves; everyone signs in with their own password and finds their files.</p>
+              <h3>Then change the server</h3>
+              <p>If a new school server is to replace the old one, click <a href="../../server/settings/#change"><em>Change server</em></a> (Server wechseln) on the old one. The devices follow by themselves. Everyone signs in with the same password as before and finds their files.</p>
             </div>
           </li>
         </ol>
@@ -161,19 +161,19 @@
         <div class="next-steps">
           <div class="card">
             <h3>In it</h3>
-            <p>Accounts and groups, the settings as the server distributes them, and the list of the connected devices. With files all folders: the own folders of pupils and teachers, those of the groups and <em>Schule</em>.</p>
+            <p>The backup holds accounts and groups, the settings the school server distributes, and the list of the connected devices. With files it also holds all folders: the own folders of pupils and teachers, the group folders and <em>Schule</em>.</p>
           </div>
           <div class="card">
             <h3>Not in it</h3>
-            <p>The key from <code>server.json</code>, the server's name and its certificate. Passwords are not readable in it, only as hashes.</p>
+            <p>The backup does not hold the pairing key from <code>server.json</code>, the school server's name or its certificate. Passwords are in it only as hashes, not readable.</p>
           </div>
           <div class="card">
             <h3>Who can read it</h3>
-            <p>The file is not encrypted, like the data on the server. Whoever has it reads all files, also those of the teachers, which nobody can open in the app.</p>
+            <p>The backup is not encrypted, like the data on the school server. Whoever has it can read all files. That includes the teachers' folders, which nobody can open in the app.</p>
           </div>
           <div class="card">
             <h3>What for</h3>
-            <p>For the <a href="../../server/settings/#change">change to a new server</a>, and in case the server fails.</p>
+            <p>The backup serves the <a href="../../server/settings/#change">change to a new school server</a>. It also helps when the school server fails.</p>
           </div>
         </div>
       </div>
@@ -190,7 +190,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>

@@ -937,6 +937,8 @@ port of `goldfish_config.py`; `build/check-config-editor.py` (next to
 hundred files and fails on any difference in the problems (file, line, English and
 German text) or in the files the page writes, and when an example does not come back
 unchanged.
+`build/check-site-links.py` fails when a relative link, picture or anchor of a page in
+`site/` points to a file or id that does not exist.
 
 Rules for every file: UTF-8 with or without byte order mark (Notepad's default), or
 UTF-16 with byte order mark (Notepad's "Unicode"; UTF-16 without byte order mark is

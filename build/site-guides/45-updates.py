@@ -40,7 +40,7 @@ PAGE = {
                     "id": "school", "title": ("Kanal der Schule und Ausnahmen", "The school's channel and exceptions"),
                     "text": (
                         "<p>Auf dem Server: <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, Gruppe <em>Updates</em>. Unter <em>Räume mit anderem Kanal</em> einen Raum hinzufügen und seinen Kanal wählen.</p>",
-                        "<p>On the server: <em>Device setup</em>, page <em>Server</em>, group <em>Updates</em>. Under <em>Räume mit anderem Kanal</em> (rooms with another channel) add a room and pick its channel.</p>"),
+                        "<p>On the server: <em>Device setup</em>, page <em>Server</em>, group <em>Updates</em>. Under <em>Rooms with another channel</em> (Räume mit anderem Kanal) add a room and pick its channel.</p>"),
                     "shots": [{
                         "img": "channel-school", "src": "channel-school", "crop": [790, 470, 600, 285],
                         "alt": ("Geräte-Einrichtung auf dem Server, Seite Server: Gruppe Updates mit Kanal Test, darunter Räume mit anderem Kanal mit Raum r12 auf Version 2026.12.19.7.",
@@ -64,7 +64,7 @@ PAGE = {
                     "id": "list", "title": ("Im Blick behalten", "Keep an eye on it"),
                     "text": (
                         "<p>Die App <em>Schulserver</em> zeigt in <em>Geräte</em> Version und Kanal jedes Geräts.</p>",
-                        "<p>The app <em>Schulserver</em> (school server) shows the version and channel of every device in <em>Geräte</em> (devices).</p>"),
+                        "<p>The app <strong>School server</strong> shows the version and channel of every device on the page <em>Devices</em> (Geräte).</p>"),
                     "shots": [{
                         "img": "channel-devices", "src": "channel-devices", "crop": ["window", 260, 0, 920, 210],
                         "alt": ("Die App Schulserver, Seite Geräte: Liste mit den Spalten Version und Kanal.",
@@ -82,12 +82,12 @@ PAGE = {
                     "id": "device", "title": ("Kanal wählen", "Pick the channel"),
                     "text": (
                         "<p><em>Geräte-Einrichtung</em>, Seite <em>Gerät</em>, Gruppe <em>Updates</em>. Bei <em>Feste Version</em> die Version wählen.</p>\n<p>Für viele Geräte auf einmal: <code>updates</code> in der <a href=\"{home}config/device/\">device.json</a> des Sticks.</p>",
-                        "<p><em>Device setup</em>, page <em>Gerät</em> (device), group <em>Updates</em>. With <em>Feste Version</em> (fixed version) pick the version.</p>\n<p>For many devices at once: <code>updates</code> in the stick's <a href=\"{home}config/device/\">device.json</a>.</p>"),
+                        "<p><em>Device setup</em>, page <em>Device</em> (Gerät), group <em>Updates</em>. With <em>Fixed version</em> (Feste Version) pick the version.</p>\n<p>For many devices at once: <code>updates</code> in the stick's <a href=\"{home}config/device/\">device.json</a>.</p>"),
                     "shots": [{
                         "img": "channel-fixed", "src": "channel-fixed", "crop": [770, 670, 610, 170],
                         "alt": ("Geräte-Einrichtung, Seite Gerät: Gruppe Updates mit den Auswahlfeldern Kanal (Feste Version) und Version (2026.12.19.8).",
                                 "Device setup, page Gerät: group Updates with the choices Kanal (Feste Version) and Version (2026.12.19.8)."),
-                        "caption": ("<em>Feste Version</em> mit der Version darunter.", "<em>Feste Version</em> with the version below it."),
+                        "caption": ("<em>Feste Version</em> mit der Version darunter.", "<em>Fixed version</em> (Feste Version) with the version below it."),
                     }],
                 },
             ],

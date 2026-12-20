@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Updates zwischenspeichern – Goldfish OS</title>
-  <meta name="description" content="Ein Goldfish-Gerät als Zwischenspeicher für das System und die Apps: anschalten, wie die Geräte ihn finden und was der Webfilter der Schule durchlassen muss.">
+  <meta name="description" content="Ein Goldfish-Gerät als Zwischenspeicher für System und Apps: einschalten, wie die Geräte ihn finden und was der Webfilter der Schule durchlassen muss.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/cache/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/cache/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/cache/">
@@ -25,7 +25,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
-        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../../img/mark.svg" width="44" height="44"><img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
@@ -33,15 +33,15 @@
           <a href="../../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../../server/cache/" hreflang="en" lang="en" data-set-lang="en">English</a>
-          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+          <a href="../../../server/cache/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1>Updates <em>nur einmal</em> herunterladen.</h1>
-      <p class="lead">Ein Zwischenspeicher lädt System und Apps einmal aus dem Internet. Die anderen Geräte holen sie von ihm, im eigenen Netz.</p>
+      <p class="lead">Ein Zwischenspeicher lädt System und Apps einmal aus dem Internet. Die anderen Geräte holen sie von ihm, im Netzwerk der Schule.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -100,14 +100,14 @@
       <div class="wrap">
         <div class="section-head">
           <span class="eyebrow">Schritt für Schritt</span>
-          <h2 id="steps-title">Anschalten, fertig</h2>
+          <h2 id="steps-title">Einschalten, fertig</h2>
         </div>
         <ol class="install-steps">
           <li class="card" id="on">
             <div>
-              <h3>Den Schalter anschalten</h3>
-              <p>Auf dem Gerät, das zwischenspeichern soll: <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, <em>Updates zwischenspeichern</em>.</p>
-              <p>Am besten eines pro Raum, das im Unterricht an ist. Darunter steht, wie viel Platz belegt ist.</p>
+              <h3>Den Schalter einschalten</h3>
+              <p>Auf dem Gerät, das zwischenspeichern soll, die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> den Schalter <em>Updates zwischenspeichern</em> einschalten. Darunter steht, wie viel Speicher belegt ist.</p>
+              <p>Am besten pro Raum ein Gerät wählen, das im Unterricht eingeschaltet ist.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/cache-on-640.webp" data-zoom="server">
@@ -119,7 +119,7 @@
           <li class="card" id="find">
             <div>
               <h3>Die Geräte finden ihn selbst</h3>
-              <p>Verbundene Geräte bekommen die Liste vom Schulserver. Sie nehmen den Zwischenspeicher im eigenen Raum zuerst, dann die anderen, zuletzt das Internet.</p>
+              <p>Verbundene Geräte bekommen die Liste der Zwischenspeicher vom Schulserver. Sie fragen zuerst den Zwischenspeicher im eigenen Raum, dann die anderen und zuletzt das Internet.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/device-caches-640.webp" data-zoom="server">
@@ -131,7 +131,7 @@
           <li class="card" id="server">
             <div>
               <h3>Der Schulserver zeigt alle</h3>
-              <p>Die Seite <em>Server</em> des Schulservers listet jeden Zwischenspeicher mit seinem Raum.</p>
+              <p>Auf dem Schulserver zeigt die Seite <em>Server</em> jeden Zwischenspeicher mit seinem Raum.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/server-caches-640.webp" data-zoom="server">
@@ -143,7 +143,7 @@
           <li class="card" id="no-server">
             <div>
               <h3>Auch ohne Schulserver <span class="optional">Optional</span></h3>
-              <p>Mit <code>server.json</code> auf den Geräten finden sie die Zwischenspeicher über den Schlüssel, auch wenn kein Schulserver läuft.</p>
+              <p>Geräte mit <code>server.json</code> finden die Zwischenspeicher über den Verbindungsschlüssel. Das geht auch, wenn kein Schulserver läuft.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/cache-by-key-640.webp" data-zoom="server">
@@ -165,15 +165,15 @@
         <div class="next-steps">
           <div class="card">
             <h3>System und Apps</h3>
-            <p>Das Systemabbild und alle Apps von Flathub und FlatPark. Auch was eine App bei der Installation nachlädt, kommt von dort. Antwortet kein Zwischenspeicher, lädt das Gerät wie bisher aus dem Internet.</p>
+            <p>Der Zwischenspeicher hält das System-Image und alle Apps von Flathub und FlatPark bereit. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>
           </div>
           <div class="card">
             <h3>Webfilter</h3>
-            <p>Nur das Gerät mit dem Zwischenspeicher braucht die <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter" hreflang="en">Hosts des Systems und der Apps</a>. Die anderen Geräte brauchen keinen davon.</p>
+            <p>Der Webfilter der Schule muss die <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter" hreflang="en">Hosts des Systems und der Apps</a> nur für das Gerät mit dem Zwischenspeicher durchlassen. Die anderen Geräte brauchen keinen davon.</p>
           </div>
           <div class="card">
             <h3>Ausschalten</h3>
-            <p>Der Schalter aus beendet den Dienst; die gespeicherten Daten bleiben für das nächste Mal.</p>
+            <p>Wird der Schalter ausgeschaltet, endet der Dienst. Die gespeicherten Daten bleiben für das nächste Mal.</p>
           </div>
         </div>
         <p class="note">Weiter: <a href="../../../de/server/updates/">Update-Kanäle</a></p>
@@ -191,7 +191,7 @@
           </picture>
         </a>
         <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
-        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
       </div>
       <ul>

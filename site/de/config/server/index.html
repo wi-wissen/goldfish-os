@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>server.json – Verbindungsschlüssel des Schulservers – Goldfish OS</title>
-  <meta name="description" content="Lässt die Geräte der Schule den Schulserver finden und sich von selbst mit ihm verbinden, und nennt das Gerät, das der Schulserver ist.">
+  <meta name="description" content="Mit dem Verbindungsschlüssel finden die Geräte der Schule den Schulserver und verbinden sich von selbst mit ihm. Die Datei nennt auch das Gerät, das Schulserver wird.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/server/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/server/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/server/">
@@ -28,7 +28,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
-        <img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../../img/mark.svg" width="44" height="44"><img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Hauptmenü">
@@ -36,15 +36,15 @@
           <a href="../../../de/#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Sprache">
-          <a href="../../../config/server/" hreflang="en" lang="en" data-set-lang="en">English</a>
-          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>
+          <a href="../../../config/server/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap page-hero">
       <h1><code>server.json</code> Verbindungsschlüssel des Schulservers</h1>
-      <p class="lead">Lässt die Geräte der Schule den Schulserver finden und sich von selbst mit ihm verbinden, und nennt das Gerät, das der Schulserver ist.</p>
+      <p class="lead">Mit dem Verbindungsschlüssel finden die Geräte der Schule den Schulserver und verbinden sich von selbst mit ihm. Die Datei nennt auch das Gerät, das Schulserver wird.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -106,10 +106,10 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm, und seine App <strong>Schulserver</strong> listet sie auf (Seite <em>Geräte</em>, mit Export als CSV). <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Stick derselbe. Mit Bildern, Schritt für Schritt: <a href="../../server/connect/">Schulserver einrichten und Geräte verbinden</a>.</p>
-          <p><strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href="#editor">Editor auf dieser Seite</a> oder mit <code>openssl rand -base64 32</code>, und dieselbe Datei auf jeden Installations-Stick der Schule legen.</p>
-          <p><strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen, und ein Gerät mit TPM 2.0 speichert ihn verschlüsselt, eine ausgebaute Festplatte verrät ihn also nicht. Der Server gibt die Datei nie weiter.</p>
-          <p class="without"><b>Ohne die Datei:</b> Kein Verbinden per Schlüssel: Ein Gerät verbindet sich nur von Hand in der Geräte-Einrichtung, mit dem Admin-Passwort des Servers, und kein Gerät übernimmt die Rolle des Schulservers von selbst.</p>
+          <p>Der <strong>Schulserver</strong> ist ein Goldfish-Gerät mit der Rolle <em>Schulserver</em>. Die Geräte der Schule melden sich bei ihm. Seine App <strong>Schulserver</strong> zeigt sie auf der Seite <em>Geräte</em> und exportiert die Liste als CSV. <code>server.json</code> enthält den <strong>Verbindungsschlüssel</strong>. <strong>Die ganze Schule hat einen Schlüssel</strong>, auf jedem Stick denselben. Schritt für Schritt mit Bildern: <a href="../../server/connect/">Schulserver einrichten und Geräte verbinden</a>.</p>
+          <p><strong>Den Schlüssel einmal erzeugen.</strong> Im <a href="#editor">Editor auf dieser Seite</a> auf <strong>Schlüssel erzeugen</strong> klicken oder <code>openssl rand -base64 32</code> verwenden. Dieselbe Datei auf jeden Installations-Stick der Schule legen.</p>
+          <p><strong>Die Datei ist geheim.</strong> Wer sie hat, kann ein Gerät mit dem Schulserver verbinden oder sich als Schulserver ausgeben. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen. Ein Gerät mit TPM 2.0 speichert ihn verschlüsselt. Eine ausgebaute Festplatte verrät ihn dann nicht. Der Schulserver gibt die Datei nie weiter.</p>
+          <p class="without"><b>Ohne die Datei:</b> Kein Verbinden per Schlüssel. Ein Gerät verbindet sich nur von Hand in der Geräte-Einrichtung, mit dem Admin-Passwort des Schulservers. Kein Gerät wird von selbst zum Schulserver.</p>
         </div>
       </div>
     </section>
@@ -120,10 +120,10 @@
           <h2 id="more-1-title">Wie sich die Geräte verbinden</h2>
         </div>
         <div class="card prose">
-          <p>Das in <code>server</code> genannte Gerät übernimmt die Rolle <em>Schulserver</em> von selbst, beim ersten Start und nach <strong>Übernehmen</strong> auf der Seite <strong>USB-Stick</strong> der <strong>Geräte-Einrichtung</strong>. Jedes andere Gerät mit dem Schlüssel sucht den Schulserver im Netzwerk und verbindet sich mit ihm: Beide Seiten weisen nach, dass sie den Schlüssel haben, ohne ihn zu senden. Ist der Server noch nicht da, versucht es das Gerät bei jedem Start und jeder Update-Prüfung erneut.</p>
-          <p>Ohne <code>server</code> ist der Schulserver das Gerät, auf dem in der Geräte-Einrichtung der Schalter <em>Schulserver</em> eingeschaltet ist, und die anderen Geräte verbinden sich mit dem einen Schulserver im Netzwerk, der den Schlüssel hat. Haben ihn zwei, verbindet sich ein Gerät mit keinem, und die Geräte-Einrichtung sagt das.</p>
-          <p><strong>Ohne <code>server.json</code>:</strong> als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, Seite <em>Server</em>, neben dem Server <strong>Verbinden</strong> drücken und das Admin-Passwort des Servers eingeben. Der Dialog zeigt einen Code; derselbe Code steht auf der Seite <em>Server</em> der Geräte-Einrichtung des Servers.</p>
-          <p>Der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung geht für dieses eine Gerät vor <code>server</code>.</p>
+          <p>Das Gerät, das <code>server</code> nennt, wird von selbst zum Schulserver. Das geschieht beim ersten Start und nach <strong>Übernehmen</strong> auf der Seite <strong>USB-Stick</strong> der <strong>Geräte-Einrichtung</strong>. Jedes andere Gerät mit dem Schlüssel sucht den Schulserver im Netzwerk und verbindet sich mit ihm. Beide Seiten weisen nach, dass sie den Schlüssel haben, ohne ihn zu senden. Findet das Gerät den Schulserver nicht, versucht es das bei jedem Start und jeder Updatesuche wieder.</p>
+          <p>Ohne <code>server</code> ist der Schulserver das Gerät, auf dem in der Geräte-Einrichtung der Schalter <em>Schulserver</em> eingeschaltet ist. Die anderen Geräte verbinden sich mit dem einen Schulserver im Netzwerk, der den Schlüssel hat. Haben zwei Schulserver den Schlüssel, verbindet sich ein Gerät mit keinem. Die Geräte-Einrichtung meldet das.</p>
+          <p><strong>Ohne <code>server.json</code>:</strong> Als <code>admin</code> anmelden und die <strong>Geräte-Einrichtung</strong> öffnen. Auf der Seite <em>Server</em> neben dem Schulserver auf <strong>Verbinden</strong> klicken. Der Dialog zeigt einen Code. Derselbe Code steht auf dem Schulserver auf der Seite <em>Server</em> der Geräte-Einrichtung. Stimmt er, das Admin-Passwort des Schulservers eingeben.</p>
+          <p>Der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung hat für dieses eine Gerät Vorrang vor <code>server</code>.</p>
         </div>
       </div>
     </section>
@@ -146,7 +146,7 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="server.json">
-          <div><dt><code>key</code> <span class="type">Text</span></dt><dd>Der Verbindungsschlüssel: 32 Zufallsbytes in Base64, 44 Zeichen mit <code>=</code> am Ende. <strong>Schlüssel erzeugen</strong> im Editor schreibt ihn; nicht der Beispielwert <code>generate-me</code>. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>key</code> <span class="type">Text</span></dt><dd>Der Verbindungsschlüssel: 32 Zufallsbytes in Base64, 44 Zeichen mit <code>=</code> am Ende. <strong>Schlüssel erzeugen</strong> im Editor schreibt ihn. Der Beispielwert <code>generate-me</code> wird abgelehnt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>server</code> <span class="type">Text</span></dt><dd>Der Gerätename des Schulservers, Raum und Nummer mit Bindestrich, zum Beispiel <code>r12-01</code>. Dieses Gerät übernimmt die Rolle von selbst. <span class="default">Voreinstellung: keiner</span></dd></div>
         </dl>
       </div>
@@ -164,7 +164,7 @@
   &quot;server&quot;: &quot;r12-01&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="server"></div>
       </div>
     </section>
@@ -220,7 +220,7 @@
           </picture>
         </a>
         <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
-        <p>Foto des Hintergrundbilds: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels-Lizenz</a>).</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
       </div>
       <ul>

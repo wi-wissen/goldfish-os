@@ -28,7 +28,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../" aria-label="Goldfish OS home">
-        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -36,8 +36,8 @@
           <a href="../../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../../de/config/rooms/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/config/rooms/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
@@ -106,9 +106,9 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>The installer shows the rooms of <code>rooms.json</code> above the room question; the room is still typed. A device in a room of the list gets that room's printers, the first one as its default printer. A device in any other room gets <code>default_printers</code>. A printer can belong to several rooms.</p>
-          <p><strong>As soon as the file lists printers, the devices no longer search the network for printers</strong>, also in a room without printers. Without printers in the file, every printer that announces itself in the network appears.</p>
-          <p class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</p>
+          <p>The installer shows the rooms of <code>rooms.json</code> above the room question. The room is still typed. A device in a room of the list gets that room's printers. The first one is its default printer. A device in any other room gets the printers of <code>default_printers</code>. A printer can belong to several rooms.</p>
+          <p><strong>If the file lists printers, the devices no longer search the network for printers.</strong> That also holds in a room without printers. If the file lists no printer, every printer that announces itself in the network appears.</p>
+          <p class="without"><b>Without the file:</b> The room is typed during the installation. The devices find printers in the network by themselves.</p>
         </div>
       </div>
     </section>
@@ -119,10 +119,10 @@
           <h2 id="more-1-title">The printer's address</h2>
         </div>
         <div class="card prose">
-          <p>Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria); nearly every network printer since about 2015 does.</p>
+          <p>Every printer must support driverless printing (IPP Everywhere, AirPrint or Mopria). Nearly every network printer since about 2015 does.</p>
           <p><strong>The printer has a fixed IP address:</strong> <code>ipp://192.168.10.25/ipp/print</code>.</p>
-          <p><strong>It has no fixed IP address:</strong> use its Bonjour name, the name the printer announces itself with in the network. It is on the printer's network status page (print it from the printer's menu). Add <code>.local</code>: the name <code>hp-lehrerzimmer</code> becomes <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour names only work when the printer and the devices are in the same network segment.</p>
-          <p>In the <a href="#editor">editor on this page</a> type only the IP address or the Bonjour name; it builds the address.</p>
+          <p><strong>The printer has no fixed IP address:</strong> then use its Bonjour name. The printer announces itself in the network with this name. It is on the network status page, which you print from the printer's menu. Add <code>.local</code> to the name. <code>hp-lehrerzimmer</code> becomes <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour names only work when the printer and the devices are in the same network segment.</p>
+          <p>In the <a href="#editor">editor on this page</a> type only the IP address or the Bonjour name. The editor builds the address.</p>
         </div>
       </div>
     </section>
@@ -151,9 +151,9 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="rooms.json">
-          <div><dt><code>rooms[].name</code> <span class="type">text</span></dt><dd>The room as in the device name: letters a-z and digits; unique. <span class="default">Default: required</span></dd></div>
-          <div><dt><code>rooms[].printers</code> <span class="type">list of printer names</span></dt><dd>The room's printers; the first is the default printer. Each must be in <code>printers</code>. <span class="default">Default: no printer</span></dd></div>
-          <div><dt><code>printers[].name</code> <span class="type">text</span></dt><dd>Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces; unique. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>rooms[].name</code> <span class="type">text</span></dt><dd>The room as in the device name: letters a-z and digits. Every name only once. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>rooms[].printers</code> <span class="type">list of printer names</span></dt><dd>The room's printers. The first is the default printer. Each must be in <code>printers</code>. <span class="default">Default: no printer</span></dd></div>
+          <div><dt><code>printers[].name</code> <span class="type">text</span></dt><dd>Queue name: letters, digits, <code>-</code>, <code>_</code>, <code>.</code>, no spaces. Every name only once. <span class="default">Default: required</span></dd></div>
           <div><dt><code>printers[].uri</code> <span class="type">text</span></dt><dd><code>ipp://</code> or <code>ipps://</code> address of the printer, with its IP address or its <code>.local</code> name. <span class="default">Default: required</span></dd></div>
           <div><dt><code>printers[].description</code> <span class="type">text</span></dt><dd>Name shown in print dialogs. <span class="default">Default: the queue name</span></dd></div>
           <div><dt><code>printers[].location</code> <span class="type">text</span></dt><dd>Location shown in print dialogs. <span class="default">Default: empty</span></dd></div>
@@ -193,7 +193,7 @@
   &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
+        <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="rooms"></div>
       </div>
     </section>
@@ -257,7 +257,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>

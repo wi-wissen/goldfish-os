@@ -5,11 +5,12 @@ PAGE = {
                 "Take classes, teachers and pupils from beste.schule instead of a CSV file."),
     "title": ("Import aus beste.schule – Goldfish OS", "Import from beste.schule – Goldfish OS"),
     "description": (
-        "Der Schulserver von Goldfish OS übernimmt Klassen, Lehrer:innen und Schüler:innen aus beste.schule: anmelden, Vorschau prüfen, übernehmen. Mit Anleitung für den eigenen Client.",
+        "Der Schulserver von Goldfish OS übernimmt Klassen, Lehrer:innen und Schüler:innen aus beste.schule: anmelden, Vorschau prüfen, übernehmen. Mit Anleitung für einen eigenen Client.",
         "The school server of Goldfish OS takes classes, teachers and pupils from beste.schule: sign in, check the preview, apply. With the guide for a client of your own."),
     "h1": ("Import aus <em>beste.schule</em>.", "Import from <em>beste.schule</em>."),
-    "lead": ("Die Konten der Schule kommen mit wenigen Klicks aus beste.schule. Nötig ist dort ein Konto mit der Rolle Schulleitung oder Admin.",
-             "The school's accounts come from beste.schule with a few clicks. You need an account there with the role Schulleitung or Admin."),
+    "lead": (
+        "Der Schulserver übernimmt die Konten der Schule aus beste.schule. Dafür ist in beste.schule ein Konto mit der Rolle Schulleitung oder Admin nötig.",
+        "The school server takes the school's accounts from beste.schule. For that you need an account in beste.schule with the role Schulleitung or Admin."),
     "sections": [
         {
             "id": "import", "eyebrow": ("Schritt für Schritt", "Step by step"),
@@ -19,8 +20,8 @@ PAGE = {
                 {
                     "id": "open", "title": ("Den Import öffnen", "Open the import"),
                     "text": (
-                        "<p>Auf dem Schulserver in der App <strong>Schulserver</strong>, Seite <em>Konten</em>: <em>Importieren</em>, dann oben <em>beste.schule</em> und <em>Anmelden …</em>.</p>\n<p>Zeigt der Dialog ein Feld <em>Client-ID</em>, braucht die Schule einmalig <a href=\"#client\">einen eigenen Client</a>.</p>",
-                        "<p>On the school server in the app <strong>Schulserver</strong>, page <em>Konten</em>: <em>Importieren</em>, then <em>beste.schule</em> at the top and <em>Anmelden …</em> (sign in).</p>\n<p>If the dialog shows a field <em>Client-ID</em>, the school needs <a href=\"#client\">a client of its own</a>, once.</p>"),
+                        "<p>Auf dem Schulserver in der App <strong>Schulserver</strong> die Seite <em>Konten</em> öffnen. Auf <em>Importieren</em> klicken, oben <em>beste.schule</em> wählen und auf <em>Anmelden …</em> klicken.</p>\n<p>Zeigt der Dialog das Feld <em>Client-ID</em>, braucht die Schule einmal <a href=\"#client\">einen eigenen Client</a>.</p>",
+                        "<p>On the school server open the page <em>Konten</em> in the app <strong>School server</strong> (Schulserver). Click <em>Importieren</em>, choose <em>beste.schule</em> at the top and click <em>Sign in …</em> (Anmelden …).</p>\n<p>If the dialog shows the field <em>Client-ID</em>, the school needs <a href=\"#client\">a client of its own</a>, once.</p>"),
                     "shots": [{
                         "img": "bs-sign-in", "src": "app-import-beste-anmelden", "crop": ["window", 200, 0, 790, 290],
                         "alt": ("Dialog Konten importieren mit der Auswahl CSV-Datei oder beste.schule, dem Feld Client-ID und der Zeile beste.schule, Anmeldung im Browser.",
@@ -31,8 +32,8 @@ PAGE = {
                 {
                     "id": "allow", "title": ("Im Browser erlauben", "Allow it in the browser"),
                     "text": (
-                        "<p>Der Browser öffnet beste.schule. Anmelden; darunter darf nur <em>Lesezugriff auf die API</em> stehen. Dann <em>Erlauben</em>.</p>\n<p>Bei <em>Anmeldung erfolgreich</em> den Browser schließen.</p>",
-                        "<p>The browser opens beste.schule. Sign in; below it only <em>Lesezugriff auf die API</em> (read access) may be listed. Then <em>Erlauben</em> (allow).</p>\n<p>At <em>Anmeldung erfolgreich</em> close the browser.</p>"),
+                        "<p>Der Browser öffnet beste.schule. Dort anmelden. beste.schule fragt, ob der Client zugreifen darf. In der Liste darf nur <em>Lesezugriff auf die API</em> stehen. Dann auf <em>Erlauben</em> klicken.</p>\n<p>Zeigt der Browser <em>Anmeldung erfolgreich</em>, den Browser schließen.</p>",
+                        "<p>The browser opens beste.schule. Sign in there. beste.schule asks whether the client may have access. Only <em>Lesezugriff auf die API</em> (read access) may be listed. Then click <em>Erlauben</em> (allow).</p>\n<p>When the browser shows <em>Anmeldung erfolgreich</em>, close the browser.</p>"),
                     "shots": [
                         {
                             "img": "bs-allow", "src": "5-erlauben",
@@ -51,8 +52,8 @@ PAGE = {
                 {
                     "id": "preview", "title": ("Vorschau prüfen, übernehmen", "Check the preview, apply"),
                     "text": (
-                        "<p>Die App zeigt, wer neu ist, wer sich geändert hat und wer nicht mehr in beste.schule steht. Erst <em>Übernehmen</em> ändert etwas.</p>",
-                        "<p>The app shows who is new, who changed and who is no longer in beste.schule. Only <em>Übernehmen</em> (apply) changes anything.</p>"),
+                        "<p>Die App zeigt, wer neu ist, wer sich geändert hat und wer nicht mehr in beste.schule steht. Erst ein Klick auf <em>Übernehmen</em> ändert etwas auf dem Schulserver.</p>",
+                        "<p>The app shows who is new, who changed and who is no longer in beste.schule. Only a click on <em>Apply</em> (Übernehmen) changes anything on the school server.</p>"),
                     "shots": [{
                         "img": "bs-preview", "src": "app-import-beste-vorschau", "crop": ["window", 200, 0, 790, 740],
                         "alt": ("Die Vorschau des Imports: die Demoschule mit der Zahl ihrer Schüler:innen, Lehrer:innen, Klassen und Gruppen, darunter zwölf neue Konten mit Rolle und Klasse.",
@@ -63,8 +64,8 @@ PAGE = {
                 {
                     "id": "again", "title": ("Später noch einmal importieren", "Import again later"),
                     "text": (
-                        "<p>Personen und Gruppen erkennt der Server an ihrer Nummer in beste.schule: Wer umbenannt wurde, behält Konto und Dateien; eine umbenannte Klasse behält ihren Ordner.</p>\n<p>Für Konten, die fehlen, unten wählen: <em>behalten</em>, <em>sperren</em> oder <em>löschen</em>.</p>",
-                        "<p>The server recognises persons and groups by their number in beste.schule: whoever was renamed keeps account and files; a renamed class keeps its folder.</p>\n<p>For accounts that are missing choose at the bottom: <em>behalten</em> (keep), <em>sperren</em> (lock) or <em>löschen</em> (delete).</p>"),
+                        "<p>Der Schulserver erkennt Personen und Gruppen an ihrer Nummer in beste.schule. Wer umbenannt wurde, behält Konto und Dateien. Eine umbenannte Klasse behält ihren Ordner.</p>\n<p>Für Konten, die nicht mehr in beste.schule stehen, unten wählen: <em>behalten</em>, <em>sperren</em> oder <em>löschen</em>.</p>",
+                        "<p>The school server recognises persons and groups by their number in beste.schule. Whoever was renamed keeps account and files. A renamed class keeps its folder.</p>\n<p>For accounts that are no longer in beste.schule choose at the bottom: <em>behalten</em> (keep), <em>sperren</em> (lock) or <em>löschen</em> (delete).</p>"),
                     "shots": [{
                         "img": "bs-next-year", "src": "app-import-beste-umbenannt", "crop": ["window", 200, 0, 790, 740],
                         "alt": ("Die Vorschau eines späteren Imports: die Klasse 5c mit dem Vermerk Name 5b → 5c, ein Konto mit geändertem Namen und ein Konto, das nicht mehr in der Quelle steht.",
@@ -75,13 +76,15 @@ PAGE = {
                 {
                     "id": "next-year", "title": ("Im neuen Schuljahr aufräumen", "Tidy up in the new school year"),
                     "text": (
-                        "<p>In beste.schule sind im neuen Schuljahr alle Gruppen neu. Die alten stehen mit der Größe ihres Ordners in der Liste, <em>löschen</em> ist vorgewählt; das schafft Platz. Die Ordner bleiben noch 30 Tage auf dem Server.</p>\n<p>Eine Gruppe auf <em>behalten</em> bleibt; gibt es ihren Namen neu, heißt sie danach zum Beispiel <em>5a alt</em>.</p>",
-                        "<p>In beste.schule all groups are new in a new school year. The old ones are listed with the size of their folders, <em>löschen</em> (delete) is chosen; that frees space. The folders stay on the server for another 30 days.</p>\n<p>A group set to <em>behalten</em> (keep) stays; if a new group has its name, it is then called <em>5a alt</em>, for example.</p>"),
+                        "<p>Im neuen Schuljahr sind in beste.schule alle Gruppen neu. Die alten Gruppen stehen in der Liste, jede mit der Größe ihres Ordners. Für sie ist <em>löschen</em> vorgewählt. Das schafft Speicher. Die Ordner bleiben noch 30 Tage auf dem Schulserver.</p>\n<p>Eine Gruppe mit der Auswahl <em>behalten</em> bleibt. Gibt es eine neue Gruppe mit demselben Namen, heißt die alte danach zum Beispiel <em>5a alt</em>.</p>",
+                        "<p>In a new school year all groups in beste.schule are new. The old groups are listed, each with the size of its folder. For them <em>löschen</em> (delete) is preselected. That frees space. The folders stay on the school server for another 30 days.</p>\n<p>A group set to <em>behalten</em> (keep) stays. If a new group has the same name, the old one is then called <em>5a alt</em>, for example.</p>"),
                     "shots": [{
                         "img": "bs-old-groups", "src": "app-import-beste-neues-jahr-unten", "crop": ["window", 293, 0, 790, 720],
                         "alt": ("Die Liste der Gruppen, die nicht mehr in der Quelle sind: oben Alle, darunter jede alte Gruppe mit Art und Ordnergröße und der Auswahl löschen.",
                                 "The list of the groups that are no longer in the source: Alle at the top, below it every old group with its kind and folder size and the choice löschen."),
-                        "caption": ("Alte Gruppen: löschen ist vorgewählt.", "Old groups: delete is chosen."),
+                        "caption": (
+                            "Alte Gruppen: <em>löschen</em> ist vorgewählt.",
+                            "Old groups: <em>löschen</em> is preselected."),
                     }],
                 },
             ],
@@ -93,32 +96,38 @@ PAGE = {
             "cards": [
                 {
                     "title": ("Übernommen", "Taken over"),
-                    "text": ("<p>Vorname, Nachname und Gruppen der Schüler:innen und Lehrer:innen. Die Stammklasse wird die Klasse, jede Gruppe bekommt ihren Ordner.</p>",
-                             "<p>First name, last name and groups of pupils and teachers. The main class becomes the class, every group gets its folder.</p>"),
+                    "text": (
+                        "<p>Der Schulserver übernimmt Vorname, Nachname und Gruppen der Schüler:innen und Lehrer:innen. Die Stammklasse wird die Klasse. Jede Gruppe bekommt einen Ordner.</p>",
+                        "<p>The school server takes first name, last name and groups of pupils and teachers. The main class becomes the class. Every group gets a folder.</p>"),
                 },
                 {
                     "title": ("Nicht übernommen", "Not taken over"),
-                    "text": ("<p>Telefonnummern, E-Mail-Adressen, Geburtstage und Vermerke. Der Server verwirft sie sofort und speichert sie nie.</p>",
-                             "<p>Phone numbers, e-mail addresses, birthdays and tags. The server drops them at once and never stores them.</p>"),
+                    "text": (
+                        "<p>Telefonnummern, E-Mail-Adressen, Geburtstage und Vermerke übernimmt der Schulserver nicht. Er verwirft sie sofort und speichert sie nie.</p>",
+                        "<p>The school server does not take phone numbers, e-mail addresses, birthdays and tags. It drops them at once and never stores them.</p>"),
                 },
                 {
                     "title": ("Der Zugang", "The access"),
-                    "text": ("<p>Der Server liest nur und merkt sich den Zugang nicht. Zurücknehmen in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>",
-                             "<p>The server only reads and does not keep the access. To withdraw it in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>"),
+                    "text": (
+                        "<p>Der Schulserver liest nur und merkt sich den Zugang nicht. Der Zugang lässt sich in beste.schule zurücknehmen: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>",
+                        "<p>The school server only reads and does not keep the access. You can withdraw the access in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>"),
                 },
             ],
             "callout": (
-                "<p>Ein gewöhnliches Lehrerkonto sieht nur seine eigenen Klassen. Die App lehnt es ab, weil der Import sonst alle anderen für abgegangen hielte.</p>",
-                "<p>An ordinary teacher account sees only its own classes. The app refuses it, because the import would otherwise treat everyone else as gone.</p>"),
+                "<p>Ein Konto von Lehrer:innen ohne die Rolle Schulleitung oder Admin sieht nur die eigenen Klassen. Die App lehnt ein solches Konto ab. Sonst würde der Import alle anderen als abgegangen behandeln.</p>",
+                "<p>A teacher's account without the role Schulleitung or Admin sees only its own classes. The app refuses such an account. Otherwise the import would treat everyone else as gone.</p>"),
         },
         {
             "id": "client", "eyebrow": ("Nur wenn die App nach einer Client-ID fragt", "Only if the app asks for a Client-ID"),
-            "heading": ("Einen eigenen Client anlegen, einmal", "Create a client of your own, once"),
+            "heading": (
+                "Einmal einen eigenen Client anlegen",
+                "Create a client of your own, once"),
             "steps": [
                 {
                     "id": "account", "title": ("Benutzerkonto öffnen", "Open the user account"),
-                    "text": ("<p>In beste.schule oben rechts auf den eigenen Namen klicken, dann <em>Benutzerkonto</em>.</p>",
-                             "<p>In beste.schule click your name at the top right, then <em>Benutzerkonto</em>.</p>"),
+                    "text": (
+                        "<p>In beste.schule oben rechts auf den eigenen Namen klicken, dann auf <em>Benutzerkonto</em>.</p>",
+                        "<p>In beste.schule click your name at the top right, then <em>Benutzerkonto</em>.</p>"),
                     "shots": [{
                         "img": "bs-account", "src": "1-benutzerkonto", "narrow": True,
                         "alt": ("Das Benutzermenü von beste.schule mit dem Eintrag Benutzerkonto.", "The user menu of beste.schule with the entry Benutzerkonto."),
@@ -148,8 +157,9 @@ PAGE = {
                 },
                 {
                     "id": "id", "title": ("Die Client-ID eintragen", "Enter the Client-ID"),
-                    "text": ("<p><em>Erstellen</em> klicken und die Zahl aus der Spalte <em>Client-ID</em> in das Feld der App eintragen. Sie ist kein Geheimnis; die App merkt sie sich.</p>",
-                             "<p>Click <em>Erstellen</em> and enter the number from the column <em>Client-ID</em> into the app's field. It is not a secret; the app keeps it.</p>"),
+                    "text": (
+                        "<p>Auf <em>Erstellen</em> klicken. Die Zahl aus der Spalte <em>Client-ID</em> in das Feld der App eintragen. Die Client-ID ist nicht geheim. Die App merkt sie sich.</p>",
+                        "<p>Click <em>Erstellen</em>. Enter the number from the column <em>Client-ID</em> into the app's field. The Client-ID is not secret. The app keeps it.</p>"),
                     "shots": [{
                         "img": "bs-client-id", "src": "4-client-id",
                         "alt": ("Der neue Client in der Liste der OAuth-Clients mit seiner Client-ID.", "The new client in the list of OAuth clients with its Client-ID."),
@@ -158,8 +168,8 @@ PAGE = {
                 },
             ],
             "callout": (
-                "<p>Kein <em>Personal Access Token</em> derselben Seite verwenden: Es erlaubt Lesen und Schreiben und gilt lange.</p>",
-                "<p>Do not use a <em>Personal Access Token</em> of the same page: it allows reading and writing and is valid for a long time.</p>"),
+                "<p>Kein <em>Personal Access Token</em> von derselben Seite verwenden. Es erlaubt Lesen und Schreiben und gilt lange.</p>",
+                "<p>Do not use a <em>Personal Access Token</em> from the same page. It allows reading and writing and is valid for a long time.</p>"),
         },
     ],
 }

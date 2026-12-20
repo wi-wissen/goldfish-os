@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Goldfish OS – the school computer that forgets</title>
-  <meta name="description" content="Goldfish OS is a free Linux system for shared school computers. Every restart brings back a clean, identical desktop.">
+  <meta name="description" content="Goldfish OS is a free Linux system for the devices of a school. Every restart brings back a clean desktop. Classroom management and an optional school server come with it.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/">
@@ -19,6 +19,7 @@
   <script src="assets/lang.js"></script>
   <script src="assets/lightbox.js" defer></script>
   <script src="assets/strip.js" defer></script>
+  <script src="assets/finder.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -26,7 +27,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="./" aria-label="Goldfish OS home">
-        <img src="img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="img/mark.svg" width="44" height="44"><img src="img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -34,22 +35,22 @@
           <a href="#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="de/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="de/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
 
     <div class="wrap hero">
       <div>
-        <h1>The school computer that <em>forgets</em>.</h1>
-        <p class="lead">Goldfish OS is a free Linux system for computers that many people share. Whatever happened in the last lesson, a restart brings back the same clean desktop.</p>
+        <h1>The computer<br>that <em>forgets</em>.</h1>
+        <p class="lead">Goldfish OS is a free Linux system for the devices of a school. After every restart the desktop is tidy again. Schools that need more can manage the classroom with it and set up a school server.</p>
         <div class="actions">
           <a class="button button-primary" href="#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
             Download the installer
           </a>
-          <a class="button button-ghost" href="#how">How it works</a>
+          <a class="button button-ghost" href="#finder">What suits us?</a>
         </div>
       </div>
       <div class="bowl">
@@ -66,13 +67,13 @@
   <main id="main">
     <section class="shots" id="screenshots" aria-labelledby="screenshots-title">
       <div class="wrap">
-        <h2 id="screenshots-title" class="visually-hidden">Screenshots of the desktop</h2>
+        <h2 id="screenshots-title" class="visually-hidden">Screenshots</h2>
         <div class="gallery">
           <figure class="featured">
             <a class="zoom" href="img/shots/desktop-1600.webp" data-zoom="desktop" data-srcset="img/shots/desktop-800.webp 800w, img/shots/desktop-1600.webp 1600w">
-              <img src="img/shots/desktop-1600.webp" srcset="img/shots/desktop-800.webp 800w, img/shots/desktop-1600.webp 1600w" sizes="(max-width: 62.5rem) calc(100vw - 2rem), 60rem" width="1600" height="900" alt="The Goldfish OS desktop: a kingfisher on a mossy branch as wallpaper and a dark taskbar at the bottom with the start button, Firefox, Files and LibreOffice Writer, Calc and Impress on the left, and the date, time and system icons on the right.">
+              <img src="img/shots/desktop-1600.webp" srcset="img/shots/desktop-800.webp 800w, img/shots/desktop-1600.webp 1600w" sizes="(max-width: 62.5rem) calc(100vw - 2rem), 60rem" width="1600" height="900" alt="The Goldfish OS desktop with a kingfisher on a mossy branch as wallpaper. A dark taskbar at the bottom holds the start button, Firefox, Files and LibreOffice on the left and the date, time and system icons on the right.">
             </a>
-            <figcaption>A familiar desktop: taskbar at the bottom, start menu on the Windows key, and windows that minimise, maximise and close the way people expect.</figcaption>
+            <figcaption>The desktop looks familiar. The taskbar is at the bottom, the start menu opens with the Windows key, and the windows have the usual buttons.</figcaption>
           </figure>
         </div>
         <div class="strip" data-strip>
@@ -80,302 +81,121 @@
             <li>
               <figure>
                 <a class="zoom" href="img/shots/startmenu-1600.webp" data-zoom="desktop" data-srcset="img/shots/startmenu-800.webp 800w, img/shots/startmenu-1600.webp 1600w">
-                  <img src="img/shots/startmenu-480.webp" srcset="img/shots/startmenu-480.webp 480w, img/shots/startmenu-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The start menu, open above the taskbar, with a search field and the pinned apps Firefox, Files, LibreOffice Writer, Calc and Impress, Document Viewer, Image Viewer, Video Player, Concat, Sound Recorder, Text Editor, Calculator, Document Scanner, LocalSend, Device Info and Settings, labelled in German.">
+                  <img src="img/shots/startmenu-480.webp" srcset="img/shots/startmenu-480.webp 480w, img/shots/startmenu-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The start menu above the taskbar with a search field and the pinned apps, labelled in German.">
                 </a>
                 <figcaption>The start menu opens with the Windows key.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
-                <a class="zoom" href="img/shots/files-1600.webp" data-zoom="desktop" data-srcset="img/shots/files-800.webp 800w, img/shots/files-1600.webp 1600w">
-                  <img src="img/shots/files-480.webp" srcset="img/shots/files-480.webp 480w, img/shots/files-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The file manager Files, labelled in German, with Downloads as the only folder in the sidebar and the note 0 BITTE LESEN.txt in it.">
-                </a>
-                <figcaption>Files, the file manager, also opens USB sticks.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/my-files-1600.webp" data-zoom="desktop" data-srcset="img/shots/my-files-800.webp 800w, img/shots/my-files-1600.webp 1600w">
-                  <img src="img/shots/my-files-480.webp" srcset="img/shots/my-files-480.webp 480w, img/shots/my-files-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The sign-in window My files, in German: sign in to get your files, the password is not stored; the choice School server or School cloud, user name and password, and the buttons Sign in and Continue without signing in.">
-                </a>
-                <figcaption>Optional: My files signs in with the school account and opens the network drives of the school in Files.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/about-1600.webp" data-zoom="desktop" data-srcset="img/shots/about-800.webp 800w, img/shots/about-1600.webp 1600w">
-                  <img src="img/shots/about-480.webp" srcset="img/shots/about-480.webp 480w, img/shots/about-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Settings, page About: the orange goldfish logo with the name Goldfish OS above the device name and the operating system's name and version.">
-                </a>
-                <figcaption>Settings → System → About shows the Goldfish logo and the running version.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
                 <a class="zoom" href="img/shots/firefox-1600.webp" data-zoom="desktop" data-srcset="img/shots/firefox-800.webp 800w, img/shots/firefox-1600.webp 1600w">
-                  <img src="img/shots/firefox-480.webp" srcset="img/shots/firefox-480.webp 480w, img/shots/firefox-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Firefox showing DuckDuckGo&#x27;s results for the German search term Wasserkreislauf (water cycle): a summary from Wikipedia and results from Wikipedia, Studyflix and Planet Schule. Several tabs are open at the top; the extensions sit in the toolbar on the right.">
+                  <img src="img/shots/firefox-480.webp" srcset="img/shots/firefox-480.webp 480w, img/shots/firefox-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Firefox with the results of DuckDuckGo for the German word Wasserkreislauf (water cycle).">
                 </a>
-                <figcaption>Firefox searches with DuckDuckGo.</figcaption>
+                <figcaption>Firefox searches with DuckDuckGo and blocks ads.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
                 <a class="zoom" href="img/shots/writer-1600.webp" data-zoom="desktop" data-srcset="img/shots/writer-800.webp 800w, img/shots/writer-1600.webp 1600w">
-                  <img src="img/shots/writer-480.webp" srcset="img/shots/writer-480.webp 480w, img/shots/writer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Writer full screen with a Word file: at the top the tabs File, Home, Insert, Layout, References, Review, View, Extension and Tools, labelled in German, and below them the Home tools for font, paragraph and styles.">
+                  <img src="img/shots/writer-480.webp" srcset="img/shots/writer-480.webp 480w, img/shots/writer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Writer with the tabs File, Home, Insert, Layout and more, labelled in German.">
                 </a>
-                <figcaption>LibreOffice Writer with tabs like Microsoft Office.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/bitlocker-1600.webp" data-zoom="desktop" data-srcset="img/shots/bitlocker-800.webp 800w, img/shots/bitlocker-1600.webp 1600w">
-                  <img src="img/shots/bitlocker-480.webp" srcset="img/shots/bitlocker-480.webp 480w, img/shots/bitlocker-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Over the dimmed desktop, the dialog Authentication required, in German: a passphrase is needed to access the encrypted data. Below it a password field, a box to remember the password and the buttons Cancel and Unlock.">
-                </a>
-                <figcaption>A USB stick encrypted with BitLocker asks for its password and then opens in Files.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/localsend-1600.webp" data-zoom="desktop" data-srcset="img/shots/localsend-800.webp 800w, img/shots/localsend-1600.webp 1600w">
-                  <img src="img/shots/localsend-480.webp" srcset="img/shots/localsend-480.webp 480w, img/shots/localsend-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LocalSend on its Receive page with the random device name Lovely Pear #15; on the left Receive, Send and Settings, labelled in German.">
-                </a>
-                <figcaption>LocalSend passes files to computers and phones nearby.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/calc-1600.webp" data-zoom="desktop" data-srcset="img/shots/calc-800.webp 800w, img/shots/calc-1600.webp 1600w">
-                  <img src="img/shots/calc-480.webp" srcset="img/shots/calc-480.webp 480w, img/shots/calc-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Calc full screen with an empty sheet and the tabs File, Home, Insert, Layout, Data, Functions, Review, View, Extension and Tools, labelled in German.">
-                </a>
-                <figcaption>LibreOffice Calc for spreadsheets, with tabs as well.</figcaption>
+                <figcaption>LibreOffice Writer has tabs like Microsoft Office.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
                 <a class="zoom" href="img/shots/impress-1600.webp" data-zoom="desktop" data-srcset="img/shots/impress-800.webp 800w, img/shots/impress-1600.webp 1600w">
-                  <img src="img/shots/impress-480.webp" srcset="img/shots/impress-480.webp 480w, img/shots/impress-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Impress with an empty slide (click to add title, click to add text, in German), the slide list on the left and the properties with the slide layouts on the right.">
+                  <img src="img/shots/impress-480.webp" srcset="img/shots/impress-480.webp 480w, img/shots/impress-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LibreOffice Impress with an empty slide. The slide list is on the left, the layouts on the right.">
                 </a>
-                <figcaption>LibreOffice Impress for presentations.</figcaption>
+                <figcaption>LibreOffice Impress is for presentations.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
-                <a class="zoom" href="img/shots/texteditor-1600.webp" data-zoom="desktop" data-srcset="img/shots/texteditor-800.webp 800w, img/shots/texteditor-1600.webp 1600w">
-                  <img src="img/shots/texteditor-480.webp" srcset="img/shots/texteditor-480.webp 480w, img/shots/texteditor-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Text Editor with an empty new document.">
+                <a class="zoom" href="img/shots/files-1600.webp" data-zoom="desktop" data-srcset="img/shots/files-800.webp 800w, img/shots/files-1600.webp 1600w">
+                  <img src="img/shots/files-480.webp" srcset="img/shots/files-480.webp 480w, img/shots/files-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The file manager Files, labelled in German, with the folder Downloads.">
                 </a>
-                <figcaption>Text Editor for plain text files.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/calculator-1600.webp" data-zoom="desktop" data-srcset="img/shots/calculator-800.webp 800w, img/shots/calculator-1600.webp 1600w">
-                  <img src="img/shots/calculator-480.webp" srcset="img/shots/calculator-480.webp 480w, img/shots/calculator-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Calculator in standard mode with number keys and the basic operations.">
-                </a>
-                <figcaption>Calculator.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/papers-1600.webp" data-zoom="desktop" data-srcset="img/shots/papers-800.webp 800w, img/shots/papers-1600.webp 1600w">
-                  <img src="img/shots/papers-480.webp" srcset="img/shots/papers-480.webp 480w, img/shots/papers-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Document Viewer with no document open: Open a document, drag documents here and the button Open, in German.">
-                </a>
-                <figcaption>Document Viewer to read PDFs.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/pdfarranger-1600.webp" data-zoom="desktop" data-srcset="img/shots/pdfarranger-800.webp 800w, img/shots/pdfarranger-1600.webp 1600w">
-                  <img src="img/shots/pdfarranger-480.webp" srcset="img/shots/pdfarranger-480.webp 480w, img/shots/pdfarranger-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="PDF Arranger with its note on the first start, in German: cropping or hiding does not remove content from the PDF file, and tables of contents and links are kept only in some cases.">
-                </a>
-                <figcaption>PDF Arranger merges, splits and reorders PDF pages.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/scanner-1600.webp" data-zoom="desktop" data-srcset="img/shots/scanner-800.webp 800w, img/shots/scanner-1600.webp 1600w">
-                  <img src="img/shots/scanner-480.webp" srcset="img/shots/scanner-480.webp 480w, img/shots/scanner-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Document Scanner reports, in German, that no scanner was found, as none is attached to the test&#x27;s virtual machine.">
-                </a>
-                <figcaption>Document Scanner for network and USB scanners.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/imageviewer-1600.webp" data-zoom="desktop" data-srcset="img/shots/imageviewer-800.webp 800w, img/shots/imageviewer-1600.webp 1600w">
-                  <img src="img/shots/imageviewer-480.webp" srcset="img/shots/imageviewer-480.webp 480w, img/shots/imageviewer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Image Viewer with no picture open: View and edit images and the button Open files, in German.">
-                </a>
-                <figcaption>Image Viewer to look at, crop and rotate pictures.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/videoplayer-1600.webp" data-zoom="desktop" data-srcset="img/shots/videoplayer-800.webp 800w, img/shots/videoplayer-1600.webp 1600w">
-                  <img src="img/shots/videoplayer-480.webp" srcset="img/shots/videoplayer-480.webp 480w, img/shots/videoplayer-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Video Player with no video open: Watch videos, drag and drop videos here and the button Open, in German.">
-                </a>
-                <figcaption>Video Player for MP4, MKV and other common formats.</figcaption>
+                <figcaption>Files also opens USB sticks with BitLocker.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
                 <a class="zoom" href="img/shots/concat-1600.webp" data-zoom="desktop" data-srcset="img/shots/concat-800.webp 800w, img/shots/concat-1600.webp 1600w">
-                  <img src="img/shots/concat-480.webp" srcset="img/shots/concat-480.webp 480w, img/shots/concat-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Concat with the project Wasserkreislauf, in German: the media with a red test video on the left, the preview in the middle, the project details on the right and the timeline with several tracks and one clip at the bottom.">
+                  <img src="img/shots/concat-480.webp" srcset="img/shots/concat-480.webp 480w, img/shots/concat-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Concat with the project Wasserkreislauf. It shows media, preview and a timeline with several tracks.">
                 </a>
-                <figcaption>Concat for multitrack video editing with titles and transitions.</figcaption>
+                <figcaption>Concat edits videos with titles and transitions.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
-                <a class="zoom" href="img/shots/soundrecorder-1600.webp" data-zoom="desktop" data-srcset="img/shots/soundrecorder-800.webp 800w, img/shots/soundrecorder-1600.webp 1600w">
-                  <img src="img/shots/soundrecorder-480.webp" srcset="img/shots/soundrecorder-480.webp 480w, img/shots/soundrecorder-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Sound Recorder with the button Record and the hint Add recordings, in German.">
+                <a class="zoom" href="img/shots/localsend-1600.webp" data-zoom="desktop" data-srcset="img/shots/localsend-800.webp 800w, img/shots/localsend-1600.webp 1600w">
+                  <img src="img/shots/localsend-480.webp" srcset="img/shots/localsend-480.webp 480w, img/shots/localsend-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="LocalSend on its page Receive with a random device name, labelled in German.">
                 </a>
-                <figcaption>Sound Recorder, for example for radio plays.</figcaption>
+                <figcaption>LocalSend passes files to devices and phones nearby.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
-                <a class="zoom" href="img/shots/parabolic-1600.webp" data-zoom="desktop" data-srcset="img/shots/parabolic-800.webp 800w, img/shots/parabolic-1600.webp 1600w">
-                  <img src="img/shots/parabolic-480.webp" srcset="img/shots/parabolic-480.webp 480w, img/shots/parabolic-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Parabolic with Download media and the button Add download, in German; at the bottom a note that a new version of yt-dlp is available.">
+                <a class="zoom" href="img/shots/my-files-1600.webp" data-zoom="desktop" data-srcset="img/shots/my-files-800.webp 800w, img/shots/my-files-1600.webp 1600w">
+                  <img src="img/shots/my-files-480.webp" srcset="img/shots/my-files-480.webp 480w, img/shots/my-files-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The window My files, labelled in German, with username, password and the buttons Sign in and Continue without signing in.">
                 </a>
-                <figcaption>Parabolic downloads web videos for a lesson.</figcaption>
+                <figcaption>My files brings your own drives after a sign-in.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
-                <a class="zoom" href="img/shots/networkdisplays-1600.webp" data-zoom="desktop" data-srcset="img/shots/networkdisplays-800.webp 800w, img/shots/networkdisplays-1600.webp 1600w">
-                  <img src="img/shots/networkdisplays-480.webp" srcset="img/shots/networkdisplays-480.webp 480w, img/shots/networkdisplays-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Network Displays first asks what to show: the dialog Share screen, in German, with the choice between a window and a screen, and the screens of the virtual machine.">
+                <a class="zoom" href="img/classroom/tile-menu-1276.webp" data-zoom="desktop" data-srcset="img/classroom/tile-menu-800.webp 800w, img/classroom/tile-menu-1276.webp 1276w">
+                  <img src="img/classroom/tile-menu-480.webp" srcset="img/classroom/tile-menu-480.webp 480w, img/classroom/tile-menu-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="322" loading="lazy" decoding="async" alt="The app Classroom, labelled in German, with the menu of a tile open. It has View, Control, Lock, the single blocks, Show screen, Restart and Switch off.">
                 </a>
-                <figcaption>Network Displays shows the screen on Miracast and Chromecast projectors.</figcaption>
+                <figcaption>Classroom shows one tile per device. Its menu applies to this one device.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
-                <a class="zoom" href="img/shots/impression-1600.webp" data-zoom="desktop" data-srcset="img/shots/impression-800.webp 800w, img/shots/impression-1600.webp 1600w">
-                  <img src="img/shots/impression-480.webp" srcset="img/shots/impression-480.webp 480w, img/shots/impression-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Impression with Choose a disk image, in German: open a file or pick a direct download such as Arch Linux or Fedora.">
+                <a class="zoom" href="img/server/accounts-import-790.webp" data-zoom="desktop" data-srcset="img/server/accounts-import-790.webp 790w">
+                  <img src="img/server/accounts-import-480.webp" srcset="img/server/accounts-import-480.webp 480w, img/server/accounts-import-790.webp 790w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="340" loading="lazy" decoding="async" alt="The app School server, labelled in German, importing accounts. At the top the tabs CSV file and beste.schule, below them the numbers new, changed and no longer in the source.">
                 </a>
-                <figcaption>Impression writes disk images, such as the installer, to USB sticks.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/secrets-1600.webp" data-zoom="desktop" data-srcset="img/shots/secrets-800.webp 800w, img/shots/secrets-1600.webp 1600w">
-                  <img src="img/shots/secrets-480.webp" srcset="img/shots/secrets-480.webp 480w, img/shots/secrets-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Secrets with Secure secrets: create or import a new KeePass safe, and the button New safe, in German.">
-                </a>
-                <figcaption>Secrets opens KeePass password files.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/resources-1600.webp" data-zoom="desktop" data-srcset="img/shots/resources-800.webp 800w, img/shots/resources-1600.webp 1600w">
-                  <img src="img/shots/resources-480.webp" srcset="img/shots/resources-480.webp 480w, img/shots/resources-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="Resources with the list of applications and their use of memory, processor and GPU; on the left small graphs for processor, memory, GPU, drives and network, labelled in German.">
-                </a>
-                <figcaption>Resources shows running apps and how busy the computer is.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/apps-installed-1600.webp" data-zoom="desktop" data-srcset="img/shots/apps-installed-800.webp 800w, img/shots/apps-installed-1600.webp 1600w">
-                  <img src="img/shots/apps-installed-480.webp" srcset="img/shots/apps-installed-480.webp 480w, img/shots/apps-installed-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The open notification list next to the calendar with the notification from Goldfish OS, in German: Apps installed. All apps are installed and ready.">
-                </a>
-                <figcaption>At the first start the apps install themselves. A notification says when they are all ready.</figcaption>
+                <figcaption>The school server takes accounts from a CSV file or from beste.schule.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
                 <a class="zoom" href="img/shots/device-setup-1600.webp" data-zoom="desktop" data-srcset="img/shots/device-setup-800.webp 800w, img/shots/device-setup-1600.webp 1600w">
-                  <img src="img/shots/device-setup-480.webp" srcset="img/shots/device-setup-480.webp 480w, img/shots/device-setup-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The window Device setup, in German, with a sidebar listing Device, Network, Apps, Desktop, Rooms, Network drives and, below a line, USB stick; on the page Device the device name (room r204, number 07), the admin password and At the start with the choices Sign Schule in automatically and Show the login screen, and the button Apply.">
+                  <img src="img/shots/device-setup-480.webp" srcset="img/shots/device-setup-480.webp 480w, img/shots/device-setup-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The window Device setup, labelled in German, with a sidebar and the page Device with device name, admin password and the button Apply.">
                 </a>
-                <figcaption>For admins: Device setup changes the device name, Wi-Fi, admin password, bookmarks and wallpaper, and reads the settings from an installer stick.</figcaption>
-              </figure>
-            </li>
-            <li>
-              <figure>
-                <a class="zoom" href="img/shots/login-1600.webp" data-zoom="desktop" data-srcset="img/shots/login-800.webp 800w, img/shots/login-1600.webp 1600w">
-                  <img src="img/shots/login-480.webp" srcset="img/shots/login-480.webp 480w, img/shots/login-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The login screen: the accounts Schule and Admin in the middle; at the bottom right a round power button next to the accessibility button, with its menu open upwards: Ausschalten (power off) and Neu starten (restart).">
-                </a>
-                <figcaption>If a device shows the login screen, a click on Schule signs in. The power button at the bottom right switches off or restarts, as on Windows.</figcaption>
+                <figcaption>Device setup changes a device's name, Wi-Fi and settings.</figcaption>
               </figure>
             </li>
             <li>
               <figure>
                 <a class="zoom" href="img/shots/device-info-1600.webp" data-zoom="desktop" data-srcset="img/shots/device-info-800.webp 800w, img/shots/device-info-1600.webp 1600w">
-                  <img src="img/shots/device-info-480.webp" srcset="img/shots/device-info-480.webp 480w, img/shots/device-info-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The window Device Info, in German, with the device name r101-07, the version, the build date, the last update check and the line Update waiting for restart: no. Below it the button Check for updates now.">
+                  <img src="img/shots/device-info-480.webp" srcset="img/shots/device-info-480.webp 480w, img/shots/device-info-800.webp 800w" sizes="(max-width: 30rem) calc(82vw - 1.5rem), (max-width: 48rem) calc((100vw - 4rem) / 2.2), (max-width: 62.5rem) calc((100vw - 5rem) / 3.25), 17.5rem" width="480" height="270" loading="lazy" decoding="async" alt="The window Device Info, labelled in German, with device name, version, the last update check and the button Check for updates now.">
                 </a>
-                <figcaption>Device Info shows the device name and version and checks for updates at the press of a button.</figcaption>
+                <figcaption>Device Info shows name and version and checks for updates at the press of a button.</figcaption>
               </figure>
             </li>
           </ul>
           <div class="strip-bar">
-            <p class="shots-note">Screenshots from the automated test in a virtual machine, with the German reference setup. Click a picture to see it large; there the arrow keys, a swipe or the buttons step through all of them.</p>
+            <p class="shots-note">Screenshots from the automated test in virtual machines, with the German reference setup. All names are made up. Click a picture to see it large.</p>
             <div class="strip-nav" hidden></div>
           </div>
         </div>
 
         <ul class="feature-strip">
-          <li><strong>Feels familiar</strong>Taskbar, start menu and window buttons like on Windows.</li>
+          <li><strong>Feels familiar</strong>Taskbar, start menu and window buttons are like on Windows.</li>
           <li><strong>Always tidy</strong>Every restart brings back the same clean desktop.</li>
-          <li><strong>Never interrupts</strong>Updates download quietly and switch over at the next restart.</li>
-          <li><strong>German and English</strong>The reference setup is German, with English installed.</li>
+          <li><strong>Classroom included</strong>Teachers see the screens, lock them and show their own.</li>
+          <li><strong>School server optional</strong>Without a school server every device works on its own.</li>
         </ul>
       </div>
     </section>
 
-    <section id="how" aria-labelledby="how-title">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="eyebrow">How it works</span>
-          <h2 id="how-title">Three steps, then you can forget about it</h2>
-          <p>No server at the school, no changes to the network, no looking after each computer one by one.</p>
-        </div>
-
-        <ol class="steps">
-          <li class="card">
-            <h3>Build</h3>
-            <p>GitHub builds the whole system from a few plain files. Every change you make produces a new version, and the computers pick it up on their own.</p>
-          </li>
-          <li class="card">
-            <h3>Install from the stick</h3>
-            <p>Start the computer from the USB stick and answer two questions: room and number. The rest runs by itself. The Wi-Fi and the admin password come from the stick, not from the internet. <a href="install/">See the installation step by step.</a></p>
-          </li>
-          <li class="card">
-            <h3>Restart, and it is clean</h3>
-            <p>The computer logs in on its own with a shared account. Every restart empties that account and sets it back to a clean start.</p>
-          </li>
-        </ol>
-
-        <div class="restart">
-          <div class="card">
-            <h3>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8"/></svg>
-              A restart removes
-            </h3>
-            <ul class="checklist gone">
-              <li>Downloads and saved documents</li>
-              <li>Browser history and anyone still logged in</li>
-              <li>Changed app settings</li>
-              <li>Anything someone installed for themselves</li>
-            </ul>
-          </div>
-          <div class="card">
-            <h3>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.1 8 7.5 9.5 4.4-1.5 7.5-5.1 7.5-9.5V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
-              What stays
-            </h3>
-            <ul class="checklist kept">
-              <li>The system and its apps</li>
-              <li>The computer's name and its Wi-Fi connection</li>
-              <li>Printers the admin has set up</li>
-              <li>The admin account and its files</li>
-            </ul>
-          </div>
-        </div>
-        <p class="note">Pupils and teachers use the shared account, which has no password and cannot install anything. A separate admin account, protected by a password, keeps its files and can change settings.</p>
-      </div>
-    </section>
-
-    <section id="included" aria-labelledby="included-title">
+    <section class="fork" id="included" aria-labelledby="included-title">
       <div class="wrap">
         <div class="section-head">
           <span class="eyebrow">What is included</span>
           <h2 id="included-title">Everything a lesson needs, nothing to set up</h2>
-          <p>The apps are installed automatically on the first start and keep themselves up to date. There is no app store and no welcome dialog to click away.</p>
+          <p>The apps install themselves at the first start and keep themselves up to date. There is no app store and no welcome dialog.</p>
         </div>
 
         <div class="groups">
@@ -384,13 +204,13 @@
             <ul class="applist">
               <li><b>Firefox</b> with uBlock Origin against ads, and Unhook, which hides YouTube recommendations, Shorts and comments</li>
               <li><b>Files</b> for USB sticks, including BitLocker sticks</li>
-              <li><b>LocalSend</b> to pass files between computers and phones nearby</li>
+              <li><b>LocalSend</b> to pass files between devices and phones nearby</li>
             </ul>
           </div>
           <div class="card group">
             <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5M8.5 12.5h7M8.5 16h7"/></svg></span>Writing and office</h3>
             <ul class="applist">
-              <li><b>LibreOffice</b> with tabs like Microsoft Office; opens and saves Word, Excel and PowerPoint files</li>
+              <li><b>LibreOffice</b> with tabs like Microsoft Office. It opens and saves Word, Excel and PowerPoint files</li>
               <li><b>Text Editor</b> and <b>Calculator</b></li>
               <li>Look-alike fonts for Arial, Times New Roman, Calibri, Cambria and Aptos, so page breaks stay put</li>
             </ul>
@@ -426,56 +246,346 @@
           <div class="card group">
             <h3><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.01"/></svg></span>Keeping an eye on it</h3>
             <ul class="applist">
-              <li><b>Device Info</b> shows the computer's name, its version and whether an update is waiting, and checks for updates at the press of a button</li>
+              <li><b>Device Info</b> shows the device's name, its version and whether an update is waiting, and checks for updates at the press of a button</li>
               <li><b>Resources</b> shows running apps and how busy the computer is</li>
               <li><b>Terminal</b> for the command line</li>
             </ul>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="extras">
+    <section id="operation" aria-labelledby="operation-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">In daily use</span>
+          <h2 id="operation-title">Little care, no surprises</h2>
+        </div>
+        <div class="ops">
           <div class="card">
-            <h3>Updates without surprises</h3>
-            <p>A new version downloads in the background while people work. It switches over at the next restart, and the computer never restarts by itself. The previous version stays on the disk, just in case. Each computer waits a random time of up to 30 minutes before it downloads, so a classroom switched on together does not fill the school's line; the button in Device Info fetches updates at once.</p>
+            <h3>Settings as files</h3>
+            <p>Every topic has a small file on the installer stick, for example Wi-Fi, admin password, apps, rooms and printers. An editor in the browser checks the files. Installed devices apply them in <em>Device setup</em>.</p>
+            <a href="config/">The configuration files</a>
           </div>
           <div class="card">
-            <h3>Every computer is the same</h3>
-            <p>One system for all machines, built in one place. A computer differs only in its name, like <code>204-07</code> or <code>laptop-12</code>, and in its Wi-Fi and admin password.</p>
+            <h3>Updates in the background</h3>
+            <p>A new version downloads while people work. It applies from the next restart. The device never restarts by itself. The previous version stays on the disk.</p>
+          </div>
+          <div class="card">
+            <h3>Secrets in the TPM</h3>
+            <p>If a device has a TPM 2.0, Goldfish OS encrypts the Wi-Fi password and the keys with it. A removed disk does not give them away. There is nothing to set up.</p>
+          </div>
+          <div class="card">
+            <h3>Your own variant</h3>
+            <p>Goldfish OS is open source. A school can copy the project on GitHub and change, for example, the language and the app list in the folder <code>config/</code>. GitHub builds the school's own system from it.</p>
+            <a href="https://github.com/wi-wissen/goldfish-os#readme">README on GitHub</a>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="fork" id="fork" aria-labelledby="fork-title">
-      <div class="wrap fork-grid">
-        <div>
-          <span class="eyebrow">For your school</span>
-          <h2 id="fork-title">Make it your own in one folder</h2>
-          <p>Goldfish OS is open source. A school copies the project on GitHub, changes a handful of files and gets its own system, built for free by GitHub.</p>
-          <ol class="fork-steps">
-            <li><strong>Fork the repository</strong> on GitHub. That is your own copy.</li>
-            <li><strong>Edit the folder <code>config/</code>.</strong> Everything a school changes lives there, and nowhere else.</li>
-            <li><strong>Let GitHub build it.</strong> Every change produces a new version that your computers fetch on their own.</li>
-            <li><strong>Prepare the stick.</strong> Write the installer to a USB stick and enter your Wi-Fi and admin password on it. They never go into the repository.</li>
-          </ol>
-          <p>The step-by-step guide is in the <a href="https://github.com/wi-wissen/goldfish-os#readme">README on GitHub</a>.</p>
+    <section class="fork feature" id="classroom" aria-labelledby="classroom-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">In the lesson</span>
+          <h2 id="classroom-title">Every screen of the room at a glance</h2>
+          <p>The app <strong>Classroom</strong> (Klassenraum) shows every device of the room as a tile. It runs on the teacher PC. It does not need a school server.</p>
         </div>
-        <div class="card files">
-          <h3>What you can change</h3>
-          <dl>
-            <dt>Language, keyboard and time zone</dt>
-            <dd>One line each in <code>school.env</code>. The first language is the system language, the others can be chosen in Settings.</dd>
-            <dt>Apps</dt>
-            <dd>One app per line in <code>flatpaks.list</code>.</dd>
-            <dt>Browser and desktop</dt>
-            <dd>Firefox extensions and start page, the taskbar and the start menu.</dd>
-            <dt>Wallpaper</dt>
-            <dd>Replace <code>wallpaper.jpg</code>, for example with a photo of your school.</dd>
-          </dl>
-          <figure class="wallpaper">
-            <img src="img/wallpaper-640.webp" srcset="img/wallpaper-640.webp 640w, img/wallpaper-1200.webp 1200w" sizes="(max-width: 48rem) 100vw, 30rem" width="640" height="427" loading="lazy" alt="A kingfisher with an orange breast and blue back sits on a mossy branch.">
-            <figcaption>The default wallpaper: a kingfisher, photographed by <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</figcaption>
+
+        <div class="feature-grid">
+          <figure class="feature-shot">
+            <a class="zoom" href="img/classroom/open-signed-in-1276.webp" data-zoom="classroom" data-srcset="img/classroom/open-signed-in-800.webp 800w, img/classroom/open-signed-in-1276.webp 1276w">
+              <img src="img/classroom/open-signed-in-800.webp" srcset="img/classroom/open-signed-in-480.webp 480w, img/classroom/open-signed-in-800.webp 800w, img/classroom/open-signed-in-1276.webp 1276w" sizes="(max-width: 60rem) calc(100vw - 2rem), 38rem" width="800" height="537" loading="lazy" alt="The app Classroom, labelled in German, with room r12. On the left the tiles of seats 02 and 03 with a small picture of their screens. On the right the pane All devices with the switches under Lock, Show as Full screen, the button Show screen, Signs and Device control.">
+            </a>
+            <figcaption>The tiles are on the left, the pane <em>All devices</em> (Alle Geräte) on the right.</figcaption>
           </figure>
+
+          <dl class="feature-list">
+            <div>
+              <dt>View</dt>
+              <dd>A click on a tile shows the whole screen. With <em>Control</em> you can help with a setting.</dd>
+            </div>
+            <div>
+              <dt>Lock</dt>
+              <dd>Each switch blocks something on all devices of the room.
+                <span class="tags"><span>Screens</span><span>Internet</span><span>Network drives</span><span>USB sticks</span><span>Media devices</span></span>
+              </dd>
+            </div>
+            <div>
+              <dt>Show screen</dt>
+              <dd>The devices show the screen of the teacher PC. This works in full screen or in a window next to the pupil's own work.</dd>
+            </div>
+            <div>
+              <dt>Signs</dt>
+              <dd>Pupils raise a sign, for example <em>Question</em> or <em>Done</em>. The tile shows who raised one first.</dd>
+            </div>
+            <div>
+              <dt>Device control</dt>
+              <dd>One click switches all devices on, restarts them or switches them off.</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="feature-more">
+          <figure>
+            <a class="zoom" href="img/classroom/locked-800.webp" data-zoom="classroom" data-srcset="img/classroom/locked-480.webp 480w, img/classroom/locked-800.webp 800w">
+              <img src="img/classroom/locked-800.webp" srcset="img/classroom/locked-480.webp 480w, img/classroom/locked-800.webp 800w" sizes="(max-width: 48rem) calc(100vw - 2rem), 22rem" width="800" height="384" loading="lazy" alt="A locked screen. A dark blue area with a lock and the German words Bildschirm ist gesperrt.">
+            </a>
+            <figcaption>A locked device shows <em>Screen is locked</em>. The programs keep running behind it.</figcaption>
+          </figure>
+          <figure>
+            <a class="zoom" href="img/classroom/show-window-800.webp" data-zoom="classroom" data-srcset="img/classroom/show-window-480.webp 480w, img/classroom/show-window-800.webp 800w">
+              <img src="img/classroom/show-window-800.webp" srcset="img/classroom/show-window-480.webp 480w, img/classroom/show-window-800.webp 800w" sizes="(max-width: 48rem) calc(100vw - 2rem), 22rem" width="800" height="450" loading="lazy" alt="A device in the room shows the window Lehrerrechner with the slide Brüche addieren (adding fractions), task 5, page 57, above its own desktop.">
+            </a>
+            <figcaption>Here a device shows the teacher PC in a window, next to its own work.</figcaption>
+          </figure>
+          <div class="card setup">
+            <h3>Set up</h3>
+            <ol>
+              <li>Generate a school key and put it on every installer stick.</li>
+              <li>Make one device per room the teacher PC.</li>
+            </ol>
+            <p>With a school server teachers open <em>Classroom</em> on any device after they sign in.</p>
+            <a class="button button-outline" href="classroom/">Classroom in detail</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature" id="server" aria-labelledby="server-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Optional</span>
+          <h2 id="server-title">A school server for accounts, folders and settings</h2>
+          <p>Every Goldfish device can become the school server. This takes one switch and no installation of its own. Without a school server everything works as before.</p>
+        </div>
+
+        <div class="server-shots">
+          <figure>
+            <a class="zoom" href="img/server/accounts-920.webp" data-zoom="server" data-srcset="img/server/accounts-480.webp 480w, img/server/accounts-920.webp 920w">
+              <img src="img/server/accounts-920.webp" srcset="img/server/accounts-480.webp 480w, img/server/accounts-920.webp 920w" sizes="(max-width: 48rem) calc(100vw - 2rem), 40rem" width="920" height="360" loading="lazy" alt="The app School server, labelled in German, on the page Konten (accounts). A list with names, the role pupil or teacher and groups such as 7a and Chor. At the top the buttons Konto anlegen, Importieren and Passwortliste.">
+            </a>
+            <figcaption>The app <em>School server</em> (Schulserver) shows the accounts with role and groups.</figcaption>
+          </figure>
+          <figure>
+            <a class="zoom" href="img/server/overview-server-800.webp" data-zoom="server" data-srcset="img/server/overview-server-480.webp 480w, img/server/overview-server-800.webp 800w">
+              <img src="img/server/overview-server-800.webp" srcset="img/server/overview-server-480.webp 480w, img/server/overview-server-800.webp 800w" sizes="(max-width: 48rem) calc(100vw - 2rem), 22rem" width="800" height="623" loading="lazy" alt="Device setup, labelled in German, on the page Server. Under Rollen the switches Updates zwischenspeichern and Schulserver, below them Einstellungen verteilen and Sicherung.">
+            </a>
+            <figcaption>A switch in <em>Device setup</em> makes the device the school server.</figcaption>
+          </figure>
+        </div>
+
+        <div class="server-cards">
+          <a class="card" href="server/accounts/">
+            <h3>Accounts</h3>
+            <p>Every pupil and every teacher gets an account. The accounts come from a CSV file or straight from beste.schule. The password list can be printed.</p>
+          </a>
+          <a class="card" href="server/folders/">
+            <h3>Folders</h3>
+            <p>Every account has its own folder, every group a group folder. The folder Schule (school) is added. After signing in to <em>My files</em> the folders are on every device.</p>
+          </a>
+          <a class="card" href="server/settings/">
+            <h3>Distribute settings</h3>
+            <p>Wi-Fi, apps, desktop, rooms, network drives, the school key and the admin password are changed once on the school server. The connected devices fetch the settings by themselves.</p>
+          </a>
+          <a class="card" href="server/connect/">
+            <h3>All devices in one list</h3>
+            <p>The app <em>School server</em> shows every device with name, room and version. From there devices can be switched on, restarted and switched off.</p>
+          </a>
+          <a class="card" href="server/cache/">
+            <h3>Cache updates</h3>
+            <p>One cache per room keeps the system and the apps ready. Every update comes from the internet only once.</p>
+          </a>
+          <a class="card" href="server/backup/">
+            <h3>Backup</h3>
+            <p>The backup puts accounts, groups, settings and, if wanted, all files into one file. With it the school also moves to a new school server.</p>
+          </a>
+        </div>
+        <p class="note">The school server belongs in a locked room. Accounts and files are stored unencrypted on its disk. <a href="server/">The school server step by step.</a></p>
+      </div>
+    </section>
+
+    <section class="fork" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Installation</span>
+          <h2 id="how-title">One stick, two questions, done</h2>
+          <p>It needs no server and no change to the network.</p>
+        </div>
+
+        <ol class="steps">
+          <li class="card">
+            <h3>Prepare the installer stick</h3>
+            <p>Write the installer to a USB stick. Wi-Fi, admin password and other settings go on it as small files. <a href="config/">An editor in the browser checks them.</a></p>
+          </li>
+          <li class="card">
+            <h3>Install</h3>
+            <p>Start the device from the stick and enter room and number. The installer does the rest by itself. <a href="install/">The installation step by step.</a></p>
+          </li>
+          <li class="card">
+            <h3>Restart, and it is clean</h3>
+            <p>The device signs in with a shared account. Every restart empties this account.</p>
+          </li>
+        </ol>
+
+        <div class="restart">
+          <div class="card">
+            <h3>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8"/></svg>
+              A restart removes
+            </h3>
+            <ul class="checklist gone">
+              <li>Downloads and saved documents</li>
+              <li>Browser history and anyone still logged in</li>
+              <li>Changed app settings</li>
+              <li>Anything someone installed for themselves</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.1 8 7.5 9.5 4.4-1.5 7.5-5.1 7.5-9.5V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+              What stays
+            </h3>
+            <ul class="checklist kept">
+              <li>The system and its apps</li>
+              <li>The device's name and its Wi-Fi connection</li>
+              <li>Printers the admin has set up</li>
+              <li>The admin account and its files</li>
+            </ul>
+          </div>
+        </div>
+        <p class="note">Pupils and teachers work in the shared account. It has no password and cannot install anything. The account admin has a password, keeps its files and can change settings.</p>
+      </div>
+    </section>
+
+    <section id="finder" aria-labelledby="finder-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">What suits us?</span>
+          <h2 id="finder-title">What do you have, what do you want?</h2>
+          <p class="finder-intro">Answer two questions, and the fitting way appears here.</p>
+          <p class="finder-nojs">Here are all nine ways. Above each one it says whom it is for.</p>
+        </div>
+
+        <form class="finder-form card" id="finder-form" aria-describedby="finder-title">
+          <fieldset>
+            <legend>What does the school already have?</legend>
+            <div class="chips">
+              <label><input type="radio" name="have" value="none"><span>Only devices and internet</span></label>
+              <label><input type="radio" name="have" value="share"><span>A Windows share or a school cloud</span></label>
+              <label><input type="radio" name="have" value="server"><span>A device that can run all the time</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>What do you want?</legend>
+            <div class="chips">
+              <label><input type="radio" name="want" value="few"><span>Set up a few devices quickly</span></label>
+              <label><input type="radio" name="want" value="many"><span>Many devices or a whole room</span></label>
+              <label><input type="radio" name="want" value="folders"><span>Own folders for everyone</span></label>
+            </div>
+          </fieldset>
+        </form>
+
+        <p class="visually-hidden" id="finder-status" role="status" aria-live="polite"></p>
+        <div class="answers" id="answers">
+          <p class="answer-empty card">Choose one answer for each question. Then this shows how it works.</p>
+
+          <article class="answer card" data-have="none" data-want="few">
+            <p class="answer-for">Only devices and internet · Set up a few devices quickly</p>
+            <h3>One stick is enough.</h3>
+            <ol class="answer-steps">
+              <li><b>Write the network stick.</b> The file has 650 MiB and fits on a stick of 2 GB or more. <a href="install/#choose">Which stick?</a></li>
+              <li><b>Put two files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. Then no device asks for them. <a href="config/">The configuration files</a></li>
+              <li><b>Start every device from the stick.</b> Enter room and number. The installer does the rest. <a href="install/#questions">The installer's questions</a></li>
+            </ol>
+          </article>
+
+          <article class="answer card" data-have="share" data-want="few">
+            <p class="answer-for">Windows share or school cloud · Set up a few devices quickly</p>
+            <h3>One stick, and the share comes along.</h3>
+            <ol class="answer-steps">
+              <li><b>Write the network stick.</b> The file has 650 MiB and fits on a stick of 2 GB or more. <a href="install/#choose">Which stick?</a></li>
+              <li><b>Put three files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. <code>netdrives.json</code> names the address of the share or of the school cloud. <a href="config/netdrives/">netdrives.json</a></li>
+              <li><b>Start every device from the stick.</b> Enter room and number. After that everyone signs in to <em>My files</em> with their existing school account. <a href="install/#questions">The installer's questions</a></li>
+            </ol>
+          </article>
+
+          <article class="answer card" data-have="server" data-want="few">
+            <p class="answer-for">A device that can run all the time · Set up a few devices quickly</p>
+            <h3>Start without a school server.</h3>
+            <p class="answer-lead">A few devices do not need a school server yet. The pairing key on the stick keeps the way to it open.</p>
+            <ol class="answer-steps">
+              <li><b>Write the network stick.</b> The file has 650 MiB and fits on a stick of 2 GB or more. <a href="install/#choose">Which stick?</a></li>
+              <li><b>Put three files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. For <code>server.json</code> click <em>Generate key</em> in the editor. <a href="config/server/">server.json</a></li>
+              <li><b>Start every device from the stick.</b> Enter room and number. When a device becomes the school server later, the others connect by themselves. <a href="server/connect/">Connect devices</a></li>
+            </ol>
+          </article>
+
+          <article class="answer card" data-have="none" data-want="many">
+            <p class="answer-for">Only devices and internet · Many devices or a whole room</p>
+            <h3>One stick for all devices.</h3>
+            <ol class="answer-steps">
+              <li><b>Write the full stick.</b> It brings the system along and needs no network for the installation. <a href="install/#choose">Which stick?</a></li>
+              <li><b>Put the settings on the stick once.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. <code>rooms.json</code> names the rooms and their printers. <a href="config/rooms/">rooms.json</a></li>
+              <li><b>Start the devices one after the other.</b> Enter room and number. <code>inventory.csv</code> on the stick collects all devices. <a href="install/#after">The inventory list</a></li>
+            </ol>
+            <p class="answer-note">Each device applies later changes from the stick in <em>Device setup</em>. With a school server the devices fetch them by themselves.</p>
+          </article>
+
+          <article class="answer card" data-have="share" data-want="many">
+            <p class="answer-for">Windows share or school cloud · Many devices or a whole room</p>
+            <h3>One stick for all devices, with the share.</h3>
+            <ol class="answer-steps">
+              <li><b>Write the full stick.</b> It brings the system along and needs no network for the installation. <a href="install/#choose">Which stick?</a></li>
+              <li><b>Put the settings on the stick once.</b> These are <code>network.json</code>, <code>admin.json</code> and <code>rooms.json</code> with the rooms. <code>netdrives.json</code> names the address of the share or of the school cloud. <a href="config/netdrives/">netdrives.json</a></li>
+              <li><b>Start the devices one after the other.</b> Enter room and number. After that everyone signs in to <em>My files</em> with their existing school account. <a href="install/#questions">The installer's questions</a></li>
+            </ol>
+            <p class="answer-note">Each device applies later changes from the stick in <em>Device setup</em>. With a school server the devices fetch them by themselves.</p>
+          </article>
+
+          <article class="answer card" data-have="server" data-want="many">
+            <p class="answer-for">A device that can run all the time · Many devices or a whole room</p>
+            <h3>First the school server, then all the others.</h3>
+            <p class="answer-lead">After that the stick no longer has to go to every device.</p>
+            <ol class="answer-steps">
+              <li><b>Generate the pairing key.</b> In the editor of <code>server.json</code> click <em>Generate key</em> and enter the name of the future school server, for example <code>r12-01</code>. The file goes on the installer stick with the other settings. <a href="config/server/">server.json</a></li>
+              <li><b>Install the device with this name first.</b> It becomes the school server by itself. There, in <em>Device setup</em> on the page <em>Server</em>, turn on the switch <em>Distribute settings</em>. <a href="server/settings/">Distribute settings</a></li>
+              <li><b>Then install all other devices.</b> They connect by themselves and appear in the app <em>School server</em>. They fetch later changes from the school server. <a href="server/connect/">Connect devices</a></li>
+            </ol>
+          </article>
+
+          <article class="answer card" data-have="none" data-want="folders">
+            <p class="answer-for">Only devices and internet · Own folders for everyone</p>
+            <h3>This needs a school server.</h3>
+            <p class="answer-lead">The files need a place in the school's network. The quickest way is to make one Goldfish device the school server. It should run all the time, be on a network cable and stand in a locked room.</p>
+            <ol class="answer-steps">
+              <li><b>Make one device the school server.</b> In the editor of <code>server.json</code> generate the key and enter the name of this device. With the file on the installer stick the device becomes the school server by itself. <a href="server/connect/">Set up the school server</a></li>
+              <li><b>Create the accounts.</b> In the app <em>School server</em> on the page <em>Konten</em> (accounts) import a CSV file or fetch the accounts from beste.schule. Then print the password list. <a href="server/accounts/">Accounts</a> <a href="server/beste-schule/">beste.schule</a></li>
+              <li><b>Sign in to <em>My files</em>.</b> Every connected device then shows the own folder, one folder per group and the folder Schule. <a href="server/folders/">Folders and files</a></li>
+            </ol>
+          </article>
+
+          <article class="answer card" data-have="share" data-want="folders">
+            <p class="answer-for">Windows share or school cloud · Own folders for everyone</p>
+            <h3>The share becomes <em>My files</em>.</h3>
+            <p class="answer-lead">The share and the accounts stay as they are. Goldfish OS connects the drives after a sign-in.</p>
+            <ol class="answer-steps">
+              <li><b>Create <code>netdrives.json</code>.</b> The file names the addresses of the shares. <code>{user}</code> stands for the username, for example in <code>smb://server.school.example/{user}$</code>. A school cloud gets a <code>davs://</code> address. <a href="config/netdrives/">netdrives.json</a></li>
+              <li><b>Bring the file onto the devices.</b> New devices get it from the installer stick. Installed devices apply it in <em>Device setup</em> on the page <em>USB stick</em>. <a href="config/#later">Change it later</a></li>
+              <li><b>Sign in to <em>My files</em>.</b> Pupils and teachers use their existing school account. The drives appear in <em>Files</em>. The password is not saved.</li>
+            </ol>
+          </article>
+
+          <article class="answer card" data-have="server" data-want="folders">
+            <p class="answer-for">A device that can run all the time · Own folders for everyone</p>
+            <h3>The school server brings the folders.</h3>
+            <p class="answer-lead">The device that runs all the time becomes the school server. It should be on a network cable and stand in a locked room.</p>
+            <ol class="answer-steps">
+              <li><b>Make the device the school server.</b> In the editor of <code>server.json</code> generate the key and enter the name of the device. The file goes on every installer stick. A device that is already installed applies it in <em>Device setup</em> on the page <em>USB stick</em>. <a href="server/connect/">Set up the school server</a></li>
+              <li><b>Create the accounts.</b> In the app <em>School server</em> on the page <em>Konten</em> (accounts) import a CSV file or fetch the accounts from beste.schule. Then print the password list. <a href="server/accounts/">Accounts</a> <a href="server/beste-schule/">beste.schule</a></li>
+              <li><b>Sign in to <em>My files</em>.</b> Every connected device then shows the own folder, one folder per group and the folder Schule. <a href="server/folders/">Folders and files</a></li>
+            </ol>
+          </article>
         </div>
       </div>
     </section>
@@ -486,12 +596,11 @@
           <img class="mark" src="img/mark.svg" alt="" width="64" height="64">
           <div>
             <h2 id="download-title">Get Goldfish OS</h2>
-            <p>The installer comes as a USB stick image, in two versions, attached to each release. Write it to a USB stick, then add your Wi-Fi and admin password on the stick's GOLDFISH drive.</p>
+            <p>The installer is an image for a USB stick. Every release comes with two versions.</p>
             <ul class="stick-options">
-              <li><strong>Network stick</strong> <code>goldfish-netinstaller-&lt;version&gt;.img.xz</code>: one file of 650 MiB for a stick of 2 GB or more. It installs over the network, by cable or with the Wi-Fi from the stick.</li>
-              <li><strong>Full stick</strong> <code>goldfish-installer-&lt;version&gt;.img.xz.001</code> and <code>.002</code>: 3.2 GiB in two parts, joined before writing, for a stick of 8 GB or more. It installs without a network, straight from the stick, and can also install over the network.</li>
+              <li><strong>Network stick</strong> (<code>goldfish-netinstaller-&lt;version&gt;.img.xz</code>). The file has 650 MiB and fits on a stick of 2 GB or more. It installs over the network, by cable or with the Wi-Fi from the stick.</li>
+              <li><strong>Full stick</strong> (<code>goldfish-installer-&lt;version&gt;.img.xz.001</code> and <code>.002</code>). The two parts have 3.2 GiB and fit on a stick of 8 GB or more. It installs without a network.</li>
             </ul>
-            <p><a href="install/">The installation guide</a> shows every step, from the download to the first start.</p>
             <h3 class="visually-hidden">Requirements</h3>
             <ul class="requirements">
               <li>64-bit PC or laptop with UEFI</li>
@@ -509,7 +618,7 @@
                 Source code on GitHub
               </a>
             </div>
-            <p class="small">Installing erases the computer's internal disk. The reference setup is German with English installed; fork the project to change that. Releases marked “Pre-release” on GitHub, such as the release candidate v2.0-rc2, have been tested in virtual machines only; a full release has also been checked on real computers.</p>
+            <p class="small">Installing erases the device's internal disk. Releases marked “Pre-release” have been tested in virtual machines only.</p>
           </div>
         </div>
       </div>
@@ -526,7 +635,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>
@@ -534,6 +643,7 @@
         <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
         <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
         <li><a href="install/">Installation</a></li>
+        <li><a href="classroom/">Classroom</a></li>
         <li><a href="server/">School server</a></li>
         <li><a href="de/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
       </ul>

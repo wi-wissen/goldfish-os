@@ -28,7 +28,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../" aria-label="Goldfish OS home">
-        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -36,8 +36,8 @@
           <a href="../../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../../de/config/admin/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/config/admin/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
@@ -106,8 +106,8 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p><code>password</code> is the password of the account <code>admin</code> (the one that may change the device) and of the boot menu.</p>
-          <p>It is never stored on the device as a file, never shown and never logged. It is only on this stick: <strong>keep the stick in a safe place</strong>, and delete the file when all devices are installed.</p>
+          <p><code>password</code> is the password of the account <code>admin</code> and of the boot menu. Only the account <code>admin</code> may change the device.</p>
+          <p>The device never stores the password as a file, never shows it and never logs it. It is only on this stick. <strong>Keep the stick in a safe place</strong>, and delete the file when all devices are installed.</p>
           <p class="without"><b>Without the file:</b> The installer asks for the admin password on every device.</p>
         </div>
       </div>
@@ -131,7 +131,7 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="admin.json">
-          <div><dt><code>password</code> <span class="type">text</span></dt><dd>Password of the account <code>admin</code> and of the boot menu (user <code>root</code>); not the example value <code>change-me</code>. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>password</code> <span class="type">text</span></dt><dd>Password of the account <code>admin</code> and of the boot menu (user <code>root</code>). The example value <code>change-me</code> is refused. <span class="default">Default: required</span></dd></div>
         </dl>
       </div>
     </section>
@@ -147,7 +147,7 @@
   &quot;password&quot;: &quot;change-me&quot;
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
+        <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="admin"></div>
       </div>
     </section>
@@ -194,7 +194,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>

@@ -153,7 +153,9 @@ screen_has() { # VM FILE PATTERN SECONDS
 . "$here/server-site-shots.sh"
 
 bus="io.github.wi_wissen.GoldfishOS.Classroom /io/github/wi_wissen/GoldfishOS/Classroom io.github.wi_wissen.GoldfishOS.Classroom1"
-prop() { vm_ssh "$1" "busctl get-property ${bus} $2" 2> /dev/null | tr '\n' ' ' | sed 's/ $//'; }
+# Empty if the property cannot be read (the service not yet running): never a
+# failed command, which would end the test inside a failure message.
+prop() { { vm_ssh "$1" "busctl get-property ${bus} $2" 2> /dev/null || true; } | tr '\n' ' ' | sed 's/ $//'; }
 wait_prop() { # VM PROPERTY VALUE SECONDS
     local deadline=$((SECONDS + $4))
     while [ "$(prop "$1" "$2")" != "$3" ]; do
@@ -445,6 +447,7 @@ app_state 30 "not s['devices']['r12-02']['storage'] and ${pane}['counts']['stora
     note "one device off in its tile: the pane does not say 1 von 2 (1b-mixed.json)"
 sleep 2
 screenshot teacher seite-gemischt-1-von-2.png
+site_shot teacher classroom-mixed
 app_cmd "sidebar-switch storage off"
 app_state 30 "not any(d['storage'] for d in s['devices'].values()) and ${pane}['counts']['storage'] == ''" 1b-storage-off.json ||
     note "USB-Sticks off in the pane did not unblock both devices (1b-storage-off.json)"
@@ -459,7 +462,16 @@ fi
 app_cmd "popup tile r12-02"
 sleep 3
 screenshot teacher 1-tile-menu.png
+site_shot teacher classroom-tile-menu
 app_cmd "popdown"
+sleep 1
+# For the website: the large view of one device ("Ansehen"); nothing is checked.
+app_cmd "open r12-02 watch"
+app_state 20 "s.get('view') and s['view']['device'] == 'r12-02' and s['view']['shown']" 1-view.json || true
+sleep 3
+site_shot teacher classroom-view
+app_cmd "back"
+app_state 10 "s.get('view') is None" 1-view-back.json || true
 sleep 1
 
 # --- 2. Full screen -----------------------------------------------------------------------
@@ -795,7 +807,8 @@ screen_has pupil2 10-restarted.png "Seite 57" 40 || ok="r12-03 does not show the
 if [ "$ok" = yes ]; then
     pass "check 10: r12-03 restarted while the screen was shown to all: it shows the teacher's screen again by itself (10-restarted.png)"
 else
-    fail "check 10: ${ok}"
+    app_state 1 "True" 10-app-after-restart.json || true
+    fail "check 10: ${ok} (the app's state: 10-app-after-restart.json)"
 fi
 app_cmd "show end"
 wait_prop pupil1 Shown 's ""' 15 || true

@@ -28,7 +28,7 @@
   <div class="top">
     <header class="wrap site-header">
       <a class="brand" href="../../" aria-label="Goldfish OS home">
-        <img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
       </a>
       <div class="header-links">
         <nav class="site-nav" aria-label="Main">
@@ -36,8 +36,8 @@
           <a href="../../#download">Download</a>
         </nav>
         <nav class="lang-switch" aria-label="Language">
-          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>
-          <a href="../../de/config/apps/" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/config/apps/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
         </nav>
       </div>
     </header>
@@ -107,8 +107,8 @@
         </div>
         <div class="card prose">
           <p>Every device installs the <a href="#default">default list of apps</a> below at its first start. <code>apps.json</code> changes that list for the devices of this stick, in one of two ways:</p>
-          <p><strong>Keep the default and change it:</strong> <code>add</code> names apps to install as well, <code>remove</code> names apps of the default list to leave out. Everything else stays the default, also when a later version of Goldfish OS changes it.</p>
-          <p><strong>Write the whole list yourself:</strong> <code>apps</code> is the complete list, and the devices install exactly these apps. Copy the default list below as a start and change it.</p>
+          <p><strong>Keep the default and change it:</strong> <code>add</code> names apps that come on top. <code>remove</code> names apps of the default list to leave out. The rest follows the default list, also when a later version of Goldfish OS changes it.</p>
+          <p><strong>Write the whole list yourself:</strong> <code>apps</code> is the complete list. The devices install exactly these apps. Copy the default list below as a start and change it.</p>
           <p class="without"><b>Without the file:</b> The default list.</p>
         </div>
       </div>
@@ -182,7 +182,7 @@
           <h2 id="more-1-title">Flatpak and Flathub</h2>
         </div>
         <div class="card prose">
-          <p>The apps come as <strong>Flatpaks</strong>: a way to install an app on Linux that works the same on every system and keeps the app apart from the rest of the system. Most Flatpaks come from <a href="https://flathub.org"><strong>Flathub</strong></a>, the central app store for Linux, with more than 3,000 apps that are free to install, from school software to graphics, music and programming. Goldfish OS can install any app from Flathub; it does not limit it to a subset.</p>
+          <p>The apps are <strong>Flatpaks</strong>. A Flatpak runs the same on every Linux and is kept apart from the rest of the system. Most Flatpaks come from <a href="https://flathub.org"><strong>Flathub</strong></a>, the central app store for Linux. Flathub has more than 3,000 free apps, from school software to graphics, music and programming. Goldfish OS can install any app from Flathub.</p>
         </div>
       </div>
     </section>
@@ -193,7 +193,7 @@
           <h2 id="more-2-title">Finding an app and its ID</h2>
         </div>
         <div class="card prose">
-          <p>Search for the app on <a href="https://flathub.org">flathub.org</a> and open its page. Its <strong>app ID</strong> is the last part of the page's address: for the GNOME calculator the page is <code>flathub.org/apps/org.gnome.Calculator</code>, so the ID is <code>org.gnome.Calculator</code>. Copy the ID exactly, with upper and lower case.</p>
+          <p>Search for the app on <a href="https://flathub.org">flathub.org</a> and open its page. The <strong>app ID</strong> is the last part of the address. The page of the GNOME calculator has the address <code>flathub.org/apps/org.gnome.Calculator</code>. Its ID is <code>org.gnome.Calculator</code>. Copy the ID exactly, with upper and lower case.</p>
         </div>
       </div>
     </section>
@@ -204,7 +204,7 @@
           <h2 id="more-3-title">Apps from outside Flathub</h2>
         </div>
         <div class="card prose">
-          <p>Some apps are published elsewhere, with a <code>.flatpakref</code> file. Put its <code>https://</code> address in the list instead of an ID, for example <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code> (Concat, preinstalled this way).</p>
+          <p>Some apps exist only elsewhere, as a <code>.flatpakref</code> file. Then put the <code>https://</code> address of that file in the list instead of an ID, for example <code>https://dl.flatpark.org/app.concat.editor.flatpakref</code>. Concat is preinstalled this way.</p>
         </div>
       </div>
     </section>
@@ -215,7 +215,7 @@
           <h2 id="more-4-title">Good to know</h2>
         </div>
         <div class="card prose">
-          <p>Apps that are no longer in the list are uninstalled. Before it erases anything, the installer checks that Flathub and every <code>.flatpakref</code> address can be reached. The apps are downloaded at the device's first start (about 2.5 GB for the default list), so switch many devices on in batches.</p>
+          <p>The device uninstalls apps that are no longer in the list. The installer checks that Flathub and every <code>.flatpakref</code> address can be reached before it erases anything. The device downloads the apps at its first start, about 2.5 GB for the default list. So do not switch many devices on for the first time all at once.</p>
         </div>
       </div>
     </section>
@@ -240,7 +240,7 @@
         <dl class="keys" data-file="apps.json">
           <div><dt><code>add</code> <span class="type">list of texts</span></dt><dd>App IDs or <code>.flatpakref</code> addresses added to the default list. <span class="default">Default: none</span></dd></div>
           <div><dt><code>remove</code> <span class="type">list of texts</span></dt><dd>Entries removed from the default list. <span class="default">Default: none</span></dd></div>
-          <div><dt><code>apps</code> <span class="type">list of texts</span></dt><dd>The whole list instead of the default; not together with <code>add</code> or <code>remove</code>. <span class="default">Default: the default list</span></dd></div>
+          <div><dt><code>apps</code> <span class="type">list of texts</span></dt><dd>The whole list instead of the default. Does not work together with <code>add</code> or <code>remove</code>. <span class="default">Default: the default list</span></dd></div>
         </dl>
       </div>
     </section>
@@ -257,7 +257,7 @@
   &quot;remove&quot;: [&quot;org.nickvision.tubeconverter&quot;]
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
+        <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="apps"></div>
       </div>
     </section>
@@ -313,7 +313,7 @@
           </picture>
         </a>
         <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
-        <p>Wallpaper photo: Siegfried Poepperl, <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Pexels</a> (<a href="https://www.pexels.com/license/">Pexels licence</a>).</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
         <p>This website uses no cookies, no tracking and no external services.</p>
       </div>
       <ul>
