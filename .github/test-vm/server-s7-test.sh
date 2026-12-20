@@ -162,13 +162,14 @@ gui server goldfish-test-s7 "goldfish-device-setup --page server --backup /root/
 # The large file takes the archive some seconds to compress.
 sleep 7
 screenshot server device-setup-backup-busy.png
-site_shot server backup-busy
-for _ in $(seq 60); do
+# For the website the same picture (the cut shows only the window, so the
+# wallpaper does not matter): the toast at the end lasts only 8 seconds.
+mkdir -p "$artifacts/site-shots"
+cp "$artifacts/device-setup-backup-busy.png" "$artifacts/site-shots/backup-busy.png"
+for _ in $(seq 120); do
     vm_root server "pgrep -f '[g]oldfish-server-admin backup' > /dev/null" || break
-    sleep 2
+    sleep 1
 done
-sleep 2
-s7_wake server
 screenshot server device-setup-backup-saved.png
 gui_stop server goldfish-test-s7
 s7_text device-setup-backup-busy.png erstellt || fail "Device setup did not show that the backup is being made (device-setup-backup-busy.png)"
@@ -229,8 +230,8 @@ wait_for_desktop_as "$fresh_password" fresh
 gui_as() { local admin_password=$1; gui "${@:2}"; }
 gui_stop_as() { local admin_password=$1; gui_stop "${@:2}"; }
 gui_as "$fresh_password" fresh goldfish-test-s7 "goldfish-device-setup --page server --restore /root/s7-not-a-backup.tar.gz"
-sleep 12
-s7_wake fresh
+# The refusal is a toast of 8 seconds.
+sleep 5
 screenshot fresh device-setup-restore-refused.png
 gui_stop_as "$fresh_password" fresh goldfish-test-s7
 s7_text device-setup-restore-refused.png Schulservers || fail "Device setup did not refuse the file that is no backup (device-setup-restore-refused.png)"
@@ -273,12 +274,10 @@ s7_text device-setup-restore-confirm.png r12-01 && s7_text device-setup-restore-
     fail "the confirmation does not name the server of the backup and the files (device-setup-restore-confirm.png)"
 gui fresh goldfish-test-s7 "goldfish-device-setup --page server --restore /root/s7-backup.tar.gz --confirm"
 sleep 5
-for _ in $(seq 90); do
+for _ in $(seq 180); do
     fresh_root "pgrep -f '[g]oldfish-server-admin restore' > /dev/null" || break
-    sleep 2
+    sleep 1
 done
-sleep 3
-s7_wake fresh
 screenshot fresh device-setup-restored.png
 gui_stop fresh goldfish-test-s7
 s7_text device-setup-restored.png wiederhergestellt || fail "Device setup did not say that it restored the backup (device-setup-restored.png)"
