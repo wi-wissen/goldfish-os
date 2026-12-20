@@ -417,8 +417,8 @@ def unpack(source, directory):
                               "--same-permissions", "--delay-directory-restore", "-C", directory],
                              stdin=source, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if process.returncode != 0:
-        reason = (process.stderr.strip().splitlines() or ["tar failed"])[-1].removeprefix("tar: ")
-        raise Failure(f"This is not a backup of a school server ({reason}).")
+        sys.stderr.write(process.stderr)
+        raise Failure("This is not a backup of a school server.")
 
 
 def remove(path):
