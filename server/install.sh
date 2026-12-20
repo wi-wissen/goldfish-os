@@ -28,6 +28,8 @@ rpm -q python3 openssl libxcrypt avahi avahi-tools nss-mdns python3-gobject gtk4
 # NT hash for it comes from OpenSSL's legacy provider (MD4), util-linux's
 # nsenter switches the container's /data to read-only.
 rpm -q util-linux-core
+# Backup and restore (stage S7): GNU tar with gzip writes and reads the archive.
+rpm -q tar gzip
 printf '%s' password | iconv -t UTF-16LE | openssl dgst -md4 -provider legacy -provider default -r |
     grep -q '^8846f7eaee8fb117ad06bdd830b7586c '
 

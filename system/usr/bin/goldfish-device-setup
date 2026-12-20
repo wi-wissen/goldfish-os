@@ -24,8 +24,9 @@ admin password hash, no school key.
                    its code, on the school server the switch       pairing,
                    "Einstellungen verteilen", "Server wechseln"    server
                    (the new server's address, after its code) and  actions
-                   backup and restore; on other devices the server
-                   this one is paired with (with its settings and
+                   backup (with or without the files) and restore;
+                   on other devices the server this one is paired
+                   with (with its settings and
                    an announced change), the servers found in the
                    network and "Mit Server verbinden" (admin
                    password of the server, after the code). Only
@@ -46,6 +47,7 @@ password. Passwords travel on stdin and are never written to a file.
 
     goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives|server]
                           [--read-stick DIR [--confirm]] [--connect NAME] [--change ADDRESS]
+                          [--backup FILE] [--restore FILE [--confirm]]
 
 --page opens a page; --read-stick starts "Read from stick" with DIR as the
 stick's drive (for the VM test's screenshots); with --confirm it applies
@@ -55,6 +57,10 @@ visible page and the titles of its groups and rows, as JSON) to that file
 (VM test). --connect NAME opens the dialog "Mit Server verbinden" for the
 server NAME once it is found in the network (VM test's screenshot);
 --change ADDRESS opens the confirmation of "Server wechseln" for ADDRESS.
+--backup FILE creates the backup into FILE as "Sicherung erstellen" does
+after the file dialog; --restore FILE opens the confirmation of "Aus
+Sicherung wiederherstellen" for FILE, with --confirm it restores at once
+(VM test).
 """
 
 import base64
@@ -68,6 +74,7 @@ import socket
 import threading
 import subprocess
 import sys
+import tarfile
 
 import gi
 
@@ -277,7 +284,8 @@ def page_scroller(page):
 
 
 class SetupWindow(Adw.ApplicationWindow):
-    def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None):
+    def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None, backup=None,
+                 restore=None):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
         self.toasts = None
@@ -286,6 +294,7 @@ class SetupWindow(Adw.ApplicationWindow):
         self.stick, self.confirm = stick, confirm
         self.connect_to = connect
         self.change_to = change
+        self.backup_to, self.restore_from = backup, restore
         if is_admin():
             self.open()
         else:
@@ -297,6 +306,10 @@ class SetupWindow(Adw.ApplicationWindow):
             GLib.timeout_add(500, lambda: self.check_new_server(self.change_to) and False)
         if self.stick:
             GLib.timeout_add(500, lambda: self.read_stick(self.stick) and False)
+        if self.backup_to:
+            GLib.timeout_add(1500, lambda: self.write_backup(self.backup_to) and False)
+        if self.restore_from:
+            GLib.timeout_add(1500, lambda: self.confirm_restore(self.restore_from, self.confirm) and False)
 
     def authorize(self, _button=None):
         """Other accounts than admin: ask for the admin password first (pkexec,
@@ -897,6 +910,8 @@ class SetupWindow(Adw.ApplicationWindow):
         self.add_caches(page)
 
         backup = group(title=tr("Backup", "Sicherung"))
+        self.backup_files = Adw.SwitchRow(title=tr("With files", "Mit Dateien"), active=True)
+        backup.add(self.backup_files)
         for title, icon, handler in ((tr("Create backup", "Sicherung erstellen"), "document-save-symbolic",
                                       self.create_backup),
                                      (tr("Restore from backup", "Aus Sicherung wiederherstellen"),
@@ -965,18 +980,49 @@ class SetupWindow(Adw.ApplicationWindow):
             path = dialog.save_finish(result).get_path()
         except GLib.Error:
             return
-        process = subprocess.run(["pkexec", APPLY, "--server", "backup"], capture_output=True)
-        if process.returncode != 0 or not process.stdout:
-            self.server_failed(process)
-            return
+        self.write_backup(path)
+
+    def busy(self, heading):
+        """A dialog with a spinner while a backup is written or restored; it
+        cannot be closed, the work closes it (force_close)."""
+        dialog = Adw.AlertDialog(heading=heading, can_close=False)
+        dialog.set_extra_child(Adw.Spinner(width_request=32, height_request=32, halign=Gtk.Align.CENTER))
+        dialog.present(self)
+        return dialog
+
+    def write_backup(self, path):
+        """The archive goes straight from the root helper into the file (it
+        may hold all files of the server)."""
+        args = ["pkexec", APPLY, "--server", "backup"] + (["--files"] if self.backup_files.get_active() else [])
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(process.stdout)
         except OSError as error:
-            self.show_message(str(error))
+            self.show_message(error.strerror or str(error))
             return
-        self.show_message(tr("Backup saved.", "Sicherung gespeichert."))
+        dialog = self.busy(tr("Creating backup …", "Sicherung wird erstellt …"))
+
+        def work():
+            try:
+                with os.fdopen(fd, "wb") as out:
+                    process = subprocess.run(args, stdout=out, stderr=subprocess.PIPE)
+                    out.flush()
+                    os.fsync(out.fileno())
+            except OSError as error:
+                process = subprocess.CompletedProcess(args, 1, b"", f"Error: {error.strerror}".encode())
+            GLib.idle_add(done, process)
+
+        def done(process):
+            dialog.force_close()
+            if process.returncode != 0:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                self.server_failed(process)
+            else:
+                self.show_message(tr("Backup saved.", "Sicherung gespeichert."))
+            return GLib.SOURCE_REMOVE
+        threading.Thread(target=work, daemon=True).start()
 
     def choose_backup(self):
         dialog = Gtk.FileDialog(title=tr("Restore from backup", "Aus Sicherung wiederherstellen"))
@@ -987,31 +1033,72 @@ class SetupWindow(Adw.ApplicationWindow):
             path = dialog.open_finish(result).get_path()
         except GLib.Error:
             return
-        confirm = Adw.AlertDialog(
+        self.confirm_restore(path)
+
+    @staticmethod
+    def backup_manifest(path):
+        """The manifest of a backup archive (its first member), or None."""
+        try:
+            with tarfile.open(path, "r|gz") as archive:
+                member = archive.next()
+                if member is None or member.name != "goldfish-backup.json" or not member.isfile() \
+                        or member.size > 65536:
+                    return None
+                manifest = json.load(archive.extractfile(member))
+        except (OSError, tarfile.TarError, EOFError, ValueError):
+            return None
+        return manifest if isinstance(manifest, dict) and manifest.get("kind") == "goldfish-server-backup" else None
+
+    def confirm_restore(self, path, confirm=False):
+        manifest = self.backup_manifest(path)
+        if manifest is None:
+            self.show_message(tr("This is not a backup of a school server.", "Keine Sicherung eines Schulservers."))
+            return
+        if confirm:
+            self.restore(path)
+            return
+        contents = manifest.get("contents") or []
+        created = short_time(manifest.get("created")) or ""
+        replaced = (tr("Accounts, groups, settings and device list are replaced.",
+                       "Konten, Gruppen, Einstellungen und Geräteliste werden ersetzt.")
+                    if "accounts" in contents else
+                    tr("Settings and device list are replaced.", "Einstellungen und Geräteliste werden ersetzt."))
+        if "files" in contents:
+            replaced += "\n" + tr("All files are replaced.", "Alle Dateien werden ersetzt.")
+        confirm_dialog = Adw.AlertDialog(
             heading=tr("Restore from backup?", "Aus Sicherung wiederherstellen?"),
-            body=tr("The settings and the device list of this server are replaced by those of the backup.",
-                    "Die Einstellungen und die Geräteliste dieses Servers werden durch die der Sicherung ersetzt."))
-        confirm.add_response("cancel", tr("Cancel", "Abbrechen"))
-        confirm.add_response("restore", tr("Restore", "Wiederherstellen"))
-        confirm.set_response_appearance("restore", Adw.ResponseAppearance.DESTRUCTIVE)
-        confirm.set_default_response("cancel")
-        confirm.connect("response", lambda _d, response: response == "restore" and self.restore(path))
-        confirm.present(self)
+            body=f"{manifest.get('server') or '?'}, {created}\n{replaced}")
+        confirm_dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        confirm_dialog.add_response("restore", tr("Restore", "Wiederherstellen"))
+        confirm_dialog.set_response_appearance("restore", Adw.ResponseAppearance.DESTRUCTIVE)
+        confirm_dialog.set_default_response("cancel")
+        confirm_dialog.connect("response", lambda _d, response: response == "restore" and self.restore(path))
+        confirm_dialog.present(self)
 
     def restore(self, path):
         try:
-            with open(path, "rb") as f:
-                data = f.read()
+            source = open(path, "rb")
         except OSError as error:
-            self.show_message(str(error))
+            self.show_message(error.strerror or str(error))
             return
-        process = subprocess.run(["pkexec", APPLY, "--server", "restore"], input=data, capture_output=True)
-        if process.returncode != 0:
-            self.server_failed(process)
-            return
-        self.start_page = "server"
-        self.build()
-        self.show_message(tr("Restored from the backup.", "Aus der Sicherung wiederhergestellt."))
+        dialog = self.busy(tr("Restoring …", "Wird wiederhergestellt …"))
+
+        def work():
+            with source:
+                process = subprocess.run(["pkexec", APPLY, "--server", "restore"], stdin=source,
+                                         capture_output=True)
+            GLib.idle_add(done, process)
+
+        def done(process):
+            dialog.force_close()
+            if process.returncode != 0:
+                self.server_failed(process)
+                return GLib.SOURCE_REMOVE
+            self.start_page = "server"
+            self.build()
+            self.show_message(tr("Restored from the backup.", "Aus der Sicherung wiederhergestellt."))
+            return GLib.SOURCE_REMOVE
+        threading.Thread(target=work, daemon=True).start()
 
     def server_failed(self, process):
         if process.returncode in (126, 127):
@@ -1376,13 +1463,15 @@ def main():
         stick = args[args.index("--read-stick") + 1]
     connect = args[args.index("--connect") + 1] if "--connect" in args else None
     change = args[args.index("--change") + 1] if "--change" in args else None
+    backup = args[args.index("--backup") + 1] if "--backup" in args else None
+    restore = args[args.index("--restore") + 1] if "--restore" in args else None
     # For the VM test: --size WIDTHxHEIGHT opens the window at that size (a
     # smaller screen), --layout-report FILE writes what write_layout_report says.
     size = [int(v) for v in args[args.index("--size") + 1].split("x")] if "--size" in args else None
     layout_report = args[args.index("--layout-report") + 1] if "--layout-report" in args else None
 
     def activate(app):
-        window = SetupWindow(app, page, stick, confirm, connect, change)
+        window = SetupWindow(app, page, stick, confirm, connect, change, backup, restore)
         if size:
             window.set_default_size(*size)
         window.present()

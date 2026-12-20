@@ -234,3 +234,75 @@ knows it.
 - The version shown in Device Info.
 - Every box that is not ticked, with what happened instead.
 - The notes on timings, keys, Wake-on-LAN, Wi-Fi and load.
+
+# Hardware test: school server
+
+A checklist for the school server of version 4 (app *Schulserver*, page *Server* of
+*Device setup*) on real devices. The virtual machines of the `server` job check every
+stage; this list is what only real hardware, a real network and a real day show.
+
+## What you need
+
+- One PC that becomes the school server, **by cable**, and a second PC for the restore
+  at the end (it may be any installed device that is not needed meanwhile).
+- One more PC in a room that becomes a cache (*Updates zwischenspeichern*), at least one
+  laptop on **Wi-Fi** and two laptops as pupil devices in the same room.
+- An installer stick with the school's configuration files, `classroom.json` and
+  `server.json` among them (made in the configuration editor, *Schlüssel erzeugen*), and
+  a USB stick or disk for the backup (exFAT or ext4 for a backup with files larger than
+  4 GB).
+- The admin password, and two invented accounts: one Schüler:in, one Lehrer:in.
+
+## Checklist
+
+### Roles and pairing
+
+- [ ] On the server PC, *Device setup* → *Server*: switch on **Schulserver**. Note its
+      code: ____ ____ ____ ____
+- [ ] The laptop on Wi-Fi pairs by itself (with `server.json`) or with *Mit Server
+      verbinden* (found by mDNS); the code in the dialog is the one noted above.
+- [ ] Every paired device appears in *Schulserver* → *Geräte* with room, seat, MAC
+      address, model, version and last seen; the CSV export has the same values.
+
+### Caches
+
+- [ ] On the cache PC switch on **Updates zwischenspeichern**. On a device of that room
+      an app update (*Check for updates now* in Device Info) and the next image update
+      come from it: the page *Server* of the device shows a check mark next to the cache.
+- [ ] With the cache switched off, the same device updates from the internet.
+
+### Accounts and folders
+
+- [ ] Make the two accounts in *Konten* (or by CSV import) and print the first
+      passwords. The Schüler:in and the Lehrer:in sign in through *Meine Dateien* on a
+      laptop, must set their own password and get their own, group and school folders.
+- [ ] Both save a LibreOffice file into their folders; *Ordner* shows them with the
+      space they use.
+
+### Teachers and power
+
+- [ ] The Lehrer:in signed in on a laptop opens *Klassenraum* without the admin password
+      and locks the pupil laptops; after *Abmelden* it asks for the admin password again.
+- [ ] *Geräte* → *Einschalten* switches on a PC that was off (Wake-on-LAN, by cable).
+      Note model and firmware setting if it needs one: ______
+
+### Backup, restore, server change
+
+- [ ] On the server: *Device setup* → *Server* → *Sicherung*, **Mit Dateien** on,
+      *Sicherung erstellen* onto the USB stick. Note the size and how long it took:
+      ______
+- [ ] On the second PC switch on **Schulserver** and press *Aus Sicherung
+      wiederherstellen* with that file. The confirmation names the old server and the
+      time of the backup; after *Wiederherstellen* *Konten*, *Gruppen* and *Ordner*
+      show the same as on the old server.
+- [ ] On the old server *Server wechseln* to the second PC (compare the code). At their
+      next start or update check the devices show the new server on their page
+      *Server*.
+- [ ] The Schüler:in and the Lehrer:in sign in through *Meine Dateien* with their own
+      passwords and open the LibreOffice files they saved before.
+
+## Report back
+
+- The version shown in Device Info, and which PCs and laptops had which role.
+- Every box that is not ticked, with what happened instead.
+- The notes on the code, Wake-on-LAN and the backup's size and time.

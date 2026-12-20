@@ -46,8 +46,8 @@ and README.md, "The configuration package"). Run as root.
                                          page Server of Device setup:
                                          distribute on|off, change ADDRESS
                                          FINGERPRINT, change --cancel,
-                                         backup (archive on stdout), restore
-                                         (archive on stdin)
+                                         backup [--files] (archive on
+                                         stdout), restore (archive on stdin)
                                          (server/goldfish-server-admin)
 
 What a topic does when it is in the package, and what its default is (the

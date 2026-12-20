@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Sicherung des Schulservers – Goldfish OS</title>
-  <meta name="description" content="Die Sicherung des Schulservers von Goldfish OS: eine Datei mit den Einstellungen und der Geräteliste, erstellt und wiederhergestellt in der Geräte-Einrichtung.">
+  <meta name="description" content="Die Sicherung des Schulservers von Goldfish OS: eine Datei mit Konten, Gruppen, Einstellungen, Geräteliste und auf Wunsch allen Dateien, erstellt und wiederhergestellt in der Geräte-Einrichtung.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/backup/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/backup/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/backup/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Den Server <em>sichern</em>.</h1>
-      <p class="lead">Eine Datei enthält, was der Server verteilt und welche Geräte er kennt. Damit übernimmt ein anderes Gerät seine Arbeit.</p>
+      <p class="lead">Eine Datei enthält, was der Server weiß: Konten, Gruppen, Einstellungen, die Geräte und auf Wunsch alle Dateien. Damit übernimmt ein anderes Gerät seine Arbeit.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,21 +104,46 @@
           <li class="card" id="create">
             <div>
               <h3>Sicherung erstellen</h3>
-              <p>Auf dem Server in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, ganz unten <em>Sicherung erstellen</em> und einen Ort wählen, am besten einen USB-Stick.</p>
-              <p><strong>Die Datei enthält das WLAN-Passwort.</strong> So sicher aufbewahren wie den Stick.</p>
+              <p>Auf dem Server in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, ganz unten: <em>Mit Dateien</em> an oder aus, dann <em>Sicherung erstellen</em> und einen Ort wählen, am besten einen USB-Stick oder eine USB-Festplatte.</p>
+              <p>Mit Dateien wird die Datei so groß wie alle Dateien des Servers zusammen. Ein Stick mit FAT32 nimmt höchstens 4 GB; für mehr exFAT oder ext4.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/backup-640.webp" data-zoom="server">
-                <img src="../../../img/server/backup-640.webp" srcset="../../../img/server/backup-480.webp 480w, ../../../img/server/backup-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="180" loading="lazy" alt="Geräte-Einrichtung auf dem Server, Seite Server: unten die Gruppe Sicherung mit den Knöpfen Sicherung erstellen und Aus Sicherung wiederherstellen.">
+                <img src="../../../img/server/backup-640.webp" srcset="../../../img/server/backup-480.webp 480w, ../../../img/server/backup-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="195" loading="lazy" alt="Geräte-Einrichtung auf dem Server, Seite Server: unten die Gruppe Sicherung mit dem Schalter Mit Dateien und den Knöpfen Sicherung erstellen und Aus Sicherung wiederherstellen.">
               </a>
               <figcaption>Die Gruppe <em>Sicherung</em> unten auf der Seite <em>Server</em>.</figcaption>
             </figure>
           </li>
-          <li class="card text-only" id="restore">
+          <li class="card" id="wait">
+            <div>
+              <h3>Warten</h3>
+              <p>Mit vielen Dateien dauert es eine Weile. Fertig ist die Sicherung, wenn unten <em>Sicherung gespeichert.</em> steht.</p>
+              <p><strong>Die Datei enthält das WLAN-Passwort und mit Dateien alle Dateien.</strong> So sicher aufbewahren wie den Stick.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/backup-busy-420.webp" data-zoom="server">
+                <img src="../../../img/server/backup-busy-420.webp" width="420" height="240" loading="lazy" alt="Geräte-Einrichtung auf dem Server: der Dialog Sicherung wird erstellt mit einem drehenden Kreis.">
+              </a>
+              <figcaption>Die Sicherung wird erstellt.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="restore">
             <div>
               <h3>Wiederherstellen</h3>
-              <p>Auf dem Server, der die Arbeit übernimmt: <em>Aus Sicherung wiederherstellen</em>, die Datei wählen und bestätigen.</p>
-              <p>Seine Einstellungen und seine Geräteliste werden ersetzt. Name, Rollen und Code des Servers bleiben.</p>
+              <p>Auf dem Server, der die Arbeit übernimmt: Schalter <em>Schulserver</em> an, <em>Aus Sicherung wiederherstellen</em>, die Datei wählen. Die Abfrage nennt Server und Zeit der Sicherung.</p>
+              <p>Konten, Gruppen, Einstellungen und Geräteliste werden ersetzt, mit Dateien auch alle Dateien. Name, Rollen und Code des Servers bleiben.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../../img/server/restore-confirm-400.webp" data-zoom="server">
+                <img src="../../../img/server/restore-confirm-400.webp" width="400" height="315" loading="lazy" alt="Geräte-Einrichtung auf dem neuen Server: die Frage Aus Sicherung wiederherstellen? mit dem Namen des alten Servers, der Zeit der Sicherung und dem Hinweis, dass Konten, Gruppen, Einstellungen, Geräteliste und alle Dateien ersetzt werden.">
+              </a>
+              <figcaption>Vor dem Wiederherstellen.</figcaption>
+            </figure>
+          </li>
+          <li class="card text-only" id="change">
+            <div>
+              <h3>Danach: Server wechseln</h3>
+              <p>Für einen neuen Server auf dem alten <a href="../../../de/server/settings/#change"><em>Server wechseln</em></a>. Die Geräte folgen von selbst; alle melden sich mit ihren Passwörtern an und finden ihre Dateien.</p>
             </div>
           </li>
         </ol>
@@ -134,11 +159,15 @@
         <div class="next-steps">
           <div class="card">
             <h3>Darin</h3>
-            <p>Die Einstellungen, wie der Server sie verteilt, und die Liste der verbundenen Geräte.</p>
+            <p>Konten und Gruppen, die Einstellungen, wie der Server sie verteilt, und die Liste der verbundenen Geräte. Mit Dateien alle Ordner: die eigenen der Schüler:innen und Lehrer:innen, die der Gruppen und <em>Schule</em>.</p>
           </div>
           <div class="card">
             <h3>Nicht darin</h3>
-            <p>Der Schlüssel aus <code>server.json</code>, der Name des Servers und sein Zertifikat. Das Admin-Passwort steht nicht lesbar darin, nur als Prüfwert.</p>
+            <p>Der Schlüssel aus <code>server.json</code>, der Name des Servers und sein Zertifikat. Passwörter stehen nicht lesbar darin, nur als Prüfwerte.</p>
+          </div>
+          <div class="card">
+            <h3>Wer sie lesen kann</h3>
+            <p>Die Datei ist nicht verschlüsselt, wie die Daten auf dem Server. Wer sie hat, liest alle Dateien, auch die der Lehrer:innen, die in der App niemand öffnen kann.</p>
           </div>
           <div class="card">
             <h3>Wozu</h3>

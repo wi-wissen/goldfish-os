@@ -55,8 +55,8 @@ PAGE = {
                 {
                     "id": "backup", "title": ("Sicherung vom alten auf den neuen Server", "Backup from the old to the new server"),
                     "text": (
-                        "<p>Auf dem alten Server <em>Sicherung erstellen</em>, auf dem neuen den Schalter <em>Schulserver</em> anschalten und <em>Aus Sicherung wiederherstellen</em>. So kennt der neue Server alle Geräte.</p>\n<p><a href=\"{server}backup/\">Mehr zur Sicherung</a></p>",
-                        "<p>On the old server <em>Sicherung erstellen</em> (create backup), on the new one turn on the switch <em>Schulserver</em> and <em>Aus Sicherung wiederherstellen</em> (restore from backup). Now the new server knows all devices.</p>\n<p><a href=\"{server}backup/\">More about the backup</a></p>"),
+                        "<p>Auf dem alten Server <em>Sicherung erstellen</em>, auf dem neuen den Schalter <em>Schulserver</em> anschalten und <em>Aus Sicherung wiederherstellen</em>. So kennt der neue Server alle Geräte, Konten und Gruppen, mit <em>Mit Dateien</em> auch alle Dateien.</p>\n<p><a href=\"{server}backup/\">Mehr zur Sicherung</a></p>",
+                        "<p>On the old server <em>Sicherung erstellen</em> (create backup), on the new one turn on the switch <em>Schulserver</em> and <em>Aus Sicherung wiederherstellen</em> (restore from backup). Now the new server knows all devices, accounts and groups, with <em>Mit Dateien</em> (with files) also all files.</p>\n<p><a href=\"{server}backup/\">More about the backup</a></p>"),
                 },
                 {
                     "id": "announce", "title": ("Den Wechsel ankündigen", "Announce the change"),

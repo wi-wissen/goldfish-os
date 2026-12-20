@@ -11,7 +11,7 @@
 # the branch's parts laid over it (overlay.Containerfile), without an image build.
 #
 # Installs IMAGE once with bootc install to-disk and copies the disk for
-# three VMs on one virtual network: a bridge on the runner (gfbr0, 192.168.77.1)
+# four VMs on one virtual network: a bridge on the runner (gfbr0, 192.168.77.1)
 # with DHCP (dnsmasq) and NAT to the internet. Both VMs get the same
 # server.json (a pairing key made here for this run, "server": "r12-01").
 #
@@ -20,6 +20,8 @@
 #   r12-02  the device VM: started first, before the server VM is there
 #   r13-01  a second school server (switch Schulserver on, server.json
 #           without a name), started only for check 8
+#   r14-01  a new school server set up like r13-01, started only for the
+#           checks of stage S7 (backup and restore), see server-s7-test.sh
 #
 # Checks (PASS/FAIL lines; the first FAIL ends the test):
 #   1. the device VM, alone, is not paired and retries
@@ -42,6 +44,9 @@
 #      server-accounts-test.sh
 #   S5 1.-8. teacher permission and power (stage S5, a third VM as pupil
 #      device), see server-s5-test.sh
+#   S7 1.-6. backup and restore with accounts, groups, settings and files
+#      on the new server r14-01, the device follows the change, see
+#      server-s7-test.sh
 #
 # Test-only changes as in migration-test.sh: serial console, SSH, the apps
 # are not installed. Screenshots and logs end up in WORKDIR/artifacts.
@@ -64,9 +69,9 @@ echo "::add-mask::${pairing_key}"
 
 bridge=gfbr0
 net=192.168.77
-declare -A ip=([server]=$net.11 [device]=$net.12 [second]=$net.13)
-declare -A mac=([server]=52:54:00:77:00:11 [device]=52:54:00:77:00:12 [second]=52:54:00:77:00:13)
-declare -A name=([server]=r12-01 [device]=r12-02 [second]=r13-01)
+declare -A ip=([server]=$net.11 [device]=$net.12 [second]=$net.13 [fresh]=$net.14)
+declare -A mac=([server]=52:54:00:77:00:11 [device]=52:54:00:77:00:12 [second]=52:54:00:77:00:13 [fresh]=52:54:00:77:00:14)
+declare -A name=([server]=r12-01 [device]=r12-02 [second]=r13-01 [fresh]=r14-01)
 
 log() { echo "==> $*"; }
 passes=0
@@ -149,7 +154,7 @@ unpair_device() {
 # shellcheck source=.github/test-vm/server-site-shots.sh
 . "$(dirname "$0")/server-site-shots.sh"
 finish() {
-    for vm in server device second; do
+    for vm in server device second fresh; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
         vm_root "$vm" "cat /var/lib/goldfish-server/devices.json 2> /dev/null | jq 'map_values(del(.token_sha256))'" > "$artifacts/devices-$vm.json" 2>&1 || true
     done
@@ -165,7 +170,7 @@ log "bridge ${bridge} with DHCP and NAT"
 sudo ip link add "$bridge" type bridge
 sudo ip addr add "$net.1/24" dev "$bridge"
 sudo ip link set "$bridge" up
-for vm in server device second; do
+for vm in server device second fresh; do
     sudo ip tuntap add dev "gftap-$vm" mode tap
     sudo ip link set "gftap-$vm" master "$bridge"
     sudo ip link set "gftap-$vm" up
@@ -183,7 +188,7 @@ dns=$(resolvectl dns 2> /dev/null | grep -oE '([0-9]+\.){3}[0-9]+' | grep -v '^1
 sudo dnsmasq --interface="$bridge" --bind-interfaces --except-interface=lo --port=0 \
     --dhcp-range="$net.100,$net.200,12h" \
     --dhcp-host="${mac[server]},${ip[server]}" --dhcp-host="${mac[device]},${ip[device]}" \
-    --dhcp-host="${mac[second]},${ip[second]}" \
+    --dhcp-host="${mac[second]},${ip[second]}" --dhcp-host="${mac[fresh]},${ip[fresh]}" \
     --dhcp-option="option:dns-server,${dns:-8.8.8.8}" \
     --pid-file="$work/dnsmasq.pid" --log-dhcp --log-facility="$work/dnsmasq.log"
 
@@ -210,10 +215,10 @@ put_file() { # path mode label content
 }
 server_json="{\"version\": 1, \"key\": \"${pairing_key}\", \"server\": \"r12-01\"}
 "
-for vm in server device second; do
+for vm in server device second fresh; do
     mv -f "$work/disk.raw" "$work/disk-$vm.raw" 2> /dev/null || cp --sparse=always "$work/disk-server.raw" "$work/disk-$vm.raw"
 done
-for vm in server device second; do
+for vm in server device second fresh; do
     loop=$(sudo losetup --find --partscan --show "$work/disk-$vm.raw")
     sudo udevadm settle
     root_part=$(sudo blkid --match-token TYPE=xfs --output device "${loop}"p* | head -n 1)
@@ -222,9 +227,9 @@ for vm in server device second; do
     deploy=$(echo /mnt/goldfish/ostree/deploy/default/deploy/*.0)
     setup=/mnt/goldfish/ostree/deploy/default/var/lib/goldfish/setup
     room=${name[$vm]%-*} number=${name[$vm]#*-}
-    # r13-01: the switch Schulserver turned on (explicit in device.json), server.json without a name.
+    # r13-01 and r14-01: the switch Schulserver turned on (explicit in device.json), server.json without a name.
     switch="" this_server_json=$server_json
-    if [ "$vm" = second ]; then
+    if [ "$vm" = second ] || [ "$vm" = fresh ]; then
         switch=', "server": true' this_server_json="{\"version\": 1, \"key\": \"${pairing_key}\"}
 "
     fi
@@ -567,8 +572,8 @@ pass "two switched-on school servers with the key (r12-01, r13-01): the device p
 
 # --- Later stages -------------------------------------------------------------------------
 
-# SERVER_STAGES=s5 (server-s5-only.sh): only the checks of stage S5 after
-# those of stage S1, to try them faster.
+# SERVER_STAGES=s5 (server-s5-only.sh) or s7 (server-s7-only.sh): only the
+# checks of that stage after those of stage S1, to try them faster.
 if [ "${SERVER_STAGES:-all}" = all ]; then
     # shellcheck source=.github/test-vm/server-s2-test.sh
     . "$(dirname "$0")/server-s2-test.sh"
@@ -577,7 +582,13 @@ if [ "${SERVER_STAGES:-all}" = all ]; then
     source "$(dirname "$0")/server-accounts-test.sh"
 fi
 
-# shellcheck source=server-s5-test.sh
-source "$(dirname "$0")/server-s5-test.sh"
+if [ "${SERVER_STAGES:-all}" != s7 ]; then
+    # shellcheck source=server-s5-test.sh
+    source "$(dirname "$0")/server-s5-test.sh"
+fi
+if [ "${SERVER_STAGES:-all}" != s5 ]; then
+    # shellcheck source=server-s7-test.sh
+    source "$(dirname "$0")/server-s7-test.sh"
+fi
 
 echo "All school server checks passed (${passes} PASS)."

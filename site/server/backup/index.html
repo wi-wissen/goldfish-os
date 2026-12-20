@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Backup of the school server – Goldfish OS</title>
-  <meta name="description" content="The backup of the school server of Goldfish OS: one file with the settings and the device list, created and restored in Device setup.">
+  <meta name="description" content="The backup of the school server of Goldfish OS: one file with accounts, groups, settings, the device list and, if wanted, all files, created and restored in Device setup.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/server/backup/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/backup/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/backup/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1><em>Back up</em> the server.</h1>
-      <p class="lead">One file holds what the server distributes and which devices it knows. With it another device takes over its work.</p>
+      <p class="lead">One file holds what the server knows: accounts, groups, settings, the devices and, if wanted, all files. With it another device takes over its work.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,21 +104,46 @@
           <li class="card" id="create">
             <div>
               <h3>Create the backup</h3>
-              <p>On the server in <em>Device setup</em>, page <em>Server</em>, at the very bottom <em>Sicherung erstellen</em> (create backup) and choose a place, best a USB stick.</p>
-              <p><strong>The file holds the Wi-Fi password.</strong> Keep it as safe as the stick.</p>
+              <p>On the server in <em>Device setup</em>, page <em>Server</em>, at the very bottom: <em>Mit Dateien</em> (with files) on or off, then <em>Sicherung erstellen</em> (create backup) and choose a place, best a USB stick or a USB disk.</p>
+              <p>With files the file becomes as large as all files of the server together. A stick with FAT32 takes at most 4 GB; for more, exFAT or ext4.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/backup-640.webp" data-zoom="server">
-                <img src="../../img/server/backup-640.webp" srcset="../../img/server/backup-480.webp 480w, ../../img/server/backup-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="180" loading="lazy" alt="Device setup on the server, page Server: at the bottom the group Sicherung (backup) with the buttons Sicherung erstellen and Aus Sicherung wiederherstellen.">
+                <img src="../../img/server/backup-640.webp" srcset="../../img/server/backup-480.webp 480w, ../../img/server/backup-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="195" loading="lazy" alt="Device setup on the server, page Server: at the bottom the group Sicherung (backup) with the switch Mit Dateien and the buttons Sicherung erstellen and Aus Sicherung wiederherstellen.">
               </a>
               <figcaption>The group <em>Sicherung</em> at the bottom of the page <em>Server</em>.</figcaption>
             </figure>
           </li>
-          <li class="card text-only" id="restore">
+          <li class="card" id="wait">
+            <div>
+              <h3>Wait</h3>
+              <p>With many files it takes a while. The backup is done when <em>Sicherung gespeichert.</em> (backup saved) appears at the bottom.</p>
+              <p><strong>The file holds the Wi-Fi password and, with files, all files.</strong> Keep it as safe as the stick.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/backup-busy-420.webp" data-zoom="server">
+                <img src="../../img/server/backup-busy-420.webp" width="420" height="240" loading="lazy" alt="Device setup on the server: the dialog Sicherung wird erstellt (creating backup) with a spinner.">
+              </a>
+              <figcaption>The backup is being created.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="restore">
             <div>
               <h3>Restore</h3>
-              <p>On the server that takes over: <em>Aus Sicherung wiederherstellen</em> (restore from backup), choose the file and confirm.</p>
-              <p>Its settings and its device list are replaced. The server's name, roles and code stay.</p>
+              <p>On the server that takes over: switch <em>Schulserver</em> on, <em>Aus Sicherung wiederherstellen</em> (restore from backup), choose the file. The question names the server and time of the backup.</p>
+              <p>Accounts, groups, settings and the device list are replaced, with files all files too. The server's name, roles and code stay.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/restore-confirm-400.webp" data-zoom="server">
+                <img src="../../img/server/restore-confirm-400.webp" width="400" height="315" loading="lazy" alt="Device setup on the new server: the question Aus Sicherung wiederherstellen? (restore from backup?) with the old server&#x27;s name, the time of the backup and that accounts, groups, settings, device list and all files are replaced.">
+              </a>
+              <figcaption>Before the restore.</figcaption>
+            </figure>
+          </li>
+          <li class="card text-only" id="change">
+            <div>
+              <h3>Then: change the server</h3>
+              <p>For a new server, on the old one <a href="../../server/settings/#change"><em>Server wechseln</em></a> (change server). The devices follow by themselves; everyone signs in with their own password and finds their files.</p>
             </div>
           </li>
         </ol>
@@ -134,11 +159,15 @@
         <div class="next-steps">
           <div class="card">
             <h3>In it</h3>
-            <p>The settings as the server distributes them, and the list of the connected devices.</p>
+            <p>Accounts and groups, the settings as the server distributes them, and the list of the connected devices. With files all folders: the own folders of pupils and teachers, those of the groups and <em>Schule</em>.</p>
           </div>
           <div class="card">
             <h3>Not in it</h3>
-            <p>The key from <code>server.json</code>, the server's name and its certificate. The admin password is not readable in it, only as a hash.</p>
+            <p>The key from <code>server.json</code>, the server's name and its certificate. Passwords are not readable in it, only as hashes.</p>
+          </div>
+          <div class="card">
+            <h3>Who can read it</h3>
+            <p>The file is not encrypted, like the data on the server. Whoever has it reads all files, also those of the teachers, which nobody can open in the app.</p>
           </div>
           <div class="card">
             <h3>What for</h3>
