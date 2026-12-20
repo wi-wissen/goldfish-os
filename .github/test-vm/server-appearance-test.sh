@@ -231,6 +231,12 @@ if [ "$(vm_ssh second hostname)" != r12-03 ]; then
 fi
 wait_for_desktop second
 look_pair second
+# Earlier stages may leave a person signed in (S5: tom.fuenf on r12-02).
+for vm in device second; do
+    if look_schule "$vm" "gdbus call ${look_bus} --method ${look_iface}.GetState" 2> /dev/null | grep -q "'signed-in': <true>"; then
+        look_sign_out "$vm"
+    fi
+done
 # Two accounts with their own passwords (the first sign-in sets them).
 declare -A look_pw
 for who in lena:pupil tom:teacher; do
