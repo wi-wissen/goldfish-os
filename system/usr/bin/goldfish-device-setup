@@ -60,9 +60,10 @@ the page is shown (VM test). With GOLDFISH_SETUP_REPORT set to a file name,
 the window writes what it shows after applying (the visible page and the
 titles of its groups and rows, as JSON) to that file (VM test); with
 GOLDFISH_STICK_REPORT set, it writes what the page USB stick shows (the
-drive, and per file its switch) to that file whenever the page changes. --connect NAME opens the dialog "Mit Server verbinden" for the
-server NAME once it is found in the network (VM test's screenshot);
---change ADDRESS opens the confirmation of "Server wechseln" for ADDRESS.
+drive, and per file its switch) to that file whenever the page changes.
+--connect NAME opens the dialog "Mit Server verbinden" for the server NAME
+once it is found in the network (VM test's screenshot); --change ADDRESS
+opens the confirmation of "Server wechseln" for ADDRESS.
 """
 
 import base64
