@@ -118,9 +118,12 @@ class DeviceJson(unittest.TestCase):
 
 
 class Versions(unittest.TestCase):
-    def test_version_tags_newest_first(self):
-        tags = ["latest", "testing", "stable", "2026.12.9.1", "2026.12.19.10", "2026.12.19.9", "2026.12.20.1",
-                "trial-x-12", "2026.12.18.1"]
+    def test_tested_versions_newest_first(self):
+        tested = ["2026.12.9.1", "2026.12.19.10", "2026.12.19.9", "2026.12.20.1", "2026.12.18.1"]
+        tags = ["latest", "testing", "stable", "trial-x-12"] + tested + ["build-" + v for v in tested]
+        # Untested: a version tag from before the build tag, a build that
+        # failed its VM test (build tag only).
+        tags += ["2026.12.21.1", "build-2026.12.21.2"]
         result = mock.Mock(returncode=0, stdout="\n".join(tags) + "\n", stderr="")
         with mock.patch("subprocess.run", return_value=result) as run:
             versions = gu.available_versions("ghcr.io/example/os", limit=3)

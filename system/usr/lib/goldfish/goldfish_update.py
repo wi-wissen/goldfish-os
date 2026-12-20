@@ -38,6 +38,8 @@ TAGS = {"stable": "latest", "testing": "testing"}
 DEFAULT = "stable"
 # How many versions Device setup offers for "Feste Version", newest first.
 VERSION_LIMIT = 20
+# The tag of a build before its VM test (build-image.yml).
+BUILD_PREFIX = "build-"
 
 SERVER_SETTINGS = "/var/lib/goldfish-server/settings.json"   # on the school server, world-readable
 SERVER_STATUS = "/var/lib/goldfish/server-status.json"       # on a paired device, world-readable
@@ -157,12 +159,16 @@ def reference(channel):
 
 
 def available_versions(image, limit=VERSION_LIMIT, timeout=30):
-    """The version tags of IMAGE in the registry, newest first, at most
-    LIMIT. Raises OSError or subprocess.SubprocessError when the registry
-    cannot be read."""
+    """The tested versions of IMAGE in the registry, newest first, at most
+    LIMIT. A version counts as tested if both its tag and build-<version>
+    are there: a build is pushed as build-<version> and gets its version tag
+    only after the VM test (build-image.yml). Version tags without a build
+    tag are from before that order and may be untested. Raises OSError or
+    subprocess.SubprocessError when the registry cannot be read."""
     process = subprocess.run(["podman", "search", "--list-tags", "--limit", "100000", "--format", "{{.Tag}}",
                               image], capture_output=True, text=True, timeout=timeout)
     if process.returncode != 0:
         raise OSError(process.stderr.strip() or f"podman search: exit status {process.returncode}")
-    versions = {line.strip() for line in process.stdout.splitlines() if VERSION_TAG.match(line.strip())}
+    tags = {line.strip() for line in process.stdout.splitlines()}
+    versions = {tag for tag in tags if VERSION_TAG.match(tag) and BUILD_PREFIX + tag in tags}
     return sorted(versions, key=version_key, reverse=True)[:limit]

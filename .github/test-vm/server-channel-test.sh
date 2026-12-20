@@ -8,8 +8,8 @@
 # on, server.json without a name), r13-01 a second switched-on school server
 # with the key, the device r12-02 is not paired.
 #
-#   C1. without a school server: the versions of the registry (newest
-#       first, version tags only, read as admin); "updates" in device.json
+#   C1. without a school server: the tested versions of the registry
+#       (newest first, version tags with a build tag, read as admin); "updates" in device.json
 #       (Device setup's changes) sets the channel, goldfish-update follows
 #       that tag (its check names the switch), Device setup shows Kanal and
 #       Version; a wrong channel is refused and changes nothing
@@ -51,17 +51,18 @@ log "update channels: a device without a school server"
 repository=$(vm_ssh device "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_update as u; print(u.repository())'")
 vm_ssh device "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_update as u; print(\"\\n\".join(u.available_versions(u.repository())))'" \
     > "$artifacts/c1-versions.txt" 2>&1 || fail "the device (as admin) could not read the versions of ${repository} (c1-versions.txt)"
-python3 - "$artifacts/c1-versions.txt" << 'EOF' || fail "the version list is not version tags, newest first, at most 20 (c1-versions.txt)"
-import re, sys
-lines = open(sys.argv[1]).read().split()
-assert 2 <= len(lines) <= 20, lines
-assert all(re.fullmatch(r"\d{4}\.\d{2}\.\d{2}\.[1-9]\d*", v) for v in lines), lines
-keys = [tuple(map(int, v.split("."))) for v in lines]
-assert keys == sorted(keys, reverse=True), lines
-EOF
-fixed=$(sed -n 2p "$artifacts/c1-versions.txt")
-room_fixed=$(sed -n 3p "$artifacts/c1-versions.txt")
-[ -n "$room_fixed" ] || room_fixed=$fixed
+# The same rule on the runner: version tags that have a build tag too
+# (tested builds, build-image.yml), newest first, at most 20.
+skopeo list-tags "docker://${repository}" > "$artifacts/c1-tags.json" || fail "the runner could not list the tags of ${repository}"
+jq -r '.Tags as $t | [$t[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$")) | select(("build-" + .) as $b | any($t[]; . == $b))]
+    | sort_by(split(".") | map(tonumber)) | reverse | .[:20][]' "$artifacts/c1-tags.json" > "$artifacts/c1-expected.txt"
+diff <(grep . "$artifacts/c1-expected.txt") <(grep . "$artifacts/c1-versions.txt") > /dev/null ||
+    fail "the version list is not the tested versions of ${repository}, newest first, at most 20 (c1-versions.txt, c1-expected.txt)"
+# Any version tag will do for following a fixed version.
+jq -r '[.Tags[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$"))] | sort_by(split(".") | map(tonumber)) | reverse | .[1], .[2]' \
+    "$artifacts/c1-tags.json" > "$artifacts/c1-fixed.txt"
+fixed=$(sed -n 1p "$artifacts/c1-fixed.txt")
+room_fixed=$(sed -n 2p "$artifacts/c1-fixed.txt")
 jq -e '.channel == "stable" and .source == "device"' <<< "$(channel_of device)" > /dev/null ||
     fail "without settings the device does not follow stable: $(channel_of device)"
 jq -e --arg r "${repository}:latest" '.image == $r' <<< "$(channel_of device)" > /dev/null ||
@@ -82,7 +83,7 @@ setup_shot device device device-setup-channel-fixed.png channel-fixed
 device_json "nightly" > "$artifacts/c1-wrong.txt" 2>&1 && fail "the channel nightly was accepted (c1-wrong.txt)"
 grep -q '"updates"' "$artifacts/c1-wrong.txt" || fail "the refusal of the channel nightly does not name the key (c1-wrong.txt)"
 [ "$(vm_ssh device "jq -r .updates /etc/goldfish/config/device.json")" = "$fixed" ] || fail "a refused channel changed device.json"
-pass "without a school server: ${repository} lists $(wc -l < "$artifacts/c1-versions.txt") versions newest first; device.json \"updates\": \"${fixed}\" makes goldfish-update follow ${repository}:${fixed} (its check names the switch); \"nightly\" is refused (c1-versions.txt, c1-check.txt, device-setup-channel-stable.png, device-setup-channel-fixed.png)"
+pass "without a school server: ${repository} offers $(grep -c . "$artifacts/c1-versions.txt") tested versions newest first, as the runner reads its tags; device.json \"updates\": \"${fixed}\" makes goldfish-update follow ${repository}:${fixed} (its check names the switch); \"nightly\" is refused (c1-versions.txt, c1-check.txt, device-setup-channel-stable.png, device-setup-channel-fixed.png)"
 
 # --- C2. With the school server -------------------------------------------------------------
 

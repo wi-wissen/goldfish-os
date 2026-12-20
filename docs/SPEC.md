@@ -434,7 +434,7 @@ A new image exists only when the maintainer builds one; devices fetch it after t
 ### Building
 
 - The image is built on every push to `main` and on a manual run of the workflow. There is no scheduled build.
-- Each build gets the version `YYYY.MM.DD.N` and is pushed under its version tag; once it passed the VM test it becomes `ghcr.io/wi-wissen/goldfish-os:testing`. *Changed on 20 December 2026, maintainer's decision (update channels, below):* before, it became `:latest`.
+- Each build gets the version `YYYY.MM.DD.N` and is pushed as `:build-<version>`; once it passed the VM test the same digest gets its version tag and becomes `ghcr.io/wi-wissen/goldfish-os:testing`, so a version tag always names a tested image. *Changed on 20 December 2026, maintainer's decision (update channels, below):* before, it became `:latest`.
 - Version, build date and Git commit are written to `/usr/lib/os-release` and to the image labels.
 
 ### On the device
@@ -458,7 +458,7 @@ The previous version stays on the disk and can be chosen in the boot menu. bootc
 | `testing` | *Test* | `:testing` | every build on `main` that passed the VM test |
 | a fixed version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | never |
 
-- **Without a school server** the channel is `"updates"` in `device.json` (default `stable`), set on the stick or by the admin in *Device setup*, page *Gerät*, group *Updates*: combo row *Kanal* and, only for *Feste Version*, combo row *Version* with the 20 newest version tags of the registry, newest first.
+- **Without a school server** the channel is `"updates"` in `device.json` (default `stable`), set on the stick or by the admin in *Device setup*, page *Gerät*, group *Updates*: combo row *Kanal* and, only for *Feste Version*, combo row *Version* with the 20 newest tested versions of the registry, newest first (version tags that have a `:build-<version>` too; this leaves out version tags that builds got before their test until 20 December 2026).
 - **With a school server** the channel is set only on the server: in *Device setup* on the server, page *Server*, group *Updates* (one channel for the school) and *Räume mit anderem Kanal* (rooms, by the room part of the device name, that follow another channel). Kept in `/var/lib/goldfish-server/settings.json` and in its backup. A paired device gets the channel of its room in the answer to its report, which runs before every update check; on the page *Gerät* it shows the group *Updates* read-only, with no override per device. The page *Geräte* of the app *Schulserver* shows version and channel of each device.
 - **On the device** `goldfish-update` follows the channel's tag: when the tag differs from the one bootc follows, with `bootc switch` (also to an older version), otherwise with `bootc upgrade`, which on a version tag finds nothing new.
 - **Caches** serve every tag their devices ask for; zot checks a tag against the registry at each request and keeps tags pulled in the last 30 days.

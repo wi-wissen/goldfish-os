@@ -695,6 +695,7 @@ ghcr.io/wi-wissen/goldfish-os:latest      (the same image as :stable)
 ghcr.io/wi-wissen/goldfish-os:stable
 ghcr.io/wi-wissen/goldfish-os:testing
 ghcr.io/wi-wissen/goldfish-os:<version>
+ghcr.io/wi-wissen/goldfish-os:build-<version>
 ```
 
 Every push to `main` and every manual run of the workflow
@@ -704,16 +705,19 @@ VM test or the installer stick do not create a new image version. A manual run o
 and checks the image. Its version has the form `YYYY.MM.DD.N` (UTC date, `N` counts the
 builds of that day).
 
-An image becomes `:testing` only after it passed the VM test:
+An image gets its version tag and becomes `:testing` only after it passed the VM test:
 
-1. The image is built and pushed as `:<version>`.
-2. The VM test ([`test-vm`](.github/workflows/test-vm.yml)) installs that version in a
+1. The image is built and pushed as `:build-<version>`.
+2. The VM test ([`test-vm`](.github/workflows/test-vm.yml)) installs that build in a
    virtual machine and checks it.
-3. If the test passed, `:testing` is moved to that version (job *Release as testing*).
+3. If the test passed, the same digest gets the tags `:<version>` and `:testing` (job
+   *Release as testing*).
 
-If the test fails, `:testing` stays on the previous version; the version tag of the
-failed build stays in the registry, and only a device pinned to exactly that version
-would install it. Nothing is pushed or
+If the test fails, the build keeps only `:build-<version>`, and `:testing` stays on the
+previous version. So a version tag always names a tested image. Builds from before
+20 December 2026 got their version tag before the test; the version list of *Device
+setup* leaves them out, because it offers a version only if `:build-<version>` exists
+too. Nothing is pushed or
 released if `main` has received a change to the image in the meantime (that commit gets
 its own build), or if an old run is started again. Commits that build no image (the
 `paths-ignore` list of the workflow: website, documentation, README, VM test, installer
@@ -743,8 +747,8 @@ Where the channel is set:
 
 - **Without a school server:** `updates` in [device.json](#devicejson) (default
   `stable`), or *Device setup* → *Gerät* → *Updates*: *Kanal* (*Stabil*, *Test*,
-  *Feste Version*) and, for a fixed version, *Version*, which lists the 20 newest version
-  tags of the registry.
+  *Feste Version*) and, for a fixed version, *Version*, which lists the 20 newest tested
+  versions of the registry (version tags with a `:build-<version>` beside them).
 - **With a school server:** only on the server, in *Device setup* → *Server* →
   *Updates*: one channel for the school, and *Räume mit anderem Kanal* for rooms that
   follow another one (the room is the first part of the device name). A paired device

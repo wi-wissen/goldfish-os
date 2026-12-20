@@ -407,8 +407,10 @@ pass "with the internet cut ($(cut_count device) packets rejected) the device st
 # --- 3c. An update channel through cache A ---------------------------------------------------
 
 log "the school's channel is a fixed version: the device follows it through r12-03"
-channel=$(vm_ssh server "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_update as u; print(u.available_versions(u.repository())[1])'") ||
-    fail "the server could not read the versions of the registry"
+# The second newest version tag of the registry (any version tag can be followed).
+channel=$(skopeo list-tags "docker://${registry}" |
+    jq -r '[.Tags[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$"))] | sort_by(split(".") | map(tonumber)) | reverse | .[1]') &&
+    [ -n "$channel" ] && [ "$channel" != null ] || fail "the runner could not read the versions of ${registry}"
 printf '{"updates": "%s"}\n' "$channel" | vm_ssh server "cat > /tmp/goldfish-channels.json"
 vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server updates < /tmp/goldfish-channels.json" > "$artifacts/3c-channel.txt" 2>&1 ||
     fail "the school's channel could not be set (3c-channel.txt)"

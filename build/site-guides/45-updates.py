@@ -22,8 +22,8 @@ PAGE = {
                 },
                 {
                     "title": ("Test", "Test"),
-                    "text": ("<p>Jede neue Version, sobald sie gebaut ist. Für ein paar Geräte, die vorangehen.</p>",
-                             "<p>Every new version as soon as it is built. For a few devices that go first.</p>"),
+                    "text": ("<p>Jede neue Version, sobald sie die automatischen Tests bestanden hat. Für ein paar Geräte, die vorangehen.</p>",
+                             "<p>Every new version as soon as it passed the automatic tests. For a few devices that go first.</p>"),
                 },
                 {
                     "title": ("Feste Version", "Fixed version"),
