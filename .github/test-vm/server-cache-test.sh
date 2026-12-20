@@ -404,7 +404,7 @@ pass "with the internet cut ($(cut_count device) packets rejected) the device st
 # --- 4. Apps through cache A ----------------------------------------------------------------
 
 log "an app from Flathub through r12-03"
-# The app list of this device: one app (written as Read from stick would).
+# The app list of this device: one app (written as reading the stick would).
 vm_root device "printf '%s\n' '{\"version\": 1, \"apps\": [\"org.gnome.Calculator\"]}' > /etc/goldfish/config/apps.json"
 vm_root device "/usr/libexec/goldfish/goldfish-apps install" > "$artifacts/4-apps-first.txt" 2>&1 || fail "goldfish-apps could not install through r12-03 (4-apps-first.txt)"
 [ "$(remote_url flathub)" = "https://r12-03.local:47111/flathub/" ] || fail "the remote flathub points to $(remote_url flathub)"

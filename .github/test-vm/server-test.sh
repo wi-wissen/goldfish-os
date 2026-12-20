@@ -29,7 +29,7 @@
 #      later), by the key; its report arrives
 #   4. a server VM with the right name but without the key: the device
 #      refuses it and sends it no report
-#   5. Read from stick with server.json pairs the device again by the key
+#   5. reading the stick with server.json pairs the device again by the key
 #   6. Device setup's "Mit Server verbinden": the same code on both sides,
 #      a wrong admin password pairs nothing, the right one pairs
 #   7. the app Schulserver, page Geraete: name, room, seat, MAC, model,
@@ -423,22 +423,22 @@ device_status | jq -e '.last_result == "not paired" and (.last_error | test("Ver
     fail "the server without the key got a report"
 pass "r12-01 without the key: the device refuses it (\"$(device_status | jq -r .last_error)\") and sends no report"
 
-# --- 5. Read from stick with server.json --------------------------------------------------
+# --- 5. reading the stick with server.json --------------------------------------------------
 
-log "Read from stick with server.json on both"
+log "reading the stick with server.json on both"
 for vm in server device; do
     printf '%s' "$server_json" | vm_ssh "$vm" "cat > /tmp/goldfish-test-server.json"
     vm_root "$vm" "rm -rf /root/stick && install -d -m 0700 /root/stick &&
         install -m 0600 /tmp/goldfish-test-server.json /root/stick/server.json && rm /tmp/goldfish-test-server.json &&
         /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; rm -rf /root/stick" > "$artifacts/5-read-stick-$vm.txt" 2>&1 ||
-        fail "Read from stick failed on the $vm VM (5-read-stick-$vm.txt)"
+        fail "reading the stick failed on the $vm VM (5-read-stick-$vm.txt)"
 done
 for _ in $(seq 30); do [ -n "$(pairing)" ] && break; sleep 2; done
 paired=$(pairing)
 echo "$paired" > "$artifacts/5-pairing.json"
 jq -e '.name == "r12-01" and .by == "key"' <<< "$paired" > /dev/null ||
-    fail "Read from stick with server.json did not pair the device by the key (5-pairing.json, 5-read-stick-device.txt)"
-pass "Read from stick with server.json: the device paired with r12-01 by the key"
+    fail "reading the stick with server.json did not pair the device by the key (5-pairing.json, 5-read-stick-device.txt)"
+pass "reading the stick with server.json: the device paired with r12-01 by the key"
 
 # --- 6. Mit Server verbinden: admin password and code -------------------------------------
 
@@ -530,18 +530,18 @@ pass "Geräte shows r12-02 with room r12, seat 02, MAC ${dev_mac}, model ${dev_m
 log "server.json without \"server\""
 nameless_json="{\"version\": 1, \"key\": \"${pairing_key}\"}
 "
-read_stick() { # VM: Read from stick with server.json without a name
+read_stick() { # VM: reading the stick with server.json without a name
     printf '%s' "$nameless_json" | vm_ssh "$1" "cat > /tmp/goldfish-test-server.json"
     vm_root "$1" "rm -rf /root/stick && install -d -m 0700 /root/stick &&
         install -m 0600 /tmp/goldfish-test-server.json /root/stick/server.json && rm /tmp/goldfish-test-server.json &&
         /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; rm -rf /root/stick"
 }
 # r12-01 keeps the role by its switch (explicit in device.json since check 4).
-read_stick server > "$artifacts/8-read-stick-server.txt" 2>&1 || fail "Read from stick failed on the server VM (8-read-stick-server.txt)"
+read_stick server > "$artifacts/8-read-stick-server.txt" 2>&1 || fail "reading the stick failed on the server VM (8-read-stick-server.txt)"
 for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
 [ "$(vm_ssh server "jq -r .server /var/lib/goldfish/server-roles.json")" = true ] || fail "r12-01 lost the switched-on role (8-read-stick-server.txt)"
 unpair_device
-read_stick device > "$artifacts/8-read-stick-device.txt" 2>&1 || fail "Read from stick failed on the device VM (8-read-stick-device.txt)"
+read_stick device > "$artifacts/8-read-stick-device.txt" 2>&1 || fail "reading the stick failed on the device VM (8-read-stick-device.txt)"
 for _ in $(seq 30); do [ -n "$(pairing)" ] && break; sleep 2; done
 jq -e '.name == "r12-01" and .by == "key"' <<< "$(pairing)" > /dev/null ||
     fail "with server.json without a name the device did not pair with the switched-on r12-01 (8-read-stick-device.txt)"

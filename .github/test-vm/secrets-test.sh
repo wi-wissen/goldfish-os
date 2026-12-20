@@ -20,7 +20,7 @@
 # Checks (PASS/FAIL lines; the first FAIL ends the test):
 #   1. without a TPM (r12-01): the secrets are plain files of root, the
 #      Wi-Fi connection is NetworkManager's own file, the server role works
-#   2. with a TPM (r12-02), "Read from stick" (the files only in memory):
+#   2. with a TPM (r12-02), "reading the stick" (the files only in memory):
 #      nothing plain on the disk, NetworkManager has the Wi-Fi connection
 #      with its password from /run, the classroom management has the school
 #      key, the device pairs with the server by the key; others cannot read
@@ -33,7 +33,7 @@
 #   5. the TPM emptied (as after a cleared TPM or another main board): the
 #      device starts to the desktop, the admin password works, no unit
 #      failed, Wi-Fi connection, school key and pairing count as missing;
-#      "Read from stick" brings all three back
+#      "reading the stick" brings all three back
 #   6. an installed device (r12-03, OLD_IMAGE, plain secrets) updates to
 #      IMAGE: its first boot encrypts all four, nothing plain is left as a
 #      file, and everything still works. How many lines of the raw disk
@@ -187,7 +187,7 @@ reboot_vm() {
 vm_file() {
     vm_ssh "$1" "umask 077; mkdir -p /dev/shm/stick-in && cat > /dev/shm/stick-in/$2"
 }
-# "Read from stick" with network.json, classroom.json and server.json; the
+# "reading the stick" with network.json, classroom.json and server.json; the
 # files exist only in memory on the VM.
 read_stick() { # VM
     vm_ssh "$1" "rm -rf /dev/shm/stick-in"
@@ -336,7 +336,7 @@ for vm in server device old; do
     room=${name[$vm]%-*} number=${name[$vm]#*-}
     # The installer leaves the device's name and the admin password. r12-03,
     # installed before this feature, also got its secrets this way, in plain
-    # form; the other two get them by "Read from stick".
+    # form; the other two get them by "reading the stick".
     put_file "$setup/device.json" 0600 var_lib_t "{\"version\": 1, \"room\": \"${room}\", \"number\": \"${number}\"}
 "
     put_file "$setup/admin.json" 0600 var_lib_t "{\"version\": 1, \"password\": \"${admin_password}\"}
@@ -373,7 +373,7 @@ start_vm server
 start_vm device
 wait_for_ssh server
 wait_for_ssh device
-read_stick server > "$artifacts/1-read-stick-server.txt" 2>&1 || fail "Read from stick failed on r12-01 (1-read-stick-server.txt)"
+read_stick server > "$artifacts/1-read-stick-server.txt" 2>&1 || fail "reading the stick failed on r12-01 (1-read-stick-server.txt)"
 status_of server | tee "$artifacts/1-status-server.txt"
 grep -q -x 'TPM 2.0: no' "$artifacts/1-status-server.txt" || fail "r12-01 has no TPM, but the status says otherwise"
 [ "$(grep -c ': plain$' "$artifacts/1-status-server.txt")" -ge 3 ] || fail "without a TPM the secrets are not plain files (1-status-server.txt)"
@@ -387,15 +387,15 @@ for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sle
 vm_ssh server "ss -ltn | grep -q ':47110 '" || fail "r12-01 did not take the school server role"
 pass "without a TPM (r12-01): the secrets are plain files of root as before, the Wi-Fi connection is NetworkManager's own file, the school server runs"
 
-# --- 2. With a TPM: Read from stick -----------------------------------------------------------
+# --- 2. With a TPM: reading the stick -----------------------------------------------------------
 
-log "r12-02: Read from stick"
+log "r12-02: reading the stick"
 status_of device | tee "$artifacts/2-status-before.txt"
 grep -q -x 'TPM 2.0: yes' "$artifacts/2-status-before.txt" || fail "r12-02 does not see its TPM 2.0 (2-status-before.txt)"
-read_stick device > "$artifacts/2-read-stick-device.txt" 2>&1 || fail "Read from stick failed on r12-02 (2-read-stick-device.txt)"
+read_stick device > "$artifacts/2-read-stick-device.txt" 2>&1 || fail "reading the stick failed on r12-02 (2-read-stick-device.txt)"
 [ "$(grep -c 'encrypted with the TPM' "$artifacts/2-read-stick-device.txt")" -ge 3 ] ||
-    fail "Read from stick did not encrypt Wi-Fi connection, classroom.json and server.json (2-read-stick-device.txt)"
-check_working device /run/NetworkManager/system-connections/goldfish-wifi.nmconnection "after Read from stick"
+    fail "reading the stick did not encrypt Wi-Fi connection, classroom.json and server.json (2-read-stick-device.txt)"
+check_working device /run/NetworkManager/system-connections/goldfish-wifi.nmconnection "after reading the stick"
 status_of device | tee "$artifacts/2-status-after.txt"
 [ "$(grep -c ': encrypted$' "$artifacts/2-status-after.txt")" = 4 ] || fail "not all four secrets are encrypted (2-status-after.txt)"
 vm_root device "ls -la /etc/goldfish /etc/goldfish/config /var/lib/goldfish/server /etc/NetworkManager/system-connections" > "$artifacts/2-files.txt"
@@ -409,7 +409,7 @@ if vm_ssh device "cat /etc/goldfish/config/server.json.cred /run/NetworkManager/
 fi
 [ -z "$(vm_ssh device "python3 -I -c 'import sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_config as c; print(c.load_applied(\"server\") or \"\")'" 2> /dev/null)" ] ||
     fail "an account that is not root reads server.json"
-pass "with a TPM (r12-02), Read from stick: Wi-Fi connection, school key, pairing key and the device's token are encrypted, nothing plain is left as a file; NetworkManager has the connection with its password from /run, the classroom management has the school key, the device paired with r12-01 by the key and reports; only root reads them"
+pass "with a TPM (r12-02), reading the stick: Wi-Fi connection, school key, pairing key and the device's token are encrypted, nothing plain is left as a file; NetworkManager has the connection with its password from /run, the classroom management has the school key, the device paired with r12-01 by the key and reports; only root reads them"
 
 # --- 3. After a restart -----------------------------------------------------------------------
 
@@ -468,10 +468,10 @@ vm_root device "test ! -e /run/goldfish-classroom/key" || fail "with an emptied 
 vm_ssh device "! ss -ltn | grep -q ':47100 '" || fail "with an emptied TPM the classroom management listens"
 [ -z "$(pairing_of device)" ] || fail "with an emptied TPM the device still has a pairing"
 pass "TPM emptied: the device starts to the desktop and the admin password works; no unit failed; Wi-Fi connection, school key and pairing count as missing (5-status.txt, 5-desktop-emptied-tpm.png)"
-read_stick device > "$artifacts/5-read-stick-device.txt" 2>&1 || fail "Read from stick failed with the emptied TPM (5-read-stick-device.txt)"
-check_working device /run/NetworkManager/system-connections/goldfish-wifi.nmconnection "after Read from stick with the new TPM"
-[ "$(status_of device | grep -c ': encrypted$')" = 4 ] || fail "after Read from stick with the new TPM not all four secrets are encrypted"
-pass "Read from stick brings Wi-Fi connection, school key and pairing back, encrypted with the new TPM"
+read_stick device > "$artifacts/5-read-stick-device.txt" 2>&1 || fail "reading the stick failed with the emptied TPM (5-read-stick-device.txt)"
+check_working device /run/NetworkManager/system-connections/goldfish-wifi.nmconnection "after reading the stick with the new TPM"
+[ "$(status_of device | grep -c ': encrypted$')" = 4 ] || fail "after reading the stick with the new TPM not all four secrets are encrypted"
+pass "reading the stick brings Wi-Fi connection, school key and pairing back, encrypted with the new TPM"
 stop_vm device
 
 # --- 6. An installed device updates -------------------------------------------------------------

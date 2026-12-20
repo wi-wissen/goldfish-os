@@ -27,7 +27,7 @@
 #             rule is written, the app needs no password and the pupil
 #             side is off; back to pupil by Device setup and by Read from
 #             stick, the rule is gone
-#   check 32g without classroom.json (Read from stick) nothing runs or
+#   check 32g without classroom.json (reading the stick) nothing runs or
 #             shows: no service, no port, no announcement, no menu entry,
 #             no indicator, no capture agent, no internet block
 #   checks 32l-32n (large view, Steuern, together): classroom-view-test.sh
@@ -321,7 +321,7 @@ cr_32f() {
     [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "the pupil side does not run again after role pupil"
     vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is still there after role pupil (Device setup)"
     [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] || fail "polkit does not ask again after role pupil"
-    # Teacher PC again, then back to pupil with "Read from stick" and a stick
+    # Teacher PC again, then back to pupil with "reading the stick" and a stick
     # whose device.json sets the role.
     apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}}' >> "$artifacts/classroom-teacher.txt" 2>&1 ||
         fail "Device setup could not make test-01 the teacher PC again"
@@ -329,18 +329,18 @@ cr_32f() {
     vm_root "test -e ${cr_teacher_rule}" || fail "the teacher PC has no polkit rule the second time"
     stick_from_config
     vm_root "printf '%s\n' '{\"version\": 1, \"room\": \"test\", \"number\": \"01\", \"role\": \"pupil\"}' > /root/stick/device.json"
-    read_stick read-stick-classroom-role.txt || fail "Read from stick with role pupil failed"
+    read_stick read-stick-classroom-role.txt || fail "reading the stick with role pupil failed"
     vm_root "rm -rf /root/stick"
     sleep 5
-    [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "the pupil side does not run again after Read from stick with role pupil"
-    vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is still there after Read from stick with role pupil"
-    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] || fail "polkit does not ask again after Read from stick with role pupil"
-    pass "check 32f: as teacher PC (Device setup) the polkit rule is there, the app opens the room overview without a password and the pupil side is off; as pupil device again, by Device setup and by Read from stick with role pupil, the rule is gone, the pupil side runs and polkit asks (classroom-app-teacher.png, classroom-teacher.txt, read-stick-classroom-role.txt)"
+    [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "the pupil side does not run again after reading the stick with role pupil"
+    vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is still there after reading the stick with role pupil"
+    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] || fail "polkit does not ask again after reading the stick with role pupil"
+    pass "check 32f: as teacher PC (Device setup) the polkit rule is there, the app opens the room overview without a password and the pupil side is off; as pupil device again, by Device setup and by reading the stick with role pupil, the rule is gone, the pupil side runs and polkit asks (classroom-app-teacher.png, classroom-teacher.txt, read-stick-classroom-role.txt)"
 }
 
 cr_32g() {
     log "check 32g: without classroom.json nothing runs (reset of the topic)"
-    # "Read from stick" keeps a topic that has no file on the stick; the
+    # "reading the stick" keeps a topic that has no file on the stick; the
     # topic is removed with goldfish-apply-setup --reset.
     vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset classroom 2>&1" | tee "$artifacts/read-stick-classroom.txt" ||
         fail "Reset of classroom.json failed"
