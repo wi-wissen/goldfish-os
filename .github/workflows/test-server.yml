@@ -33,6 +33,8 @@ on:
       - "classroom/goldfish-classroom-prepare"
       - ".github/test-vm/overlay*"
       - ".github/workflows/test-server.yml"
+      - ".github/promote-image.sh"
+      - ".github/test-vm/test-promote.sh"
   workflow_dispatch:
     inputs:
       base:
@@ -118,6 +120,23 @@ jobs:
       - name: Checks without a device
         if: matrix.test == 'secrets'
         run: python3 .github/test-vm/test-secrets-logic.py
+
+      - name: Release of the update channels in a local registry
+        # .github/promote-image.sh as the build's "Release as testing" and
+        # the workflow "Release as stable" use it, on the overlay image in a
+        # local registry; the real registry is never touched.
+        if: matrix.test == 'secrets'
+        run: |
+          set -euo pipefail
+          sudo podman run --detach --name promote-registry --publish 5002:5000 docker.io/library/registry:2
+          for _ in $(seq 30); do curl -sf http://localhost:5002/v2/ > /dev/null && break; sleep 1; done
+          sudo skopeo copy --dest-tls-verify=false containers-storage:localhost/goldfish-os-overlay:test \
+            docker://localhost:5002/goldfish/goldfish-os:latest
+          version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' \
+            localhost/goldfish-os-overlay:test)
+          mkdir -p "$RUNNER_TEMP/vm/artifacts"
+          .github/test-vm/test-promote.sh localhost:5002 goldfish/goldfish-os "$version" "$RUNNER_TEMP/vm/artifacts"
+          sudo podman rm -f promote-registry
 
       - name: Run the test
         # The third argument (the published image) is only read by secrets-test.sh.

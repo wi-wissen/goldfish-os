@@ -4,8 +4,9 @@
 #
 # Runs on every push to main and when started by hand (Actions tab, "Run
 # workflow"). A push that only changes the website (site/), the documentation
-# (docs/), README.md, the VM test or the installer stick (installer/, its
-# workflow and test) does not build a new image; a manual run
+# (docs/), README.md, the VM test, the installer stick (installer/, its
+# workflow and test) or the workflow "Release as stable" does not build a
+# new image; a manual run
 # always builds. There is no scheduled build.
 #
 # Each build gets the version YYYY.MM.DD.N (UTC date, N counts the builds of
@@ -13,9 +14,13 @@
 # image that passed the VM test:
 #   1. build_push: builds the image and pushes it as :<version> only.
 #   2. test:       runs the VM test (test-vm.yml) on :<version>.
-#   3. release:    moves :latest, the tag the devices follow, to :<version>.
-# If the test fails, :latest stays where it was; the version tag of the
-# failed build remains in the registry but is never :latest.
+#   3. release:    moves :testing, the tag of the update channel "Test", to
+#                  :<version> (.github/promote-image.sh, the same digest).
+# If the test fails, :testing stays where it was; the version tag of the
+# failed build remains in the registry but is never :testing.
+# The update channel "Stabil" follows :latest. Only the manual workflow
+# "Release as stable" (release-stable.yml) moves :stable and :latest, to the
+# image :testing points to; nothing is rebuilt.
 #
 # A manual run on another branch builds and lints the image but does not
 # push it. Nothing is pushed or released if main has meanwhile received a
@@ -40,6 +45,7 @@ on:
       - "installer/**"
       - ".github/test-stick/**"
       - ".github/workflows/build-stick.yml"
+      - ".github/workflows/release-stable.yml"
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.
@@ -174,7 +180,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # A re-run of an old run must not publish old code as :latest.
+          # A re-run of an old run must not publish old code as :testing.
           if ! .github/main-unchanged.sh "$GITHUB_SHA"; then
             echo "::warning::Not pushed: main has image changes that ${GITHUB_SHA} does not have."
             exit 0
@@ -190,7 +196,7 @@ jobs:
             exit 1
           fi
 
-          # Only the version tag: :latest follows after the VM test (job "release").
+          # Only the version tag: :testing follows after the VM test (job "release").
           podman push "${IMAGE}:${VERSION}"
           {
             echo "pushed=true"
@@ -200,7 +206,7 @@ jobs:
           {
             echo "### Image pushed"
             echo
-            echo "- \`${IMAGE}:${VERSION}\` (becomes \`:latest\` if the VM test passes)"
+            echo "- \`${IMAGE}:${VERSION}\` (becomes \`:testing\` if the VM test passes)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:
@@ -214,9 +220,9 @@ jobs:
       image: ${{ needs.build_push.outputs.image }}
 
   release:
-    name: Release as latest
+    name: Release as testing
     # Runs only on main, and only if the image was pushed and the VM test
-    # passed. A run on any other branch never moves :latest.
+    # passed. A run on any other branch never moves :testing.
     needs: [build_push, test]
     if: github.ref == 'refs/heads/main' && needs.build_push.outputs.pushed == 'true'
     runs-on: ubuntu-26.04
@@ -241,7 +247,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Move :latest to the tested version
+      - name: Move :testing to the tested version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -250,16 +256,16 @@ jobs:
           # The test took a while; do not publish old code if main received
           # an image change meanwhile (changes that build no image are fine).
           if ! .github/main-unchanged.sh "$GITHUB_SHA"; then
-            echo "::warning::Not released: main has image changes that ${GITHUB_SHA} does not have. ${IMAGE_VERSION} stays in the registry, :latest is unchanged."
+            echo "::warning::Not released: main has image changes that ${GITHUB_SHA} does not have. ${IMAGE_VERSION} stays in the registry, :testing is unchanged."
             exit 0
           fi
 
           # Same registry and repository: only the manifest is copied, the
           # digest stays the same.
-          latest="${IMAGE_VERSION%:*}:latest"
-          skopeo copy --preserve-digests "docker://${IMAGE_VERSION}" "docker://${latest}"
+          .github/promote-image.sh "$IMAGE_VERSION" testing
           {
-            echo "### Released"
+            echo "### Released as testing"
             echo
-            echo "- \`${latest}\` now points to \`${IMAGE_VERSION}\`"
+            echo "- \`${IMAGE_VERSION%:*}:testing\` now points to \`${IMAGE_VERSION}\`"
+            echo "- Devices on the channel Stabil (\`:latest\`) get it after \"Release as stable\"."
           } >> "$GITHUB_STEP_SUMMARY"
