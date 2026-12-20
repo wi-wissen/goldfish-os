@@ -1975,3 +1975,41 @@ pre.code {
   object-fit: cover;
   object-position: top left;
 }
+
+/* ---------- Start page: the two desktop layouts ---------- */
+
+#layouts {
+  padding-top: 0;
+}
+
+.layouts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+}
+
+.layout-shot {
+  margin: 0;
+}
+
+.layout-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow);
+}
+
+.layout-shot figcaption {
+  margin-top: 0.75rem;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+@media (max-width: 48rem) {
+  .layouts {
+    grid-template-columns: 1fr;
+  }
+}
