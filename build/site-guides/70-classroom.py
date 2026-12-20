@@ -19,8 +19,8 @@ PAGE = {
                     "id": "key", "title": ("Den Schulschlüssel auf den Server", "The school key onto the server"),
                     "tag": ("Admin, einmal", "Admin, once"),
                     "text": (
-                        "<p><a href=\"{home}config/classroom/\"><code>classroom.json</code></a> auf dem Schulserver einlesen (<em>Vom Stick einlesen</em>). Die anderen Geräte bekommen vom Server, was sie brauchen; der Schlüssel selbst bleibt dort.</p>",
-                        "<p>Read <a href=\"{home}config/classroom/\"><code>classroom.json</code></a> on the school server (<em>Vom Stick einlesen</em>). The other devices get what they need from the server; the key itself stays there.</p>"),
+                        "<p><a href=\"{home}config/classroom/\"><code>classroom.json</code></a> auf dem Schulserver übernehmen (<em>Geräte-Einrichtung</em>, Seite <em>USB-Stick</em>). Die anderen Geräte bekommen vom Server, was sie brauchen; der Schlüssel selbst bleibt dort.</p>",
+                        "<p>Read <a href=\"{home}config/classroom/\"><code>classroom.json</code></a> on the school server (<em>Device setup</em>, page <em>USB-Stick</em>). The other devices get what they need from the server; the key itself stays there.</p>"),
                 },
                 {
                     "id": "open", "title": ("Anmelden, Klassenraum öffnen", "Sign in, open Klassenraum"),
