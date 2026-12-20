@@ -22,6 +22,9 @@ cannot read it.
          password without the old one -> {"state": "active", "drives"};
          state "active": needs the old password -> {"ok": true}
     POST /v1/account/signout  {"session"}
+    POST /v1/classroom/certificate {"session", "public_key"}  role Lehrer:in only:
+                              the classroom permission (stage S5, signed in
+                              goldfish-server, see goldfish_server_classroom.py)
     POST /v1/teacher/pupils   {"session"}  -> {"pupils": [...]}     role Lehrer:in only
     POST /v1/teacher/reset    {"session", "account"} -> {"password", "expires"}
                               only for an account with the role Schüler:in
@@ -398,6 +401,21 @@ class AccountService:
                     return self.teacher_reset(account, data, device_name)
             log(f"Refused {path} for {account['username']} ({ga.ROLE_NAMES[account['role']]}) from {device_name}.")
             return 403, {"error": "not allowed"}
+
+    def teacher_permission(self, data, device, device_name=""):
+        """Whether DATA's session is a Lehrer:in signed in on DEVICE (stage
+        S5: the classroom permission): (200, username), (401, "") not
+        signed in, (403, "") another role."""
+        with self.lock:
+            entry, account = self._session(data, device)
+            if account is None:
+                return 401, ""
+            if entry["state"] != "active" or account["role"] != "teacher":
+                log(f"Classroom permission refused for {account['username']} "
+                    f"({ga.ROLE_NAMES[account['role']]}) on {device_name}.")
+                return 403, ""
+            ga.audit(f"classroom permission for {account['username']} (Lehrer:in) on device {device_name}")
+            return 200, account["username"]
 
     def sign_in(self, data, device, device_name):
         username, password = data.get("username"), data.get("password")

@@ -366,6 +366,34 @@ The checklist for a test on real hardware is
   stores it as `/etc/goldfish/config/classroom.json` and `/run/goldfish-classroom/key`,
   both readable by root only; `schule` cannot read it. On a device with a TPM 2.0 the
   file on the disk is encrypted (see [Secrets on the disk](#secrets-on-the-disk)).
+- **With a school server** (stage S5 of the [school server](#serverjson)). Nothing of
+  the above changes, and nothing of it needs the server: every device keeps the school
+  key (from its stick, or from the school server's settings), teacher PCs work as
+  before, and the admin password opens *Klassenraum* on every device through polkit,
+  also while the server is off. The server adds one thing. A Lehrer:in signed in
+  through *Meine Dateien* gets the classroom permission on that device without the
+  admin password: the device's root helper makes a throw-away Ed25519 key in
+  `/run/goldfish-classroom-teacher/` (root only), the server signs a user certificate
+  for it with the school key of its own `classroom.json` (principal
+  `goldfish-classroom`, valid until midnight), and the teacher PC's polkit rule is
+  written to `/run/polkit-1/rules.d/`. The app's root helper then connects with that
+  key and certificate instead of the school key; for this the pupil side's
+  `authorized_keys` holds, next to the key itself,
+  `cert-authority,restrict,principals="goldfish-classroom"` with the public key, and its
+  sshd accepts `ssh-ed25519-cert-v01@openssh.com`. Sign-out (which also ends the app's
+  connections), midnight (`goldfish-server-classroom-expire.timer`) and a restart delete
+  key and rule. A Schüler:in gets nothing. Host certificates are made on each device
+  with the school key, as without a server. The
+  server's page *Geräte* switches devices on (Wake-on-LAN with the inventory's MAC
+  addresses), restarts them and switches them off (a notification on the device for 60
+  seconds first) and starts their update check (*Update jetzt laden*), only for devices
+  in the server's own networks, through the classroom channel with the school key.
+  Teacher PCs paired with a school server too, but power only: their `authorized_keys`
+  holds only `cert-authority,restrict,principals="goldfish-power"`, a certificate the
+  server makes for its own connection; `goldfish-classroom-session` passes it to
+  `goldfish-classroom-powerd` (`goldfish-classroom-power.socket`), which carries out
+  restart, switch-off and update check and ignores everything else. The school key
+  itself and teacher certificates are refused there.
 - **Who may use the app.** The app runs unprivileged; it reaches the devices through a
   root helper started with `pkexec` (polkit action
   `io.github.wi_wissen.GoldfishOS.classroom`). On the teacher PC of a room (`"role":

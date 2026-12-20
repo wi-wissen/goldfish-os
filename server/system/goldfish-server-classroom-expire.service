@@ -1,0 +1,11 @@
+# The teacher permission (stage S5 of the school server) is an OpenSSH
+# certificate valid until midnight: once it has expired, its throw-away key,
+# the polkit rule in /run and the app's menu entry go too. Does nothing
+# without a teacher permission.
+[Unit]
+Description=End an expired teacher permission of the classroom management
+ConditionPathExists=/run/goldfish-classroom-teacher
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish-server/goldfish-server-client classroom-expire

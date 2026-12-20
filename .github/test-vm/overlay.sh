@@ -2,8 +2,9 @@
 # Runs in the derived layer of overlay.Containerfile: installs the branch's
 # system/ files (as build/30-system.sh does, without the rest of that step)
 # and the optional parts that change in the stages of the school server
-# (build/87-server.sh, and build/85-netdrives.sh for the sign-in of Meine
-# Dateien at the school server), and the desktop defaults of config/dconf/
+# (build/87-server.sh, build/85-netdrives.sh for the sign-in of Meine
+# Dateien at the school server, build/86-classroom.sh for the teacher
+# permission and power of stage S5), and the desktop defaults of config/dconf/
 # (as build/50-desktop.sh copies them). Files deleted on the branch stay in
 # the image: the full image build is the final proof.
 set -euo pipefail
@@ -27,6 +28,7 @@ for dir in /ctx/config/dconf/*.d; do
 done
 dconf update
 bash /ctx/build/85-netdrives.sh
+bash /ctx/build/86-classroom.sh
 bash /ctx/build/87-server.sh
 # A new unit of system/ and the one program of classroom/ that reads the
 # school key (the image build enables and installs them in 30-system.sh and

@@ -88,6 +88,7 @@
           <li><a href="../../../de/server/cache/">Updates zwischenspeichern</a></li>
           <li><a href="../../../de/server/accounts/">Konten und Passwörter</a></li>
           <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
+          <li><a href="../../../de/server/classroom/">Klassenraum mit Anmeldung, Geräte schalten</a></li>
           <li><a href="../../../de/server/beste-schule/">Import aus beste.schule</a></li>
           <li><a href="../../../de/server/backup/">Sicherung</a></li>
         </ul>
@@ -133,6 +134,19 @@
         <div class="card prose">
           <p>Der <strong>Lehrerrechner</strong> eines Raums ist das Gerät mit dem Schalter <strong>Lehrerrechner</strong> auf der Seite <em>Gerät</em> der Geräte-Einrichtung (danach <em>Übernehmen</em> drücken), oder mit <code>"role": "teacher"</code> in <a href="../device/"><code>device.json</code></a> auf einem Stick für dieses eine Gerät. Auf dem Lehrerrechner öffnet sich die App <em>Klassenraum</em> <strong>ohne Passwort</strong>, und der Lehrerrechner selbst erscheint nicht unter den Geräten.</p>
           <p>Auf <strong>jedem anderen Gerät</strong> mit dem Schulschlüssel fragt die App nach dem <strong>Admin-Passwort</strong>, jedes Mal; nichts wird gemerkt. Geräte ohne <code>classroom.json</code> haben keine App <em>Klassenraum</em>, melden sich nicht im Netz an und sind nicht erreichbar.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-3" aria-labelledby="more-3-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-3-title">Mit einem Schulserver</h2>
+        </div>
+        <div class="card prose">
+          <p>Ein <a href="../server/">Schulserver</a> ändert daran nichts: Jedes Gerät behält den Schulschlüssel, und Lehrerrechner und Admin-Passwort funktionieren wie bisher, auch wenn der Server aus ist. <code>classroom.json</code> gehört auch auf den Schulserver (auf seinen Stick, oder dort <em>Vom Stick einlesen</em>).</p>
+          <p>Zusätzlich bekommt eine <strong>Lehrer:in</strong>, die sich auf einem Gerät der Schule mit <em>Meine Dateien</em> anmeldet, auf diesem Gerät die Berechtigung für <em>Klassenraum</em> ohne Admin-Passwort, bis zur Abmeldung, spätestens bis Mitternacht. Schüler:innen bekommen keine Berechtigung.</p>
+          <p>Auf dem Schulserver schaltet die Seite <em>Geräte</em> der App <em>Schulserver</em> Geräte ein, startet sie neu, schaltet sie aus und lädt Updates (<em>Update jetzt laden</em>); ein Neustart oder Ausschalten wird auf dem Gerät 60 Sekunden vorher angekündigt. Auch Lehrerrechner, aber nur diese Befehle.</p>
         </div>
       </div>
     </section>

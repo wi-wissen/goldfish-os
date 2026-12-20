@@ -20,6 +20,11 @@ logged.
     {"command": "reset", "account"}                        teacher mode
     {"command": "state"}
 
+A Lehrer:in signed in (state active) also gets the classroom permission
+(stage S5, goldfish_server_classroom.grant): the answer then carries
+"classroom": true. Sign-out, a new sign-in and a session the server no
+longer knows end it (revoke).
+
 Each answer: {"result": "ok" | "change" | "wrong" | "locked" | "weak" |
 "refused" | "signed_out" | "unreachable" | "not_paired" | "error", ...}.
 "ok" and "change" carry "username", "display_name", "role"; "ok" after a
@@ -36,6 +41,11 @@ import sys
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_server as gs  # noqa: E402
+try:
+    import goldfish_classroom as gc  # noqa: E402
+    import goldfish_server_classroom as gsc  # noqa: E402
+except ImportError:  # an image without the classroom management
+    gc = gsc = None
 
 SESSION = "/run/goldfish/server-session.json"
 ALLOWED_USERS = ("schule", "root")
@@ -76,6 +86,24 @@ def server_call(path, body):
     return status, data, pairing["address"]
 
 
+def classroom_permission(session, role):
+    """The classroom permission for a signed-in Lehrer:in, on a device with
+    the classroom management (classroom.json) that is no teacher PC, which
+    needs none."""
+    if gsc is None or role != "teacher" or not os.path.exists(gc.KEY) or os.path.exists(gc.TEACHER_MARK):
+        return False
+    try:
+        return gsc.grant(lambda path, body: server_call(path, body)[:2], session=session)
+    except (OSError, LookupError, gs.ServerError, ValueError) as error:
+        print(f"no classroom permission: {error}", file=sys.stderr)
+        return False
+
+
+def end_permission():
+    if gsc is not None:
+        gsc.revoke()
+
+
 def drives(answer, address):
     return [{"name": str(d.get("name", ""))[:60], "url": f"smb://{address}/{d.get('share', '')}"}
             for d in answer.get("drives", []) if isinstance(d, dict) and d.get("share")]
@@ -92,16 +120,19 @@ def handle(request):
         if not session:
             return {"result": "signed_out"}
         return {"result": "ok" if session.get("state") == "active" else "change",
-                **{k: session.get(k, "") for k in ("username", "display_name", "role")}}
+                **{k: session.get(k, "") for k in ("username", "display_name", "role")},
+                "classroom": bool(gsc and gsc.holds_permission())}
     if command == "signin":
         keep_session(None)
+        end_permission()
         status, answer, address = server_call("/v1/account/signin", {
             "username": str(request.get("username", ""))[:100], "password": str(request.get("password", ""))})
         if status == 200 and answer.get("session"):
             keep_session({"session": answer["session"], "state": answer.get("state"), **person(answer)})
             if answer.get("state") == "change":
                 return {"result": "change", **person(answer)}
-            return {"result": "ok", **person(answer), "drives": drives(answer, address)}
+            return {"result": "ok", **person(answer), "drives": drives(answer, address),
+                    "classroom": classroom_permission(answer["session"], answer.get("role"))}
         if status == 423:
             return {"result": "locked", "seconds": answer.get("seconds", 300)}
         return {"result": "wrong" if status == 403 else "error"}
@@ -115,18 +146,22 @@ def handle(request):
         status, answer, address = server_call("/v1/account/password", body)
         if status == 200:
             keep_session(dict(session, state="active"))
+            classroom = command == "set_password" and classroom_permission(session["session"], session.get("role"))
             return {"result": "ok", **{k: session.get(k, "") for k in ("username", "display_name", "role")},
-                    "drives": drives(answer, address)}
+                    "drives": drives(answer, address), "classroom": bool(classroom or
+                                                                        (gsc and gsc.holds_permission()))}
         if status == 400:
             return {"result": "weak", "message": answer.get("message", "")}
         if status == 423:
             return {"result": "locked", "seconds": answer.get("seconds", 300)}
         if status == 401:
             keep_session(None)
+            end_permission()
             return {"result": "signed_out"}
         return {"result": "wrong" if status == 403 else "error"}
     if command == "signout":
         keep_session(None)
+        end_permission()
         try:
             server_call("/v1/account/signout", body)
         except (OSError, LookupError, gs.ServerError):
@@ -146,6 +181,7 @@ def handle(request):
         return {"result": "error", "message": "unknown command"}
     if status == 401:
         keep_session(None)
+        end_permission()
         return {"result": "signed_out"}
     return {"result": "refused" if status == 403 else "error"}
 

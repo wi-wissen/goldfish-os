@@ -88,6 +88,7 @@
           <li><a href="../../server/cache/">Cache updates</a></li>
           <li><a href="../../server/accounts/">Accounts and passwords</a></li>
           <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/classroom/">Classroom by sign-in, switching devices</a></li>
           <li><a href="../../server/beste-schule/">Import from beste.schule</a></li>
           <li><a href="../../server/backup/">Backup</a></li>
         </ul>
@@ -133,6 +134,19 @@
         <div class="card prose">
           <p>The <strong>teacher PC</strong> of a room is the device with the switch <strong>Lehrerrechner</strong> on the page <em>Device</em> of Device setup (then press <em>Apply</em>), or with <code>"role": "teacher"</code> in <a href="../device/"><code>device.json</code></a> on a stick for that one device. On the teacher PC the app <em>Klassenraum</em> opens <strong>without a password</strong>, and the teacher PC itself does not appear among the devices.</p>
           <p>On <strong>every other device</strong> with the school key the app asks for the <strong>admin password</strong>, every time; nothing is remembered. Devices without <code>classroom.json</code> have no app <em>Klassenraum</em>, are not announced in the network and cannot be reached.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="more-3" aria-labelledby="more-3-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="more-3-title">With a school server</h2>
+        </div>
+        <div class="card prose">
+          <p>A <a href="../server/">school server</a> changes nothing of the above: every device keeps the school key, and the teacher PC and the admin password work as before, also while the server is off. Put <code>classroom.json</code> on the school server too (on its stick, or <em>Read from stick</em> there).</p>
+          <p>In addition, a <strong>Lehrer:in</strong> who signs in with <em>Meine Dateien</em> on any device of the school gets the permission for <em>Klassenraum</em> on that device without the admin password, until signing out, at the latest until midnight. Schüler:innen get no permission.</p>
+          <p>On the school server, the page <em>Geräte</em> of the app <em>Schulserver</em> switches devices on, restarts them, switches them off and loads updates (<em>Update jetzt laden</em>); a restart or switch-off is announced on the device 60 seconds before. Teacher PCs too, but only these commands.</p>
         </div>
       </div>
     </section>

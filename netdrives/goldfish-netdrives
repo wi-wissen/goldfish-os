@@ -33,7 +33,8 @@ which are then mounted as smb:// drives like any other. Signed in with a
 first password, the window asks for an own password at once, as part of
 the sign-in ("Neues Passwort"); signed in to the school server, the
 panel's menu also offers "Passwort ändern". A Lehrer:in also gets the app
-Schulserver in teacher mode in the menu while signed in (a menu entry in
+Schulserver in teacher mode and, with the classroom permission the server
+issues, the app Klassenraum in the menu while signed in (a menu entry in
 the account's own applications folder, removed at sign-out).
 
 The classroom management (classroom/, optional) can lock the drives: while
@@ -72,6 +73,7 @@ SERVER_STATUS = "/var/lib/goldfish/server-status.json"
 SERVER_SOCKET = "/run/goldfish-server-session.sock"
 SERVER_SERVICE = "Schulserver"
 TEACHER_DESKTOP = "io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop"
+CLASSROOM_DESKTOP = "io.github.wi_wissen.GoldfishOS.Classroom.desktop"
 MIN_PASSWORD = 8
 USER = "schule"
 APP_ID = "io.github.wi_wissen.GoldfishOS.NetDrives"
@@ -306,6 +308,30 @@ def teacher_entry(on):
         f.write("[Desktop Entry]\nType=Application\nName=Schulserver\nComment=Schüler:innen: Passwort neu setzen\n"
                 "Exec=/usr/libexec/goldfish-server/goldfish-server-app --teacher\n"
                 "Icon=io.github.wi_wissen.GoldfishOS.Server\nCategories=Education;\n")
+    os.replace(path + ".tmp", path)
+
+
+def classroom_entry(on):
+    """The app Klassenraum in the menu while a signed-in Lehrer:in holds the
+    classroom permission (stage S5 of the school server): the system's menu
+    entry, copied to the account's own applications folder, so that the menu
+    reads it again; its TryExec (the link the permission makes in /run)
+    hides it once the permission has ended."""
+    path = os.path.join(os.path.expanduser("~"), ".local", "share", "applications", CLASSROOM_DESKTOP)
+    if not on:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return
+    try:
+        with open(os.path.join("/usr/share/applications", CLASSROOM_DESKTOP), encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
     os.replace(path + ".tmp", path)
 
 
@@ -927,6 +953,7 @@ def run(services):
             drives = [{"name": d["name"], "url": d["url"]} for d in answer.get("drives", [])]
             user = answer.get("username", "")
             role = answer.get("role", "")
+            classroom = bool(answer.get("classroom"))
             results = []
 
             def next_drive():
@@ -961,6 +988,7 @@ def run(services):
                 self.add_bookmarks()
                 if role == "teacher":
                     teacher_entry(True)
+                    classroom_entry(classroom)
                 set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})")
                 log(f"signed in to {SERVER_SERVICE}: {len(ok)} of {len(results) + len(drives)} drive(s)")
                 self.window.close()
@@ -1244,6 +1272,7 @@ def run(services):
                 self.server_session = False
                 self.server_role = ""
                 teacher_entry(False)
+                classroom_entry(False)
                 self.ask_server({"command": "signout"}, lambda _a: None)
                 if self.password_window is not None:
                     self.password_window.close()
