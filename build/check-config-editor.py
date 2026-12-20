@@ -167,6 +167,9 @@ CASES = [
     ("desktop.json", j('{"version": 1, "pointer": {"touchpad_speed": NaN, "mouse_speed": -Infinity}}')),
     ("desktop.json", j('{"version": 1, "pointer": {"touchpad_speed": 1e-5, "mouse_speed": 0.00012}}')),
     ("desktop.json", j('{"version": 1, "bookmarks": [], "pointer": {}}')),
+    ("desktop.json", j('{"version": 1, "layout": "dock"}')),
+    ("desktop.json", j('{"version": 1, "layout": "Dock", "pointer": {"mouse_speed": 0.5}}')),
+    ("desktop.json", j('{"version": 1, "layout": ["dock"]}')),
     # rooms.json
     ("rooms.json", j('{"version": 1, "printers": "x", "rooms": {}, "default_printers": "Room-1"}')),
     ("rooms.json", j('{"version": 1, "printers": [5, {"name": "A b", "uri": "http://x/ipp"}, {"uri": "ipp://"},'

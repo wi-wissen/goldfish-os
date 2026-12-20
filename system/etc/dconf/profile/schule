@@ -5,6 +5,12 @@
 # other account (admin) uses. "goldfish-device" holds this device's pointer
 # speeds from /etc/goldfish/config/desktop.json (written at every boot by
 # goldfish-apply-setup --boot); they win over the image's defaults.
+# "goldfish-layout" holds the desktop layout of this device (desktop.json
+# "layout": config/dconf/layouts/taskbar or dock, also written at every boot
+# by goldfish-apply-setup --boot). It follows "schule": the extensions, the
+# window buttons and the hot corner are locked there, and a lock lets only
+# the locking database and those after it give the value, so schule itself
+# still cannot change them.
 #
 # goldfish-reset-home links /run/dconf/user/<uid of schule> to this file at
 # every boot. dconf reads that file before DCONF_PROFILE or anything else a
@@ -12,6 +18,7 @@
 user-db:user
 system-db:goldfish-device
 system-db:schule
+system-db:goldfish-layout
 system-db:local
 system-db:site
 system-db:distro

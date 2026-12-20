@@ -137,7 +137,7 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 ### Desktop
 
 - GNOME with **Dash to Panel**: one taskbar at the bottom with app icons and system tray area. *Technical note (19 Dec 2026, maintainer's decision):* app icons 32 px in the 48 px panel (`appicon-padding=8`, the start button's inset), a small dot under each running app (`DOTS`, size 3), the focused and the hovered app with a rounded highlight (radius 8).
-- **ArcMenu** as start menu; the Super (Windows) key opens it.
+- **ArcMenu** as start menu; the Super (Windows) key opens it. *Maintainer's decision of 20 Dec 2026:* the start button shows GNOME's symbol for all apps (nine dots, `view-app-grid-symbolic`), the same as the dock's button for all apps; the taskbar groups the windows of an app into one icon and shows window previews on hover (`group-apps`, `show-window-previews`, set explicitly).
 - Window buttons: minimise, maximise, close.
 - Theme **adw-gtk3** for GTK 3 apps (RPM `adw-gtk3-theme` and Flathub `org.gtk.Gtk3theme.adw-gtk3`), light appearance.
 - Wallpaper from `config/wallpaper.jpg`, set as default and locked; a wallpaper.jpg on the installer stick replaces it on the devices installed from that stick.
@@ -147,6 +147,11 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 - *Maintainer's instruction of 15 Dec:* restart and power off (system menu, start menu) act at once, without GNOME's confirmation dialog that counts down 60 seconds (`logout-prompt=false`, for every account); log out too. Ctrl+Alt+Del, which would then log out at once, does nothing.
 - Printers are found automatically in the network (CUPS with DNS-SD); a printer added by the admin stays.
 - BitLocker USB sticks open in Files after the password prompt.
+- *Maintainer's decision of 20 Dec 2026:* two layouts of the shared account's desktop, without brand names: **Taskbar** (German "Taskleiste"; the default, as above) and **Dock** (German "Dock"). The school chooses the layout per device with `layout` in `desktop.json` (`"taskbar"` or `"dock"`); *Device setup* changes it on its page *Desktop* (German label "Anordnung"). It takes effect at the next start (written at boot, before the login, so that GNOME Shell never switches the extensions in a running session).
+  - Dock: GNOME's plain top bar; **Dash to Dock** always visible at the bottom, centred, with the same pinned apps as the taskbar, a dot under each running app, the button for all apps at the left end, the trash and mounted removable drives at the right end after the separator; window buttons on the left (close, minimise, maximise); natural scroll direction for mouse and touchpad; hot corner off (the overview opens with the Super key and the button at the top left); Dash to Panel and ArcMenu off.
+  - Alt+Tab: in the taskbar it goes through the windows with a preview of each (Super+Tab through the apps); in the dock it keeps GNOME's default (the apps).
+  - In both layouts: **Tiling Assistant** (Ubuntu's maintained extension, https://github.com/ubuntu/Tiling-Assistant; its popup that offers a second window after tiling only in the taskbar) and **GNOME Sushi** (the space bar shows a preview in Files).
+  - Packages: Dash to Dock, Tiling Assistant and Sushi are Fedora RPMs (`gnome-shell-extension-dash-to-dock`, `gnome-shell-extension-tiling-assistant`, `sushi`). The settings that differ are `config/dconf/layouts/taskbar` and `dock`. A per-account choice follows with the school server's *Darstellung* (goldfish_config.layout_keyfile gives a layout's settings).
 
 ### Fonts
 
@@ -393,7 +398,7 @@ The stick carries a small FAT32 partition named `GOLDFISH` that Windows, macOS a
 | `network.json` | Wi-Fi name, its password, hidden or not; kept on the device without the password, which only the Wi-Fi connection holds (root only; encrypted with the device's TPM 2.0 where it has one, see "Secrets on the disk") (*changed on 17 Dec 2026, maintainer's decision: the Wi-Fi password moved here from `secrets.json`*) | network cable only; without the password the installer asks |
 | `admin.json` | the admin password; never stored on the device beyond the account and the boot menu, never shown or logged (*changed on 17 Dec 2026, maintainer's decision: replaces `secrets.json`*) | the installer asks |
 | `apps.json` | Flatpak IDs and `.flatpakref` sources added to or removed from the image's app list, or a list replacing it | the image's list (`config/flatpaks.list`) |
-| `desktop.json` | Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds (override `TOUCHPAD_SPEED`/`MOUSE_SPEED` of `school.env`) | no bookmarks, the image's wallpaper, the school's speeds |
+| `desktop.json` | Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds (override `TOUCHPAD_SPEED`/`MOUSE_SPEED` of `school.env`), the layout (`taskbar` or `dock`) | no bookmarks, the image's wallpaper, the school's speeds, the taskbar |
 | `rooms.json` | the school's rooms (the installer shows them as information above the room question; the room is typed, and any other valid name is another room; *maintainer's decision of 17 Dec 2026: no numbered list*) and their printers (driverless IPP; a room not in the list gets `default_printers`); while it lists printers, automatic printer discovery is off (a file with rooms only leaves it on); unknown keys in a room are ignored so that later versions can add to rooms (*changed on 17 Dec 2026, maintainer's decision: replaces `printers.json`*) | the room is typed; automatic printer discovery |
 | `netdrives.json` | network drives for the sign-in window "Meine Dateien" (see "Optional feature: My files"); checked with the same rules as that window | no network drives, the window does not start |
 | `server.json` | the school pairing key, the device name of the school server (see "Version 4 feature: School server") | no pairing from the stick; no role from the stick |
@@ -532,6 +537,8 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 - [bootc-upgrade manual page](https://mankier.com/8/bootc-upgrade): staging and applying updates
 - [Red Hat installer boot options](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/install-debug_boot_options): `rd.live.ram` for running the installer from memory
 - [Dash to Panel](https://extensions.gnome.org/extension/1160/dash-to-panel/): taskbar extension
+- [Dash to Dock](https://micheleg.github.io/dash-to-dock/): dock extension of the layout "dock"
+- [Tiling Assistant](https://github.com/ubuntu/Tiling-Assistant): window tiling, maintained by Ubuntu
 - [adw-gtk3](https://github.com/lassekongo83/adw-gtk3): GTK 3 theme and its Flatpak variant
 - [Intos](https://github.com/muglug/intos): metric-compatible replacement for Aptos
 - [Flatpak desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html): how Flatpak apps see host fonts

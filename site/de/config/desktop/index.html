@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>desktop.json – Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit – Goldfish OS</title>
-  <meta name="description" content="Firefox-Lesezeichen, das Hintergrundbild und die Geschwindigkeit von Maus und Touchpad.">
+  <title>desktop.json – Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung – Goldfish OS</title>
+  <meta name="description" content="Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad und die Anordnung des Desktops.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/desktop/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/desktop/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/desktop/">
@@ -43,8 +43,8 @@
     </header>
 
     <div class="wrap page-hero">
-      <h1><code>desktop.json</code> Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit</h1>
-      <p class="lead">Firefox-Lesezeichen, das Hintergrundbild und die Geschwindigkeit von Maus und Touchpad.</p>
+      <h1><code>desktop.json</code> Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung</h1>
+      <p class="lead">Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad und die Anordnung des Desktops.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -106,7 +106,8 @@
         </div>
         <div class="card prose">
           <p>Die Lesezeichen stehen in der Lesezeichenleiste von Firefox im gemeinsamen Konto. Das Hintergrundbild ist ein JPEG- oder PNG-Bild. Es liegt auf dem Stick neben <code>desktop.json</code>. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.</p>
-          <p class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.</p>
+          <p>Die Anordnung ist die Taskleiste (Taskleiste mit Startmenü unten, Fensterknöpfe rechts) oder das Dock (Leiste oben, Dock unten, Fensterknöpfe links). Sie gilt ab dem nächsten Start.</p>
+          <p class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste.</p>
         </div>
       </div>
     </section>
@@ -135,6 +136,7 @@
           <div><dt><code>wallpaper</code> <span class="type">Text</span></dt><dd>Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB. <span class="default">Voreinstellung: Hintergrundbild des Systems</span></dd></div>
           <div><dt><code>pointer.touchpad_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 (langsam) bis 1.0 (schnell). <span class="default">Voreinstellung: <code>TOUCHPAD_SPEED</code> aus <code>school.env</code></span></dd></div>
           <div><dt><code>pointer.mouse_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 bis 1.0. <span class="default">Voreinstellung: <code>MOUSE_SPEED</code> aus <code>school.env</code></span></dd></div>
+          <div><dt><code>layout</code> <span class="type">Text</span></dt><dd><code>"taskbar"</code> (Taskleiste) oder <code>"dock"</code> (Dock). <span class="default">Voreinstellung: <code>"taskbar"</code></span></dd></div>
         </dl>
       </div>
     </section>
@@ -155,7 +157,8 @@
   &quot;pointer&quot;: {
     &quot;touchpad_speed&quot;: 0.3,
     &quot;mouse_speed&quot;: 0.0
-  }
+  },
+  &quot;layout&quot;: &quot;taskbar&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
         <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>

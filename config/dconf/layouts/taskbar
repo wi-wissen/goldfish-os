@@ -1,0 +1,35 @@
+# Layout "taskbar" (German UI: "Taskleiste"), the default: Dash to Panel at
+# the bottom with ArcMenu as start menu, window buttons on the right, Alt+Tab
+# goes through the windows. A device uses this file or "dock" next to it, as
+# "layout" in its desktop.json says (see README, desktop.json).
+#
+# Every value here is also the default for every account (local.d/, or the
+# key's own default where local.d does not set it): the build checks this.
+# Only the keys that differ between the layouts belong here; the device
+# writes the chosen file into the dconf database goldfish-layout of the
+# shared account at every start (goldfish-apply-setup --boot). Same format
+# as the files in local.d/.
+
+[org/gnome/shell]
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
+
+[org/gnome/desktop/wm/preferences]
+button-layout='appmenu:minimize,maximize,close'
+
+[org/gnome/desktop/interface]
+enable-hot-corners=false
+
+[org/gnome/desktop/peripherals/mouse]
+natural-scroll=false
+
+[org/gnome/desktop/peripherals/touchpad]
+natural-scroll=true
+
+[org/gnome/desktop/wm/keybindings]
+switch-windows=['<Alt>Tab']
+switch-windows-backward=['<Shift><Alt>Tab']
+switch-applications=['<Super>Tab']
+switch-applications-backward=['<Shift><Super>Tab']
+
+[org/gnome/shell/extensions/tiling-assistant]
+enable-tiling-popup=true

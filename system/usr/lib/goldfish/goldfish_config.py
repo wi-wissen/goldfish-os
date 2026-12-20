@@ -13,7 +13,8 @@ server) can carry topics an older image does not know yet.
                     device); from a school server the two hashes it holds
                     instead (password_hash, boot_hash), never the password
     apps.json       the Flatpak apps (instead of, or changing, the image's list)
-    desktop.json    Firefox bookmarks, wallpaper, pointer speeds
+    desktop.json    Firefox bookmarks, wallpaper, pointer speeds, layout of the
+                    desktop (taskbar or dock)
     rooms.json      the school's rooms and the printers of each room
                     (absent: free input of the room, automatic printer
                     discovery in the network)
@@ -72,6 +73,12 @@ ROLES = ("teacher", "pupil")
 # account in (GDM's automatic login), "screen" shows the login screen, where
 # a click on "Schule" signs in without a password.
 LOGINS = ("automatic", "screen")
+# The desktop layouts of desktop.json's "layout", the first is the default:
+# "taskbar" (Dash to Panel and ArcMenu), "dock" (GNOME's top bar and Dash to
+# Dock). Their dconf keys are the files of config/dconf/layouts/, installed
+# in LAYOUTS_DIR (see layout_keyfile).
+LAYOUTS = ("taskbar", "dock")
+LAYOUTS_DIR = "/usr/share/goldfish/layouts"
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 # The placeholder of the example classroom.json: every school makes its own key.
@@ -443,7 +450,7 @@ def check_wallpaper_file(c, name, package_dir):
 
 
 def check_desktop(c, obj, package_dir=None):
-    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer"))
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout"))
     if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
         for index, mark in enumerate(obj["bookmarks"]):
             path = ("bookmarks", index)
@@ -470,6 +477,10 @@ def check_desktop(c, obj, package_dir=None):
                 if not -1 <= pointer[key] <= 1:
                     c.add(("pointer", key), f"\"{key}\" is a number from -1.0 to 1.0.",
                           f"\"{key}\" ist eine Zahl von -1.0 bis 1.0.")
+    layout = c.text((), obj, "layout")
+    if layout is not None and layout not in LAYOUTS:
+        c.add(("layout",), f"\"layout\" is \"taskbar\" or \"dock\", not \"{layout}\".",
+              f"\"layout\" ist \"taskbar\" oder \"dock\", nicht \"{layout}\".")
 
 
 def check_rooms(c, obj):
@@ -891,6 +902,27 @@ def device_login(config_dir=CONFIG_DIR):
     """What the device shows at the start: "automatic" (default) or "screen"."""
     device = load_applied("device", config_dir) or {}
     return "screen" if device.get("login") == "screen" else "automatic"
+
+
+def device_layout(config_dir=CONFIG_DIR):
+    """The desktop layout of this device (desktop.json "layout"): "taskbar"
+    (default) or "dock"."""
+    layout = (load_applied("desktop", config_dir) or {}).get("layout")
+    return layout if layout in LAYOUTS else LAYOUTS[0]
+
+
+def layout_keyfile(layout, layouts_dir=LAYOUTS_DIR):
+    """The dconf settings of a desktop layout ("taskbar" or "dock") as the
+    text of a dconf keyfile: the extensions, window buttons, hot corner,
+    scroll direction, Alt+Tab and the tiling popup. Both layouts set the same
+    keys, so either one replaces the other when it is put into a dconf
+    database ahead of the other (goldfish-apply-setup --boot writes the
+    device's into goldfish-layout; an account's own choice can go into a
+    database before it). Raises ValueError for an unknown layout."""
+    if layout not in LAYOUTS:
+        raise ValueError(f"unknown layout {layout!r}")
+    with open(os.path.join(layouts_dir, layout), encoding="utf-8") as f:
+        return f.read()
 
 
 def image_app_entries(path=IMAGE_APP_LIST):
