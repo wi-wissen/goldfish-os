@@ -36,8 +36,8 @@ setup_shot() { # VM PAGE FILE [SITE_NAME]
 device_json() { # UPDATES (empty: none)
     local updates=""
     [ -z "$1" ] || updates=", \"updates\": \"$1\""
-    printf '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil", "login": "automatic"%s}}\n' "$updates" |
-        vm_root device "/usr/libexec/goldfish/goldfish-apply-setup -"
+    printf '%s\n{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil", "login": "automatic"%s}}\n' \
+        "$admin_password" "$updates" | vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
 }
 server_channels() { # JSON
     printf '%s\n' "$1" | vm_ssh server "cat > /tmp/goldfish-channels.json"
