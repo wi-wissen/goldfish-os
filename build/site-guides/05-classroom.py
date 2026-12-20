@@ -10,21 +10,21 @@ PAGE = {
         "The app Klassenraum of Goldfish OS: teachers see the screens of a room, lock screens, internet, network drives, USB sticks and media devices, show their own screen, see signs and switch devices on and off."),
     "h1": ("Der <em>Klassenraum</em>.", "The <em>classroom</em> app."),
     "lead": (
-        "Eine Kachel pro Gerät des Raums, eine Leiste für alles, was für alle gilt. Auf den Geräten der Schüler:innen bleibt sichtbar, was gerade gilt.",
-        "One tile per device of the room, one pane for everything that applies to all. The pupils' devices show what is in force."),
+        "Die App zeigt jedes Gerät des Raums als Kachel. Die Leiste daneben gilt für alle Geräte. Schüler:innen sehen auf ihrem Gerät, was gerade gilt.",
+        "The app shows every device of the room as a tile. The pane next to the tiles applies to all devices. Pupils see on their device what is in force."),
     "sections": [
         {
             "id": "open", "eyebrow": ("Öffnen", "Opening"),
             "heading": ("Klassenraum öffnen", "Open Klassenraum"),
             "intro": (
-                "Die App <strong>Klassenraum</strong> steht im Startmenü jedes Geräts mit dem <a href=\"{home}config/classroom/\">Schulschlüssel</a> (<em>Alle Apps</em>). Wie sie sich öffnet, hängt vom Gerät ab.",
-                "The app <strong>Klassenraum</strong> is in the start menu of every device with the <a href=\"{home}config/classroom/\">school key</a> (<em>Alle Apps</em>). How it opens depends on the device."),
+                "Jedes Gerät mit dem <a href=\"{home}config/classroom/\">Schulschlüssel</a> hat die App <strong>Klassenraum</strong>. Sie steht im Startmenü unter <em>Alle Apps</em>.",
+                "Every device with the <a href=\"{home}config/classroom/\">school key</a> has the app <strong>Klassenraum</strong>. It is in the start menu under <em>Alle Apps</em>."),
             "steps": [
                 {
                     "id": "teacher-pc", "title": ("Am Lehrerrechner", "At the teacher PC"),
                     "text": (
-                        "<p>Ohne Passwort. Der Lehrerrechner selbst erscheint nicht unter den Kacheln. Wie ein Gerät zum <a href=\"#teacher\">Lehrerrechner</a> wird, steht unten.</p>",
-                        "<p>Without a password. The teacher PC itself is not among the tiles. How a device becomes the <a href=\"#teacher\">teacher PC</a> is described below.</p>"),
+                        "<p>Die App öffnet sich ohne Passwort. Der Lehrerrechner selbst hat keine Kachel. Unten steht, wie ein Gerät zum <a href=\"#teacher\">Lehrerrechner</a> wird.</p>",
+                        "<p>The app opens without a password. The teacher PC itself has no tile. Below you find how a device becomes the <a href=\"#teacher\">teacher PC</a>.</p>"),
                     "shots": [{
                         "img": "app-overview", "src": "classroom-sidebar", "crop": "window",
                         "alt": ("Die App Klassenraum: links die Kacheln der Geräte r12-02 und r12-03, rechts die Leiste Alle Geräte.",
@@ -36,8 +36,8 @@ PAGE = {
                     "id": "admin", "title": ("An jedem anderen Gerät", "At any other device"),
                     "tag": ("Admin-Passwort", "Admin password"),
                     "text": (
-                        "<p>GNOME fragt in einem Dialog nach dem Passwort des Admins. Mit dem richtigen öffnet sich die App, ein falsches öffnet nichts. Gemerkt wird es nicht: Beim nächsten Start fragt GNOME wieder.</p>",
-                        "<p>GNOME asks for the admin's password in a dialog. The right one opens the app, a wrong one opens nothing. It is not remembered: the next start asks again.</p>"),
+                        "<p>Ein Dialog fragt nach dem Admin-Passwort. Mit dem richtigen Passwort öffnet sich die App. Das Gerät merkt sich das Passwort nicht und fragt bei jedem Öffnen wieder.</p>",
+                        "<p>A dialog asks for the admin password. The right password opens the app. The device does not remember the password and asks again every time.</p>"),
                     "shots": [{
                         "img": "open-admin", "src": "classroom-polkit-dialog", "crop": [650, 300, 620, 480], "narrow": True,
                         "alt": ("Der GNOME-Dialog Anmeldung erforderlich: Zum Öffnen der Raumübersicht ist eine Anmeldung nötig, mit dem Konto Admin und einem Feld für das Passwort.",
@@ -49,8 +49,8 @@ PAGE = {
                     "id": "signed-in", "title": ("Angemeldet als Lehrer:in", "Signed in as a teacher"),
                     "tag": ("Mit Schulserver", "With a school server"),
                     "text": (
-                        "<p>Wer als Lehrer:in in <strong>Meine Dateien</strong> angemeldet ist, öffnet die App ohne Admin-Passwort, bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen bekommen die Berechtigung nie. Einrichtung und Bilder: <a href=\"{server}classroom/\">Klassenraum mit Anmeldung</a>.</p>",
-                        "<p>Whoever is signed in to <strong>Meine Dateien</strong> as a teacher opens the app without the admin password, until sign-out, at most until midnight. Pupils never get the permission. Setup and pictures: <a href=\"{server}classroom/\">Classroom by sign-in</a>.</p>"),
+                        "<p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden. Danach öffnet sich die App ohne Admin-Passwort. Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.</p>\n<p>Die Einrichtung steht unter <a href=\"{server}classroom/\">Klassenraum mit Anmeldung</a>.</p>",
+                        "<p>Sign in to <strong>Meine Dateien</strong> as a teacher. After that the app opens without the admin password. This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>\n<p>The setup is described under <a href=\"{server}classroom/\">Classroom by sign-in</a>.</p>"),
                     "shots": [{
                         "img": "open-signed-in", "src": "klassenraum-lehrerin", "crop": "window",
                         "alt": ("Die App Klassenraum auf einem Gerät, an dem eine Lehrerin angemeldet ist: ihr Anmeldename steht in der Taskleiste.",
@@ -67,14 +67,14 @@ PAGE = {
                 {
                     "id": "tile", "title": ("Eine Kachel pro Gerät", "One tile per device"),
                     "text": (
-                        "<p>Eine Kachel zeigt ein kleines Bild des Bildschirms, den Platz (die Nummer im Gerätenamen) und, wer in <em>Meine Dateien</em> angemeldet ist. Die Kacheln sind nach Platz sortiert. Ein Schloss oder ein Symbol auf der Kachel zeigt, was gesperrt ist; eine Meldung steht mit ihrer Nummer darauf.</p>\n<p>Ohne Bild sagt die Kachel, warum: ausgeschaltet oder nicht im Netz, Bildschirm aus, keine Sitzung. Ein Gerät, das bei offener App eingeschaltet oder neu gestartet wird, trägt <em>Neu</em> oder <em>Neu gestartet</em>.</p>",
-                        "<p>A tile shows a small picture of the screen, the seat (the number in the device name) and who is signed in to <em>Meine Dateien</em>. The tiles are sorted by seat. A lock or a symbol on the tile shows what is blocked; a sign stands on it with its number.</p>\n<p>Without a picture the tile says why: switched off or not in the network, screen off, no session. A device that is switched on or restarted while the app is open carries <em>Neu</em> (new) or <em>Neu gestartet</em> (restarted).</p>"),
+                        "<p>Jede Kachel zeigt ein kleines Bild des Bildschirms und den Platz. Der Platz ist die Nummer im Gerätenamen. Die Kachel nennt auch, wer in <em>Meine Dateien</em> angemeldet ist. Die Kacheln sind nach Platz sortiert.</p>\n<p>Ein Schloss oder ein Symbol zeigt, was gesperrt ist. Eine Meldung steht mit ihrer Nummer auf der Kachel.</p>\n<p>Fehlt das Bild, nennt die Kachel den Grund: ausgeschaltet oder nicht im Netzwerk, Bildschirm aus, keine Sitzung. Wird ein Gerät bei offener App eingeschaltet oder neu gestartet, steht auf der Kachel <em>Neu</em> oder <em>Neu gestartet</em>.</p>",
+                        "<p>Every tile shows a small picture of the screen and the seat. The seat is the number in the device name. The tile also names who is signed in to <em>Meine Dateien</em>. The tiles are sorted by seat.</p>\n<p>A lock or a symbol shows what is blocked. A sign is on the tile with its number.</p>\n<p>If the picture is missing, the tile names the reason: switched off or not in the network, screen off, no session. If a device is switched on or restarted while the app is open, the tile says <em>Neu</em> (new) or <em>Neu gestartet</em> (restarted).</p>"),
                 },
                 {
                     "id": "tile-menu", "title": ("Das Menü einer Kachel", "A tile's menu"),
                     "text": (
-                        "<p>Die drei Punkte öffnen das Menü, auch ein Rechtsklick auf die Kachel. Es gilt für dieses eine Gerät und hat dieselben Aktionen wie die Leiste <em>Alle Geräte</em>, dazu <em>Ansehen</em>, <em>Steuern</em> und <em>Meldung entfernen</em>.</p>",
-                        "<p>The three dots open the menu, as does a right click on the tile. It is for this one device and has the same actions as the pane <em>Alle Geräte</em>, plus <em>Ansehen</em>, <em>Steuern</em> and <em>Meldung entfernen</em>.</p>"),
+                        "<p>Auf die drei Punkte klicken oder mit der rechten Maustaste auf die Kachel. Das Menü gilt nur für dieses Gerät. Es hat dieselben Aktionen wie die Leiste <em>Alle Geräte</em>, dazu <em>Ansehen</em>, <em>Steuern</em> und <em>Meldung entfernen</em>.</p>",
+                        "<p>Click the three dots, or right-click the tile. The menu is for this device only. It has the same actions as the pane <em>Alle Geräte</em>, plus <em>Ansehen</em>, <em>Steuern</em> and <em>Meldung entfernen</em>.</p>"),
                     "shots": [{
                         "img": "tile-menu", "src": "classroom-tile-menu", "crop": "window",
                         "alt": ("Das Menü der Kachel r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.",
@@ -85,14 +85,14 @@ PAGE = {
                 {
                     "id": "room", "title": ("Raum und Anordnung", "Room and arrangement"),
                     "text": (
-                        "<p>Oben steht der Raum (<em>Raum r12</em>). Die App beginnt mit ihrem eigenen Raum und bietet die Räume aus <a href=\"{home}config/rooms/\"><code>rooms.json</code></a> und jeden Raum an, den sie im Netz findet.</p>\n<p><em>Anordnen</em> stellt die Kacheln wie die Plätze im Raum: ziehen, leere Felder sind Gänge. <em>Nach Platznummer</em> verwirft die Anordnung.</p>",
-                        "<p>The room is at the top (<em>Raum r12</em>). The app starts with its own room and offers the rooms of <a href=\"{home}config/rooms/\"><code>rooms.json</code></a> and every room it finds in the network.</p>\n<p><em>Anordnen</em> (arrange) places the tiles like the seats in the room: drag them, empty cells are aisles. <em>Nach Platznummer</em> (by seat number) forgets the arrangement.</p>"),
+                        "<p>Oben steht der Raum, zum Beispiel <em>Raum r12</em>. Die App öffnet den Raum des eigenen Geräts. Zur Auswahl stehen die Räume aus <a href=\"{home}config/rooms/\"><code>rooms.json</code></a> und jeder Raum, den die App im Netzwerk findet.</p>\n<p>Mit <em>Anordnen</em> lassen sich die Kacheln so ziehen, wie die Plätze im Raum stehen. Leere Felder sind Gänge. <em>Nach Platznummer</em> verwirft die Anordnung.</p>",
+                        "<p>The room is at the top, for example <em>Raum r12</em>. The app opens the room of its own device. You can choose from the rooms of <a href=\"{home}config/rooms/\"><code>rooms.json</code></a> and every room the app finds in the network.</p>\n<p>With <em>Anordnen</em> (arrange) you drag the tiles to where the seats are in the room. Empty cells are aisles. <em>Nach Platznummer</em> (by seat number) discards the arrangement.</p>"),
                 },
                 {
                     "id": "view", "title": ("Ansehen", "View"),
                     "text": (
-                        "<p>Ein Klick auf eine Kachel öffnet die große Ansicht: der ganze Bildschirm des Geräts, scharf genug zum Lesen. Oben stehen <em>Ansehen</em> und <em>Steuern</em>, Pfeile zum vorigen und nächsten Platz, ein Knopf, der nur dieses Gerät sperrt, und das Menü mit den übrigen Aktionen. Der Pfeil zurück führt zur Übersicht.</p>\n<p><em>Steuern</em> gibt Maus und Tastatur des Geräts an den Lehrerrechner, etwa um bei einer Einstellung zu helfen. Das geht nur, solange das Gerät nicht gesperrt ist.</p>",
-                        "<p>A click on a tile opens the large view: the whole screen of the device, sharp enough to read. At the top are <em>Ansehen</em> (view) and <em>Steuern</em> (control), arrows to the previous and next seat, a button that locks only this device, and the menu with the other actions. The arrow back returns to the overview.</p>\n<p><em>Steuern</em> hands the device's mouse and keyboard to the teacher PC, for example to help with a setting. This works only while the device is not locked.</p>"),
+                        "<p>Auf eine Kachel klicken. Die große Ansicht zeigt den ganzen Bildschirm des Geräts, scharf genug zum Lesen.</p>\n<p>Oben stehen <em>Ansehen</em> und <em>Steuern</em>, die Pfeile zum vorigen und nächsten Platz, der Knopf <em>Sperren</em> für dieses Gerät und das Menü mit den übrigen Aktionen. Der Pfeil zurück führt zur Übersicht.</p>\n<p>Mit <em>Steuern</em> bedient der Lehrerrechner Maus und Tastatur des Geräts. Das geht nur, solange das Gerät nicht gesperrt ist.</p>",
+                        "<p>Click a tile. The large view shows the whole screen of the device, sharp enough to read.</p>\n<p>At the top are <em>Ansehen</em> (view) and <em>Steuern</em> (control), the arrows to the previous and next seat, the button <em>Sperren</em> (lock) for this device and the menu with the other actions. The back arrow returns to the overview.</p>\n<p>With <em>Steuern</em> the teacher PC works the device's mouse and keyboard. This works only while the device is not locked.</p>"),
                     "shots": [{
                         "img": "view", "src": "classroom-view", "crop": [322, 88, 1276, 856],
                         "alt": ("Die große Ansicht des Geräts r12-02: oben Ansehen und Steuern, Pfeile und der Knopf Sperren, darunter der Bildschirm des Geräts.",
@@ -106,14 +106,14 @@ PAGE = {
             "id": "all", "eyebrow": ("Alle Geräte", "All devices"),
             "heading": ("Die Leiste <em>Alle Geräte</em>", "The pane <em>Alle Geräte</em>"),
             "intro": (
-                "Rechts neben den Kacheln. Sie gilt für alle Geräte des Raums.",
-                "At the right of the tiles. It applies to all devices of the room."),
+                "Die Leiste steht rechts neben den Kacheln. Sie gilt für alle Geräte des Raums.",
+                "The pane is at the right of the tiles. It applies to all devices of the room."),
             "steps": [
                 {
                     "id": "lock", "title": ("Sperren", "Lock"),
                     "text": (
-                        "<p>Fünf Schalter, die für alle Geräte gelten:</p>\n<ul>\n<li><strong>Bildschirme</strong>: Eine dunkle Fläche, Tastatur und Maus ruhen. Die Programme laufen dahinter weiter.</li>\n<li><strong>Internet</strong>: Die Geräte erreichen nur noch das lokale Schulnetz. Drucken, Netzlaufwerke und Klassenraum gehen weiter.</li>\n<li><strong>Netzlaufwerke</strong>: Die Laufwerke von <em>Meine Dateien</em> werden getrennt, die Anmeldung wird abgelehnt.</li>\n<li><strong>USB-Sticks</strong>: Sticks, externe Festplatten und SD-Karten werden geschlossen und lassen sich nicht öffnen.</li>\n<li><strong>Mediengeräte</strong>: Handys, Kameras und Player werden getrennt. Webcam, Mikrofon, Headset, Tastatur und Maus gehen weiter.</li>\n</ul>\n<p>Ein Schalter gilt auch für Geräte, die zurückkommen, bis er ausgeschaltet wird oder das Gerät neu startet. Weichen Geräte ab, steht daneben, für wie viele die Sperre gilt, etwa <em>1 von 2</em>.</p>",
-                        "<p>Five switches that apply to all devices:</p>\n<ul>\n<li><strong>Bildschirme</strong> (screens): a dark area, keyboard and mouse rest. The programs keep running behind it.</li>\n<li><strong>Internet</strong>: the devices reach only the local school network. Printing, network drives and the classroom keep working.</li>\n<li><strong>Netzlaufwerke</strong> (network drives): the drives of <em>Meine Dateien</em> are disconnected, the sign-in is refused.</li>\n<li><strong>USB-Sticks</strong> (USB sticks): sticks, external disks and SD cards are closed and cannot be opened.</li>\n<li><strong>Mediengeräte</strong> (media devices): phones, cameras and players are disconnected. Webcam, microphone, headset, keyboard and mouse keep working.</li>\n</ul>\n<p>A switch also applies to devices that come back, until it is switched off or the device restarts. If devices differ, the number beside it says for how many the block holds, for example <em>1 von 2</em> (1 of 2).</p>"),
+                        "<p>Jeder der fünf Schalter sperrt etwas auf allen Geräten:</p>\n<ul>\n<li><strong>Bildschirme</strong>: Der Bildschirm wird dunkel, Tastatur und Maus reagieren nicht. Die Programme laufen weiter.</li>\n<li><strong>Internet</strong>: Die Geräte erreichen nur noch das Netzwerk der Schule. Drucken, Netzlaufwerke und Klassenraum funktionieren weiter.</li>\n<li><strong>Netzlaufwerke</strong>: Die Laufwerke aus <em>Meine Dateien</em> werden getrennt. Eine Anmeldung wird abgelehnt.</li>\n<li><strong>USB-Sticks</strong>: USB-Sticks, externe Festplatten und SD-Karten werden geschlossen und lassen sich nicht öffnen.</li>\n<li><strong>Mediengeräte</strong>: Handys, Kameras und Player werden getrennt. Webcam, Mikrofon, Headset, Tastatur und Maus funktionieren weiter.</li>\n</ul>\n<p>Eine Sperre gilt, bis der Schalter ausgeschaltet wird oder das Gerät neu startet. Sie gilt auch für Geräte, die wieder ins Netzwerk kommen. Sind nicht alle Geräte gesperrt, steht neben dem Schalter die Zahl, zum Beispiel <em>1 von 2</em>.</p>",
+                        "<p>Each of the five switches blocks something on all devices:</p>\n<ul>\n<li><strong>Bildschirme</strong> (screens): the screen goes dark, keyboard and mouse do not respond. The programs keep running.</li>\n<li><strong>Internet</strong>: the devices reach only the school's network. Printing, network drives and the classroom management keep working.</li>\n<li><strong>Netzlaufwerke</strong> (network drives): the drives of <em>Meine Dateien</em> are disconnected. A sign-in is refused.</li>\n<li><strong>USB-Sticks</strong> (USB sticks): USB sticks, external disks and SD cards are closed and cannot be opened.</li>\n<li><strong>Mediengeräte</strong> (media devices): phones, cameras and players are disconnected. Webcam, microphone, headset, keyboard and mouse keep working.</li>\n</ul>\n<p>A block lasts until the switch is turned off or the device restarts. It also applies to devices that come back into the network. If not all devices are blocked, the number is next to the switch, for example <em>1 von 2</em> (1 of 2).</p>"),
                     "shots": [{
                         "img": "pane-lock", "src": "classroom-mixed", "crop": "window",
                         "alt": ("Die Leiste Alle Geräte: Der Schalter USB-Sticks ist an, daneben 1 von 2. Eine der beiden Kacheln trägt das Symbol für gesperrte USB-Sticks.",
@@ -124,8 +124,8 @@ PAGE = {
                 {
                     "id": "show", "title": ("Zeigen", "Show"),
                     "text": (
-                        "<p>Unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen, dann <strong>Bildschirm zeigen</strong>: Die Geräte zeigen den Bildschirm des Lehrerrechners. Die App wird dabei minimiert.</p>\n<p>Beenden: In der Taskleiste steht orange <strong>Bildschirm wird gezeigt</strong>; ein Klick darauf und <strong>Zeigen beenden</strong> hört auf. Gesetzte Sperren gelten weiter. Mehr: <a href=\"{classroom}show/\">Bildschirm zeigen</a>.</p>",
-                        "<p>Choose <em>Vollbild</em> (full screen) or <em>Fenster</em> (window) in <strong>Zeigen als</strong>, then <strong>Bildschirm zeigen</strong>: the devices show the screen of the teacher PC. The app is minimised meanwhile.</p>\n<p>To end it, the taskbar says <strong>Bildschirm wird gezeigt</strong> in orange; a click on it and <strong>Zeigen beenden</strong> stops. Blocks that are set stay in force. More: <a href=\"{classroom}show/\">Showing the screen</a>.</p>"),
+                        "<p>Unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen. Dann auf <strong>Bildschirm zeigen</strong> klicken. Alle Geräte zeigen den Bildschirm des Lehrerrechners. Die App wird minimiert.</p>\n<p>Zum Beenden in der Taskleiste auf das orange <strong>Bildschirm wird gezeigt</strong> klicken, dann auf <strong>Zeigen beenden</strong>. Sperren gelten weiter.</p>\n<p>Mehr dazu steht unter <a href=\"{classroom}show/\">Bildschirm zeigen</a>.</p>",
+                        "<p>Choose <em>Vollbild</em> (full screen) or <em>Fenster</em> (window) under <strong>Zeigen als</strong>. Then click <strong>Bildschirm zeigen</strong>. All devices show the screen of the teacher PC. The app is minimised.</p>\n<p>To end it, click the orange <strong>Bildschirm wird gezeigt</strong> in the taskbar, then <strong>Zeigen beenden</strong>. Blocks stay in force.</p>\n<p>More is under <a href=\"{classroom}show/\">Showing the screen</a>.</p>"),
                     "shots": [{
                         "img": "show-indicator-menu", "src": "show-indicator-menu", "crop": [1180, 900, 740, 180],
                         "alt": ("Die Taskleiste des Lehrerrechners: orange Bildschirm wird gezeigt, darüber das Menü mit Zeigen beenden.",
@@ -136,20 +136,20 @@ PAGE = {
                 {
                     "id": "signs", "title": ("Meldungen", "Signs"),
                     "text": (
-                        "<p>Die Klasse zeigt eines von sieben Zeichen: Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller. Die Kachel zeigt es mit seinem Platz in der Reihenfolge, <em>1.</em>, <em>2.</em> … Ein Klick darauf entfernt es. <strong>Alle Meldungen entfernen</strong> entfernt alle.</p>",
-                        "<p>The class raises one of seven signs: Frage (question), Daumen hoch (thumbs up), Daumen runter (thumbs down), Fertig (done), Pause (break), Bitte langsamer (slower, please), Bitte schneller (faster, please). The tile shows it with its place in the order, <em>1.</em>, <em>2.</em> … A click on it removes it. <strong>Alle Meldungen entfernen</strong> removes all.</p>"),
+                        "<p>Schüler:innen melden sich mit einem von sieben Zeichen: Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller.</p>\n<p>Die Kachel zeigt das Zeichen und die Reihenfolge der Meldungen: <em>1.</em>, <em>2.</em> … Ein Klick auf das Zeichen entfernt die Meldung. <strong>Alle Meldungen entfernen</strong> entfernt alle.</p>",
+                        "<p>Pupils raise one of seven signs: Frage (question), Daumen hoch (thumbs up), Daumen runter (thumbs down), Fertig (done), Pause (break), Bitte langsamer (slower, please), Bitte schneller (faster, please).</p>\n<p>The tile shows the sign and the order of the signs: <em>1.</em>, <em>2.</em> … A click on the sign removes it. <strong>Alle Meldungen entfernen</strong> removes all.</p>"),
                 },
                 {
                     "id": "power", "title": ("Gerätesteuerung", "Device control"),
                     "text": (
-                        "<p><strong>Alle Geräte einschalten</strong>, <strong>neu starten</strong> und <strong>ausschalten</strong>. Neustart und Ausschalten fragen vorher nach und geschehen dann sofort; nicht Gespeichertes geht verloren. Ausgeschaltete Geräte behalten ihre Kachel mit dem Knopf <em>Einschalten</em>.</p>\n<p>Einschalten braucht Wake-on-LAN in der Firmware des Geräts und ein Netzwerkkabel.</p>",
-                        "<p><strong>Alle Geräte einschalten</strong> (switch on), <strong>neu starten</strong> (restart) and <strong>ausschalten</strong> (switch off) for all devices. Restart and switching off ask first and then happen at once; unsaved work is lost. Devices that are off keep their tile with the button <em>Einschalten</em>.</p>\n<p>Switching on needs Wake-on-LAN in the device's firmware and a network cable.</p>"),
+                        "<p><strong>Alle Geräte einschalten</strong>, <strong>Alle Geräte neu starten</strong> und <strong>Alle Geräte ausschalten</strong> gelten für den ganzen Raum. Vor dem Neustart und dem Ausschalten fragt die App nach. Danach geschieht es sofort. Nicht Gespeichertes geht verloren.</p>\n<p>Ein ausgeschaltetes Gerät behält seine Kachel mit dem Knopf <em>Einschalten</em>. Einschalten geht nur mit Netzwerkkabel und mit Wake-on-LAN in der Firmware des Geräts.</p>",
+                        "<p><strong>Alle Geräte einschalten</strong> (switch on), <strong>Alle Geräte neu starten</strong> (restart) and <strong>Alle Geräte ausschalten</strong> (switch off) apply to the whole room. Before a restart and before switching off the app asks. Then it happens at once. Unsaved work is lost.</p>\n<p>A device that is off keeps its tile with the button <em>Einschalten</em>. Switching on works only with a network cable and with Wake-on-LAN in the device's firmware.</p>"),
                 },
                 {
                     "id": "narrow", "title": ("Schmales Fenster", "Narrow window"),
                     "text": (
-                        "<p>In einem schmalen Fenster oder bei ausgeblendeter Leiste steht alles aus <em>Alle Geräte</em> oben im Menü <strong>Geräte</strong>: dieselben Schalter und Aktionen.</p>",
-                        "<p>In a narrow window, or with the pane hidden, everything from <em>Alle Geräte</em> is in the menu <strong>Geräte</strong> at the top: the same switches and actions.</p>"),
+                        "<p>Ist das Fenster schmal oder die Leiste ausgeblendet, stehen dieselben Schalter und Aktionen oben im Menü <strong>Geräte</strong>.</p>",
+                        "<p>If the window is narrow or the pane is hidden, the same switches and actions are in the menu <strong>Geräte</strong> at the top.</p>"),
                     "shots": [{
                         "img": "menu-narrow", "src": "classroom-menu-narrow", "crop": "window",
                         "alt": ("Die App Klassenraum in einem schmalen Fenster: Das Menü Geräte ist offen mit den Schaltern Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt, darunter Bildschirm zeigen, Meldungen und Gerätesteuerung.",
@@ -173,82 +173,88 @@ PAGE = {
                         "caption": ("Ein gesperrter Bildschirm.", "A locked screen."),
                     }],
                     "text": (
-                        "<p>Alle Eingaben ruhen. Nichts geht verloren: Die Programme laufen dahinter weiter.</p>",
-                        "<p>All input rests. Nothing is lost: the programs keep running behind it.</p>"),
+                        "<p>Tastatur und Maus reagieren nicht. Die Programme laufen weiter, nichts geht verloren.</p>",
+                        "<p>Keyboard and mouse do not respond. The programs keep running, nothing is lost.</p>"),
                 },
                 {
                     "title": ("Internet, Laufwerke, Sticks und Geräte", "Internet, drives, sticks and devices"),
                     "shots": [{
                         "img": "blocks-quick-settings",
-                        "alt": ("Schülergerät: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, USB-Sticks und Mediengeräte; das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
-                                "Pupil device: at the right of the taskbar a white icon each for internet, network drives, USB sticks and media devices; the open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
-                        "caption": ("Symbole in der Systemgruppe, Zeilen in den Schnelleinstellungen.", "Icons in the system group, rows in the quick settings."),
+                        "alt": ("Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
+                                "Pupil device: at the right of the taskbar a white icon each for internet, network drives, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
+                        "caption": (
+                            "Symbole in der Taskleiste, Zeilen in den Schnelleinstellungen.",
+                            "Icons in the taskbar, rows in the quick settings."),
                     }],
                     "text": (
-                        "<p>Jede Sperre ist ein weißes Symbol in der Systemgruppe rechts in der Taskleiste, neben Netzwerk und Lautstärke. Das Menü der Schnelleinstellungen nennt sie oben, je eine Zeile pro Sperre. Die Zeilen heben nichts auf; eine Sperre gilt bis zum Neustart des Geräts.</p>",
-                        "<p>Every block is a white icon in the system group at the right of the taskbar, beside network and volume. The quick settings menu names them at the top, one row per block. The rows lift nothing; a block lasts until the device restarts.</p>"),
+                        "<p>Für jede Sperre steht ein weißes Symbol rechts in der Taskleiste, neben Netzwerk und Lautstärke. Die Schnelleinstellungen nennen oben jede Sperre in einer Zeile. Ein Klick auf eine Zeile hebt die Sperre nicht auf. Eine Sperre gilt bis zum Neustart des Geräts.</p>",
+                        "<p>For every block there is a white icon at the right of the taskbar, beside network and volume. The quick settings name every block in a row at the top. A click on a row does not lift the block. A block lasts until the device restarts.</p>"),
                 },
                 {
                     "title": ("Gesperrter Stick", "A blocked stick"),
                     "shots": [{
                         "img": "storage-refused",
-                        "alt": ("Dateien auf einem Schülergerät: Ein Dialog meldet, dass der Zugriff auf STICK nicht möglich ist.",
+                        "alt": ("Dateien auf einem Gerät der Klasse: Ein Dialog meldet, dass der Zugriff auf STICK nicht möglich ist.",
                                 "Dateien on a pupil device: a dialog says that access to STICK is not possible."),
                         "caption": ("Ein gesperrter Stick in <em>Dateien</em>.", "A blocked stick in <em>Dateien</em>."),
                     }],
                     "text": (
-                        "<p>Ein gesperrter Stick öffnet sich in <em>Dateien</em> nicht, ohne nach einem Passwort zu fragen. Das Admin-Konto ist nicht betroffen.</p>",
-                        "<p>A blocked stick does not open in <em>Dateien</em>, and no password is asked. The admin account is not affected.</p>"),
+                        "<p><em>Dateien</em> öffnet einen gesperrten USB-Stick nicht und fragt nicht nach einem Passwort. Für das Konto <code>admin</code> gilt die Sperre nicht.</p>",
+                        "<p><em>Dateien</em> does not open a blocked USB stick and does not ask for a password. The block does not apply to the account <code>admin</code>.</p>"),
                 },
                 {
                     "title": ("Zeigen", "Showing"),
                     "text": (
-                        "<p>Das Gerät zeigt den Bildschirm des Lehrerrechners im Vollbild, dann ruhen Maus und Tastatur, oder in einem Fenster <em>Lehrerrechner</em> neben der eigenen Arbeit. Nur Bild, kein Ton. Bilder: <a href=\"{classroom}show/\">Bildschirm zeigen</a>.</p>",
-                        "<p>The device shows the teacher PC's screen full screen, then mouse and keyboard rest, or in a window <em>Lehrerrechner</em> next to the pupil's own work. Picture only, no sound. Pictures: <a href=\"{classroom}show/\">Showing the screen</a>.</p>"),
+                        "<p>Das Gerät zeigt den Bildschirm des Lehrerrechners. Im Vollbild reagieren Maus und Tastatur nicht. Das Fenster <em>Lehrerrechner</em> steht neben der eigenen Arbeit. Übertragen wird nur das Bild, kein Ton.</p>\n<p>Bilder dazu stehen unter <a href=\"{classroom}show/\">Bildschirm zeigen</a>.</p>",
+                        "<p>The device shows the teacher PC's screen. In full screen mouse and keyboard do not respond. The window <em>Lehrerrechner</em> is next to the pupil's own work. Only the picture is sent, no sound.</p>\n<p>Pictures are under <a href=\"{classroom}show/\">Showing the screen</a>.</p>"),
                 },
                 {
                     "title": ("Fernansicht und Fernsteuerung", "Remote view and remote control"),
                     "text": (
-                        "<p>Solange die App irgendeines Geräts verbunden ist, steht in der Taskleiste <em>Fernansicht aktiv</em>; nur dann werden Bilder des Bildschirms aufgenommen. Wird das Gerät gesteuert, wird die Anzeige orange und sagt <em>Fernsteuerung aktiv</em>; Maus und Tastatur am Gerät gehen weiter.</p>",
-                        "<p>While the app of any device is connected, the taskbar says <em>Fernansicht aktiv</em> (remote view active); only then are pictures of the screen taken. While the device is controlled, the display turns orange and says <em>Fernsteuerung aktiv</em> (remote control active); mouse and keyboard at the device keep working.</p>"),
+                        "<p>Ist eine App Klassenraum mit dem Gerät verbunden, steht in der Taskleiste <em>Fernansicht aktiv</em>. Nur dann nimmt das Gerät Bilder des Bildschirms auf.</p>\n<p>Wird das Gerät gesteuert, wird die Anzeige orange und zeigt <em>Fernsteuerung aktiv</em>. Maus und Tastatur am Gerät funktionieren weiter.</p>",
+                        "<p>While an app Klassenraum is connected with the device, the taskbar says <em>Fernansicht aktiv</em> (remote view active). Only then does the device take pictures of the screen.</p>\n<p>While the device is controlled, the display turns orange and says <em>Fernsteuerung aktiv</em> (remote control active). Mouse and keyboard at the device keep working.</p>"),
                 },
                 {
                     "title": ("Melden", "Signs"),
                     "text": (
-                        "<p>Ein Klick auf die Anzeige öffnet unter <em>Melden</em> die sieben Zeichen. Das gewählte hat einen Haken; ein zweiter Klick nimmt es zurück. Melden geht nur, solange die App verbunden ist.</p>",
-                        "<p>A click on the display opens the seven signs under <em>Melden</em>. The chosen one has a check mark; a second click takes it back. Raising a sign works only while the app is connected.</p>"),
+                        "<p>Auf die Anzeige klicken. Unter <em>Melden</em> stehen die sieben Zeichen. Das gewählte Zeichen hat einen Haken. Ein zweiter Klick nimmt die Meldung zurück. Melden geht nur, solange eine App Klassenraum verbunden ist.</p>",
+                        "<p>Click the display. The seven signs are under <em>Melden</em>. The chosen sign has a check mark. A second click takes it back. Raising a sign works only while an app Klassenraum is connected.</p>"),
                 },
             ],
             "note": (
-                "Ohne den Schulschlüssel hat ein Gerät nichts davon: keine App, keine Anmeldung im Netz, keine Anzeige. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.",
-                "Without the school key a device has none of this: no app, no announcement in the network, no display. The screenshots come from the automatic test in virtual machines."),
+                "Ein Gerät ohne Schulschlüssel hat keine App Klassenraum, meldet sich nicht im Netzwerk und zeigt keine Anzeige. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.",
+                "A device without the school key has no app Klassenraum, does not announce itself in the network and shows no display. The screenshots come from the automatic test in virtual machines."),
         },
         {
             "id": "setup", "eyebrow": ("Für Admins", "For admins"),
             "heading": ("In drei Schritten einrichten", "Set up in three steps"),
             "steps": [
                 {
-                    "id": "key", "title": ("Den Schulschlüssel erzeugen, einmal", "Make the school key, once"),
+                    "id": "key", "title": (
+                                     "Den Schulschlüssel einmal erzeugen",
+                                     "Generate the school key once"),
                     "text": (
-                        "<p>Die Seite von <a href=\"{home}config/classroom/\"><code>classroom.json</code></a> öffnen, <strong>Schlüssel erzeugen</strong> drücken und <code>classroom.json</code> herunterladen. Es ist <strong>ein Schlüssel für die ganze Schule</strong>: nur einmal erzeugen und dieselbe Datei auf jeden Installations-Stick legen.</p>\n<p>Die Datei ist geheim: Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten. Den Stick sicher aufbewahren, die Datei sonst nirgends ablegen.</p>",
-                        "<p>Open the page of <a href=\"{home}config/classroom/\"><code>classroom.json</code></a>, press <strong>Generate key</strong> and download <code>classroom.json</code>. It is <strong>one key for the whole school</strong>: make it once and put the same file on every installer stick.</p>\n<p>The file is secret: whoever has it can view, control, lock and switch off every device of the school. Keep the stick safe and the file nowhere else.</p>"),
+                        "<p>Die Seite von <a href=\"{home}config/classroom/\"><code>classroom.json</code></a> öffnen. Auf <strong>Schlüssel erzeugen</strong> klicken und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen. <strong>Die ganze Schule hat einen Schlüssel.</strong></p>\n<p><strong>Die Datei ist geheim.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten. Den Stick sicher aufbewahren und die Datei nirgends sonst ablegen.</p>",
+                        "<p>Open the page of <a href=\"{home}config/classroom/\"><code>classroom.json</code></a>. Click <strong>Generate key</strong> and download <code>classroom.json</code>. Put the same file on every installer stick of the school. <strong>The whole school has one key.</strong></p>\n<p><strong>The file is secret.</strong> Whoever has it can view, control, lock and switch off every device of the school. Keep the stick in a safe place and store the file nowhere else.</p>"),
                 },
                 {
-                    "id": "devices", "title": ("Auf jedes Gerät bringen", "Bring it onto every device"),
+                    "id": "devices", "title": (
+                                         "Den Schlüssel auf jedes Gerät bringen",
+                                         "Bring the key onto every device"),
                     "text": (
-                        "<p>Ein vom Stick installiertes Gerät hat den Schlüssel. Ein schon installiertes Gerät bekommt ihn vom Stick: als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und auf der Seite <strong>USB-Stick</strong> <strong>Übernehmen</strong> drücken. Die Seite <em>Gerät</em> zeigt unter <em>Schulschlüssel</em> den Fingerabdruck; es muss der sein, den der Editor beim Erzeugen angezeigt hat.</p>",
-                        "<p>A device installed from the stick has the key. A device that is already installed gets it from the stick: sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Apply</strong> on the page <strong>USB-Stick</strong>. The page <em>Gerät</em> shows the fingerprint under <em>Schulschlüssel</em>; it must be the one the editor showed when making the key.</p>"),
+                        "<p>Ein Gerät, das von diesem Stick installiert wird, hat den Schlüssel.</p>\n<p>Bei einem schon installierten Gerät als <code>admin</code> anmelden und die <strong>Geräte-Einrichtung</strong> öffnen. Den Stick einstecken und auf der Seite <strong>USB-Stick</strong> auf <strong>Übernehmen</strong> klicken.</p>\n<p>Zur Kontrolle zeigt die Seite <em>Gerät</em> unter <em>Schulschlüssel</em> den Fingerabdruck. Er muss derselbe sein wie im Editor.</p>",
+                        "<p>A device installed from this stick has the key.</p>\n<p>On a device that is already installed sign in as <code>admin</code> and open <strong>Device setup</strong>. Plug in the stick and click <strong>Übernehmen</strong> (apply) on the page <strong>USB-Stick</strong>.</p>\n<p>To check, the page <em>Gerät</em> shows the fingerprint under <em>Schulschlüssel</em>. It must be the same as in the editor.</p>"),
                 },
                 {
                     "id": "teacher", "title": ("Den Lehrerrechner festlegen", "Set the teacher PC"),
                     "text": (
-                        "<p>Auf dem Gerät für Lehrer:innen in jedem Raum: in der <strong>Geräte-Einrichtung</strong>, Seite <em>Gerät</em>, <strong>Lehrerrechner</strong> einschalten und <em>Übernehmen</em> drücken. Für einen Stick, der nur dieses Gerät installiert, tut <code>\"role\": \"teacher\"</code> in <a href=\"{home}config/device/\"><code>device.json</code></a> dasselbe.</p>",
-                        "<p>On the teachers' device in every room: in <strong>Device setup</strong>, page <em>Gerät</em>, switch on <strong>Lehrerrechner</strong> and press <em>Übernehmen</em>. For a stick that installs only this device, <code>\"role\": \"teacher\"</code> in <a href=\"{home}config/device/\"><code>device.json</code></a> does the same.</p>"),
+                        "<p>In jedem Raum auf dem Gerät für Lehrer:innen die <strong>Geräte-Einrichtung</strong> öffnen. Auf der Seite <em>Gerät</em> den Schalter <strong>Lehrerrechner</strong> einschalten und auf <em>Übernehmen</em> klicken.</p>\n<p>Auf einem Stick für genau dieses eine Gerät bewirkt <code>\"role\": \"teacher\"</code> in <a href=\"{home}config/device/\"><code>device.json</code></a> dasselbe.</p>",
+                        "<p>In every room open <strong>Device setup</strong> on the teachers' device. On the page <em>Gerät</em> turn on the switch <strong>Lehrerrechner</strong> and click <em>Übernehmen</em>.</p>\n<p>On a stick for exactly this one device, <code>\"role\": \"teacher\"</code> in <a href=\"{home}config/device/\"><code>device.json</code></a> does the same.</p>"),
                 },
             ],
             "callout": (
-                "<p>Die Geräte eines Raums finden einander im lokalen Netz (mDNS). Lehrerrechner und Geräte der Schüler:innen müssen deshalb im selben Netzsegment sein, zum Beispiel im selben WLAN oder im selben Kabelnetz des Raums. Die Geräte nehmen Verbindungen auf Port 47100 nur aus privaten Netzen an, und nur mit dem Schulschlüssel.</p>",
-                "<p>The devices of a room find each other in the local network (mDNS). The teacher PC and the pupils' devices must therefore be in the same network segment, for example the same Wi-Fi or the same wired network of the room. The devices accept connections on port 47100 only from private networks, and only with the school key.</p>"),
+                "<p>Die Geräte eines Raums finden einander über mDNS. Lehrerrechner und Geräte der Schüler:innen müssen im selben Netzwerksegment sein, zum Beispiel im selben WLAN oder im selben Kabelnetz des Raums. Die Geräte nehmen Verbindungen auf Port 47100 an, aber nur aus privaten Netzwerken und nur mit dem Schulschlüssel.</p>",
+                "<p>The devices of a room find each other by mDNS. The teacher PC and the pupils' devices must be in the same network segment, for example the same Wi-Fi or the same wired network of the room. The devices accept connections on port 47100, but only from private networks and only with the school key.</p>"),
         },
     ],
 }

@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Klassenraum mit Anmeldung und Geräte schalten – Goldfish OS</title>
-  <meta name="description" content="Mit dem Schulserver von Goldfish OS öffnen Lehrer:innen die App Klassenraum mit ihrer Anmeldung, und der Admin schaltet Geräte aus der Geräteliste ein, aus oder startet sie neu.">
+  <meta name="description" content="Mit dem Schulserver von Goldfish OS öffnen Lehrer:innen die App Klassenraum mit ihrer Anmeldung. Der Admin schaltet Geräte in der Geräteliste ein und aus oder startet sie neu.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/classroom/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/classroom/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/classroom/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Klassenraum <em>mit Anmeldung</em>.</h1>
-      <p class="lead">Mit einem Schulserver bleibt der Schulschlüssel auf dem Server. Lehrer:innen brauchen kein Admin-Passwort mehr, und der Admin schaltet die Geräte vom Schreibtisch aus.</p>
+      <p class="lead">Mit einem Schulserver öffnen Lehrer:innen die App Klassenraum mit ihrer Anmeldung, ohne Admin-Passwort. Der Admin schaltet Geräte in der Geräteliste ein und aus.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,15 +104,16 @@
         <ol class="install-steps">
           <li class="card text-only" id="key">
             <div>
-              <h3>Den Schulschlüssel auf den Server <span class="optional">Admin, einmal</span></h3>
-              <p><a href="../../../de/config/classroom/"><code>classroom.json</code></a> auf dem Schulserver übernehmen (<em>Geräte-Einrichtung</em>, Seite <em>USB-Stick</em>). Die anderen Geräte bekommen vom Server, was sie brauchen; der Schlüssel selbst bleibt dort.</p>
+              <h3>Den Schulschlüssel auf den Schulserver bringen <span class="optional">Admin, einmal</span></h3>
+              <p>Den Stick mit <a href="../../../de/config/classroom/"><code>classroom.json</code></a> am Schulserver einstecken. In der <em>Geräte-Einrichtung</em> auf der Seite <em>USB-Stick</em> auf <em>Übernehmen</em> klicken.</p>
+              <p>Die anderen Geräte bekommen vom Schulserver, was sie brauchen. Der Schlüssel selbst bleibt auf dem Schulserver.</p>
             </div>
           </li>
           <li class="card" id="open">
             <div>
               <h3>Anmelden, Klassenraum öffnen</h3>
-              <p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden, dann <strong>Klassenraum</strong> öffnen: Die Bildschirme des Raums erscheinen, ohne Admin-Passwort.</p>
-              <p>Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen bekommen die Berechtigung nie.</p>
+              <p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden und <strong>Klassenraum</strong> öffnen. Die App zeigt die Bildschirme des Raums und fragt nicht nach dem Admin-Passwort.</p>
+              <p>Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/classroom-teacher-1180.webp" data-zoom="server">
@@ -147,7 +148,7 @@
           <li class="card" id="menu">
             <div>
               <h3>Das Menü eines Geräts</h3>
-              <p>In der App <strong>Schulserver</strong>, Seite <em>Geräte</em>, am Ende der Zeile: <em>Einschalten</em>, <em>Neu starten</em>, <em>Ausschalten</em> und <em>Update jetzt laden</em>.</p>
+              <p>In der App <strong>Schulserver</strong> die Seite <em>Geräte</em> öffnen. Das Menü am Ende jeder Zeile hat <em>Einschalten</em>, <em>Neu starten</em>, <em>Ausschalten</em> und <em>Update jetzt laden</em>.</p>
               <p>Das Menü oben in der Leiste gilt für alle angezeigten Geräte, zum Beispiel für einen Raum.</p>
             </div>
             <figure class="shot">
@@ -159,8 +160,8 @@
           </li>
           <li class="card" id="notice">
             <div>
-              <h3>Das Gerät kündigt es an</h3>
-              <p>Vor einem Neustart oder dem Ausschalten zeigt das Gerät 60 Sekunden lang einen Hinweis: Zeit zum Speichern.</p>
+              <h3>Das Gerät kündigt den Neustart an</h3>
+              <p>Vor dem Neustart und vor dem Ausschalten zeigt das Gerät 60 Sekunden lang einen Hinweis. In dieser Zeit lässt sich die Arbeit speichern.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/power-notice-540.webp" data-zoom="server">
@@ -171,7 +172,7 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Einschalten braucht Wake-on-LAN in der Firmware des Geräts und ein Netzwerkkabel. Alles geht nur für Geräte im Netz des Servers.</p>
+          <p>Einschalten geht nur mit Netzwerkkabel und mit Wake-on-LAN in der Firmware des Geräts. Alle Befehle erreichen nur Geräte im Netzwerk des Schulservers.</p>
         </div>
         <p class="note">Weiter: <a href="../../../de/server/beste-schule/">Import aus beste.schule</a></p>
       </div>

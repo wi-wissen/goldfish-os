@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Set up the school server and connect devices – Goldfish OS</title>
-  <meta name="description" content="Setting up the school server of Goldfish OS: the key on the stick, devices connect by themselves or by hand with the code, and the device list with its CSV export.">
+  <meta name="description" content="Setting up the school server of Goldfish OS: put the pairing key on the stick, connect devices by themselves or by hand, see the device list and export it as CSV.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/server/connect/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/connect/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/connect/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Set up the server, <em>connect the devices</em>.</h1>
-      <p class="lead">One key on the stick is enough: the server takes its role by itself, and the devices find it by themselves.</p>
+      <p class="lead">The pairing key is on the installer stick. With it one device becomes the school server by itself, and the other devices find it by themselves.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,16 +104,16 @@
         <ol class="install-steps">
           <li class="card text-only" id="key">
             <div>
-              <h3>Generate the key, once</h3>
-              <p>In the <a href="../../config/server/">editor for <code>server.json</code></a> click <em>Generate key</em>, enter the name of the future server (for example <code>r12-01</code>) and put the file on every stick of the school.</p>
-              <p><strong>The key is a secret:</strong> keep the stick in a safe place.</p>
+              <h3>Generate the key once</h3>
+              <p>Open the <a href="../../config/server/">editor for <code>server.json</code></a> and click <em>Generate key</em>. Enter the name of the future school server, for example <code>r12-01</code>. Download the file and put it on every installer stick of the school.</p>
+              <p><strong>The key is secret.</strong> Keep the stick in a safe place.</p>
             </div>
           </li>
           <li class="card" id="server">
             <div>
-              <h3>The server takes its role</h3>
-              <p>The device with the name from <code>server.json</code> becomes the school server by itself, at its first start or after <em>Übernehmen</em> (Apply) on the page <em>USB-Stick</em> of <em>Device setup</em>.</p>
-              <p>Without a name in the file: in <em>Device setup</em>, page <em>Server</em>, turn on the switch <em>Schulserver</em>.</p>
+              <h3>The device becomes the school server</h3>
+              <p>The device with the name from <code>server.json</code> becomes the school server by itself. A new device does so at its first start. A device that is already installed does so after <em>Übernehmen</em> (apply) on the page <em>USB-Stick</em> of <em>Device setup</em>.</p>
+              <p>If the file has no name, turn on the switch <em>Schulserver</em> in <em>Device setup</em>, page <em>Server</em>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/server-role-640.webp" data-zoom="server">
@@ -125,8 +125,8 @@
           <li class="card" id="devices">
             <div>
               <h3>The devices connect by themselves</h3>
-              <p>Every device with <code>server.json</code> finds the server in the network and connects: at start and at every update check.</p>
-              <p>If the server is not there yet, the device tries again later.</p>
+              <p>Every device with <code>server.json</code> looks for the school server in the network and connects with it. This happens at start and at every update check.</p>
+              <p>If the device does not find the school server, it tries again the next time.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/device-connected-640.webp" data-zoom="server">
@@ -138,8 +138,8 @@
           <li class="card" id="by-hand">
             <div>
               <h3>Or connect by hand <span class="optional">Without the key</span></h3>
-              <p>On the device in <em>Device setup</em>, page <em>Server</em>, click <em>Verbinden</em> (connect) next to the server found.</p>
-              <p>Compare the code with the one on the server, then enter the server's admin password.</p>
+              <p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Verbinden</em> (connect) next to the school server found.</p>
+              <p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's admin password.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/connect-dialog-820.webp" data-zoom="server">
@@ -151,8 +151,8 @@
           <li class="card" id="list">
             <div>
               <h3>All devices in one list</h3>
-              <p>On the server open the app <strong>Schulserver</strong>: name, room, seat, last seen, version and MAC address of every device, with search and filters.</p>
-              <p><em>Als CSV exportieren</em> writes the list into a file for a spreadsheet.</p>
+              <p>On the school server open the app <strong>Schulserver</strong>. The page <em>Geräte</em> (devices) shows name, room, seat, version and MAC address of every device and when it was last seen. You can search and filter the list.</p>
+              <p><em>Als CSV exportieren</em> saves the list as a file for a spreadsheet.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/devices-920.webp" data-zoom="server">
@@ -164,7 +164,7 @@
           <li class="card" id="details">
             <div>
               <h3>Look at one device</h3>
-              <p>A click on a row shows the device's model, processor, memory, disk, addresses and version.</p>
+              <p>Click a row. The app shows the device's model, processor, memory, disk, addresses and version.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../img/server/device-details-520.webp" data-zoom="server">
@@ -187,7 +187,7 @@
           <li class="card" id="two-servers">
             <div>
               <h3>The device connects with neither</h3>
-              <p>If the switch <em>Schulserver</em> is on on two devices, the page <em>Server</em> says so and names both.</p>
+              <p>If the switch <em>Schulserver</em> is on on two devices, a device connects with neither. Its page <em>Server</em> names both school servers.</p>
               <p>Turn the switch off on one of them.</p>
             </div>
             <figure class="shot">

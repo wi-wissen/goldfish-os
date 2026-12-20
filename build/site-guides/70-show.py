@@ -10,22 +10,22 @@ PAGE = {
         "Showing the screen in Goldfish OS: the teacher PC shows its screen on all devices of the room or on one, full screen or in a window."),
     "h1": ("Bildschirm <em>zeigen</em>.", "<em>Showing</em> the screen."),
     "lead": (
-        "Der Lehrerrechner zeigt seinen Bildschirm auf den Geräten des Raums: im Vollbild oder im Fenster, allen oder einem Gerät. Nur Bild, kein Ton.",
-        "The teacher PC shows its screen on the devices of the room: full screen or in a window, to all or to one device. Picture only, no sound."),
+        "Der Lehrerrechner zeigt seinen Bildschirm auf allen Geräten des Raums oder auf einem, im Vollbild oder im Fenster. Übertragen wird nur das Bild, kein Ton.",
+        "The teacher PC shows its screen on all devices of the room or on one, full screen or in a window. Only the picture is sent, no sound."),
     "sections": [
         {
             "id": "show", "eyebrow": ("Am Lehrerrechner", "At the teacher PC"),
             "heading": ("Zeigen und beenden", "Show and end"),
             "intro": (
-                "In der App <a href=\"{classroom}\">Klassenraum</a>. Gezeigt wird der ganze Bildschirm des Lehrerrechners, auch die App Klassenraum selbst.",
-                "In the app <a href=\"{classroom}\">Klassenraum</a>. The whole screen of the teacher PC is shown, the app Klassenraum itself included."),
+                "Die App <a href=\"{classroom}\">Klassenraum</a> öffnen. Gezeigt wird der ganze Bildschirm des Lehrerrechners, auch die App Klassenraum selbst.",
+                "Open the app <a href=\"{classroom}\">Klassenraum</a>. The whole screen of the teacher PC is shown, the app Klassenraum itself included."),
             "steps": [
                 {
                     "id": "show-start", "title": ("Zeigen", "Show"),
                     "tag": ("Alle oder eines", "All or one"),
                     "text": (
-                        "<p>Rechts in <strong>Alle Geräte</strong>: unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen, dann <strong>Bildschirm zeigen</strong>. Die Wahl gilt bis zum Abmelden.</p>\n<p>Für ein einzelnes Gerät: <strong>Bildschirm zeigen</strong> oder <strong>Im Fenster zeigen</strong> im Menü seiner Kachel. In einem schmalen Fenster stehen die Einträge oben im Menü <strong>Geräte</strong>.</p>",
-                        "<p>At the right, in <strong>Alle Geräte</strong>: choose <em>Vollbild</em> or <em>Fenster</em> in <strong>Zeigen als</strong>, then <strong>Bildschirm zeigen</strong>. The choice stays until logging out.</p>\n<p>For a single device: <strong>Bildschirm zeigen</strong> or <strong>Im Fenster zeigen</strong> in the menu of its tile. In a narrow window the entries are in the menu <strong>Geräte</strong> at the top.</p>"),
+                        "<p>Rechts in der Leiste <strong>Alle Geräte</strong> unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen. Dann auf <strong>Bildschirm zeigen</strong> klicken. Die Wahl gilt bis zum Abmelden.</p>\n<p>Für ein einzelnes Gerät im Menü seiner Kachel auf <strong>Bildschirm zeigen</strong> oder <strong>Im Fenster zeigen</strong> klicken.</p>\n<p>In einem schmalen Fenster stehen die Einträge oben im Menü <strong>Geräte</strong>.</p>",
+                        "<p>At the right, in the pane <strong>Alle Geräte</strong>, choose <em>Vollbild</em> or <em>Fenster</em> under <strong>Zeigen als</strong>. Then click <strong>Bildschirm zeigen</strong>. The choice stays until logging out.</p>\n<p>For a single device click <strong>Bildschirm zeigen</strong> or <strong>Im Fenster zeigen</strong> in the menu of its tile.</p>\n<p>In a narrow window the entries are in the menu <strong>Geräte</strong> at the top.</p>"),
                     "shots": [{
                         "img": "show-sidebar", "src": "classroom-sidebar", "crop": "window",
                         "alt": ("App Klassenraum: rechts neben den Kacheln die Leiste Alle Geräte mit den Gruppen Sperren, Zeigen (Zeigen als Vollbild, Bildschirm zeigen), Meldungen und Gerätesteuerung.",
@@ -36,8 +36,8 @@ PAGE = {
                 {
                     "id": "show-end", "title": ("Beenden", "End"),
                     "text": (
-                        "<p>Beim Start wird die App minimiert, damit die Klasse die Kacheln nicht sieht. Solange gezeigt wird, steht unten in der Taskleiste orange <strong>Bildschirm wird gezeigt</strong>; die Kacheln der Geräte tragen ein Zeichen.</p>\n<p>Ein Klick darauf und <strong>Zeigen beenden</strong> hört auf, ebenso <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, das dort während des Zeigens als Einziges unter <em>Zeigen</em> steht. Die App schließen, abmelden oder neu starten beendet es auch.</p>",
-                        "<p>At the start the app is minimised, so the class does not see the tiles. While showing, the taskbar says <strong>Bildschirm wird gezeigt</strong> in orange; the tiles of the devices carry a mark.</p>\n<p>A click on it and <strong>Zeigen beenden</strong> stops it, as does <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, the only entry under <em>Zeigen</em> while showing. Closing the app, logging out or restarting ends it too.</p>"),
+                        "<p>Beim Zeigen wird die App minimiert. So sieht die Klasse die Kacheln nicht. In der Taskleiste steht orange <strong>Bildschirm wird gezeigt</strong>. Die Kacheln der Geräte tragen ein Zeichen.</p>\n<p>Zum Beenden in der Taskleiste auf <strong>Bildschirm wird gezeigt</strong> klicken, dann auf <strong>Zeigen beenden</strong>. <strong>Zeigen beenden</strong> steht auch in der Leiste <em>Alle Geräte</em> unter <em>Zeigen</em>.</p>\n<p>Das Zeigen endet auch, wenn die App geschlossen wird, beim Abmelden und beim Neustart.</p>",
+                        "<p>While showing, the app is minimised. So the class does not see the tiles. The taskbar says <strong>Bildschirm wird gezeigt</strong> in orange. The tiles of the devices carry a mark.</p>\n<p>To end it, click <strong>Bildschirm wird gezeigt</strong> in the taskbar, then <strong>Zeigen beenden</strong>. <strong>Zeigen beenden</strong> is also in the pane <em>Alle Geräte</em> under <em>Zeigen</em>.</p>\n<p>Showing also ends when the app is closed, at logging out and at a restart.</p>"),
                     "shots": [{
                         "img": "show-indicator-menu", "src": "show-indicator-menu", "crop": [1180, 900, 740, 180],
                         "alt": ("Die Taskleiste des Lehrerrechners: orange Bildschirm wird gezeigt, darüber das Menü mit Zeigen beenden.",
@@ -48,37 +48,39 @@ PAGE = {
             ],
         },
         {
-            "id": "pupils", "eyebrow": ("Am Schülergerät", "At the pupil device"),
+            "id": "pupils", "eyebrow": (
+                                "Auf den Geräten der Klasse",
+                                "On the devices of the class"),
             "heading": ("Was Schüler:innen sehen", "What pupils see"),
             "cards": [
                 {
                     "title": ("Vollbild", "Full screen"),
                     "shots": [{
                         "img": "show-fullscreen", "src": "show-fullscreen",
-                        "alt": ("Schülergerät: Der ganze Bildschirm zeigt den Bildschirm des Lehrerrechners.",
+                        "alt": ("Gerät der Klasse: Der ganze Bildschirm zeigt den Bildschirm des Lehrerrechners.",
                                 "Pupil device: the whole screen shows the screen of the teacher PC."),
                         "caption": ("Der Bildschirm des Lehrerrechners füllt den Bildschirm.", "The teacher PC's screen fills the screen."),
                     }],
                     "text": (
-                        "<p>Wie beim Sperren: Maus und Tastatur ruhen, schließen geht nicht. Danach ist alles wie vorher; ein gesperrtes Gerät ist wieder gesperrt.</p>",
-                        "<p>As with locking: mouse and keyboard rest, it cannot be closed. Afterwards everything is as before; a locked device is locked again.</p>"),
+                        "<p>Maus und Tastatur reagieren nicht, wie beim Sperren. Das Bild lässt sich nicht schließen. Danach ist alles wie vorher. Ein gesperrtes Gerät ist wieder gesperrt.</p>",
+                        "<p>Mouse and keyboard do not respond, as with locking. The picture cannot be closed. Afterwards everything is as before. A locked device is locked again.</p>"),
                 },
                 {
                     "title": ("Fenster", "Window"),
                     "shots": [{
                         "img": "show-window", "src": "show-window",
-                        "alt": ("Schülergerät: Ein Fenster mit dem Titel Lehrerrechner zeigt den Bildschirm des Lehrerrechners, daneben die eigene Arbeit.",
+                        "alt": ("Gerät der Klasse: Ein Fenster mit dem Titel Lehrerrechner zeigt den Bildschirm des Lehrerrechners, daneben die eigene Arbeit.",
                                 "Pupil device: a window titled Lehrerrechner shows the screen of the teacher PC, next to the pupil's own work."),
                         "caption": ("Das Fenster <em>Lehrerrechner</em>.", "The window <em>Lehrerrechner</em>."),
                     }],
                     "text": (
-                        "<p>Ein Fenster zum Verschieben, Vergrößern, Verkleinern und Schließen, neben der eigenen Arbeit. Wer es schließt, bekommt es beim nächsten Zeigen wieder.</p>",
-                        "<p>A window to move, resize, minimise and close, next to the pupil's own work. Whoever closes it gets it again at the next showing.</p>"),
+                        "<p>Das Fenster steht neben der eigenen Arbeit. Es lässt sich verschieben, vergrößern, verkleinern und schließen. Beim nächsten Zeigen öffnet es sich wieder.</p>",
+                        "<p>The window is next to the pupil's own work. It can be moved, resized, minimised and closed. At the next showing it opens again.</p>"),
                 },
             ],
             "note": (
-                "Übertragen wird nur, was sich ändert, über die Verbindung der App Klassenraum; ein Schülergerät kann das Zeigen nicht selbst starten. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.",
-                "Only what changes is sent, over the connection of the app Klassenraum; a pupil device cannot start showing itself. The screenshots come from the automatic test in virtual machines."),
+                "Übertragen wird nur, was sich auf dem Bildschirm ändert. Das Zeigen läuft über die Verbindung der App Klassenraum. Ein Gerät der Klasse kann das Zeigen nicht starten. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.",
+                "Only what changes on the screen is sent. Showing uses the connection of the app Klassenraum. A pupil device cannot start showing. The screenshots come from the automatic test in virtual machines."),
         },
     ],
 }

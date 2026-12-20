@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>The <em>classroom</em> app.</h1>
-      <p class="lead">One tile per device of the room, one pane for everything that applies to all. The pupils' devices show what is in force.</p>
+      <p class="lead">The app shows every device of the room as a tile. The pane next to the tiles applies to all devices. Pupils see on their device what is in force.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -101,12 +101,12 @@
           <span class="eyebrow">Opening</span>
           <h2 id="open-title">Open Klassenraum</h2>
         </div>
-        <p>The app <strong>Klassenraum</strong> is in the start menu of every device with the <a href="../config/classroom/">school key</a> (<em>Alle Apps</em>). How it opens depends on the device.</p>
+        <p>Every device with the <a href="../config/classroom/">school key</a> has the app <strong>Klassenraum</strong>. It is in the start menu under <em>Alle Apps</em>.</p>
         <ol class="install-steps">
           <li class="card" id="teacher-pc">
             <div>
               <h3>At the teacher PC</h3>
-              <p>Without a password. The teacher PC itself is not among the tiles. How a device becomes the <a href="#teacher">teacher PC</a> is described below.</p>
+              <p>The app opens without a password. The teacher PC itself has no tile. Below you find how a device becomes the <a href="#teacher">teacher PC</a>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/app-overview-1276.webp" data-zoom="server">
@@ -118,7 +118,7 @@
           <li class="card" id="admin">
             <div>
               <h3>At any other device <span class="optional">Admin password</span></h3>
-              <p>GNOME asks for the admin's password in a dialog. The right one opens the app, a wrong one opens nothing. It is not remembered: the next start asks again.</p>
+              <p>A dialog asks for the admin password. The right password opens the app. The device does not remember the password and asks again every time.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../img/classroom/open-admin-620.webp" data-zoom="server">
@@ -130,7 +130,8 @@
           <li class="card" id="signed-in">
             <div>
               <h3>Signed in as a teacher <span class="optional">With a school server</span></h3>
-              <p>Whoever is signed in to <strong>Meine Dateien</strong> as a teacher opens the app without the admin password, until sign-out, at most until midnight. Pupils never get the permission. Setup and pictures: <a href="../server/classroom/">Classroom by sign-in</a>.</p>
+              <p>Sign in to <strong>Meine Dateien</strong> as a teacher. After that the app opens without the admin password. This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>
+              <p>The setup is described under <a href="../server/classroom/">Classroom by sign-in</a>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/open-signed-in-1276.webp" data-zoom="server">
@@ -153,14 +154,15 @@
           <li class="card text-only" id="tile">
             <div>
               <h3>One tile per device</h3>
-              <p>A tile shows a small picture of the screen, the seat (the number in the device name) and who is signed in to <em>Meine Dateien</em>. The tiles are sorted by seat. A lock or a symbol on the tile shows what is blocked; a sign stands on it with its number.</p>
-              <p>Without a picture the tile says why: switched off or not in the network, screen off, no session. A device that is switched on or restarted while the app is open carries <em>Neu</em> (new) or <em>Neu gestartet</em> (restarted).</p>
+              <p>Every tile shows a small picture of the screen and the seat. The seat is the number in the device name. The tile also names who is signed in to <em>Meine Dateien</em>. The tiles are sorted by seat.</p>
+              <p>A lock or a symbol shows what is blocked. A sign is on the tile with its number.</p>
+              <p>If the picture is missing, the tile names the reason: switched off or not in the network, screen off, no session. If a device is switched on or restarted while the app is open, the tile says <em>Neu</em> (new) or <em>Neu gestartet</em> (restarted).</p>
             </div>
           </li>
           <li class="card" id="tile-menu">
             <div>
               <h3>A tile's menu</h3>
-              <p>The three dots open the menu, as does a right click on the tile. It is for this one device and has the same actions as the pane <em>Alle Geräte</em>, plus <em>Ansehen</em>, <em>Steuern</em> and <em>Meldung entfernen</em>.</p>
+              <p>Click the three dots, or right-click the tile. The menu is for this device only. It has the same actions as the pane <em>Alle Geräte</em>, plus <em>Ansehen</em>, <em>Steuern</em> and <em>Meldung entfernen</em>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/tile-menu-1276.webp" data-zoom="server">
@@ -172,15 +174,16 @@
           <li class="card text-only" id="room">
             <div>
               <h3>Room and arrangement</h3>
-              <p>The room is at the top (<em>Raum r12</em>). The app starts with its own room and offers the rooms of <a href="../config/rooms/"><code>rooms.json</code></a> and every room it finds in the network.</p>
-              <p><em>Anordnen</em> (arrange) places the tiles like the seats in the room: drag them, empty cells are aisles. <em>Nach Platznummer</em> (by seat number) forgets the arrangement.</p>
+              <p>The room is at the top, for example <em>Raum r12</em>. The app opens the room of its own device. You can choose from the rooms of <a href="../config/rooms/"><code>rooms.json</code></a> and every room the app finds in the network.</p>
+              <p>With <em>Anordnen</em> (arrange) you drag the tiles to where the seats are in the room. Empty cells are aisles. <em>Nach Platznummer</em> (by seat number) discards the arrangement.</p>
             </div>
           </li>
           <li class="card" id="view">
             <div>
               <h3>View</h3>
-              <p>A click on a tile opens the large view: the whole screen of the device, sharp enough to read. At the top are <em>Ansehen</em> (view) and <em>Steuern</em> (control), arrows to the previous and next seat, a button that locks only this device, and the menu with the other actions. The arrow back returns to the overview.</p>
-              <p><em>Steuern</em> hands the device's mouse and keyboard to the teacher PC, for example to help with a setting. This works only while the device is not locked.</p>
+              <p>Click a tile. The large view shows the whole screen of the device, sharp enough to read.</p>
+              <p>At the top are <em>Ansehen</em> (view) and <em>Steuern</em> (control), the arrows to the previous and next seat, the button <em>Sperren</em> (lock) for this device and the menu with the other actions. The back arrow returns to the overview.</p>
+              <p>With <em>Steuern</em> the teacher PC works the device's mouse and keyboard. This works only while the device is not locked.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/view-1276.webp" data-zoom="server">
@@ -199,20 +202,20 @@
           <span class="eyebrow">All devices</span>
           <h2 id="all-title">The pane <em>Alle Geräte</em></h2>
         </div>
-        <p>At the right of the tiles. It applies to all devices of the room.</p>
+        <p>The pane is at the right of the tiles. It applies to all devices of the room.</p>
         <ol class="install-steps">
           <li class="card" id="lock">
             <div>
               <h3>Lock</h3>
-              <p>Five switches that apply to all devices:</p>
+              <p>Each of the five switches blocks something on all devices:</p>
               <ul>
-              <li><strong>Bildschirme</strong> (screens): a dark area, keyboard and mouse rest. The programs keep running behind it.</li>
-              <li><strong>Internet</strong>: the devices reach only the local school network. Printing, network drives and the classroom keep working.</li>
-              <li><strong>Netzlaufwerke</strong> (network drives): the drives of <em>Meine Dateien</em> are disconnected, the sign-in is refused.</li>
-              <li><strong>USB-Sticks</strong> (USB sticks): sticks, external disks and SD cards are closed and cannot be opened.</li>
+              <li><strong>Bildschirme</strong> (screens): the screen goes dark, keyboard and mouse do not respond. The programs keep running.</li>
+              <li><strong>Internet</strong>: the devices reach only the school's network. Printing, network drives and the classroom management keep working.</li>
+              <li><strong>Netzlaufwerke</strong> (network drives): the drives of <em>Meine Dateien</em> are disconnected. A sign-in is refused.</li>
+              <li><strong>USB-Sticks</strong> (USB sticks): USB sticks, external disks and SD cards are closed and cannot be opened.</li>
               <li><strong>Mediengeräte</strong> (media devices): phones, cameras and players are disconnected. Webcam, microphone, headset, keyboard and mouse keep working.</li>
               </ul>
-              <p>A switch also applies to devices that come back, until it is switched off or the device restarts. If devices differ, the number beside it says for how many the block holds, for example <em>1 von 2</em> (1 of 2).</p>
+              <p>A block lasts until the switch is turned off or the device restarts. It also applies to devices that come back into the network. If not all devices are blocked, the number is next to the switch, for example <em>1 von 2</em> (1 of 2).</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/pane-lock-1276.webp" data-zoom="server">
@@ -224,8 +227,9 @@
           <li class="card" id="show">
             <div>
               <h3>Show</h3>
-              <p>Choose <em>Vollbild</em> (full screen) or <em>Fenster</em> (window) in <strong>Zeigen als</strong>, then <strong>Bildschirm zeigen</strong>: the devices show the screen of the teacher PC. The app is minimised meanwhile.</p>
-              <p>To end it, the taskbar says <strong>Bildschirm wird gezeigt</strong> in orange; a click on it and <strong>Zeigen beenden</strong> stops. Blocks that are set stay in force. More: <a href="../classroom/show/">Showing the screen</a>.</p>
+              <p>Choose <em>Vollbild</em> (full screen) or <em>Fenster</em> (window) under <strong>Zeigen als</strong>. Then click <strong>Bildschirm zeigen</strong>. All devices show the screen of the teacher PC. The app is minimised.</p>
+              <p>To end it, click the orange <strong>Bildschirm wird gezeigt</strong> in the taskbar, then <strong>Zeigen beenden</strong>. Blocks stay in force.</p>
+              <p>More is under <a href="../classroom/show/">Showing the screen</a>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/show-indicator-menu-740.webp" data-zoom="server">
@@ -237,20 +241,21 @@
           <li class="card text-only" id="signs">
             <div>
               <h3>Signs</h3>
-              <p>The class raises one of seven signs: Frage (question), Daumen hoch (thumbs up), Daumen runter (thumbs down), Fertig (done), Pause (break), Bitte langsamer (slower, please), Bitte schneller (faster, please). The tile shows it with its place in the order, <em>1.</em>, <em>2.</em> … A click on it removes it. <strong>Alle Meldungen entfernen</strong> removes all.</p>
+              <p>Pupils raise one of seven signs: Frage (question), Daumen hoch (thumbs up), Daumen runter (thumbs down), Fertig (done), Pause (break), Bitte langsamer (slower, please), Bitte schneller (faster, please).</p>
+              <p>The tile shows the sign and the order of the signs: <em>1.</em>, <em>2.</em> … A click on the sign removes it. <strong>Alle Meldungen entfernen</strong> removes all.</p>
             </div>
           </li>
           <li class="card text-only" id="power">
             <div>
               <h3>Device control</h3>
-              <p><strong>Alle Geräte einschalten</strong> (switch on), <strong>neu starten</strong> (restart) and <strong>ausschalten</strong> (switch off) for all devices. Restart and switching off ask first and then happen at once; unsaved work is lost. Devices that are off keep their tile with the button <em>Einschalten</em>.</p>
-              <p>Switching on needs Wake-on-LAN in the device's firmware and a network cable.</p>
+              <p><strong>Alle Geräte einschalten</strong> (switch on), <strong>Alle Geräte neu starten</strong> (restart) and <strong>Alle Geräte ausschalten</strong> (switch off) apply to the whole room. Before a restart and before switching off the app asks. Then it happens at once. Unsaved work is lost.</p>
+              <p>A device that is off keeps its tile with the button <em>Einschalten</em>. Switching on works only with a network cable and with Wake-on-LAN in the device's firmware.</p>
             </div>
           </li>
           <li class="card" id="narrow">
             <div>
               <h3>Narrow window</h3>
-              <p>In a narrow window, or with the pane hidden, everything from <em>Alle Geräte</em> is in the menu <strong>Geräte</strong> at the top: the same switches and actions.</p>
+              <p>If the window is narrow or the pane is hidden, the same switches and actions are in the menu <strong>Geräte</strong> at the top.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/menu-narrow-916.webp" data-zoom="server">
@@ -278,17 +283,17 @@
               </a>
               <figcaption>A locked screen.</figcaption>
             </figure>
-            <p>All input rests. Nothing is lost: the programs keep running behind it.</p>
+            <p>Keyboard and mouse do not respond. The programs keep running, nothing is lost.</p>
           </div>
           <div class="card">
             <h3>Internet, drives, sticks and devices</h3>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/blocks-quick-settings-440.webp" data-zoom="server">
-                <img src="../img/classroom/blocks-quick-settings-440.webp" width="440" height="470" loading="lazy" alt="Pupil device: at the right of the taskbar a white icon each for internet, network drives, USB sticks and media devices; the open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt.">
+                <img src="../img/classroom/blocks-quick-settings-440.webp" width="440" height="470" loading="lazy" alt="Pupil device: at the right of the taskbar a white icon each for internet, network drives, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt.">
               </a>
-              <figcaption>Icons in the system group, rows in the quick settings.</figcaption>
+              <figcaption>Icons in the taskbar, rows in the quick settings.</figcaption>
             </figure>
-            <p>Every block is a white icon in the system group at the right of the taskbar, beside network and volume. The quick settings menu names them at the top, one row per block. The rows lift nothing; a block lasts until the device restarts.</p>
+            <p>For every block there is a white icon at the right of the taskbar, beside network and volume. The quick settings name every block in a row at the top. A click on a row does not lift the block. A block lasts until the device restarts.</p>
           </div>
           <div class="card">
             <h3>A blocked stick</h3>
@@ -298,22 +303,24 @@
               </a>
               <figcaption>A blocked stick in <em>Dateien</em>.</figcaption>
             </figure>
-            <p>A blocked stick does not open in <em>Dateien</em>, and no password is asked. The admin account is not affected.</p>
+            <p><em>Dateien</em> does not open a blocked USB stick and does not ask for a password. The block does not apply to the account <code>admin</code>.</p>
           </div>
           <div class="card">
             <h3>Showing</h3>
-            <p>The device shows the teacher PC's screen full screen, then mouse and keyboard rest, or in a window <em>Lehrerrechner</em> next to the pupil's own work. Picture only, no sound. Pictures: <a href="../classroom/show/">Showing the screen</a>.</p>
+            <p>The device shows the teacher PC's screen. In full screen mouse and keyboard do not respond. The window <em>Lehrerrechner</em> is next to the pupil's own work. Only the picture is sent, no sound.</p>
+            <p>Pictures are under <a href="../classroom/show/">Showing the screen</a>.</p>
           </div>
           <div class="card">
             <h3>Remote view and remote control</h3>
-            <p>While the app of any device is connected, the taskbar says <em>Fernansicht aktiv</em> (remote view active); only then are pictures of the screen taken. While the device is controlled, the display turns orange and says <em>Fernsteuerung aktiv</em> (remote control active); mouse and keyboard at the device keep working.</p>
+            <p>While an app Klassenraum is connected with the device, the taskbar says <em>Fernansicht aktiv</em> (remote view active). Only then does the device take pictures of the screen.</p>
+            <p>While the device is controlled, the display turns orange and says <em>Fernsteuerung aktiv</em> (remote control active). Mouse and keyboard at the device keep working.</p>
           </div>
           <div class="card">
             <h3>Signs</h3>
-            <p>A click on the display opens the seven signs under <em>Melden</em>. The chosen one has a check mark; a second click takes it back. Raising a sign works only while the app is connected.</p>
+            <p>Click the display. The seven signs are under <em>Melden</em>. The chosen sign has a check mark. A second click takes it back. Raising a sign works only while an app Klassenraum is connected.</p>
           </div>
         </div>
-        <p class="note">Without the school key a device has none of this: no app, no announcement in the network, no display. The screenshots come from the automatic test in virtual machines.</p>
+        <p class="note">A device without the school key has no app Klassenraum, does not announce itself in the network and shows no display. The screenshots come from the automatic test in virtual machines.</p>
       </div>
     </section>
 
@@ -326,26 +333,29 @@
         <ol class="install-steps">
           <li class="card text-only" id="key">
             <div>
-              <h3>Make the school key, once</h3>
-              <p>Open the page of <a href="../config/classroom/"><code>classroom.json</code></a>, press <strong>Generate key</strong> and download <code>classroom.json</code>. It is <strong>one key for the whole school</strong>: make it once and put the same file on every installer stick.</p>
-              <p>The file is secret: whoever has it can view, control, lock and switch off every device of the school. Keep the stick safe and the file nowhere else.</p>
+              <h3>Generate the school key once</h3>
+              <p>Open the page of <a href="../config/classroom/"><code>classroom.json</code></a>. Click <strong>Generate key</strong> and download <code>classroom.json</code>. Put the same file on every installer stick of the school. <strong>The whole school has one key.</strong></p>
+              <p><strong>The file is secret.</strong> Whoever has it can view, control, lock and switch off every device of the school. Keep the stick in a safe place and store the file nowhere else.</p>
             </div>
           </li>
           <li class="card text-only" id="devices">
             <div>
-              <h3>Bring it onto every device</h3>
-              <p>A device installed from the stick has the key. A device that is already installed gets it from the stick: sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Apply</strong> on the page <strong>USB-Stick</strong>. The page <em>Gerät</em> shows the fingerprint under <em>Schulschlüssel</em>; it must be the one the editor showed when making the key.</p>
+              <h3>Bring the key onto every device</h3>
+              <p>A device installed from this stick has the key.</p>
+              <p>On a device that is already installed sign in as <code>admin</code> and open <strong>Device setup</strong>. Plug in the stick and click <strong>Übernehmen</strong> (apply) on the page <strong>USB-Stick</strong>.</p>
+              <p>To check, the page <em>Gerät</em> shows the fingerprint under <em>Schulschlüssel</em>. It must be the same as in the editor.</p>
             </div>
           </li>
           <li class="card text-only" id="teacher">
             <div>
               <h3>Set the teacher PC</h3>
-              <p>On the teachers' device in every room: in <strong>Device setup</strong>, page <em>Gerät</em>, switch on <strong>Lehrerrechner</strong> and press <em>Übernehmen</em>. For a stick that installs only this device, <code>"role": "teacher"</code> in <a href="../config/device/"><code>device.json</code></a> does the same.</p>
+              <p>In every room open <strong>Device setup</strong> on the teachers' device. On the page <em>Gerät</em> turn on the switch <strong>Lehrerrechner</strong> and click <em>Übernehmen</em>.</p>
+              <p>On a stick for exactly this one device, <code>"role": "teacher"</code> in <a href="../config/device/"><code>device.json</code></a> does the same.</p>
             </div>
           </li>
         </ol>
         <div class="callout">
-          <p>The devices of a room find each other in the local network (mDNS). The teacher PC and the pupils' devices must therefore be in the same network segment, for example the same Wi-Fi or the same wired network of the room. The devices accept connections on port 47100 only from private networks, and only with the school key.</p>
+          <p>The devices of a room find each other by mDNS. The teacher PC and the pupils' devices must be in the same network segment, for example the same Wi-Fi or the same wired network of the room. The devices accept connections on port 47100, but only from private networks and only with the school key.</p>
         </div>
       </div>
     </section>

@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1><em>Showing</em> the screen.</h1>
-      <p class="lead">The teacher PC shows its screen on the devices of the room: full screen or in a window, to all or to one device. Picture only, no sound.</p>
+      <p class="lead">The teacher PC shows its screen on all devices of the room or on one, full screen or in a window. Only the picture is sent, no sound.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -101,13 +101,14 @@
           <span class="eyebrow">At the teacher PC</span>
           <h2 id="show-title">Show and end</h2>
         </div>
-        <p>In the app <a href="../../classroom/">Klassenraum</a>. The whole screen of the teacher PC is shown, the app Klassenraum itself included.</p>
+        <p>Open the app <a href="../../classroom/">Klassenraum</a>. The whole screen of the teacher PC is shown, the app Klassenraum itself included.</p>
         <ol class="install-steps">
           <li class="card" id="show-start">
             <div>
               <h3>Show <span class="optional">All or one</span></h3>
-              <p>At the right, in <strong>Alle Geräte</strong>: choose <em>Vollbild</em> or <em>Fenster</em> in <strong>Zeigen als</strong>, then <strong>Bildschirm zeigen</strong>. The choice stays until logging out.</p>
-              <p>For a single device: <strong>Bildschirm zeigen</strong> or <strong>Im Fenster zeigen</strong> in the menu of its tile. In a narrow window the entries are in the menu <strong>Geräte</strong> at the top.</p>
+              <p>At the right, in the pane <strong>Alle Geräte</strong>, choose <em>Vollbild</em> or <em>Fenster</em> under <strong>Zeigen als</strong>. Then click <strong>Bildschirm zeigen</strong>. The choice stays until logging out.</p>
+              <p>For a single device click <strong>Bildschirm zeigen</strong> or <strong>Im Fenster zeigen</strong> in the menu of its tile.</p>
+              <p>In a narrow window the entries are in the menu <strong>Geräte</strong> at the top.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/show-sidebar-1276.webp" data-zoom="server">
@@ -119,8 +120,9 @@
           <li class="card" id="show-end">
             <div>
               <h3>End</h3>
-              <p>At the start the app is minimised, so the class does not see the tiles. While showing, the taskbar says <strong>Bildschirm wird gezeigt</strong> in orange; the tiles of the devices carry a mark.</p>
-              <p>A click on it and <strong>Zeigen beenden</strong> stops it, as does <strong>Zeigen beenden</strong> in <em>Alle Geräte</em>, the only entry under <em>Zeigen</em> while showing. Closing the app, logging out or restarting ends it too.</p>
+              <p>While showing, the app is minimised. So the class does not see the tiles. The taskbar says <strong>Bildschirm wird gezeigt</strong> in orange. The tiles of the devices carry a mark.</p>
+              <p>To end it, click <strong>Bildschirm wird gezeigt</strong> in the taskbar, then <strong>Zeigen beenden</strong>. <strong>Zeigen beenden</strong> is also in the pane <em>Alle Geräte</em> under <em>Zeigen</em>.</p>
+              <p>Showing also ends when the app is closed, at logging out and at a restart.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/show-indicator-menu-740.webp" data-zoom="server">
@@ -136,7 +138,7 @@
     <section class="page-section" id="pupils" aria-labelledby="pupils-title">
       <div class="wrap">
         <div class="section-head">
-          <span class="eyebrow">At the pupil device</span>
+          <span class="eyebrow">On the devices of the class</span>
           <h2 id="pupils-title">What pupils see</h2>
         </div>
         <div class="next-steps">
@@ -148,7 +150,7 @@
               </a>
               <figcaption>The teacher PC's screen fills the screen.</figcaption>
             </figure>
-            <p>As with locking: mouse and keyboard rest, it cannot be closed. Afterwards everything is as before; a locked device is locked again.</p>
+            <p>Mouse and keyboard do not respond, as with locking. The picture cannot be closed. Afterwards everything is as before. A locked device is locked again.</p>
           </div>
           <div class="card">
             <h3>Window</h3>
@@ -158,10 +160,10 @@
               </a>
               <figcaption>The window <em>Lehrerrechner</em>.</figcaption>
             </figure>
-            <p>A window to move, resize, minimise and close, next to the pupil's own work. Whoever closes it gets it again at the next showing.</p>
+            <p>The window is next to the pupil's own work. It can be moved, resized, minimised and closed. At the next showing it opens again.</p>
           </div>
         </div>
-        <p class="note">Only what changes is sent, over the connection of the app Klassenraum; a pupil device cannot start showing itself. The screenshots come from the automatic test in virtual machines.</p>
+        <p class="note">Only what changes on the screen is sent. Showing uses the connection of the app Klassenraum. A pupil device cannot start showing. The screenshots come from the automatic test in virtual machines.</p>
       </div>
     </section>
   </main>

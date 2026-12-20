@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Schulserver – Goldfish OS</title>
-  <meta name="description" content="Der Schulserver von Goldfish OS: ein Gerät der Schule, das die anderen kennt, ihnen die Einstellungen gibt und Updates zwischenspeichert. Optional.">
+  <meta name="description" content="Der Schulserver von Goldfish OS ist ein Gerät der Schule. Er kennt die anderen Geräte, verteilt die Einstellungen und speichert Updates zwischen. Optional.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Der <em>Schulserver</em>.</h1>
-      <p class="lead">Ein Goldfish-Gerät der Schule kennt alle anderen, gibt ihnen die Einstellungen und hält Updates im Haus bereit. Optional: Ohne ihn läuft jedes Gerät wie bisher.</p>
+      <p class="lead">Der Schulserver ist ein Goldfish-Gerät der Schule. Er kennt alle anderen Geräte, verteilt die Einstellungen und hält Updates bereit. Ohne Schulserver läuft jedes Gerät wie bisher.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -101,13 +101,13 @@
           <span class="eyebrow">Zwei Rollen</span>
           <h2 id="roles-title">Ein Schalter pro Rolle</h2>
         </div>
-        <p>Beide Rollen sind Schalter in der <em>Geräte-Einrichtung</em> des Kontos <code>admin</code>, Seite <em>Server</em>. Jedes Goldfish-Gerät kann sie übernehmen; es braucht keine eigene Installation.</p>
+        <p>Als <code>admin</code> anmelden und die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> hat jede Rolle einen Schalter. Jedes Goldfish-Gerät kann beide Rollen übernehmen. Eine eigene Installation ist nicht nötig.</p>
         <ol class="install-steps">
           <li class="card" id="role-server">
             <div>
               <h3>Schulserver <span class="optional">Einer pro Schule</span></h3>
-              <p>Führt die Liste aller Geräte, verteilt die Einstellungen und kennt die Zwischenspeicher.</p>
-              <p>Am besten ein Gerät, das immer läuft und am Kabel hängt. Es gehört in einen abgeschlossenen Raum: Konten und Dateien liegen unverschlüsselt auf seiner Festplatte.</p>
+              <p>Der Schulserver führt die Liste aller Geräte, verteilt die Einstellungen und kennt die Zwischenspeicher.</p>
+              <p>Dafür ein Gerät wählen, das immer läuft und am Netzwerkkabel hängt. Es gehört in einen abgeschlossenen Raum. Konten und Dateien liegen unverschlüsselt auf seiner Festplatte.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/overview-server-1176.webp" data-zoom="server">
@@ -119,8 +119,8 @@
           <li class="card" id="role-cache">
             <div>
               <h3>Updates zwischenspeichern <span class="optional">Etwa einer pro Raum</span></h3>
-              <p>Hält das System und die Apps für die anderen Geräte bereit. Jedes Update kommt nur einmal aus dem Internet.</p>
-              <p>Geht mit und ohne Schulserver.</p>
+              <p>Ein Zwischenspeicher lädt System und Apps einmal aus dem Internet. Die anderen Geräte holen sie von ihm.</p>
+              <p>Das geht mit und ohne Schulserver.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/overview-cache-1176.webp" data-zoom="server">
@@ -146,7 +146,7 @@
           </div>
           <div class="card">
             <h3><a href="../../de/server/settings/">Einstellungen verteilen, Server wechseln</a></h3>
-            <p>WLAN, Apps, Desktop und Admin-Passwort einmal am Server ändern, für alle Geräte. Und mit allen auf einen neuen Server umziehen.</p>
+            <p>WLAN, Apps, Desktop und Admin-Passwort einmal am Schulserver ändern, für alle Geräte. Mit allen Geräten auf einen neuen Schulserver umziehen.</p>
           </div>
           <div class="card">
             <h3><a href="../../de/server/cache/">Updates zwischenspeichern</a></h3>
@@ -158,11 +158,11 @@
           </div>
           <div class="card">
             <h3><a href="../../de/server/folders/">Ordner und Dateien</a></h3>
-            <p>Eigener Ordner, Gruppenordner und Schulordner auf dem Server: wer was sieht, wer schreiben darf, wie viel Platz belegt ist.</p>
+            <p>Eigener Ordner, Gruppenordner und Schulordner auf dem Schulserver: wer was sieht, wer schreiben darf, wie viel Speicher belegt ist.</p>
           </div>
           <div class="card">
             <h3><a href="../../de/server/classroom/">Klassenraum mit Anmeldung, Geräte schalten</a></h3>
-            <p>Lehrer:innen öffnen Klassenraum mit ihrer Anmeldung, ohne Admin-Passwort. Der Admin schaltet Geräte aus der Liste ein und aus.</p>
+            <p>Lehrer:innen öffnen Klassenraum mit ihrer Anmeldung, ohne Admin-Passwort. Der Admin schaltet Geräte in der Geräteliste ein und aus.</p>
           </div>
           <div class="card">
             <h3><a href="../../de/server/beste-schule/">Import aus beste.schule</a></h3>
@@ -170,10 +170,10 @@
           </div>
           <div class="card">
             <h3><a href="../../de/server/backup/">Sicherung</a></h3>
-            <p>Konten, Gruppen, Einstellungen, Geräteliste und auf Wunsch alle Dateien in eine Datei sichern und auf einem Server wiederherstellen.</p>
+            <p>Konten, Gruppen, Einstellungen, Geräteliste und auf Wunsch alle Dateien in eine Datei sichern und auf einem Schulserver wiederherstellen.</p>
           </div>
         </div>
-        <p class="note">Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen; alle Namen sind erfunden. Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#serverjson" hreflang="en">README auf GitHub</a> (Englisch).</p>
+        <p class="note">Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen. Alle Namen sind erfunden. Technische Einzelheiten stehen in der <a href="https://github.com/wi-wissen/goldfish-os#serverjson" hreflang="en">README auf GitHub</a> (Englisch).</p>
       </div>
     </section>
   </main>

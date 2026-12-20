@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Der <em>Klassenraum</em>.</h1>
-      <p class="lead">Eine Kachel pro Gerät des Raums, eine Leiste für alles, was für alle gilt. Auf den Geräten der Schüler:innen bleibt sichtbar, was gerade gilt.</p>
+      <p class="lead">Die App zeigt jedes Gerät des Raums als Kachel. Die Leiste daneben gilt für alle Geräte. Schüler:innen sehen auf ihrem Gerät, was gerade gilt.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -101,12 +101,12 @@
           <span class="eyebrow">Öffnen</span>
           <h2 id="open-title">Klassenraum öffnen</h2>
         </div>
-        <p>Die App <strong>Klassenraum</strong> steht im Startmenü jedes Geräts mit dem <a href="../../de/config/classroom/">Schulschlüssel</a> (<em>Alle Apps</em>). Wie sie sich öffnet, hängt vom Gerät ab.</p>
+        <p>Jedes Gerät mit dem <a href="../../de/config/classroom/">Schulschlüssel</a> hat die App <strong>Klassenraum</strong>. Sie steht im Startmenü unter <em>Alle Apps</em>.</p>
         <ol class="install-steps">
           <li class="card" id="teacher-pc">
             <div>
               <h3>Am Lehrerrechner</h3>
-              <p>Ohne Passwort. Der Lehrerrechner selbst erscheint nicht unter den Kacheln. Wie ein Gerät zum <a href="#teacher">Lehrerrechner</a> wird, steht unten.</p>
+              <p>Die App öffnet sich ohne Passwort. Der Lehrerrechner selbst hat keine Kachel. Unten steht, wie ein Gerät zum <a href="#teacher">Lehrerrechner</a> wird.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/app-overview-1276.webp" data-zoom="server">
@@ -118,7 +118,7 @@
           <li class="card" id="admin">
             <div>
               <h3>An jedem anderen Gerät <span class="optional">Admin-Passwort</span></h3>
-              <p>GNOME fragt in einem Dialog nach dem Passwort des Admins. Mit dem richtigen öffnet sich die App, ein falsches öffnet nichts. Gemerkt wird es nicht: Beim nächsten Start fragt GNOME wieder.</p>
+              <p>Ein Dialog fragt nach dem Admin-Passwort. Mit dem richtigen Passwort öffnet sich die App. Das Gerät merkt sich das Passwort nicht und fragt bei jedem Öffnen wieder.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../img/classroom/open-admin-620.webp" data-zoom="server">
@@ -130,7 +130,8 @@
           <li class="card" id="signed-in">
             <div>
               <h3>Angemeldet als Lehrer:in <span class="optional">Mit Schulserver</span></h3>
-              <p>Wer als Lehrer:in in <strong>Meine Dateien</strong> angemeldet ist, öffnet die App ohne Admin-Passwort, bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen bekommen die Berechtigung nie. Einrichtung und Bilder: <a href="../../de/server/classroom/">Klassenraum mit Anmeldung</a>.</p>
+              <p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden. Danach öffnet sich die App ohne Admin-Passwort. Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.</p>
+              <p>Die Einrichtung steht unter <a href="../../de/server/classroom/">Klassenraum mit Anmeldung</a>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/open-signed-in-1276.webp" data-zoom="server">
@@ -153,14 +154,15 @@
           <li class="card text-only" id="tile">
             <div>
               <h3>Eine Kachel pro Gerät</h3>
-              <p>Eine Kachel zeigt ein kleines Bild des Bildschirms, den Platz (die Nummer im Gerätenamen) und, wer in <em>Meine Dateien</em> angemeldet ist. Die Kacheln sind nach Platz sortiert. Ein Schloss oder ein Symbol auf der Kachel zeigt, was gesperrt ist; eine Meldung steht mit ihrer Nummer darauf.</p>
-              <p>Ohne Bild sagt die Kachel, warum: ausgeschaltet oder nicht im Netz, Bildschirm aus, keine Sitzung. Ein Gerät, das bei offener App eingeschaltet oder neu gestartet wird, trägt <em>Neu</em> oder <em>Neu gestartet</em>.</p>
+              <p>Jede Kachel zeigt ein kleines Bild des Bildschirms und den Platz. Der Platz ist die Nummer im Gerätenamen. Die Kachel nennt auch, wer in <em>Meine Dateien</em> angemeldet ist. Die Kacheln sind nach Platz sortiert.</p>
+              <p>Ein Schloss oder ein Symbol zeigt, was gesperrt ist. Eine Meldung steht mit ihrer Nummer auf der Kachel.</p>
+              <p>Fehlt das Bild, nennt die Kachel den Grund: ausgeschaltet oder nicht im Netzwerk, Bildschirm aus, keine Sitzung. Wird ein Gerät bei offener App eingeschaltet oder neu gestartet, steht auf der Kachel <em>Neu</em> oder <em>Neu gestartet</em>.</p>
             </div>
           </li>
           <li class="card" id="tile-menu">
             <div>
               <h3>Das Menü einer Kachel</h3>
-              <p>Die drei Punkte öffnen das Menü, auch ein Rechtsklick auf die Kachel. Es gilt für dieses eine Gerät und hat dieselben Aktionen wie die Leiste <em>Alle Geräte</em>, dazu <em>Ansehen</em>, <em>Steuern</em> und <em>Meldung entfernen</em>.</p>
+              <p>Auf die drei Punkte klicken oder mit der rechten Maustaste auf die Kachel. Das Menü gilt nur für dieses Gerät. Es hat dieselben Aktionen wie die Leiste <em>Alle Geräte</em>, dazu <em>Ansehen</em>, <em>Steuern</em> und <em>Meldung entfernen</em>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/tile-menu-1276.webp" data-zoom="server">
@@ -172,15 +174,16 @@
           <li class="card text-only" id="room">
             <div>
               <h3>Raum und Anordnung</h3>
-              <p>Oben steht der Raum (<em>Raum r12</em>). Die App beginnt mit ihrem eigenen Raum und bietet die Räume aus <a href="../../de/config/rooms/"><code>rooms.json</code></a> und jeden Raum an, den sie im Netz findet.</p>
-              <p><em>Anordnen</em> stellt die Kacheln wie die Plätze im Raum: ziehen, leere Felder sind Gänge. <em>Nach Platznummer</em> verwirft die Anordnung.</p>
+              <p>Oben steht der Raum, zum Beispiel <em>Raum r12</em>. Die App öffnet den Raum des eigenen Geräts. Zur Auswahl stehen die Räume aus <a href="../../de/config/rooms/"><code>rooms.json</code></a> und jeder Raum, den die App im Netzwerk findet.</p>
+              <p>Mit <em>Anordnen</em> lassen sich die Kacheln so ziehen, wie die Plätze im Raum stehen. Leere Felder sind Gänge. <em>Nach Platznummer</em> verwirft die Anordnung.</p>
             </div>
           </li>
           <li class="card" id="view">
             <div>
               <h3>Ansehen</h3>
-              <p>Ein Klick auf eine Kachel öffnet die große Ansicht: der ganze Bildschirm des Geräts, scharf genug zum Lesen. Oben stehen <em>Ansehen</em> und <em>Steuern</em>, Pfeile zum vorigen und nächsten Platz, ein Knopf, der nur dieses Gerät sperrt, und das Menü mit den übrigen Aktionen. Der Pfeil zurück führt zur Übersicht.</p>
-              <p><em>Steuern</em> gibt Maus und Tastatur des Geräts an den Lehrerrechner, etwa um bei einer Einstellung zu helfen. Das geht nur, solange das Gerät nicht gesperrt ist.</p>
+              <p>Auf eine Kachel klicken. Die große Ansicht zeigt den ganzen Bildschirm des Geräts, scharf genug zum Lesen.</p>
+              <p>Oben stehen <em>Ansehen</em> und <em>Steuern</em>, die Pfeile zum vorigen und nächsten Platz, der Knopf <em>Sperren</em> für dieses Gerät und das Menü mit den übrigen Aktionen. Der Pfeil zurück führt zur Übersicht.</p>
+              <p>Mit <em>Steuern</em> bedient der Lehrerrechner Maus und Tastatur des Geräts. Das geht nur, solange das Gerät nicht gesperrt ist.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/view-1276.webp" data-zoom="server">
@@ -199,20 +202,20 @@
           <span class="eyebrow">Alle Geräte</span>
           <h2 id="all-title">Die Leiste <em>Alle Geräte</em></h2>
         </div>
-        <p>Rechts neben den Kacheln. Sie gilt für alle Geräte des Raums.</p>
+        <p>Die Leiste steht rechts neben den Kacheln. Sie gilt für alle Geräte des Raums.</p>
         <ol class="install-steps">
           <li class="card" id="lock">
             <div>
               <h3>Sperren</h3>
-              <p>Fünf Schalter, die für alle Geräte gelten:</p>
+              <p>Jeder der fünf Schalter sperrt etwas auf allen Geräten:</p>
               <ul>
-              <li><strong>Bildschirme</strong>: Eine dunkle Fläche, Tastatur und Maus ruhen. Die Programme laufen dahinter weiter.</li>
-              <li><strong>Internet</strong>: Die Geräte erreichen nur noch das lokale Schulnetz. Drucken, Netzlaufwerke und Klassenraum gehen weiter.</li>
-              <li><strong>Netzlaufwerke</strong>: Die Laufwerke von <em>Meine Dateien</em> werden getrennt, die Anmeldung wird abgelehnt.</li>
-              <li><strong>USB-Sticks</strong>: Sticks, externe Festplatten und SD-Karten werden geschlossen und lassen sich nicht öffnen.</li>
-              <li><strong>Mediengeräte</strong>: Handys, Kameras und Player werden getrennt. Webcam, Mikrofon, Headset, Tastatur und Maus gehen weiter.</li>
+              <li><strong>Bildschirme</strong>: Der Bildschirm wird dunkel, Tastatur und Maus reagieren nicht. Die Programme laufen weiter.</li>
+              <li><strong>Internet</strong>: Die Geräte erreichen nur noch das Netzwerk der Schule. Drucken, Netzlaufwerke und Klassenraum funktionieren weiter.</li>
+              <li><strong>Netzlaufwerke</strong>: Die Laufwerke aus <em>Meine Dateien</em> werden getrennt. Eine Anmeldung wird abgelehnt.</li>
+              <li><strong>USB-Sticks</strong>: USB-Sticks, externe Festplatten und SD-Karten werden geschlossen und lassen sich nicht öffnen.</li>
+              <li><strong>Mediengeräte</strong>: Handys, Kameras und Player werden getrennt. Webcam, Mikrofon, Headset, Tastatur und Maus funktionieren weiter.</li>
               </ul>
-              <p>Ein Schalter gilt auch für Geräte, die zurückkommen, bis er ausgeschaltet wird oder das Gerät neu startet. Weichen Geräte ab, steht daneben, für wie viele die Sperre gilt, etwa <em>1 von 2</em>.</p>
+              <p>Eine Sperre gilt, bis der Schalter ausgeschaltet wird oder das Gerät neu startet. Sie gilt auch für Geräte, die wieder ins Netzwerk kommen. Sind nicht alle Geräte gesperrt, steht neben dem Schalter die Zahl, zum Beispiel <em>1 von 2</em>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/pane-lock-1276.webp" data-zoom="server">
@@ -224,8 +227,9 @@
           <li class="card" id="show">
             <div>
               <h3>Zeigen</h3>
-              <p>Unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen, dann <strong>Bildschirm zeigen</strong>: Die Geräte zeigen den Bildschirm des Lehrerrechners. Die App wird dabei minimiert.</p>
-              <p>Beenden: In der Taskleiste steht orange <strong>Bildschirm wird gezeigt</strong>; ein Klick darauf und <strong>Zeigen beenden</strong> hört auf. Gesetzte Sperren gelten weiter. Mehr: <a href="../../de/classroom/show/">Bildschirm zeigen</a>.</p>
+              <p>Unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen. Dann auf <strong>Bildschirm zeigen</strong> klicken. Alle Geräte zeigen den Bildschirm des Lehrerrechners. Die App wird minimiert.</p>
+              <p>Zum Beenden in der Taskleiste auf das orange <strong>Bildschirm wird gezeigt</strong> klicken, dann auf <strong>Zeigen beenden</strong>. Sperren gelten weiter.</p>
+              <p>Mehr dazu steht unter <a href="../../de/classroom/show/">Bildschirm zeigen</a>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/show-indicator-menu-740.webp" data-zoom="server">
@@ -237,20 +241,21 @@
           <li class="card text-only" id="signs">
             <div>
               <h3>Meldungen</h3>
-              <p>Die Klasse zeigt eines von sieben Zeichen: Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller. Die Kachel zeigt es mit seinem Platz in der Reihenfolge, <em>1.</em>, <em>2.</em> … Ein Klick darauf entfernt es. <strong>Alle Meldungen entfernen</strong> entfernt alle.</p>
+              <p>Schüler:innen melden sich mit einem von sieben Zeichen: Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller.</p>
+              <p>Die Kachel zeigt das Zeichen und die Reihenfolge der Meldungen: <em>1.</em>, <em>2.</em> … Ein Klick auf das Zeichen entfernt die Meldung. <strong>Alle Meldungen entfernen</strong> entfernt alle.</p>
             </div>
           </li>
           <li class="card text-only" id="power">
             <div>
               <h3>Gerätesteuerung</h3>
-              <p><strong>Alle Geräte einschalten</strong>, <strong>neu starten</strong> und <strong>ausschalten</strong>. Neustart und Ausschalten fragen vorher nach und geschehen dann sofort; nicht Gespeichertes geht verloren. Ausgeschaltete Geräte behalten ihre Kachel mit dem Knopf <em>Einschalten</em>.</p>
-              <p>Einschalten braucht Wake-on-LAN in der Firmware des Geräts und ein Netzwerkkabel.</p>
+              <p><strong>Alle Geräte einschalten</strong>, <strong>Alle Geräte neu starten</strong> und <strong>Alle Geräte ausschalten</strong> gelten für den ganzen Raum. Vor dem Neustart und dem Ausschalten fragt die App nach. Danach geschieht es sofort. Nicht Gespeichertes geht verloren.</p>
+              <p>Ein ausgeschaltetes Gerät behält seine Kachel mit dem Knopf <em>Einschalten</em>. Einschalten geht nur mit Netzwerkkabel und mit Wake-on-LAN in der Firmware des Geräts.</p>
             </div>
           </li>
           <li class="card" id="narrow">
             <div>
               <h3>Schmales Fenster</h3>
-              <p>In einem schmalen Fenster oder bei ausgeblendeter Leiste steht alles aus <em>Alle Geräte</em> oben im Menü <strong>Geräte</strong>: dieselben Schalter und Aktionen.</p>
+              <p>Ist das Fenster schmal oder die Leiste ausgeblendet, stehen dieselben Schalter und Aktionen oben im Menü <strong>Geräte</strong>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/menu-narrow-916.webp" data-zoom="server">
@@ -278,42 +283,44 @@
               </a>
               <figcaption>Ein gesperrter Bildschirm.</figcaption>
             </figure>
-            <p>Alle Eingaben ruhen. Nichts geht verloren: Die Programme laufen dahinter weiter.</p>
+            <p>Tastatur und Maus reagieren nicht. Die Programme laufen weiter, nichts geht verloren.</p>
           </div>
           <div class="card">
             <h3>Internet, Laufwerke, Sticks und Geräte</h3>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/blocks-quick-settings-440.webp" data-zoom="server">
-                <img src="../../img/classroom/blocks-quick-settings-440.webp" width="440" height="470" loading="lazy" alt="Schülergerät: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, USB-Sticks und Mediengeräte; das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.">
+                <img src="../../img/classroom/blocks-quick-settings-440.webp" width="440" height="470" loading="lazy" alt="Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.">
               </a>
-              <figcaption>Symbole in der Systemgruppe, Zeilen in den Schnelleinstellungen.</figcaption>
+              <figcaption>Symbole in der Taskleiste, Zeilen in den Schnelleinstellungen.</figcaption>
             </figure>
-            <p>Jede Sperre ist ein weißes Symbol in der Systemgruppe rechts in der Taskleiste, neben Netzwerk und Lautstärke. Das Menü der Schnelleinstellungen nennt sie oben, je eine Zeile pro Sperre. Die Zeilen heben nichts auf; eine Sperre gilt bis zum Neustart des Geräts.</p>
+            <p>Für jede Sperre steht ein weißes Symbol rechts in der Taskleiste, neben Netzwerk und Lautstärke. Die Schnelleinstellungen nennen oben jede Sperre in einer Zeile. Ein Klick auf eine Zeile hebt die Sperre nicht auf. Eine Sperre gilt bis zum Neustart des Geräts.</p>
           </div>
           <div class="card">
             <h3>Gesperrter Stick</h3>
             <figure class="shot">
               <a class="zoom" href="../../img/classroom/storage-refused-890.webp" data-zoom="server">
-                <img src="../../img/classroom/storage-refused-890.webp" width="890" height="550" loading="lazy" alt="Dateien auf einem Schülergerät: Ein Dialog meldet, dass der Zugriff auf STICK nicht möglich ist.">
+                <img src="../../img/classroom/storage-refused-890.webp" width="890" height="550" loading="lazy" alt="Dateien auf einem Gerät der Klasse: Ein Dialog meldet, dass der Zugriff auf STICK nicht möglich ist.">
               </a>
               <figcaption>Ein gesperrter Stick in <em>Dateien</em>.</figcaption>
             </figure>
-            <p>Ein gesperrter Stick öffnet sich in <em>Dateien</em> nicht, ohne nach einem Passwort zu fragen. Das Admin-Konto ist nicht betroffen.</p>
+            <p><em>Dateien</em> öffnet einen gesperrten USB-Stick nicht und fragt nicht nach einem Passwort. Für das Konto <code>admin</code> gilt die Sperre nicht.</p>
           </div>
           <div class="card">
             <h3>Zeigen</h3>
-            <p>Das Gerät zeigt den Bildschirm des Lehrerrechners im Vollbild, dann ruhen Maus und Tastatur, oder in einem Fenster <em>Lehrerrechner</em> neben der eigenen Arbeit. Nur Bild, kein Ton. Bilder: <a href="../../de/classroom/show/">Bildschirm zeigen</a>.</p>
+            <p>Das Gerät zeigt den Bildschirm des Lehrerrechners. Im Vollbild reagieren Maus und Tastatur nicht. Das Fenster <em>Lehrerrechner</em> steht neben der eigenen Arbeit. Übertragen wird nur das Bild, kein Ton.</p>
+            <p>Bilder dazu stehen unter <a href="../../de/classroom/show/">Bildschirm zeigen</a>.</p>
           </div>
           <div class="card">
             <h3>Fernansicht und Fernsteuerung</h3>
-            <p>Solange die App irgendeines Geräts verbunden ist, steht in der Taskleiste <em>Fernansicht aktiv</em>; nur dann werden Bilder des Bildschirms aufgenommen. Wird das Gerät gesteuert, wird die Anzeige orange und sagt <em>Fernsteuerung aktiv</em>; Maus und Tastatur am Gerät gehen weiter.</p>
+            <p>Ist eine App Klassenraum mit dem Gerät verbunden, steht in der Taskleiste <em>Fernansicht aktiv</em>. Nur dann nimmt das Gerät Bilder des Bildschirms auf.</p>
+            <p>Wird das Gerät gesteuert, wird die Anzeige orange und zeigt <em>Fernsteuerung aktiv</em>. Maus und Tastatur am Gerät funktionieren weiter.</p>
           </div>
           <div class="card">
             <h3>Melden</h3>
-            <p>Ein Klick auf die Anzeige öffnet unter <em>Melden</em> die sieben Zeichen. Das gewählte hat einen Haken; ein zweiter Klick nimmt es zurück. Melden geht nur, solange die App verbunden ist.</p>
+            <p>Auf die Anzeige klicken. Unter <em>Melden</em> stehen die sieben Zeichen. Das gewählte Zeichen hat einen Haken. Ein zweiter Klick nimmt die Meldung zurück. Melden geht nur, solange eine App Klassenraum verbunden ist.</p>
           </div>
         </div>
-        <p class="note">Ohne den Schulschlüssel hat ein Gerät nichts davon: keine App, keine Anmeldung im Netz, keine Anzeige. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.</p>
+        <p class="note">Ein Gerät ohne Schulschlüssel hat keine App Klassenraum, meldet sich nicht im Netzwerk und zeigt keine Anzeige. Die Bildschirmfotos stammen aus dem automatischen Test in virtuellen Maschinen.</p>
       </div>
     </section>
 
@@ -326,26 +333,29 @@
         <ol class="install-steps">
           <li class="card text-only" id="key">
             <div>
-              <h3>Den Schulschlüssel erzeugen, einmal</h3>
-              <p>Die Seite von <a href="../../de/config/classroom/"><code>classroom.json</code></a> öffnen, <strong>Schlüssel erzeugen</strong> drücken und <code>classroom.json</code> herunterladen. Es ist <strong>ein Schlüssel für die ganze Schule</strong>: nur einmal erzeugen und dieselbe Datei auf jeden Installations-Stick legen.</p>
-              <p>Die Datei ist geheim: Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten. Den Stick sicher aufbewahren, die Datei sonst nirgends ablegen.</p>
+              <h3>Den Schulschlüssel einmal erzeugen</h3>
+              <p>Die Seite von <a href="../../de/config/classroom/"><code>classroom.json</code></a> öffnen. Auf <strong>Schlüssel erzeugen</strong> klicken und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen. <strong>Die ganze Schule hat einen Schlüssel.</strong></p>
+              <p><strong>Die Datei ist geheim.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten. Den Stick sicher aufbewahren und die Datei nirgends sonst ablegen.</p>
             </div>
           </li>
           <li class="card text-only" id="devices">
             <div>
-              <h3>Auf jedes Gerät bringen</h3>
-              <p>Ein vom Stick installiertes Gerät hat den Schlüssel. Ein schon installiertes Gerät bekommt ihn vom Stick: als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und auf der Seite <strong>USB-Stick</strong> <strong>Übernehmen</strong> drücken. Die Seite <em>Gerät</em> zeigt unter <em>Schulschlüssel</em> den Fingerabdruck; es muss der sein, den der Editor beim Erzeugen angezeigt hat.</p>
+              <h3>Den Schlüssel auf jedes Gerät bringen</h3>
+              <p>Ein Gerät, das von diesem Stick installiert wird, hat den Schlüssel.</p>
+              <p>Bei einem schon installierten Gerät als <code>admin</code> anmelden und die <strong>Geräte-Einrichtung</strong> öffnen. Den Stick einstecken und auf der Seite <strong>USB-Stick</strong> auf <strong>Übernehmen</strong> klicken.</p>
+              <p>Zur Kontrolle zeigt die Seite <em>Gerät</em> unter <em>Schulschlüssel</em> den Fingerabdruck. Er muss derselbe sein wie im Editor.</p>
             </div>
           </li>
           <li class="card text-only" id="teacher">
             <div>
               <h3>Den Lehrerrechner festlegen</h3>
-              <p>Auf dem Gerät für Lehrer:innen in jedem Raum: in der <strong>Geräte-Einrichtung</strong>, Seite <em>Gerät</em>, <strong>Lehrerrechner</strong> einschalten und <em>Übernehmen</em> drücken. Für einen Stick, der nur dieses Gerät installiert, tut <code>"role": "teacher"</code> in <a href="../../de/config/device/"><code>device.json</code></a> dasselbe.</p>
+              <p>In jedem Raum auf dem Gerät für Lehrer:innen die <strong>Geräte-Einrichtung</strong> öffnen. Auf der Seite <em>Gerät</em> den Schalter <strong>Lehrerrechner</strong> einschalten und auf <em>Übernehmen</em> klicken.</p>
+              <p>Auf einem Stick für genau dieses eine Gerät bewirkt <code>"role": "teacher"</code> in <a href="../../de/config/device/"><code>device.json</code></a> dasselbe.</p>
             </div>
           </li>
         </ol>
         <div class="callout">
-          <p>Die Geräte eines Raums finden einander im lokalen Netz (mDNS). Lehrerrechner und Geräte der Schüler:innen müssen deshalb im selben Netzsegment sein, zum Beispiel im selben WLAN oder im selben Kabelnetz des Raums. Die Geräte nehmen Verbindungen auf Port 47100 nur aus privaten Netzen an, und nur mit dem Schulschlüssel.</p>
+          <p>Die Geräte eines Raums finden einander über mDNS. Lehrerrechner und Geräte der Schüler:innen müssen im selben Netzwerksegment sein, zum Beispiel im selben WLAN oder im selben Kabelnetz des Raums. Die Geräte nehmen Verbindungen auf Port 47100 an, aber nur aus privaten Netzwerken und nur mit dem Schulschlüssel.</p>
         </div>
       </div>
     </section>

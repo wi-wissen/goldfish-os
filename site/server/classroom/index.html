@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Classroom by sign-in and switching devices – Goldfish OS</title>
-  <meta name="description" content="With the school server of Goldfish OS teachers open the app Klassenraum with their sign-in, and the admin switches devices on and off or restarts them from the device list.">
+  <meta name="description" content="With the school server of Goldfish OS teachers open the app Klassenraum with their sign-in. The admin switches devices on and off or restarts them in the device list.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/server/classroom/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/classroom/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/classroom/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Classroom <em>by sign-in</em>.</h1>
-      <p class="lead">With a school server the school key stays on the server. Teachers no longer need the admin password, and the admin switches the devices from the desk.</p>
+      <p class="lead">With a school server teachers open the app Klassenraum with their sign-in, without the admin password. The admin switches devices on and off in the device list.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,15 +104,16 @@
         <ol class="install-steps">
           <li class="card text-only" id="key">
             <div>
-              <h3>The school key onto the server <span class="optional">Admin, once</span></h3>
-              <p>Read <a href="../../config/classroom/"><code>classroom.json</code></a> on the school server (<em>Device setup</em>, page <em>USB-Stick</em>). The other devices get what they need from the server; the key itself stays there.</p>
+              <h3>Bring the school key onto the school server <span class="optional">Admin, once</span></h3>
+              <p>Plug the stick with <a href="../../config/classroom/"><code>classroom.json</code></a> into the school server. In <em>Device setup</em> click <em>Übernehmen</em> (apply) on the page <em>USB-Stick</em>.</p>
+              <p>The other devices get what they need from the school server. The key itself stays on the school server.</p>
             </div>
           </li>
           <li class="card" id="open">
             <div>
               <h3>Sign in, open Klassenraum</h3>
-              <p>Sign in to <strong>Meine Dateien</strong> as a teacher, then open <strong>Klassenraum</strong>: the screens of the room appear, without the admin password.</p>
-              <p>This holds until sign-out, at most until midnight. Pupils never get the permission.</p>
+              <p>Sign in to <strong>Meine Dateien</strong> as a teacher and open <strong>Klassenraum</strong>. The app shows the screens of the room and does not ask for the admin password.</p>
+              <p>This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/classroom-teacher-1180.webp" data-zoom="server">
@@ -147,7 +148,7 @@
           <li class="card" id="menu">
             <div>
               <h3>A device's menu</h3>
-              <p>In the app <strong>Schulserver</strong>, page <em>Geräte</em>, at the end of the row: <em>Einschalten</em> (switch on), <em>Neu starten</em> (restart), <em>Ausschalten</em> (switch off) and <em>Update jetzt laden</em> (load update now).</p>
+              <p>In the app <strong>Schulserver</strong> open the page <em>Geräte</em>. The menu at the end of every row has <em>Einschalten</em> (switch on), <em>Neu starten</em> (restart), <em>Ausschalten</em> (switch off) and <em>Update jetzt laden</em> (load update now).</p>
               <p>The menu in the bar at the top is for all devices shown, for example one room.</p>
             </div>
             <figure class="shot">
@@ -159,8 +160,8 @@
           </li>
           <li class="card" id="notice">
             <div>
-              <h3>The device announces it</h3>
-              <p>Before a restart or switching off the device shows a notice for 60 seconds: time to save.</p>
+              <h3>The device announces the restart</h3>
+              <p>Before a restart and before switching off the device shows a notice for 60 seconds. This is the time to save your work.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/power-notice-540.webp" data-zoom="server">
@@ -171,7 +172,7 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Switching on needs Wake-on-LAN in the device's firmware and a network cable. Everything works only for devices in the server's network.</p>
+          <p>Switching on works only with a network cable and with Wake-on-LAN in the device's firmware. All commands reach only devices in the school server's network.</p>
         </div>
         <p class="note">Next: <a href="../../server/beste-schule/">Import from beste.schule</a></p>
       </div>

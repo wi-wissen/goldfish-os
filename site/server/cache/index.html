@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Download updates <em>only once</em>.</h1>
-      <p class="lead">A cache downloads the system and the apps from the internet once. The other devices get them from it, in the school's own network.</p>
+      <p class="lead">A cache downloads the system and the apps from the internet once. The other devices get them from it, in the school's network.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -105,8 +105,8 @@
           <li class="card" id="on">
             <div>
               <h3>Turn on the switch</h3>
-              <p>On the device that is to cache: <em>Device setup</em>, page <em>Server</em>, <em>Updates zwischenspeichern</em> (cache updates).</p>
-              <p>Best one per room that is on during lessons. Below it you see how much space is used.</p>
+              <p>On the device that is to cache open <em>Device setup</em>. On the page <em>Server</em> turn on the switch <em>Updates zwischenspeichern</em> (cache updates). Below it you see how much space is used.</p>
+              <p>Best choose one device per room that is on during lessons.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/cache-on-640.webp" data-zoom="server">
@@ -118,7 +118,7 @@
           <li class="card" id="find">
             <div>
               <h3>The devices find it by themselves</h3>
-              <p>Connected devices get the list from the school server. They use the cache in their own room first, then the others, last the internet.</p>
+              <p>Connected devices get the list of caches from the school server. They ask the cache in their own room first, then the others and last the internet.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/device-caches-640.webp" data-zoom="server">
@@ -130,7 +130,7 @@
           <li class="card" id="server">
             <div>
               <h3>The school server shows all</h3>
-              <p>The page <em>Server</em> of the school server lists every cache with its room.</p>
+              <p>On the school server the page <em>Server</em> shows every cache with its room.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/server-caches-640.webp" data-zoom="server">
@@ -142,7 +142,7 @@
           <li class="card" id="no-server">
             <div>
               <h3>Also without a school server <span class="optional">Optional</span></h3>
-              <p>With <code>server.json</code> on the devices they find the caches by the key, even when no school server runs.</p>
+              <p>Devices with <code>server.json</code> find the caches by the pairing key. This also works when no school server runs.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/cache-by-key-640.webp" data-zoom="server">
@@ -164,15 +164,15 @@
         <div class="next-steps">
           <div class="card">
             <h3>System and apps</h3>
-            <p>The system image and all apps from Flathub and FlatPark. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet as before.</p>
+            <p>The cache keeps the system image and all apps from Flathub and FlatPark ready. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>
           </div>
           <div class="card">
             <h3>Web filter</h3>
-            <p>Only the cache device needs the <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter">hosts of the system and the apps</a>. The other devices need none of them.</p>
+            <p>The school's web filter must let the <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter">hosts of the system and the apps</a> through only for the cache device. The other devices need none of them.</p>
           </div>
           <div class="card">
             <h3>Turning it off</h3>
-            <p>Turning the switch off stops the service; the stored data stays for the next time.</p>
+            <p>Turning the switch off stops the service. The stored data stays for the next time.</p>
           </div>
         </div>
         <p class="note">Next: <a href="../../server/accounts/">Accounts and passwords</a></p>

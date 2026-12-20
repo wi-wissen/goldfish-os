@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Schulserver einrichten und Geräte verbinden – Goldfish OS</title>
-  <meta name="description" content="Den Schulserver von Goldfish OS einrichten: Schlüssel auf den Stick, die Geräte verbinden sich selbst oder von Hand mit dem Code, dazu die Geräteliste mit CSV-Export.">
+  <meta name="description" content="Den Schulserver von Goldfish OS einrichten: Verbindungsschlüssel auf den Stick legen, Geräte von selbst oder von Hand verbinden, Geräteliste ansehen und als CSV exportieren.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/connect/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/connect/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/connect/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Server einrichten, <em>Geräte verbinden</em>.</h1>
-      <p class="lead">Ein Schlüssel auf dem Stick genügt: Der Server übernimmt seine Rolle selbst, die Geräte finden ihn selbst.</p>
+      <p class="lead">Der Verbindungsschlüssel liegt auf dem Installations-Stick. Damit wird ein Gerät von selbst zum Schulserver, und die anderen Geräte finden ihn von selbst.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,16 +104,16 @@
         <ol class="install-steps">
           <li class="card text-only" id="key">
             <div>
-              <h3>Schlüssel erzeugen, einmal</h3>
-              <p>Im <a href="../../../de/config/server/">Editor für <code>server.json</code></a> auf <em>Schlüssel erzeugen</em> klicken, den Namen des künftigen Servers eintragen (etwa <code>r12-01</code>) und die Datei auf jeden Stick der Schule legen.</p>
-              <p><strong>Der Schlüssel ist geheim:</strong> Den Stick sicher aufbewahren.</p>
+              <h3>Den Schlüssel einmal erzeugen</h3>
+              <p>Den <a href="../../../de/config/server/">Editor für <code>server.json</code></a> öffnen und auf <em>Schlüssel erzeugen</em> klicken. Den Namen des künftigen Schulservers eintragen, zum Beispiel <code>r12-01</code>. Die Datei herunterladen und auf jeden Installations-Stick der Schule legen.</p>
+              <p><strong>Der Schlüssel ist geheim.</strong> Den Stick sicher aufbewahren.</p>
             </div>
           </li>
           <li class="card" id="server">
             <div>
-              <h3>Der Server übernimmt seine Rolle</h3>
-              <p>Das Gerät mit dem Namen aus <code>server.json</code> wird beim ersten Start oder nach <em>Übernehmen</em> auf der Seite <em>USB-Stick</em> der <em>Geräte-Einrichtung</em> von selbst zum Schulserver.</p>
-              <p>Ohne Namen in der Datei: in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, den Schalter <em>Schulserver</em> anschalten.</p>
+              <h3>Das Gerät wird zum Schulserver</h3>
+              <p>Das Gerät mit dem Namen aus <code>server.json</code> wird von selbst zum Schulserver. Ein neues Gerät wird es beim ersten Start. Ein schon installiertes Gerät wird es nach <em>Übernehmen</em> auf der Seite <em>USB-Stick</em> der <em>Geräte-Einrichtung</em>.</p>
+              <p>Steht kein Name in der Datei, in der <em>Geräte-Einrichtung</em> auf der Seite <em>Server</em> den Schalter <em>Schulserver</em> einschalten.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/server-role-640.webp" data-zoom="server">
@@ -125,8 +125,8 @@
           <li class="card" id="devices">
             <div>
               <h3>Die Geräte verbinden sich selbst</h3>
-              <p>Jedes Gerät mit <code>server.json</code> findet den Server im Netzwerk und verbindet sich: beim Start und bei jeder Updatesuche.</p>
-              <p>Ist der Server noch nicht da, versucht es das Gerät später wieder.</p>
+              <p>Jedes Gerät mit <code>server.json</code> sucht den Schulserver im Netzwerk und verbindet sich mit ihm. Das geschieht beim Start und bei jeder Updatesuche.</p>
+              <p>Findet das Gerät den Schulserver nicht, versucht es das beim nächsten Mal wieder.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/device-connected-640.webp" data-zoom="server">
@@ -138,8 +138,8 @@
           <li class="card" id="by-hand">
             <div>
               <h3>Oder von Hand verbinden <span class="optional">Ohne Schlüssel</span></h3>
-              <p>Auf dem Gerät in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, beim gefundenen Server auf <em>Verbinden</em> klicken.</p>
-              <p>Den Code mit dem auf dem Server vergleichen, dann das Admin-Passwort des Servers eingeben.</p>
+              <p>Auf dem Gerät die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> neben dem gefundenen Schulserver auf <em>Verbinden</em> klicken.</p>
+              <p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem Schulserver vergleichen. Stimmt er, das Admin-Passwort des Schulservers eingeben.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/connect-dialog-820.webp" data-zoom="server">
@@ -151,8 +151,8 @@
           <li class="card" id="list">
             <div>
               <h3>Alle Geräte in einer Liste</h3>
-              <p>Auf dem Server die App <strong>Schulserver</strong> öffnen: Name, Raum, Platz, zuletzt gesehen, Version und MAC-Adresse jedes Geräts, mit Suche und Filtern.</p>
-              <p><em>Als CSV exportieren</em> schreibt die Liste in eine Datei für die Tabellenkalkulation.</p>
+              <p>Auf dem Schulserver die App <strong>Schulserver</strong> öffnen. Die Seite <em>Geräte</em> zeigt für jedes Gerät Name, Raum, Platz, Version und MAC-Adresse und wann es zuletzt gesehen wurde. Die Liste lässt sich durchsuchen und filtern.</p>
+              <p><em>Als CSV exportieren</em> speichert die Liste als Datei für die Tabellenkalkulation.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/devices-920.webp" data-zoom="server">
@@ -164,7 +164,7 @@
           <li class="card" id="details">
             <div>
               <h3>Ein Gerät genauer ansehen</h3>
-              <p>Ein Klick auf eine Zeile zeigt Modell, Prozessor, Arbeitsspeicher, Festplatte, Adressen und Version des Geräts.</p>
+              <p>Auf eine Zeile klicken. Die App zeigt Modell, Prozessor, Arbeitsspeicher, Festplatte, Adressen und Version des Geräts.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../../img/server/device-details-520.webp" data-zoom="server">
@@ -187,7 +187,7 @@
           <li class="card" id="two-servers">
             <div>
               <h3>Das Gerät verbindet sich mit keinem</h3>
-              <p>Ist der Schalter <em>Schulserver</em> auf zwei Geräten an, sagt das die Seite <em>Server</em> und nennt beide.</p>
+              <p>Ist der Schalter <em>Schulserver</em> auf zwei Geräten eingeschaltet, verbindet sich ein Gerät mit keinem der beiden. Seine Seite <em>Server</em> nennt beide Schulserver.</p>
               <p>Auf einem der beiden den Schalter ausschalten.</p>
             </div>
             <figure class="shot">
