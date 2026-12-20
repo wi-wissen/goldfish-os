@@ -772,14 +772,14 @@ put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${rep
 "
 # The host of the untrusted app source of check 16c is the runner.
 echo "${registry_guest%:*} untrusted.goldfish.test" | sudo tee -a "$deploy_etc/hosts" > /dev/null
-if section firefox; then
-    # For the picture of a device before its apps are installed (as without
-    # network at the first boot): goldfish-apps waits until the test starts it.
-    for unit in goldfish-apps.service goldfish-apps-update.service; do
-        sudo ln -s /dev/null "$deploy_etc/systemd/system/$unit"
-        sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy_etc/systemd/system/$unit"
-    done
-fi
+# For the picture of a device before its apps are installed (check 20e, as
+# without network at the first boot), and so that check 16 finds the
+# installation still running also when only some groups of checks run:
+# goldfish-apps waits until the test starts it.
+for unit in goldfish-apps.service goldfish-apps-update.service; do
+    sudo ln -s /dev/null "$deploy_etc/systemd/system/$unit"
+    sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy_etc/systemd/system/$unit"
+done
 sudo umount /mnt/goldfish
 sudo losetup --detach "$loop"
 
@@ -960,10 +960,10 @@ if section firefox; then
     as_schule "gio open https://example.org" > "$artifacts/no-apps-open-link.txt" 2>&1 || true
     cat "$artifacts/no-apps-open-link.txt"
     pass "check 20e: before goldfish-apps has installed the apps there is no browser: taskbar and start menu without Firefox (no-apps-desktop.png, no-apps-startmenu.png), opening a link gives: $(head -c 200 "$artifacts/no-apps-open-link.txt")"
-    vm_root "rm /etc/systemd/system/goldfish-apps.service /etc/systemd/system/goldfish-apps-update.service &&
-        systemctl daemon-reload && systemctl start --no-block goldfish-apps.service &&
-        systemctl restart goldfish-apps-update.timer"
 fi
+vm_root "rm /etc/systemd/system/goldfish-apps.service /etc/systemd/system/goldfish-apps-update.service &&
+    systemctl daemon-reload && systemctl start --no-block goldfish-apps.service &&
+    systemctl restart goldfish-apps-update.timer"
 
 log "check 16: goldfish-apps installs the apps of the list at the first boot"
 app_entries=$(vm_ssh "sed -e 's/#.*//' -e 's/[[:space:]]//g' /usr/share/goldfish/flatpaks.list | grep -v '^\$'")
