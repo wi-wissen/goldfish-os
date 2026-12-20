@@ -21,3 +21,8 @@ dot-style-unfocused='DOTS'
 dot-style-focused='DOTS'
 dot-size=3
 highlight-appicon-hover-border-radius=8
+# The windows of an app share one icon; pointing at it shows a preview of
+# each window, like on Windows. Set explicitly (both are Dash to Panel's
+# defaults today), so that the behaviour does not depend on upstream.
+group-apps=true
+show-window-previews=true

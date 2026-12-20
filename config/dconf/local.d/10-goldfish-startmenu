@@ -8,10 +8,11 @@ menu-layout='11'
 # The Super key opens the start menu instead of GNOME's overview.
 arcmenu-hotkey=['Super_L']
 arcmenu-hotkey-overlay-key-enabled=true
-# The goldfish as start button: the white single-colour mark, as large as
-# the app icons on the taskbar (Dash to Panel: panel size 48 minus twice the
-# icon padding of 4 = 40 pixels).
-menu-button-icon='/usr/share/icons/hicolor/scalable/apps/goldfish-os-start.svg'
+# The start button shows GNOME's symbol for all apps (nine dots), the same
+# as the button for all apps in the layout "dock" (maintainer's decision of
+# 20 Dec 2026). A symbolic icon name, drawn in the taskbar's text colour.
+# 40 pixels: panel size 48 minus twice the icon padding of 4.
+menu-button-icon='view-app-grid-symbolic'
 menu-button-icon-size=40
 # Start on the desktop, not in GNOME's overview. Only ArcMenu does this (it
 # is enabled before Dash to Panel); it works only when ArcMenu is enabled
