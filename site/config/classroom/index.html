@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>classroom.json – School key of the classroom management – Goldfish OS</title>
-  <meta name="description" content="Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet, network drives, USB sticks and media devices.">
+  <meta name="description" content="Turns the classroom management on. The app Classroom shows, locks and controls the screens of a room, switches the devices on and off and blocks internet, network drives, USB sticks and media devices.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/config/classroom/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/classroom/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/classroom/">
@@ -44,7 +44,7 @@
 
     <div class="wrap page-hero">
       <h1><code>classroom.json</code> School key of the classroom management</h1>
-      <p class="lead">Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet, network drives, USB sticks and media devices.</p>
+      <p class="lead">Turns the classroom management on. The app Classroom shows, locks and controls the screens of a room, switches the devices on and off and blocks internet, network drives, USB sticks and media devices.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -105,10 +105,10 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet, network drives, USB sticks or media devices and sees the signs the pupils raise (<em>Melden</em>) (<a href="../../classroom/">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.</p>
-          <p><strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href="#editor">editor on this page</a>, and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.</p>
-          <p><strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it. A device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away.</p>
-          <p class="without"><b>Without the file:</b> No classroom management: no app Klassenraum, the device is not announced in the network, cannot be viewed, controlled, locked or switched, and shows no indicator.</p>
+          <p>With the app <strong>Classroom</strong> teachers see the screens of the devices in the room. They lock screens, block internet, network drives, USB sticks and media devices, control one device, switch devices on and off and see the signs the pupils raise. The page <a href="../../classroom/">Classroom management</a> shows what the app does and how to set it up. <code>classroom.json</code> turns the app on. The file holds the <strong>school key</strong>. <strong>The whole school has one key</strong>, the same on every device.</p>
+          <p><strong>Generate the key once.</strong> Click <strong>Generate key</strong> in the <a href="#editor">editor on this page</a> and download <code>classroom.json</code>. Put the same file on every installer stick of the school and store it nowhere else. Do not generate a new key for every stick. Devices with different keys do not reach each other.</p>
+          <p><strong>The file is secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device only root can read the key, the shared account <code>schule</code> cannot. A device with a TPM 2.0 stores the key encrypted. A removed disk then does not give it away.</p>
+          <p class="without"><b>Without the file:</b> No classroom management. The device has no app Classroom, does not announce itself in the network, cannot be viewed, controlled, locked or switched and shows no indicator.</p>
         </div>
       </div>
     </section>
@@ -119,10 +119,10 @@
           <h2 id="more-1-title">Getting the key onto the devices</h2>
         </div>
         <div class="card prose">
-          <p><strong>At installation:</strong> with <code>classroom.json</code> on the stick, every device installed from it has the key.</p>
-          <p><strong>Devices that are already installed:</strong> sign in as <code>admin</code>, open <strong>Device setup</strong>, plug in the stick and press <strong>Apply</strong> on its page <strong>USB stick</strong>. It applies only the files on the stick; everything else stays as it is, so a stick with only <code>classroom.json</code> is enough.</p>
-          <p><strong>Checking it:</strong> Device setup shows the key's fingerprint on its page <em>Device</em> (<em>School key</em>). It is the same fingerprint the editor shows under the key; on a device without the file it says <em>Not set up</em>.</p>
-          <p><strong>A new key</strong> (for example after a stick was lost): generate it, put it on the sticks and read it on every device. Until a device has read the new key, the app of a device with the new key does not reach it.</p>
+          <p><strong>At installation:</strong> with <code>classroom.json</code> on the stick, every device installed from this stick has the key.</p>
+          <p><strong>Devices that are already installed:</strong> sign in as <code>admin</code> and open <strong>Device setup</strong>. Plug in the stick and click <strong>Apply</strong> on the page <strong>USB stick</strong>. The device applies only the files on the stick. Everything else stays. A stick with only <code>classroom.json</code> is enough.</p>
+          <p><strong>Checking it:</strong> Device setup shows the key's fingerprint on the page <em>Device</em> under <em>School key</em>. The editor shows the same fingerprint under the key. On a device without the file it says <em>Not set up</em>.</p>
+          <p><strong>A new key</strong>, for example after a stick was lost: generate the key, put it on the sticks and apply it on every device. The app of a device with the new key does not reach a device with the old key.</p>
         </div>
       </div>
     </section>
@@ -133,8 +133,8 @@
           <h2 id="more-2-title">The teacher PC and who may open the app</h2>
         </div>
         <div class="card prose">
-          <p>The <strong>teacher PC</strong> of a room is the device with the switch <strong>Lehrerrechner</strong> on the page <em>Device</em> of Device setup (then press <em>Apply</em>), or with <code>"role": "teacher"</code> in <a href="../device/"><code>device.json</code></a> on a stick for that one device. On the teacher PC the app <em>Klassenraum</em> opens <strong>without a password</strong>, and the teacher PC itself does not appear among the devices.</p>
-          <p>On <strong>every other device</strong> with the school key the app asks for the <strong>admin password</strong>, every time; nothing is remembered. Devices without <code>classroom.json</code> have no app <em>Klassenraum</em>, are not announced in the network and cannot be reached.</p>
+          <p>A device becomes the <strong>teacher PC</strong> of its room when the switch <strong>Teacher PC</strong> is on, on the page <em>Device</em> of Device setup. Then click <em>Apply</em>. <code>"role": "teacher"</code> in <a href="../device/"><code>device.json</code></a> on a stick for that one device does the same. On the teacher PC the app <em>Classroom</em> opens <strong>without a password</strong>. The teacher PC itself has no tile.</p>
+          <p>On <strong>every other device</strong> with the school key the app asks for the <strong>admin password</strong> every time. The device does not remember it. A device without <code>classroom.json</code> has no app <em>Classroom</em>, does not announce itself in the network and cannot be reached.</p>
         </div>
       </div>
     </section>
@@ -145,9 +145,9 @@
           <h2 id="more-3-title">With a school server</h2>
         </div>
         <div class="card prose">
-          <p>A <a href="../server/">school server</a> changes nothing of the above: every device keeps the school key, and the teacher PC and the admin password work as before, also while the server is off. Put <code>classroom.json</code> on the school server too (on its stick, or the page <em>USB stick</em> of its <em>Device setup</em>).</p>
-          <p>In addition, a <strong>Lehrer:in</strong> who signs in with <em>Meine Dateien</em> on any device of the school gets the permission for <em>Klassenraum</em> on that device without the admin password, until signing out, at the latest until midnight. Schüler:innen get no permission.</p>
-          <p>On the school server, the page <em>Geräte</em> of the app <em>Schulserver</em> switches devices on, restarts them, switches them off and loads updates (<em>Update jetzt laden</em>); a restart or switch-off is announced on the device 60 seconds before. Teacher PCs too, but only these commands.</p>
+          <p>A <a href="../server/">school server</a> changes nothing of the above. Every device keeps the school key. The teacher PC and the admin password work as before, also while the school server is off. Put <code>classroom.json</code> on the school server too. It comes from the stick at installation or later by the page <em>USB stick</em> of its <em>Device setup</em>.</p>
+          <p>With a school server there is one more way. When a <strong>teacher</strong> signs in to <em>My files</em> on a device of the school, <em>Classroom</em> opens on that device without the admin password. This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>
+          <p>On the school server the page <em>Devices</em> of the app <em>School server</em> has the commands <em>Switch on</em>, <em>Restart</em>, <em>Switch off</em> and <em>Load update now</em>. Before a restart and before switching off the device shows a notice for 60 seconds. The commands also work for teacher PCs. Teacher PCs accept no other commands.</p>
         </div>
       </div>
     </section>
@@ -170,7 +170,7 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="classroom.json">
-          <div><dt><code>private_key</code> <span class="type">text</span></dt><dd>The school key: an Ed25519 private key in OpenSSH's format without a passphrase, the text from <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> to <code>-----END OPENSSH PRIVATE KEY-----</code> with <code>\n</code> for the line ends. <strong>Generate key</strong> in the editor writes it; not the example value <code>generate-me</code>. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>private_key</code> <span class="type">text</span></dt><dd>The school key: an Ed25519 private key in OpenSSH's format without a passphrase, the text from <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> to <code>-----END OPENSSH PRIVATE KEY-----</code> with <code>\n</code> for the line ends. <strong>Generate key</strong> in the editor writes it. The example value <code>generate-me</code> is refused. <span class="default">Default: required</span></dd></div>
         </dl>
       </div>
     </section>
@@ -186,7 +186,7 @@
   &quot;private_key&quot;: &quot;generate-me&quot;
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
+        <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="classroom"></div>
       </div>
     </section>

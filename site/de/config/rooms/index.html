@@ -105,9 +105,9 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Der Installer zeigt die Räume aus <code>rooms.json</code> über der Frage nach dem Raum an; der Raum wird weiterhin eingetippt. Ein Gerät in einem Raum der Liste bekommt die Drucker dieses Raums, den ersten als Standarddrucker. Ein Gerät in jedem anderen Raum bekommt <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.</p>
-          <p><strong>Sobald die Datei Drucker nennt, suchen die Geräte nicht mehr im Netz nach Druckern</strong>, auch in einem Raum ohne Drucker. Ohne Drucker in der Datei erscheint jeder Drucker, der sich im Netz meldet.</p>
-          <p class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt; Drucker werden im Netz automatisch gefunden.</p>
+          <p>Der Installer zeigt die Räume aus <code>rooms.json</code> über der Frage nach dem Raum. Der Raum wird trotzdem eingetippt. Ein Gerät in einem Raum der Liste bekommt die Drucker dieses Raums. Der erste ist sein Standarddrucker. Ein Gerät in einem anderen Raum bekommt die Drucker aus <code>default_printers</code>. Ein Drucker kann zu mehreren Räumen gehören.</p>
+          <p><strong>Nennt die Datei Drucker, suchen die Geräte nicht mehr im Netzwerk nach Druckern.</strong> Das gilt auch in einem Raum ohne Drucker. Nennt die Datei keinen Drucker, erscheint jeder Drucker, der sich im Netzwerk meldet.</p>
+          <p class="without"><b>Ohne die Datei:</b> Der Raum wird bei der Installation eingetippt. Die Geräte finden Drucker im Netzwerk von selbst.</p>
         </div>
       </div>
     </section>
@@ -118,10 +118,10 @@
           <h2 id="more-1-title">Die Adresse des Druckers</h2>
         </div>
         <div class="card prose">
-          <p>Jeder Drucker muss treiberlos drucken können (IPP Everywhere, AirPrint oder Mopria); das kann fast jeder Netzwerkdrucker seit etwa 2015.</p>
+          <p>Jeder Drucker muss ohne Treiber drucken können (IPP Everywhere, AirPrint oder Mopria). Das kann fast jeder Netzwerkdrucker seit etwa 2015.</p>
           <p><strong>Der Drucker hat eine feste IP-Adresse:</strong> <code>ipp://192.168.10.25/ipp/print</code>.</p>
-          <p><strong>Er hat keine feste IP-Adresse:</strong> seinen Bonjour-Namen verwenden, also den Namen, mit dem sich der Drucker im Netz meldet. Er steht auf der Netzwerk-Statusseite des Druckers (über das Menü des Druckers ausdrucken). Dahinter kommt <code>.local</code>: Aus dem Namen <code>hp-lehrerzimmer</code> wird <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour-Namen funktionieren nur, wenn Drucker und Geräte im selben Netzwerksegment sind.</p>
-          <p>Im <a href="#editor">Editor auf dieser Seite</a> nur die IP-Adresse oder den Bonjour-Namen eintippen; er setzt die Adresse zusammen.</p>
+          <p><strong>Der Drucker hat keine feste IP-Adresse:</strong> Dann seinen Bonjour-Namen verwenden. Mit diesem Namen meldet sich der Drucker im Netzwerk. Er steht auf der Netzwerk-Statusseite, die sich über das Menü des Druckers ausdrucken lässt. An den Namen <code>.local</code> anhängen. Aus <code>hp-lehrerzimmer</code> wird <code>ipp://hp-lehrerzimmer.local/ipp/print</code>. Bonjour-Namen funktionieren nur, wenn Drucker und Geräte im selben Netzwerksegment sind.</p>
+          <p>Im <a href="#editor">Editor auf dieser Seite</a> nur die IP-Adresse oder den Bonjour-Namen eintippen. Der Editor setzt die Adresse zusammen.</p>
         </div>
       </div>
     </section>
@@ -150,9 +150,9 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="rooms.json">
-          <div><dt><code>rooms[].name</code> <span class="type">Text</span></dt><dd>Der Raum wie im Gerätenamen: Buchstaben a-z und Ziffern; eindeutig. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-          <div><dt><code>rooms[].printers</code> <span class="type">Liste von Druckernamen</span></dt><dd>Die Drucker des Raums; der erste ist der Standarddrucker. Jeder muss in <code>printers</code> stehen. <span class="default">Voreinstellung: kein Drucker</span></dd></div>
-          <div><dt><code>printers[].name</code> <span class="type">Text</span></dt><dd>Name der Warteschlange: Buchstaben, Ziffern, <code>-</code>, <code>_</code>, <code>.</code>, keine Leerzeichen; eindeutig. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>rooms[].name</code> <span class="type">Text</span></dt><dd>Der Raum wie im Gerätenamen: Buchstaben a-z und Ziffern. Jeder Name nur einmal. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>rooms[].printers</code> <span class="type">Liste von Druckernamen</span></dt><dd>Die Drucker des Raums. Der erste ist der Standarddrucker. Jeder muss in <code>printers</code> stehen. <span class="default">Voreinstellung: kein Drucker</span></dd></div>
+          <div><dt><code>printers[].name</code> <span class="type">Text</span></dt><dd>Name der Warteschlange: Buchstaben, Ziffern, <code>-</code>, <code>_</code>, <code>.</code>, keine Leerzeichen. Jeder Name nur einmal. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>printers[].uri</code> <span class="type">Text</span></dt><dd><code>ipp://</code>- oder <code>ipps://</code>-Adresse des Druckers, mit seiner IP-Adresse oder seinem <code>.local</code>-Namen. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>printers[].description</code> <span class="type">Text</span></dt><dd>Name in den Druckdialogen. <span class="default">Voreinstellung: der Name der Warteschlange</span></dd></div>
           <div><dt><code>printers[].location</code> <span class="type">Text</span></dt><dd>Standort in den Druckdialogen. <span class="default">Voreinstellung: leer</span></dd></div>
@@ -192,7 +192,7 @@
   &quot;default_printers&quot;: [&quot;Staff-Room&quot;]
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="rooms"></div>
       </div>
     </section>

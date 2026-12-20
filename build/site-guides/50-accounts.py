@@ -8,8 +8,9 @@ PAGE = {
         "Konten auf dem Schulserver von Goldfish OS: anlegen oder aus einer CSV-Datei importieren, Erstpasswörter als Liste, die erste Anmeldung und Passwort neu setzen durch Lehrer:innen.",
         "Accounts on the school server of Goldfish OS: create them or import a CSV file, first passwords as a list, the first sign-in, and teachers resetting a password."),
     "h1": ("Konten und <em>Passwörter</em>.", "Accounts and <em>passwords</em>."),
-    "lead": ("Der Schulserver führt die Konten der Schule selbst. Schüler:innen und Lehrer:innen melden sich damit an jedem Gerät bei ihren Dateien an.",
-             "The school server keeps the school's accounts itself. Pupils and teachers use them on any device to sign in to their files."),
+    "lead": (
+        "Der Schulserver führt die Konten der Schule. Mit ihrem Konto melden sich Schüler:innen und Lehrer:innen an jedem Gerät in Meine Dateien an.",
+        "The school server keeps the school's accounts. With their account pupils and teachers sign in to My files on any device."),
     "sections": [
         {
             "id": "admin", "eyebrow": ("Für Admins", "For admins"),
@@ -18,8 +19,8 @@ PAGE = {
                 {
                     "id": "import", "title": ("Eine Liste importieren", "Import a list"),
                     "text": (
-                        "<p>In der App <strong>Schulserver</strong>, Seite <em>Konten</em>, auf <em>Importieren</em> klicken und eine CSV-Datei wählen: Spalten <code>vorname</code>, <code>nachname</code>, <code>rolle</code>, dazu nach Wunsch <code>klasse</code> und <code>gruppen</code>.</p>\n<p>Die Vorschau zeigt, wer neu ist und was sich ändert. Erst <em>Übernehmen</em> legt die Konten an.</p>",
-                        "<p>In the app <strong>Schulserver</strong>, page <em>Konten</em> (accounts), click <em>Importieren</em> and choose a CSV file: columns <code>vorname</code>, <code>nachname</code>, <code>rolle</code>, and if wanted <code>klasse</code> and <code>gruppen</code>.</p>\n<p>The preview shows who is new and what changes. Only <em>Übernehmen</em> (apply) creates the accounts.</p>"),
+                        "<p>In der App <strong>Schulserver</strong> die Seite <em>Konten</em> öffnen. Auf <em>Importieren</em> klicken und eine CSV-Datei wählen. Die Datei braucht die Spalten <code>vorname</code>, <code>nachname</code> und <code>rolle</code>. Die Spalten <code>klasse</code> und <code>gruppen</code> sind freiwillig.</p>\n<p>Die Vorschau zeigt, wer neu ist und was sich ändert. Erst <em>Übernehmen</em> legt die Konten an.</p>",
+                        "<p>In the app <strong>School server</strong> (Schulserver) open the page <em>Konten</em> (accounts). Click <em>Importieren</em> and choose a CSV file. The file needs the columns <code>vorname</code>, <code>nachname</code> and <code>rolle</code>. The columns <code>klasse</code> and <code>gruppen</code> are optional.</p>\n<p>The preview shows who is new and what changes. Only <em>Apply</em> (Übernehmen) creates the accounts.</p>"),
                     "shots": [{
                         "img": "accounts-import", "src": "app-konten-import", "crop": ["window", 200, 0, 790, 560],
                         "alt": ("Dialog Konten importieren: die gewählte Datei, drei Zahlen für neu, geändert und nicht mehr in der Quelle, darunter fünf neue Konten mit Rolle und Klasse.",
@@ -30,8 +31,8 @@ PAGE = {
                 {
                     "id": "list", "title": ("Die Konten der Schule", "The school's accounts"),
                     "text": (
-                        "<p>Die Seite <em>Konten</em> zeigt alle mit Benutzername, Rolle und Gruppen. <em>Konto anlegen</em> legt ein einzelnes Konto von Hand an.</p>\n<p>Fehlt jemand beim nächsten Import, bleibt das Konto, wird gesperrt oder gelöscht: Das wählt der Admin in der Vorschau.</p>",
-                        "<p>The page <em>Konten</em> shows all of them with username, role and groups. <em>Konto anlegen</em> creates a single account by hand.</p>\n<p>If someone is missing from the next import, the account stays, is locked or is deleted: the admin chooses in the preview.</p>"),
+                        "<p>Die Seite <em>Konten</em> zeigt alle Konten mit Benutzername, Rolle und Gruppen. <em>Konto anlegen</em> legt ein einzelnes Konto an.</p>\n<p>Fehlt ein Konto beim nächsten Import, wählt der Admin in der Vorschau: behalten, sperren oder löschen.</p>",
+                        "<p>The page <em>Konten</em> shows all accounts with username, role and groups. <em>Konto anlegen</em> creates a single account.</p>\n<p>If an account is missing from the next import, the admin chooses in the preview: keep, lock or delete.</p>"),
                     "shots": [{
                         "img": "accounts", "src": "app-konten", "crop": ["window", 260, 0, 920, 360],
                         "alt": ("Die App Schulserver, Seite Konten: fünf Konten mit Name, Benutzername, Rolle und Gruppen, darüber die Knöpfe Konto anlegen, Importieren und Passwortliste.",
@@ -42,8 +43,8 @@ PAGE = {
                 {
                     "id": "passwords", "title": ("Die Passwortliste austeilen", "Hand out the password list"),
                     "text": (
-                        "<p><em>Passwortliste</em> zeigt die Erstpasswörter, für die ganze Schule oder eine Klasse, zum Drucken oder als CSV-Datei.</p>\n<p>Ein Erstpasswort ist ein deutsches Wort und gilt für genau eine Anmeldung.</p>",
-                        "<p><em>Passwortliste</em> shows the first passwords, for the whole school or one class, to print or as a CSV file.</p>\n<p>A first password is one German word and works for exactly one sign-in.</p>"),
+                        "<p>Auf <em>Passwortliste</em> klicken. Die Liste zeigt die Erstpasswörter der ganzen Schule oder einer Klasse. Sie lässt sich drucken oder als CSV-Datei speichern.</p>\n<p>Ein Erstpasswort ist ein deutsches Wort. Es gilt für genau eine Anmeldung.</p>",
+                        "<p>Click <em>Passwortliste</em>. The list shows the first passwords of the whole school or of one class. You can print it or save it as a CSV file.</p>\n<p>A first password is one German word. It works for exactly one sign-in.</p>"),
                     "shots": [{
                         "img": "password-list", "src": "app-passwortliste", "crop": ["window", 190, 0, 800, 420],
                         "alt": ("Dialog Passwortliste: Auswahl Ganze Schule, darunter fünf Konten mit Name, Benutzername, Gruppe und Erstpasswort, oben die Knöpfe Als CSV exportieren und Drucken.",
@@ -61,37 +62,37 @@ PAGE = {
                 {
                     "id": "first", "title": ("Mit dem Erstpasswort anmelden", "Sign in with the first password"),
                     "text": (
-                        "<p>Auf einem verbundenen Gerät <strong>Meine Dateien</strong> öffnen, Benutzername und Erstpasswort eingeben.</p>",
-                        "<p>On a connected device open <strong>Meine Dateien</strong> (my files), enter the username and the first password.</p>"),
+                        "<p>Auf einem verbundenen Gerät <strong>Meine Dateien</strong> öffnen. Benutzername und Erstpasswort eingeben und auf <em>Anmelden</em> klicken.</p>",
+                        "<p>On a connected device open <strong>My files</strong> (Meine Dateien). Enter the username and the first password and click <em>Sign in</em> (Anmelden).</p>"),
                     "shots": [{
                         "img": "sign-in", "src": "meine-dateien-anmelden", "crop": "window", "narrow": True,
                         "alt": ("Das Fenster Meine Dateien: Melde dich an, um deine Dateien zu holen, Felder für Benutzername und Passwort, die Knöpfe Anmelden und Ohne Anmeldung weiter.",
                                 "The window Meine Dateien: sign in to get your files, fields for username and password, the buttons Anmelden and Ohne Anmeldung weiter."),
-                        "caption": ("Das Fenster <em>Meine Dateien</em>.", "The window <em>Meine Dateien</em>."),
+                        "caption": ("Das Fenster <em>Meine Dateien</em>.", "The window <em>My files</em>."),
                     }],
                 },
                 {
                     "id": "new", "title": ("Ein eigenes Passwort wählen", "Choose a password of your own"),
                     "text": (
-                        "<p>Gleich danach fragt das Fenster nach einem neuen Passwort, zweimal, mindestens 8 Zeichen.</p>",
-                        "<p>Right after that the window asks for a new password, twice, at least 8 characters.</p>"),
+                        "<p>Danach fragt das Fenster nach einem neuen Passwort. Es braucht mindestens 8 Zeichen und wird zweimal eingegeben.</p>",
+                        "<p>After that the window asks for a new password. It needs at least 8 characters and is entered twice.</p>"),
                     "shots": [{
                         "img": "new-password", "src": "meine-dateien-neues-passwort-schueler", "crop": "window", "narrow": True,
                         "alt": ("Das Fenster Meine Dateien: Neues Passwort, zwei Felder, die Knöpfe Passwort speichern und Abbrechen.",
                                 "The window Meine Dateien: Neues Passwort (new password), two fields, the buttons Passwort speichern and Abbrechen."),
-                        "caption": ("<em>Neues Passwort</em>, zweimal.", "<em>Neues Passwort</em>, twice."),
+                        "caption": ("<em>Neues Passwort</em>, zweimal.", "<em>New password</em> (Neues Passwort), twice."),
                     }],
                 },
                 {
                     "id": "change", "title": ("Später ändern", "Change it later"),
                     "text": (
-                        "<p>Im Menü neben der Uhr, beim eigenen Benutzernamen: <em>Passwort ändern</em>.</p>",
-                        "<p>In the menu next to the clock, at your own username: <em>Passwort ändern</em> (change password).</p>"),
+                        "<p>Neben der Uhr auf den eigenen Benutzernamen klicken, dann auf <em>Passwort ändern</em>.</p>",
+                        "<p>Click your username next to the clock, then <em>Change password</em> (Passwort ändern).</p>"),
                     "shots": [{
                         "img": "password-change", "src": "meine-dateien-passwort-aendern", "crop": "window", "narrow": True,
                         "alt": ("Das Fenster Passwort ändern mit den Feldern Altes Passwort, Neues Passwort und Neues Passwort wiederholen und den Knöpfen Abbrechen und Ändern.",
                                 "The window Passwort ändern with the fields Altes Passwort, Neues Passwort and Neues Passwort wiederholen and the buttons Abbrechen and Ändern."),
-                        "caption": ("<em>Passwort ändern</em>.", "<em>Passwort ändern</em>."),
+                        "caption": ("<em>Passwort ändern</em>.", "<em>Change password</em>."),
                     }],
                 },
             ],
@@ -103,8 +104,8 @@ PAGE = {
                 {
                     "id": "reset", "title": ("Passwort neu setzen", "Reset the password"),
                     "text": (
-                        "<p>Als Lehrer:in in <em>Meine Dateien</em> anmelden und die App <strong>Schulserver</strong> öffnen: Sie zeigt nur die Schüler:innen, die eigenen Gruppen zuerst.</p>\n<p><em>Passwort neu setzen</em> zeigt ein neues Wort. Es gilt für eine Anmeldung, bis Mitternacht.</p>",
-                        "<p>Sign in to <em>Meine Dateien</em> as a teacher and open the app <strong>Schulserver</strong>: it shows only the pupils, your own groups first.</p>\n<p><em>Passwort neu setzen</em> (reset password) shows a new word. It works for one sign-in, until midnight.</p>"),
+                        "<p>Als Lehrer:in in <em>Meine Dateien</em> anmelden und die App <strong>Schulserver</strong> öffnen. Sie zeigt nur die Schüler:innen, die eigenen Gruppen zuerst.</p>\n<p>Neben dem Namen auf <em>Passwort neu setzen</em> klicken. Die App zeigt ein neues Passwort. Es gilt für eine Anmeldung und nur bis Mitternacht.</p>",
+                        "<p>Sign in to <em>My files</em> as a teacher and open the app <strong>School server</strong>. It shows only the pupils, your own groups first.</p>\n<p>Click <em>Passwort neu setzen</em> (reset password) next to the name. The app shows a new password. It works for one sign-in and only until midnight.</p>"),
                     "shots": [{
                         "img": "teacher-mode", "src": "app-lehrermodus", "crop": ["window", 0, 0, 900, 460],
                         "alt": ("Die App Schulserver für Lehrer:innen: eine Liste der Schüler:innen mit je einem Knopf Passwort neu setzen, davor ein Dialog mit dem neuen Passwort für eine Schülerin, gültig für eine Anmeldung bis heute Mitternacht.",
@@ -114,8 +115,8 @@ PAGE = {
                 },
             ],
             "callout": (
-                "<p>Fünf falsche Passwörter sperren ein Konto für fünf Minuten, nur auf diesem Gerät. Ein neu gesetztes Passwort hebt die Sperre sofort auf. Jedes Neusetzen wird auf dem Server protokolliert.</p>",
-                "<p>Five wrong passwords block an account for five minutes, on that device only. A reset password lifts the block at once. Every reset is logged on the server.</p>"),
+                "<p>Nach fünf falschen Passwörtern ist das Konto auf diesem Gerät fünf Minuten gesperrt. Ein neu gesetztes Passwort hebt die Sperre sofort auf. Der Schulserver protokolliert jedes Neusetzen.</p>",
+                "<p>After five wrong passwords the account is blocked on that device for five minutes. A reset password lifts the block at once. The school server logs every reset.</p>"),
         },
     ],
 }

@@ -105,8 +105,8 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>The device is named <code>&lt;room&gt;-&lt;number&gt;</code>, for example <code>r204-07</code>. With <code>device.json</code> on the stick the installer takes room and number from the file and asks nothing.</p>
-          <p><strong>Use it only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out: the installer then asks for room and number on every device, and with <a href="../rooms/"><code>rooms.json</code></a> it shows the school's rooms above the question.</p>
+          <p>Every device is named <code>&lt;room&gt;-&lt;number&gt;</code>, for example <code>r204-07</code>. With <code>device.json</code> on the stick the installer takes room and number from the file and does not ask for them.</p>
+          <p><strong>Use the file only on a stick for one single device.</strong> Every device installed from that stick gets the same name. For a whole room, leave the file out. The installer then asks for room and number on every device. With <a href="../rooms/"><code>rooms.json</code></a> it shows the school's rooms above the question.</p>
           <p class="without"><b>Without the file:</b> The installer asks for room and number on every device.</p>
         </div>
       </div>
@@ -131,12 +131,12 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="device.json">
-          <div><dt><code>room</code> <span class="type">text</span></dt><dd>Letters a-z and digits; upper case becomes lower case. <span class="default">Default: required</span></dd></div>
-          <div><dt><code>number</code> <span class="type">text</span></dt><dd>Letters a-z and digits; room and number together at most 62 characters. <span class="default">Default: required</span></dd></div>
-          <div><dt><code>role</code> <span class="type">text</span></dt><dd><code>"teacher"</code> makes the device the teacher PC of its room: there the app <em>Klassenraum</em> of the <a href="../../classroom/">classroom management</a> opens without a password, and the device is not shown in it. <code>"pupil"</code> for every other device. Easier for a device that is already installed: the switch <em>Lehrerrechner</em> in Device setup. <span class="default">Default: <code>"pupil"</code></span></dd></div>
-          <div><dt><code>server</code> <span class="type">true/false</span></dt><dd><code>true</code> makes the device the <a href="../server/">school server</a>, <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. Easier: the switch <em>Schulserver</em> on the page <em>Server</em> of Device setup. <span class="default">Default: the name in <code>server.json</code></span></dd></div>
-          <div><dt><code>cache</code> <span class="type">true/false</span></dt><dd><code>true</code> gives the device the role cache (switch <em>Updates zwischenspeichern</em> in Device setup): it keeps the system image and the apps for the other devices, which use the cache of their own room first, then another, then the internet. Only the cache device then needs the <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter">hosts of the system and the apps</a> through a web filter; the other devices need none of them. <a href="../../server/cache/">Cache updates, step by step</a>. <span class="default">Default: <code>false</code></span></dd></div>
-          <div><dt><code>login</code> <span class="type">text</span></dt><dd>What the device shows at the start. <code>"automatic"</code> signs the shared account <em>Schule</em> in automatically. <code>"screen"</code> shows the login screen instead: a click on <em>Schule</em> signs in without a password, the admin account and accounts the school added ask for their password. Easier for a device that is already installed: <em>At the start</em> in Device setup. <span class="default">Default: <code>"automatic"</code></span></dd></div>
+          <div><dt><code>room</code> <span class="type">text</span></dt><dd>Letters a-z and digits. Upper case becomes lower case. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>number</code> <span class="type">text</span></dt><dd>Letters a-z and digits. Room and number together have at most 62 characters. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>role</code> <span class="type">text</span></dt><dd><code>"teacher"</code> makes the device the teacher PC of its room. There the app <em>Classroom</em> of the <a href="../../classroom/">classroom management</a> opens without a password, and the device has no tile in it. <code>"pupil"</code> is for every other device. The switch <em>Teacher PC</em> in Device setup does the same. <span class="default">Default: <code>"pupil"</code></span></dd></div>
+          <div><dt><code>server</code> <span class="type">true/false</span></dt><dd><code>true</code> makes the device the <a href="../server/">school server</a>. <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. The switch <em>School server</em> on the page <em>Server</em> of Device setup does the same. <span class="default">Default: the name in <code>server.json</code></span></dd></div>
+          <div><dt><code>cache</code> <span class="type">true/false</span></dt><dd><code>true</code> makes the device a cache. It keeps the system image and the apps ready for the other devices. The other devices ask the cache of their own room first, then another one and last the internet. A web filter then has to let the <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter">hosts of the system and the apps</a> through only for the cache device. The switch <em>Cache updates</em> in Device setup does the same. <a href="../../server/cache/">Cache updates, step by step</a>. <span class="default">Default: <code>false</code></span></dd></div>
+          <div><dt><code>login</code> <span class="type">text</span></dt><dd>What the device shows at the start. <code>"automatic"</code> signs the shared account <em>Schule</em> in by itself. <code>"screen"</code> shows the login screen. There a click on <em>Schule</em> signs in without a password. The account <code>admin</code> and accounts the school added ask for their password. <em>At the start</em> in Device setup does the same. <span class="default">Default: <code>"automatic"</code></span></dd></div>
         </dl>
       </div>
     </section>
@@ -153,7 +153,7 @@
   &quot;number&quot;: &quot;07&quot;
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
+        <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="device"></div>
       </div>
     </section>

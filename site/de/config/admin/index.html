@@ -105,8 +105,8 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p><code>password</code> ist das Passwort des Kontos <code>admin</code> (das das Gerät verändern darf) und des Bootmenüs.</p>
-          <p>Es wird auf dem Gerät nie als Datei gespeichert, nie angezeigt und nie protokolliert. Es steht nur auf diesem Stick: <strong>den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.</p>
+          <p><code>password</code> ist das Passwort des Kontos <code>admin</code> und des Bootmenüs. Nur das Konto <code>admin</code> darf das Gerät verändern.</p>
+          <p>Das Gerät speichert das Passwort nie als Datei, zeigt es nie an und protokolliert es nie. Es steht nur auf diesem Stick. <strong>Den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.</p>
           <p class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.</p>
         </div>
       </div>
@@ -130,7 +130,7 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="admin.json">
-          <div><dt><code>password</code> <span class="type">Text</span></dt><dd>Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>); nicht der Beispielwert <code>change-me</code>. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>password</code> <span class="type">Text</span></dt><dd>Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>). Der Beispielwert <code>change-me</code> wird abgelehnt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
         </dl>
       </div>
     </section>
@@ -146,7 +146,7 @@
   &quot;password&quot;: &quot;change-me&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="admin"></div>
       </div>
     </section>

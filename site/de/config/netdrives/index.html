@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>netdrives.json – Netzlaufwerke für „Meine Dateien“ – Goldfish OS</title>
-  <meta name="description" content="Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.">
+  <meta name="description" content="Die Laufwerke eines Dateiservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/netdrives/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/netdrives/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/netdrives/">
@@ -44,7 +44,7 @@
 
     <div class="wrap page-hero">
       <h1><code>netdrives.json</code> Netzlaufwerke für „Meine Dateien“</h1>
-      <p class="lead">Die Laufwerke des Schulservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.</p>
+      <p class="lead">Die Laufwerke eines Dateiservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -105,9 +105,9 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Mit dieser Datei öffnet sich zu Beginn der Sitzung ein kleines Fenster <strong>Meine Dateien</strong>. Schüler:innen und Lehrkräfte geben Benutzername und Passwort ein und drücken <em>Anmelden</em>: Die Laufwerke erscheinen in Dateien und in den Dateidialogen der Apps (LibreOffice speichert direkt darauf), bis sie neben der Uhr <em>Abmelden</em> drücken oder das Gerät neu startet. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.</p>
-          <p>Die Datei nennt unter <code>services</code> die Dienste (ein Schulserver, eine Cloud); jeder hat einen Namen und seine Laufwerke.</p>
-          <p class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke; das Fenster startet nicht.</p>
+          <p>Mit dieser Datei öffnet sich zu Beginn der Sitzung das Fenster <strong>Meine Dateien</strong>. Schüler:innen und Lehrer:innen geben Benutzername und Passwort ein und klicken auf <em>Anmelden</em>. Danach stehen die Laufwerke in <em>Dateien</em> und in den Dateidialogen der Apps. LibreOffice speichert direkt darauf. Die Laufwerke bleiben bis zum Klick auf <em>Abmelden</em> neben der Uhr oder bis zum Neustart des Geräts. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.</p>
+          <p>Die Datei nennt unter <code>services</code> die Dienste, zum Beispiel einen Dateiserver oder eine Cloud. Jeder Dienst hat einen Namen und seine Laufwerke.</p>
+          <p class="without"><b>Ohne die Datei:</b> Keine Netzlaufwerke. Das Fenster öffnet sich nicht.</p>
         </div>
       </div>
     </section>
@@ -118,11 +118,11 @@
           <h2 id="more-1-title">Typische Fälle</h2>
         </div>
         <div class="card prose">
-          <p><strong>Windows-Schulserver (SMB).</strong> <code>smb://server.schule.example/{user}$</code> für das Home-Laufwerk jedes Benutzers (<code>{user}</code> wird durch den eingegebenen Benutzernamen ersetzt), <code>smb://server.schule.example/tausch</code> für eine Freigabe aller. Die Windows-Domäne gehört in <code>domain</code>.</p>
-          <p><strong>Das <code>$</code> am Ende</strong> gehört zum Namen der Freigabe, wie Windows-Dateiserver ihn verwenden: Eine Freigabe, deren Name auf <code>$</code> endet, ist versteckt; sie erscheint nicht, wenn man den Server durchsucht, öffnet sich aber über ihren genauen Namen. Home-Laufwerke werden oft so unter dem Benutzernamen freigegeben. Dann wird aus <code>smb://server.schule.example/{user}$</code> bei der Anmeldung von anna.muster <code>smb://server.schule.example/anna.muster$</code>. Liegen alle Home-Laufwerke stattdessen in einer versteckten Freigabe, zum Beispiel <code>home$</code>, lautet die Adresse <code>smb://server.schule.example/home$/{user}</code>.</p>
-          <p><strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; der Benutzername ist die LernSax-E-Mail-Adresse. Löschen über WebDAV ist in LernSax zunächst aus und lässt sich in den Einstellungen jeder Dateiablage erlauben.</p>
+          <p><strong>Windows-Dateiserver (SMB).</strong> <code>smb://server.schule.example/{user}$</code> ist das Home-Laufwerk jeder Person. <code>{user}</code> wird durch den eingegebenen Benutzernamen ersetzt. <code>smb://server.schule.example/tausch</code> ist eine Freigabe für alle. Die Windows-Domäne gehört in <code>domain</code>.</p>
+          <p><strong>Das <code>$</code> am Ende</strong> gehört zum Namen der Freigabe. Auf einem Windows-Dateiserver ist eine Freigabe mit <code>$</code> am Ende versteckt. Sie erscheint nicht in der Liste des Servers, öffnet sich aber über ihren genauen Namen. Home-Laufwerke sind oft so unter dem Benutzernamen freigegeben. Meldet sich anna.muster an, wird aus <code>smb://server.schule.example/{user}$</code> die Adresse <code>smb://server.schule.example/anna.muster$</code>. Liegen alle Home-Laufwerke in einer versteckten Freigabe, zum Beispiel <code>home$</code>, lautet die Adresse <code>smb://server.schule.example/home$/{user}</code>.</p>
+          <p><strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>. Der Benutzername ist die LernSax-E-Mail-Adresse. Löschen über WebDAV ist in LernSax zunächst ausgeschaltet. Es lässt sich in den Einstellungen jeder Dateiablage erlauben.</p>
           <p><strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Konten mit Zwei-Faktor-Anmeldung brauchen ein App-Passwort (Nextcloud: <em>Einstellungen, Sicherheit, Geräte &amp; Sitzungen</em>).</p>
-          <p><code>davs://</code> ist verschlüsselt; <code>dav://</code> nicht und gehört nur ins Schulnetz.</p>
+          <p><code>davs://</code> ist verschlüsselt. <code>dav://</code> ist es nicht und gehört nur ins Netzwerk der Schule.</p>
         </div>
       </div>
     </section>
@@ -152,10 +152,10 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="netdrives.json">
-          <div><dt><code>services[].name</code> <span class="type">Text</span></dt><dd>Name des Servers im Fenster. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>services[].name</code> <span class="type">Text</span></dt><dd>Name des Dienstes im Fenster. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>services[].domain</code> <span class="type">Text</span></dt><dd>Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>). <span class="default">Voreinstellung: keine</span></dd></div>
           <div><dt><code>services[].drives[].name</code> <span class="type">Text</span></dt><dd>Name des Laufwerks. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-          <div><dt><code>services[].drives[].url</code> <span class="type">Text</span></dt><dd><code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse; <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>services[].drives[].url</code> <span class="type">Text</span></dt><dd><code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse. <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
         </dl>
       </div>
     </section>
@@ -186,7 +186,7 @@
   ]
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="netdrives"></div>
       </div>
     </section>

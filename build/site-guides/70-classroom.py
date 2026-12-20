@@ -1,44 +1,48 @@
 PAGE = {
     "path": "server/classroom/", "order": 70,
     "nav": ("Klassenraum mit Anmeldung, Geräte schalten", "Classroom by sign-in, switching devices"),
-    "summary": ("Lehrer:innen öffnen Klassenraum mit ihrer Anmeldung, ohne Admin-Passwort. Der Admin schaltet Geräte aus der Liste ein und aus.",
-                "Teachers open the classroom management with their sign-in, without the admin password. The admin switches devices on and off from the list."),
+    "summary": (
+        "Lehrer:innen öffnen Klassenraum mit ihrer Anmeldung, ohne Admin-Passwort. Der Admin schaltet Geräte in der Geräteliste ein und aus.",
+        "Teachers open the app Classroom with their sign-in, without the admin password. The admin switches devices on and off in the device list."),
     "title": ("Klassenraum mit Anmeldung und Geräte schalten – Goldfish OS", "Classroom by sign-in and switching devices – Goldfish OS"),
     "description": (
-        "Mit dem Schulserver von Goldfish OS öffnen Lehrer:innen die App Klassenraum mit ihrer Anmeldung, und der Admin schaltet Geräte aus der Geräteliste ein, aus oder startet sie neu.",
-        "With the school server of Goldfish OS teachers open the app Klassenraum with their sign-in, and the admin switches devices on and off or restarts them from the device list."),
+        "Mit dem Schulserver von Goldfish OS öffnen Lehrer:innen die App Klassenraum mit ihrer Anmeldung. Der Admin schaltet Geräte in der Geräteliste ein und aus oder startet sie neu.",
+        "With the school server of Goldfish OS teachers open the app Classroom with their sign-in. The admin switches devices on and off or restarts them in the device list."),
     "h1": ("Klassenraum <em>mit Anmeldung</em>.", "Classroom <em>by sign-in</em>."),
-    "lead": ("Mit einem Schulserver bleibt der Schulschlüssel auf dem Server. Lehrer:innen brauchen kein Admin-Passwort mehr, und der Admin schaltet die Geräte vom Schreibtisch aus.",
-             "With a school server the school key stays on the server. Teachers no longer need the admin password, and the admin switches the devices from the desk."),
+    "lead": (
+        "Mit einem Schulserver öffnen Lehrer:innen die App Klassenraum mit ihrer Anmeldung, ohne Admin-Passwort. Der Admin schaltet Geräte in der Geräteliste ein und aus.",
+        "With a school server teachers open the app Classroom with their sign-in, without the admin password. The admin switches devices on and off in the device list."),
     "sections": [
         {
             "id": "teachers", "eyebrow": ("Im Unterricht", "In the lesson"),
             "heading": ("Klassenraum für Lehrer:innen", "The classroom app for teachers"),
             "steps": [
                 {
-                    "id": "key", "title": ("Den Schulschlüssel auf den Server", "The school key onto the server"),
+                    "id": "key", "title": (
+                                     "Den Schulschlüssel auf den Schulserver bringen",
+                                     "Bring the school key onto the school server"),
                     "tag": ("Admin, einmal", "Admin, once"),
                     "text": (
-                        "<p><a href=\"{home}config/classroom/\"><code>classroom.json</code></a> auf dem Schulserver übernehmen (<em>Geräte-Einrichtung</em>, Seite <em>USB-Stick</em>). Die anderen Geräte bekommen vom Server, was sie brauchen; der Schlüssel selbst bleibt dort.</p>",
-                        "<p>Read <a href=\"{home}config/classroom/\"><code>classroom.json</code></a> on the school server (<em>Device setup</em>, page <em>USB-Stick</em>). The other devices get what they need from the server; the key itself stays there.</p>"),
+                        "<p>Den Stick mit <a href=\"{home}config/classroom/\"><code>classroom.json</code></a> am Schulserver einstecken. In der <em>Geräte-Einrichtung</em> auf der Seite <em>USB-Stick</em> auf <em>Übernehmen</em> klicken.</p>\n<p>Jedes Gerät behält den Schulschlüssel. Lehrerrechner und Admin-Passwort öffnen Klassenraum deshalb auch, wenn der Schulserver ausgeschaltet ist. Der Schulserver ergänzt nur die Anmeldung für Lehrer:innen.</p>",
+                        "<p>Plug the stick with <a href=\"{home}config/classroom/\"><code>classroom.json</code></a> into the school server. In <em>Device setup</em> click <em>Apply</em> (Übernehmen) on the page <em>USB stick</em> (USB-Stick).</p>\n<p>Every device keeps the school key. So the teacher PC and the admin password open Classroom also while the school server is off. The school server only adds the sign-in for teachers.</p>"),
                 },
                 {
-                    "id": "open", "title": ("Anmelden, Klassenraum öffnen", "Sign in, open Klassenraum"),
+                    "id": "open", "title": ("Anmelden, Klassenraum öffnen", "Sign in, open Classroom"),
                     "text": (
-                        "<p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden, dann <strong>Klassenraum</strong> öffnen: Die Bildschirme des Raums erscheinen, ohne Admin-Passwort.</p>\n<p>Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen bekommen die Berechtigung nie.</p>",
-                        "<p>Sign in to <strong>Meine Dateien</strong> as a teacher, then open <strong>Klassenraum</strong>: the screens of the room appear, without the admin password.</p>\n<p>This holds until sign-out, at most until midnight. Pupils never get the permission.</p>"),
+                        "<p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden und <strong>Klassenraum</strong> öffnen. Die App zeigt die Bildschirme des Raums und fragt nicht nach dem Admin-Passwort.</p>\n<p>Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.</p>",
+                        "<p>Sign in to <strong>My files</strong> (Meine Dateien) as a teacher and open <strong>Classroom</strong> (Klassenraum). The app shows the screens of the room and does not ask for the admin password.</p>\n<p>This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>"),
                     "shots": [{
                         "img": "classroom-teacher", "src": "klassenraum-lehrerin", "crop": ["window", 0, 0, 1180, 270],
                         "alt": ("Die App Klassenraum auf dem Gerät einer angemeldeten Lehrerin: die Bildschirme zweier Geräte des Raums r12, oben die Knöpfe Alle entsperren und Alle sperren.",
-                                "The app Klassenraum on the device of a signed-in teacher: the screens of two devices of room r12, at the top the buttons Alle entsperren and Alle sperren."),
-                        "caption": ("<em>Klassenraum</em>, geöffnet mit der Anmeldung.", "<em>Klassenraum</em>, opened by sign-in."),
+                                "The app Classroom on the device of a signed-in teacher: the screens of two devices of room r12, at the top the buttons Alle entsperren and Alle sperren."),
+                        "caption": ("<em>Klassenraum</em>, geöffnet mit der Anmeldung.", "<em>Classroom</em>, opened by sign-in."),
                     }],
                 },
                 {
                     "id": "lock", "title": ("Sperren wie gewohnt", "Lock as usual"),
                     "text": (
-                        "<p><em>Alle sperren</em> sperrt die Bildschirme der Klasse. Alles Weitere steht unter <a href=\"{home}classroom/\">Klassenraum</a>.</p>",
-                        "<p><em>Alle sperren</em> (lock all) locks the screens of the class. Everything else is under <a href=\"{home}classroom/\">Classroom management</a>.</p>"),
+                        "<p>Der Schalter <em>Bildschirme</em> in der Leiste <em>Alle Geräte</em> sperrt die Bildschirme der Klasse. Alles Weitere steht unter <a href=\"{home}classroom/\">Klassenraum</a>.</p>",
+                        "<p>The switch <em>Screens</em> (Bildschirme) in the pane <em>All devices</em> (Alle Geräte) locks the screens of the class. Everything else is under <a href=\"{home}classroom/\">Classroom management</a>.</p>"),
                     "shots": [{
                         "img": "classroom-locked", "src": "pupil-gesperrt", "crop": [460, 300, 1000, 480], "narrow": True,
                         "alt": ("Der Bildschirm eines Geräts der Klasse: ein Schloss und der Text Bildschirm ist gesperrt.",
@@ -56,8 +60,8 @@ PAGE = {
                 {
                     "id": "menu", "title": ("Das Menü eines Geräts", "A device's menu"),
                     "text": (
-                        "<p>In der App <strong>Schulserver</strong>, Seite <em>Geräte</em>, am Ende der Zeile: <em>Einschalten</em>, <em>Neu starten</em>, <em>Ausschalten</em> und <em>Update jetzt laden</em>.</p>\n<p>Das Menü oben in der Leiste gilt für alle angezeigten Geräte, zum Beispiel für einen Raum.</p>",
-                        "<p>In the app <strong>Schulserver</strong>, page <em>Geräte</em>, at the end of the row: <em>Einschalten</em> (switch on), <em>Neu starten</em> (restart), <em>Ausschalten</em> (switch off) and <em>Update jetzt laden</em> (load update now).</p>\n<p>The menu in the bar at the top is for all devices shown, for example one room.</p>"),
+                        "<p>In der App <strong>Schulserver</strong> die Seite <em>Geräte</em> öffnen. Das Menü am Ende jeder Zeile hat <em>Einschalten</em>, <em>Neu starten</em>, <em>Ausschalten</em> und <em>Update jetzt laden</em>.</p>\n<p>Das Menü oben in der Leiste gilt für alle angezeigten Geräte, zum Beispiel für einen Raum.</p>",
+                        "<p>In the app <strong>School server</strong> (Schulserver) open the page <em>Devices</em> (Geräte). The menu at the end of every row has <em>Switch on</em> (Einschalten), <em>Restart</em> (Neu starten), <em>Switch off</em> (Ausschalten) and <em>Load update now</em> (Update jetzt laden).</p>\n<p>The menu in the bar at the top is for all devices shown, for example one room.</p>"),
                     "shots": [{
                         "img": "power-menu", "src": "app-geraete-menue", "crop": ["window", 260, 0, 990, 420],
                         "alt": ("Die Seite Geräte der App Schulserver mit dem geöffneten Menü eines Geräts: Einschalten, Neu starten, Ausschalten, Update jetzt laden.",
@@ -66,10 +70,12 @@ PAGE = {
                     }],
                 },
                 {
-                    "id": "notice", "title": ("Das Gerät kündigt es an", "The device announces it"),
+                    "id": "notice", "title": (
+                                        "Das Gerät kündigt den Neustart an",
+                                        "The device announces the restart"),
                     "text": (
-                        "<p>Vor einem Neustart oder dem Ausschalten zeigt das Gerät 60 Sekunden lang einen Hinweis: Zeit zum Speichern.</p>",
-                        "<p>Before a restart or switching off the device shows a notice for 60 seconds: time to save.</p>"),
+                        "<p>Vor dem Neustart und vor dem Ausschalten zeigt das Gerät 60 Sekunden lang einen Hinweis. In dieser Zeit lässt sich die Arbeit speichern.</p>",
+                        "<p>Before a restart and before switching off the device shows a notice for 60 seconds. This is the time to save your work.</p>"),
                     "shots": [{
                         "img": "power-notice", "src": "pupil-neustart-hinweis", "crop": [690, 0, 540, 130],
                         "alt": ("Benachrichtigung auf dem Gerät: Neustart in 60 Sekunden. Bitte die Arbeit speichern.",
@@ -79,8 +85,8 @@ PAGE = {
                 },
             ],
             "callout": (
-                "<p>Einschalten braucht Wake-on-LAN in der Firmware des Geräts und ein Netzwerkkabel. Alles geht nur für Geräte im Netz des Servers.</p>",
-                "<p>Switching on needs Wake-on-LAN in the device's firmware and a network cable. Everything works only for devices in the server's network.</p>"),
+                "<p>Einschalten geht nur mit Netzwerkkabel und mit Wake-on-LAN in der Firmware des Geräts. Alle Befehle erreichen nur Geräte im Netzwerk des Schulservers.</p>",
+                "<p>Switching on works only with a network cable and with Wake-on-LAN in the device's firmware. All commands reach only devices in the school server's network.</p>"),
         },
     ],
 }

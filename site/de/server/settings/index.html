@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Einstellungen verteilen und Server wechseln – Goldfish OS</title>
-  <meta name="description" content="Der Schulserver von Goldfish OS gibt seine Einstellungen an alle verbundenen Geräte weiter. So geht es, und so ziehen die Geräte auf einen neuen Server um.">
+  <meta name="description" content="Der Schulserver von Goldfish OS gibt seine Einstellungen an alle verbundenen Geräte weiter. Die Seite zeigt auch, wie die Geräte auf einen neuen Schulserver umziehen.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/settings/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/settings/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/settings/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Einmal ändern, <em>überall gültig</em>.</h1>
-      <p class="lead">Was am Server eingestellt ist, holen sich die verbundenen Geräte selbst. Niemand läuft mehr mit dem Stick durch die Schule.</p>
+      <p class="lead">Die verbundenen Geräte holen sich die Einstellungen vom Schulserver. Der Installations-Stick muss nicht mehr an jedes Gerät.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -104,15 +104,15 @@
         <ol class="install-steps">
           <li class="card text-only" id="set">
             <div>
-              <h3>Den Server einstellen</h3>
-              <p>Der Server gibt seine eigenen Einstellungen weiter. In seiner <em>Geräte-Einrichtung</em> ändern oder auf ihrer Seite <em>USB-Stick</em> übernehmen.</p>
-              <p>Verteilt werden WLAN, Apps, Lesezeichen und Hintergrundbild, Räume mit Druckern, Netzlaufwerke, Klassenraum und das Admin-Passwort.</p>
+              <h3>Den Schulserver einstellen</h3>
+              <p>Der Schulserver verteilt seine eigenen Einstellungen. Sie lassen sich in seiner <em>Geräte-Einrichtung</em> ändern oder dort auf der Seite <em>USB-Stick</em> von einem Stick übernehmen.</p>
+              <p>Verteilt werden WLAN, Apps, Lesezeichen, Hintergrundbild, Räume mit Druckern, Netzlaufwerke, der Schulschlüssel und das Admin-Passwort.</p>
             </div>
           </li>
           <li class="card" id="switch">
             <div>
-              <h3>Verteilen anschalten</h3>
-              <p>Auf dem Server in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, den Schalter <em>Einstellungen verteilen</em> anschalten.</p>
+              <h3>Verteilen einschalten</h3>
+              <p>Auf dem Schulserver die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> den Schalter <em>Einstellungen verteilen</em> einschalten.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/distribute-on-640.webp" data-zoom="server">
@@ -123,9 +123,9 @@
           </li>
           <li class="card" id="arrive">
             <div>
-              <h3>Die Geräte holen sie sich</h3>
-              <p>Beim nächsten Start und bei jeder Updatesuche. Die Seite <em>Server</em> des Geräts zeigt, wann es die Einstellungen übernommen hat.</p>
-              <p>Name, Raum, Platz und Rollen eines Geräts bleiben, wie sie sind.</p>
+              <h3>Die Geräte holen die Einstellungen</h3>
+              <p>Jedes verbundene Gerät holt die Einstellungen beim nächsten Start und bei jeder Updatesuche. Die Seite <em>Server</em> des Geräts zeigt, wann es sie übernommen hat.</p>
+              <p>Name, Raum, Platz und Rollen des Geräts ändern sich nicht.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/settings-applied-640.webp" data-zoom="server">
@@ -142,21 +142,22 @@
       <div class="wrap">
         <div class="section-head">
           <span class="eyebrow">Server wechseln</span>
-          <h2 id="change-title">Mit allen Geräten auf einen neuen Server</h2>
+          <h2 id="change-title">Mit allen Geräten auf einen neuen Schulserver</h2>
         </div>
         <ol class="install-steps">
           <li class="card text-only" id="backup">
             <div>
-              <h3>Sicherung vom alten auf den neuen Server</h3>
-              <p>Auf dem alten Server <em>Sicherung erstellen</em>, auf dem neuen den Schalter <em>Schulserver</em> anschalten und <em>Aus Sicherung wiederherstellen</em>. So kennt der neue Server alle Geräte, Konten und Gruppen, mit <em>Mit Dateien</em> auch alle Dateien.</p>
+              <h3>Die Sicherung auf den neuen Schulserver bringen</h3>
+              <p>Auf dem alten Schulserver auf <em>Sicherung erstellen</em> klicken. Auf dem neuen Gerät den Schalter <em>Schulserver</em> einschalten und auf <em>Aus Sicherung wiederherstellen</em> klicken.</p>
+              <p>Danach kennt der neue Schulserver alle Geräte, Konten und Gruppen. War <em>Mit Dateien</em> eingeschaltet, hat er auch alle Dateien.</p>
               <p><a href="../../../de/server/backup/">Mehr zur Sicherung</a></p>
             </div>
           </li>
           <li class="card" id="announce">
             <div>
               <h3>Den Wechsel ankündigen</h3>
-              <p>Auf dem alten Server <em>Server wechseln …</em> wählen und die Adresse des neuen eingeben.</p>
-              <p>Den Code mit dem auf dem neuen Server vergleichen, dann <em>Wechsel ankündigen</em>.</p>
+              <p>Auf dem alten Schulserver auf <em>Server wechseln …</em> klicken und die Adresse des neuen eingeben.</p>
+              <p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem neuen Schulserver vergleichen. Stimmt er, auf <em>Wechsel ankündigen</em> klicken.</p>
             </div>
             <div>
               <figure class="shot">
@@ -169,15 +170,15 @@
                 <a class="zoom" href="../../../img/server/change-announced-640.webp" data-zoom="server">
                   <img src="../../../img/server/change-announced-640.webp" srcset="../../../img/server/change-announced-480.webp 480w, ../../../img/server/change-announced-640.webp 640w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="640" height="596" loading="lazy" alt="Geräte-Einrichtung auf dem alten Server: In der Gruppe Verbundene Geräte steht Wechsel zu 192.168.77.13 angekündigt, daneben der Knopf Zurücknehmen.">
                 </a>
-                <figcaption>Angekündigt; <em>Zurücknehmen</em> macht es rückgängig.</figcaption>
+                <figcaption>Angekündigt. <em>Zurücknehmen</em> macht es rückgängig.</figcaption>
               </figure>
             </div>
           </li>
           <li class="card" id="move">
             <div>
               <h3>Die Geräte ziehen um</h3>
-              <p>Jedes Gerät wechselt bei seiner nächsten Meldung, aber nur, wenn es den neuen Server erreicht, der den angekündigten Code hat und das Gerät kennt.</p>
-              <p>Sonst bleibt es beim alten Server und sagt, warum.</p>
+              <p>Jedes Gerät wechselt, wenn es sich das nächste Mal beim alten Schulserver meldet. Dafür muss es den neuen Schulserver erreichen. Der neue Schulserver muss den angekündigten Code haben und das Gerät kennen.</p>
+              <p>Sonst bleibt das Gerät beim alten Schulserver und nennt den Grund.</p>
             </div>
             <div>
               <figure class="shot">
@@ -196,7 +197,7 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Ein Gerät, das während des ganzen Wechsels aus war, wird am neuen Server <a href="../../../de/server/connect/#by-hand">von Hand verbunden</a>.</p>
+          <p>Ein Gerät, das während des ganzen Wechsels ausgeschaltet war, wird mit dem neuen Schulserver <a href="../../../de/server/connect/#by-hand">von Hand verbunden</a>.</p>
         </div>
         <p class="note">Weiter: <a href="../../../de/server/cache/">Updates zwischenspeichern</a></p>
       </div>

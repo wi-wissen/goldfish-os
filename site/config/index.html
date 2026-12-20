@@ -100,8 +100,8 @@
           <h2 id="package-title">One small file per topic, all optional</h2>
         </div>
         <div class="card prose">
-          <p>The settings for the devices are small text files (JSON) on the stick's drive <strong>GOLDFISH</strong>, one per topic. <strong>Every file is optional</strong>: without a file the default applies, or the feature stays off.</p>
-          <p>The folder <code>examples</code> on every stick holds an example of each file. Copy the ones you need to the <strong>top level</strong> of the drive, next to <code>inventory.csv</code>, and change them with Notepad, TextEdit or any other text editor.</p>
+          <p>The settings for the devices are small text files (JSON) on the stick's drive <strong>GOLDFISH</strong>, one per topic. <strong>Every file is optional.</strong> Without a file the default applies, or the feature stays off.</p>
+          <p>The folder <code>examples</code> on every stick holds an example of each file. Copy the ones you need to the <strong>top level</strong> of the drive, next to <code>inventory.csv</code>. Then change them with Notepad, TextEdit or any other text editor.</p>
         </div>
       </div>
     </section>
@@ -112,7 +112,7 @@
           <h2 id="editor-title">Easier: the editor on each page</h2>
         </div>
         <div class="callout">
-          <p>Each file's page below has an editor next to its example: a form that checks the file with the same rules as the installer and downloads it. Nothing leaves your computer. All nine files in one page that works without a network: <code>examples/config-editor.html</code> on every stick.</p>
+          <p>Each file's page has an editor. The form checks the file with the installer's rules and downloads it. Nothing leaves your computer. Every stick also holds <code>examples/config-editor.html</code>. That page edits all nine files and works without a network.</p>
         </div>
       </div>
     </section>
@@ -128,18 +128,18 @@
           <li class="card" id="admin"><a href="admin/"><code>admin.json</code></a><span>Admin password</span><span class="without"><b>Without the file:</b> The installer asks for the admin password on every device.</span></li>
           <li class="card" id="apps"><a href="apps/"><code>apps.json</code></a><span>Apps added, removed or replaced</span><span class="without"><b>Without the file:</b> The default list.</span></li>
           <li class="card" id="desktop"><a href="desktop/"><code>desktop.json</code></a><span>Bookmarks, wallpaper, pointer speeds</span><span class="without"><b>Without the file:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.</span></li>
-          <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Rooms and their printers</span><span class="without"><b>Without the file:</b> The room is typed during the installation; printers are found in the network automatically.</span></li>
-          <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Network drives for “Meine Dateien”</span><span class="without"><b>Without the file:</b> No network drives; the window does not start.</span></li>
-          <li class="card" id="classroom"><a href="classroom/"><code>classroom.json</code></a><span>School key of the classroom management</span><span class="without"><b>Without the file:</b> No classroom management: no app Klassenraum, the device is not announced in the network, cannot be viewed, controlled, locked or switched, and shows no indicator.</span></li>
-          <li class="card" id="server"><a href="server/"><code>server.json</code></a><span>Pairing key of the school server</span><span class="without"><b>Without the file:</b> No pairing by key: a device pairs only by hand in Device setup, with the server's admin password, and no device takes the role of the school server by itself.</span></li>
+          <li class="card" id="rooms"><a href="rooms/"><code>rooms.json</code></a><span>Rooms and their printers</span><span class="without"><b>Without the file:</b> The room is typed during the installation. The devices find printers in the network by themselves.</span></li>
+          <li class="card" id="netdrives"><a href="netdrives/"><code>netdrives.json</code></a><span>Network drives for “My files”</span><span class="without"><b>Without the file:</b> No network drives. The window does not open.</span></li>
+          <li class="card" id="classroom"><a href="classroom/"><code>classroom.json</code></a><span>School key of the classroom management</span><span class="without"><b>Without the file:</b> No classroom management. The device has no app Classroom, does not announce itself in the network, cannot be viewed, controlled, locked or switched and shows no indicator.</span></li>
+          <li class="card" id="server"><a href="server/"><code>server.json</code></a><span>Pairing key of the school server</span><span class="without"><b>Without the file:</b> No pairing by key. A device pairs only by hand in Device setup, with the school server's admin password. No device becomes the school server by itself.</span></li>
         </ul>
         <div class="callout">
           <h3>Rules for every file</h3>
           <ul>
-            <li>Only files at the top level of the GOLDFISH drive count; other files and folders are ignored.</li>
-            <li>Texts in double quotes, <code>true</code>/<code>false</code> and numbers without quotes, a comma between entries but none after the last one, no comments.</li>
+            <li>Only files at the top level of the GOLDFISH drive count. The installer ignores other files and folders.</li>
+            <li>Texts are in double quotes, <code>true</code>/<code>false</code> and numbers without quotes. A comma stands between entries, none after the last one. Comments do not work.</li>
             <li>Every file starts with <code>"version": 1</code>.</li>
-            <li>Unknown keys are refused, so that a typing error does not go unnoticed.</li>
+            <li>The installer refuses unknown keys. So a typing error does not go unnoticed.</li>
             <li>The installer checks all files before it asks or erases anything. If a file cannot be used, it names the file, the line and the reason, and stops.</li>
           </ul>
         </div>
@@ -152,8 +152,9 @@
           <h2 id="later-title">Changing the settings of installed devices</h2>
         </div>
         <div class="card prose">
-          <p>Each device keeps its files, without <code>admin.json</code> and without the Wi-Fi password. The admin tool <strong>Device setup</strong> shows them, one page per topic, and changes the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.</p>
-          <p>Apps, rooms and printers, network drives and the school key change with the files on a stick: put the new files on an installer stick, sign in as <code>admin</code>, open <strong>Device setup</strong> and plug in the stick. Its page <strong>USB stick</strong> shows the stick and one switch per file on it; <strong>Apply</strong> there applies the files switched on, but never the device name of <code>device.json</code>. Only the files switched on are checked. Everything that is switched off or not on the stick stays as it is (without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password). To remove <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> or <code>classroom.json</code> from a device, press <strong>Reset</strong> on its page in <strong>Device setup</strong> (for the school key: <strong>Remove</strong>). If the stick's <code>device.json</code> sets <code>role</code>, that role is applied; otherwise the device keeps the role switched in <strong>Device setup</strong>.</p>
+          <p>Each device keeps its files, but not <code>admin.json</code> and not the Wi-Fi password. <strong>Device setup</strong> of the account <code>admin</code> shows them, one page per topic. There you change the device name, the Wi-Fi, the admin password, the bookmarks and the wallpaper directly.</p>
+          <p>Apps, rooms and printers, network drives and the school key change with the files on a stick. Put the new files on an installer stick. Sign in as <code>admin</code>, open <strong>Device setup</strong> and plug in the stick. The page <strong>USB stick</strong> shows one switch per file on the stick. <strong>Apply</strong> applies the files that are switched on and checks only these. The device never takes the device name of <code>device.json</code>. Everything that is switched off or not on the stick stays. Without <code>network.json</code> the device keeps its Wi-Fi, without <code>admin.json</code> its admin password.</p>
+          <p>To remove <code>apps.json</code>, <code>desktop.json</code>, <code>rooms.json</code>, <code>netdrives.json</code> or <code>classroom.json</code> from a device, click <strong>Reset</strong> on the file's page in <strong>Device setup</strong>. For the school key the button is <strong>Remove</strong>. If the stick's <code>device.json</code> sets <code>role</code>, the device takes that role. Otherwise it keeps the role from <strong>Device setup</strong>.</p>
         </div>
       </div>
     </section>
@@ -165,10 +166,10 @@
         </div>
         <div class="card prose">
           <ul>
-            <li>Open the files with Notepad (right-click, <em>Open with</em>). <strong>UTF-8</strong>, Notepad's default, is best; a file saved as “Unicode” (UTF-16) works too.</li>
-            <li>If Windows hides file extensions, a copy may end up as <code>apps.json.txt</code>. That is fine: the installer reads it as <code>apps.json</code>. Upper or lower case in the name does not matter either.</li>
-            <li>The wallpaper picture goes next to <code>desktop.json</code>, under the name the file gives, for example <code>wallpaper.jpg</code>.</li>
-            <li>Eject the stick in Windows before you pull it, so that the files are written completely.</li>
+            <li>Open the files with Notepad: right-click, <em>Open with</em>. Best save as <strong>UTF-8</strong>, Notepad's default. A file saved as “Unicode” (UTF-16) works too.</li>
+            <li>If Windows hides file extensions, a copy may end up as <code>apps.json.txt</code>. The installer still reads it as <code>apps.json</code>. Upper or lower case in the name does not matter.</li>
+            <li>The wallpaper picture is next to <code>desktop.json</code>. It has the name the file gives, for example <code>wallpaper.jpg</code>.</li>
+            <li>Eject the stick in Windows and only then pull it. Otherwise the files may not be written completely.</li>
           </ul>
         </div>
         <p class="note">Technical details are in the <a href="https://github.com/wi-wissen/goldfish-os#the-configuration-package">README on GitHub</a>.</p>

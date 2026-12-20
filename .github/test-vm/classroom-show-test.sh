@@ -445,6 +445,7 @@ app_state 30 "not s['devices']['r12-02']['storage'] and ${pane}['counts']['stora
     note "one device off in its tile: the pane does not say 1 von 2 (1b-mixed.json)"
 sleep 2
 screenshot teacher seite-gemischt-1-von-2.png
+site_shot teacher classroom-mixed
 app_cmd "sidebar-switch storage off"
 app_state 30 "not any(d['storage'] for d in s['devices'].values()) and ${pane}['counts']['storage'] == ''" 1b-storage-off.json ||
     note "USB-Sticks off in the pane did not unblock both devices (1b-storage-off.json)"
@@ -459,7 +460,16 @@ fi
 app_cmd "popup tile r12-02"
 sleep 3
 screenshot teacher 1-tile-menu.png
+site_shot teacher classroom-tile-menu
 app_cmd "popdown"
+sleep 1
+# For the website: the large view of one device ("Ansehen"); nothing is checked.
+app_cmd "open r12-02 watch"
+app_state 20 "s.get('view') and s['view']['device'] == 'r12-02' and s['view']['shown']" 1-view.json || true
+sleep 3
+site_shot teacher classroom-view
+app_cmd "back"
+app_state 10 "s.get('view') is None" 1-view-back.json || true
 sleep 1
 
 # --- 2. Full screen -----------------------------------------------------------------------

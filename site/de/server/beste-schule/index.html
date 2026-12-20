@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Import aus beste.schule – Goldfish OS</title>
-  <meta name="description" content="Der Schulserver von Goldfish OS übernimmt Klassen, Lehrer:innen und Schüler:innen aus beste.schule: anmelden, Vorschau prüfen, übernehmen. Mit Anleitung für den eigenen Client.">
+  <meta name="description" content="Der Schulserver von Goldfish OS übernimmt Klassen, Lehrer:innen und Schüler:innen aus beste.schule: anmelden, Vorschau prüfen, übernehmen. Mit Anleitung für einen eigenen Client.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/server/beste-schule/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/beste-schule/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/beste-schule/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Import aus <em>beste.schule</em>.</h1>
-      <p class="lead">Die Konten der Schule kommen mit wenigen Klicks aus beste.schule. Nötig ist dort ein Konto mit der Rolle Schulleitung oder Admin.</p>
+      <p class="lead">Der Schulserver übernimmt die Konten der Schule aus beste.schule. Dafür ist in beste.schule ein Konto mit der Rolle Schulleitung oder Admin nötig.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -106,8 +106,8 @@
           <li class="card" id="open">
             <div>
               <h3>Den Import öffnen</h3>
-              <p>Auf dem Schulserver in der App <strong>Schulserver</strong>, Seite <em>Konten</em>: <em>Importieren</em>, dann oben <em>beste.schule</em> und <em>Anmelden …</em>.</p>
-              <p>Zeigt der Dialog ein Feld <em>Client-ID</em>, braucht die Schule einmalig <a href="#client">einen eigenen Client</a>.</p>
+              <p>Auf dem Schulserver in der App <strong>Schulserver</strong> die Seite <em>Konten</em> öffnen. Auf <em>Importieren</em> klicken, oben <em>beste.schule</em> wählen und auf <em>Anmelden …</em> klicken.</p>
+              <p>Zeigt der Dialog das Feld <em>Client-ID</em>, braucht die Schule einmal <a href="#client">einen eigenen Client</a>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/bs-sign-in-790.webp" data-zoom="server">
@@ -119,8 +119,8 @@
           <li class="card" id="allow">
             <div>
               <h3>Im Browser erlauben</h3>
-              <p>Der Browser öffnet beste.schule. Anmelden; darunter darf nur <em>Lesezugriff auf die API</em> stehen. Dann <em>Erlauben</em>.</p>
-              <p>Bei <em>Anmeldung erfolgreich</em> den Browser schließen.</p>
+              <p>Der Browser öffnet beste.schule. Dort anmelden. beste.schule fragt, ob der Client zugreifen darf. In der Liste darf nur <em>Lesezugriff auf die API</em> stehen. Dann auf <em>Erlauben</em> klicken.</p>
+              <p>Zeigt der Browser <em>Anmeldung erfolgreich</em>, den Browser schließen.</p>
             </div>
             <div>
               <figure class="shot">
@@ -140,7 +140,7 @@
           <li class="card" id="preview">
             <div>
               <h3>Vorschau prüfen, übernehmen</h3>
-              <p>Die App zeigt, wer neu ist, wer sich geändert hat und wer nicht mehr in beste.schule steht. Erst <em>Übernehmen</em> ändert etwas.</p>
+              <p>Die App zeigt, wer neu ist, wer sich geändert hat und wer nicht mehr in beste.schule steht. Erst ein Klick auf <em>Übernehmen</em> ändert etwas auf dem Schulserver.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/bs-preview-790.webp" data-zoom="server">
@@ -152,8 +152,8 @@
           <li class="card" id="again">
             <div>
               <h3>Später noch einmal importieren</h3>
-              <p>Personen und Gruppen erkennt der Server an ihrer Nummer in beste.schule: Wer umbenannt wurde, behält Konto und Dateien; eine umbenannte Klasse behält ihren Ordner.</p>
-              <p>Für Konten, die fehlen, unten wählen: <em>behalten</em>, <em>sperren</em> oder <em>löschen</em>.</p>
+              <p>Der Schulserver erkennt Personen und Gruppen an ihrer Nummer in beste.schule. Wer umbenannt wurde, behält Konto und Dateien. Eine umbenannte Klasse behält ihren Ordner.</p>
+              <p>Für Konten, die nicht mehr in beste.schule stehen, unten wählen: <em>behalten</em>, <em>sperren</em> oder <em>löschen</em>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/bs-next-year-790.webp" data-zoom="server">
@@ -165,14 +165,14 @@
           <li class="card" id="next-year">
             <div>
               <h3>Im neuen Schuljahr aufräumen</h3>
-              <p>In beste.schule sind im neuen Schuljahr alle Gruppen neu. Die alten stehen mit der Größe ihres Ordners in der Liste, <em>löschen</em> ist vorgewählt; das schafft Platz. Die Ordner bleiben noch 30 Tage auf dem Server.</p>
-              <p>Eine Gruppe auf <em>behalten</em> bleibt; gibt es ihren Namen neu, heißt sie danach zum Beispiel <em>5a alt</em>.</p>
+              <p>Im neuen Schuljahr sind in beste.schule alle Gruppen neu. Die alten Gruppen stehen in der Liste, jede mit der Größe ihres Ordners. Für sie ist <em>löschen</em> vorgewählt. Das schafft Speicher. Die Ordner bleiben noch 30 Tage auf dem Schulserver.</p>
+              <p>Eine Gruppe mit der Auswahl <em>behalten</em> bleibt. Gibt es eine neue Gruppe mit demselben Namen, heißt die alte danach zum Beispiel <em>5a alt</em>.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/bs-old-groups-790.webp" data-zoom="server">
                 <img src="../../../img/server/bs-old-groups-790.webp" srcset="../../../img/server/bs-old-groups-480.webp 480w, ../../../img/server/bs-old-groups-790.webp 790w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="790" height="720" loading="lazy" alt="Die Liste der Gruppen, die nicht mehr in der Quelle sind: oben Alle, darunter jede alte Gruppe mit Art und Ordnergröße und der Auswahl löschen.">
               </a>
-              <figcaption>Alte Gruppen: löschen ist vorgewählt.</figcaption>
+              <figcaption>Alte Gruppen: <em>löschen</em> ist vorgewählt.</figcaption>
             </figure>
           </li>
         </ol>
@@ -188,19 +188,19 @@
         <div class="next-steps">
           <div class="card">
             <h3>Übernommen</h3>
-            <p>Vorname, Nachname und Gruppen der Schüler:innen und Lehrer:innen. Die Stammklasse wird die Klasse, jede Gruppe bekommt ihren Ordner.</p>
+            <p>Der Schulserver übernimmt Vorname, Nachname und Gruppen der Schüler:innen und Lehrer:innen. Die Stammklasse wird die Klasse. Jede Gruppe bekommt einen Ordner.</p>
           </div>
           <div class="card">
             <h3>Nicht übernommen</h3>
-            <p>Telefonnummern, E-Mail-Adressen, Geburtstage und Vermerke. Der Server verwirft sie sofort und speichert sie nie.</p>
+            <p>Telefonnummern, E-Mail-Adressen, Geburtstage und Vermerke übernimmt der Schulserver nicht. Er verwirft sie sofort und speichert sie nie.</p>
           </div>
           <div class="card">
             <h3>Der Zugang</h3>
-            <p>Der Server liest nur und merkt sich den Zugang nicht. Zurücknehmen in beste.schule: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>
+            <p>Der Schulserver liest nur und merkt sich den Zugang nicht. Der Zugang lässt sich in beste.schule zurücknehmen: <em>Benutzerkonto</em>, <em>API</em>, <em>Autorisierte Anwendungen</em>.</p>
           </div>
         </div>
         <div class="callout">
-          <p>Ein gewöhnliches Lehrerkonto sieht nur seine eigenen Klassen. Die App lehnt es ab, weil der Import sonst alle anderen für abgegangen hielte.</p>
+          <p>Ein Konto von Lehrer:innen ohne die Rolle Schulleitung oder Admin sieht nur die eigenen Klassen. Die App lehnt ein solches Konto ab. Sonst würde der Import alle anderen als abgegangen behandeln.</p>
         </div>
       </div>
     </section>
@@ -209,13 +209,13 @@
       <div class="wrap">
         <div class="section-head">
           <span class="eyebrow">Nur wenn die App nach einer Client-ID fragt</span>
-          <h2 id="client-title">Einen eigenen Client anlegen, einmal</h2>
+          <h2 id="client-title">Einmal einen eigenen Client anlegen</h2>
         </div>
         <ol class="install-steps">
           <li class="card" id="account">
             <div>
               <h3>Benutzerkonto öffnen</h3>
-              <p>In beste.schule oben rechts auf den eigenen Namen klicken, dann <em>Benutzerkonto</em>.</p>
+              <p>In beste.schule oben rechts auf den eigenen Namen klicken, dann auf <em>Benutzerkonto</em>.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../../img/server/bs-account-542.webp" data-zoom="server">
@@ -255,7 +255,7 @@
           <li class="card" id="id">
             <div>
               <h3>Die Client-ID eintragen</h3>
-              <p><em>Erstellen</em> klicken und die Zahl aus der Spalte <em>Client-ID</em> in das Feld der App eintragen. Sie ist kein Geheimnis; die App merkt sie sich.</p>
+              <p>Auf <em>Erstellen</em> klicken. Die Zahl aus der Spalte <em>Client-ID</em> in das Feld der App eintragen. Die Client-ID ist nicht geheim. Die App merkt sie sich.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/bs-client-id-1200.webp" data-zoom="server">
@@ -266,7 +266,7 @@
           </li>
         </ol>
         <div class="callout">
-          <p>Kein <em>Personal Access Token</em> derselben Seite verwenden: Es erlaubt Lesen und Schreiben und gilt lange.</p>
+          <p>Kein <em>Personal Access Token</em> von derselben Seite verwenden. Es erlaubt Lesen und Schreiben und gilt lange.</p>
         </div>
         <p class="note">Weiter: <a href="../../../de/server/backup/">Sicherung</a></p>
       </div>

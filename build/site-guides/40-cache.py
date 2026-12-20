@@ -5,33 +5,38 @@ PAGE = {
                 "One device per room keeps the system and the apps ready. The school's internet line stays free."),
     "title": ("Updates zwischenspeichern – Goldfish OS", "Cache updates – Goldfish OS"),
     "description": (
-        "Ein Goldfish-Gerät als Zwischenspeicher für das System und die Apps: anschalten, wie die Geräte ihn finden und was der Webfilter der Schule durchlassen muss.",
+        "Ein Goldfish-Gerät als Zwischenspeicher für System und Apps: einschalten, wie die Geräte ihn finden und was der Webfilter der Schule durchlassen muss.",
         "A Goldfish device as cache for the system and the apps: turning it on, how the devices find it and what the school's web filter must let through."),
     "h1": ("Updates <em>nur einmal</em> herunterladen.", "Download updates <em>only once</em>."),
-    "lead": ("Ein Zwischenspeicher lädt System und Apps einmal aus dem Internet. Die anderen Geräte holen sie von ihm, im eigenen Netz.",
-             "A cache downloads the system and the apps from the internet once. The other devices get them from it, in the school's own network."),
+    "lead": (
+        "Ein Zwischenspeicher lädt System und Apps einmal aus dem Internet. Die anderen Geräte holen sie von ihm, im Netzwerk der Schule.",
+        "A cache downloads the system and the apps from the internet once. The other devices get them from it, in the school's network."),
     "sections": [
         {
             "id": "steps", "eyebrow": ("Schritt für Schritt", "Step by step"),
-            "heading": ("Anschalten, fertig", "Turn it on, done"),
+            "heading": (
+                "Einschalten, fertig",
+                "Turn it on, done"),
             "steps": [
                 {
-                    "id": "on", "title": ("Den Schalter anschalten", "Turn on the switch"),
+                    "id": "on", "title": (
+                                    "Den Schalter einschalten",
+                                    "Turn on the switch"),
                     "text": (
-                        "<p>Auf dem Gerät, das zwischenspeichern soll: <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, <em>Updates zwischenspeichern</em>.</p>\n<p>Am besten eines pro Raum, das im Unterricht an ist. Darunter steht, wie viel Platz belegt ist.</p>",
-                        "<p>On the device that is to cache: <em>Device setup</em>, page <em>Server</em>, <em>Updates zwischenspeichern</em> (cache updates).</p>\n<p>Best one per room that is on during lessons. Below it you see how much space is used.</p>"),
+                        "<p>Auf dem Gerät, das zwischenspeichern soll, die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> den Schalter <em>Updates zwischenspeichern</em> einschalten. Darunter steht, wie viel Speicher belegt ist.</p>\n<p>Am besten pro Raum ein Gerät wählen, das im Unterricht eingeschaltet ist.</p>",
+                        "<p>On the device that is to cache open <em>Device setup</em>. On the page <em>Server</em> turn on the switch <em>Cache updates</em> (Updates zwischenspeichern). Below it you see how much space is used.</p>\n<p>Best choose one device per room that is on during lessons.</p>"),
                     "shots": [{
                         "img": "cache-on", "src": "cache-on", "crop": ["window", 350, 44, 640, 596],
                         "alt": ("Geräte-Einrichtung, Seite Server: Der Schalter Updates zwischenspeichern ist an, darunter die Zeile Belegt mit der Größe.",
                                 "Device setup, page Server: the switch Updates zwischenspeichern is on, below it the row Belegt (used) with the size."),
-                        "caption": ("<em>Updates zwischenspeichern</em> ist an.", "<em>Updates zwischenspeichern</em> is on."),
+                        "caption": ("<em>Updates zwischenspeichern</em> ist an.", "<em>Cache updates</em> is on."),
                     }],
                 },
                 {
                     "id": "find", "title": ("Die Geräte finden ihn selbst", "The devices find it by themselves"),
                     "text": (
-                        "<p>Verbundene Geräte bekommen die Liste vom Schulserver. Sie nehmen den Zwischenspeicher im eigenen Raum zuerst, dann die anderen, zuletzt das Internet.</p>",
-                        "<p>Connected devices get the list from the school server. They use the cache in their own room first, then the others, last the internet.</p>"),
+                        "<p>Verbundene Geräte bekommen die Liste der Zwischenspeicher vom Schulserver. Sie fragen zuerst den Zwischenspeicher im eigenen Raum, dann die anderen und zuletzt das Internet.</p>",
+                        "<p>Connected devices get the list of caches from the school server. They ask the cache in their own room first, then the others and last the internet.</p>"),
                     "shots": [{
                         "img": "device-caches", "src": "device-caches", "crop": ["window", 350, 44, 640, 684],
                         "alt": ("Geräte-Einrichtung auf einem Gerät, Seite Server: Verbunden mit r12-01, darunter die Gruppe Zwischenspeicher mit r12-03 im Raum r12 und r21-01 im Raum r21.",
@@ -42,8 +47,8 @@ PAGE = {
                 {
                     "id": "server", "title": ("Der Schulserver zeigt alle", "The school server shows all"),
                     "text": (
-                        "<p>Die Seite <em>Server</em> des Schulservers listet jeden Zwischenspeicher mit seinem Raum.</p>",
-                        "<p>The page <em>Server</em> of the school server lists every cache with its room.</p>"),
+                        "<p>Auf dem Schulserver zeigt die Seite <em>Server</em> jeden Zwischenspeicher mit seinem Raum.</p>",
+                        "<p>On the school server the page <em>Server</em> shows every cache with its room.</p>"),
                     "shots": [{
                         "img": "server-caches", "src": "server-caches", "crop": ["window", 350, 44, 640, 601],
                         "alt": ("Geräte-Einrichtung auf dem Schulserver, Seite Server: die Gruppe Zwischenspeicher mit r12-03, Raum r12, und r21-01, Raum r21.",
@@ -55,8 +60,8 @@ PAGE = {
                     "id": "no-server", "title": ("Auch ohne Schulserver", "Also without a school server"),
                     "tag": ("Optional", "Optional"),
                     "text": (
-                        "<p>Mit <code>server.json</code> auf den Geräten finden sie die Zwischenspeicher über den Schlüssel, auch wenn kein Schulserver läuft.</p>",
-                        "<p>With <code>server.json</code> on the devices they find the caches by the key, even when no school server runs.</p>"),
+                        "<p>Geräte mit <code>server.json</code> finden die Zwischenspeicher über den Verbindungsschlüssel. Das geht auch, wenn kein Schulserver läuft.</p>",
+                        "<p>Devices with <code>server.json</code> find the caches by the pairing key. This also works when no school server runs.</p>"),
                     "shots": [{
                         "img": "cache-by-key", "src": "cache-by-key", "crop": ["window", 350, 44, 640, 541],
                         "alt": ("Geräte-Einrichtung auf einem Gerät, Seite Server: Nicht verbunden, darunter die Gruppe Zwischenspeicher mit r21-01 und einem Haken.",
@@ -73,18 +78,21 @@ PAGE = {
             "cards": [
                 {
                     "title": ("System und Apps", "System and apps"),
-                    "text": ("<p>Das Systemabbild und alle Apps von Flathub und FlatPark. Auch was eine App bei der Installation nachlädt, kommt von dort. Antwortet kein Zwischenspeicher, lädt das Gerät wie bisher aus dem Internet.</p>",
-                             "<p>The system image and all apps from Flathub and FlatPark. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet as before.</p>"),
+                    "text": (
+                        "<p>Der Zwischenspeicher hält das System-Image und alle Apps von Flathub und FlatPark bereit. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>",
+                        "<p>The cache keeps the system image and all apps from Flathub and FlatPark ready. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>"),
                 },
                 {
                     "title": ("Webfilter", "Web filter"),
-                    "text": ("<p>Nur das Gerät mit dem Zwischenspeicher braucht die <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\" hreflang=\"en\">Hosts des Systems und der Apps</a>. Die anderen Geräte brauchen keinen davon.</p>",
-                             "<p>Only the cache device needs the <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\">hosts of the system and the apps</a>. The other devices need none of them.</p>"),
+                    "text": (
+                        "<p>Der Webfilter der Schule muss die <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\" hreflang=\"en\">Hosts des Systems und der Apps</a> nur für das Gerät mit dem Zwischenspeicher durchlassen. Die anderen Geräte brauchen keinen davon.</p>",
+                        "<p>The school's web filter must let the <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\">hosts of the system and the apps</a> through only for the cache device. The other devices need none of them.</p>"),
                 },
                 {
                     "title": ("Ausschalten", "Turning it off"),
-                    "text": ("<p>Der Schalter aus beendet den Dienst; die gespeicherten Daten bleiben für das nächste Mal.</p>",
-                             "<p>Turning the switch off stops the service; the stored data stays for the next time.</p>"),
+                    "text": (
+                        "<p>Wird der Schalter ausgeschaltet, endet der Dienst. Die gespeicherten Daten bleiben für das nächste Mal.</p>",
+                        "<p>Turning the switch off stops the service. The stored data stays for the next time.</p>"),
                 },
             ],
         },
