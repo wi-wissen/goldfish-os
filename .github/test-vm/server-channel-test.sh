@@ -115,6 +115,9 @@ jq -e --arg v "$room_fixed" '.channel == $v and .source == "school"' <<< "$(chan
     fail "the school server r12-01 does not follow its room's channel: $(channel_of server)"
 pass "with the school server: \"testing\" for the school reached the paired device with its report and won over its device.json; the exception for room r12 (${room_fixed}) reached it before its next update check and holds on r12-01 itself; \"nightly\" is refused (c2-school.txt, c2-room-check.txt, c2-wrong.txt)"
 
+# A report carries the channel the device followed when it sent it; the new
+# channel shows in Geräte from the next report on.
+vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/c2-room.txt" 2>&1 || fail "the report failed (c2-room.txt)"
 setup_shot device device device-setup-channel-from-server.png channel-from-server
 setup_shot server server device-setup-channel-school.png channel-school
 gui server goldfish-test-app "/usr/libexec/goldfish-server/goldfish-server-app --report /root/channel-report.json"
@@ -124,15 +127,15 @@ screenshot server app-geraete-channel.png
 site_shot server channel-devices
 vm_root server "cat /root/channel-report.json; rm -f /root/channel-report.json" > "$artifacts/c2-app-report.json" || fail "the app wrote no report"
 gui_stop server goldfish-test-app
-jq -e --arg v "$room_fixed" '.rows[] | select(.name == "r12-02") | .updates == $v' "$artifacts/c2-app-report.json" > /dev/null ||
-    fail "Geräte does not show the channel ${room_fixed} for r12-02 (c2-app-report.json)"
+jq -e --arg v "$room_fixed" '[.rows[] | select(.name == "r12-01" or .name == "r12-02") | .updates == $v] == [true, true]' "$artifacts/c2-app-report.json" > /dev/null ||
+    fail "Geräte does not show the channel ${room_fixed} for r12-01 and r12-02 (c2-app-report.json)"
 gui server goldfish-test-details "/usr/libexec/goldfish-server/goldfish-server-app --report /root/channel-details.json --details r12-02"
 for _ in $(seq 30); do vm_root server "test -s /root/channel-details.json" && break; sleep 2; done
 vm_root server "cat /root/channel-details.json; rm -f /root/channel-details.json" > "$artifacts/c2-app-details.json" || fail "the app wrote no details"
 gui_stop server goldfish-test-details
 jq -e --arg v "$room_fixed" '(.details.Kanal // .details.Channel) == $v' "$artifacts/c2-app-details.json" > /dev/null ||
     fail "the details of r12-02 do not show the channel ${room_fixed} (c2-app-details.json)"
-pass "the app Schulserver shows the channel ${room_fixed} of r12-02 in Geräte and in its details (c2-app-report.json, c2-app-details.json, app-geraete-channel.png, device-setup-channel-from-server.png, device-setup-channel-school.png)"
+pass "the app Schulserver shows the channel ${room_fixed} of r12-01 and r12-02 in Geräte and of r12-02 in its details (c2-app-report.json, c2-app-details.json, app-geraete-channel.png, device-setup-channel-from-server.png, device-setup-channel-school.png)"
 
 # Back to the state of the start.
 server_channels '{"updates": "stable"}' > /dev/null 2>&1 || fail "the school's channel could not be set back"

@@ -127,6 +127,9 @@ def devices():
         item["date"] = str(entry.get("paired", ""))[:10]
         item["last_seen"] = entry.get("last_seen") or ""
         item["self"] = bool(entry.get("self"))
+        if item["self"]:
+            # The server's own entry is refreshed hourly; its channel is known now.
+            item["updates"] = gs.update_channel(config)
         result.append(item)
     result.sort(key=lambda d: (d.get("room", ""), d.get("number", ""), d.get("name", "")))
     try:
