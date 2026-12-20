@@ -24,12 +24,12 @@ PAGE = {
                                     "Turn on the switch"),
                     "text": (
                         "<p>Auf dem Gerät, das zwischenspeichern soll, die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> den Schalter <em>Updates zwischenspeichern</em> einschalten. Darunter steht, wie viel Speicher belegt ist.</p>\n<p>Am besten pro Raum ein Gerät wählen, das im Unterricht eingeschaltet ist.</p>",
-                        "<p>On the device that is to cache open <em>Device setup</em>. On the page <em>Server</em> turn on the switch <em>Updates zwischenspeichern</em> (cache updates). Below it you see how much space is used.</p>\n<p>Best choose one device per room that is on during lessons.</p>"),
+                        "<p>On the device that is to cache open <em>Device setup</em>. On the page <em>Server</em> turn on the switch <em>Cache updates</em> (Updates zwischenspeichern). Below it you see how much space is used.</p>\n<p>Best choose one device per room that is on during lessons.</p>"),
                     "shots": [{
                         "img": "cache-on", "src": "cache-on", "crop": ["window", 350, 44, 640, 596],
                         "alt": ("Geräte-Einrichtung, Seite Server: Der Schalter Updates zwischenspeichern ist an, darunter die Zeile Belegt mit der Größe.",
                                 "Device setup, page Server: the switch Updates zwischenspeichern is on, below it the row Belegt (used) with the size."),
-                        "caption": ("<em>Updates zwischenspeichern</em> ist an.", "<em>Updates zwischenspeichern</em> is on."),
+                        "caption": ("<em>Updates zwischenspeichern</em> ist an.", "<em>Cache updates</em> is on."),
                     }],
                 },
                 {

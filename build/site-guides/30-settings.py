@@ -22,8 +22,8 @@ PAGE = {
                                      "Den Schulserver einstellen",
                                      "Set up the school server"),
                     "text": (
-                        "<p>Der Schulserver verteilt seine eigenen Einstellungen. Sie lassen sich in seiner <em>Geräte-Einrichtung</em> ändern oder dort auf der Seite <em>USB-Stick</em> von einem Stick übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen, Hintergrundbild, Räume mit Druckern, Netzlaufwerke, die Klassenraum-Verwaltung und das Admin-Passwort.</p>",
-                        "<p>The school server distributes its own settings. Change them in its <em>Device setup</em>, or apply them there from a stick on the page <em>USB-Stick</em>.</p>\n<p>It distributes Wi-Fi, apps, bookmarks, wallpaper, rooms with printers, network drives, the classroom management and the admin password.</p>"),
+                        "<p>Der Schulserver verteilt seine eigenen Einstellungen. Sie lassen sich in seiner <em>Geräte-Einrichtung</em> ändern oder dort auf der Seite <em>USB-Stick</em> von einem Stick übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen, Hintergrundbild, Räume mit Druckern, Netzlaufwerke, der Schulschlüssel und das Admin-Passwort.</p>",
+                        "<p>The school server distributes its own settings. Change them in its <em>Device setup</em>, or apply them there from a stick on the page <em>USB stick</em> (USB-Stick).</p>\n<p>It distributes Wi-Fi, apps, bookmarks, wallpaper, rooms with printers, network drives, the school key and the admin password.</p>"),
                 },
                 {
                     "id": "switch", "title": (
@@ -31,12 +31,12 @@ PAGE = {
                                         "Turn distribution on"),
                     "text": (
                         "<p>Auf dem Schulserver die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> den Schalter <em>Einstellungen verteilen</em> einschalten.</p>",
-                        "<p>On the school server open <em>Device setup</em>. On the page <em>Server</em> turn on the switch <em>Einstellungen verteilen</em> (distribute settings).</p>"),
+                        "<p>On the school server open <em>Device setup</em>. On the page <em>Server</em> turn on the switch <em>Distribute settings</em> (Einstellungen verteilen).</p>"),
                     "shots": [{
                         "img": "distribute-on", "src": "distribute-on", "crop": ["window", 350, 44, 640, 596],
                         "alt": ("Geräte-Einrichtung auf dem Server, Seite Server: In der Gruppe Verbundene Geräte ist der Schalter Einstellungen verteilen an.",
                                 "Device setup on the server, page Server: in the group of connected devices the switch Einstellungen verteilen is on."),
-                        "caption": ("<em>Einstellungen verteilen</em> ist an.", "<em>Einstellungen verteilen</em> is on."),
+                        "caption": ("<em>Einstellungen verteilen</em> ist an.", "<em>Distribute settings</em> is on."),
                     }],
                 },
                 {
@@ -50,7 +50,7 @@ PAGE = {
                         "img": "settings-applied", "src": "settings-applied", "crop": ["window", 350, 44, 640, 596],
                         "alt": ("Geräte-Einrichtung auf einem Gerät, Seite Server: Verbunden mit r12-01, darunter die Zeile Einstellungen des Servers, übernommen heute mit Uhrzeit.",
                                 "Device setup on a device, page Server: connected with r12-01, below it the row Einstellungen des Servers (settings of the server), taken over today with the time."),
-                        "caption": ("Auf dem Gerät: <em>Einstellungen des Servers</em>, übernommen heute.", "On the device: <em>Einstellungen des Servers</em>, taken over today."),
+                        "caption": ("Auf dem Gerät: <em>Einstellungen des Servers</em>, übernommen heute.", "On the device: <em>Settings of the server</em> (Einstellungen des Servers), taken over today."),
                     }],
                 },
             ],
@@ -70,13 +70,13 @@ PAGE = {
                                         "Bring the backup onto the new school server"),
                     "text": (
                         "<p>Auf dem alten Schulserver auf <em>Sicherung erstellen</em> klicken. Auf dem neuen Gerät den Schalter <em>Schulserver</em> einschalten und auf <em>Aus Sicherung wiederherstellen</em> klicken.</p>\n<p>Danach kennt der neue Schulserver alle Geräte, Konten und Gruppen. War <em>Mit Dateien</em> eingeschaltet, hat er auch alle Dateien.</p>\n<p><a href=\"{server}backup/\">Mehr zur Sicherung</a></p>",
-                        "<p>On the old school server click <em>Sicherung erstellen</em> (create backup). On the new device turn on the switch <em>Schulserver</em> and click <em>Aus Sicherung wiederherstellen</em> (restore from backup).</p>\n<p>After that the new school server knows all devices, accounts and groups. If <em>Mit Dateien</em> (with files) was on, it also has all files.</p>\n<p><a href=\"{server}backup/\">More about the backup</a></p>"),
+                        "<p>On the old school server click <em>Create backup</em> (Sicherung erstellen). On the new device turn on the switch <em>School server</em> (Schulserver) and click <em>Restore from backup</em> (Aus Sicherung wiederherstellen).</p>\n<p>After that the new school server knows all devices, accounts and groups. If <em>With files</em> (Mit Dateien) was on, it also has all files.</p>\n<p><a href=\"{server}backup/\">More about the backup</a></p>"),
                 },
                 {
                     "id": "announce", "title": ("Den Wechsel ankündigen", "Announce the change"),
                     "text": (
                         "<p>Auf dem alten Schulserver auf <em>Server wechseln …</em> klicken und die Adresse des neuen eingeben.</p>\n<p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem neuen Schulserver vergleichen. Stimmt er, auf <em>Wechsel ankündigen</em> klicken.</p>",
-                        "<p>On the old school server click <em>Server wechseln …</em> (change server) and enter the address of the new one.</p>\n<p>The dialog shows a code. Compare it with the code on the new school server. If it is the same, click <em>Wechsel ankündigen</em> (announce change).</p>"),
+                        "<p>On the old school server click <em>Change server …</em> (Server wechseln …) and enter the address of the new one.</p>\n<p>The dialog shows a code. Compare it with the code on the new school server. If it is the same, click <em>Announce change</em> (Wechsel ankündigen).</p>"),
                     "shots": [
                         {
                             "img": "change-dialog", "src": "change-dialog", "crop": ["window", 260, 0, 820, 640],
@@ -90,7 +90,7 @@ PAGE = {
                                     "Device setup on the old server: in the group of connected devices it says Wechsel zu 192.168.77.13 angekündigt (change announced), next to it the button Zurücknehmen (withdraw)."),
                             "caption": (
                                 "Angekündigt. <em>Zurücknehmen</em> macht es rückgängig.",
-                                "Announced. <em>Zurücknehmen</em> undoes it."),
+                                "Announced. <em>Withdraw</em> (Zurücknehmen) undoes it."),
                         },
                     ],
                 },
@@ -110,7 +110,7 @@ PAGE = {
                             "img": "after-change", "src": "after-change", "crop": ["window", 350, 44, 640, 596],
                             "alt": ("Geräte-Einrichtung auf demselben Gerät nach dem Wechsel: Verbunden mit r13-01.",
                                     "Device setup on the same device after the change: connected with r13-01."),
-                            "caption": ("Umgezogen: <em>Verbunden mit r13-01</em>.", "Moved: <em>Verbunden mit r13-01</em>."),
+                            "caption": ("Umgezogen: <em>Verbunden mit r13-01</em>.", "Moved: <em>Connected with r13-01</em> (Verbunden mit r13-01)."),
                         },
                     ],
                 },

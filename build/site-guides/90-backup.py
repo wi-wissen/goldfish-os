@@ -21,19 +21,19 @@ PAGE = {
                     "id": "create", "title": ("Sicherung erstellen", "Create the backup"),
                     "text": (
                         "<p>Auf dem Schulserver die <em>Geräte-Einrichtung</em> öffnen. Ganz unten auf der Seite <em>Server</em> den Schalter <em>Mit Dateien</em> ein- oder ausschalten. Auf <em>Sicherung erstellen</em> klicken und einen Ort wählen, am besten einen USB-Stick oder eine USB-Festplatte.</p>\n<p>Mit Dateien wird die Sicherung so groß wie alle Dateien des Schulservers zusammen. Ein USB-Stick mit FAT32 speichert höchstens 4 GB pro Datei. Eine größere Sicherung braucht exFAT oder ext4.</p>",
-                        "<p>On the school server open <em>Device setup</em>. At the very bottom of the page <em>Server</em> turn the switch <em>Mit Dateien</em> (with files) on or off. Click <em>Sicherung erstellen</em> (create backup) and choose a place, best a USB stick or a USB disk.</p>\n<p>With files the backup becomes as large as all files of the school server together. A USB stick with FAT32 stores at most 4 GB per file. A larger backup needs exFAT or ext4.</p>"),
+                        "<p>On the school server open <em>Device setup</em>. At the very bottom of the page <em>Server</em> turn the switch <em>With files</em> (Mit Dateien) on or off. Click <em>Create backup</em> (Sicherung erstellen) and choose a place, best a USB stick or a USB disk.</p>\n<p>With files the backup becomes as large as all files of the school server together. A USB stick with FAT32 stores at most 4 GB per file. A larger backup needs exFAT or ext4.</p>"),
                     "shots": [{
                         "img": "backup", "src": "backup-group", "crop": ["window", 350, 475, 640, 195],
                         "alt": ("Geräte-Einrichtung auf dem Server, Seite Server: unten die Gruppe Sicherung mit dem Schalter Mit Dateien und den Knöpfen Sicherung erstellen und Aus Sicherung wiederherstellen.",
                                 "Device setup on the server, page Server: at the bottom the group Sicherung (backup) with the switch Mit Dateien and the buttons Sicherung erstellen and Aus Sicherung wiederherstellen."),
-                        "caption": ("Die Gruppe <em>Sicherung</em> unten auf der Seite <em>Server</em>.", "The group <em>Sicherung</em> at the bottom of the page <em>Server</em>."),
+                        "caption": ("Die Gruppe <em>Sicherung</em> unten auf der Seite <em>Server</em>.", "The group <em>Backup</em> (Sicherung) at the bottom of the page <em>Server</em>."),
                     }],
                 },
                 {
                     "id": "wait", "title": ("Warten", "Wait"),
                     "text": (
                         "<p>Mit vielen Dateien dauert die Sicherung eine Weile. Sie ist fertig, wenn unten <em>Sicherung gespeichert.</em> steht.</p>\n<p><strong>Die Sicherung enthält das WLAN-Passwort und mit Dateien alle Dateien.</strong> Sie so sicher aufbewahren wie den Installations-Stick.</p>",
-                        "<p>With many files the backup takes a while. It is done when <em>Sicherung gespeichert.</em> (backup saved) appears at the bottom.</p>\n<p><strong>The backup holds the Wi-Fi password and, with files, all files.</strong> Keep it as safe as the installer stick.</p>"),
+                        "<p>With many files the backup takes a while. It is done when <em>Backup saved.</em> (Sicherung gespeichert.) appears at the bottom.</p>\n<p><strong>The backup holds the Wi-Fi password and, with files, all files.</strong> Keep it as safe as the installer stick.</p>"),
                     "shots": [{
                         "img": "backup-busy", "src": "backup-busy", "crop": ["window", 330, 290, 420, 240],
                         "alt": ("Geräte-Einrichtung auf dem Server: der Dialog Sicherung wird erstellt mit einem drehenden Kreis.",
@@ -45,7 +45,7 @@ PAGE = {
                     "id": "restore", "title": ("Wiederherstellen", "Restore"),
                     "text": (
                         "<p>Auf dem Gerät, das die Arbeit übernimmt, den Schalter <em>Schulserver</em> einschalten. Auf <em>Aus Sicherung wiederherstellen</em> klicken und die Datei wählen. Eine Rückfrage nennt den Schulserver und die Zeit der Sicherung.</p>\n<p>Die Sicherung ersetzt Konten, Gruppen, Einstellungen und Geräteliste, mit Dateien auch alle Dateien. Name, Rollen und Code des Geräts bleiben.</p>",
-                        "<p>On the device that takes over, turn on the switch <em>Schulserver</em>. Click <em>Aus Sicherung wiederherstellen</em> (restore from backup) and choose the file. A question names the school server and the time of the backup.</p>\n<p>The backup replaces accounts, groups, settings and the device list, with files all files too. The device's name, roles and code stay.</p>"),
+                        "<p>On the device that takes over, turn on the switch <em>School server</em> (Schulserver). Click <em>Restore from backup</em> (Aus Sicherung wiederherstellen) and choose the file. A question names the school server and the time of the backup.</p>\n<p>The backup replaces accounts, groups, settings and the device list, with files all files too. The device's name, roles and code stay.</p>"),
                     "shots": [{
                         "img": "restore-confirm", "src": "restore-confirm", "crop": ["window", 340, 255, 400, 315],
                         "alt": ("Geräte-Einrichtung auf dem neuen Server: die Frage Aus Sicherung wiederherstellen? mit dem Namen des alten Servers, der Zeit der Sicherung und dem Hinweis, dass Konten, Gruppen, Einstellungen, Geräteliste und alle Dateien ersetzt werden.",
@@ -59,7 +59,7 @@ PAGE = {
                                         "Then change the server"),
                     "text": (
                         "<p>Soll ein neuer Schulserver den alten ersetzen, auf dem alten auf <a href=\"{server}settings/#change\"><em>Server wechseln</em></a> klicken. Die Geräte folgen von selbst. Alle melden sich mit ihrem bisherigen Passwort an und finden ihre Dateien.</p>",
-                        "<p>If a new school server is to replace the old one, click <a href=\"{server}settings/#change\"><em>Server wechseln</em></a> (change server) on the old one. The devices follow by themselves. Everyone signs in with the same password as before and finds their files.</p>"),
+                        "<p>If a new school server is to replace the old one, click <a href=\"{server}settings/#change\"><em>Change server</em></a> (Server wechseln) on the old one. The devices follow by themselves. Everyone signs in with the same password as before and finds their files.</p>"),
                 },
             ],
         },

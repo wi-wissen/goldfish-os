@@ -20,7 +20,7 @@ PAGE = {
                     "id": "mine", "title": ("Anmelden, Ordner öffnen", "Sign in, open the folders"),
                     "text": (
                         "<p>In <strong>Meine Dateien</strong> anmelden. Danach stehen die Ordner im Menü neben der Uhr und in <em>Dateien</em>: <em>Eigene</em>, ein Ordner pro Gruppe und <em>Schule</em>.</p>\n<p>Nach dem Abmelden und nach dem Ausschalten sind die Ordner nicht mehr auf dem Gerät.</p>",
-                        "<p>Sign in to <strong>Meine Dateien</strong>. After that the folders are in the menu next to the clock and in <em>Files</em>: <em>Eigene</em> (own), one folder per group and <em>Schule</em> (school).</p>\n<p>After sign-out and after power-off the folders are no longer on the device.</p>"),
+                        "<p>Sign in to <strong>My files</strong> (Meine Dateien). After that the folders are in the menu next to the clock and in <em>Files</em>: <em>Eigene</em> (own), one folder per group and <em>Schule</em> (school).</p>\n<p>After sign-out and after power-off the folders are no longer on the device.</p>"),
                     "shots": [{
                         "img": "folders-menu", "src": "meine-dateien-menu", "crop": [1400, 720, 520, 360], "narrow": True,
                         "alt": ("Das Menü neben der Uhr, geöffnet am Benutzernamen mit dem grünen Punkt: die Ordner Eigene, 7a, Chor und Schule, darunter Dateien öffnen, Passwort ändern und Abmelden.",
@@ -39,7 +39,7 @@ PAGE = {
                     "id": "groups", "title": ("Gruppen", "Groups"),
                     "text": (
                         "<p>Jede Gruppe hat einen Ordner. In der App <strong>Schulserver</strong> zeigt die Seite <em>Gruppen</em> alle Gruppen mit ihren Mitgliedern. <em>Gruppe anlegen</em> legt eine neue Gruppe an.</p>",
-                        "<p>Every group has a folder. In the app <strong>Schulserver</strong> the page <em>Gruppen</em> shows all groups with their members. <em>Gruppe anlegen</em> creates a new group.</p>"),
+                        "<p>Every group has a folder. In the app <strong>School server</strong> (Schulserver) the page <em>Gruppen</em> shows all groups with their members. <em>Gruppe anlegen</em> creates a new group.</p>"),
                     "shots": [{
                         "img": "groups", "src": "app-gruppen", "crop": ["window", 260, 0, 920, 250],
                         "alt": ("Die App Schulserver, Seite Gruppen: die Gruppen 7a, 7b und Chor mit der Zahl ihrer Schüler:innen und Lehrer:innen, oben der Knopf Gruppe anlegen.",

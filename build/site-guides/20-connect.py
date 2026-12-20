@@ -30,7 +30,7 @@ PAGE = {
                                         "The device becomes the school server"),
                     "text": (
                         "<p>Das Gerät mit dem Namen aus <code>server.json</code> wird von selbst zum Schulserver. Ein neues Gerät wird es beim ersten Start. Ein schon installiertes Gerät wird es nach <em>Übernehmen</em> auf der Seite <em>USB-Stick</em> der <em>Geräte-Einrichtung</em>.</p>\n<p>Steht kein Name in der Datei, in der <em>Geräte-Einrichtung</em> auf der Seite <em>Server</em> den Schalter <em>Schulserver</em> einschalten.</p>",
-                        "<p>The device with the name from <code>server.json</code> becomes the school server by itself. A new device does so at its first start. A device that is already installed does so after <em>Übernehmen</em> (apply) on the page <em>USB-Stick</em> of <em>Device setup</em>.</p>\n<p>If the file has no name, turn on the switch <em>Schulserver</em> in <em>Device setup</em>, page <em>Server</em>.</p>"),
+                        "<p>The device with the name from <code>server.json</code> becomes the school server by itself. A new device does so at its first start. A device that is already installed does so after <em>Apply</em> (Übernehmen) on the page <em>USB stick</em> (USB-Stick) of <em>Device setup</em>.</p>\n<p>If the file has no name, turn on the switch <em>School server</em> (Schulserver) in <em>Device setup</em>, page <em>Server</em>.</p>"),
                     "shots": [{
                         "img": "server-role", "src": "server-role", "crop": ["window", 350, 44, 640, 596],
                         "alt": ("Geräte-Einrichtung auf dem Server, Seite Server: Schalter Schulserver an, darunter der Code zum Vergleichen aus vier Gruppen von vier Zeichen.",
@@ -47,7 +47,7 @@ PAGE = {
                         "img": "device-connected", "src": "device-connected", "crop": ["window", 350, 44, 640, 496],
                         "alt": ("Geräte-Einrichtung auf einem Gerät, Seite Server: Verbunden mit r12-01, darunter der Code des Servers und die im Netzwerk gefundenen Server.",
                                 "Device setup on a device, page Server: connected with r12-01, below it the server's code and the servers found in the network."),
-                        "caption": ("Auf dem Gerät: <em>Verbunden mit r12-01</em>.", "On the device: <em>Verbunden mit r12-01</em> (connected)."),
+                        "caption": ("Auf dem Gerät: <em>Verbunden mit r12-01</em>.", "On the device: <em>Connected with r12-01</em> (Verbunden mit r12-01)."),
                     }],
                 },
                 {
@@ -55,7 +55,7 @@ PAGE = {
                     "tag": ("Ohne Schlüssel", "Without the key"),
                     "text": (
                         "<p>Auf dem Gerät die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> neben dem gefundenen Schulserver auf <em>Verbinden</em> klicken.</p>\n<p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem Schulserver vergleichen. Stimmt er, das Admin-Passwort des Schulservers eingeben.</p>",
-                        "<p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Verbinden</em> (connect) next to the school server found.</p>\n<p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's admin password.</p>"),
+                        "<p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Connect</em> (Verbinden) next to the school server found.</p>\n<p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's admin password.</p>"),
                     "shots": [{
                         "img": "connect-dialog", "src": "connect-dialog", "crop": ["window", 260, 0, 820, 590],
                         "alt": ("Dialog Ist das der richtige Server? mit dem Namen r12-01, dem Code zum Vergleichen, einem Feld für das Admin-Passwort des Servers und den Knöpfen Abbrechen und Verbinden.",
@@ -67,12 +67,12 @@ PAGE = {
                     "id": "list", "title": ("Alle Geräte in einer Liste", "All devices in one list"),
                     "text": (
                         "<p>Auf dem Schulserver die App <strong>Schulserver</strong> öffnen. Die Seite <em>Geräte</em> zeigt für jedes Gerät Name, Raum, Platz, Version und MAC-Adresse und wann es zuletzt gesehen wurde. Die Liste lässt sich durchsuchen und filtern.</p>\n<p><em>Als CSV exportieren</em> speichert die Liste als Datei für die Tabellenkalkulation.</p>",
-                        "<p>On the school server open the app <strong>Schulserver</strong>. The page <em>Geräte</em> (devices) shows name, room, seat, version and MAC address of every device and when it was last seen. You can search and filter the list.</p>\n<p><em>Als CSV exportieren</em> saves the list as a file for a spreadsheet.</p>"),
+                        "<p>On the school server open the app <strong>School server</strong>. The page <em>Devices</em> (Geräte) shows name, room, seat, version and MAC address of every device and when it was last seen. You can search and filter the list.</p>\n<p><em>Export as CSV</em> (Als CSV exportieren) saves the list as a file for a spreadsheet.</p>"),
                     "shots": [{
                         "img": "devices", "src": "devices", "crop": ["window", 260, 0, 920, 210],
                         "alt": ("Die App Schulserver, Seite Geräte: eine Tabelle mit dem Server r12-01 und dem Gerät r12-02, Spalten Name, Raum, Platz, Zuletzt gesehen, Version und MAC-Adresse, darüber Suche, Filter und der Knopf Als CSV exportieren.",
                                 "The app Schulserver, page Geräte (devices): a table with the server r12-01 and the device r12-02, columns name, room, seat, last seen, version and MAC address, above it search, filters and the button Als CSV exportieren."),
-                        "caption": ("Die Seite <em>Geräte</em> der App Schulserver.", "The page <em>Geräte</em> (devices) of the app Schulserver."),
+                        "caption": ("Die Seite <em>Geräte</em> der App Schulserver.", "The page <em>Devices</em> of the app School server."),
                     }],
                 },
                 {
@@ -98,12 +98,12 @@ PAGE = {
                     "id": "two-servers", "title": ("Das Gerät verbindet sich mit keinem", "The device connects with neither"),
                     "text": (
                         "<p>Ist der Schalter <em>Schulserver</em> auf zwei Geräten eingeschaltet, verbindet sich ein Gerät mit keinem der beiden. Seine Seite <em>Server</em> nennt beide Schulserver.</p>\n<p>Auf einem der beiden den Schalter ausschalten.</p>",
-                        "<p>If the switch <em>Schulserver</em> is on on two devices, a device connects with neither. Its page <em>Server</em> names both school servers.</p>\n<p>Turn the switch off on one of them.</p>"),
+                        "<p>If the switch <em>School server</em> is on on two devices, a device connects with neither. Its page <em>Server</em> names both school servers.</p>\n<p>Turn the switch off on one of them.</p>"),
                     "shots": [{
                         "img": "two-servers", "src": "two-servers", "crop": ["window", 350, 44, 640, 566],
                         "alt": ("Geräte-Einrichtung auf einem Gerät, Seite Server: Nicht verbunden, mit dem Hinweis, dass zwei Schulserver den Schlüssel haben, darunter beide Server mit je einem Knopf Verbinden.",
                                 "Device setup on a device, page Server: not connected, with the note that two school servers have the key, below it both servers, each with a button Verbinden."),
-                        "caption": ("<em>Nicht verbunden</em>: zwei Schulserver gefunden.", "<em>Nicht verbunden</em> (not connected): two school servers found."),
+                        "caption": ("<em>Nicht verbunden</em>: zwei Schulserver gefunden.", "<em>Not connected</em> (Nicht verbunden): two school servers found."),
                     }],
                 },
             ],

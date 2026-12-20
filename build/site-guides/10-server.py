@@ -19,7 +19,7 @@ PAGE = {
                 "Sign in as <code>admin</code> and open <em>Device setup</em>. On the page <em>Server</em> each role has a switch. Any Goldfish device can take both roles. There is no separate installation."),
             "steps": [
                 {
-                    "id": "role-server", "title": ("Schulserver", "Schulserver, the school server"),
+                    "id": "role-server", "title": ("Schulserver", "School server"),
                     "tag": ("Einer pro Schule", "One per school"),
                     "text": (
                         "<p>Der Schulserver führt die Liste aller Geräte, verteilt die Einstellungen und kennt die Zwischenspeicher.</p>\n<p>Dafür ein Gerät wählen, das immer läuft und am Netzwerkkabel hängt. Es gehört in einen abgeschlossenen Raum. Konten und Dateien liegen unverschlüsselt auf seiner Festplatte.</p>",
@@ -28,11 +28,11 @@ PAGE = {
                         "img": "overview-server", "src": "server-role", "crop": "window",
                         "alt": ("Geräte-Einrichtung, Seite Server: Der Schalter Schulserver ist an, darunter der Code zum Vergleichen, die Gruppe Verbundene Geräte und die Sicherung.",
                                 "Device setup, page Server: the switch Schulserver is on, below it the code to compare, the group of connected devices and the backup."),
-                        "caption": ("Der Schalter <em>Schulserver</em> ist an.", "The switch <em>Schulserver</em> is on."),
+                        "caption": ("Der Schalter <em>Schulserver</em> ist an.", "The switch <em>School server</em> (Schulserver) is on."),
                     }],
                 },
                 {
-                    "id": "role-cache", "title": ("Updates zwischenspeichern", "Updates zwischenspeichern, the cache"),
+                    "id": "role-cache", "title": ("Updates zwischenspeichern", "Cache updates"),
                     "tag": ("Etwa einer pro Raum", "About one per room"),
                     "text": (
                         "<p>Ein Zwischenspeicher lädt System und Apps einmal aus dem Internet. Die anderen Geräte holen sie von ihm.</p>\n<p>Das geht mit und ohne Schulserver.</p>",
@@ -41,7 +41,7 @@ PAGE = {
                         "img": "overview-cache", "src": "cache-on", "crop": "window",
                         "alt": ("Geräte-Einrichtung, Seite Server: Der Schalter Updates zwischenspeichern ist an, darunter steht, wie viel Speicher belegt ist.",
                                 "Device setup, page Server: the switch Updates zwischenspeichern is on, below it how much space is used."),
-                        "caption": ("Der Schalter <em>Updates zwischenspeichern</em> ist an.", "The switch <em>Updates zwischenspeichern</em> is on."),
+                        "caption": ("Der Schalter <em>Updates zwischenspeichern</em> ist an.", "The switch <em>Cache updates</em> (Updates zwischenspeichern) is on."),
                     }],
                 },
             ],

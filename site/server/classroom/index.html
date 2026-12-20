@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Classroom by sign-in and switching devices – Goldfish OS</title>
-  <meta name="description" content="With the school server of Goldfish OS teachers open the app Klassenraum with their sign-in. The admin switches devices on and off or restarts them in the device list.">
+  <meta name="description" content="With the school server of Goldfish OS teachers open the app Classroom with their sign-in. The admin switches devices on and off or restarts them in the device list.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/server/classroom/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/classroom/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/classroom/">
@@ -41,7 +41,7 @@
 
     <div class="wrap page-hero">
       <h1>Classroom <em>by sign-in</em>.</h1>
-      <p class="lead">With a school server teachers open the app Klassenraum with their sign-in, without the admin password. The admin switches devices on and off in the device list.</p>
+      <p class="lead">With a school server teachers open the app Classroom with their sign-in, without the admin password. The admin switches devices on and off in the device list.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -105,27 +105,27 @@
           <li class="card text-only" id="key">
             <div>
               <h3>Bring the school key onto the school server <span class="optional">Admin, once</span></h3>
-              <p>Plug the stick with <a href="../../config/classroom/"><code>classroom.json</code></a> into the school server. In <em>Device setup</em> click <em>Übernehmen</em> (apply) on the page <em>USB-Stick</em>.</p>
-              <p>The other devices get what they need from the school server. The key itself stays on the school server.</p>
+              <p>Plug the stick with <a href="../../config/classroom/"><code>classroom.json</code></a> into the school server. In <em>Device setup</em> click <em>Apply</em> (Übernehmen) on the page <em>USB stick</em> (USB-Stick).</p>
+              <p>Every device keeps the school key. So the teacher PC and the admin password open Classroom also while the school server is off. The school server only adds the sign-in for teachers.</p>
             </div>
           </li>
           <li class="card" id="open">
             <div>
-              <h3>Sign in, open Klassenraum</h3>
-              <p>Sign in to <strong>Meine Dateien</strong> as a teacher and open <strong>Klassenraum</strong>. The app shows the screens of the room and does not ask for the admin password.</p>
+              <h3>Sign in, open Classroom</h3>
+              <p>Sign in to <strong>My files</strong> (Meine Dateien) as a teacher and open <strong>Classroom</strong> (Klassenraum). The app shows the screens of the room and does not ask for the admin password.</p>
               <p>This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/classroom-teacher-1180.webp" data-zoom="server">
-                <img src="../../img/server/classroom-teacher-800.webp" srcset="../../img/server/classroom-teacher-480.webp 480w, ../../img/server/classroom-teacher-800.webp 800w, ../../img/server/classroom-teacher-1180.webp 1180w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="183" loading="lazy" alt="The app Klassenraum on the device of a signed-in teacher: the screens of two devices of room r12, at the top the buttons Alle entsperren and Alle sperren.">
+                <img src="../../img/server/classroom-teacher-800.webp" srcset="../../img/server/classroom-teacher-480.webp 480w, ../../img/server/classroom-teacher-800.webp 800w, ../../img/server/classroom-teacher-1180.webp 1180w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="183" loading="lazy" alt="The app Classroom on the device of a signed-in teacher: the screens of two devices of room r12, at the top the buttons Alle entsperren and Alle sperren.">
               </a>
-              <figcaption><em>Klassenraum</em>, opened by sign-in.</figcaption>
+              <figcaption><em>Classroom</em>, opened by sign-in.</figcaption>
             </figure>
           </li>
           <li class="card" id="lock">
             <div>
               <h3>Lock as usual</h3>
-              <p><em>Alle sperren</em> (lock all) locks the screens of the class. Everything else is under <a href="../../classroom/">Classroom management</a>.</p>
+              <p>The switch <em>Screens</em> (Bildschirme) in the pane <em>All devices</em> (Alle Geräte) locks the screens of the class. Everything else is under <a href="../../classroom/">Classroom management</a>.</p>
             </div>
             <figure class="shot narrow">
               <a class="zoom" href="../../img/server/classroom-locked-1000.webp" data-zoom="server">
@@ -148,7 +148,7 @@
           <li class="card" id="menu">
             <div>
               <h3>A device's menu</h3>
-              <p>In the app <strong>Schulserver</strong> open the page <em>Geräte</em>. The menu at the end of every row has <em>Einschalten</em> (switch on), <em>Neu starten</em> (restart), <em>Ausschalten</em> (switch off) and <em>Update jetzt laden</em> (load update now).</p>
+              <p>In the app <strong>School server</strong> (Schulserver) open the page <em>Devices</em> (Geräte). The menu at the end of every row has <em>Switch on</em> (Einschalten), <em>Restart</em> (Neu starten), <em>Switch off</em> (Ausschalten) and <em>Load update now</em> (Update jetzt laden).</p>
               <p>The menu in the bar at the top is for all devices shown, for example one room.</p>
             </div>
             <figure class="shot">

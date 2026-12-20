@@ -21,7 +21,7 @@ PAGE = {
                     "id": "open", "title": ("Den Import öffnen", "Open the import"),
                     "text": (
                         "<p>Auf dem Schulserver in der App <strong>Schulserver</strong> die Seite <em>Konten</em> öffnen. Auf <em>Importieren</em> klicken, oben <em>beste.schule</em> wählen und auf <em>Anmelden …</em> klicken.</p>\n<p>Zeigt der Dialog das Feld <em>Client-ID</em>, braucht die Schule einmal <a href=\"#client\">einen eigenen Client</a>.</p>",
-                        "<p>On the school server open the page <em>Konten</em> in the app <strong>Schulserver</strong>. Click <em>Importieren</em>, choose <em>beste.schule</em> at the top and click <em>Anmelden …</em> (sign in).</p>\n<p>If the dialog shows the field <em>Client-ID</em>, the school needs <a href=\"#client\">a client of its own</a>, once.</p>"),
+                        "<p>On the school server open the page <em>Konten</em> in the app <strong>School server</strong> (Schulserver). Click <em>Importieren</em>, choose <em>beste.schule</em> at the top and click <em>Sign in …</em> (Anmelden …).</p>\n<p>If the dialog shows the field <em>Client-ID</em>, the school needs <a href=\"#client\">a client of its own</a>, once.</p>"),
                     "shots": [{
                         "img": "bs-sign-in", "src": "app-import-beste-anmelden", "crop": ["window", 200, 0, 790, 290],
                         "alt": ("Dialog Konten importieren mit der Auswahl CSV-Datei oder beste.schule, dem Feld Client-ID und der Zeile beste.schule, Anmeldung im Browser.",
@@ -53,7 +53,7 @@ PAGE = {
                     "id": "preview", "title": ("Vorschau prüfen, übernehmen", "Check the preview, apply"),
                     "text": (
                         "<p>Die App zeigt, wer neu ist, wer sich geändert hat und wer nicht mehr in beste.schule steht. Erst ein Klick auf <em>Übernehmen</em> ändert etwas auf dem Schulserver.</p>",
-                        "<p>The app shows who is new, who changed and who is no longer in beste.schule. Only a click on <em>Übernehmen</em> (apply) changes anything on the school server.</p>"),
+                        "<p>The app shows who is new, who changed and who is no longer in beste.schule. Only a click on <em>Apply</em> (Übernehmen) changes anything on the school server.</p>"),
                     "shots": [{
                         "img": "bs-preview", "src": "app-import-beste-vorschau", "crop": ["window", 200, 0, 790, 740],
                         "alt": ("Die Vorschau des Imports: die Demoschule mit der Zahl ihrer Schüler:innen, Lehrer:innen, Klassen und Gruppen, darunter zwölf neue Konten mit Rolle und Klasse.",
