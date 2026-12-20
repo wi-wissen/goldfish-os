@@ -121,7 +121,8 @@ width, height = image.size
 
 def runs(row, background):
     found, start = [], None
-    for column in range(max(0, x - 120), min(width, x + 900)):
+    # From the heading's middle a little to the left (the card's edge) to the window's right.
+    for column in range(max(0, x - 40), min(width, x + 525)):
         differs = sum(abs(a - b) for a, b in zip(pixels[column, row], background)) > 60
         if differs and start is None:
             start = column
@@ -129,7 +130,7 @@ def runs(row, background):
             found.append((start, column))
             start = None
     if start is not None:
-        found.append((start, min(width, x + 900)))
+        found.append((start, min(width, x + 525)))
     return [r for r in found if low <= r[1] - r[0] <= high]
 
 band = []
@@ -273,7 +274,7 @@ read -r _ y_pw < <(python3 "$here/netdrives-tool.py" text "$artifacts/meine-date
 look_click device "$x_look" "$y_look"
 sleep 4
 look_shot device look-window.png
-for word in Stil Akzentfarbe Hintergrund Zeiger Mausgeschwindigkeit; do
+for word in Dunkel Akzentfarbe Hintergrund Zeiger Mausgeschwindigkeit; do
     python3 "$here/netdrives-tool.py" text "$artifacts/look-window.png" "$word" > /dev/null ||
         fail "the window Darstellung has no '${word}' (look-window.png)"
 done
