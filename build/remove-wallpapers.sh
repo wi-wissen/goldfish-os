@@ -20,6 +20,27 @@ if [ ${#lists[@]} -eq 0 ]; then
     exit 0
 fi
 mapfile -t packages < <(rpm -qf --queryformat '%{NAME}\n' "${lists[@]}" | sort -u)
+# A package of wallpapers that needs one of them (Fedora's
+# desktop-backgrounds-gnome) goes too; any other package that needs them
+# stops the build.
+for _ in 1 2 3 4 5; do
+    if problems=$(rpm -e --test "${packages[@]}" 2>&1); then
+        break
+    fi
+    mapfile -t needing < <(sed -n 's/.* is needed by (installed) \(.*\)$/\1/p' <<< "$problems" |
+        xargs -r rpm -q --queryformat '%{NAME}\n' | sort -u)
+    for package in "${needing[@]}"; do
+        case "$package" in
+            *-backgrounds | *-backgrounds-*) packages+=("$package") ;;
+            *)
+                echo "$problems" >&2
+                echo "${package} needs the wallpapers of GNOME or Fedora; not removing them." >&2
+                exit 1
+                ;;
+        esac
+    done
+    [ ${#needing[@]} -gt 0 ] || { echo "$problems" >&2; exit 1; }
+done
 echo "Removing the wallpapers of: ${packages[*]}"
 rpm -e --test "${packages[@]}"
 dnf5 remove -y --setopt=clean_requirements_on_remove=False "${packages[@]}"

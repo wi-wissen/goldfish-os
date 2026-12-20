@@ -212,7 +212,13 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   account. Five wrong passwords block an account on that device for five minutes (other
   devices are not affected); a password reset by a Lehrer:in or the Admin lifts the block
   at once and expires at midnight. *Passwort ändern* in the menu next to the
-  clock changes it. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
+  clock changes it. *Darstellung* in the same menu sets the person's style (light or
+  dark), accent colour, wallpaper (the school's or one of `config/wallpapers/`) and
+  mouse and touchpad speed. The server keeps these four with the account and gives
+  them to no other account; they apply at every sign-in on any device and at once when
+  changed (also in GNOME Settings, except the wallpaper), and *Abmelden* or a restart
+  brings back the school's settings. Nothing else of a session is kept: this is no
+  roaming profile. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
   only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
   logged in `/var/lib/goldfish-server/audit.log`. Below 5 GiB free space all shares
   become read-only until space is free again; there are no quotas. Files of a deleted
@@ -1670,6 +1676,11 @@ See also [For a forking school](#for-a-forking-school).
   itself (`ImpressWindowState`, `Visible` false). Their tools are in the tabs Einfügen,
   Start, Layout and the tabs that appear for a selected object (Zeichnen, Bild, 3D),
   the rest in the sidebar; a person can show them again under ☰ > Symbolleisten.
+- Wallpapers for *Darstellung* (school server only): the pictures in `config/wallpapers/`
+  (JPEG or PNG, at most 3840x2160 is enough; larger ones are scaled down), each with a
+  line in the table of `config/WALLPAPER-CREDITS.md`, which also gives its German and
+  English name and its place in the window; the build fails for a picture without one.
+  The school's own wallpaper is always offered first.
 - Concat: its language is `"locale"` in
   `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json`
   (`de`; it does not follow `LANGUAGES`).
