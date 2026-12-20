@@ -14,7 +14,8 @@ to a server with another certificate, the code and the CSV columns;
 settings distribution (only when switched on, only changed files applied,
 a second fetch answered 304 by the ETag, the admin password only as its
 hashes), a server change that is not followed to an unreachable server or
-one with another certificate, and the backup archive. The VM test does the
+one with another certificate, and the backup archive (accounts, files,
+restore). The VM test does the
 rest (.github/test-vm/server-test.sh).
 """
 
@@ -359,24 +360,108 @@ class SchoolServerTest(unittest.TestCase):
             self.assertIn(reason, status["change_error"])
         os.remove(gs.CHANGE)
 
-    def test_12_backup_archive(self):
+    def admin_helper(self, data):
+        """The root helper with its paths in the test's directory: the
+        folders in DATA (named goldfish, as on the server), systemctl,
+        goldfish-apply-setup and chcon only recorded."""
         admin = load_script("goldfish-server-admin")
         admin.config = mock.Mock(wraps=config)
         admin.config.load_applied = self.server_side.load
         admin.config.effective_roles = config.effective_roles
-        out = mock.Mock()
-        written = []
-        out.write = written.append
-        admin.backup(out)
-        members = admin.read_archive(written[0])
-        self.assertIn("server/devices.json", members)
-        self.assertNotIn("settings/server.json", members)
-        self.assertNotIn("settings/device.json", members)
-        self.assertNotIn(KEY.encode(), b"".join(members.values()))
-        self.assertNotIn(PASSWORD.encode(), b"".join(members.values()))
-        with self.assertRaises(admin.Failure):
-            admin.read_archive(b"not an archive")
+        state = gs.STATE_DIR
+        calls = []
+        real_run = subprocess.run
 
+        def run(command, *args, **kwargs):
+            if command[0] == "tar":
+                return real_run(command, *args, **kwargs)
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 0, "", "")
+        patches = [mock.patch.object(admin.ga, "STORE", state + "/accounts.json"),
+                   mock.patch.object(admin.ga, "AUDIT_LOG", state + "/audit.log"),
+                   mock.patch.object(admin.ga, "USAGE", state + "/usage.json"),
+                   mock.patch.object(admin.ga, "DATA", data),
+                   mock.patch.object(admin.gsa, "SESSIONS", state + "/sessions.json"),
+                   mock.patch.object(admin.subprocess, "run", side_effect=run),
+                   mock.patch.object(admin.gsa.subprocess, "run", side_effect=run)]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        return admin, calls
+
+    def make_archive(self, admin, files):
+        path = os.path.join(self.tmp, f"backup-{files}.tar.gz")
+        with open(path, "wb") as out:
+            admin.backup(out, files=files)
+        listing = subprocess.run(["tar", "-tzf", path], capture_output=True, text=True, check=True).stdout.split()
+        return path, listing
+
+    def test_12_backup_archive(self):
+        data = os.path.join(self.tmp, "srv-old", "goldfish")
+        os.makedirs(os.path.join(data, "eigene", "anna.schmidt"))
+        os.makedirs(os.path.join(data, "gruppen", "7a"))
+        with open(os.path.join(data, "eigene", "anna.schmidt", "Aufsatz.odt"), "wb") as f:
+            f.write(b"Inhalt")
+        os.chmod(os.path.join(data, "eigene", "anna.schmidt", "Aufsatz.odt"), 0o600)
+        os.makedirs(os.path.join(data, ".goldfish-restore-abc"))   # a restore that runs elsewhere
+        store = {"version": 1, "pattern": "{vorname}.{nachname}", "school_write": "teachers",
+                 "next_uid": 200001, "next_gid": 300101,
+                 "accounts": [{"id": "a1", "username": "anna.schmidt", "role": "pupil", "uid": 200000,
+                               "groups": ["g1"], "password_hash": "$y$x", "nt_hash": "00" * 16}],
+                 "groups": [{"id": "g1", "name": "7a", "share": "7a", "gid": 300100, "folder": True}]}
+        os.makedirs(gs.STATE_DIR, exist_ok=True)
+        with open(os.path.join(gs.STATE_DIR, "accounts.json"), "w") as f:
+            json.dump(store, f)
+        admin, _calls = self.admin_helper(data)
+
+        path, listing = self.make_archive(admin, files=False)
+        self.assertEqual(listing[0], admin.MANIFEST)
+        self.assertIn("server/devices.json", listing)
+        self.assertIn("accounts/accounts.json", listing)
+        self.assertFalse([n for n in listing if n.startswith("goldfish/")])
+        self.assertFalse([n for n in listing if n.endswith(("server.json", "device.json"))])
+        content = subprocess.run(["tar", "-xzOf", path], capture_output=True, check=True).stdout
+        self.assertNotIn(KEY.encode(), content)
+        self.assertNotIn(PASSWORD.encode(), content)
+
+        path, listing = self.make_archive(admin, files=True)
+        self.assertEqual(listing[0], admin.MANIFEST)
+        self.assertIn("goldfish/eigene/anna.schmidt/Aufsatz.odt", listing)
+        self.assertFalse([n for n in listing if ".goldfish-restore-" in n])
+
+        # A restore on another server: its files go, the archive's take their place.
+        new = os.path.join(self.tmp, "srv-new", "goldfish")
+        os.makedirs(os.path.join(new, "eigene", "alt"))
+        os.remove(os.path.join(gs.STATE_DIR, "accounts.json"))
+        admin, calls = self.admin_helper(new)
+        with open(os.path.join(self.tmp, "not-a-backup"), "wb") as f:
+            f.write(b"not an archive")
+        with open(os.path.join(self.tmp, "not-a-backup"), "rb") as source, self.assertRaises(admin.Failure):
+            admin.restore(source)
+        self.assertTrue(os.path.isdir(os.path.join(new, "eigene", "alt")))
+        self.assertFalse(os.path.exists(os.path.join(gs.STATE_DIR, "accounts.json")))
+        self.assertEqual(sorted(os.listdir(new)), ["eigene"])
+        with open(path, "rb") as source:
+            admin.restore(source)
+        restored = os.path.join(new, "eigene", "anna.schmidt", "Aufsatz.odt")
+        with open(restored, "rb") as f:
+            self.assertEqual(f.read(), b"Inhalt")
+        self.assertEqual(os.stat(restored).st_mode & 0o777, 0o600)
+        self.assertFalse(os.path.exists(os.path.join(new, "eigene", "alt")))
+        self.assertEqual(sorted(os.listdir(new)), ["eigene", "gruppen"])
+        with open(os.path.join(gs.STATE_DIR, "accounts.json")) as f:
+            self.assertEqual(json.load(f)["accounts"][0]["username"], "anna.schmidt")
+        self.assertIn(["systemctl", "stop", "goldfish-server.service"], calls)
+        self.assertEqual(calls[-1], ["systemctl", "start", "goldfish-server.service"])
+
+        # Without files the files there stay.
+        path, _listing = self.make_archive(admin, files=False)
+        with open(os.path.join(new, "gruppen", "7a", "neu.txt"), "w") as f:
+            f.write("bleibt")
+        with open(path, "rb") as source:
+            admin.restore(source)
+        self.assertTrue(os.path.exists(os.path.join(new, "gruppen", "7a", "neu.txt")))
+        os.remove(os.path.join(gs.STATE_DIR, "accounts.json"))
 
 if __name__ == "__main__":
     unittest.main()

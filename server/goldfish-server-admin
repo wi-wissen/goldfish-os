@@ -49,48 +49,63 @@ password) and exits:
         reached that server with that fingerprint and was accepted there
     goldfish-server-admin change --cancel
         withdraw the announcement
-    goldfish-server-admin backup
-        the backup archive on stdout (tar, gzip): the server's settings
-        as it hands them out (with the Wi-Fi password and the admin
-        password's hashes, so the archive is a secret), the school's key of
-        classroom.json (the certificate authority of the teacher
-        permissions) and the device list with the devices' token hashes;
-        not server.json, not the certificate and key of this server
+    goldfish-server-admin backup [--files]
+        the backup archive on stdout (GNU tar, gzip): goldfish-backup.json
+        (the manifest), the server's settings as it hands them out
+        (settings/: with the Wi-Fi password and the admin password's
+        hashes), the school's key of classroom.json (the certificate
+        authority of the teacher permissions), the device list with the
+        devices' token hashes and the switch of the settings distribution
+        (server/), the accounts and groups with their password hashes and
+        the audit log (accounts/); with --files also every folder of
+        /var/srv/goldfish (goldfish/: own folders of Schüler:innen and
+        Lehrer:innen, group folders, Schule, deleted ones still kept) with
+        numeric owners and modes. Not server.json, not the certificate and
+        key of this server, no sessions. The archive is a secret.
     goldfish-server-admin restore
-        reads such an archive on stdin: applies its settings with
-        goldfish-apply-setup --package, takes over its device list (so the
-        paired devices are accepted here with their tokens) and the switch
-        of the settings distribution. This server keeps its own name, roles,
-        certificate and server.json.
+        reads such an archive on stdin, unpacks and checks it, then applies
+        its settings with goldfish-apply-setup --package, takes over its
+        device list (so the paired devices are accepted here with their
+        tokens), the switch of the settings distribution, the accounts and
+        groups and, if it holds them, the files, which replace all files
+        here. This server keeps its own name, roles, certificate and
+        server.json.
 """
 
-import io
 import json
 import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
-import time
 from datetime import datetime, timezone
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 import goldfish_bestschule as bs  # noqa: E402
+import goldfish_accounts as ga  # noqa: E402
+import goldfish_server_accounts as gsa  # noqa: E402
 
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
 ARCHIVE_KIND = "goldfish-server-backup"
-ARCHIVE_VERSION = 1
-ARCHIVE_LIMIT = 64 * 1024 * 1024
+# Form 1 (stage S2) held the settings and the device list; form 2 adds the
+# accounts and groups and, optionally, the files. Both are read.
+ARCHIVE_VERSION = 2
+READABLE_VERSIONS = (1, 2)
+MEMBER_LIMIT = 64 * 1024 * 1024
 MANIFEST = "goldfish-backup.json"
-# The members of the archive in this form (settings and the device list;
-# a later stage adds accounts, groups and files).
 SETTING_MEMBERS = tuple(f"settings/{topic}.json" for topic in gs.BACKED_UP) + ("settings/wallpaper.jpg",)
 SERVER_MEMBERS = ("server/devices.json", "server/settings.json")
+ACCOUNT_MEMBERS = ("accounts/accounts.json", "accounts/audit.log")
+# The folders of /var/srv/goldfish, as goldfish/... in the archive.
+FILES = "goldfish"
+# Where a restore unpacks the archive: a hidden folder in /var/srv/goldfish
+# (no share reaches it), so that the folders move into place by rename.
+STAGING = ".goldfish-restore-"
 
 
 def devices():
@@ -286,87 +301,178 @@ def cancel_change():
         print("No server change was announced.")
 
 
-def add_member(archive, name, data, mode=0o600):
-    info = tarfile.TarInfo(name)
-    info.size, info.mode, info.mtime = len(data), mode, int(time.time())
-    archive.addfile(info, io.BytesIO(data))
+def write_new(path, data, mode=0o600):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
 
 
-def backup(out):
+def read_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def backup(out, files=False):
+    """Writes the archive to OUT (a binary file with a file descriptor):
+    GNU tar, gzip, POSIX format, numeric owners. The manifest comes first,
+    then the settings, the device list and the accounts; with FILES the
+    folders of /var/srv/goldfish as goldfish/... with their owners, modes
+    and times."""
     school_server_role()
-    files, wallpaper = gs.school_settings(config, gs.BACKED_UP)
+    settings, wallpaper = gs.school_settings(config, gs.BACKED_UP)
     try:
         with open(gs.DEVICES, encoding="utf-8") as f:
             devices = json.load(f)
     except (OSError, ValueError):
         devices = {}
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+    store = read_bytes(ga.STORE)
+    files = files and os.path.isdir(ga.DATA)
+    os.makedirs(gs.RUN_DIR, mode=0o755, exist_ok=True)
+    directory = tempfile.mkdtemp(prefix="backup-", dir=gs.RUN_DIR)
+    try:
+        contents = ["settings", "devices"] + (["accounts"] if store is not None else []) + (["files"] if files else [])
         manifest = {"kind": ARCHIVE_KIND, "version": ARCHIVE_VERSION, "created": now(),
-                    "server": socket.gethostname(), "contents": ["settings", "devices"]}
-        add_member(archive, MANIFEST, json.dumps(manifest, indent=1).encode(), 0o644)
-        for topic, data in files.items():
-            add_member(archive, f"settings/{topic}.json", config.dumps(data).encode())
+                    "server": socket.gethostname(), "contents": contents}
+        write_new(os.path.join(directory, MANIFEST), json.dumps(manifest, indent=1).encode(), 0o644)
+        for topic, data in settings.items():
+            write_new(os.path.join(directory, f"settings/{topic}.json"), config.dumps(data).encode())
         if wallpaper:
             with open(wallpaper, "rb") as f:
-                add_member(archive, "settings/wallpaper.jpg", f.read())
-        add_member(archive, "server/devices.json", json.dumps(devices, indent=1, ensure_ascii=False).encode())
-        add_member(archive, "server/settings.json",
-                   json.dumps(gs.read_world_json(gs.SERVER_SETTINGS)).encode())
-    out.write(buffer.getvalue())
-    out.flush()
-    print(f"Backup: settings ({', '.join(sorted(files)) or 'none'}) and {len(devices)} device(s).", file=sys.stderr)
+                write_new(os.path.join(directory, "settings/wallpaper.jpg"), f.read())
+        write_new(os.path.join(directory, "server/devices.json"),
+                  json.dumps(devices, indent=1, ensure_ascii=False).encode())
+        write_new(os.path.join(directory, "server/settings.json"),
+                  json.dumps(gs.read_world_json(gs.SERVER_SETTINGS)).encode())
+        if store is not None:
+            write_new(os.path.join(directory, "accounts/accounts.json"), store)
+            audit = read_bytes(ga.AUDIT_LOG)
+            if audit is not None:
+                write_new(os.path.join(directory, "accounts/audit.log"), audit)
+        names = [MANIFEST] + sorted(n for n in os.listdir(directory) if n != MANIFEST)
+        command = ["tar", "--create", "--gzip", "--file=-", "--format=posix", "--numeric-owner",
+                   f"--exclude={FILES}/{STAGING}*", "-C", directory, *names]
+        if files:
+            command += ["-C", os.path.dirname(ga.DATA), FILES]
+        out.flush()
+        process = subprocess.run(command, stdout=out, stderr=subprocess.PIPE, text=True)
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+    sys.stderr.write(process.stderr)
+    # GNU tar: 1 means that a file changed while it was read (written to over
+    # Samba meanwhile); the archive is complete and readable.
+    if process.returncode == 1:
+        print("Warning: some files changed while the backup was made.", file=sys.stderr)
+    elif process.returncode != 0:
+        raise Failure("The backup could not be written.")
+    accounts = json.loads(store).get("accounts", []) if store else []
+    print(f"Backup: settings ({', '.join(sorted(settings)) or 'none'}), {len(devices)} device(s), "
+          f"{sum(1 for a in accounts if not a.get('deleted'))} account(s), "
+          f"{'with' if files else 'without'} files.", file=sys.stderr)
 
 
-def read_archive(data):
-    """{member name: bytes} of a backup archive of this form. Raises Failure."""
+def read_member(directory, name, limit):
+    """A file the archive held, never through a link; None if it is not there."""
     try:
-        archive = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
-    except (tarfile.TarError, OSError, EOFError) as error:
-        raise Failure(f"This is not a backup of a school server ({error}).") from error
+        fd = os.open(os.path.join(directory, name), os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise Failure("This is not a backup of a school server.") from error
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise Failure("This is not a backup of a school server.")
+        data = f.read(limit + 1)
+    if len(data) > limit:
+        raise Failure("The backup is too large.")
+    return data
+
+
+def read_archive(directory):
+    """({member name: bytes}, manifest) of the archive unpacked in DIRECTORY,
+    without the folders. Raises Failure."""
     members = {}
-    with archive:
-        for member in archive.getmembers():
-            if not member.isfile() or member.name not in (MANIFEST, *SETTING_MEMBERS, *SERVER_MEMBERS):
-                continue  # members of a later form, folders
-            members[member.name] = archive.extractfile(member).read(gs.WALLPAPER_LIMIT + 1)
+    for name in (MANIFEST, *SETTING_MEMBERS, *SERVER_MEMBERS, *ACCOUNT_MEMBERS):
+        data = read_member(directory, name, gs.WALLPAPER_LIMIT if name.endswith(".jpg") else MEMBER_LIMIT)
+        if data is not None:
+            members[name] = data
     try:
         manifest = json.loads(members.get(MANIFEST, b""))
     except ValueError:
         manifest = None
     if not isinstance(manifest, dict) or manifest.get("kind") != ARCHIVE_KIND:
         raise Failure("This is not a backup of a school server.")
-    if manifest.get("version") != ARCHIVE_VERSION:
+    if manifest.get("version") not in READABLE_VERSIONS:
         raise Failure(f"The backup has form {manifest.get('version')}; this system reads form {ARCHIVE_VERSION}.")
-    return members
+    return members, manifest
 
 
-def restore(data):
+def unpack(source, directory):
+    """Unpacks the archive on SOURCE (a binary file with a file descriptor)
+    into DIRECTORY with GNU tar: owners, modes and times as archived."""
+    process = subprocess.run(["tar", "--extract", "--gzip", "--file=-", "--numeric-owner", "--same-owner",
+                              "--same-permissions", "--delay-directory-restore", "-C", directory],
+                             stdin=source, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if process.returncode != 0:
+        reason = (process.stderr.strip().splitlines() or ["tar failed"])[-1].removeprefix("tar: ")
+        raise Failure(f"This is not a backup of a school server ({reason}).")
+
+
+def remove(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        os.remove(path)
+
+
+def restore(source):
+    """Restores the archive on SOURCE. Everything is unpacked and checked
+    before anything changes; the folders are unpacked beside the folders in
+    use (a hidden folder in /var/srv/goldfish, the same file system) and
+    take their place only at the end."""
     school_server_role()
-    if len(data) > ARCHIVE_LIMIT:
-        raise Failure("The backup is too large.")
-    members = read_archive(data)
+    os.makedirs(ga.DATA, mode=0o755, exist_ok=True)
+    staging = tempfile.mkdtemp(prefix=STAGING, dir=ga.DATA)
+    package_dir = None
     try:
-        devices = json.loads(members.get("server/devices.json", b"{}"))
-        distribution = json.loads(members.get("server/settings.json", b"{}"))
-    except ValueError as error:
-        raise Failure(f"The device list of the backup is damaged ({error}).") from error
-    if not isinstance(devices, dict) or not isinstance(distribution, dict):
-        raise Failure("The device list of the backup is damaged.")
-    os.makedirs(gs.RUN_DIR, mode=0o755, exist_ok=True)
-    directory = tempfile.mkdtemp(prefix="restore-", dir=gs.RUN_DIR)
-    try:
+        unpack(source, staging)
+        members, manifest = read_archive(staging)
+        try:
+            devices = json.loads(members.get("server/devices.json", b"{}"))
+            distribution = json.loads(members.get("server/settings.json", b"{}"))
+        except ValueError as error:
+            raise Failure(f"The device list of the backup is damaged ({error}).") from error
+        if not isinstance(devices, dict) or not isinstance(distribution, dict):
+            raise Failure("The device list of the backup is damaged.")
+        store = members.get("accounts/accounts.json")
+        accounts = None
+        if store is not None:
+            try:
+                accounts = json.loads(store)
+            except ValueError as error:
+                raise Failure(f"The accounts of the backup are damaged ({error}).") from error
+            if not isinstance(accounts, dict) or accounts.get("version") != 1 or \
+                    not isinstance(accounts.get("accounts"), list) or not isinstance(accounts.get("groups"), list):
+                raise Failure("The accounts of the backup are damaged.")
+        folders = os.path.join(staging, FILES)
+        with_files = "files" in (manifest.get("contents") or [])
+        if with_files and (not os.path.isdir(folders) or os.path.islink(folders)):
+            raise Failure("The files of the backup are missing.")
+        os.makedirs(gs.RUN_DIR, mode=0o755, exist_ok=True)
+        package_dir = tempfile.mkdtemp(prefix="restore-", dir=gs.RUN_DIR)
         for name, content in members.items():
             if name.startswith("settings/"):
-                fd = os.open(os.path.join(directory, os.path.basename(name)), os.O_WRONLY | os.O_CREAT, 0o600)
-                with os.fdopen(fd, "wb") as f:
-                    f.write(content)
+                write_new(os.path.join(package_dir, os.path.basename(name)), content)
         try:
-            package = config.read_package(directory, gs.BACKED_UP)
+            package = config.read_package(package_dir, gs.BACKED_UP)
         except config.ConfigError as error:
             raise Failure(f"The settings of the backup cannot be used: {error}") from error
-        # The service keeps the device list in memory: stop it while the
-        # list is replaced.
+        # The service keeps the device list and the accounts in memory, and
+        # Samba (bound to it) the folders open: stop both while they are
+        # replaced.
         subprocess.run(["systemctl", "stop", "goldfish-server.service"], capture_output=True)
         try:
             with open(gs.DEVICES, encoding="utf-8") as f:
@@ -382,16 +488,37 @@ def restore(data):
         write_world_json(gs.SERVER_SETTINGS, {"distribute": distribution.get("distribute") is True})
         if os.path.exists(gs.CHANGE):
             os.remove(gs.CHANGE)
+        if accounts is not None:
+            ga.write_private(ga.STORE, store.decode())
+            audit = members.get("accounts/audit.log")
+            if audit is not None:
+                ga.write_private(ga.AUDIT_LOG, audit.decode(errors="replace"))
+            # Sessions and the last scan belong to the accounts that were here.
+            for path in (gsa.SESSIONS, ga.USAGE):
+                if os.path.exists(path):
+                    os.remove(path)
+        if with_files:
+            for name in os.listdir(ga.DATA):
+                if os.path.join(ga.DATA, name) != staging:
+                    remove(os.path.join(ga.DATA, name))
+            for name in os.listdir(folders):
+                os.rename(os.path.join(folders, name), os.path.join(ga.DATA, name))
+            gsa.relabel(ga.DATA)
         if package:
-            process = subprocess.run([APPLY, "--package", directory], capture_output=True, text=True)
+            process = subprocess.run([APPLY, "--package", package_dir], capture_output=True, text=True)
             sys.stderr.write(process.stdout + process.stderr)
             if process.returncode != 0:
                 raise Failure("The settings of the backup could not be applied.")
     finally:
-        shutil.rmtree(directory, ignore_errors=True)
+        shutil.rmtree(staging, ignore_errors=True)
+        if package_dir:
+            shutil.rmtree(package_dir, ignore_errors=True)
         subprocess.run(["systemctl", "start", "goldfish-server.service"], capture_output=True)
+    count = sum(1 for a in accounts["accounts"] if not a.get("deleted")) if accounts else 0
     print(f"Restored: settings ({', '.join(sorted(package)) or 'none'}), "
           f"{len(merged) - sum(1 for e in merged.values() if e.get('self'))} device(s), "
+          + (f"{count} account(s), {len(accounts['groups'])} group(s), " if accounts is not None else "")
+          + f"{'with' if with_files else 'without'} files, "
           f"distribution {'on' if distribution.get('distribute') is True else 'off'}.")
 
 
@@ -403,12 +530,12 @@ def command(args):
             cancel_change()
         elif len(args) == 3 and args[0] == "change":
             change(args[1].strip(), args[2])
-        elif args == ["backup"]:
+        elif args in (["backup"], ["backup", "--files"]):
             if sys.stdout.isatty():
                 raise Failure("The backup is binary: send stdout to a file.")
-            backup(sys.stdout.buffer)
+            backup(sys.stdout.buffer, files=len(args) == 2)
         elif args == ["restore"]:
-            restore(sys.stdin.buffer.read(ARCHIVE_LIMIT + 1))
+            restore(sys.stdin.buffer)
         else:
             print(__doc__, file=sys.stderr)
             return 2
