@@ -261,8 +261,8 @@ New in version 3. The app *Klassenraum* (*Classroom*) shows the devices of a roo
 tiles with a small picture of each screen, labelled and sorted by seat (the number of
 the device name). The room is chosen in the header bar (*Raum r204*): it starts with
 the device's own room and offers the rooms of `rooms.json` and every room whose devices
-it finds in the network. It locks or unlocks the screens all at once (*Alle sperren*,
-*Alle entsperren*) or one device (right click on a tile, or its menu). A click on a tile opens
+it finds in the network. It locks or unlocks the screens all at once (the switch *Bildschirme* in the
+pane *Alle Geräte*, see below) or one device (right click on a tile, or its menu). A click on a tile opens
 the large view of that screen (*Ansehen*): the whole primary monitor at its full
 resolution, scaled to the window, with arrows to the previous and next seat. *Steuern*
 in its header bar gives the teacher the device's mouse and keyboard (remote control);
@@ -296,9 +296,18 @@ In *Ansehen* the pupil side drops every key and click that arrives; in *Steuern*
 to GNOME's remote desktop interface. Measured in the container test (one 1280x800
 screen): the capture agent takes about 8 to 10 % of one CPU core while the screen changes.
 
-The header bar's menu *Geräte* acts on all devices of the room; the same actions for one
-device are in the tile's menu (right click or the three dots), together with *Ansehen*,
-*Steuern*, *Sperren* and *Entsperren*, and in the menu of the large view:
+The pane *Alle Geräte* at the right of the tiles acts on all devices of the room and
+shows at all times what is switched on: *Sperren* (switches *Bildschirme*, *Internet*,
+*Netzlaufwerke*, *USB-Sticks*, *Mediengeräte*), *Zeigen* (*Zeigen als* *Vollbild* or
+*Fenster*, *Bildschirm zeigen*), *Meldungen* (*Alle Meldungen entfernen*) and
+*Gerätesteuerung* (*Alle Geräte einschalten*, *neu starten*, *ausschalten*). A switch
+sets every device: on, also those that come (back) later; off, also those set one by
+one. When devices differ from a switch, its row says how many of the connected devices
+have it, for example *3 von 8*. The button at the right of the header bar hides the
+pane; then, and in a narrow window, the header bar has the menu *Geräte* with the same
+entries. The same actions for one device are in the tile's menu (right click or the three
+dots), together with *Ansehen*, *Steuern*, *Sperren* and *Entsperren*, and in the menu of
+the large view:
 
 - **Einschalten, Neu starten, Ausschalten.** Restarting and switching off ask first
   (*Alle Geräte ausschalten?*) and happen at once, even if a program on the device holds
@@ -320,10 +329,26 @@ device are in the tile's menu (right click or the three dots), together with *An
   runtime configuration only: a restart always lifts it, and every device works on its
   own again. A proxy or DNS server inside the school network that reaches the internet
   for the devices is not blocked.
-- **Laufwerke gesperrt** (a switch): the network drives of *Meine Dateien* are
-  disconnected (also one connected by hand in Files to a server of `netdrives.json`)
-  and signing in says *Die Laufwerke sind gerade gesperrt.* until they are unlocked or
-  the device restarts. USB sticks are not affected.
+- **Netzlaufwerke gesperrt** (a switch; *Laufwerke gesperrt* until 19 Dec 2026): the
+  network drives of *Meine Dateien* are disconnected (also one connected by hand in
+  Files to a server of `netdrives.json`) and signing in says *Die Laufwerke sind gerade
+  gesperrt.* until they are unlocked or the device restarts.
+- **USB-Sticks gesperrt** (a switch): `schule` cannot mount removable storage (USB
+  sticks, external disks, SD cards), unlock an encrypted one or format it; what is
+  mounted is unmounted. Files shows the device and says that access is not permitted;
+  nothing asks for a password. It is a polkit rule for udisks2's actions on removable
+  drives, written below `/run/polkit-1/rules.d` while the block is on. `admin` is not
+  affected, nor are the internal disks.
+- **Mediengeräte gesperrt** (a switch): `schule` cannot open phones, cameras and
+  players that offer their files over MTP or PTP; an open one is closed (the programs
+  of `schule` that have the device open are ended; in Files it disappears as if it had
+  been unplugged). It is a
+  udev rule below `/run/udev/rules.d` that takes away the access udev gives the person
+  at the screen (`uaccess`) for these devices; `admin` keeps it (group `wheel`).
+  Webcams, microphones, headsets, keyboards and mice are not touched. A phone that
+  offers itself as a USB drive instead is removable storage.
+- The three blocks for drives and devices, like the internet block, exist only in the
+  running system: a restart lifts them.
 - While a switch of the room is on, a device that comes (back) into the room, for
   example after a restart, gets the block again, with a notification
   (*r204-07: Internet wieder gesperrt*); a small mark in the tile's caption shows
@@ -335,8 +360,11 @@ device are in the tile's menu (right click or the three dots), together with *An
   changing the sign keeps the place. A click on it removes it; *Alle Meldungen
   entfernen* removes all. A second click on the raised sign takes it back. Signs end
   when the app disconnects.
-- The pupil sees the blocks in the taskbar indicator's menu (*Internet ist gesperrt*, *Laufwerke
-  sind gesperrt*) and, while no app is connected, in an indicator of their own.
+- The pupil sees each block as a white icon among the system indicators of the taskbar
+  (next to network, volume and power, as GNOME shows its own states), with or without a
+  connected app; a click there opens Quick Settings, which starts with one row per block,
+  with the same icon and its name (*Internet gesperrt*, *USB-Sticks gesperrt* …).
+  Nothing there lifts a block.
 - Only the app's root helper can send these commands, over the same SSH channel as the
   lock; `schule` on a pupil device can neither block, lift a block nor switch anything
   off (firewalld is closed to `schule` by polkit; the service takes only signs from it).
@@ -425,6 +453,21 @@ The checklist for a test on real hardware is
   sends nothing (the app keeps the last picture). The large view gets up to 5 JPEG
   pictures per second at 1280 pixels, with the pointer. A blanked screen shows as
   *Bildschirm ist aus*.
+- **Showing the teacher's screen** (*Bildschirm zeigen*). The reverse direction, with
+  the same technique: the app starts `goldfish-classroom-capture --show` in its own
+  session, which records the teacher's screen and is the RFB server for all devices at
+  once; the root helper opens one more SSH connection per device (command `view show`)
+  and joins it to that server's socket in the teacher's runtime directory, which serves
+  only root. On the device `goldfish-classroomd` hands the connection to
+  `goldfish-classroom-viewer`, started as `schule`: full screen (the extension's cover
+  with the picture on it, no input, as when locked) or a normal window. Only changed
+  parts are sent, text lossless; every update is encoded once for all devices, at most
+  4 a second and 2 Mbit/s per device, so 16 devices cost the teacher PC about as much
+  as one. A pupil device opens no port for it, and `schule` can neither start a showing
+  nor reach a teacher PC's screen. While it is shown the app's window is minimised and the
+  teacher PC's taskbar says *Bildschirm wird gezeigt* in orange; it ends with *Zeigen
+  beenden* there or in the pane (or **Geräte**), with the app's window, with
+  the permission and with a restart.
 - **Leaving it out of the image.** Everything is in `classroom/`; delete that
   directory, `build/86-classroom.sh`, the line `COPY classroom /classroom` in the
   `Containerfile` and the rules for port 47100 in

@@ -19,6 +19,13 @@
 //   Controlled  the same indicator (same menu) says "Fernsteuerung aktiv", in
 //           orange, while a controlling device has keyboard and mouse
 //           (large view in mode control).
+//   Shown   "fullscreen": the teacher's screen is shown ("Bildschirm
+//           zeigen"): the same cover, black, with the picture of the viewer's
+//           window on it (a clone of the window of the process ShownPid,
+//           goldfish-classroom-viewer), so nothing else is seen and no
+//           input gets anywhere; it comes before the lock's cover, which is
+//           back when the showing ends while Locked. "window": the viewer
+//           is a normal window, brought to the front when it opens.
 //
 // While the service does not run (no classroom.json, a teacher PC), the
 // extension shows nothing. After GNOME Shell re-enables extensions it reads
@@ -52,6 +59,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {RemoteAccessApplet, ScreenSharingIndicator} from 'resource:///org/gnome/shell/ui/status/remoteAccess.js';
 
 import {Controls} from './controls.js';
+import {TeacherShow} from './teacher.js';
 
 const BUS_NAME = 'io.github.wi_wissen.GoldfishOS.Classroom';
 const OBJECT_PATH = '/io/github/wi_wissen/GoldfishOS/Classroom';
@@ -60,8 +68,10 @@ const INTERFACE = 'io.github.wi_wissen.GoldfishOS.Classroom1';
 // German if the session's language is German, otherwise English.
 const GERMAN = GLib.get_language_names().some(name => name.startsWith('de'));
 const TEXT = GERMAN
-    ? {locked: 'Bildschirm ist gesperrt', viewed: 'Fernansicht aktiv', controlled: 'Fernsteuerung aktiv'}
-    : {locked: 'Screen is locked', viewed: 'Remote view active', controlled: 'Remote control active'};
+    ? {locked: 'Bildschirm ist gesperrt', viewed: 'Fernansicht aktiv', controlled: 'Fernsteuerung aktiv',
+        shown: 'Bildschirm wird gezeigt'}
+    : {locked: 'Screen is locked', viewed: 'Remote view active', controlled: 'Remote control active',
+        shown: 'The screen is shown'};
 
 // Read by the wrapped _sync() of GNOME's recording dot and sharing button.
 let viewed = false;
@@ -70,7 +80,7 @@ let controlled = false;
 const Indicator = GObject.registerClass(
 class GoldfishClassroomIndicator extends PanelMenu.Button {
     _init() {
-        // Its menu: the signs and the blocks (controls.js).
+        // Its menu: the signs (controls.js).
         super._init(0.5, 'Goldfish classroom', false);
         const box = new St.BoxLayout({style_class: 'goldfish-classroom-indicator-box'});
         this._icon = new St.Icon({
@@ -106,13 +116,16 @@ class GoldfishClassroomIndicator extends PanelMenu.Button {
 
 export default class GoldfishClassroomExtension extends Extension {
     enable() {
-        this._locked = false;
+        this._cover = null;     // 'locked', 'shown' or null
+        this._clone = null;
+        this._cloneSource = null;
         this._group = null;
         this._grab = null;
         this._indicator = null;
         this._proxy = null;
         this._cancellable = new Gio.Cancellable();
         this._controls = new Controls(this);
+        this._teacher = new TeacherShow(this.uuid);
 
         this._injections = new InjectionManager();
         this._injections.overrideMethod(RemoteAccessApplet.prototype, '_sync', original => function () {
@@ -130,6 +143,8 @@ export default class GoldfishClassroomExtension extends Extension {
         });
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._rebuild());
+        // The viewer's window opened ("Bildschirm zeigen").
+        this._mapId = global.window_manager.connect('map', (_wm, actor) => this._onMap(actor));
         // Anything added to the top of the stage later goes below the cover.
         this._childId = Main.uiGroup.connect('child-added', () => {
             if (this._group)
@@ -158,10 +173,13 @@ export default class GoldfishClassroomExtension extends Extension {
         this._proxy = null;
         Main.layoutManager.disconnect(this._monitorsId);
         Main.uiGroup.disconnect(this._childId);
-        this._unlock();
+        global.window_manager.disconnect(this._mapId);
+        this._setCover(null);
         this._setViewed(false, false, false);
         this._controls.destroy();
         this._controls = null;
+        this._teacher.destroy();
+        this._teacher = null;
         this._injections.clear();
         this._injections = null;
     }
@@ -173,10 +191,13 @@ export default class GoldfishClassroomExtension extends Extension {
     }
 
     _sync() {
-        if (this._property('Locked'))
-            this._lock();
+        if (this._property('Shown') === 'fullscreen')
+            this._setCover('shown');
+        else if (this._property('Locked'))
+            this._setCover('locked');
         else
-            this._unlock();
+            this._setCover(null);
+        this._syncClone();
         this._setViewed(this._property('Connected') || this._property('Viewed'), this._property('Viewed'),
             this._property('Controlled'));
         this._controls.sync(this._proxy, this._indicator);
@@ -208,7 +229,9 @@ export default class GoldfishClassroomExtension extends Extension {
 
     // --- The cover -----------------------------------------------------------------
 
-    _build() {
+    _build(kind) {
+        this._dropClone();
+        this._covers = [];
         const group = new St.Widget({
             name: 'goldfishClassroomLock',
             reactive: true,
@@ -220,7 +243,8 @@ export default class GoldfishClassroomExtension extends Extension {
         });
         for (const monitor of Main.layoutManager.monitors) {
             const cover = new St.Widget({
-                style_class: 'goldfish-classroom-cover',
+                style_class: kind === 'shown' ? 'goldfish-classroom-cover goldfish-classroom-shown'
+                    : 'goldfish-classroom-cover',
                 reactive: true,
                 x: monitor.x,
                 y: monitor.y,
@@ -235,17 +259,18 @@ export default class GoldfishClassroomExtension extends Extension {
                 y_align: Clutter.ActorAlign.CENTER,
             });
             box.add_child(new St.Icon({
-                icon_name: 'system-lock-screen-symbolic',
+                icon_name: kind === 'shown' ? 'screen-shared-symbolic' : 'system-lock-screen-symbolic',
                 style_class: 'goldfish-classroom-cover-icon',
                 x_align: Clutter.ActorAlign.CENTER,
             }));
             box.add_child(new St.Label({
-                text: TEXT.locked,
+                text: kind === 'shown' ? TEXT.shown : TEXT.locked,
                 style_class: 'goldfish-classroom-cover-title',
                 x_align: Clutter.ActorAlign.CENTER,
             }));
             cover.add_child(box);
             group.add_child(cover);
+            this._covers.push({cover, box, monitor});
         }
         // Everything that reaches the cover ends there.
         for (const signal of ['button-press-event', 'button-release-event', 'key-press-event',
@@ -254,37 +279,92 @@ export default class GoldfishClassroomExtension extends Extension {
         return group;
     }
 
-    _lock() {
-        if (this._locked)
+    // The cover of KIND ('locked', 'shown') or none (null). A new cover takes
+    // the input before the old one lets go of it.
+    _setCover(kind) {
+        if (kind === this._cover)
             return;
-        this._group = this._build();
-        Main.layoutManager.addTopChrome(this._group);
-        Main.uiGroup.set_child_above_sibling(this._group, null);
-        this._grab = Main.pushModal(this._group, {actionMode: Shell.ActionMode.NONE});
-        Main.messageTray.bannerBlocked = true;
-        this._locked = true;
+        const old = this._group;
+        const oldGrab = this._grab;
+        this._group = null;
+        this._grab = null;
+        if (kind) {
+            this._group = this._build(kind);
+            Main.layoutManager.addTopChrome(this._group);
+            Main.uiGroup.set_child_above_sibling(this._group, null);
+            this._grab = Main.pushModal(this._group, {actionMode: Shell.ActionMode.NONE});
+        } else {
+            this._dropClone();
+        }
+        if (oldGrab)
+            Main.popModal(oldGrab);
+        if (old) {
+            Main.layoutManager.removeChrome(old);
+            old.destroy();
+        }
+        Main.messageTray.bannerBlocked = kind !== null;
+        this._cover = kind;
     }
 
-    _unlock() {
-        if (!this._locked)
+    // --- "Bildschirm zeigen" ---------------------------------------------------------
+
+    // The window of the viewer the root service started, or null.
+    _viewerActor() {
+        const pid = this._property('ShownPid');
+        if (!pid)
+            return null;
+        return global.get_window_actors().find(actor => actor.meta_window?.get_pid() === pid) ?? null;
+    }
+
+    _onMap(actor) {
+        if (actor !== this._viewerActor())
             return;
-        if (this._grab)
-            Main.popModal(this._grab);
-        this._grab = null;
-        Main.layoutManager.removeChrome(this._group);
-        this._group.destroy();
-        this._group = null;
-        Main.messageTray.bannerBlocked = false;
-        this._locked = false;
+        if (this._cover === 'shown')
+            this._syncClone();
+        else
+            actor.meta_window.activate(global.get_current_time());
+    }
+
+    _dropClone() {
+        this._cloneSource?.disconnectObject(this);
+        this._cloneSource = null;
+        this._clone?.destroy();
+        this._clone = null;
+    }
+
+    // On the shown cover: the viewer's picture on the primary monitor, in
+    // place of the words, as soon as its window is there.
+    _syncClone() {
+        if (this._cover !== 'shown')
+            return;
+        const actor = this._viewerActor();
+        if (actor === this._cloneSource)
+            return;
+        this._dropClone();
+        const primary = this._covers.find(c => c.monitor.index === Main.layoutManager.primaryIndex) ?? this._covers[0];
+        if (!primary)
+            return;
+        primary.box.visible = !actor;
+        if (!actor)
+            return;
+        this._cloneSource = actor;
+        this._clone = new Clutter.Clone({source: actor, width: primary.monitor.width, height: primary.monitor.height});
+        primary.cover.add_child(this._clone);
+        actor.connectObject('destroy', () => {
+            this._cloneSource = null;
+            this._clone?.destroy();
+            this._clone = null;
+            primary.box.visible = true;
+        }, this);
     }
 
     // A monitor was added or removed: new covers, without letting go of the
     // input in between.
     _rebuild() {
-        if (!this._locked)
+        if (!this._cover)
             return;
         const old = this._group;
-        const fresh = this._build();
+        const fresh = this._build(this._cover);
         Main.layoutManager.addTopChrome(fresh);
         Main.uiGroup.set_child_above_sibling(fresh, null);
         const grab = Main.pushModal(fresh, {actionMode: Shell.ActionMode.NONE});
@@ -294,5 +374,6 @@ export default class GoldfishClassroomExtension extends Extension {
         old.destroy();
         this._group = fresh;
         this._grab = grab;
+        this._syncClone();
     }
 }

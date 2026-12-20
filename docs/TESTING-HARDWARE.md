@@ -83,9 +83,11 @@ On the teacher's device only:
       **Neu gestartet**, with a notification; a click on the tile removes the mark. A
       device switched on later is marked **Neu**.
 - [ ] The tile's menu (right click or the three dots) reads, in this order: *Ansehen,
-      Steuern | Sperren, Entsperren | Internet gesperrt, Laufwerke gesperrt | Meldung
+      Steuern | Sperren, Entsperren | Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
+      gesperrt, Mediengeräte gesperrt | Bildschirm zeigen, Im Fenster zeigen | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten*. **Geräte** in the header bar:
-      the switches *Internet gesperrt* and *Laufwerke gesperrt*, *Alle Meldungen
+      the switches *Internet gesperrt*, *Netzlaufwerke gesperrt*, *USB-Sticks gesperrt*
+      and *Mediengeräte gesperrt*, *Bildschirm zeigen, Im Fenster zeigen*, *Alle Meldungen
       entfernen*, *Alle einschalten, Alle neu starten, Alle ausschalten*.
 - [ ] Note how long the app takes from opening until all tiles have pictures: ______
 
@@ -121,7 +123,8 @@ On the teacher's device only:
       Delay of a movement on the pupil device: ______
 - [ ] The arrows in the header bar go to the previous and next seat; the back arrow
       returns to the overview. The button there locks and unlocks just this device.
-- [ ] Its menu (three dots) has *Internet gesperrt, Laufwerke gesperrt | Meldung
+- [ ] Its menu (three dots) has *Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks
+      gesperrt, Mediengeräte gesperrt | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten* for this device.
 - [ ] Play a video on the pupil device: the large view follows, coarser but smooth
       enough to see what plays. How it looks: ______
@@ -140,6 +143,35 @@ On the teacher's device only:
       switches back to *Ansehen*, the cover is on and *Fernsteuerung aktiv* disappears.
 - [ ] Back arrow or *Ansehen*: no key stays held on the pupil device (type there to
       check).
+
+### Showing the teacher's screen (*Bildschirm zeigen*)
+
+- [ ] **Geräte**, *Bildschirm zeigen*: every pupil device shows the teacher's screen
+      in full screen within a few seconds, with the teacher's pointer; text is sharp.
+      Keyboard and mouse of the pupil devices do nothing (try Super, Alt+Tab, Alt+F4,
+      Ctrl+Alt+F3). The app's window minimises itself at the start, so the pupils
+      never see the tiles; the teacher PC's taskbar shows the orange *Bildschirm wird
+      gezeigt*. Opened again, the app has no banner; **Geräte** offers only *Zeigen
+      beenden*, the tiles have a mark.
+- [ ] Open a document on the teacher PC and scroll: the pupil devices follow within
+      about a second; the teacher PC stays fluid. With the whole room connected note
+      the processor load of the teacher PC while scrolling (System Monitor): ______
+- [ ] Click *Bildschirm wird gezeigt* in the teacher PC's taskbar, then *Zeigen beenden*:
+      every device is back on its own screen at once. Start again and end with
+      *Zeigen beenden* in **Geräte**: the same. The menu has no other entry.
+- [ ] **Geräte**, *Im Fenster zeigen*: every device gets a window *Lehrerrechner* in
+      front; the pupil can move, resize, minimise and close it and work beside it.
+      Closing it on one device: its tile loses the mark, the others keep showing.
+- [ ] A tile's menu, *Bildschirm zeigen*: only that device shows it; *Zeigen beenden*
+      in the same menu ends it.
+- [ ] While the screen is shown in full screen: close the app's window, or restart
+      the teacher PC. The pupil devices are back on their own screens within half a
+      minute at most.
+- [ ] Restart a pupil device while the screen is shown to all: after the restart it
+      shows the teacher's screen again.
+- [ ] *Alle sperren* while the screen is shown in full screen: the devices keep
+      showing the teacher's screen; after *Beenden* they show *Bildschirm ist
+      gesperrt*.
 
 ### Switching off, restarting, switching on
 
@@ -164,18 +196,33 @@ knows it.
 - [ ] **Geräte**, switch **Internet gesperrt** on: on the pupil devices a website (for
       example wikipedia.org) does not load, a video already playing stops within a few
       seconds; printing, **Meine Dateien** and the app keep working. The pupil's
-      indicator shows a mark of the block, its menu says *Internet ist gesperrt*; the
-      tiles show a mark.
+      taskbar shows a white icon of the block next to network, volume and power; a
+      click there opens Quick Settings with the row *Internet gesperrt* (same icon) at the top; the tiles
+      show a mark.
 - [ ] Restart one pupil device while the switch is on: when it is back, the app says
       *... Internet wieder gesperrt* and the device has no internet.
-- [ ] Close the app with the switch on: the pupil device shows *Internet ist gesperrt*
-      in the taskbar; after a restart it has internet again.
+- [ ] Close the app with the switch on: the pupil device keeps the icon and *Internet
+      gesperrt* in Quick Settings; after a restart it has internet again.
 - [ ] Switch **Internet gesperrt** off: websites load again.
-- [ ] With a pupil signed in to **Meine Dateien**, switch **Laufwerke gesperrt** on: the
-      drives disappear from Files; signing in says *Die Laufwerke sind gerade
+- [ ] With a pupil signed in to **Meine Dateien**, switch **Netzlaufwerke gesperrt** on:
+      the drives disappear from Files; signing in says *Die Laufwerke sind gerade
       gesperrt.* Switched off, signing in works again. USB sticks are not affected.
-- [ ] One device only: tile menu, *Internet gesperrt* / *Laufwerke gesperrt*; the other
-      devices are not affected.
+- [ ] With a USB stick open in Files on a pupil device, switch **USB-Sticks gesperrt**
+      on: the stick's folder closes; a click on the stick in the sidebar says that
+      access is not permitted and asks for no password; Quick Settings say *USB-Sticks
+      gesperrt*. Also with an SD card and an external disk. Switched off, the
+      stick opens again without plugging it in again.
+- [ ] Connect a real phone (Android, file transfer allowed on the phone) and a camera
+      to a pupil device and open them in Files. Switch **Mediengeräte gesperrt** on:
+      the folder closes and the device cannot be opened; plugged in again, still not.
+      Webcam, microphone and headset keep working. Switched off, the phone opens again
+      (the phone may ask again whether to allow file transfer). Note the phone and
+      camera models: ______
+- [ ] An iPhone: note whether Files shows its photos before, and whether the block
+      closes them: ______
+- [ ] Restart a pupil device with all switches off in the app: stick and phone open.
+- [ ] One device only: tile menu, the four check items; the other devices are not
+      affected.
 - [ ] On a blocked pupil device, as `schule` in a terminal:
       `firewall-cmd --policy goldfish-classroom-nointernet --add-disable` is refused
       and the internet stays blocked.
@@ -187,8 +234,7 @@ knows it.
       first changes to **Pause**: it stays *1.*. A second click on the checked sign in
       the pupil's menu takes it back.
 - [ ] While you control a device (*Steuern*) and its internet is blocked, its pupil
-      clicks **Fernsteuerung aktiv**: the menu shows *Internet ist gesperrt* and *Melden*
-      with the seven signs; a sign raised there shows on the tile.
+      clicks **Fernsteuerung aktiv**: the menu shows *Melden* with the seven signs; a sign raised there shows on the tile.
 - [ ] Click a sign on a tile: it is removed. **Geräte**, **Alle Meldungen entfernen**
       removes the rest. Close the app: the pupils' indicators and signs disappear.
 

@@ -64,6 +64,18 @@ GUIDE_DIR = os.path.join(REPO, "build/site-guides")
 GUIDES = sorted((runpy.run_path(f)["PAGE"] for f in glob.glob(os.path.join(GUIDE_DIR, "*.py"))),
                 key=lambda g: g["order"])
 GUIDE_IMAGES = "img/server/"
+
+
+def guide_group(guide):
+    """The group of the navigation a guide belongs to: "server" (the
+    default) or "classroom" (its key "group")."""
+    return guide.get("group", "server")
+
+
+def guide_images(guide):
+    """The folder of a guide's pictures under site/ (its key "images")."""
+    return guide.get("images", GUIDE_IMAGES)
+
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
 SITE = "https://goldfish-os.wi7.net/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
@@ -122,8 +134,8 @@ UI = {
 NAV = [
     ("group_install", [("install", None)]),
     ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS]),
-    ("group_classroom", [("teaching", None)]),
-    ("group_server", [(g["path"], None) for g in GUIDES]),
+    ("group_classroom", [("teaching", None)] + [(g["path"], None) for g in GUIDES if guide_group(g) == "classroom"]),
+    ("group_server", [(g["path"], None) for g in GUIDES if guide_group(g) == "server"]),
 ]
 
 # Per file: short title, purpose (HTML), without, the smallest useful file,
@@ -497,9 +509,9 @@ T["netdrives"] = {
 T["classroom"] = {
     "en": {
         "title": "School key of the classroom management",
-        "lead": "Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet and network drives.",
+        "lead": "Switches the classroom management on: the app Klassenraum shows the screens of a room, locks and controls them, switches the devices on and off and blocks their internet, network drives, USB sticks and media devices.",
         "purpose": [
-            "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet or network drives and sees the signs the pupils raise (<em>Melden</em>) (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
+            "With the app <strong>Klassenraum</strong> a teacher sees the screens of the devices in the room, locks them, controls one of them, switches them on, off or restarts them, blocks their internet, network drives, USB sticks or media devices and sees the signs the pupils raise (<em>Melden</em>) (<a href=\"../../classroom/\">what it does and how to set it up</a>). <code>classroom.json</code> switches it on. It holds the <strong>school key</strong>: <strong>one key for the whole school</strong>, the same on every device.",
             "<strong>Make the key once</strong>, with <strong>Generate key</strong> in the <a href=\"#editor\">editor on this page</a>, and download <code>classroom.json</code>. Put the same file on every installer stick of the school and keep it nowhere else. Do not generate a new key for every stick: devices with different keys do not reach each other.",
             "<strong>The file holds a secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device the key is readable by root only; the shared account <code>schule</code> cannot read it. A device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away.",
         ],
@@ -527,9 +539,9 @@ T["classroom"] = {
     },
     "de": {
         "title": "Schulschlüssel der Klassenraum-Verwaltung",
-        "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet und Netzlaufwerke.",
+        "lead": "Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet, Netzlaufwerke, USB-Sticks und Mediengeräte.",
         "purpose": [
-            "Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet oder Netzlaufwerke und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
+            "Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet, Netzlaufwerke, USB-Sticks oder Mediengeräte und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href=\"../../classroom/\">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.",
             "<strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href=\"#editor\">Editor auf dieser Seite</a>, und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.",
             "<strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht. Ein Gerät mit TPM 2.0 speichert ihn verschlüsselt, eine ausgebaute Festplatte verrät ihn also nicht.",
         ],
@@ -1076,19 +1088,19 @@ def webp_size(path):
     raise SystemExit(f"site-docs: {path} has an unknown WebP format.")
 
 
-def guide_shot(lang, here, shot):
-    """A picture of a guide: the files site/img/server/NAME-WIDTH.webp, the
-    widest one behind the link."""
+def guide_shot(lang, here, shot, images=GUIDE_IMAGES):
+    """A picture of a guide: the files site/img/server/NAME-WIDTH.webp (or in
+    the guide's own folder IMAGES), the widest one behind the link."""
     en = lang != "de"
     found = {}
-    for f in glob.glob(os.path.join(REPO, "site", GUIDE_IMAGES, shot["img"] + "-*.webp")):
-        width = f[len(os.path.join(REPO, "site", GUIDE_IMAGES, shot["img"])) + 1:-5]
+    for f in glob.glob(os.path.join(REPO, "site", images, shot["img"] + "-*.webp")):
+        width = f[len(os.path.join(REPO, "site", images, shot["img"])) + 1:-5]
         if width.isdigit():
             found[int(width)] = webp_size(f)
     if not found:
-        raise SystemExit(f"site-docs: no picture site/{GUIDE_IMAGES}{shot['img']}-*.webp "
+        raise SystemExit(f"site-docs: no picture site/{images}{shot['img']}-*.webp "
                          "(build/site-shots.py makes them).")
-    base = rel(here, GUIDE_IMAGES) + shot["img"] + "-"
+    base = rel(here, images) + shot["img"] + "-"
     widths = sorted(found)
     shown = 800 if 800 in found else widths[-1]
     img = '<img src="' + base + str(shown) + '.webp"'
@@ -1111,12 +1123,15 @@ def guide_page(lang, guide):
     """A guide with pictures from its file in build/site-guides/."""
     en = lang != "de"
     here = ("de/" if lang == "de" else "") + guide["path"]
+    images = guide_images(guide)
+    peers = [g for g in GUIDES if guide_group(g) == guide_group(guide)]
 
     def text(pair):
         # {home}: the start page in this language, {site}: the site's root,
         # {server}: the overview page of the school server.
         return (pair[en].replace("{home}", rel(here, "de/" if lang == "de" else ""))
                 .replace("{server}", rel(here, ("de/" if lang == "de" else "") + "server/"))
+                .replace("{classroom}", rel(here, ("de/" if lang == "de" else "") + "classroom/"))
                 .replace("{site}", rel(here, "")).replace("{lang}", lang))
 
     body = []
@@ -1133,9 +1148,9 @@ def guide_page(lang, guide):
                 inner += ["    <div>", "      <h3>" + text(step["title"]) + tag + "</h3>",
                           indent(text(step["text"]), 6), "    </div>"]
                 if len(shots) == 1:
-                    inner.append(indent(guide_shot(lang, here, shots[0]), 4))
+                    inner.append(indent(guide_shot(lang, here, shots[0], images), 4))
                 elif shots:
-                    inner += ["    <div>"] + [indent(guide_shot(lang, here, s), 6) for s in shots] + ["    </div>"]
+                    inner += ["    <div>"] + [indent(guide_shot(lang, here, s, images), 6) for s in shots] + ["    </div>"]
                 inner.append("  </li>")
             inner.append("</ol>")
         if "cards" in part:
@@ -1143,13 +1158,13 @@ def guide_page(lang, guide):
             for card in part["cards"]:
                 inner += ['  <div class="card">', "    <h3>" + text(card["title"]) + "</h3>"]
                 for shot in card.get("shots", []):
-                    inner.append(indent(guide_shot(lang, here, shot), 4))
+                    inner.append(indent(guide_shot(lang, here, shot, images), 4))
                 inner += [indent(text(card["text"]), 4), "  </div>"]
             inner.append("</div>")
         if part.get("pages"):
             # One card per other guide, in their order.
             inner.append('<div class="next-steps">')
-            for other in GUIDES:
+            for other in peers:
                 if other is not guide:
                     inner += ['  <div class="card">',
                               '    <h3><a href="' + rel(here, ("de/" if lang == "de" else "") + other["path"]) + '">'
@@ -1160,8 +1175,8 @@ def guide_page(lang, guide):
             inner += ['<div class="callout">', indent(text(part["callout"]), 2), "</div>"]
         if "note" in part:
             inner.append('<p class="note">' + text(part["note"]) + "</p>")
-        following = GUIDES[GUIDES.index(guide) + 1:]
-        if number == len(guide["sections"]) - 1 and following and guide is not GUIDES[0]:
+        following = peers[peers.index(guide) + 1:]
+        if number == len(guide["sections"]) - 1 and following and guide is not peers[0]:
             inner.append('<p class="note">' + UI[lang]["next"] + ' <a href="'
                          + rel(here, ("de/" if lang == "de" else "") + following[0]["path"]) + '">'
                          + E(following[0]["nav"][en]) + "</a></p>")

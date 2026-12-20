@@ -8,7 +8,9 @@
 # checks the school server (.github/test-vm/server-test.sh); a fourth job
 # its caches with four VMs (.github/test-vm/server-cache-test.sh); a fifth
 # job the secrets encrypted with the TPM, in VMs with and without a TPM 2.0
-# (.github/test-vm/secrets-test.sh).
+# (.github/test-vm/secrets-test.sh); a sixth job "Bildschirm zeigen" of the
+# classroom management with a teacher VM and two pupil VMs
+# (.github/test-vm/classroom-show-test.sh).
 #
 # Runs after every image build that was pushed as :<version> (called by
 # build-image.yml, which moves :latest to that version only if this test
@@ -313,5 +315,55 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vm-cache-test
+          path: ${{ runner.temp }}/vm/artifacts/
+          if-no-files-found: warn
+
+  classroom-show:
+    name: Classroom, Bildschirm zeigen (teacher VM, two pupil VMs)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Maximize build space
+        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Choose image
+        env:
+          INPUT_IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          image="$INPUT_IMAGE"
+          if [ -z "$image" ]; then
+            image="$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE):latest"
+          fi
+          echo "IMAGE=${image,,}" >> "$GITHUB_ENV"
+          echo "Testing ${image,,}"
+
+      - name: Install QEMU and test tools
+        # dnsmasq-base: DHCP on the VMs' bridge; tesseract reads the screenshots.
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
+            tesseract-ocr tesseract-ocr-deu python3-pil
+          ls -l /dev/kvm
+
+      - name: Run the test of Bildschirm zeigen
+        run: .github/test-vm/classroom-show-test.sh "$IMAGE" "$RUNNER_TEMP/vm"
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-classroom-show-test
           path: ${{ runner.temp }}/vm/artifacts/
           if-no-files-found: warn

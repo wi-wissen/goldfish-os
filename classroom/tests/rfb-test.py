@@ -3,7 +3,7 @@
 and client of the large view, without a screen or a network. Prints PASS or
 FAIL lines; exits 1 if a check failed.
 
-    rfb-test.py [GROUP...]     groups: core tight budget interop (default: all)
+    rfb-test.py [GROUP...]     groups: core tight budget show interop (default: all)
 """
 
 import os
@@ -409,8 +409,114 @@ def interop():
           f"mean error {mean_error(bytes(got), frame):.2f} ({'; '.join(log)})")
 
 
+def show():
+    """Bildschirm zeigen: one encoding for all viewers (goldfish_classroom_show.py)."""
+    import goldfish_classroom_show as show_module
+    clock = Clock()
+    broadcast = show_module.Broadcast(jpeg_encode, clock=clock)
+    wires = []
+
+    def join():
+        to_client, to_server = [], []
+        viewer = show_module.Viewer(to_client.append, "test")
+        client = rfb.Client(to_server.append, jpeg_decode)
+        broadcast.add(viewer)
+        wires.append((viewer, client, to_client, to_server, []))
+        return client
+
+    def flush(skip=()):
+        """Carries the bytes; a viewer in SKIP takes nothing (a slow connection)."""
+        for _ in range(12):     # the handshake takes several turns
+            for viewer, client, to_client, to_server, got in wires:
+                if viewer in skip:
+                    continue
+                while to_client:
+                    data = to_client.pop(0)
+                    got.append(data)
+                    client.feed(data)
+                viewer.idle = True
+                while to_server:
+                    viewer.feed(to_server.pop(0))
+            broadcast.pump()
+
+    def step(frame, seconds=1.0, skip=()):
+        clock.now += seconds
+        broadcast.set_frame(frame, w, h)
+        broadcast.pump()
+        flush(skip)
+
+    w, h = 200, 130
+    first = picture(w, h)
+    a, b = join(), join()
+    step(first)
+    error = mean_error(bytes(a.framebuffer), first)
+    check(a.complete and b.complete and error < 12 and bytes(a.framebuffer) == bytes(b.framebuffer),
+          f"two viewers get the first picture, the same one (mean error {error:.1f}, complete {a.complete})")
+    encoded = broadcast.updates
+    second = bytearray(first)
+    second[0:4 * 30] = bytes((1, 2, 3, 0)) * 30
+    second = bytes(second)
+    step(second)
+    check(broadcast.updates == encoded + 1 and wires[0][4][-1] == wires[1][4][-1],
+          "a change is encoded once and both viewers get the same bytes")
+    check(lossless_equal(bytes(a.framebuffer)[:4 * 30], second[:4 * 30]), "the changed text is lossless")
+    sent = broadcast.bytes_sent
+    step(second)
+    step(second)
+    check(broadcast.bytes_sent == sent, "a still screen sends nothing")
+    # A viewer that joins later decodes the updates on its own (zlib reset).
+    c = join()
+    step(second)
+    third = bytearray(second)
+    third[4 * w * 70:4 * w * 70 + 4 * 50] = bytes((9, 9, 200, 0)) * 50
+    third = bytes(third)
+    step(third)
+    error = mean_error(bytes(c.framebuffer), third)
+    check(c.complete and bytes(c.framebuffer) == bytes(a.framebuffer) and error < 12,
+          f"a viewer that joins later gets the whole picture and reads the next update (mean error {error:.1f})")
+    # A slow viewer misses updates and gets its tiles from the newest picture.
+    slow = wires[1][0]
+    fourth = bytearray(third)
+    fourth[4 * w * 100:4 * w * 100 + 4 * 40] = bytes((200, 9, 9, 0)) * 40
+    fourth = bytes(fourth)
+    step(fourth, skip=(slow,))
+    fifth = bytearray(fourth)
+    fifth[0:4 * 30] = bytes((7, 7, 7, 0)) * 30
+    fifth = bytes(fifth)
+    step(fifth, skip=(slow,))
+    check(bytes(b.framebuffer) != bytes(a.framebuffer) and mean_error(bytes(a.framebuffer), fifth) < 12,
+          "a slow viewer holds nobody up")
+    step(fifth)
+    step(fifth)
+    check(bytes(b.framebuffer) == bytes(a.framebuffer), "the slow viewer catches up with the newest picture")
+    # The rate: at most UPDATES_PER_SECOND, and a large update makes the next one wait.
+    before = broadcast.updates
+    for i in range(20):
+        frame = bytearray(fifth)
+        frame[0:4] = bytes((i, i, i, 0))
+        step(bytes(frame), seconds=0.05)
+    check(broadcast.updates - before <= show_module.UPDATES_PER_SECOND + 1,
+          f"20 changes in a second: {broadcast.updates - before} updates (at most {show_module.UPDATES_PER_SECOND} a second)")
+    rnd = random.Random(5)
+    big_w, big_h = 640, 480
+    w, h = big_w, big_h
+    noise = bytes(rnd.randrange(256) if i % 4 != 3 else 0 for i in range(big_w * big_h * 4))
+    step(noise, seconds=5)
+    size = len(wires[0][4][-1])
+    wait = broadcast.next_time - clock.now
+    check(a.width == big_w and bytes(a.framebuffer) == bytes(c.framebuffer),
+          "a new screen size reaches the viewers (DesktopSize), then the picture")
+    check(abs(wait - max(1 / show_module.UPDATES_PER_SECOND, size / show_module.BYTES_PER_SECOND)) < 0.01,
+          f"after an update of {size} bytes the next one waits {wait:.2f} s ({show_module.BYTES_PER_SECOND} bytes a second for each viewer)")
+    # Input of a viewer goes nowhere.
+    a.key(True, 0x61)
+    a.pointer(1, 5, 5)
+    flush()
+    check(wires[0][0].on_key is None and wires[0][0].on_pointer is None, "keys and pointer of a viewer are dropped")
+
+
 def main(groups):
-    groups = groups or ["core", "tight", "budget", "interop"]
+    groups = groups or ["core", "tight", "budget", "show", "interop"]
     for group in groups:
         print(f"-- {group}", flush=True)
         globals()[group]()

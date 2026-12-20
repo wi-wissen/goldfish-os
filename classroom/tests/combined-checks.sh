@@ -14,21 +14,21 @@ peer combo 'send:{"cmd":"internet","on":true}' 'send:{"cmd":"drives","on":true}'
     wait:5 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' 'send:{"cmd":"clear-sign"}' wait:3 &
 combo=$!
 sleep 4
-shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and 'network-offline-symbolic' in p['icons'] and 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic' in p['icons']" &&
-    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\" with both marks (internet, drives struck through)" ||
+shell_shows 8 "p['indicator'] and 'Fernansicht aktiv' in p['indicator'] and not p['controlled'] and [b['text'] for b in p['blocks']] == ['Internet gesperrt', 'Netzlaufwerke gesperrt'] and [b['icon'] for b in p['blocks']] == p['block_icons'] and p['blocks_placed'] and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']" &&
+    pass "viewed, internet and drives blocked: \"Fernansicht aktiv\"; both blocks as icons in Quick Settings' indicators (internet, drives struck through) and named in rows at the top of its menu" ||
     fail "viewed and blocked: $(cat $shell_probe)"
 python3 "$src/classroom/tests/rfb-probe.py" client "$out/school_key" r204-07 47100 control 18 "$out/combo-control" \
     > "$out/combo-control.txt" 2>&1 &
 control=$!
-if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and 'network-offline-symbolic' in p['icons'] and 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic' in p['icons']"; then
-    pass "controlled, internet and drives blocked: the orange \"Fernsteuerung aktiv\" with both marks"
+if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] and p['controlled'] and [b['text'] for b in p['blocks']] == ['Internet gesperrt', 'Netzlaufwerke gesperrt'] and [b['icon'] for b in p['blocks']] == p['block_icons'] and p['block_icons'] == ['network-offline-symbolic', 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic']"; then
+    pass "controlled, internet and drives blocked: the orange \"Fernsteuerung aktiv\"; both blocks as white icons among the system indicators and the rows \"Internet gesperrt\" and \"Netzlaufwerke gesperrt\" with the same icons at the top of Quick Settings"
 else
     fail "controlled and blocked: $(cat $shell_probe)"
 fi
 raised=$(schule busctl call $bus SetSign s question 2>&1 || true)
 touch /tmp/goldfish-shell-probe-open
-if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:3] == ['Internet ist gesperrt', 'Laufwerke sind gesperrt', 'Melden'] and [i['text'] for i in p['menu']][3:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
-    pass "controlled: the menu of \"Fernsteuerung aktiv\" has both blocks and \"Melden\"; a sign raised meanwhile is checked ($raised)"
+if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:1] == ['Melden'] and [i['text'] for i in p['menu']][1:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
+    pass "controlled: the menu of \"Fernsteuerung aktiv\" has \"Melden\" (no blocks); a sign raised meanwhile is checked ($raised)"
 else
     fail "the menu while controlled: $(cat $shell_probe) (SetSign: $raised)"
 fi
@@ -61,18 +61,23 @@ menus=$(python3 - "$out/app-state.json" "$out/app-control.txt" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
 view = json.loads(open(sys.argv[2]).read().strip().splitlines()[-1]).get("view") or {}
-en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Drives locked", "|",
-               "Remove sign", "|", "Switch on", "Restart", "Switch off"],
-      "devices": ["[internet-switch]", "[drives-switch]", "|", "Remove all signs", "|",
-                  "Switch all on", "Restart all", "Switch all off"],
-      "view": ["Internet blocked", "Drives locked", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
-de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Laufwerke gesperrt",
-               "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"],
-      "devices": ["[internet-switch]", "[drives-switch]", "|", "Alle Meldungen entfernen", "|",
-                  "Alle einschalten", "Alle neu starten", "Alle ausschalten"],
-      "view": ["Internet gesperrt", "Laufwerke gesperrt", "|", "Meldung entfernen", "|", "Einschalten",
+en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked", "|",
+               "Show screen", "Show in a window", "Stop showing", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"],
+      "devices": ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Show screen", "Show in a window",
+                  "Stop showing", "|", "Remove all signs", "|", "Switch on all devices", "Restart all devices", "Switch off all devices"],
+      "switches": ["Screens locked", "Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked"],
+      "view": ["Internet blocked", "Network drives locked", "USB sticks blocked", "Media devices blocked", "|", "Show screen", "Show in a window", "Stop showing", "|",
+               "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
+de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
+               "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"],
+      "devices": ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen",
+                  "Zeigen beenden", "|", "Alle Meldungen entfernen", "|", "Alle Geräte einschalten", "Alle Geräte neu starten", "Alle Geräte ausschalten"],
+      "switches": ["Bildschirme gesperrt", "Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt"],
+      "view": ["Internet gesperrt", "Netzlaufwerke gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|",
+               "Meldung entfernen", "|", "Einschalten",
                "Neu starten", "Ausschalten"]}
-got = {"tile": state["menus"]["tile"], "devices": state["menus"]["devices"], "view": view.get("menu")}
+got = {"tile": state["menus"]["tile"], "devices": state["menus"]["devices"], "switches": state["menus"]["switches"],
+       "view": view.get("menu")}
 print("ok" if got in (en, de) and view.get("control_enabled") else json.dumps(got))
 PY
 )

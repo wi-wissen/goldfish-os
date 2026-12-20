@@ -17,6 +17,7 @@
   <meta name="theme-color" content="#1B2B4B">
   <link rel="stylesheet" href="../../assets/style.css">
   <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Zum Inhalt springen</a>
@@ -74,6 +75,7 @@
         <span class="docs-group-title">Im Unterricht</span>
         <ul>
           <li><a href="../../de/classroom/" aria-current="page">Klassenraum</a></li>
+          <li><a href="../../de/classroom/show/">Bildschirm zeigen</a></li>
         </ul>
       </div>
       <div class="docs-group">
@@ -109,7 +111,7 @@
           </div>
           <div class="card">
             <h3>Sperren</h3>
-            <p><em>Alle sperren</em> sperrt jedes Gerät des Raums, <em>Alle entsperren</em> gibt sie wieder frei. Ein einzelnes Gerät: Rechtsklick auf seine Kachel oder ihr Menü (<em>Sperren</em>, <em>Entsperren</em>). Ein gesperrtes Gerät bleibt gesperrt, auch wenn die App geschlossen wird, bis es entsperrt oder neu gestartet wird.</p>
+            <p>Der Schalter <em>Bildschirme</em> in <em>Alle Geräte</em> sperrt jedes Gerät des Raums, ausgeschaltet gibt er alle wieder frei. Ein einzelnes Gerät: Rechtsklick auf seine Kachel oder ihr Menü (<em>Sperren</em>, <em>Entsperren</em>). Ein gesperrtes Gerät bleibt gesperrt, auch wenn die App geschlossen wird, bis es entsperrt oder neu gestartet wird.</p>
           </div>
           <div class="card">
             <h3>Ansehen</h3>
@@ -120,20 +122,44 @@
             <p><em>Steuern</em> oben in der großen Ansicht oder im Menü der Kachel gibt Maus und Tastatur des Geräts an den Lehrerrechner, etwa um bei einer Einstellung zu helfen. Das geht nur, solange das Gerät nicht gesperrt ist; <em>Ansehen</em> oder der Pfeil zurück beendet es. Eine große Ansicht braucht höchstens etwa 1&nbsp;Mbit/s; ändert sich viel auf dem Bildschirm, etwa bei einem Video, wird das Bild kurz gröber.</p>
           </div>
           <div class="card">
+            <h3>Zeigen</h3>
+            <p><em>Bildschirm zeigen</em> in <em>Alle Geräte</em> (<em>Zeigen als</em> <em>Vollbild</em> oder <em>Fenster</em>) oder im Menü einer Kachel zeigt den Bildschirm des Lehrerrechners auf den Geräten, im Vollbild wie beim Sperren; <em>Im Fenster zeigen</em> zeigt ihn in einem Fenster, das Schüler:innen verschieben und schließen können. Die App wird dabei minimiert, und die Taskleiste sagt orange <em>Bildschirm wird gezeigt</em>; <em>Zeigen beenden</em> dort hört auf. Gesetzte Sperren gelten dabei weiter. Bilder dazu: <a href="show/">Bildschirm zeigen</a>.</p>
+          </div>
+          <div class="card">
             <h3>Einschalten, Neu starten, Ausschalten</h3>
-            <p>Das Menü <em>Geräte</em> oben hat <em>Alle einschalten</em>, <em>Alle neu starten</em> und <em>Alle ausschalten</em>, das Menü einer Kachel dasselbe für ein Gerät. Neustart und Ausschalten fragen nach und geschehen dann sofort, auch wenn ein Programm auf dem Gerät sie aufhalten würde; nicht Gespeichertes geht verloren. Ausgeschaltete Geräte behalten eine Kachel (<em>Ausgeschaltet oder nicht im Netz</em>) mit <em>Einschalten</em> (Wake-on-LAN, per Kabel, und das BIOS/UEFI des Geräts muss es erlauben).</p>
+            <p><em>Alle Geräte</em> hat unter <em>Gerätesteuerung</em> <em>Alle Geräte einschalten</em>, <em>Alle Geräte neu starten</em> und <em>Alle Geräte ausschalten</em>, das Menü einer Kachel dasselbe für ein Gerät. Neustart und Ausschalten fragen nach und geschehen dann sofort, auch wenn ein Programm auf dem Gerät sie aufhalten würde; nicht Gespeichertes geht verloren. Ausgeschaltete Geräte behalten eine Kachel (<em>Ausgeschaltet oder nicht im Netz</em>) mit <em>Einschalten</em> (Wake-on-LAN, per Kabel, und das BIOS/UEFI des Geräts muss es erlauben).</p>
           </div>
           <div class="card">
             <h3>Internet gesperrt</h3>
-            <p>Ein Schalter in <em>Geräte</em> (oder ein Haken im Menü der Kachel): Die Geräte erreichen nur noch das lokale Schulnetz, IPv4 und IPv6; Drucken, Netzlaufwerke und der Klassenraum funktionieren weiter, offene Verbindungen enden. Ein Neustart hebt die Sperre immer auf. Kommt ein Gerät zurück, während der Schalter an ist, wird es wieder gesperrt, und die App meldet das.</p>
+            <p>Ein Schalter in <em>Alle Geräte</em> (oder ein Haken im Menü der Kachel): Die Geräte erreichen nur noch das lokale Schulnetz, IPv4 und IPv6; Drucken, Netzlaufwerke und der Klassenraum funktionieren weiter, offene Verbindungen enden. Ein Neustart hebt die Sperre immer auf. Kommt ein Gerät zurück, während der Schalter an ist, wird es wieder gesperrt, und die App meldet das.</p>
+            <figure class="shot">
+              <a class="zoom" href="../../img/classroom/show-sidebar-1276.webp" data-zoom="classroom">
+                <img src="../../img/classroom/show-sidebar-800.webp" width="800" height="537" loading="lazy" alt="App Klassenraum: rechts neben den Kacheln die Leiste Alle Geräte mit den Schaltern Bildschirme, Internet, Netzlaufwerke, USB-Sticks und Mediengeräte, darunter Zeigen, Meldungen und Gerätesteuerung.">
+              </a>
+              <figcaption>Die Leiste <em>Alle Geräte</em>; die Kachel markiert jede Sperre.</figcaption>
+            </figure>
           </div>
           <div class="card">
-            <h3>Laufwerke gesperrt</h3>
-            <p>Ein Schalter für die Netzlaufwerke von <em>Meine Dateien</em>: Sie werden getrennt, und die Anmeldung wird abgelehnt, bis sie entsperrt werden oder das Gerät neu startet. USB-Sticks sind davon nicht betroffen.</p>
+            <h3>Netzlaufwerke gesperrt</h3>
+            <p>Ein Schalter für die Netzlaufwerke von <em>Meine Dateien</em>: Sie werden getrennt, und die Anmeldung wird abgelehnt, bis sie entsperrt werden oder das Gerät neu startet.</p>
+          </div>
+          <div class="card">
+            <h3>USB-Sticks gesperrt</h3>
+            <p>Ein Schalter für USB-Sticks, externe Festplatten und SD-Karten: Was offen ist, wird geschlossen, und <em>Dateien</em> öffnet sie nicht mehr, ohne nach einem Passwort zu fragen. Das Admin-Konto ist nicht betroffen. Ein Neustart hebt die Sperre auf.</p>
+            <figure class="shot">
+              <a class="zoom" href="../../img/classroom/storage-refused-890.webp" data-zoom="classroom">
+                <img src="../../img/classroom/storage-refused-890.webp" width="890" height="550" loading="lazy" alt="Dateien auf einem Schülergerät: Der Dialog meldet, dass der Zugriff auf STICK nicht möglich ist; die Taskleiste sagt USB-Sticks sind gesperrt.">
+              </a>
+              <figcaption>Ein gesperrter Stick in <em>Dateien</em>.</figcaption>
+            </figure>
+          </div>
+          <div class="card">
+            <h3>Mediengeräte gesperrt</h3>
+            <p>Ein Schalter für Handys, Kameras und Player, die ihre Dateien in <em>Dateien</em> zeigen: Ein geöffnetes Gerät wird getrennt und lässt sich nicht wieder öffnen. Webcam, Mikrofon, Headset, Tastatur und Maus funktionieren weiter. Ein Neustart hebt die Sperre auf.</p>
           </div>
           <div class="card">
             <h3>Melden</h3>
-            <p>Die Klasse zeigt eines von sieben Zeichen (Frage, Daumen hoch oder runter, Fertig, Pause, langsamer, schneller). Die Kachel zeigt es mit seinem Platz in der Reihenfolge: <em>1.</em>, <em>2.</em> … Ein Klick darauf entfernt es, <em>Alle Meldungen entfernen</em> in <em>Geräte</em> entfernt alle.</p>
+            <p>Die Klasse zeigt eines von sieben Zeichen (Frage, Daumen hoch oder runter, Fertig, Pause, langsamer, schneller). Die Kachel zeigt es mit seinem Platz in der Reihenfolge: <em>1.</em>, <em>2.</em> … Ein Klick darauf entfernt es, <em>Alle Meldungen entfernen</em> in <em>Alle Geräte</em> entfernt alle.</p>
           </div>
         </div>
       </div>
@@ -187,10 +213,11 @@
           <ol>
             <li>Auf dem Lehrerrechner <strong>Klassenraum</strong> im Startmenü öffnen (<em>Alle Apps</em>). Auf einem anderen Gerät der Schule fragt die App zuerst nach dem Admin-Passwort.</li>
             <li>Oben den Raum prüfen. Die Geräte der Schüler:innen erscheinen, sobald sie eingeschaltet sind und eine Sitzung läuft.</li>
-            <li>Für die Aufmerksamkeit aller <strong>Alle sperren</strong> drücken; <strong>Alle entsperren</strong> beendet es. Ein Klick auf eine Kachel zeigt diesen Bildschirm groß.</li>
+            <li>Für die Aufmerksamkeit aller rechts in <strong>Alle Geräte</strong> <strong>Bildschirme</strong> einschalten; ausschalten beendet es. Ein Klick auf eine Kachel zeigt diesen Bildschirm groß.</li>
             <li>Um an einem Gerät zu helfen, seine große Ansicht öffnen, auf <strong>Steuern</strong> umschalten und ins Bild klicken: Maus und Tastatur wirken dann auf diesem Gerät. <strong>Ansehen</strong> oder der Pfeil zurück gibt sie wieder ab.</li>
-            <li>Zum Einschalten, Neustarten oder Ausschalten oder um Internet oder Netzlaufwerke zu sperren: oben <strong>Geräte</strong> öffnen (alle Geräte) oder eine Kachel rechts anklicken (ein Gerät). Sperren sind Schalter: Sie gelten auch für Geräte, die zurückkommen, bis sie ausgeschaltet werden oder die Geräte neu starten.</li>
-            <li>Zeichen der Klasse erscheinen auf den Kacheln, nummeriert in der Reihenfolge ihres Eingangs. Ein Klick auf ein Zeichen entfernt es, oder <strong>Geräte</strong>, <strong>Alle Meldungen entfernen</strong>.</li>
+            <li>Zum Einschalten, Neustarten oder Ausschalten oder um Internet, Netzlaufwerke, USB-Sticks oder Mediengeräte zu sperren: rechts <strong>Alle Geräte</strong> (alle Geräte) oder eine Kachel rechts anklicken (ein Gerät). Ein Schalter gilt für alle Geräte, auch für die, die zurückkommen, bis er ausgeschaltet wird oder die Geräte neu starten; ausgeschaltet gilt er für alle, auch einzeln gesperrte. Weichen Geräte ab, steht daneben, für wie viele die Sperre gilt, etwa <em>3 von 8</em>. In einem schmalen Fenster oder mit ausgeblendeter Leiste steht dasselbe oben im Menü <strong>Geräte</strong>.</li>
+            <li>Um allen etwas zu zeigen: in <strong>Alle Geräte</strong> <strong>Zeigen als</strong> wählen und <strong>Bildschirm zeigen</strong> drücken; <strong>Bildschirm wird gezeigt</strong> in der Taskleiste, <strong>Zeigen beenden</strong> hört auf.</li>
+            <li>Zeichen der Klasse erscheinen auf den Kacheln, nummeriert in der Reihenfolge ihres Eingangs. Ein Klick auf ein Zeichen entfernt es, oder <strong>Alle Meldungen entfernen</strong> in <strong>Alle Geräte</strong>.</li>
           </ol>
         </div>
       </div>
@@ -212,12 +239,22 @@
             <p>Ein gesperrtes Gerät zeigt auf jedem Bildschirm eine dunkle Fläche mit <em>Bildschirm ist gesperrt</em> und nimmt alle Eingaben von Tastatur und Maus weg. Nichts geht verloren: Die Apps laufen dahinter weiter. Ein Neustart beendet die Sperre.</p>
           </div>
           <div class="card">
+            <h3>Lehrerrechner</h3>
+            <p>Zeigt der Lehrerrechner seinen Bildschirm, zeigt ihn das Gerät auf dem ganzen Bildschirm und nimmt keine Eingaben von Tastatur und Maus an, oder in einem Fenster mit dem Titel <em>Lehrerrechner</em> neben der eigenen Arbeit. Nur Bild, kein Ton.</p>
+          </div>
+          <div class="card">
             <h3>Fernsteuerung aktiv</h3>
             <p>Solange das Gerät ferngesteuert wird, wird die Anzeige orange und sagt <em>Fernsteuerung aktiv</em>. Maus und Tastatur am Gerät funktionieren weiter; endet die Steuerung, steht dort wieder <em>Fernansicht aktiv</em>.</p>
           </div>
           <div class="card">
-            <h3>Internet und Laufwerke gesperrt</h3>
-            <p>Bei einer Sperre zeigt die Taskleiste eine orange Markierung, und ihr Menü sagt <em>Internet ist gesperrt</em> oder <em>Laufwerke sind gesperrt</em>; die Anmeldung an den Netzlaufwerken sagt <em>Die Laufwerke sind gerade gesperrt.</em> Ein Gerät, das die App ausschaltet oder neu startet, tut das ohne Vorwarnung.</p>
+            <h3>Internet, Laufwerke und Geräte gesperrt</h3>
+            <p>Jede Sperre ist ein weißes Symbol rechts in der Taskleiste, neben Netzwerk und Lautstärke; ein Klick darauf öffnet das Menü, das oben jede Sperre nennt: <em>Internet gesperrt</em>, <em>Netzlaufwerke gesperrt</em>, <em>USB-Sticks gesperrt</em>, <em>Mediengeräte gesperrt</em>; die Anmeldung an den Netzlaufwerken sagt <em>Die Laufwerke sind gerade gesperrt.</em> Ein Gerät, das die App ausschaltet oder neu startet, tut das ohne Vorwarnung.</p>
+            <figure class="shot">
+              <a class="zoom" href="../../img/classroom/blocks-quick-settings-440.webp" data-zoom="classroom">
+                <img src="../../img/classroom/blocks-quick-settings-440.webp" width="440" height="470" loading="lazy" alt="Schülergerät: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, USB-Sticks und Mediengeräte; das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.">
+              </a>
+              <figcaption>Alle vier Sperren auf dem Schülergerät: Symbole in der Taskleiste, Zeilen oben im Menü.</figcaption>
+            </figure>
           </div>
           <div class="card">
             <h3>Melden</h3>

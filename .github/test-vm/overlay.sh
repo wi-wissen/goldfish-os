@@ -3,8 +3,9 @@
 # system/ files (as build/30-system.sh does, without the rest of that step)
 # and the optional parts that change in the stages of the school server
 # (build/87-server.sh, build/85-netdrives.sh for the sign-in of Meine
-# Dateien at the school server, build/86-classroom.sh for the teacher
-# permission and power of stage S5), and the desktop defaults of config/dconf/
+# Dateien at the school server), the classroom management
+# (build/86-classroom.sh, with the teacher permission and power of stage S5),
+# and the desktop defaults of config/dconf/
 # (as build/50-desktop.sh copies them). Files deleted on the branch stay in
 # the image: the full image build is the final proof.
 set -euo pipefail

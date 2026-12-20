@@ -32,6 +32,7 @@
 #             no indicator, no capture agent, no internet block
 #   checks 32l-32n (large view, Steuern, together): classroom-view-test.sh
 #   checks 32h-32k (stage 2): classroom-stage2-test.sh
+#   checks 32o-32q (removable storage, media devices): classroom-blocks-test.sh
 #
 # The school key was made on the runner for this run only (run-test.sh).
 #
@@ -50,6 +51,16 @@ cr_state=/tmp/goldfish-test-classroom-state.json
 cr_peer() { # output-name actions... (the runner as controlling device)
     python3 "$here/classroom-probe.py" peer "$classroom_key" test-01 47100 "$artifacts/$1" "${@:2}" \
         > "$artifacts/$1.txt" 2>&1
+}
+# Opens Quick Settings (Super+S), takes the screenshot FILE, closes it and
+# prints the text on it: the rows that name the blocks are at its top.
+cr_quick_settings() { # FILE
+    press meta_l-s
+    sleep 2
+    screenshot "$1"
+    press esc
+    sleep 1
+    ocr "$1"
 }
 cr_summary() { tail -n 1 "$artifacts/$1.txt"; }
 cr_locked() { vm_ssh "busctl get-property ${cr_bus} Locked"; }
@@ -108,6 +119,7 @@ cr_recover() {
         cr_peer classroom-recover-blocks wait:2 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' wait:3 || true
     fi
     vm_root "systemctl --user --machine=schule@.host stop goldfish-test-inhibit" > /dev/null 2>&1 || true
+    cr_blocks_recover
     if vm_ssh "test -e /etc/goldfish/config/netdrives.json" 2> /dev/null && section netdrives; then
         cr_drives_off
     fi
@@ -137,6 +149,9 @@ cr_32a() {
         fail "Avahi does not show test-01 with room test and seat 01 (classroom-discover.txt)"
     fi
     for _ in $(seq 10); do
+        # A blanked screen (idle) puts GNOME Shell in the session mode
+        # unlock-dialog, in which the extension is off until it wakes (32r).
+        wake_screen
         info=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${cr_uuid}" 2>&1 || true)
         grep -q "State: ACTIVE" <<< "$info" && break
         sleep 3
@@ -379,7 +394,45 @@ cr_32g() {
 source "$here/classroom-view-test.sh"
 # shellcheck source=classroom-stage2-test.sh
 source "$here/classroom-stage2-test.sh"
-for cr_check in a b c d e l m n h i j k f g; do
+# The blocks for removable storage and media devices (32o-32q).
+# shellcheck source=classroom-blocks-test.sh
+# A blanked screen: GNOME Shell's screen shield takes over (session mode
+# unlock-dialog, also without a lock screen) and turns extensions off that
+# do not declare that mode; ours stays undeclared (the shield hides
+# everything anyway). The lock, the blocks and the showing live in the root
+# service and in processes of their own, so they take effect while the screen
+# is dark, and the extension shows them again as soon as it wakes.
+cr_saver() { as_schule "gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.GetActive" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
+cr_32r() {
+    log "check 32r: lock and blocks while the screen is blank from idle"
+    local idle blanked=no
+    idle=$(as_schule "gsettings get org.gnome.desktop.session idle-delay" | awk '{print $NF}')
+    as_schule "gsettings set org.gnome.desktop.session idle-delay 30" || fail "idle-delay cannot be set for the test"
+    for _ in $(seq 40); do
+        [ "$(cr_saver)" = true ] && { blanked=yes; break; }
+        sleep 3
+    done
+    [ "$blanked" = yes ] || fail "the screen did not blank 30 s after the last input (screen shield $(cr_saver))"
+    state=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${cr_uuid}" 2>&1 | grep -o 'State: [A-Z]*' || true)
+    echo "while blank: ${state}" > "$artifacts/classroom-idle.txt"
+    cr_peer classroom-idle-lock wait:1 lock 'send:{"cmd":"storage","on":true}' wait:4
+    [ "$(cr_locked)" = "b true" ] || fail "the lock sent while the screen was blank is not in force"
+    [ "$(cr_prop StorageBlocked)" = "b true" ] || fail "the USB block sent while the screen was blank is not in force"
+    as_schule "gsettings set org.gnome.desktop.session idle-delay ${idle:-300}" || true
+    press shift
+    sleep 3
+    screenshot classroom-idle-woken.png
+    ocr classroom-idle-woken.png | grep -q "ist gesperrt" || fail "right after waking the screen shows no lock cover (classroom-idle-woken.png)"
+    info=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${cr_uuid}" 2>&1 | grep -o 'State: [A-Z]*' || true)
+    echo "after waking: ${info}" >> "$artifacts/classroom-idle.txt"
+    cr_peer classroom-idle-unlock wait:1 unlock 'send:{"cmd":"storage","on":false}' wait:4
+    [ "$(cr_locked)" = "b false" ] || fail "the device is still locked after unlocking"
+    pass "check 32r: the screen blanked from idle (extension ${state#State: } meanwhile); a lock and the USB block sent then were in force at once, and on waking the cover Bildschirm ist gesperrt was there within 3 s (extension ${info#State: }) (classroom-idle-woken.png, classroom-idle.txt)"
+}
+
+source "$here/classroom-blocks-test.sh"
+# GOLDFISH_CLASSROOM_CHECKS: only these checks (classroom-blocks-fast-test.sh).
+for cr_check in ${GOLDFISH_CLASSROOM_CHECKS:-a b c d e l m n h i j o p q r k f g}; do
     run_check "classroom-32${cr_check}" "cr_32${cr_check}" cr_recover
 done
 # The checks after this section expect the update check of the current boot

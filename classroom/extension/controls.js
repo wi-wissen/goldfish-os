@@ -2,9 +2,7 @@
 // (extension.js) and what it tells about the blocks.
 //
 // While a controlling device is connected (property Connected), a click on the
-// indicator opens:
-//   - the blocks, if any: "Internet ist gesperrt", "Laufwerke sind gesperrt"
-//   - "Melden": seven signs (Frage, Daumen hoch, Daumen runter, Fertig,
+// indicator opens "Melden": seven signs (Frage, Daumen hoch, Daumen runter, Fertig,
 //     Pause, Bitte langsamer, Bitte schneller). A click raises the sign; a
 //     click on the raised one (with the check mark) takes it back. The
 //     teacher's app shows it on the device's tile.
@@ -12,9 +10,15 @@
 // accepts it only from the shared account and only while a controlling
 // device is connected (goldfish_classroom_controls.py).
 //
-// While no controlling device is connected but a block is still on (it
-// lasts until the device restarts), a small indicator of its own shows the
-// block, so the pupil always sees it.
+// The blocks (Internet, Netzlaufwerke, USB-Sticks, Mediengeräte) are shown
+// apart from that, as GNOME shows its own states: one white symbolic icon
+// per block that is on among the system indicators of the panel (network,
+// volume, power), with GNOME Shell's Quick Settings API (SystemIndicator,
+// QuickSettings.addExternalIndicator), and at the top of the
+// Quick Settings menu, one row per block with the same icon and its name
+// ("Internet gesperrt", "USB-Sticks gesperrt").
+// Nothing there lifts a block. This holds with or without a controlling
+// device: a block lasts until the device restarts.
 //
 // The signs' icons are Goldfish's own symbolic icons in the hicolor theme
 // (classroom/icons/signs/), the same as in the app Klassenraum.
@@ -28,6 +32,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import {QuickSettingsItem, SystemIndicator} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
 const GERMAN = GLib.get_language_names().some(name => name.startsWith('de'));
 const tr = (english, german) => GERMAN ? german : english;
@@ -43,48 +48,56 @@ export const SIGNS = [
     ['faster', tr('Faster, please', 'Bitte schneller')],
 ];
 const signIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-sign-${name}-symbolic`;
-// The blocks' icons: Adwaita's offline network, and Goldfish's struck-through
-// remote folder (icons/blocks/).
-const INTERNET_ICON = 'network-offline-symbolic';
-const DRIVES_ICON = 'io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic';
-
-// Two icons, one per block; each visible only while its block is on.
-function blockIcons(box) {
-    const icons = {};
-    for (const [key, name] of [['internet', INTERNET_ICON], ['drives', DRIVES_ICON]]) {
-        icons[key] = new St.Icon({
-            icon_name: name,
-            style_class: 'system-status-icon goldfish-classroom-block-icon',
-            visible: false,
-        });
-        box.add_child(icons[key]);
-    }
-    return icons;
-}
+// The blocks: key, property of goldfish-classroomd, icon, row in Quick
+// Settings. Icons: Adwaita's offline network and Goldfish's own
+// struck-through symbols (icons/blocks/).
+const blockIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-${name}-symbolic`;
+const BLOCKS = [
+    ['internet', 'InternetBlocked', 'network-offline-symbolic', tr('Internet blocked', 'Internet gesperrt')],
+    ['drives', 'DrivesLocked', blockIcon('drives-locked'), tr('Network drives locked', 'Netzlaufwerke gesperrt')],
+    ['storage', 'StorageBlocked', blockIcon('storage-locked'), tr('USB sticks blocked', 'USB-Sticks gesperrt')],
+    ['media', 'MediaBlocked', blockIcon('media-locked'), tr('Media devices blocked', 'Mediengeräte gesperrt')],
+];
+const N_COLUMNS = 2;    // the columns of the Quick Settings menu (quickSettings.js)
 
 const TEXT = {
-    internet: tr('Internet is blocked', 'Internet ist gesperrt'),
-    drives: tr('Network drives are locked', 'Laufwerke sind gesperrt'),
     signs: tr('Raise a sign', 'Melden'),
 };
 
+// The icons among the system indicators; for each, a row of its own at
+// the top of the Quick Settings menu with the same icon and its name.
 const BlockIndicator = GObject.registerClass(
-class GoldfishClassroomBlockIndicator extends PanelMenu.Button {
-    _init() {
-        super._init(0.5, 'Goldfish classroom blocks', true);
-        this.reactive = false;
-        const box = new St.BoxLayout({style_class: 'goldfish-classroom-indicator-box'});
-        this._icons = blockIcons(box);
-        this._label = new St.Label({y_align: Clutter.ActorAlign.CENTER});
-        box.add_child(this._label);
-        this.add_child(box);
+class GoldfishClassroomBlockIndicator extends SystemIndicator {
+    constructor() {
+        super();
+        this.name = 'goldfishClassroomBlocks';
+        this._icons = {};
+        this.rows = {};
+        for (const [key, _property, icon, text] of BLOCKS) {
+            this._icons[key] = this._addIndicator();
+            this._icons[key].icon_name = icon;
+            this._icons[key].visible = false;
+            const row = new QuickSettingsItem({
+                name: 'goldfishClassroomBlockRow',
+                style_class: 'goldfish-classroom-block-row',
+                reactive: false,
+                can_focus: false,
+                visible: false,
+            });
+            const box = new St.BoxLayout({style_class: 'goldfish-classroom-block-row-box'});
+            box.add_child(new St.Icon({icon_name: icon, style_class: 'popup-menu-icon'}));
+            box.add_child(new St.Label({text, y_align: Clutter.ActorAlign.CENTER}));
+            row.set_child(box);
+            this.rows[key] = row;
+        }
+        this.connect('destroy', () => Object.values(this.rows).forEach(row => row.destroy()));
     }
 
-    show(internet, drives) {
-        this._icons.internet.visible = internet;
-        this._icons.drives.visible = drives;
-        this._label.text = [internet ? TEXT.internet : null, drives ? TEXT.drives : null]
-            .filter(Boolean).join(' · ');
+    show(on) {
+        for (const [key] of BLOCKS) {
+            this._icons[key].visible = on[key];
+            this.rows[key].visible = on[key];
+        }
     }
 });
 
@@ -94,7 +107,6 @@ export class Controls {
         this._indicator = null;
         this._items = new Map();
         this._blockIndicator = null;
-        this._blockIcons = null;
     }
 
     // The proxy of goldfish-classroomd, or null; the classroom indicator
@@ -106,51 +118,39 @@ export class Controls {
                 return fallback;
             return proxy.get_cached_property(name)?.unpack() ?? fallback;
         };
-        const internet = get('InternetBlocked', false);
-        const drives = get('DrivesLocked', false);
+        const on = {};
+        for (const [key, property] of BLOCKS)
+            on[key] = get(property, false);
+        const any = BLOCKS.some(([key]) => on[key]);
         const sign = get('Sign', '');
 
         if (indicator !== this._indicator) {
             this._indicator = indicator;
             this._items.clear();
-            this._blockIcons = null;
             if (indicator)
                 this._build(indicator);
         }
         if (indicator) {
-            this._internetItem.visible = internet;
-            this._drivesItem.visible = drives;
-            this._blockSeparator.visible = internet || drives;
-            this._blockIcons.internet.visible = internet;
-            this._blockIcons.drives.visible = drives;
             for (const [name, item] of this._items)
                 item.setOrnament(name === sign ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
         }
 
-        const ownIndicator = !indicator && (internet || drives);
-        if (ownIndicator && !this._blockIndicator) {
+        const quickSettings = Main.panel.statusArea.quickSettings;
+        if (any && !this._blockIndicator && quickSettings) {
             this._blockIndicator = new BlockIndicator();
-            Main.panel.addToStatusArea(`${this._extension.uuid}-blocks`, this._blockIndicator, 0, 'right');
-        } else if (!ownIndicator && this._blockIndicator) {
+            quickSettings.addExternalIndicator(this._blockIndicator);
+            const first = quickSettings.menu.getFirstItem();
+            for (const [key] of BLOCKS)
+                quickSettings.menu.insertItemBefore(this._blockIndicator.rows[key], first, N_COLUMNS);
+        } else if (!any && this._blockIndicator) {
             this._blockIndicator.destroy();
             this._blockIndicator = null;
         }
-        this._blockIndicator?.show(internet, drives);
+        this._blockIndicator?.show(on);
     }
 
     _build(indicator) {
-        // The marks of the blocks next to "Fernansicht aktiv", both if both are on.
-        this._blockIcons = blockIcons(indicator.get_first_child());
-
         const menu = indicator.menu;
-        this._internetItem = new PopupMenu.PopupImageMenuItem(TEXT.internet, INTERNET_ICON,
-            {reactive: false, style_class: 'goldfish-classroom-block-item'});
-        this._drivesItem = new PopupMenu.PopupImageMenuItem(TEXT.drives, DRIVES_ICON,
-            {reactive: false, style_class: 'goldfish-classroom-block-item'});
-        this._blockSeparator = new PopupMenu.PopupSeparatorMenuItem();
-        menu.addMenuItem(this._internetItem);
-        menu.addMenuItem(this._drivesItem);
-        menu.addMenuItem(this._blockSeparator);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(TEXT.signs));
         for (const [name, label] of SIGNS) {
             const item = new PopupMenu.PopupImageMenuItem(label, signIcon(name));

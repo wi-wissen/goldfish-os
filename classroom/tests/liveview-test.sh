@@ -121,9 +121,12 @@ view=$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]
 if python3 -c '
 import json, sys
 v = json.loads(sys.argv[1])
-sys.exit(0 if v and v["mode"] == "watch" and (v["width"], v["height"]) == (1280, 800) and v["updates"] >= 1
+# The app runs on the screen it shows, so the picture holds itself again and
+# again and never calms down: the cap of 1 Mbit/s may have taken its last
+# step, half the resolution (the VM test sees a device without the app on it).
+sys.exit(0 if v and v["mode"] == "watch" and (v["width"], v["height"]) in ((1280, 800), (640, 400)) and v["updates"] >= 1
          and v["shown"] and not v["ended"] and 0 < v["widget"][1] < 800 else 1)' "$view"; then
-    pass "app: the large view shows r204-07 at 1280x800, scaled to the window ($view)"
+    pass "app: the large view shows r204-07 (1280x800, or half of it at the cap's last step), scaled to the window ($view)"
 else
     fail "app: large view $view ($out/app-view.log)"
 fi

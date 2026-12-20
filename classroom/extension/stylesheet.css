@@ -2,6 +2,11 @@
   background-color: #1B2B4B;
 }
 
+/* "Bildschirm zeigen", full screen: black around the teacher's picture. */
+.goldfish-classroom-shown {
+  background-color: #000000;
+}
+
 .goldfish-classroom-cover-title {
   color: #F2F4F8;
   font-size: 44px;
@@ -48,16 +53,11 @@
   color: #1B2B4B;
 }
 
-.goldfish-classroom-block-icon {
-  color: #FFB000;
+/* The rows at the top of Quick Settings that name the blocks. */
+.goldfish-classroom-block-row {
+  padding: 4px 12px;
 }
 
-.goldfish-classroom-block-item {
-  font-weight: bold;
-}
-
-/* The block mark on the orange "Fernsteuerung aktiv" pill: navy like the
-   rest of it, amber would vanish there. */
-.goldfish-classroom-controlled .goldfish-classroom-block-icon {
-  color: #1B2B4B;
+.goldfish-classroom-block-row-box {
+  spacing: 12px;
 }

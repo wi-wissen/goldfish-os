@@ -30,6 +30,20 @@
         alone reads the dimmed lines of a menu, which it drops now and then
         on the whole screen with the wallpaper around them. Fails when
         nothing changed.
+    image-tool.py pill SCREENSHOT.png
+        Prints "LEFT TOP RIGHT BOTTOM" of the orange pill in the taskbar (the
+        classroom indicator "Bildschirm wird gezeigt"): the widest run of
+        columns with orange pixels in the bottom 50 pixels, so that the small
+        orange dot beside it does not count. Fails when there is none.
+    image-tool.py pill-text SCREENSHOT.png OUT.png
+        The pill alone at three times its size, black text on white: every
+        pixel that differs clearly from the pill's own colour is black,
+        whatever colour the text has. Text recognition misses the text on
+        the orange pill on the whole screen.
+    image-tool.py changed-box BEFORE.png AFTER.png
+        Prints "LEFT TOP RIGHT BOTTOM" of the part of AFTER that differs from
+        BEFORE above the taskbar (a menu that opened). Fails when nothing
+        changed.
     image-tool.py taskbar-icons SCREENSHOT.png
         Prints one line "LEFT RIGHT" per icon in the left half of the
         taskbar (the bottom 48 pixels): the columns it covers, widened by 8
@@ -89,6 +103,63 @@ def changed(before, after):
     difference = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0)
     histogram = difference.histogram()
     return histogram[255] / (a.size[0] * a.size[1])
+
+
+def changed_box(before, after):
+    a = Image.open(before).convert("RGB")
+    b = Image.open(after).convert("RGB")
+    if a.size != b.size:
+        return None
+    width, height = a.size
+    difference = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0)
+    return difference.crop((0, 0, width, height - 50)).getbbox()
+
+
+def is_orange(rgb):
+    r, g, b = rgb
+    return r > 200 and 90 < g < 180 and b < 110
+
+
+def pill(picture):
+    image = Image.open(picture).convert("RGB")
+    width, height = image.size
+    top = height - 50
+    pixels = image.load()
+    columns = [sum(1 for y in range(top, height) if is_orange(pixels[x, y])) >= 12 for x in range(width)]
+    best, start = None, None
+    for x, lit in enumerate(columns + [False]):
+        if lit and start is None:
+            start = x
+        elif not lit and start is not None:
+            if best is None or x - start > best[1] - best[0]:
+                best = (start, x)
+            start = None
+    if best is None or best[1] - best[0] < 60:
+        return None
+    rows = [y for y in range(top, height) if any(is_orange(pixels[x, y]) for x in range(*best))]
+    return best[0], rows[0], best[1], rows[-1] + 1
+
+
+def pill_text(picture, out):
+    box = pill(picture)
+    if box is None:
+        return False
+    image = Image.open(picture).convert("RGB").crop(box)
+    width, height = image.size
+    image = image.resize((width * 3, height * 3), Image.LANCZOS)
+    background = (245, 130, 31)
+    pixels = image.load()
+    grey = Image.new("L", image.size, 255)
+    dots = grey.load()
+    for y in range(image.size[1]):
+        for x in range(image.size[0]):
+            if sum(abs(c - o) for c, o in zip(pixels[x, y], background)) > 120 and not is_orange(pixels[x, y]):
+                dots[x, y] = 0
+    # A white margin helps tesseract with text that touches the edge.
+    page = Image.new("L", (grey.size[0] + 40, grey.size[1] + 40), 255)
+    page.paste(grey, (20, 20))
+    page.save(out)
+    return True
 
 
 def changed_part(before, after):
@@ -186,6 +257,19 @@ def main(args):
         if image is None:
             return 1
         image.resize((image.size[0] * 3, image.size[1] * 3), Image.LANCZOS).save(args[3])
+    elif len(args) == 2 and args[0] == "pill":
+        box = pill(args[1])
+        if box is None:
+            return 1
+        print(*box)
+    elif len(args) == 3 and args[0] == "pill-text":
+        if not pill_text(args[1], args[2]):
+            return 1
+    elif len(args) == 3 and args[0] == "changed-box":
+        box = changed_box(args[1], args[2])
+        if box is None:
+            return 1
+        print(*box)
     elif len(args) == 2 and args[0] == "taskbar-icons":
         for left, right in taskbar_icons(args[1]):
             print(left, right)
