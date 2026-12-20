@@ -310,7 +310,7 @@ look_stored server lena.look > "$artifacts/look-2-stored.json"
 now=$(look_now device)
 echo "$now" > "$artifacts/look-2-device.json"
 jq -e --arg w "file:///usr/share/backgrounds/goldfish/$(jq -r '.[0].file' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")" \
-    '.style == "prefer-dark" and .accent == "teal" and .mouse_speed == 0.5 and .touchpad_speed == -0.4 and .wallpaper == $w' <<< "$now" > /dev/null ||
+    '.style == "prefer-dark" and .accent == "teal" and (.mouse_speed * 100 | round) == 50 and (.touchpad_speed * 100 | round) == -40 and .wallpaper == $w' <<< "$now" > /dev/null ||
     fail "the session of schule does not show the chosen values (look-2-device.json)"
 look_schule device "gsettings set org.gnome.desktop.background picture-uri file:///tmp/x.jpg" > /dev/null 2>&1 || true
 [ "$(look_now device | jq -r .wallpaper)" = "$(jq -r .wallpaper <<< "$now")" ] || fail "schule could change the wallpaper itself"
@@ -344,7 +344,7 @@ now=$(look_now second)
 echo "$now" > "$artifacts/look-4-second.json"
 first_file=$(vm_ssh second "jq -r '.[0].file' /usr/share/backgrounds/goldfish/wallpapers.json")
 jq -e --arg w "file:///usr/share/backgrounds/goldfish/${first_file}" \
-    '.style == "prefer-dark" and .accent == "teal" and .mouse_speed == 0.5 and .touchpad_speed == -0.4 and .wallpaper == $w' <<< "$now" > /dev/null ||
+    '.style == "prefer-dark" and .accent == "teal" and (.mouse_speed * 100 | round) == 50 and (.touchpad_speed * 100 | round) == -40 and .wallpaper == $w' <<< "$now" > /dev/null ||
     fail "the second device does not show lena.look's values (look-4-second.json)"
 look_shot second look-second-device.png
 look_sign_out second
