@@ -40,6 +40,8 @@
 #   8. server.json without "server": the device pairs with the VM where
 #      Schulserver is switched on; with a second such VM (r13-01) it pairs
 #      with neither and Device setup says so
+#   C1.-C2. update channels without and with the school server, see
+#      server-channel-test.sh
 #   9.-23. accounts, groups, folders, files and passwords (stage S4), see
 #      server-accounts-test.sh
 #   S5 1.-8. teacher permission and power (stage S5, a third VM as pupil
@@ -572,9 +574,15 @@ pass "two switched-on school servers with the key (r12-01, r13-01): the device p
 
 # --- Later stages -------------------------------------------------------------------------
 
-# SERVER_STAGES=s5 (server-s5-only.sh) or s7 (server-s7-only.sh): only the
-# checks of that stage after those of stage S1, to try them faster.
-if [ "${SERVER_STAGES:-all}" = all ]; then
+# SERVER_STAGES=s5 (server-s5-only.sh), s7 (server-s7-only.sh) or channel
+# (server-channel-only.sh): only the checks of that part after those of
+# stage S1, to try them faster.
+stages=${SERVER_STAGES:-all}
+if [ "$stages" = all ] || [ "$stages" = channel ]; then
+    # shellcheck source=server-channel-test.sh
+    source "$(dirname "$0")/server-channel-test.sh"
+fi
+if [ "$stages" = all ]; then
     # shellcheck source=.github/test-vm/server-s2-test.sh
     . "$(dirname "$0")/server-s2-test.sh"
 
@@ -582,11 +590,11 @@ if [ "${SERVER_STAGES:-all}" = all ]; then
     source "$(dirname "$0")/server-accounts-test.sh"
 fi
 
-if [ "${SERVER_STAGES:-all}" != s7 ]; then
+if [ "$stages" = all ] || [ "$stages" = s5 ]; then
     # shellcheck source=server-s5-test.sh
     source "$(dirname "$0")/server-s5-test.sh"
 fi
-if [ "${SERVER_STAGES:-all}" != s5 ]; then
+if [ "$stages" = all ] || [ "$stages" = s7 ]; then
     # shellcheck source=server-s7-test.sh
     source "$(dirname "$0")/server-s7-test.sh"
 fi
