@@ -153,7 +153,9 @@ screen_has() { # VM FILE PATTERN SECONDS
 . "$here/server-site-shots.sh"
 
 bus="io.github.wi_wissen.GoldfishOS.Classroom /io/github/wi_wissen/GoldfishOS/Classroom io.github.wi_wissen.GoldfishOS.Classroom1"
-prop() { vm_ssh "$1" "busctl get-property ${bus} $2" 2> /dev/null | tr '\n' ' ' | sed 's/ $//'; }
+# Empty if the property cannot be read (the service not yet running): never a
+# failed command, which would end the test inside a failure message.
+prop() { { vm_ssh "$1" "busctl get-property ${bus} $2" 2> /dev/null || true; } | tr '\n' ' ' | sed 's/ $//'; }
 wait_prop() { # VM PROPERTY VALUE SECONDS
     local deadline=$((SECONDS + $4))
     while [ "$(prop "$1" "$2")" != "$3" ]; do
@@ -805,7 +807,8 @@ screen_has pupil2 10-restarted.png "Seite 57" 40 || ok="r12-03 does not show the
 if [ "$ok" = yes ]; then
     pass "check 10: r12-03 restarted while the screen was shown to all: it shows the teacher's screen again by itself (10-restarted.png)"
 else
-    fail "check 10: ${ok}"
+    app_state 1 "True" 10-app-after-restart.json || true
+    fail "check 10: ${ok} (the app's state: 10-app-after-restart.json)"
 fi
 app_cmd "show end"
 wait_prop pupil1 Shown 's ""' 15 || true
