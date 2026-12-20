@@ -538,7 +538,8 @@ Everything a school changes is in `config/`; the rest stays generic.
 3. Change apps, desktop, Firefox and home template in `config/` (details in
    [Changing config/](#changing-config)).
 4. Push to `main`. The workflow *Build image* builds the image, tests it in a VM and
-   only then moves `:latest`. After the first build, make the package public (package
+   only then moves `:testing`; run the workflow *Release as stable* to move `:stable`
+   and `:latest` to it (see [Update channels](#update-channels)). After the first build, make the package public (package
    settings on GitHub, "Change visibility"), so that devices can download it without
    logging in.
 5. Make installer sticks with a release: push a tag (`git tag v1.0 && git push origin
@@ -548,8 +549,9 @@ Everything a school changes is in `config/`; the rest stays generic.
    containing `-rc`, `-beta` or `-alpha` becomes a pre-release. The release notes link to this project's
    website; change `installer/release-notes.md` if that does not suit you.
 
-Installed devices follow `:latest` of `IMAGE`, so they get every change you push once
-it has passed the VM test; a new stick is needed only for new installations.
+Installed devices follow `:latest` of `IMAGE` (the channel *Stabil*), so they get a
+change once you released it as stable; devices on the channel *Test* get every change
+that passed the VM test. A new stick is needed only for new installations.
 
 ## Troubleshooting
 
@@ -689,7 +691,9 @@ Not tested yet, on real computers (the checks before version 1.0):
 ## Image
 
 ```
-ghcr.io/wi-wissen/goldfish-os:latest
+ghcr.io/wi-wissen/goldfish-os:latest      (the same image as :stable)
+ghcr.io/wi-wissen/goldfish-os:stable
+ghcr.io/wi-wissen/goldfish-os:testing
 ghcr.io/wi-wissen/goldfish-os:<version>
 ```
 
@@ -700,22 +704,59 @@ VM test or the installer stick do not create a new image version. A manual run o
 and checks the image. Its version has the form `YYYY.MM.DD.N` (UTC date, `N` counts the
 builds of that day).
 
-Devices follow `:latest`, so an image becomes `:latest` only after it passed the VM
-test:
+An image becomes `:testing` only after it passed the VM test:
 
 1. The image is built and pushed as `:<version>`.
 2. The VM test ([`test-vm`](.github/workflows/test-vm.yml)) installs that version in a
    virtual machine and checks it.
-3. If the test passed, `:latest` is moved to that version.
+3. If the test passed, `:testing` is moved to that version (job *Release as testing*).
 
-If the test fails, `:latest` stays on the previous version; the version tag of the
-failed build stays in the registry but no device installs it. Nothing is pushed or
+If the test fails, `:testing` stays on the previous version; the version tag of the
+failed build stays in the registry, and only a device pinned to exactly that version
+would install it. Nothing is pushed or
 released if `main` has received a change to the image in the meantime (that commit gets
 its own build), or if an old run is started again. Commits that build no image (the
 `paths-ignore` list of the workflow: website, documentation, README, VM test, installer
 stick) do not
 stop the release; [`.github/main-unchanged.sh`](.github/main-unchanged.sh) decides this
 and reads that list from the workflow file.
+
+### Update channels
+
+Each device follows one channel:
+
+| Channel | Device setup | Tag | Gets |
+| --- | --- | --- | --- |
+| `stable` | *Stabil* | `:latest` | a version once the maintainer released it as stable |
+| `testing` | *Test* | `:testing` | every version that passed the VM test |
+| a version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | nothing new: it stays on that version |
+
+*Release as stable* ([`release-stable.yml`](.github/workflows/release-stable.yml)) is
+started by hand in the Actions tab with the version that `:testing` points to (Device
+Info of a device on *Test* shows it). It gives exactly that image, by its digest, the
+tags `:stable` and `:latest` ([`.github/promote-image.sh`](.github/promote-image.sh),
+`skopeo copy --preserve-digests`); nothing is rebuilt. If `:testing` has moved to
+another version meanwhile, it releases nothing. Until the first run, `:latest` stays
+where the last build before the channels put it.
+
+Where the channel is set:
+
+- **Without a school server:** `updates` in [device.json](#devicejson) (default
+  `stable`), or *Device setup* → *Gerät* → *Updates*: *Kanal* (*Stabil*, *Test*,
+  *Feste Version*) and, for a fixed version, *Version*, which lists the 20 newest version
+  tags of the registry.
+- **With a school server:** only on the server, in *Device setup* → *Server* →
+  *Updates*: one channel for the school, and *Räume mit anderem Kanal* for rooms that
+  follow another one (the room is the first part of the device name). A paired device
+  gets the channel of its room in the answer to its report, before each update check,
+  and *Device setup* shows it read-only; the server's app *Schulserver* shows each
+  device's channel on its page *Geräte*.
+
+`goldfish-update` follows the channel's tag: when the tag changes, with `bootc switch`
+(also to an older version, for example from *Test* back to *Stabil*), otherwise with
+`bootc upgrade`, which on a version tag finds nothing new. A cache serves every channel
+its devices follow: zot asks the registry for the tag at each request and keeps a tag
+that devices pulled in the last 30 days.
 
 The version, the build date and the Git commit are recorded
 
@@ -805,11 +846,10 @@ the Firefox policy in `/var/lib/flatpak/extension/org.mozilla.firefox.systemconf
 Flatpak apps in `/var/lib/flatpak` (with `/var/lib/goldfish/apps-state.json`) and the
 boot menu password in `/boot/grub2/user.cfg`.
 
-A device follows `IMAGE` from `config/school.env` with the tag `:latest`. The optional file
-`/etc/goldfish/update-image` replaces that on one device: it holds a full image reference,
-for example `ghcr.io/wi-wissen/goldfish-os:2026.12.12.3`, and `goldfish-update` switches
-the device to it (with `bootc switch`) at the next check. The VM test uses it to point the
-device to a local registry. Delete the file to return to `:latest`.
+A device follows `IMAGE` from `config/school.env` with the tag of its update channel (see
+[Update channels](#update-channels)). The optional file `/etc/goldfish/update-image`
+replaces `IMAGE` on one device (a tag in it is ignored); the VM test uses it to point the
+device to a local registry.
 
 The installer leaves the configuration package for the first boot in
 `/var/lib/goldfish/setup/` (the JSON files and the wallpaper `desktop.json` names). It
@@ -931,9 +971,10 @@ What happens to the files:
   the device keeps its Wi-Fi, without `admin.json` its admin password; a `network.json`
   without `wifi.password` keeps the saved password). *Reset* (school key: *Remove*) on a page of
   *Device setup* removes `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` or
-  `classroom.json` from the device. If the stick's `device.json` sets `role` or
-  `login`, the page *USB stick* applies them (the device still keeps its name); otherwise
-  the device keeps the role and the start behaviour set in *Device setup*.
+  `classroom.json` from the device. If the stick's `device.json` sets `role`,
+  `login` or `updates`, the page *USB stick* applies them (the device still keeps its
+  name); otherwise the device keeps the role, the start behaviour and the update channel
+  set in *Device setup*.
 - **An image that cannot read the stick's files yet** is refused by the installer
   before it erases anything. Every image carries the label
   `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from the
@@ -959,6 +1000,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
+| `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"` |
 
 <!-- example: device.json -->
 ```json
