@@ -243,7 +243,7 @@ code {
   grid-template-columns: 1.25fr 1fr;
   align-items: center;
   gap: 2rem 3rem;
-  padding-block: 2.5rem 1rem;
+  padding-block: 2.5rem 2.75rem;
 }
 
 .hero h1 {
@@ -425,7 +425,7 @@ section[id] {
 /* Screenshots */
 
 .shots {
-  padding-top: 1rem;
+  padding-top: 2.5rem;
 }
 
 .gallery {
@@ -1034,7 +1034,7 @@ section[id] {
 /* Install page */
 
 .page-hero {
-  padding-block: 1.25rem 0.5rem;
+  padding-block: 1.25rem 2rem;
 }
 
 .page-hero > * {
@@ -1409,7 +1409,7 @@ pre.code {
 .docs-nav {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-  padding: 0.75rem 0;
+  padding: 1.5rem 0 1rem;
 }
 
 .docs-nav .wrap {
