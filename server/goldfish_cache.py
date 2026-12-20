@@ -6,7 +6,11 @@ side (goldfish-cache-client) and Device setup.
 On the cache (root):
 
     zot     pull-through cache of the image's registry (sync extension,
-            onDemand), on 127.0.0.1:47112 only (goldfish-cache-zot.container)
+            onDemand), on 127.0.0.1:47112 only (goldfish-cache-zot.container);
+            it serves whatever tag a device asks for (the update channels
+            :latest and :testing, fixed version tags), checks a tag against
+            the registry at each request, and keeps a tag while devices
+            pulled it in the last 30 days (retention "pulledWithin")
     nginx   HTTPS on port 47111 (goldfish-cache-nginx.container): /v2/ to
             zot, /flathub/ and /flatpark/ a proxy_cache of the app sources
             (server/cache/nginx.conf)

@@ -43,6 +43,10 @@ password) and exits:
 
     goldfish-server-admin distribute on|off
         hand this server's settings to the paired devices, or stop
+    goldfish-server-admin updates
+        the school's update channels as JSON on stdin: {"updates":
+        "stable"|"testing"|VERSION, "rooms": {ROOM: CHANNEL}}; a paired
+        device gets the channel of its room in the answer to its report
     goldfish-server-admin change ADDRESS FINGERPRINT
         announce the new server (its address and certificate fingerprint)
         to every device that reports; a device switches only once it
@@ -55,8 +59,8 @@ password) and exits:
         (settings/: with the Wi-Fi password and the admin password's
         hashes), the school's key of classroom.json (the certificate
         authority of the teacher permissions), the device list with the
-        devices' token hashes and the switch of the settings distribution
-        (server/), the accounts and groups with their password hashes and
+        devices' token hashes, the switch of the settings distribution and
+        the update channels (server/), the accounts and groups with their password hashes and
         the audit log (accounts/); with --files also every folder of
         /var/srv/goldfish (goldfish/: own folders of Schüler:innen and
         Lehrer:innen, group folders, Schule, deleted ones still kept) with
@@ -66,7 +70,8 @@ password) and exits:
         reads such an archive on stdin, unpacks and checks it, then applies
         its settings with goldfish-apply-setup --package, takes over its
         device list (so the paired devices are accepted here with their
-        tokens), the switch of the settings distribution, the accounts and
+        tokens), the switch of the settings distribution, the update
+        channels, the accounts and
         groups and, if it holds them, the files, which replace all files
         here. This server keeps its own name, roles, certificate and
         server.json.
@@ -88,6 +93,7 @@ import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 import goldfish_bestschule as bs  # noqa: E402
 import goldfish_accounts as ga  # noqa: E402
+import goldfish_update as gu  # noqa: E402
 import goldfish_server_accounts as gsa  # noqa: E402
 
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
@@ -271,6 +277,25 @@ def distribute(value):
     school_server_role()
     write_world_json(gs.SERVER_SETTINGS, dict(gs.read_world_json(gs.SERVER_SETTINGS), distribute=value == "on"))
     print("Settings are distributed to the paired devices." if value == "on" else "Settings are not distributed.")
+
+
+def updates(text):
+    """The school's update channels: {"updates": CHANNEL, "rooms": {ROOM:
+    CHANNEL}} (goldfish_update.py). Every device that reports gets the
+    channel of its room in the answer."""
+    school_server_role()
+    try:
+        policy = json.loads(text)
+    except ValueError:
+        raise Failure("The update channels are not JSON.")
+    problems = gu.check_policy(policy)
+    if problems:
+        raise Failure("Update channels: " + "; ".join(problems) + ".")
+    policy = {"updates": policy.get("updates", gu.DEFAULT),
+              "rooms": dict(sorted(policy.get("rooms", {}).items()))}
+    write_world_json(gs.SERVER_SETTINGS, dict(gs.read_world_json(gs.SERVER_SETTINGS), updates=policy))
+    rooms = ", ".join(f"{room} {channel}" for room, channel in policy["rooms"].items())
+    print(f"Update channel of the school: {policy['updates']}" + (f"; rooms: {rooms}" if rooms else "") + ".")
 
 
 def change(address, fingerprint):
@@ -485,7 +510,10 @@ def restore(source):
                 merged[key] = entry
         os.makedirs(gs.STATE_DIR, mode=0o755, exist_ok=True)
         config.write_file(gs.DEVICES, merged, 0o600)
-        write_world_json(gs.SERVER_SETTINGS, {"distribute": distribution.get("distribute") is True})
+        restored = {"distribute": distribution.get("distribute") is True}
+        if isinstance(distribution.get("updates"), dict) and not gu.check_policy(distribution["updates"]):
+            restored["updates"] = distribution["updates"]
+        write_world_json(gs.SERVER_SETTINGS, restored)
         if os.path.exists(gs.CHANGE):
             os.remove(gs.CHANGE)
         if accounts is not None:
@@ -526,6 +554,8 @@ def command(args):
     try:
         if args in (["distribute", "on"], ["distribute", "off"]):
             distribute(args[1])
+        elif args == ["updates"]:
+            updates(sys.stdin.read(65536))
         elif args == ["change", "--cancel"]:
             cancel_change()
         elif len(args) == 3 and args[0] == "change":

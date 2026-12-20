@@ -111,6 +111,16 @@ def seen_text(text):
     return tr(f"{days} days ago", f"vor {days} Tagen")
 
 
+def channel_text(channel):
+    """The update channel a device reported: Stabil, Test or its fixed
+    version."""
+    if channel == "stable":
+        return tr("Stable", "Stabil")
+    if channel == "testing":
+        return tr("Testing", "Test")
+    return channel
+
+
 def old(device):
     moment = parse_time(device.get("last_seen", ""))
     return moment is None or datetime.now().astimezone() - moment > timedelta(days=7)
@@ -264,6 +274,7 @@ class ServerWindow(Adw.ApplicationWindow):
             ("number", tr("Seat", "Platz"), False),
             ("last_seen", tr("Last seen", "Zuletzt gesehen"), False),
             ("image_version", tr("Version", "Version"), True),
+            ("updates", tr("Channel", "Kanal"), False),
             ("mac", tr("MAC address", "MAC-Adresse"), False),
             ("menu", "", False),
         ]
@@ -398,6 +409,8 @@ class ServerWindow(Adw.ApplicationWindow):
             return seen_text(device.get("last_seen", ""))
         if key == "mac":
             return (device.get("mac_wired") or device.get("mac_wireless") or "").split(" ")[0]
+        if key == "updates":
+            return channel_text(device.get("updates", ""))
         return device.get(key, "")
 
     def bind_cell(self, _factory, item, key):
@@ -578,6 +591,7 @@ class ServerWindow(Adw.ApplicationWindow):
             (tr("MAC address (Wi-Fi)", "MAC-Adresse (WLAN)"), device.get("mac_wireless")),
             (tr("IP addresses", "IP-Adressen"), device.get("ip_addresses")),
             (tr("Version", "Version"), device.get("image_version")),
+            (tr("Channel", "Kanal"), channel_text(device.get("updates", ""))),
             (tr("Last seen", "Zuletzt gesehen"), seen_text(device.get("last_seen", ""))),
         ]
         group = Adw.PreferencesGroup()

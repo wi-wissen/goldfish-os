@@ -88,8 +88,9 @@ for unit in goldfish-server.service goldfish-server-client.service goldfish-cach
 done
 systemctl enable goldfish-server.service goldfish-server-client.service goldfish-cache-client.service \
     goldfish-server-session.socket
-# Pairing and the report at every update check: after the check after boot
-# and after every download run ("Update now", "Check for updates now").
+# Pairing and the report at every update check: before the check after boot
+# and before every download run ("Update now", "Check for updates now"), so
+# that the run follows the update channel the server just named.
 for unit in goldfish-update-check.service goldfish-update.service; do
     install -D -m 0644 "$src/system/50-goldfish-server-report.conf" \
         "/usr/lib/systemd/system/${unit}.d/50-goldfish-server-report.conf"

@@ -45,7 +45,9 @@ Settings distribution (switch "Einstellungen verteilen" in Device setup,
 /var/lib/goldfish-server/settings.json): GET /v1/settings answers a paired
 device with this server's own configuration files (goldfish_server
 .school_settings) and an ETag, 304 if the device already has them;
-GET /v1/settings/wallpaper the wallpaper. Server change ("Server wechseln",
+GET /v1/settings/wallpaper the wallpaper. Update channels (Device setup,
+page Server; "updates" in settings.json): the answer to a report names the
+channel of the reporting device's room. Server change ("Server wechseln",
 /var/lib/goldfish-server/change.json): every answer to a report carries the
 announced new server.
 
@@ -82,6 +84,7 @@ try:
 except ImportError:
     gsc = None
 import goldfish_cache as gc  # noqa: E402
+import goldfish_update as gu  # noqa: E402
 
 APP = "/usr/libexec/goldfish-server/goldfish-server-app"
 ADMIN_USER = "admin"
@@ -475,7 +478,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.server.devices.report(auth[7:].strip(), data):
                 log(f"Report from {data.get('name', '?')} ({address}).")
-                answer = {"ok": True}
+                # The update channel of the device's room (the school's
+                # channel unless its room has an exception).
+                answer = {"ok": True, "updates": gu.for_room(gu.school_policy(), gs.clean_inventory(data)["room"])}
                 change = gs.announced_change()
                 if change:
                     answer["change"] = change
