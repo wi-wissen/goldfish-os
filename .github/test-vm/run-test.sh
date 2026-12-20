@@ -2153,6 +2153,9 @@ if section stick; then
     # check 34: Device setup's page USB stick: see stick-test.sh.
     # shellcheck source=stick-test.sh
     source "$here/stick-test.sh"
+    # Check 34b applied the stick's admin.json: the same password, but a new
+    # salt in the boot menu's hash. Check 7 compares with the hash from here on.
+    grub_hash_1=$(vm_root "grep '^GRUB2_PASSWORD=' /boot/grub2/user.cfg")
 fi # section stick
 if section system; then
 log "check 5: accounts and timers"
