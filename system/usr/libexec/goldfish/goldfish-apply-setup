@@ -5,10 +5,13 @@ and README.md, "The configuration package"). Run as root.
     goldfish-apply-setup --setup DIR     the first boot after an installation:
                                          the package the installer left in DIR
                                          (goldfish-firstboot-setup.service)
-    goldfish-apply-setup --package DIR   "Read from stick" in Device setup: the
-                                         files on the stick's GOLDFISH drive;
-                                         topics without a file there stay as
-                                         they are
+    goldfish-apply-setup --package DIR [TOPIC...]
+                                         "Apply" on the page USB stick of
+                                         Device setup: the files on the
+                                         stick's GOLDFISH drive, only those of
+                                         the TOPICs if given (only these are
+                                         read and checked); topics without a
+                                         file there stay as they are
     goldfish-apply-setup --reset TOPIC...
                                          "Reset to default" in Device setup:
                                          apps, desktop, rooms, netdrives or
@@ -61,7 +64,7 @@ state after --reset, or when the installer's package has no such file):
                     see write_login_conf). A missing "role" or "login" keeps
                     the device's. --package applies only role and login, and
                     only if the stick's device.json sets them: a stick names
-                    one device, "Read from stick" is for many.
+                    one device, the page USB stick is for many.
     admin.json      the admin password (account admin, created if missing,
                     and the boot menu password). Never stored; a missing
                     file keeps what the device has. From a school server:
@@ -97,8 +100,9 @@ state after --reset, or when the installer's package has no such file):
                     server-roles.json. Every other device pairs with the
                     school server by itself (goldfish-server-client).
 
---package (Read from stick) applies only the files on the stick; every
-other topic stays as it is. A topic is set back to its default with
+--package (page USB stick) applies only the files on the stick, and with
+TOPICs only theirs; every other topic stays as it is, and a file left out is
+not even read. A topic is set back to its default with
 --reset (Device setup's "Reset to default").
 
 With --setup, DIR may also hold goldfish.env (and wallpaper.jpg) from an
@@ -891,8 +895,11 @@ def main(args):
             finally:
                 if setup_dir != args[1]:
                     shutil.rmtree(setup_dir, ignore_errors=True)
-        elif len(args) == 2 and args[0] == "--package":
-            package = config.read_package(args[1])
+        elif len(args) >= 2 and args[0] == "--package":
+            unknown = [t for t in args[2:] if t not in config.TOPICS]
+            if unknown:
+                raise SetupError(f"unknown topic {', '.join(unknown)}")
+            package = config.read_package(args[1], tuple(args[2:]) or config.TOPICS)
             stick_device = package.pop("device", None)
             if stick_device is not None:
                 device = role_only(stick_device)

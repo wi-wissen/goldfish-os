@@ -34,7 +34,7 @@ with the password of its own Wi-Fi connection, and the admin password as
 admin.json with the two hashes the server holds (the account's password
 hash of /etc/shadow and the boot menu's PBKDF2 hash), never the plain
 password. A device applies a changed file with goldfish-apply-setup
---package, as "Read from stick" does.
+--package, as the page USB stick does.
 
 Server change: the old server announces the new server's address and
 certificate fingerprint in its answer to every report ("change"). A device

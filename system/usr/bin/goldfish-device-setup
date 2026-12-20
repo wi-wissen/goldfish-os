@@ -30,29 +30,37 @@ admin password hash, no school key.
                    network and "Mit Server verbinden" (admin
                    password of the server, after the code). Only
                    with server/ in the image.
+    USB stick      the GOLDFISH drive of an installer stick (name   switches,
+                   and size) and one switch per file of the         "Apply"
+                   configuration package on it; follows plugging
+                   the stick in and out
 
 The read-only topics are changed with the files of the configuration package:
-"Read from stick" applies the JSON files of an installer stick's GOLDFISH
-drive (every file except device.json: the device keeps its name; if the
-stick's device.json sets "role", that role is applied, otherwise the device
-keeps the role switched here; see goldfish-apply-setup --package). Topics
-without a file on the stick stay as they are; "Reset to default" on a page
-sets its topic back (goldfish-apply-setup --reset).
+"Apply" on the page USB stick applies the files switched on there (device.json
+never renames the device: if it sets "role" or "login", only these are
+applied; see goldfish-apply-setup --package). Topics switched off or without
+a file on the stick stay as they are, and only the files switched on are
+checked. While the device has no admin account, admin.json cannot be switched
+off. "Reset to default" on a page sets its topic back (goldfish-apply-setup
+--reset).
 
 Changes are handed to /usr/libexec/goldfish/goldfish-apply-setup, the same
 script that applies the installer's package on the first boot, as a partial
 package on stdin. It runs as root through pkexec, which asks for the admin
 password. Passwords travel on stdin and are never written to a file.
 
-    goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives|server]
-                          [--read-stick DIR [--confirm]] [--connect NAME] [--change ADDRESS]
+    goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives|server|stick]
+                          [--read-stick DIR] [--stick-off TOPIC,...] [--confirm]
+                          [--connect NAME] [--change ADDRESS]
 
---page opens a page; --read-stick starts "Read from stick" with DIR as the
-stick's drive (for the VM test's screenshots); with --confirm it applies
-without waiting for the dialog's answer (VM test). With GOLDFISH_SETUP_REPORT
-set to a file name, the window writes what it shows after applying (the
-visible page and the titles of its groups and rows, as JSON) to that file
-(VM test). --connect NAME opens the dialog "Mit Server verbinden" for the
+--page opens a page; --read-stick opens the page USB stick with DIR as the
+stick's drive instead of a plugged-in stick (VM test); --stick-off switches
+the rows of these topics off there, and --confirm presses its "Apply" once
+the page is shown (VM test). With GOLDFISH_SETUP_REPORT set to a file name,
+the window writes what it shows after applying (the visible page and the
+titles of its groups and rows, as JSON) to that file (VM test); with
+GOLDFISH_STICK_REPORT set, it writes what the page USB stick shows (the
+drive, and per file its switch) to that file whenever the page changes. --connect NAME opens the dialog "Mit Server verbinden" for the
 server NAME once it is found in the network (VM test's screenshot);
 --change ADDRESS opens the confirmation of "Server wechseln" for ADDRESS.
 """
@@ -64,6 +72,8 @@ import hashlib
 import ipaddress
 import json
 import os
+import pwd
+import shutil
 import socket
 import threading
 import subprocess
@@ -106,6 +116,22 @@ CACHE_LIST = "/var/lib/goldfish/cache-status.json"
 CACHES_ON_SERVER = "/var/lib/goldfish-server/caches.json"
 PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives") + (
     ("server",) if os.path.exists(SERVER_CLIENT) else ())
+# The sidebar: the pages, then below a line the page USB stick.
+SIDEBAR = PAGES + ("stick",)
+# The page USB stick: the files of a configuration package in the order of
+# the pages, then the secret files, with the title of their row.
+STICK_FILES = (
+    ("device", ("Device", "Gerät")),
+    ("network", ("Network", "Netzwerk")),
+    ("apps", ("Apps", "Apps")),
+    ("desktop", ("Desktop", "Desktop")),
+    ("rooms", ("Rooms", "Räume")),
+    ("netdrives", ("Network drives", "Netzlaufwerke")),
+    ("admin", ("Admin password", "Admin-Passwort")),
+    ("classroom", ("School key", "Schulschlüssel")),
+    ("server", ("Pairing key", "Verbindungsschlüssel")),
+)
+ADMIN_USER = "admin"
 # "Reset to default" per topic: (title, what the button does and what holds
 # afterwards, button label, title when the device has no settings of its own),
 # each as (English, German).
@@ -140,10 +166,6 @@ RESETS = {
                   ("Remove", "Entfernen"),
                   ("No school key on this device", "Kein Schulschlüssel auf diesem Gerät")),
 }
-STICK_HINT = (
-    "Changed with the file {} on the installer stick: plug the stick in and press \"Read from stick\".",
-    "Wird über die Datei {} auf dem Installations-Stick geändert: Stick einstecken und "
-    "\"Vom Stick einlesen\" drücken.")
 
 
 def is_admin():
@@ -175,31 +197,48 @@ def app_title(entry, titles):
     return (names.get("de") if german_ui() else None) or names.get("C") or app_id.rsplit(".", 1)[-1], app_id, app_id
 
 
-def find_stick():
-    """The mount point of a GOLDFISH drive (an installer stick), mounted
-    with udisks if it is not mounted yet; None if there is none."""
-    result = subprocess.run(["lsblk", "--json", "--paths", "-o", "PATH,LABEL,FSTYPE,MOUNTPOINTS"],
+def stick_drive():
+    """The GOLDFISH drive of an installer stick as {"path", "label", "size"
+    (of the whole stick, in bytes), "mount" (or None)}; None if there is none."""
+    result = subprocess.run(["lsblk", "--json", "--bytes", "--paths", "-o", "PATH,LABEL,FSTYPE,SIZE,MOUNTPOINTS"],
                             capture_output=True, text=True)
     try:
-        devices = json.loads(result.stdout).get("blockdevices", [])
+        devices = [(device, device) for device in json.loads(result.stdout).get("blockdevices", [])]
     except ValueError:
         return None
-    flat = []
     while devices:
-        device = devices.pop()
-        flat.append(device)
-        devices += device.get("children") or []
-    for device in flat:
+        device, disk = devices.pop(0)
+        devices += [(child, disk) for child in device.get("children") or []]
         if device.get("label") != "GOLDFISH" or device.get("fstype") != "vfat":
             continue
         mounts = [m for m in device.get("mountpoints") or [] if m]
-        if mounts:
-            return mounts[0]
-        mounted = subprocess.run(["udisksctl", "mount", "--no-user-interaction", "-b", device["path"]],
-                                 capture_output=True, text=True)
-        if mounted.returncode == 0 and " at " in mounted.stdout:
-            return mounted.stdout.strip().split(" at ", 1)[1].rstrip(".")
+        try:
+            size = int(disk.get("size") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        return {"path": device["path"], "label": device["label"], "size": size,
+                "mount": mounts[0] if mounts else None}
     return None
+
+
+def mount_stick(drive):
+    """The mount point of DRIVE (stick_drive), mounted with udisks if it is
+    not mounted yet; None if it cannot be mounted."""
+    if drive["mount"]:
+        return drive["mount"]
+    mounted = subprocess.run(["udisksctl", "mount", "--no-user-interaction", "-b", drive["path"]],
+                             capture_output=True, text=True)
+    if mounted.returncode == 0 and " at " in mounted.stdout:
+        return mounted.stdout.strip().split(" at ", 1)[1].rstrip(".")
+    return None
+
+
+def admin_exists():
+    try:
+        pwd.getpwnam(ADMIN_USER)
+        return True
+    except KeyError:
+        return False
 
 
 def school_key_fingerprint():
@@ -277,13 +316,16 @@ def page_scroller(page):
 
 
 class SetupWindow(Adw.ApplicationWindow):
-    def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None):
+    def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None, stick_off=()):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
         self.toasts = None
         self.stack = None
-        self.start_page = page
-        self.stick, self.confirm = stick, confirm
+        self.start_page = "stick" if stick and not page else page
+        self.stick, self.confirm, self.stick_off = stick, confirm, set(stick_off)
+        # The drive shown on the page USB stick (stick_drive) and its mount point.
+        self.stick_key, self.stick_info, self.stick_mount = (), None, None
+        self.stick_rows = {}
         self.connect_to = connect
         self.change_to = change
         if is_admin():
@@ -295,8 +337,10 @@ class SetupWindow(Adw.ApplicationWindow):
         self.build()
         if self.change_to:
             GLib.timeout_add(500, lambda: self.check_new_server(self.change_to) and False)
-        if self.stick:
-            GLib.timeout_add(500, lambda: self.read_stick(self.stick) and False)
+        if self.confirm:
+            # VM test (--confirm): "Apply" on the page USB stick, once it is shown.
+            self.confirm = False
+            GLib.timeout_add(1500, lambda: self.apply_stick() and False)
 
     def authorize(self, _button=None):
         """Other accounts than admin: ask for the admin password first (pkexec,
@@ -381,19 +425,25 @@ class SetupWindow(Adw.ApplicationWindow):
             if scroller is not None:
                 scroller.set_overlay_scrolling(False)
             self.stack.add_named(page, name)
-        self.show_page(self.start_page if self.start_page in PAGES else "device",
-                       show_content=self.start_page in PAGES)
+        self.poll_stick(force=True)
+        self.show_page(self.start_page if self.start_page in SIDEBAR else "device",
+                       show_content=self.start_page in SIDEBAR)
 
     def build_frame(self, pages):
         """The layout of GNOME Settings: a sidebar with the areas and the
         page of the chosen one (AdwNavigationSplitView). In a narrow window
         it collapses to the list, and a page opens with a back button. The
-        actions "Read from stick" and "Apply" sit in a bar below both, so
-        they are there in either state."""
+        action "Apply" sits in a bar below both, so that it is there in
+        either state; the page USB stick has its own and hides the bar."""
         self.titles = {name: title for name, title, _icon, _page in pages}
+        self.titles["stick"] = tr("USB stick", "USB-Stick")
         self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.sidebar.add_css_class("navigation-sidebar")
-        for name, title, icon, _page in pages:
+        # A line above the page USB stick.
+        self.sidebar.set_header_func(lambda row, _before: row.set_header(
+            Gtk.Separator(margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+            if row.page_name == "stick" else None))
+        for name, title, icon, _page in pages + (("stick", self.titles["stick"], "media-removable-symbolic", None),):
             box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
             box.append(Gtk.Image(icon_name=icon))
             box.append(Gtk.Label(label=title, xalign=0, hexpand=True))
@@ -408,6 +458,7 @@ class SetupWindow(Adw.ApplicationWindow):
                                           child=sidebar_view)
 
         self.stack = Gtk.Stack()
+        self.stack.add_named(self.stick_page(), "stick")
         content_view = Adw.ToolbarView(content=self.stack)
         content_view.add_top_bar(Adw.HeaderBar())
         self.content_page = Adw.NavigationPage(title="", tag="content", child=content_view)
@@ -415,11 +466,6 @@ class SetupWindow(Adw.ApplicationWindow):
                                              min_sidebar_width=200, max_sidebar_width=260)
 
         actions = Gtk.ActionBar()
-        stick_button = Gtk.Button(label=tr("Read from stick", "Vom Stick einlesen"),
-                                  tooltip_text=tr("Apply the configuration files of an installer stick",
-                                                  "Die Konfigurationsdateien eines Installations-Sticks übernehmen"))
-        stick_button.connect("clicked", lambda _b: self.read_stick())
-        actions.pack_start(stick_button)
         apply_button = Gtk.Button(label=tr("Apply", "Übernehmen"))
         apply_button.add_css_class("suggested-action")
         apply_button.connect("clicked", self.on_apply)
@@ -427,6 +473,10 @@ class SetupWindow(Adw.ApplicationWindow):
 
         outer = Adw.ToolbarView(content=self.split)
         outer.add_bottom_bar(actions)
+        self.outer = outer
+        if not self.stick:
+            # The page USB stick follows plugging the stick in and out.
+            GLib.timeout_add_seconds(2, self.poll_stick)
         self.toasts = Adw.ToastOverlay(child=outer)
         self.set_content(self.toasts)
         self.set_size_request(360, 480)
@@ -437,7 +487,8 @@ class SetupWindow(Adw.ApplicationWindow):
     def show_page(self, name, show_content=True):
         self.stack.set_visible_child_name(name)
         self.content_page.set_title(self.titles[name])
-        row = self.sidebar.get_row_at_index(PAGES.index(name))
+        self.outer.set_reveal_bottom_bars(name != "stick")
+        row = self.sidebar.get_row_at_index(SIDEBAR.index(name))
         if self.sidebar.get_selected_row() is not row:
             self.sidebar.select_row(row)
         if show_content:
@@ -452,9 +503,6 @@ class SetupWindow(Adw.ApplicationWindow):
             label.add_css_class("dim-label")
             row.add_suffix(label)
         return row
-
-    def hint(self, file):
-        return tr(STICK_HINT[0], STICK_HINT[1]).format(file)
 
     @staticmethod
     def applied(topic):
@@ -564,8 +612,7 @@ class SetupWindow(Adw.ApplicationWindow):
         fingerprint = school_key_fingerprint()
         classroom.add(self.info_row(
             tr("School key", "Schulschlüssel"),
-            fingerprint or tr("Not set up: no classroom.json. ", "Nicht eingerichtet: keine classroom.json. ")
-            + ("" if fingerprint else self.hint("classroom.json"))))
+            fingerprint or tr("Not set up: no classroom.json.", "Nicht eingerichtet: keine classroom.json.")))
         # In the same group, so that "school key" is not a second heading.
         classroom.add(self.reset_row("classroom"))
         page.add(classroom)
@@ -609,7 +656,7 @@ class SetupWindow(Adw.ApplicationWindow):
                                   "Die App-Liste des Systems, geändert durch apps.json (hinzufügen, entfernen)."),
         }[origin]
         box = group(title=tr("Apps of this device ({})", "Apps dieses Geräts ({})").format(len(entries)),
-                                     description=source + " " + self.hint("apps.json"))
+                                     description=source)
         for entry in entries:
             name, app_id, detail = app_title(entry, titles)
             state = (tr("installed", "installiert") if app_id in installed
@@ -648,14 +695,12 @@ class SetupWindow(Adw.ApplicationWindow):
                                          "Dieses Gerät hat ein eigenes Hintergrundbild aus dem Konfigurationspaket.")))
             wallpaper.add(self.wallpaper_default)
         else:
-            wallpaper.add(self.info_row(tr("The default wallpaper of the system", "Das Standard-Hintergrundbild des Systems"),
-                                        self.hint("desktop.json")))
+            wallpaper.add(self.info_row(tr("The default wallpaper of the system", "Das Standard-Hintergrundbild des Systems")))
         page.add(wallpaper)
 
         pointer = self.desktop.get("pointer") or {}
         speeds = group(title=tr("Pointer speed of the shared account", "Zeigergeschwindigkeit des gemeinsamen Kontos"),
-                                      description=tr("From -1.0 (slow) to 1.0 (fast). ", "Von -1,0 (langsam) bis 1,0 (schnell). ")
-                                      + self.hint("desktop.json"))
+                                      description=tr("From -1.0 (slow) to 1.0 (fast).", "Von -1,0 (langsam) bis 1,0 (schnell)."))
         for key, label in (("touchpad_speed", tr("Touchpad", "Touchpad")), ("mouse_speed", tr("Mouse", "Maus"))):
             value = (f"{pointer[key]:.1f}".replace(".", "," if german_ui() else ".") if key in pointer
                      else tr("default of the system", "Standard des Systems"))
@@ -724,12 +769,11 @@ class SetupWindow(Adw.ApplicationWindow):
         if not config.printers_from_rooms(self.rooms):
             box = group(
                 title=tr("Automatic search", "Automatische Suche"),
-                description=(tr("Printers in the network are found automatically (no rooms.json). ",
-                                "Drucker im Netzwerk werden automatisch gefunden (keine rooms.json). ")
+                description=(tr("Printers in the network are found automatically (no rooms.json).",
+                                "Drucker im Netzwerk werden automatisch gefunden (keine rooms.json).")
                              if self.rooms is None else
-                             tr("Printers in the network are found automatically (rooms.json lists no printers). ",
-                                "Drucker im Netzwerk werden automatisch gefunden (rooms.json nennt keine Drucker). "))
-                + self.hint("rooms.json"))
+                             tr("Printers in the network are found automatically (rooms.json lists no printers).",
+                                "Drucker im Netzwerk werden automatisch gefunden (rooms.json nennt keine Drucker).")))
             box.add(self.info_row(tr("Printers found in the network", "Im Netzwerk gefundene Drucker"),
                                     tr("Shown in the print dialog of every app.", "Erscheinen im Druckdialog jeder App.")))
             page.add(box)
@@ -740,9 +784,8 @@ class SetupWindow(Adw.ApplicationWindow):
             chosen = config.printers_for_room(self.rooms, room)
             box = group(
                 title=tr("Printers of this device", "Drucker dieses Geräts"),
-                description=tr("Only these printers are set up; automatic search is off. ",
-                               "Nur diese Drucker werden eingerichtet; die automatische Suche ist aus. ")
-                + self.hint("rooms.json"))
+                description=tr("Only these printers are set up; automatic search is off.",
+                               "Nur diese Drucker werden eingerichtet; die automatische Suche ist aus."))
             for index, printer in enumerate(chosen):
                 box.add(self.info_row(printer.get("description") or printer["name"],
                                         f"{printer['name']} · {printer['uri']}",
@@ -765,16 +808,14 @@ class SetupWindow(Adw.ApplicationWindow):
     def netdrives_page(self):
         page = Adw.PreferencesPage()
         if not self.netdrives:
-            box = group(title=tr("Network drives", "Netzlaufwerke"),
-                                         description=self.hint("netdrives.json"))
+            box = group(title=tr("Network drives", "Netzlaufwerke"))
             # The reset row says that there are none ("No network drives on this device").
             box.add(self.reset_row("netdrives"))
             page.add(box)
             return page
         for service in self.netdrives:
-            description = (tr("Domain {}", "Domäne {}").format(service["domain"]) + ". " if service.get("domain") else "")
-            box = group(title=service.get("name", "?"),
-                                         description=description + self.hint("netdrives.json"))
+            description = (tr("Domain {}", "Domäne {}").format(service["domain"]) if service.get("domain") else "")
+            box = group(title=service.get("name", "?"), description=description)
             for drive in service.get("drives", []):
                 box.add(self.info_row(drive.get("name", "?"), drive.get("url", "")))
             page.add(box)
@@ -1282,63 +1323,115 @@ class SetupWindow(Adw.ApplicationWindow):
                        "collapsed": self.split.get_collapsed(), "titles": titles}, f, ensure_ascii=False)
         return GLib.SOURCE_REMOVE
 
-    # --- Read from stick ------------------------------------------------------------
+    # --- USB stick ----------------------------------------------------------------
 
-    def read_stick(self, directory=None):
-        directory = directory or find_stick()
+    def stick_page(self):
+        """The page USB stick: an empty state without a stick, otherwise the
+        stick and its files (show_stick fills it)."""
+        self.stick_stack = Gtk.Stack()
+        self.stick_stack.add_named(Adw.StatusPage(icon_name="media-removable-symbolic",
+                                                  title=tr("No USB stick", "Kein USB-Stick")), "none")
+        return self.stick_stack
+
+    def poll_stick(self, force=False):
+        """Shows the stick that is plugged in now (every two seconds, and when
+        the pages are built); a newly plugged-in stick is mounted once."""
+        if self.stick:
+            # --read-stick: the directory stands in for the stick's drive GOLDFISH.
+            info = {"label": "GOLDFISH", "size": 0}
+            try:
+                info["size"] = shutil.disk_usage(self.stick).total
+            except OSError:
+                pass
+            self.stick_info, self.stick_mount = info, self.stick
+        else:
+            drive = stick_drive()
+            key = (drive["path"], drive["size"]) if drive else None
+            mount = self.stick_mount
+            if key != self.stick_key or (drive and not mount):
+                mount = mount_stick(drive) if drive else None
+            if key == self.stick_key and mount == self.stick_mount and not force:
+                return GLib.SOURCE_CONTINUE
+            self.stick_key, self.stick_info, self.stick_mount = key, drive, mount
+        self.show_stick()
+        return GLib.SOURCE_CONTINUE
+
+    def show_stick(self):
+        directory = self.stick_mount
+        old = self.stick_stack.get_child_by_name("stick")
+        if old is not None:
+            self.stick_stack.remove(old)
+        self.stick_rows = {}
         if not directory:
-            self.alert(tr("No installer stick found", "Kein Installations-Stick gefunden"),
-                       tr("Plug in an installer stick with its drive GOLDFISH and try again.",
-                          "Einen Installations-Stick mit dem Laufwerk GOLDFISH einstecken und noch einmal versuchen."))
+            self.stick_stack.set_visible_child_name("none")
+            self.write_stick_report()
+            return
+        page = Adw.PreferencesPage()
+        drive = group(tr("USB stick", "USB-Stick"))
+        row = Adw.ActionRow(title=self.stick_info["label"], use_markup=False,
+                            subtitle=size_text(self.stick_info["size"]) if self.stick_info["size"] else "")
+        row.add_prefix(Gtk.Image(icon_name="media-removable-symbolic", icon_size=Gtk.IconSize.LARGE))
+        drive.add(row)
+        page.add(drive)
+        files = group(tr("Settings", "Einstellungen"))
+        required = set() if admin_exists() else {"admin"}
+        for topic, title in STICK_FILES:
+            path = config.package_file(directory, topic)
+            if path is None:
+                continue
+            row = Adw.SwitchRow(title=tr(*title), subtitle=os.path.basename(path), use_markup=False,
+                                active=topic in required or topic not in self.stick_off,
+                                sensitive=topic not in required)
+            row.connect("notify::active", lambda *_args: self.update_stick_button())
+            files.add(row)
+            self.stick_rows[topic] = row
+        if self.stick_rows:
+            page.add(files)
+            self.stick_button = Gtk.Button(label=tr("Apply", "Übernehmen"), halign=Gtk.Align.CENTER)
+            self.stick_button.add_css_class("pill")
+            self.stick_button.add_css_class("suggested-action")
+            self.stick_button.connect("clicked", lambda _b: self.apply_stick())
+            box = Adw.PreferencesGroup()
+            box.add(self.stick_button)
+            page.add(box)
+            self.update_stick_button()
+        self.stick_stack.add_named(page, "stick")
+        self.stick_stack.set_visible_child_name("stick")
+        self.write_stick_report()
+
+    def update_stick_button(self):
+        self.stick_button.set_sensitive(any(row.get_active() for row in self.stick_rows.values()))
+        self.write_stick_report()
+
+    def apply_stick(self):
+        """"Apply" on the page USB stick: the files switched on, as the first
+        boot applies them (goldfish-apply-setup --package); only these are
+        checked, and the others stay as they are on the device."""
+        directory = self.stick_mount
+        topics = [topic for topic, row in self.stick_rows.items() if row.get_active()]
+        if not directory or not topics:
             return
         try:
-            package = config.read_package(directory)
+            config.read_package(directory, topics)
         except config.ConfigError as error:
             self.alert(tr("The files on the stick cannot be used", "Die Dateien auf dem Stick lassen sich so nicht verwenden"),
                        error.text(german_ui()) + "\n\n" + tr("Nothing was changed.", "Es wurde nichts verändert."))
             return
-        names = {"network": tr("Wi-Fi (network.json)", "WLAN (network.json)"),
-                 "admin": tr("admin password (admin.json)", "Admin-Passwort (admin.json)"),
-                 "apps": tr("apps (apps.json)", "Apps (apps.json)"),
-                 "desktop": tr("desktop (desktop.json)", "Desktop (desktop.json)"),
-                 "rooms": tr("rooms and printers (rooms.json)", "Räume und Drucker (rooms.json)"),
-                 "netdrives": tr("network drives (netdrives.json)", "Netzlaufwerke (netdrives.json)"),
-                 "classroom": tr("school key (classroom.json)", "Schulschlüssel (classroom.json)"),
-                 "server": tr("pairing key (server.json)", "Verbindungsschlüssel (server.json)")}
-        applied = [names[t] for t in names if t in package]
-        role = (package.get("device") or {}).get("role")
-        login = (package.get("device") or {}).get("login")
-        if role:
-            applied.append(tr("teacher PC: yes", "Lehrerrechner: ja") if role == "teacher"
-                           else tr("teacher PC: no", "Lehrerrechner: nein"))
-        if login:
-            applied.append(tr("at the start: login screen", "beim Start: Anmeldebildschirm") if login == "screen"
-                           else tr("at the start: Schule automatically", "beim Start: Schule automatisch"))
-        kept = [tr("the device name", "der Gerätename")]
-        if not role:
-            kept.append(tr("the teacher PC setting", "die Einstellung Lehrerrechner"))
-        if not login:
-            kept.append(tr("the setting at the start", "die Einstellung beim Start"))
-        kept += [names[t] for t in ("network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server")
-                 if t not in package]
-        lines = [tr("From the stick: ", "Vom Stick: ") + (", ".join(applied) or tr("nothing", "nichts")) + ".",
-                 tr("Stays as it is: ", "Bleibt, wie es ist: ") + ", ".join(kept) + ".",
-                 tr("To remove a setting, use \"Reset to default\" on its page.",
-                    "Eine Einstellung entfernen: \"Auf Standard zurücksetzen\" auf ihrer Seite.")]
-        dialog = Adw.AlertDialog(heading=tr("Apply the files from the stick?", "Dateien vom Stick übernehmen?"),
-                                 body="\n".join(lines))
-        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
-        dialog.add_response("apply", tr("Apply", "Übernehmen"))
-        dialog.set_response_appearance("apply", Adw.ResponseAppearance.SUGGESTED)
-        dialog.set_default_response("apply")
-        dialog.connect("response", lambda _d, response: response == "apply"
-                       and self.run_apply(["--package", directory]))
-        if self.confirm:
-            # VM test (--confirm): apply as the button "Apply" of the dialog does.
-            self.confirm = False
-            GLib.timeout_add(1000, lambda: self.run_apply(["--package", directory]) and False)
+        self.run_apply(["--package", directory, *topics])
+
+    def write_stick_report(self):
+        """VM test: what the page USB stick shows (see GOLDFISH_STICK_REPORT)."""
+        path = os.environ.get("GOLDFISH_STICK_REPORT")
+        if not path:
             return
-        dialog.present(self)
+        report = {"stick": self.stick_info["label"] if self.stick_mount else None,
+                  "size": size_text(self.stick_info["size"]) if self.stick_mount else None,
+                  "files": {topic: {"title": row.get_title(), "file": row.get_subtitle(),
+                                    "active": row.get_active(), "sensitive": row.get_sensitive()}
+                            for topic, row in self.stick_rows.items()}}
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False)
+        os.replace(path + ".new", path)
 
     def write_layout_report(self, path):
         """For the VM test: per page the height of its content, the height
@@ -1369,6 +1462,7 @@ class SetupWindow(Adw.ApplicationWindow):
 def main():
     page = stick = None
     args = sys.argv[1:]
+    stick_off = args[args.index("--stick-off") + 1].split(",") if "--stick-off" in args else ()
     confirm = "--confirm" in args
     if "--page" in args:
         page = args[args.index("--page") + 1]
@@ -1382,7 +1476,7 @@ def main():
     layout_report = args[args.index("--layout-report") + 1] if "--layout-report" in args else None
 
     def activate(app):
-        window = SetupWindow(app, page, stick, confirm, connect, change)
+        window = SetupWindow(app, page, stick, confirm, connect, change, stick_off)
         if size:
             window.set_default_size(*size)
         window.present()
