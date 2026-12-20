@@ -164,7 +164,7 @@ sleep 7
 screenshot server device-setup-backup-busy.png
 site_shot server backup-busy
 for _ in $(seq 60); do
-    vm_root server "pgrep -f 'goldfish-server-admin backup' > /dev/null" || break
+    vm_root server "pgrep -f '[g]oldfish-server-admin backup' > /dev/null" || break
     sleep 2
 done
 sleep 2
@@ -274,7 +274,7 @@ s7_text device-setup-restore-confirm.png r12-01 && s7_text device-setup-restore-
 gui fresh goldfish-test-s7 "goldfish-device-setup --page server --restore /root/s7-backup.tar.gz --confirm"
 sleep 5
 for _ in $(seq 90); do
-    fresh_root "pgrep -f 'goldfish-server-admin restore' > /dev/null" || break
+    fresh_root "pgrep -f '[g]oldfish-server-admin restore' > /dev/null" || break
     sleep 2
 done
 sleep 3
