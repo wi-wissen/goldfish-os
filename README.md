@@ -1657,7 +1657,8 @@ From version 2 on, Goldfish OS is licensed under the
 so that schools that change it give their changes back. Releases up to v1.0-rc6 were
 published under the Apache License 2.0 and stay so. The build workflow is based on the
 Universal Blue [image-template](https://github.com/ublue-os/image-template) (Apache-2.0).
-The wallpaper credit is in [config/WALLPAPER-CREDITS.md](config/WALLPAPER-CREDITS.md).
+The wallpapers are photos under the licences of their sources, not under the GPL; the
+credits are in [config/WALLPAPER-CREDITS.md](config/WALLPAPER-CREDITS.md).
 The German nouns for first passwords on the school server come from
 [dys2p/wordlists-de](https://github.com/dys2p/wordlists-de) (CC0 1.0), see
 [server/words/LICENSE.md](server/words/LICENSE.md).
