@@ -56,7 +56,7 @@ TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives",
 EDITOR_TEMPLATE = os.path.join(REPO, "build/config-editor.html.in")
 # Pages written by hand (folder under site/ and site/de/, key in the
 # navigation); this script only writes their navigation.
-HANDWRITTEN = [("install", "install"), ("classroom", "teaching")]
+HANDWRITTEN = [("install", "install")]
 EDITOR_PAGE = os.path.join(REPO, "installer/stick/config-editor.html")
 # The guides with pictures: one file per page, each defines PAGE (see
 # build/site-guides/README.md). Texts are pairs (German, English).
@@ -93,7 +93,7 @@ UI = {
         "skip": "Skip to content", "home": "Goldfish OS home", "docs": "Documentation", "download": "Download",
         "language": "Language", "main_nav": "Main", "docs_nav": "Documentation",
         "group_install": "Installation", "group_config": "Configuration",
-        "group_classroom": "In the classroom", "teaching": "Classroom management",
+        "group_classroom": "In the classroom",
         "group_server": "School server", "zoom_group": "server",
         "install": "Step by step", "overview": "Overview",
         "purpose": "What it is for", "minimal": "The smallest useful file", "full": "Full example",
@@ -112,7 +112,7 @@ UI = {
         "skip": "Zum Inhalt springen", "home": "Goldfish OS – Startseite", "docs": "Dokumentation", "download": "Download",
         "language": "Sprache", "main_nav": "Hauptmenü", "docs_nav": "Dokumentation",
         "group_install": "Installation", "group_config": "Konfiguration",
-        "group_classroom": "Im Unterricht", "teaching": "Klassenraum",
+        "group_classroom": "Im Unterricht",
         "group_server": "Schulserver", "zoom_group": "server",
         "install": "Schritt für Schritt", "overview": "Überblick",
         "purpose": "Wofür", "minimal": "Die kleinste sinnvolle Datei", "full": "Vollständiges Beispiel",
@@ -134,7 +134,7 @@ UI = {
 NAV = [
     ("group_install", [("install", None)]),
     ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS]),
-    ("group_classroom", [("teaching", None)] + [(g["path"], None) for g in GUIDES if guide_group(g) == "classroom"]),
+    ("group_classroom", [(g["path"], None) for g in GUIDES if guide_group(g) == "classroom"]),
     ("group_server", [(g["path"], None) for g in GUIDES if guide_group(g) == "server"]),
 ]
 
@@ -806,11 +806,10 @@ def rel(from_path, to_path):
 
 def docs_nav(lang, here, current):
     """The documentation navigation for the page at site path HERE; CURRENT
-    is the key of the page (install, overview, a topic, editor, teaching)."""
+    is the key of the page (install, overview, a topic, editor, a guide's path)."""
     ui = UI[lang]
     prefix = "de/" if lang == "de" else ""
-    target = {"install": prefix + "install/", "overview": prefix + "config/",
-              "teaching": prefix + "classroom/"}
+    target = {"install": prefix + "install/", "overview": prefix + "config/"}
     for t in TOPICS:
         target[t] = prefix + "config/" + t + "/"
     labels = dict(ui)
