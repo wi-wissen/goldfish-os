@@ -18,8 +18,8 @@ PAGE = {
                 {
                     "id": "set", "title": ("Den Server einstellen", "Set up the server"),
                     "text": (
-                        "<p>Der Server gibt seine eigenen Einstellungen weiter. In seiner <em>Geräte-Einrichtung</em> ändern oder mit <em>Vom Stick einlesen</em> übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen und Hintergrundbild, Räume mit Druckern, Netzlaufwerke, Klassenraum und das Admin-Passwort.</p>",
-                        "<p>The server hands on its own settings. Change them in its <em>Device setup</em> or take them over with <em>Vom Stick einlesen</em> (read from stick).</p>\n<p>Distributed are Wi-Fi, apps, bookmarks and wallpaper, rooms with printers, network drives, classroom management and the admin password.</p>"),
+                        "<p>Der Server gibt seine eigenen Einstellungen weiter. In seiner <em>Geräte-Einrichtung</em> ändern oder auf ihrer Seite <em>USB-Stick</em> übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen und Hintergrundbild, Räume mit Druckern, Netzlaufwerke, Klassenraum und das Admin-Passwort.</p>",
+                        "<p>The server hands on its own settings. Change them in its <em>Device setup</em> or take them over on its page <em>USB-Stick</em> (USB stick).</p>\n<p>Distributed are Wi-Fi, apps, bookmarks and wallpaper, rooms with printers, network drives, classroom management and the admin password.</p>"),
                 },
                 {
                     "id": "switch", "title": ("Verteilen anschalten", "Turn distribution on"),

@@ -66,7 +66,7 @@ s5_api() {
 s5_apply() { # VM JSON
     printf '%s\n%s\n' "$admin_password" "$2" | vm_ssh "$1" "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
 }
-s5_stick() { # VM: Read from stick with classroom.json
+s5_stick() { # VM: reading the stick with classroom.json
     printf '%s' "$classroom_json" | vm_ssh "$1" "cat > /tmp/goldfish-test-classroom.json"
     vm_root "$1" "rm -rf /root/stick && install -d -m 0700 /root/stick &&
         install -m 0600 /tmp/goldfish-test-classroom.json /root/stick/classroom.json && rm /tmp/goldfish-test-classroom.json &&
@@ -123,7 +123,7 @@ echo "::add-mask::${key_line}"
 
 s5_apply server '{"device": {"version": 1, "room": "r12", "number": "01", "server": true}}' > "$artifacts/s5-0-server-role.txt" 2>&1 ||
     fail "the server role could not be switched on again (s5-0-server-role.txt)"
-s5_stick server >> "$artifacts/s5-0-server-role.txt" 2>&1 || fail "Read from stick failed on r12-01 (s5-0-server-role.txt)"
+s5_stick server >> "$artifacts/s5-0-server-role.txt" 2>&1 || fail "reading the stick failed on r12-01 (s5-0-server-role.txt)"
 for _ in $(seq 60); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
 vm_ssh server "systemctl is-active goldfish-server.service" > /dev/null || fail "goldfish-server does not run on r12-01"
 
@@ -137,7 +137,7 @@ if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"'
     wait_for_ssh device
 fi
 wait_for_desktop device
-s5_stick device > "$artifacts/s5-0-stick-device.txt" 2>&1 || fail "Read from stick failed on r12-02 (s5-0-stick-device.txt)"
+s5_stick device > "$artifacts/s5-0-stick-device.txt" 2>&1 || fail "reading the stick failed on r12-02 (s5-0-stick-device.txt)"
 vm_root device "test -s /run/goldfish-classroom/key" ||
     fail "the stick's classroom.json did not arrive on r12-02 (s5-0-stick-device.txt)"
 vm_root device "base64 -d > /root/server-session-probe.py <<< $(base64 -w0 "$here/server-session-probe.py")"
@@ -150,7 +150,7 @@ fi
 wait_for_ssh second
 s5_apply second '{"device": {"version": 1, "room": "r12", "number": "03", "server": false}}' > "$artifacts/s5-0-pupil.txt" 2>&1 ||
     fail "r13-01 could not be set up as r12-03 (s5-0-pupil.txt)"
-s5_stick second >> "$artifacts/s5-0-pupil.txt" 2>&1 || fail "Read from stick failed on r12-03 (s5-0-pupil.txt)"
+s5_stick second >> "$artifacts/s5-0-pupil.txt" 2>&1 || fail "reading the stick failed on r12-03 (s5-0-pupil.txt)"
 vm_root second "test -s /run/goldfish-classroom/key" ||
     fail "the stick's classroom.json did not arrive on r12-03 (s5-0-pupil.txt)"
 vm_root second "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json; systemctl reboot" > /dev/null 2>&1 || true

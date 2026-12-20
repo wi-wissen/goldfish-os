@@ -79,7 +79,7 @@
 #        check 28 apps.json removes an app of the image's list, and without
 #                 it the app comes back
 #        check 29 the configuration package: stored in /etc/goldfish/config
-#                 without passwords, "Read from stick" (--package), broken
+#                 without passwords, "reading the stick" (--package), broken
 #                 files are refused with file and line and change nothing
 #        check 30 "My files" (netdrives/): sign-in window, network drives from
 #                 Samba and WebDAV, panel indicator (netdrives-test.sh)
@@ -95,6 +95,9 @@
 #                 signs in without a password, admin needs its password, no
 #                 other way in as schule (su, console, SSH); the power
 #                 button and its menu on the login screen (login-test.sh)
+#        check 34 Device setup's page USB stick: without and with a stick
+#                 plugged in (live), files switched off stay unchanged, a
+#                 broken file switched off does not block (stick-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -378,7 +381,7 @@ apply_json() { # json
     printf '%s\n%s\n' "$admin_password" "$1" | vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
 }
 
-# A stick's GOLDFISH drive in /root/stick for "Read from stick": the files
+# A stick's GOLDFISH drive in /root/stick for "reading the stick": the files
 # the device has now (without device.json, which --package never applies),
 # so that a test changes only what it adds or removes afterwards.
 stick_from_config() {
@@ -603,7 +606,7 @@ end_request_delay() { # request-time log-file
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
 # separated: timers, system, desktop, apps, firefox, office, netdrives,
-# classroom, login); all by
+# classroom, login, stick); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -614,9 +617,16 @@ log "local registry"
 sudo podman run --detach --name registry --publish 5000:5000 docker.io/library/registry:2
 for _ in $(seq 30); do curl -sf "http://${registry_host}/v2/" > /dev/null && break; sleep 1; done
 
-log "copying ${image} into the local registry (digests unchanged)"
-skopeo copy --preserve-digests --dest-tls-verify=false \
-    "docker://${image}" "docker://${registry_host}/${repo}:latest"
+if [[ "$image" == localhost/* ]]; then
+    # An image only in the runner's container storage: the published image
+    # with the branch laid over it (test-server.yml, stick-only.sh).
+    log "copying ${image} from the runner's container storage into the local registry"
+    sudo skopeo copy --dest-tls-verify=false "containers-storage:${image}" "docker://${registry_host}/${repo}:latest"
+else
+    log "copying ${image} into the local registry (digests unchanged)"
+    skopeo copy --preserve-digests --dest-tls-verify=false \
+        "docker://${image}" "docker://${registry_host}/${repo}:latest"
+fi
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
 installed_image="${registry_host}/${repo}:latest"
 # A second tag of the same image for check 8 (only the manifest is copied).
@@ -762,14 +772,14 @@ put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${rep
 "
 # The host of the untrusted app source of check 16c is the runner.
 echo "${registry_guest%:*} untrusted.goldfish.test" | sudo tee -a "$deploy_etc/hosts" > /dev/null
-if section firefox; then
-    # For the picture of a device before its apps are installed (as without
-    # network at the first boot): goldfish-apps waits until the test starts it.
-    for unit in goldfish-apps.service goldfish-apps-update.service; do
-        sudo ln -s /dev/null "$deploy_etc/systemd/system/$unit"
-        sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy_etc/systemd/system/$unit"
-    done
-fi
+# For the picture of a device before its apps are installed (check 20e, as
+# without network at the first boot), and so that check 16 finds the
+# installation still running also when only some groups of checks run:
+# goldfish-apps waits until the test starts it.
+for unit in goldfish-apps.service goldfish-apps-update.service; do
+    sudo ln -s /dev/null "$deploy_etc/systemd/system/$unit"
+    sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy_etc/systemd/system/$unit"
+done
 sudo umount /mnt/goldfish
 sudo losetup --detach "$loop"
 
@@ -845,7 +855,7 @@ done
 pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; network.json without the Wi-Fi password, no admin.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
 # With netdrives.json, My files (netdrives/) opens its sign-in window at every
 # session start. The checks run as a device without it: the file is kept
-# aside in /root and only put back for the Read from stick of check 14a;
+# aside in /root and only put back for reading the stick in check 14a;
 # check 30 (section netdrives) places its own. The window of this first
 # session is closed at check 1.
 vm_root "mv /etc/goldfish/config/netdrives.json /root/netdrives.json.firstboot"
@@ -950,10 +960,10 @@ if section firefox; then
     as_schule "gio open https://example.org" > "$artifacts/no-apps-open-link.txt" 2>&1 || true
     cat "$artifacts/no-apps-open-link.txt"
     pass "check 20e: before goldfish-apps has installed the apps there is no browser: taskbar and start menu without Firefox (no-apps-desktop.png, no-apps-startmenu.png), opening a link gives: $(head -c 200 "$artifacts/no-apps-open-link.txt")"
-    vm_root "rm /etc/systemd/system/goldfish-apps.service /etc/systemd/system/goldfish-apps-update.service &&
-        systemctl daemon-reload && systemctl start --no-block goldfish-apps.service &&
-        systemctl restart goldfish-apps-update.timer"
 fi
+vm_root "rm /etc/systemd/system/goldfish-apps.service /etc/systemd/system/goldfish-apps-update.service &&
+    systemctl daemon-reload && systemctl start --no-block goldfish-apps.service &&
+    systemctl restart goldfish-apps-update.timer"
 
 log "check 16: goldfish-apps installs the apps of the list at the first boot"
 app_entries=$(vm_ssh "sed -e 's/#.*//' -e 's/[[:space:]]//g' /usr/share/goldfish/flatpaks.list | grep -v '^\$'")
@@ -2135,6 +2145,11 @@ if section login; then
     # shellcheck source=login-test.sh
     source "$here/login-test.sh"
 fi # section login
+if section stick; then
+    # check 34: Device setup's page USB stick: see stick-test.sh.
+    # shellcheck source=stick-test.sh
+    source "$here/stick-test.sh"
+fi # section stick
 if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
@@ -2688,22 +2703,22 @@ done
     fail "goldfish-apps installed or notified again although every app is installed"
 pass "check 16: started again with every app installed, goldfish-apps had nothing to install and showed no notification"
 
-log "check 14a: a wallpaper from the installer stick (Read from stick)"
+log "check 14a: a wallpaper from the installer stick (reading the stick)"
 # A plain orange picture stands in for the school's wallpaper.jpg on the
 # stick; desktop.json names it and keeps the bookmarks.
 vm_root "cp /root/netdrives.json.firstboot /etc/goldfish/config/netdrives.json"
 stick_from_config
 vm_root "python3 -c 'import gi; gi.require_version(\"GdkPixbuf\", \"2.0\"); from gi.repository import GdkPixbuf; p = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 1920, 1080); p.fill(0xF5821FFF); p.savev(\"/root/stick/wallpaper.jpg\", \"jpeg\", [], [])' &&
     jq '.wallpaper = \"wallpaper.jpg\"' /etc/goldfish/config/desktop.json > /root/stick/desktop.json"
-read_stick read-stick-wallpaper.txt || fail "Read from stick with a wallpaper failed"
+read_stick read-stick-wallpaper.txt || fail "reading the stick with a wallpaper failed"
 vm_root "rm -rf /root/stick"
 vm_ssh "test -s /etc/goldfish/config/wallpaper.jpg" || fail "the wallpaper was not copied to /etc/goldfish/config/wallpaper.jpg"
 [ "$(vm_ssh "jq -r .wallpaper /etc/goldfish/config/desktop.json")" = wallpaper.jpg ] || fail "desktop.json does not name the wallpaper"
-vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null || fail "Read from stick lost the bookmarks"
-[ "$(vm_ssh "jq -r '.services[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "Read from stick lost netdrives.json"
+vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null || fail "reading the stick lost the bookmarks"
+[ "$(vm_ssh "jq -r '.services[0].name' /etc/goldfish/config/netdrives.json")" = Schulserver ] || fail "reading the stick lost netdrives.json"
 # Without My files again before the next session starts (see check 29a).
 vm_root "rm /etc/goldfish/config/netdrives.json"
-[ "$(vm_ssh hostname)" = test-01 ] || fail "Read from stick changed the device name"
+[ "$(vm_ssh hostname)" = test-01 ] || fail "reading the stick changed the device name"
 # The staged update is written to /boot at the shutdown. An automount on /boot
 # (systemd-gpt-auto-generator) would take the bind mount of /boot away first.
 vm_root "findmnt -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS /boot; systemctl is-enabled boot.automount || true;
@@ -3063,9 +3078,9 @@ grep -q -F "LernSax|" "$artifacts/device-setup-desktop.txt" &&
     fail "Device setup shows the bookmarks as one text 'Title|URL' (device-setup-desktop.png)"
 pass "Device setup's page Desktop lists the two bookmarks as rows with title and address and offers 'Lesezeichen hinzufügen' (device-setup-desktop.png)"
 
-# Feedback 14: after "Read from stick" and Apply the window showed the bars
-# but no page. The tool applies the device's own files (nothing changes) and
-# must show its page Device afterwards.
+# Feedback 14: after reading the stick and Apply the window showed the bars
+# but no page. "Übernehmen" on the page USB stick applies the device's own
+# files (nothing changes), and the window must show its page afterwards.
 device_setup_apply_check() {
     stick_from_config
     local report deadline
@@ -3080,12 +3095,12 @@ device_setup_apply_check() {
     stop_as_root goldfish-test-device-setup-apply
     report=$(vm_root "cat /root/device-setup-report.json 2> /dev/null; rm -rf /root/stick /root/device-setup-report.json" || true)
     echo "$report" | tee "$artifacts/device-setup-after-apply.json"
-    [ -n "$report" ] || fail "Device setup did not report its window after Read from stick and Apply (goldfish-test-device-setup-apply.log)"
+    [ -n "$report" ] || fail "Device setup did not report its window after Übernehmen on the page USB stick (goldfish-test-device-setup-apply.log)"
     [ "$(jq -r .content_shown <<< "$report")" = true ] ||
-        fail "Device setup shows no page after Read from stick and Apply (device-setup-after-apply.json, .png)"
+        fail "Device setup shows no page after Übernehmen on the page USB stick (device-setup-after-apply.json, .png)"
     [ "$(jq '.titles | length' <<< "$report")" -ge 3 ] ||
-        fail "the page of Device setup has almost no rows after Read from stick and Apply (device-setup-after-apply.json)"
-    pass "Device setup shows its page $(jq -r .page <<< "$report") with $(jq '.titles | length' <<< "$report") groups and rows after Read from stick and Apply (device-setup-after-apply.json, .png)"
+        fail "the page of Device setup has almost no rows after Übernehmen on the page USB stick (device-setup-after-apply.json)"
+    pass "Device setup shows its page $(jq -r .page <<< "$report") with $(jq '.titles | length' <<< "$report") groups and rows after Übernehmen on the page USB stick (device-setup-after-apply.json, .png)"
 }
 run_check device-setup-apply device_setup_apply_check
 
@@ -3105,7 +3120,7 @@ stick_from_config
 vm_root "printf '{\n  \"version\": 1,\n  \"apps\": [\"org.mozilla.firefox\",]\n}\n' > /root/stick/apps.json &&
     echo 'not a picture' > /root/stick/wallpaper.jpg && cp -a /etc/goldfish/config /root/config.before"
 if read_stick read-stick-broken.txt; then
-    fail "Read from stick accepted a broken apps.json and a wallpaper that is no picture"
+    fail "reading the stick accepted a broken apps.json and a wallpaper that is no picture"
 fi
 grep -q 'apps.json, line [34]: ' "$artifacts/read-stick-broken.txt" || fail "the broken apps.json was not named with its line"
 grep -q 'desktop.json, line [0-9]*: .*wallpaper.jpg' "$artifacts/read-stick-broken.txt" || fail "the wallpaper that is no picture was not named"
@@ -3183,7 +3198,7 @@ since=$(vm_ssh date +%s)
 stick_from_config
 printf '%s\n' "$rooms_json" | vm_ssh "cat > /tmp/goldfish-rooms.json"
 vm_root "mv /tmp/goldfish-rooms.json /root/stick/rooms.json"
-read_stick read-stick-rooms.txt || fail "Read from stick with rooms.json (a room with the unknown key teacher_pc) failed"
+read_stick read-stick-rooms.txt || fail "reading the stick with rooms.json (a room with the unknown key teacher_pc) failed"
 [ "$(vm_ssh "jq -r '.rooms[0].teacher_pc' /etc/goldfish/config/rooms.json")" = test-01 ] ||
     fail "rooms.json was not stored as it is on the stick"
 wait_printers "$since" "rooms.json for room test" | tee "$artifacts/printers-room-test.log"
@@ -3243,20 +3258,20 @@ stick_from_config
 printf '%s\n' "$rooms_json" | jq 'del(.printers, .default_printers) | .rooms |= map(del(.printers))' |
     vm_ssh "cat > /tmp/goldfish-rooms.json"
 vm_root "mv /tmp/goldfish-rooms.json /root/stick/rooms.json"
-read_stick read-stick-rooms-only.txt || fail "Read from stick with a rooms.json without printers failed"
+read_stick read-stick-rooms-only.txt || fail "reading the stick with a rooms.json without printers failed"
 wait_printers "$since" "rooms.json without printers" > "$artifacts/printers-rooms-only.log"
 [ -z "$(lp_queues)" ] || fail "with a rooms.json without printers the queues '$(lp_queues)' are left"
 sleep 5
 [ "$(vm_ssh systemctl is-active cups-browsed.service || true)" = active ] || fail "cups-browsed does not run with a rooms.json that lists no printers"
 vm_ssh "test ! -e /var/lib/goldfish/printer-discovery-off" || fail "the discovery-off flag is left although rooms.json lists no printers"
-pass "check 27: Read from stick with a rooms.json without printers removed Goldfish-A and started cups-browsed again"
+pass "check 27: reading the stick with a rooms.json without printers removed Goldfish-A and started cups-browsed again"
 
 log "check 27: a stick without rooms.json keeps it (feedback 13); Reset to default removes it"
 stick_from_config
 vm_root "rm /root/stick/rooms.json"
-read_stick read-stick-no-rooms.txt || fail "Read from stick without rooms.json failed"
-vm_ssh "test -s /etc/goldfish/config/rooms.json" || fail "Read from stick without rooms.json removed the device's rooms.json"
-pass "check 27: Read from stick without rooms.json keeps the device's rooms.json"
+read_stick read-stick-no-rooms.txt || fail "reading the stick without rooms.json failed"
+vm_ssh "test -s /etc/goldfish/config/rooms.json" || fail "reading the stick without rooms.json removed the device's rooms.json"
+pass "check 27: reading the stick without rooms.json keeps the device's rooms.json"
 since=$(vm_ssh date +%s)
 vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset rooms 2>&1" | tee "$artifacts/reset-rooms.txt" || fail "Reset to default of rooms.json failed"
 vm_ssh "test ! -e /etc/goldfish/config/rooms.json" || fail "Reset to default did not remove rooms.json"
@@ -3273,7 +3288,7 @@ log "check 28: apps.json removes an app of the image's list"
 since=$(vm_ssh date +%s)
 stick_from_config
 vm_root "echo '{\"version\": 1, \"remove\": [\"org.gnome.Calculator\"]}' > /root/stick/apps.json"
-read_stick read-stick-apps.txt || fail "Read from stick with apps.json failed"
+read_stick read-stick-apps.txt || fail "reading the stick with apps.json failed"
 vm_root "systemctl restart --no-block goldfish-apps.service"
 deadline=$((SECONDS + 600))
 until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since} | grep -q '^org.gnome.Calculator is no longer in the list and was uninstalled.'"; do
@@ -3285,8 +3300,8 @@ vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}"
 [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/null 2>&1")" = no ] || fail "Calculator is still installed"
 stick_from_config
 vm_root "rm /root/stick/apps.json"
-read_stick read-stick-no-apps.txt || fail "Read from stick without apps.json failed"
-vm_ssh "test -s /etc/goldfish/config/apps.json" || fail "Read from stick without apps.json removed the device's apps.json"
+read_stick read-stick-no-apps.txt || fail "reading the stick without apps.json failed"
+vm_ssh "test -s /etc/goldfish/config/apps.json" || fail "reading the stick without apps.json removed the device's apps.json"
 since=$(vm_ssh date +%s)
 vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset apps 2>&1" | tee "$artifacts/reset-apps.txt" || fail "Reset to default of apps.json failed"
 vm_ssh "test ! -e /etc/goldfish/config/apps.json" || fail "Reset to default did not remove apps.json"
@@ -3363,15 +3378,15 @@ for page in device network apps desktop rooms netdrives; do
     stop_as_root "goldfish-site-device-setup-${page}"
 done
 cp "$artifacts/site-device-setup-device.png" "$artifacts/site-device-setup.png"
-# "Read from stick": the confirmation, and the message for a broken file.
+# The page USB stick with the files of a stick, and the message for a broken file.
 show_as_root goldfish-site-read-stick "goldfish-device-setup --read-stick /root/stick-site"
 sleep 10
-screenshot site-device-setup-read-stick.png
+screenshot site-device-setup-stick.png
 stop_as_root goldfish-site-read-stick
 vm_root "printf '{\n  \"version\": 1,\n  \"printers\": [\n    {\"name\": \"Raum-204\", \"uri\": \"ipp://192.168.10.25/ipp/print\",}\n  ]\n}\n' > /root/stick-site/rooms.json"
-show_as_root goldfish-site-read-stick-error "goldfish-device-setup --read-stick /root/stick-site"
+show_as_root goldfish-site-read-stick-error "goldfish-device-setup --read-stick /root/stick-site --confirm"
 sleep 10
-screenshot site-device-setup-read-stick-error.png
+screenshot site-device-setup-stick-error.png
 stop_as_root goldfish-site-read-stick-error
 vm_root "rm -rf /root/stick-site"
 device_info_screenshot site-device-info.png

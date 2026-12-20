@@ -14,8 +14,8 @@ there; the last section lists what only real hardware shows.
 - An installer stick (any version) with the drive **GOLDFISH**, holding **all the
   school's configuration files** you use today (`apps.json`, `desktop.json`,
   `rooms.json`, `netdrives.json`, `network.json`, `admin.json`, whatever you have).
-  *Vom Stick einlesen* sets `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json`
-  and `classroom.json` that are missing on the stick back to the default.
+  The page *USB-Stick* of *Device setup* applies the files switched on there; files
+  missing on the stick stay as they are on the device.
 - A computer with a current browser (Firefox, Chrome, Edge or Safari) for the editor.
 - The admin password of the devices.
 
@@ -44,14 +44,14 @@ there; the last section lists what only real hardware shows.
       other files. Eject the stick properly. Make the key only once: every device needs
       the same file.
 
-### 3. *Vom Stick einlesen* on every device
+### 3. The page *USB-Stick* on every device
 
 On each device, the teacher PC included:
 
-- [ ] Sign in as `admin`, open **Device setup** (*Geräte-Einrichtung*), plug in the
-      stick and press **Vom Stick einlesen**. The question lists *Schulschlüssel
-      (classroom.json)* under *Vom Stick*, and *Nicht auf dem Stick, zurück auf Standard*
-      names nothing the school uses. Press *Übernehmen*.
+- [ ] Sign in as `admin`, open **Device setup** (*Geräte-Einrichtung*), choose the page
+      **USB-Stick** below the line in the sidebar and plug in the stick. The page shows
+      the stick and a switch per file, among them *Schulschlüssel (classroom.json)*, all
+      on. Press **Übernehmen**.
 - [ ] The page *Gerät* shows under *Klassenraum-Verwaltung*, *Schulschlüssel* the
       fingerprint you noted (not *Nicht eingerichtet*).
 - [ ] Apps, bookmarks, rooms and network drives are as before.

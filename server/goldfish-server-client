@@ -18,7 +18,7 @@
         it reached the new server with the announced fingerprint and was
         accepted there) and fetches the school server's settings: a
         changed file is applied with goldfish-apply-setup --package, as
-        "Read from stick" does; an unchanged answer (ETag) transfers
+        the page USB stick does; an unchanged answer (ETag) transfers
         nothing.
         A teacher PC then lets the school server restart it, switch it
         off and start its update check (goldfish-classroom-prepare, power

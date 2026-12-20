@@ -24,7 +24,7 @@ systemd-creds, mode 0600) instead of PATH:
 
 If the TPM no longer opens a file (cleared in the firmware, another main
 board), the file counts as missing: the device starts as one without it, and
-"Read from stick" in Device setup brings it back.
+the page USB stick of Device setup brings it back.
 
 Only root can read or write secrets; for everyone else they are missing.
 """

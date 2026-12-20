@@ -11,7 +11,7 @@
 # (the current release): the files in /etc/goldfish/config stay as they
 # are, including a netdrives.json in the bare-list form of that release.
 # Both: the classroom management of the new image is off while the device
-# has no classroom.json, and comes on with "Read from stick".
+# has no classroom.json, and comes on with "reading the stick".
 #
 # 1. Installs OLD_IMAGE into a disk image with bootc install to-disk, with
 #    what its installer leaves in /var/lib/goldfish/setup: goldfish.env of
@@ -29,7 +29,7 @@
 #    release: /etc/goldfish/config is unchanged. After another restart the
 #    migration does not run again and nothing changes.
 # 4. The classroom management: without classroom.json no service, no port
-#    47100, nothing on the system bus, no menu entry; "Read from stick" with
+#    47100, nothing on the system bus, no menu entry; "reading the stick" with
 #    the device's files and a classroom.json switches the pupil side on;
 #    the switch "Lehrerrechner" (Device setup) makes it the teacher PC.
 #
@@ -328,7 +328,7 @@ pass "at the next boot the migration did not run again and nothing changed"
 
 # --- 4. The classroom management of the new image ----------------------------------
 
-log "classroom management: off without classroom.json, on after Read from stick"
+log "classroom management: off without classroom.json, on after reading the stick"
 classroom_bus=io.github.wi_wissen.GoldfishOS.Classroom
 as_schule() {
     vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
@@ -349,7 +349,7 @@ vm_ssh "busctl status ${classroom_bus}" > /dev/null 2>&1 && fail "the classroom 
 vm_ssh "pgrep -f goldfish-classroom" > /dev/null && fail "a classroom program runs without classroom.json"
 pass "after the update, without classroom.json: no classroom service, nothing on 47100, nothing on the system bus (so no indicator), no menu entry (classroom-without.txt, classroom-without.png)"
 
-# "Read from stick" with the device's files and the school's classroom.json
+# "reading the stick" with the device's files and the school's classroom.json
 # (without network.json, which holds no password on the device: without it
 # the device keeps its Wi-Fi).
 ssh-keygen -q -t ed25519 -N "" -C goldfish-migration-test -f "$work/school-key"
@@ -364,15 +364,15 @@ vm_root "rm -rf /root/stick"
 for _ in $(seq 30); do [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] && break; sleep 2; done
 sleep 5
 classroom_units > "$artifacts/classroom-with.txt"
-[ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "goldfish-classroomd does not run after Read from stick with classroom.json (classroom-with.txt)"
-[ "$(vm_ssh systemctl is-active goldfish-classroom-ssh.socket)" = active ] || fail "port 47100 is not open after Read from stick (classroom-with.txt)"
-vm_ssh "busctl status ${classroom_bus}" > /dev/null 2>&1 || fail "the classroom state is not on the system bus after Read from stick"
+[ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "goldfish-classroomd does not run after reading the stick with classroom.json (classroom-with.txt)"
+[ "$(vm_ssh systemctl is-active goldfish-classroom-ssh.socket)" = active ] || fail "port 47100 is not open after reading the stick (classroom-with.txt)"
+vm_ssh "busctl status ${classroom_bus}" > /dev/null 2>&1 || fail "the classroom state is not on the system bus after reading the stick"
 [ "$(vm_ssh "busctl get-property ${classroom_bus} /io/github/wi_wissen/GoldfishOS/Classroom io.github.wi_wissen.GoldfishOS.Classroom1 Viewed")" = "b false" ] ||
     fail "the device reports being viewed with nobody connected"
-[ "$(menu_entry)" = True ] || fail "the app Klassenraum is not in the menu after Read from stick"
+[ "$(menu_entry)" = True ] || fail "the app Klassenraum is not in the menu after reading the stick"
 [ "$(vm_root "stat -c '%U %a' /etc/goldfish/config/classroom.json")" = "root 600" ] || fail "classroom.json is not root's with mode 0600"
-diff <(echo "$before") <(device_state) || fail "Read from stick changed the device's state"
-pass "Read from stick with classroom.json: the pupil side runs (service, socket on 47100, state on the system bus), the app is in the menu, classroom.json is root's (0600), the rest of the device is unchanged (classroom-with.txt, read-stick-classroom.txt)"
+diff <(echo "$before") <(device_state) || fail "reading the stick changed the device's state"
+pass "reading the stick with classroom.json: the pupil side runs (service, socket on 47100, state on the system bus), the app is in the menu, classroom.json is root's (0600), the rest of the device is unchanged (classroom-with.txt, read-stick-classroom.txt)"
 
 # The switch "Lehrerrechner" of Device setup.
 printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "mig", "number": "01", "role": "teacher"}}' |

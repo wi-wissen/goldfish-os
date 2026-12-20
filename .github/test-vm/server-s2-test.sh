@@ -112,7 +112,7 @@ vm_root server "rm -rf /root/stick && install -d -m 0700 /root/stick &&
     install -m 0600 /tmp/goldfish-test-wallpaper.png /root/stick/wallpaper.png &&
     rm /tmp/goldfish-test-desktop.json /tmp/goldfish-test-wallpaper.png &&
     /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; rm -rf /root/stick" > "$artifacts/9-server-stick.txt" 2>&1 ||
-    fail "Read from stick with desktop.json failed on r12-01 (9-server-stick.txt)"
+    fail "reading the stick with desktop.json failed on r12-01 (9-server-stick.txt)"
 # Wi-Fi and admin password as Device setup sends them (on stdin, never in a file).
 printf '%s\n%s\n' "$admin_password" "{\"network\": {\"version\": 1, \"wifi\": {\"ssid\": \"Schule-S2\", \"hidden\": false, \"password\": \"${wifi_password}\"}}, \"admin\": {\"version\": 1, \"password\": \"${new_password}\"}}" |
     vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/9-server-setup.txt" 2>&1 ||

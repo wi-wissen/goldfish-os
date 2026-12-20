@@ -24,8 +24,8 @@ PAGE = {
                 {
                     "id": "server", "title": ("Der Server übernimmt seine Rolle", "The server takes its role"),
                     "text": (
-                        "<p>Das Gerät mit dem Namen aus <code>server.json</code> wird beim ersten Start oder nach <em>Vom Stick einlesen</em> von selbst zum Schulserver.</p>\n<p>Ohne Namen in der Datei: in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, den Schalter <em>Schulserver</em> anschalten.</p>",
-                        "<p>The device with the name from <code>server.json</code> becomes the school server by itself, at its first start or after <em>Vom Stick einlesen</em> (read from stick).</p>\n<p>Without a name in the file: in <em>Device setup</em>, page <em>Server</em>, turn on the switch <em>Schulserver</em>.</p>"),
+                        "<p>Das Gerät mit dem Namen aus <code>server.json</code> wird beim ersten Start oder nach <em>Übernehmen</em> auf der Seite <em>USB-Stick</em> der <em>Geräte-Einrichtung</em> von selbst zum Schulserver.</p>\n<p>Ohne Namen in der Datei: in der <em>Geräte-Einrichtung</em>, Seite <em>Server</em>, den Schalter <em>Schulserver</em> anschalten.</p>",
+                        "<p>The device with the name from <code>server.json</code> becomes the school server by itself, at its first start or after <em>Übernehmen</em> (Apply) on the page <em>USB-Stick</em> of <em>Device setup</em>.</p>\n<p>Without a name in the file: in <em>Device setup</em>, page <em>Server</em>, turn on the switch <em>Schulserver</em>.</p>"),
                     "shots": [{
                         "img": "server-role", "src": "server-role", "crop": ["window", 350, 44, 640, 596],
                         "alt": ("Geräte-Einrichtung auf dem Server, Seite Server: Schalter Schulserver an, darunter der Code zum Vergleichen aus vier Gruppen von vier Zeichen.",

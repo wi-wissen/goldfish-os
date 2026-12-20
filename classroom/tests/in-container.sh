@@ -283,5 +283,5 @@ echo
 echo "Only the VM test (.github/test-vm/classroom-test.sh) checks: the image build and the"
 echo "units (socket activation, firewall on 47100), the cover on screen and the keys it"
 echo "blocks, the indicator and the missing orange dot on screen, polkit's answers (no"
-echo "polkitd and logind here), Device setup and Read from stick, the menu entry."
+echo "polkitd and logind here), Device setup and its page USB stick, the menu entry."
 [ "$failed" = 0 ] && echo "All container checks passed." || { echo "Some container checks failed (logs in $out)."; exit 1; }

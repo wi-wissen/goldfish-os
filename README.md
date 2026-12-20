@@ -154,9 +154,13 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   and can switch its
   wallpaper back to the default. Apps, rooms and printers, network drives and the school
   key are changed with
-  the files on a stick: plug in an installer stick with the new files and press *Read
-  from stick* (*Vom Stick einlesen*); it applies every file of the stick except
-  `device.json`, after asking, and leaves every topic without a file there as it is.
+  the files on a stick: plug in an installer stick with the new files and open the
+  page *USB stick* (*USB-Stick*, below the other pages). It shows the stick and one
+  switch per file on it; *Apply* (*Übernehmen*) there applies the files switched on
+  (`device.json` never renames the device) and leaves every other topic as it is.
+  Only the files switched on are checked, so a faulty file switched off does not
+  stop the others. While the device has no admin account, `admin.json` cannot be
+  switched off.
   *Reset* (*Zurücksetzen*; for the school key *Remove*, *Entfernen*) on a page removes the
   device's settings of that topic; the row says what applies afterwards. *Update now* (*Jetzt aktualisieren*) starts the system
   update at once.
@@ -215,7 +219,7 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   account stay 30 days in `/var/srv/goldfish/eigene/`, then go. Opening a pupil's folder in the
   app is logged; teachers' folders cannot be opened.
 - **Configuration.** `netdrives.json` of the [configuration package](#netdrivesjson)
-  (keys and example there): on the installer stick, or later with *Read from stick* in
+  (keys and example there): on the installer stick, or later with the page *USB stick* of
   *Device setup*, whose page *Network drives* shows the services. The device keeps it
   as `/etc/goldfish/config/netdrives.json`, which the window reads. `dav://` is
   unencrypted, only for inside the school network. Without `domain` a user may type
@@ -349,7 +353,7 @@ For teachers and admins, with what the pupils see:
    `classroom.json` on every installer stick of the school (one key for the whole
    school; never one per stick).
 2. **Give it to every device**: devices installed from the stick have it; an installed
-   device reads it with *Device setup*, *Read from stick* (a stick with only
+   device reads it with *Device setup*, page *USB stick*, *Apply* (a stick with only
    `classroom.json` is enough: files missing there stay as they are). *Device setup* shows the key's
    fingerprint on its page *Device*; it is the one the editor showed.
 3. **Choose the teacher PC** of each room: the switch *Lehrerrechner* on the page
@@ -724,7 +728,7 @@ The version, the build date and the Git commit are recorded
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
 | Account of `schule` restored at every boot: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
-| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also *Read from stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
+| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
 | Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `schule` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
@@ -792,7 +796,7 @@ the two hashes the server has itself (`password_hash`, the account's hash from
 `/etc/shadow`, and `boot_hash`, the boot menu's PBKDF2 hash), never the plain password.
 Only over the pinned HTTPS connection, and only to devices with a token. A device fetches
 them at every boot and update check (`goldfish-server-client report`) and applies a
-changed file with `goldfish-apply-setup --package`, exactly as *Read from stick*; the
+changed file with `goldfish-apply-setup --package`, exactly as the page *USB stick*; the
 answer carries an ETag, so an unchanged check transfers nothing. A topic the server has
 no file for stays as it is. Never distributed: `device.json` (name, teacher PC, *Beim
 Start*, roles), `server.json`, tokens, SSH host keys and the server's TLS key.
@@ -857,8 +861,8 @@ refused), CRLF or LF line ends, standard JSON (texts in
 double quotes, `true`/`false` and numbers without quotes, no comma after the last entry,
 no comments). Every file is an object with `"version": 1`.
 Unknown keys are refused, so that a typing error does not go unnoticed. The installer
-checks all files before it erases anything, *Read from stick* before it changes
-anything, and both name each problem with file, line and reason, in the installer's
+checks all files before it erases anything, the page *USB stick* the files switched on
+before it changes anything, and both name each problem with file, line and reason, in the installer's
 language. The checks are in
 [`goldfish_config.py`](system/usr/lib/goldfish/goldfish_config.py), the same code on
 the installer and on the device.
@@ -877,14 +881,15 @@ What happens to the files:
   (mode 0600, root), so that `schule` cannot read it. On a device with a TPM 2.0 the
   secrets are encrypted on the disk (see [Secrets on the disk](#secrets-on-the-disk)).
 - **Later, on one device**: *Device setup* (admin) shows the applied package and changes
-  name, Wi-Fi, admin password, bookmarks and wallpaper. *Read from stick* applies the
-  files of an installer stick: every file except `device.json` (a stick names one
-  device); every topic that is not on the stick stays as it is (without `network.json`
+  name, Wi-Fi, admin password, bookmarks and wallpaper. Its page *USB stick* applies the
+  files of an installer stick that are switched on there (all are, at first), but never
+  the device name of `device.json` (a stick names one device); every topic switched off
+  or not on the stick stays as it is (without `network.json`
   the device keeps its Wi-Fi, without `admin.json` its admin password; a `network.json`
   without `wifi.password` keeps the saved password). *Reset* (school key: *Remove*) on a page of
   *Device setup* removes `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` or
   `classroom.json` from the device. If the stick's `device.json` sets `role` or
-  `login`, *Read from stick* applies them (the device still keeps its name); otherwise
+  `login`, the page *USB stick* applies them (the device still keeps its name); otherwise
   the device keeps the role and the start behaviour set in *Device setup*.
 - **An image that cannot read the stick's files yet** is refused by the installer
   before it erases anything. Every image carries the label
@@ -1172,7 +1177,7 @@ python3 -c 'import json; print(json.dumps({"version": 1, "private_key": open("sc
 ```
 
 A new key replaces the old one on a device when it reads the stick (installation or
-*Read from stick*); until then the device can be reached only with the old key.
+the page *USB stick*); until then the device can be reached only with the old key.
 
 <!-- example: classroom.json -->
 ```json
@@ -1289,7 +1294,7 @@ in a locked room, and the SSH host key.
 - **If the TPM is lost** (cleared in the firmware settings, which some firmware updates
   also do, or a new main board): the device starts normally, but without Wi-Fi, school
   key and pairing. Sign in as `admin` (that password is not affected), plug in the
-  installer stick and press *Read from stick* in *Device setup*.
+  installer stick and press *Apply* on the page *USB stick* of *Device setup*.
 
 ## Installer stick
 
