@@ -888,7 +888,7 @@ def page(lang, topic, title, description, h1, lead, body, editor=False, path=Non
         '  <div class="top">',
         '    <header class="wrap site-header">',
         '      <a class="brand" href="' + home + '" aria-label="' + ui["home"] + '">',
-        '        <img src="' + root + 'img/logo-dark.svg" alt="Goldfish OS" width="160" height="44">',
+        '        <picture><source media="(max-width: 40rem)" srcset="' + root + 'img/mark.svg" width="44" height="44"><img src="' + root + 'img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>',
         "      </a>",
         '      <div class="header-links">',
         '        <nav class="site-nav" aria-label="' + ui["main_nav"] + '">',
@@ -898,11 +898,11 @@ def page(lang, topic, title, description, h1, lead, body, editor=False, path=Non
         '        <nav class="lang-switch" aria-label="' + ui["language"] + '">',
     ]
     if lang == "en":
-        head += ['          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en">English</a>',
-                 '          <a href="' + rel(here, other) + '" hreflang="de" lang="de" data-set-lang="de">Deutsch</a>']
+        head += ['          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>',
+                 '          <a href="' + rel(here, other) + '" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>']
     else:
-        head += ['          <a href="' + rel(here, other) + '" hreflang="en" lang="en" data-set-lang="en">English</a>',
-                 '          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de">Deutsch</a>']
+        head += ['          <a href="' + rel(here, other) + '" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>',
+                 '          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>']
     head += [
         "        </nav>",
         "      </div>",

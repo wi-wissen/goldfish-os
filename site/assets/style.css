@@ -209,6 +209,10 @@ code {
   gap: 0.5rem 1rem;
 }
 
+.lang-short {
+  display: none;
+}
+
 .site-nav {
   display: flex;
   gap: 0.25rem;
@@ -236,6 +240,58 @@ code {
   text-decoration-color: var(--amber);
   text-decoration-thickness: 2px;
   text-underline-offset: 0.35em;
+}
+
+/* Phones: one header row. The brand shrinks to its mark and the language
+   switch to the two codes; the full names stay for screen readers. */
+@media (max-width: 40rem) {
+  .site-header {
+    gap: 0.5rem;
+  }
+  .site-header .brand {
+    flex: none;
+  }
+  .site-header .brand img {
+    display: block;
+    height: 2.25rem;
+    width: 2.25rem;
+  }
+  .header-links {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+  }
+  .site-nav,
+  .lang-switch {
+    gap: 0;
+    font-size: 0.9rem;
+  }
+  .site-nav a {
+    padding: 0.3rem 0.4rem;
+  }
+  .lang-switch a {
+    padding: 0.3rem 0.5rem;
+  }
+  .lang-short {
+    display: inline;
+  }
+  .lang-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 21.5rem) {
+  .site-nav,
+  .lang-switch {
+    font-size: 0.8rem;
+  }
+  .site-nav a {
+    padding: 0.3rem 0.3rem;
+  }
 }
 
 .hero {
@@ -1593,55 +1649,13 @@ pre.code {
   .wrap {
     width: min(100% - 2rem, var(--wrap));
   }
-  .site-header .brand img {
-    height: 2rem;
-  }
-  .lang-switch a {
-    padding: 0.3rem 0.6rem;
-  }
   .feature-strip,
   .gallery {
     grid-template-columns: 1fr;
   }
-  .site-header {
-    flex-wrap: wrap;
-  }
-  /* Brand and language switch share the first row, the page links get the second. */
-  .header-links {
-    display: contents;
-  }
-  .site-header {
-    row-gap: 0.75rem;
-  }
-  .lang-switch {
-    order: 1;
-  }
-  .site-nav {
-    order: 2;
-    width: 100%;
-    margin-left: -0.5rem;
-  }
-  .site-nav a {
-    padding: 0.3rem 0.5rem;
-  }
   .button {
     width: 100%;
     justify-content: center;
-  }
-}
-
-/* Very narrow phones (360 px): the header links must fit in one row. */
-@media (max-width: 23.5rem) {
-  .site-nav,
-  .lang-switch {
-    gap: 0;
-    font-size: 0.9rem;
-  }
-  .site-nav a {
-    padding: 0.3rem 0.4rem;
-  }
-  .lang-switch a {
-    padding: 0.3rem 0.5rem;
   }
 }
 
