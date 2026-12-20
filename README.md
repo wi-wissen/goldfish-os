@@ -431,6 +431,53 @@ The checklist for a test on real hardware is
   refused, the app, and the roles. What only a real system shows (the cover on screen,
   polkit, the firewall, Device setup) is in the VM test (check 32).
 
+## School server (optional)
+
+New in version 4, for schools that want it; without it every device works as before.
+Explained step by step for schools: [goldfish-os.wi7.net/server/](https://goldfish-os.wi7.net/server/)
+([German](https://goldfish-os.wi7.net/de/server/)). Everything of it is in
+[`server/`](server/), installed by `build/87-server.sh`; Samba, zot and nginx run as
+Podman containers pinned by digest in [`server/containers.lock`](server/containers.lock)
+and are pulled only when their role is switched on.
+
+- **Two roles, per device.** *Updates zwischenspeichern* (cache, `"cache": true` in
+  [device.json](#devicejson)) keeps the system image and the apps for the other devices
+  (see [Caches](#caches)); *Schulserver* (`"server": true`, or the name in
+  [server.json](#serverjson)) is the one central device. Both are switches on the page
+  *Server* of *Device setup*. Every device keeps working on its own while these devices
+  are off.
+- **Pairing.** Devices with `server.json` pair by the school's key, others with
+  *Mit Server verbinden* and the server's admin password after comparing a code; each
+  device then talks only to the certificate it pinned. Paired devices report their
+  inventory (app *Schulserver*, page *Geräte*, with CSV export).
+- **Settings.** With *Einstellungen verteilen* the server hands its settings to the
+  paired devices ([Settings from the school server](#how-a-device-works)).
+- **Accounts and folders.** Local accounts for Schüler:innen, Lehrer:innen and the
+  Admin, groups, own, group and school folders over Samba, signed in through
+  [My files](#my-files-network-drives-optional); imported by CSV or from
+  [beste.schule](docs/BESTE-SCHULE.md).
+- **Teachers.** A Lehrer:in signed in on a device opens *Klassenraum* without the admin
+  password until sign-out ([Classroom management](#classroom-management-optional)); the
+  page *Geräte* switches devices on, restarts them, switches them off and starts their
+  update check.
+- **Backup and restore.** *Device setup* → *Server* on the school server: *Sicherung
+  erstellen* writes one file (tar, gzip; with *Mit Dateien* on, also every folder of
+  `/var/srv/goldfish` with its owners and modes), *Aus Sicherung wiederherstellen* reads
+  it on a server, replaces accounts, groups, settings, the device list and, if the file
+  holds them, all files, and keeps the server's own name, roles, certificate and
+  `server.json`. A server change is a backup on the old server, a restore on the new
+  one and *Server wechseln* on the old one; the paired devices follow by themselves.
+- **Who can read what.** The server's data are not encrypted: the server belongs in a
+  locked room. In the app the Admin may open the folders of Schüler:innen (each opening
+  is logged), never those of Lehrer:innen; whoever has the server's admin password can
+  technically read the whole disk, folders of Lehrer:innen included. **A backup with
+  files holds every file of the server, those of the Lehrer:innen too, and the Wi-Fi
+  password: keep it like the installer stick.**
+- **Testing it.** The `server` job of [`test-vm`](.github/workflows/test-vm.yml) and the
+  fast [`test-server`](.github/workflows/test-server.yml) run every stage in virtual
+  machines; [`docs/TESTING-HARDWARE.md`](docs/TESTING-HARDWARE.md) has the checklist for
+  real devices.
+
 ## For a forking school
 
 Everything a school changes is in `config/`; the rest stays generic.
@@ -753,12 +800,17 @@ Start*, roles), `server.json`, tokens, SSH host keys and the server's TLS key.
 fingerprint with every answer to a report; a device switches only after it reached the
 new server, found exactly that fingerprint and was accepted there with its token,
 otherwise it stays with the old one. The new server learns the tokens from the backup:
-*Sicherung erstellen* on the old server writes one archive (tar, gzip) with the settings
-as they are handed out and the device list with the tokens' hashes, *Aus Sicherung
-wiederherstellen* on the new server applies them; the new server keeps its own name,
-roles, certificate and `server.json`. **The archive holds the Wi-Fi password and the
-admin password's hashes: keep it like the stick.** A device that was off for the whole
-change is paired again by hand.
+*Sicherung erstellen* on the old server writes one archive (GNU tar, gzip:
+`goldfish-backup.json` first, then `settings/` as they are handed out, `server/` with the
+device list with the tokens' hashes, `accounts/` with the accounts and groups, their
+password hashes and the audit log, and with *Mit Dateien* `goldfish/`, every folder of
+`/var/srv/goldfish` with numeric owners and modes); *Aus Sicherung wiederherstellen* on
+the new server unpacks and checks it in a hidden folder on the same file system, then
+replaces settings, device list, accounts and, if the archive holds them, all files; the
+new server keeps its own name, roles, certificate and `server.json`. **The archive holds
+the Wi-Fi password, the admin password's hashes and, with files, every file of the
+server: keep it like the stick.** A device that was off for the whole change is paired
+again by hand.
 
 ## The configuration package
 
