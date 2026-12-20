@@ -98,6 +98,13 @@
 #        check 34 Device setup's page USB stick: without and with a stick
 #                 plugged in (live), files switched off stay unchanged, a
 #                 broken file switched off does not block (stick-test.sh)
+#        check 35 the desktop layouts: the taskbar (Alt+Tab through the
+#                 windows, grouped windows with previews, Tiling Assistant,
+#                 Sushi) and, after desktop.json "layout": "dock" and a
+#                 restart, the dock (Dash to Dock instead of Dash to Panel and
+#                 ArcMenu, window buttons left, natural scrolling, Alt+Tab
+#                 through the apps), also after another restart, and back
+#                 (layout-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -606,7 +613,7 @@ end_request_delay() { # request-time log-file
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
 # separated: timers, system, desktop, apps, firefox, office, netdrives,
-# classroom, login, stick); all by
+# classroom, login, stick, layout); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -2154,6 +2161,11 @@ if section stick; then
     # shellcheck source=stick-test.sh
     source "$here/stick-test.sh"
 fi # section stick
+if section layout; then
+    # check 35: the desktop layouts taskbar and dock: see layout-test.sh.
+    # shellcheck source=layout-test.sh
+    source "$here/layout-test.sh"
+fi # section layout
 if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")

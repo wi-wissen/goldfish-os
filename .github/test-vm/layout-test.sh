@@ -1,0 +1,204 @@
+# shellcheck shell=bash disable=SC2154,SC2034 # sourced by run-test.sh: artifacts, work and the helpers are its
+# Check 35 of run-test.sh (section "layout"): the two desktop layouts of the
+# shared account (docs/SPEC.md "Desktop"), only where the dock differs from
+# the taskbar that the other checks cover.
+#
+#   35a the taskbar, the default without "layout" in desktop.json: Alt+Tab goes through the windows, Super+Tab
+#       through the apps; the taskbar groups an app's windows into one icon
+#       and shows window previews; the start button shows the symbol for all
+#       apps; Tiling Assistant is active with its popup; Sushi shows a
+#       preview over Files' D-Bus interface
+#   35b desktop.json "layout": "dock" changes nothing in the running session
+#       (it applies from the next start)
+#   35c after a restart: Dash to Dock active, Dash to Panel and ArcMenu not,
+#       the session started on the desktop; window buttons on the left,
+#       natural scrolling, no hot corner, Alt+Tab through the apps, no tiling
+#       popup; the extensions stay locked; the dock's settings; Quick
+#       Settings opens in the top bar, the classroom management's extension
+#       is active; Device setup's page Desktop shows "Anordnung"
+#   35d after another restart (the home of schule is new) the dock is back
+#   35e "taskbar" again: after a restart the taskbar is back
+#
+# Screenshots: site-shots/layout-taskbar.png and site-shots/layout-dock.png
+# (the same Files window in both layouts, for the comparison picture),
+# layout-sushi.png, layout-dock-quick-settings.png,
+# device-setup-desktop-layout.png.
+
+taskbar_extensions="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
+dock_extensions="dash-to-dock@micxgx.gmail.com tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
+
+# The settings that differ between the layouts, one per line.
+layout_settings() {
+    as_schule "gsettings get org.gnome.desktop.wm.preferences button-layout
+        gsettings get org.gnome.desktop.peripherals.mouse natural-scroll
+        gsettings get org.gnome.desktop.peripherals.touchpad natural-scroll
+        gsettings get org.gnome.desktop.interface enable-hot-corners
+        gsettings get org.gnome.desktop.wm.keybindings switch-windows
+        gsettings get org.gnome.desktop.wm.keybindings switch-applications
+        gsettings get org.gnome.shell.extensions.tiling-assistant enable-tiling-popup"
+}
+taskbar_settings="'appmenu:minimize,maximize,close'
+false
+true
+false
+['<Alt>Tab']
+['<Super>Tab']
+true"
+dock_settings="'close,minimize,maximize:'
+true
+true
+false
+@as []
+['<Super>Tab', '<Alt>Tab']
+false"
+
+extension_state() { # uuid
+    as_schule "env LC_ALL=C.UTF-8 gnome-extensions info $1" 2> /dev/null | sed -n 's/^ *State: //p' || true
+}
+# Fails unless exactly the extensions of the layout are active among the
+# layouts' extensions.
+layout_extensions_check() { # taskbar|dock
+    local uuid state active=$taskbar_extensions
+    [ "$1" = dock ] && active=$dock_extensions
+    for uuid in dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com tiling-assistant@leleat-on-github; do
+        state=$(extension_state "$uuid")
+        echo "${uuid}: ${state:-no answer}"
+        if [[ " ${active} " == *" ${uuid} "* ]]; then
+            [ "$state" = ACTIVE ] || fail "${uuid} is not active in the layout $1 (${state:-no answer})"
+        else
+            [ "$state" != ACTIVE ] || fail "${uuid} is active in the layout $1"
+        fi
+    done
+}
+layout_settings_check() { # taskbar|dock
+    local expected=$taskbar_settings settings
+    [ "$1" = dock ] && expected=$dock_settings
+    settings=$(layout_settings)
+    echo "$settings"
+    [ "$settings" = "$expected" ] || fail "the settings of the layout $1 are not set in schule's session (${settings//$'\n'/ | })"
+}
+# The same Files window in both layouts, for the comparison picture.
+layout_shot() { # name
+    in_session "goldfish-test-files-$1" nautilus --new-window /var/home/schule/Downloads
+    sleep 6
+    mkdir -p "$artifacts/site-shots"
+    wake_screen
+    screenshot "site-shots/layout-$1.png"
+    as_schule "nautilus --quit" || true
+    sleep 2
+}
+# Writes "layout" into the device's desktop.json the way Device setup does
+# (its other keys unchanged).
+set_layout() { # taskbar|dock
+    local desktop
+    desktop=$(vm_ssh "cat /etc/goldfish/config/desktop.json 2> /dev/null || echo '{\"version\": 1}'")
+    apply_json "$(jq -c --arg layout "$1" '{desktop: (. + {layout: $layout})}' <<< "$desktop")" > "$artifacts/layout-apply-$1.log" 2>&1 ||
+        fail "goldfish-apply-setup refused the layout $1 (layout-apply-$1.log)"
+}
+# Restarts and waits for schule's desktop with the extensions of the layout.
+restart_into() { # taskbar|dock
+    reboot_vm
+    if [ "$1" = dock ]; then desktop_start_extensions=$dock_extensions; else desktop_start_extensions=$taskbar_extensions; fi
+    wait_for_desktop
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-device-config.service" | grep -q "^Desktop layout: $1$" ||
+        fail "goldfish-apply-setup --boot did not write the layout $1"
+}
+
+layout_taskbar_check() {
+    local taskbar
+    log "check 35a: the taskbar layout (default)"
+    # The device's desktop.json names no layout: the taskbar is the default.
+    [ "$(vm_ssh "python3 -c 'import json; print(\"layout\" in json.load(open(\"/etc/goldfish/config/desktop.json\")))'")" = False ] ||
+        fail "the test's desktop.json should name no layout"
+    vm_root "journalctl -b --no-pager -o cat -u goldfish-device-config.service" | grep -q "^Desktop layout: taskbar$" ||
+        fail "without \"layout\" in desktop.json, goldfish-apply-setup --boot did not write the taskbar"
+    layout_extensions_check taskbar
+    layout_settings_check taskbar
+    taskbar=$(as_schule "gsettings get org.gnome.shell.extensions.dash-to-panel group-apps
+        gsettings get org.gnome.shell.extensions.dash-to-panel show-window-previews
+        gsettings get org.gnome.shell.extensions.arcmenu menu-button-icon" | tr '\n' ' ')
+    echo "taskbar: ${taskbar}"
+    [ "$taskbar" = "true true 'view-app-grid-symbolic' " ] ||
+        fail "the taskbar does not group the windows with previews, or the start button is not the symbol for all apps (${taskbar})"
+    [ "$(vm_ssh "rpm -q sushi > /dev/null && echo yes")" = yes ] || fail "Sushi is not installed"
+    # Files asks Sushi for the preview over D-Bus (the space bar); the same
+    # call with a file of schule's home shows its window.
+    vm_root "runuser -u schule -- sh -c 'echo Goldfish > /var/home/schule/Downloads/goldfish-preview.txt'"
+    as_schule "gdbus call --session --dest org.gnome.NautilusPreviewer --object-path /org/gnome/NautilusPreviewer \
+        --method org.gnome.NautilusPreviewer2.ShowFile file:///var/home/schule/Downloads/goldfish-preview.txt '' false" \
+        > "$artifacts/sushi-call.txt" 2>&1 || fail "Sushi did not answer the preview request ($(head -c 300 "$artifacts/sushi-call.txt"))"
+    sleep 4
+    wake_screen
+    screenshot layout-sushi.png
+    as_schule "gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.NameHasOwner org.gnome.NautilusPreviewer" | grep -q true ||
+        fail "Sushi is not running after the preview request"
+    as_schule "gdbus call --session --dest org.gnome.NautilusPreviewer --object-path /org/gnome/NautilusPreviewer \
+        --method org.gnome.NautilusPreviewer2.Close" > /dev/null 2>&1 || true
+    vm_root "rm -f /var/home/schule/Downloads/goldfish-preview.txt"
+    layout_shot taskbar
+    pass "check 35a: taskbar: Dash to Panel, ArcMenu and Tiling Assistant active, Dash to Dock not; Alt+Tab through the windows, Super+Tab through the apps, tiling popup on; windows grouped with previews; start button with the symbol for all apps; Sushi shows a preview (layout-sushi.png)"
+}
+
+layout_dock_check() {
+    local settings classroom shot
+    log "check 35b: desktop.json \"layout\": \"dock\" applies from the next start"
+    set_layout dock
+    sleep 3
+    layout_extensions_check taskbar
+    pass "check 35b: the running session keeps the taskbar after the layout was changed"
+    restart_into dock
+    log "check 35c: the dock layout"
+    layout_extensions_check dock
+    layout_settings_check dock
+    [ "$(as_schule "gsettings writable org.gnome.shell enabled-extensions; gsettings writable org.gnome.desktop.wm.preferences button-layout")" = "false
+false" ] || fail "schule can change the extensions or the window buttons in the dock layout"
+    settings=$(as_schule "for key in dock-position dock-fixed autohide intellihide extend-height show-apps-at-top running-indicator-style show-trash show-mounts show-mounts-only-mounted show-mounts-network; do
+        gsettings get org.gnome.shell.extensions.dash-to-dock \$key; done" | tr '\n' ' ')
+    echo "Dash to Dock: ${settings}"
+    [ "$settings" = "'BOTTOM' true false false false true 'DOTS' true true true false " ] ||
+        fail "Dash to Dock does not have the dock's settings (${settings})"
+    # Quick Settings sits in GNOME's top bar now; the classroom management's
+    # extension puts its indicator and its rows for the blocks there.
+    classroom=$(extension_state goldfish-classroom@wi-wissen.github.io)
+    echo "classroom extension: ${classroom:-not installed}"
+    [ -z "$classroom" ] || [ "$classroom" = ACTIVE ] || fail "the classroom management's extension is not active in the dock layout (${classroom})"
+    wake_screen
+    screenshot layout-dock-before-quick-settings.png
+    press meta_l-s
+    sleep 2
+    screenshot layout-dock-quick-settings.png
+    press esc
+    sleep 1
+    shot=$(ocr_changed layout-dock-before-quick-settings.png layout-dock-quick-settings.png | tr -s '[:space:]' ' ')
+    echo "Quick Settings: ${shot}"
+    [ -n "${shot// /}" ] || fail "Quick Settings did not open in the dock layout (layout-dock-quick-settings.png)"
+    layout_shot dock
+    show_as_root goldfish-test-device-setup-desktop "goldfish-device-setup --page desktop"
+    sleep 8
+    screenshot device-setup-desktop-layout.png
+    stop_as_root goldfish-test-device-setup-desktop
+    ocr device-setup-desktop-layout.png > /dev/null
+    for word in Anordnung Taskleiste Dock; do
+        grep -q "$word" "$artifacts/device-setup-desktop-layout.txt" ||
+            fail "Device setup's page Desktop does not show \"${word}\" (device-setup-desktop-layout.png)"
+    done
+    pass "check 35c: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the apps, no tiling popup; extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
+
+    log "check 35d: the dock layout survives a restart"
+    restart_into dock
+    layout_extensions_check dock
+    layout_settings_check dock
+    pass "check 35d: after another restart (new home of schule) the dock layout is back"
+
+    log "check 35e: back to the taskbar"
+    set_layout taskbar
+    restart_into taskbar
+    layout_extensions_check taskbar
+    layout_settings_check taskbar
+    pass "check 35e: \"layout\": \"taskbar\" brings the taskbar back after a restart"
+}
+
+run_check layout-taskbar layout_taskbar_check
+run_check layout-dock layout_dock_check
+desktop_start_extensions=$taskbar_extensions
