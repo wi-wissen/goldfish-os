@@ -88,7 +88,8 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
     /usr/libexec/goldfish/goldfish-apply-setup /usr/libexec/goldfish/goldfish-apps \
     /usr/libexec/goldfish/goldfish-home-folders \
     /usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish/goldfish_hosts.py \
-    /usr/lib/goldfish/goldfish_config.py
+    /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py \
+    /usr/libexec/goldfish/goldfish-update-channel
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
 systemctl enable \
