@@ -11,7 +11,9 @@ stdin, never on a command line.
         one request straight to the paired school server with the device's
         token and the session the helper keeps (as a manipulated client
         could send it); stdin: the JSON body without the session (one line); prints
-        {"status": HTTP status, "answer": ...}
+        {"status": HTTP status, "answer": ...}. A "session" in the body is
+        sent as it is; "_token" in the body replaces the device's token (a
+        device that is not paired)
 """
 
 import json
@@ -46,9 +48,9 @@ def api(path):
         session = ""
     lines = [line for line in sys.stdin.read().splitlines() if line.strip().startswith("{")]
     body = json.loads(lines[-1] if lines else "{}")
-    body["session"] = session
-    status, answer = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", path, body,
-                             token=pairing["token"])
+    body.setdefault("session", session)
+    token = body.pop("_token", pairing["token"])
+    status, answer = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", path, body, token=token)
     print(json.dumps({"status": status, "answer": answer}))
 
 

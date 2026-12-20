@@ -6,7 +6,7 @@
 Description=Goldfish OS: prepare the classroom management
 Wants=sshd-keygen@ed25519.service
 After=sshd-keygen@ed25519.service goldfish-firstboot-setup.service goldfish-device-config.service
-Before=goldfish-classroomd.service goldfish-classroom-ssh.socket
+Before=goldfish-classroomd.service goldfish-classroom-ssh.socket goldfish-classroom-power.socket
 
 [Service]
 Type=oneshot

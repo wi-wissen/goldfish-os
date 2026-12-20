@@ -1,0 +1,10 @@
+# One power command of the school server on a teacher PC (see
+# goldfish-classroom-power.socket).
+[Unit]
+Description=Goldfish OS: power command of the school server
+
+[Service]
+ExecStart=/usr/libexec/goldfish-classroom/goldfish-classroom-powerd
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal

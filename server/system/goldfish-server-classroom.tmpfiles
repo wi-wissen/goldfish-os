@@ -1,0 +1,6 @@
+# The folder of the polkit rule of a signed-in Lehrer:in (stage S5 of the
+# school server, goldfish_server_classroom.grant). Made at boot, before
+# polkitd starts: polkitd watches /run/polkit-1/rules.d for new rules only
+# if the folder is there when it starts.
+d /run/polkit-1 0755 root root -
+d /run/polkit-1/rules.d 0755 root root -

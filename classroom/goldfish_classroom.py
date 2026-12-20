@@ -19,6 +19,7 @@ the large view's own SSH connection: after its first line it carries RFB.
 """
 
 import json
+import os
 
 # --- Paths -----------------------------------------------------------------------
 
@@ -43,6 +44,28 @@ AUTHORIZED_KEYS = STATE_DIR + "/authorized_keys"
 HOST_PUB = STATE_DIR + "/host_ed25519_key.pub"
 HOST_CERT = STATE_DIR + "/host_ed25519_key-cert.pub"
 
+# A school with a school server (server/, stage S5 of the school server).
+# Every device keeps the school's key as before; the server adds the teacher
+# permission: a throw-away key and the OpenSSH user certificate the server
+# signed for it with the school's key (principal CERT_PRINCIPAL, valid until
+# midnight). Written by the school server's device side while a Lehrer:in is
+# signed in; a restart empties /run.
+TEACHER_DIR = "/run/goldfish-classroom-teacher"      # root only
+TEACHER_KEY = TEACHER_DIR + "/key"
+TEACHER_CERT = TEACHER_DIR + "/key-cert.pub"
+# Power only on a teacher PC paired with a school server (SERVER_PAIRING,
+# kind "server"): certificates of the school's key for this principal are
+# the only thing its sshd accepts; they reach goldfish-classroom-powerd and
+# nothing else.
+SERVER_PAIRING = "/var/lib/goldfish/server/pairing.json"
+POWER_PRINCIPAL = "goldfish-power"
+POWER_MARK = RUN_DIR + "/power"
+POWER_SOCKET = "/run/goldfish-classroom-power.sock"
+# The polkit rule of a signed-in Lehrer:in: the same as a teacher PC's, in
+# /run (polkitd reads /run/polkit-1/rules.d since polkit 124).
+SESSION_TEACHER_RULE = "/run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules"
+CERT_PRINCIPAL = "goldfish-classroom"
+
 SSH_USER = "goldfish-classroom"
 SSH_PORT = 47100
 SERVICE_TYPE = "_goldfish-classroom._tcp"
@@ -66,6 +89,37 @@ def show_socket(runtime_dir):
 BUS_NAME = "io.github.wi_wissen.GoldfishOS.Classroom"
 OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/Classroom"
 INTERFACE = "io.github.wi_wissen.GoldfishOS.Classroom1"
+
+# The polkit rule that lets the local, active session start the app's root
+# helper without a password. Plain ECMAScript 5, as polkit's engine needs.
+TEACHER_RULE_TEMPLATE = """\
+// Written by {writer}: {why}
+polkit.addRule(function(action, subject) {{
+    if (action.id == "io.github.wi_wissen.GoldfishOS.classroom" && subject.local && subject.active) {{
+        return polkit.Result.YES;
+    }}
+    return polkit.Result.NOT_HANDLED;
+}});
+"""
+
+
+def teacher_rule(writer, why):
+    return TEACHER_RULE_TEMPLATE.format(writer=writer, why=why)
+
+
+def identity():
+    """(key, certificate or None) the root helper authenticates with; None
+    without classroom.json. While a Lehrer:in is signed in to the school
+    server (and this is no teacher PC), the throw-away key with its
+    certificate, so that the permission ends on the pupil side too when the
+    certificate expires; otherwise (teacher PC, admin password) the school's
+    key."""
+    if not os.path.exists(KEY):
+        return None
+    if not os.path.exists(TEACHER_MARK) and os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
+        return TEACHER_KEY, TEACHER_CERT
+    return KEY, None
+
 
 # --- Messages --------------------------------------------------------------------
 

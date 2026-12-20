@@ -10,13 +10,15 @@ mode as in goldfish_classroom.VIEW_MODES) it connects to the view socket,
 says the mode in a first line, and then carries the large view's RFB; with
 "view show" the same way the teacher's screen to this device ("Bildschirm
 zeigen").
-Anything else is refused."""
+Anything else is refused. On a teacher PC paired with a school server
+(power only, mark of goldfish-classroom-prepare) it connects to goldfish-classroom-powerd instead, and refuses every command."""
 
 import json
 import os
 import selectors
 import socket
 import sys
+import time
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
@@ -24,7 +26,19 @@ import goldfish_classroom as gc  # noqa: E402
 
 def main():
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
-    if not command:
+    for _ in range(25):
+        # goldfish-classroom-prepare writes one of the marks last; while it
+        # runs again (a changed setting), neither is there for a moment.
+        if os.path.exists(gc.POWER_MARK) or os.path.exists(gc.PUPIL_MARK):
+            break
+        time.sleep(0.2)
+    if os.path.exists(gc.POWER_MARK) and not os.path.exists(gc.PUPIL_MARK):
+        # A teacher PC: power only (goldfish-classroom-powerd), nothing else.
+        if command:
+            print("command refused", file=sys.stderr)
+            return 1
+        path, first = gc.POWER_SOCKET, b""
+    elif not command:
         path, first = gc.CONTROL_SOCKET, b""
     elif len(command) == 2 and command[0] == "view" and command[1] in gc.VIEW_MODES + (gc.SHOW,):
         path, first = gc.VIEW_SOCKET, json.dumps({"cmd": "view", "mode": command[1]}).encode() + b"\n"

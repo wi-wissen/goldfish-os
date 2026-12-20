@@ -1,0 +1,100 @@
+#!/usr/bin/python3 -I
+"""Power only, on a teacher PC paired with a school server: one connection
+of the school server's page Geräte, passed on by goldfish-classroom-session
+(goldfish-classroom-power.socket, stdin and stdout are the connection). sshd
+let it in only with a certificate of the school's key for the principal
+goldfish-power, which the school server makes for its own connection; the
+school's key itself and teacher permissions (principal goldfish-classroom)
+are refused there.
+
+Messages of goldfish_classroom.py. Only these are carried out:
+    {"cmd": "power", "action": "reboot" | "poweroff"}
+        a notification in every graphical session, the action 60 seconds
+        later (a transient timer, so the connection may end at once)
+    {"cmd": "update"}
+        what "Check for updates now" starts
+Every other message (pictures, lock, view, input, ...) is ignored: there is
+nothing else on this device. Each message is answered with {"type": "state"}.
+"""
+
+import socket
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_controls as controls  # noqa: E402
+
+TIMER_UNIT = "goldfish-classroom-power-action"
+
+
+def log(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def answer():
+    sys.stdout.buffer.write(gc.encode({"type": "state", "power_only": True}))
+    sys.stdout.buffer.flush()
+
+
+def power(action):
+    running = subprocess.run(["systemctl", "is-active", "--quiet", TIMER_UNIT + ".timer"]).returncode == 0
+    if running:
+        log(f"{action} requested again; a notice is running")
+        return
+    result = subprocess.run(["systemd-run", "--quiet", f"--unit={TIMER_UNIT}",
+                             f"--on-active={controls.NOTICE_SECONDS}", "--timer-property=AccuracySec=1s",
+                             "/usr/bin/systemctl", "start", f"{action}.target", "--job-mode=replace-irreversibly"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        log(f"{action} could not be scheduled: {result.stderr.strip()}")
+        return
+    log(f"{action} in {controls.NOTICE_SECONDS} s requested by the school server; notice shown")
+    controls.notify_sessions(*controls.NOTICE_TEXT[action])
+
+
+def update():
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(3 * 3600)
+            connection.connect(controls.CHECK_NOW_SOCKET)
+            log("update check requested by the school server")
+            log("update check finished: " + connection.makefile("r", encoding="utf-8").readline().strip())
+    except OSError as error:
+        log(f"update check could not be started: {error}")
+
+
+def main():
+    controls.log = log
+    reader, pending = gc.Reader(), []
+    while True:
+        try:
+            data = sys.stdin.buffer.read1(65536)
+        except OSError:
+            break
+        if not data:
+            break
+        try:
+            messages = reader.feed(data)
+        except gc.ProtocolError:
+            break
+        for header, _payload in messages:
+            cmd = header.get("cmd")
+            if cmd == "power" and header.get("action") in controls.POWER_ACTIONS:
+                answer()
+                power(header["action"])
+            elif cmd == "update":
+                answer()
+                pending.append(update)
+            elif cmd != "pictures":
+                log(f"ignored on a teacher PC (power only): {str(cmd)[:40]}")
+    for job in pending:
+        job()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except BrokenPipeError:
+        sys.exit(0)

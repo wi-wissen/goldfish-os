@@ -28,7 +28,7 @@ rpm -q openssh-server openssh-clients avahi pipewire-gstreamer gstreamer1-plugin
 
 install -d -m 0755 "$libexec"
 for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd goldfish-classroom-capture \
-    goldfish-classroom-session goldfish-classroom-prepare goldfish-classroom-viewer; do
+    goldfish-classroom-session goldfish-classroom-prepare goldfish-classroom-viewer goldfish-classroom-powerd; do
     install -m 0755 "$src/$program" "$libexec/$program"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
@@ -77,10 +77,12 @@ install -D -m 0644 "$src/system/goldfish-classroom-blocks.tmpfiles" /usr/lib/tmp
 # The pupil side: units, D-Bus policy, the system account and sshd's
 # configuration for the connections of controlling devices.
 for unit in goldfish-classroom-prepare.service goldfish-classroomd.service \
-    goldfish-classroom-ssh.socket goldfish-classroom-ssh@.service; do
+    goldfish-classroom-ssh.socket goldfish-classroom-ssh@.service \
+    goldfish-classroom-power.socket goldfish-classroom-power@.service; do
     install -D -m 0644 "$src/system/$unit" "/usr/lib/systemd/system/$unit"
 done
-systemctl enable goldfish-classroom-prepare.service goldfish-classroomd.service goldfish-classroom-ssh.socket
+systemctl enable goldfish-classroom-prepare.service goldfish-classroomd.service goldfish-classroom-ssh.socket \
+    goldfish-classroom-power.socket
 install -D -m 0644 "$src/system/io.github.wi_wissen.GoldfishOS.Classroom.conf" \
     /usr/share/dbus-1/system.d/io.github.wi_wissen.GoldfishOS.Classroom.conf
 install -D -m 0644 "$src/system/goldfish-classroom.sysusers" /usr/lib/sysusers.d/goldfish-classroom.conf

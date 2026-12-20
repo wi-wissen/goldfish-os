@@ -662,7 +662,7 @@ def classroom_changed():
     ConditionPathExists)."""
     subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
     subprocess.run(["systemctl", "restart", "--no-block", "goldfish-classroomd.service",
-                    "goldfish-classroom-ssh.socket"], capture_output=True)
+                    "goldfish-classroom-ssh.socket", "goldfish-classroom-power.socket"], capture_output=True)
 
 
 def apply(package, package_dir, reset=(), first_boot=False):
@@ -708,8 +708,17 @@ def apply(package, package_dir, reset=(), first_boot=False):
     if "classroom" in package or "classroom" in reset:
         # Readable by root only: the school key lets its holder lock and
         # watch every device of the school.
+        classroom_before = secrets_store.read(os.path.join(CONFIG_DIR, "classroom.json"))
         write_or_remove("classroom", package.get("classroom"), mode=0o600)
-    if ("classroom" in package or "classroom" in reset or "device" in package) and not first_boot:
+        # The same key again (the school server hands it out with every
+        # change of its settings) and the classroom management set up:
+        # nothing to do, and no connection, lock or view is interrupted.
+        classroom_same = (classroom_before is not None
+                          and classroom_before == secrets_store.read(os.path.join(CONFIG_DIR, "classroom.json"))
+                          and os.path.exists("/run/goldfish-classroom/known_hosts"))
+    else:
+        classroom_same = True
+    if (not classroom_same or "device" in package) and not first_boot:
         classroom_changed()
     if "server" in package:
         apply_server(package["server"], first_boot)

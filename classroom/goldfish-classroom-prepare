@@ -23,14 +23,24 @@ With it:
                                           see 09-goldfish-classroom.rules)
     /run/goldfish-classroom/pupil         on every other device: the units of
                                           the pupil side start
+    /run/goldfish-classroom/power         on a teacher PC paired with a school
+                                          server: power only from the server
+                                          (certificates for goldfish-power,
+                                          goldfish-classroom-powerd)
     /etc/goldfish/classroom/              the public parts for sshd (pupil
-                                          side): the school's public key as
-                                          authorized_keys, and this device's
-                                          SSH host key with a certificate for
-                                          its name, signed with the school's
+                                          side): authorized_keys with the
+                                          school's public key twice (the key
+                                          itself, and as certificate
+                                          authority for the principal
+                                          goldfish-classroom: the teacher
+                                          permissions a school server
+                                          signs), and this device's SSH host
+                                          key with a certificate for its
+                                          name, signed with the school's
                                           key (ssh-keygen -s)
 """
 
+import json
 import os
 import shutil
 import socket
@@ -55,17 +65,10 @@ def write(path, text, mode):
 
 # polkitd reads /etc/polkit-1/rules.d before /usr/share/polkit-1/rules.d for
 # the same position in the order ("-" sorts before "."), and rereads both
-# when a file is added, changed or removed (polkit(8)). Plain ECMAScript 5.
-TEACHER_RULE_TEXT = """\
-// Written by goldfish-classroom-prepare: this device is the teacher PC of
-// its room (device.json "role": "teacher"). Removed again when it is not.
-polkit.addRule(function(action, subject) {
-    if (action.id == "io.github.wi_wissen.GoldfishOS.classroom" && subject.local && subject.active) {
-        return polkit.Result.YES;
-    }
-    return polkit.Result.NOT_HANDLED;
-});
-"""
+# when a file is added, changed or removed (polkit(8)).
+TEACHER_RULE_TEXT = gc.teacher_rule(
+    "goldfish-classroom-prepare",
+    "this device is the teacher PC of\n// its room (device.json \"role\": \"teacher\"). Removed again when it is not.")
 
 
 def clean():
@@ -133,11 +136,44 @@ def main():
         write(gc.TEACHER_MARK, "This device is a teacher PC (device.json).\n", 0o644)
         # Through a .new file, which polkitd does not read (only *.rules).
         write(gc.TEACHER_RULE, TEACHER_RULE_TEXT, 0o644)
-        print(f"Teacher PC; school key {config.school_key_fingerprint(key)}.")
+        power = paired_with_school_server()
+        if power:
+            # Power only: the school server's page Geräte restarts it,
+            # switches it off and starts its update check, with a
+            # certificate for goldfish-power. The school's key itself and
+            # teacher permissions (goldfish-classroom) are refused here, and
+            # nothing of the pupil side runs.
+            write(gc.AUTHORIZED_KEYS, f'cert-authority,restrict,principals="{gc.POWER_PRINCIPAL}" {public}\n', 0o644)
+            host_certificate()
+            write(gc.POWER_MARK, "Power only: the school server's page Geräte.\n", 0o644)
+        print(f"Teacher PC; school key {config.school_key_fingerprint(key)}"
+              + ("; power only from the school server." if power else "."))
         return 0
 
-    # Pupil side: sshd accepts the school's key only, for the forced command.
-    write(gc.AUTHORIZED_KEYS, f"restrict {public}\n", 0o644)
+    # Pupil side: sshd accepts the school's key itself, and certificates the
+    # school's key signed for the principal goldfish-classroom (the teacher
+    # permissions of a school server), each only for the forced command.
+    write(gc.AUTHORIZED_KEYS, f"restrict {public}\n"
+          f'cert-authority,restrict,principals="{gc.CERT_PRINCIPAL}" {public}\n', 0o644)
+    host_certificate()
+    write(gc.PUPIL_MARK, "This device is shown to the teacher PC of its room.\n", 0o644)
+    print(f"Pupil side for {socket.gethostname()}; school key {config.school_key_fingerprint(key)}.")
+    return 0
+
+
+def paired_with_school_server():
+    """Whether this device is paired with a school server (the pairing state
+    of server/, written by goldfish-server-client)."""
+    try:
+        # Plain, or encrypted with the device's TPM (goldfish_secrets).
+        return json.loads(goldfish_secrets.read(gc.SERVER_PAIRING) or b"").get("kind") == "server"
+    except (ValueError, AttributeError):
+        return False
+
+
+def host_certificate():
+    """The host certificate sshd shows: this device's SSH host key, signed
+    with the school's key for the device's name."""
     if not host_key_valid():
         # Empty or cut off (power lost while it was written) or missing:
         # sshd could not use it. A new one; the controlling device trusts
@@ -154,9 +190,6 @@ def main():
     subprocess.run(["ssh-keygen", "-q", "-s", gc.KEY, "-h", "-I", name, "-n", name, gc.HOST_PUB],
                    check=True, stdin=subprocess.DEVNULL)
     os.chmod(gc.HOST_CERT, 0o644)
-    write(gc.PUPIL_MARK, "This device is shown to the teacher PC of its room.\n", 0o644)
-    print(f"Pupil side for {name}; school key {config.school_key_fingerprint(key)}.")
-    return 0
 
 
 if __name__ == "__main__":

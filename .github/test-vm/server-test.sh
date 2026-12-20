@@ -40,6 +40,8 @@
 #      with neither and Device setup says so
 #   9.-23. accounts, groups, folders, files and passwords (stage S4), see
 #      server-accounts-test.sh
+#   S5 1.-8. teacher permission and power (stage S5, a third VM as pupil
+#      device), see server-s5-test.sh
 #
 # Test-only changes as in migration-test.sh: serial console, SSH, the apps
 # are not installed. Screenshots and logs end up in WORKDIR/artifacts.
@@ -390,6 +392,16 @@ vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" > "$
     fail "the report with a stale address did not arrive"
 pass "a stale address (${net}.99) in the pairing: the device found r12-01 again by mDNS and its pinned certificate ($(pairing | jq -r .address)) and reported"
 
+# The boot unit, the update check and Device setup may start the client at the same moment
+# (the update check's timer once ran right after a manual check, while the test reported).
+log "two reports at once, with a stale address"
+vm_root device "jq '.address = \"${net}.99\"' /var/lib/goldfish/server/pairing.json > /root/p.json && install -m 0600 /root/p.json /var/lib/goldfish/server/pairing.json && rm /root/p.json"
+vm_root device "c=/usr/libexec/goldfish-server/goldfish-server-client; \$c report > /root/r1.txt 2>&1 & p1=\$!; \$c report > /root/r2.txt 2>&1 & p2=\$!; r=0; wait \$p1 || r=1; wait \$p2 || r=1; cat /root/r1.txt /root/r2.txt; rm /root/r1.txt /root/r2.txt; exit \$r" > "$artifacts/3-two-reports.txt" 2>&1 ||
+    fail "two reports at once did not both succeed (3-two-reports.txt)"
+[ "$(pairing | jq -r .address)" != "${net}.99" ] || fail "after two reports at once the device kept the stale address (3-two-reports.txt)"
+vm_root device "ls /var/lib/goldfish/server /var/lib/goldfish" | grep -Eq '\.new$|\.json\.[A-Za-z0-9_]{8}$' && fail "temporary files were left behind (3-two-reports.txt)"
+pass "two reports at once with a stale address: both succeeded, one after the other, and the pairing has r12-01's address again"
+
 # --- 4. A server with the right name but without the key ----------------------------------
 
 log "r12-01 without the key"
@@ -555,10 +567,17 @@ pass "two switched-on school servers with the key (r12-01, r13-01): the device p
 
 # --- Later stages -------------------------------------------------------------------------
 
-# shellcheck source=.github/test-vm/server-s2-test.sh
-. "$(dirname "$0")/server-s2-test.sh"
+# SERVER_STAGES=s5 (server-s5-only.sh): only the checks of stage S5 after
+# those of stage S1, to try them faster.
+if [ "${SERVER_STAGES:-all}" = all ]; then
+    # shellcheck source=.github/test-vm/server-s2-test.sh
+    . "$(dirname "$0")/server-s2-test.sh"
 
-# shellcheck source=server-accounts-test.sh
-source "$(dirname "$0")/server-accounts-test.sh"
+    # shellcheck source=server-accounts-test.sh
+    source "$(dirname "$0")/server-accounts-test.sh"
+fi
+
+# shellcheck source=server-s5-test.sh
+source "$(dirname "$0")/server-s5-test.sh"
 
 echo "All school server checks passed (${passes} PASS)."
