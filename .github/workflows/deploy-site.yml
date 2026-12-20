@@ -16,6 +16,7 @@ on:
       - "build/site-docs.py"
       - "build/check-config-editor.py"
       - "build/check-site-editor.js"
+      - "build/check-site-links.py"
       - "build/config-editor.html.in"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
@@ -47,6 +48,11 @@ jobs:
       # lists; do not publish it when they disagree.
       - name: Check the configuration page
         run: python3 -B build/check-config-docs.py
+
+      # Every relative link and anchor of the handwritten and generated pages
+      # must point to a file and id that exist.
+      - name: Check the site links
+        run: python3 -B build/check-site-links.py
 
       # The configuration editor checks files with a JavaScript port of the
       # installer's checks; do not publish it when the two disagree.
