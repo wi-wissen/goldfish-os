@@ -5,8 +5,8 @@
 // and tells this extension what to show, with the texts in the session's
 // language. While the name has no owner, the extension adds nothing to the
 // panel. Signed in: a green dot and the username; a click opens a menu with
-// the drives, "Open files", "Change password" (signed in to the school
-// server only) and "Sign out". Not signed in: a grey dot and
+// the drives, "Open files", "Appearance" and "Change password" (both
+// signed in to the school server only) and "Sign out". Not signed in: a grey dot and
 // "Guest"; a click opens the sign-in window.
 
 import Gio from 'gi://Gio';
@@ -67,8 +67,8 @@ class GoldfishNetDrivesIndicator extends PanelMenu.Button {
 
     // GApplication's standard ActivateAction with an activation token from
     // the shell, so that the window gets the keyboard focus (as a started
-    // app does).
-    _changePassword() {
+    // app does); the method of our interface if that fails.
+    _activateAction(action, fallback) {
         const platform = {};
         try {
             const info = Gio.DesktopAppInfo.new(DESKTOP_FILE);
@@ -80,12 +80,12 @@ class GoldfishNetDrivesIndicator extends PanelMenu.Button {
             console.warn(`goldfish-netdrives: no activation token: ${e.message}`);
         }
         Gio.DBus.session.call(BUS_NAME, OBJECT_PATH, 'org.freedesktop.Application', 'ActivateAction',
-            new GLib.Variant('(sava{sv})', ['change-password', [], platform]),
+            new GLib.Variant('(sava{sv})', [action, [], platform]),
             null, Gio.DBusCallFlags.NONE, -1, null, (connection, result) => {
                 try {
                     connection.call_finish(result);
                 } catch (e) {
-                    this._call('ChangePassword', null);
+                    this._call(fallback, null);
                 }
             });
     }
@@ -120,11 +120,17 @@ class GoldfishNetDrivesIndicator extends PanelMenu.Button {
         const open = new PopupMenu.PopupMenuItem(state['open-label']?.unpack() ?? '');
         open.connect('activate', () => this._call('OpenDrive', new GLib.Variant('(s)', [''])));
         this.menu.addMenuItem(open);
-        // Signed in to the school server: "Passwort ändern".
+        // Signed in to the school server: "Darstellung" and "Passwort ändern".
+        const appearanceLabel = state['appearance-label']?.unpack() ?? '';
+        if (appearanceLabel) {
+            const appearance = new PopupMenu.PopupMenuItem(appearanceLabel);
+            appearance.connect('activate', () => this._activateAction('appearance', 'ShowAppearance'));
+            this.menu.addMenuItem(appearance);
+        }
         const changeLabel = state['change-password-label']?.unpack() ?? '';
         if (changeLabel) {
             const change = new PopupMenu.PopupMenuItem(changeLabel);
-            change.connect('activate', () => this._changePassword());
+            change.connect('activate', () => this._activateAction('change-password', 'ChangePassword'));
             this.menu.addMenuItem(change);
         }
         const signOut = new PopupMenu.PopupMenuItem(state['sign-out-label']?.unpack() ?? '');

@@ -28,6 +28,9 @@ for dir in /ctx/config/dconf/*.d; do
     [ ! -d "$dir/locks" ] || find "$dir/locks" -maxdepth 1 -type f -exec install -m 0644 -t "$db/locks" {} +
 done
 dconf update
+# The wallpapers of GNOME and Fedora (build/20-remove-packages.sh), which
+# Settings must not offer next to "Darstellung".
+bash /ctx/build/remove-wallpapers.sh
 bash /ctx/build/85-netdrives.sh
 bash /ctx/build/86-classroom.sh
 bash /ctx/build/87-server.sh

@@ -20,6 +20,7 @@
 #   per-account restrictions make no sense, and the app only confuses.
 #   Nothing depends on them ("rpm -e --test"); malcontent and malcontent-libs
 #   stay, gnome-control-center and Flatpak need them.
+# - The wallpapers of GNOME and Fedora, see build/remove-wallpapers.sh.
 set -euo pipefail
 
 dnf5 remove -y \
@@ -34,6 +35,10 @@ dnf5 remove -y \
     firefox-langpacks \
     malcontent-control \
     malcontent-ui-libs
+
+# The wallpapers of GNOME and Fedora (Settings would offer them): see
+# build/remove-wallpapers.sh.
+bash /ctx/build/remove-wallpapers.sh
 
 # No launcher of a removed app may be left in the start menu.
 for desktop in org.gnome.Software org.gnome.Tour org.freedesktop.MalcontentControl; do

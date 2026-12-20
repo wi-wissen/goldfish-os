@@ -70,6 +70,12 @@ restorecon -R "$home"
 install -d -m 0755 /run/dconf /run/dconf/user
 ln -sfn /etc/dconf/profile/schule "/run/dconf/user/${uid}"
 echo "dconf profile for ${user}: /etc/dconf/profile/schule"
+# The profile's database "goldfish-account" (the wallpaper a person signed
+# in to the school server chose, see server/goldfish-server-session) starts
+# empty: /etc/dconf/db/goldfish-account links to /run/goldfish/dconf.
+rm -rf /run/goldfish/dconf
+install -d -m 0755 /run/goldfish /run/goldfish/dconf /run/goldfish/dconf/goldfish-account.d
+dconf compile /run/goldfish/dconf/goldfish-account /run/goldfish/dconf/goldfish-account.d
 
 # Steps 1 to 4 must succeed, otherwise the account is not logged in. The
 # clean-up below only warns if something goes wrong, so that a small problem

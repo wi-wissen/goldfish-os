@@ -5,6 +5,12 @@
 # other account (admin) uses. "goldfish-device" holds this device's pointer
 # speeds from /etc/goldfish/config/desktop.json (written at every boot by
 # goldfish-apply-setup --boot); they win over the image's defaults.
+# "goldfish-account" holds the wallpaper chosen in "Darstellung" by the
+# person signed in to the school server (server/goldfish-server-session),
+# otherwise nothing; it lies in /run (/etc/dconf/db/goldfish-account links
+# there) and is made empty at every boot. It follows "schule": the wallpaper
+# is locked there, and a lock lets only the locking database and those
+# after it give the value, so schule itself still cannot change it.
 #
 # goldfish-reset-home links /run/dconf/user/<uid of schule> to this file at
 # every boot. dconf reads that file before DCONF_PROFILE or anything else a
@@ -12,6 +18,7 @@
 user-db:user
 system-db:goldfish-device
 system-db:schule
+system-db:goldfish-account
 system-db:local
 system-db:site
 system-db:distro
