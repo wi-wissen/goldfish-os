@@ -528,7 +528,7 @@ T["classroom"] = {
             ]),
             ("With a school server", [
                 "A <a href=\"../server/\">school server</a> changes nothing of the above. Every device keeps the school key. The teacher PC and the admin password work as before, also while the school server is off. Put <code>classroom.json</code> on the school server too. It comes from the stick at installation or later by the page <em>USB-Stick</em> of its <em>Device setup</em>.",
-                "With a school server there is one more way: when a <strong>teacher</strong> signs in to <em>Meine Dateien</em> on a device of the school, <em>Klassenraum</em> opens on that device without the admin password. This lasts until sign-out, at most until midnight. Pupils can never open the app.",
+                "With a school server there is one more way. When a <strong>teacher</strong> signs in to <em>Meine Dateien</em> on a device of the school, <em>Klassenraum</em> opens on that device without the admin password. This lasts until sign-out, at most until midnight. Pupils can never open the app.",
                 "On the school server the page <em>Geräte</em> of the app <em>Schulserver</em> has the commands <em>Einschalten</em> (switch on), <em>Neu starten</em> (restart), <em>Ausschalten</em> (switch off) and <em>Update jetzt laden</em> (load update now). Before a restart and before switching off the device shows a notice for 60 seconds. The commands also work for teacher PCs. Teacher PCs accept no other commands.",
             ]),
         ],
@@ -558,7 +558,7 @@ T["classroom"] = {
             ]),
             ("Mit einem Schulserver", [
                 "Ein <a href=\"../server/\">Schulserver</a> ändert daran nichts. Jedes Gerät behält den Schulschlüssel. Lehrerrechner und Admin-Passwort funktionieren wie bisher, auch wenn der Schulserver ausgeschaltet ist. <code>classroom.json</code> gehört auch auf den Schulserver. Sie kommt bei der Installation vom Stick oder später über die Seite <em>USB-Stick</em> seiner <em>Geräte-Einrichtung</em>.",
-                "Mit Schulserver gibt es einen weiteren Weg: Meldet sich eine <strong>Lehrer:in</strong> auf einem Gerät der Schule in <em>Meine Dateien</em> an, öffnet sich <em>Klassenraum</em> auf diesem Gerät ohne Admin-Passwort. Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.",
+                "Mit Schulserver gibt es einen weiteren Weg. Meldet sich eine <strong>Lehrer:in</strong> auf einem Gerät der Schule in <em>Meine Dateien</em> an, öffnet sich <em>Klassenraum</em> auf diesem Gerät ohne Admin-Passwort. Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.",
                 "Auf dem Schulserver hat die Seite <em>Geräte</em> der App <em>Schulserver</em> die Befehle <em>Einschalten</em>, <em>Neu starten</em>, <em>Ausschalten</em> und <em>Update jetzt laden</em>. Vor dem Neustart und vor dem Ausschalten zeigt das Gerät 60 Sekunden lang einen Hinweis. Die Befehle gelten auch für Lehrerrechner. Andere Befehle nehmen Lehrerrechner nicht an.",
             ]),
         ],
