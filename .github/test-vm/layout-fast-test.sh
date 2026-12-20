@@ -3,7 +3,7 @@
 # image build: run by .github/workflows/test-server.yml (input "script") on
 # the published image with the branch's parts laid over it
 # (overlay.Containerfile, which installs Dash to Dock, Tiling Assistant and
-# Sushi with build/51-layouts.sh).
+# Sushi with build/88-layouts.sh).
 #
 #   layout-fast-test.sh IMAGE WORKDIR
 #

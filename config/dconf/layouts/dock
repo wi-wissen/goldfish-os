@@ -5,7 +5,8 @@
 
 [org/gnome/shell]
 # Dash to Dock instead of Dash to Panel and ArcMenu. Tiling Assistant and
-# goldfish-desktop-start (the session starts on the desktop) stay.
+# goldfish-desktop-start (the session starts on the desktop) stay; the build
+# appends the extensions of the optional parts, as in "taskbar".
 enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
 
 [org/gnome/desktop/wm/preferences]

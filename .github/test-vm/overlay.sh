@@ -7,7 +7,7 @@
 # (build/86-classroom.sh, with the teacher permission and power of stage S5),
 # the desktop defaults of config/dconf/
 # (as build/50-desktop.sh copies them) and the desktop layouts with their
-# packages (build/51-layouts.sh: Dash to Dock, Tiling Assistant and Sushi
+# packages (build/88-layouts.sh: Dash to Dock, Tiling Assistant and Sushi
 # from Fedora's repositories, installed in this layer). Files deleted on the branch stay in
 # the image: the full image build is the final proof.
 set -euo pipefail
@@ -30,10 +30,11 @@ for dir in /ctx/config/dconf/*.d; do
     [ ! -d "$dir/locks" ] || find "$dir/locks" -maxdepth 1 -type f -exec install -m 0644 -t "$db/locks" {} +
 done
 dconf update
-bash /ctx/build/51-layouts.sh
 bash /ctx/build/85-netdrives.sh
 bash /ctx/build/86-classroom.sh
 bash /ctx/build/87-server.sh
+# After the optional parts, which add their extensions to the list.
+bash /ctx/build/88-layouts.sh
 # A new unit of system/ and the one program of classroom/ that reads the
 # school key (the image build enables and installs them in 30-system.sh and
 # classroom/install.sh).

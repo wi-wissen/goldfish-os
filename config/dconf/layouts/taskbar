@@ -11,6 +11,8 @@
 # as the files in local.d/.
 
 [org/gnome/shell]
+# The layout's extensions. The build appends those that optional parts add
+# to the default list (My files, the classroom management), in both layouts.
 enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
 
 [org/gnome/desktop/wm/preferences]
