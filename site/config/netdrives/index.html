@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>netdrives.json – Network drives for “Meine Dateien” – Goldfish OS</title>
-  <meta name="description" content="The drives of the school server or a school cloud, after a sign-in at the start of the session.">
+  <meta name="description" content="The drives of a file server or a school cloud, after a sign-in at the start of the session.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/config/netdrives/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/netdrives/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/netdrives/">
@@ -44,7 +44,7 @@
 
     <div class="wrap page-hero">
       <h1><code>netdrives.json</code> Network drives for “Meine Dateien”</h1>
-      <p class="lead">The drives of the school server or a school cloud, after a sign-in at the start of the session.</p>
+      <p class="lead">The drives of a file server or a school cloud, after a sign-in at the start of the session.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -105,9 +105,9 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>With this file a small window <strong>Meine Dateien</strong> opens at the start of the session. A pupil or teacher types their user name and password and presses <em>Anmelden</em>: the drives appear in Files and in the file dialogs of the apps (LibreOffice saves to them directly) until they press <em>Abmelden</em> next to the clock or the device restarts. <em>Ohne Anmeldung weiter</em> closes the window. The password is never saved.</p>
-          <p>The file lists services (a school server, a cloud) under <code>services</code>; each has a name and its drives.</p>
-          <p class="without"><b>Without the file:</b> No network drives; the window does not start.</p>
+          <p>With this file the window <strong>Meine Dateien</strong> opens at the start of the session. Pupils and teachers type their username and password and click <em>Anmelden</em>. After that the drives are in <em>Files</em> and in the file dialogs of the apps. LibreOffice saves to them directly. The drives stay until a click on <em>Abmelden</em> next to the clock or until the device restarts. <em>Ohne Anmeldung weiter</em> closes the window. The password is never saved.</p>
+          <p>The file lists the services under <code>services</code>, for example a file server or a cloud. Each service has a name and its drives.</p>
+          <p class="without"><b>Without the file:</b> No network drives. The window does not open.</p>
         </div>
       </div>
     </section>
@@ -118,11 +118,11 @@
           <h2 id="more-1-title">Typical cases</h2>
         </div>
         <div class="card prose">
-          <p><strong>Windows school server (SMB).</strong> <code>smb://server.school.example/{user}$</code> for the home share of each user (<code>{user}</code> is replaced by the user name typed in), <code>smb://server.school.example/shared</code> for a share of all. Put the Windows domain in <code>domain</code>.</p>
-          <p><strong>The <code>$</code> at the end</strong> belongs to the share's name, as Windows file servers use it: a share whose name ends with <code>$</code> is hidden, it does not show when you browse the server but opens by its exact name. Home folders are often shared this way under the user's name. Then <code>smb://server.school.example/{user}$</code> becomes <code>smb://server.school.example/anna.muster$</code> when anna.muster signs in. If your server keeps all home folders in one hidden share instead, for example <code>home$</code>, the address is <code>smb://server.school.example/home$/{user}</code>.</p>
-          <p><strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>; the user name is the LernSax e-mail address. Deleting over WebDAV is off in LernSax by default and can be allowed in the settings of each file storage.</p>
+          <p><strong>Windows file server (SMB).</strong> <code>smb://server.school.example/{user}$</code> is the home share of each person. <code>{user}</code> is replaced by the username typed in. <code>smb://server.school.example/shared</code> is a share for all. Put the Windows domain in <code>domain</code>.</p>
+          <p><strong>The <code>$</code> at the end</strong> belongs to the share's name. On a Windows file server a share whose name ends with <code>$</code> is hidden. It does not show in the server's list but opens by its exact name. Home folders are often shared this way under the username. When anna.muster signs in, <code>smb://server.school.example/{user}$</code> becomes <code>smb://server.school.example/anna.muster$</code>. If all home folders are in one hidden share, for example <code>home$</code>, the address is <code>smb://server.school.example/home$/{user}</code>.</p>
+          <p><strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>. The username is the LernSax e-mail address. Deleting over WebDAV is off in LernSax by default. It can be allowed in the settings of each file storage.</p>
           <p><strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Accounts with two-factor authentication need an app password (Nextcloud: <em>Settings, Security, Devices &amp; sessions</em>).</p>
-          <p><code>davs://</code> is encrypted; <code>dav://</code> is not and belongs only inside the school network.</p>
+          <p><code>davs://</code> is encrypted. <code>dav://</code> is not and belongs only inside the school's network.</p>
         </div>
       </div>
     </section>
@@ -152,10 +152,10 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="netdrives.json">
-          <div><dt><code>services[].name</code> <span class="type">text</span></dt><dd>The server's name in the window. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>services[].name</code> <span class="type">text</span></dt><dd>The service's name in the window. <span class="default">Default: required</span></dd></div>
           <div><dt><code>services[].domain</code> <span class="type">text</span></dt><dd>Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>). <span class="default">Default: none</span></dd></div>
           <div><dt><code>services[].drives[].name</code> <span class="type">text</span></dt><dd>The drive's name. <span class="default">Default: required</span></dd></div>
-          <div><dt><code>services[].drives[].url</code> <span class="type">text</span></dt><dd><code>smb://</code>, <code>dav://</code> or <code>davs://</code> address; <code>{user}</code> is replaced by the user name given at sign-in. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>services[].drives[].url</code> <span class="type">text</span></dt><dd><code>smb://</code>, <code>dav://</code> or <code>davs://</code> address. <code>{user}</code> is replaced by the username given at sign-in. <span class="default">Default: required</span></dd></div>
         </dl>
       </div>
     </section>
@@ -186,7 +186,7 @@
   ]
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
+        <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="netdrives"></div>
       </div>
     </section>

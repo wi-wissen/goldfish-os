@@ -105,8 +105,8 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Das Gerät heißt <code>&lt;Raum&gt;-&lt;Nummer&gt;</code>, zum Beispiel <code>r204-07</code>. Mit <code>device.json</code> auf dem Stick nimmt der Installer Raum und Nummer aus der Datei und fragt nicht.</p>
-          <p><strong>Nur auf einem Stick für ein einzelnes Gerät verwenden.</strong> Jedes Gerät, das von diesem Stick installiert wird, bekommt denselben Namen. Für einen ganzen Raum die Datei weglassen: Dann fragt der Installer auf jedem Gerät nach Raum und Nummer, und mit <a href="../rooms/"><code>rooms.json</code></a> zeigt er die Räume der Schule über der Frage an.</p>
+          <p>Jedes Gerät heißt <code>&lt;Raum&gt;-&lt;Nummer&gt;</code>, zum Beispiel <code>r204-07</code>. Liegt <code>device.json</code> auf dem Stick, nimmt der Installer Raum und Nummer aus der Datei und fragt nicht danach.</p>
+          <p><strong>Die Datei nur auf einem Stick für ein einzelnes Gerät verwenden.</strong> Jedes Gerät, das von diesem Stick installiert wird, bekommt denselben Namen. Für einen ganzen Raum die Datei weglassen. Dann fragt der Installer auf jedem Gerät nach Raum und Nummer. Mit <a href="../rooms/"><code>rooms.json</code></a> zeigt er über der Frage die Räume der Schule.</p>
           <p class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach Raum und Nummer.</p>
         </div>
       </div>
@@ -131,12 +131,12 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="device.json">
-          <div><dt><code>room</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Großbuchstaben werden klein. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-          <div><dt><code>number</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern; Raum und Nummer zusammen höchstens 62 Zeichen. <span class="default">Voreinstellung: Pflicht</span></dd></div>
-          <div><dt><code>role</code> <span class="type">Text</span></dt><dd><code>"teacher"</code> macht das Gerät zum Lehrerrechner seines Raums: Dort öffnet sich die App <em>Klassenraum</em> der <a href="../../classroom/">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät erscheint nicht darin. <code>"pupil"</code> für jedes andere Gerät. Einfacher bei einem schon installierten Gerät: der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung. <span class="default">Voreinstellung: <code>"pupil"</code></span></dd></div>
-          <div><dt><code>server</code> <span class="type">true/false</span></dt><dd><code>true</code> macht das Gerät zum <a href="../server/">Schulserver</a>, <code>false</code> verhindert, dass es die Rolle über den Namen in <code>server.json</code> übernimmt. Einfacher: der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung. <span class="default">Voreinstellung: der Name in <code>server.json</code></span></dd></div>
-          <div><dt><code>cache</code> <span class="type">true/false</span></dt><dd><code>true</code> gibt dem Gerät die Rolle Zwischenspeicher (Schalter <em>Updates zwischenspeichern</em> in der Geräte-Einrichtung): Es hält System-Image und Apps für die anderen Geräte bereit; diese nehmen zuerst den Zwischenspeicher ihres Raums, dann einen anderen, dann das Internet. Nur das Gerät mit dem Zwischenspeicher braucht dann die <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter" hreflang="en">Hosts des Systems und der Apps</a> durch einen Webfilter; die anderen Geräte brauchen keinen davon. <a href="../../server/cache/">Updates zwischenspeichern, Schritt für Schritt</a>. <span class="default">Voreinstellung: <code>false</code></span></dd></div>
-          <div><dt><code>login</code> <span class="type">Text</span></dt><dd>Was das Gerät beim Start zeigt. <code>"automatic"</code> meldet das gemeinsame Konto <em>Schule</em> automatisch an. <code>"screen"</code> zeigt stattdessen den Anmeldebildschirm: Ein Klick auf <em>Schule</em> meldet ohne Passwort an, das Admin-Konto und von der Schule angelegte Konten fragen nach ihrem Passwort. Einfacher bei einem schon installierten Gerät: <em>Beim Start</em> in der Geräte-Einrichtung. <span class="default">Voreinstellung: <code>"automatic"</code></span></dd></div>
+          <div><dt><code>room</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern. Großbuchstaben werden klein. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>number</code> <span class="type">Text</span></dt><dd>Buchstaben a-z und Ziffern. Raum und Nummer haben zusammen höchstens 62 Zeichen. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>role</code> <span class="type">Text</span></dt><dd><code>"teacher"</code> macht das Gerät zum Lehrerrechner seines Raums. Dort öffnet sich die App <em>Klassenraum</em> der <a href="../../classroom/">Klassenraum-Verwaltung</a> ohne Passwort, und das Gerät hat darin keine Kachel. <code>"pupil"</code> gilt für jedes andere Gerät. Dasselbe bewirkt der Schalter <em>Lehrerrechner</em> in der Geräte-Einrichtung. <span class="default">Voreinstellung: <code>"pupil"</code></span></dd></div>
+          <div><dt><code>server</code> <span class="type">true/false</span></dt><dd><code>true</code> macht das Gerät zum <a href="../server/">Schulserver</a>. <code>false</code> verhindert, dass es die Rolle über den Namen in <code>server.json</code> übernimmt. Dasselbe bewirkt der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung. <span class="default">Voreinstellung: der Name in <code>server.json</code></span></dd></div>
+          <div><dt><code>cache</code> <span class="type">true/false</span></dt><dd><code>true</code> macht das Gerät zum Zwischenspeicher. Es hält System-Image und Apps für die anderen Geräte bereit. Die anderen Geräte fragen zuerst den Zwischenspeicher ihres Raums, dann einen anderen und zuletzt das Internet. Ein Webfilter muss die <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter" hreflang="en">Hosts des Systems und der Apps</a> dann nur für das Gerät mit dem Zwischenspeicher durchlassen. Dasselbe bewirkt der Schalter <em>Updates zwischenspeichern</em> in der Geräte-Einrichtung. <a href="../../server/cache/">Updates zwischenspeichern, Schritt für Schritt</a>. <span class="default">Voreinstellung: <code>false</code></span></dd></div>
+          <div><dt><code>login</code> <span class="type">Text</span></dt><dd>Was das Gerät beim Start zeigt. <code>"automatic"</code> meldet das gemeinsame Konto <em>Schule</em> von selbst an. <code>"screen"</code> zeigt den Anmeldebildschirm. Dort meldet ein Klick auf <em>Schule</em> ohne Passwort an. Das Konto <code>admin</code> und Konten, die die Schule angelegt hat, fragen nach ihrem Passwort. Dasselbe bewirkt <em>Beim Start</em> in der Geräte-Einrichtung. <span class="default">Voreinstellung: <code>"automatic"</code></span></dd></div>
         </dl>
       </div>
     </section>
@@ -153,7 +153,7 @@
   &quot;number&quot;: &quot;07&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="device"></div>
       </div>
     </section>

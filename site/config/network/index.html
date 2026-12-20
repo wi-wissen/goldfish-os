@@ -105,8 +105,8 @@
           <h2 id="purpose-title">What it is for</h2>
         </div>
         <div class="card prose">
-          <p>The Wi-Fi network the devices join: WPA2 or WPA3 personal (one password for everyone), or an open network. Wi-Fi with a user name per person (802.1X, "Enterprise") is not supported.</p>
-          <p>The Wi-Fi password is in this file, next to the network it belongs to. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file holds a secret: keep the stick in a safe place.</strong> The device keeps its copy of the file without the password; the password is only in the Wi-Fi connection, which only the system can read. A device with a TPM 2.0 stores it encrypted, so a removed disk does not give it away.</p>
+          <p>The file names the Wi-Fi the devices join. WPA2 or WPA3 personal works, that is one password for everyone, and so does an open Wi-Fi. Wi-Fi with a username per person (802.1X, "Enterprise") does not work.</p>
+          <p>The Wi-Fi password is in this file. Without <code>password</code> the installer asks for it on every device. <strong>With the password the file is secret. Keep the stick in a safe place.</strong> The device keeps its copy of the file without the password. The password is only in the Wi-Fi connection, which only the system can read. A device with a TPM 2.0 stores the password encrypted. A removed disk then does not give it away.</p>
           <p class="without"><b>Without the file:</b> Network cable only (the same without <code>wifi</code>).</p>
         </div>
       </div>
@@ -152,7 +152,7 @@
   }
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
-        <p>Edit the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type and downloads it when it is fine. Nothing leaves your browser.</p>
+        <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>
         <div class="gf-editor ge-panel" data-editor="network"></div>
       </div>
     </section>

@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>classroom.json – Schulschlüssel der Klassenraum-Verwaltung – Goldfish OS</title>
-  <meta name="description" content="Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet, Netzlaufwerke, USB-Sticks und Mediengeräte.">
+  <meta name="description" content="Schaltet die Klassenraum-Verwaltung ein. Die App Klassenraum zeigt, sperrt und steuert die Bildschirme eines Raums, schaltet die Geräte ein und aus und sperrt Internet, Netzlaufwerke, USB-Sticks und Mediengeräte.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/classroom/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/classroom/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/classroom/">
@@ -44,7 +44,7 @@
 
     <div class="wrap page-hero">
       <h1><code>classroom.json</code> Schulschlüssel der Klassenraum-Verwaltung</h1>
-      <p class="lead">Schaltet die Klassenraum-Verwaltung ein: Die App Klassenraum zeigt die Bildschirme eines Raums, sperrt und steuert sie, schaltet die Geräte ein und aus und sperrt Internet, Netzlaufwerke, USB-Sticks und Mediengeräte.</p>
+      <p class="lead">Schaltet die Klassenraum-Verwaltung ein. Die App Klassenraum zeigt, sperrt und steuert die Bildschirme eines Raums, schaltet die Geräte ein und aus und sperrt Internet, Netzlaufwerke, USB-Sticks und Mediengeräte.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -105,10 +105,10 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p>Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum, sperren sie, steuern eines davon, schalten sie ein, aus oder starten sie neu, sperren Internet, Netzlaufwerke, USB-Sticks oder Mediengeräte und sehen die Zeichen, mit denen sich die Klasse meldet (<em>Melden</em>) (<a href="../../classroom/">was sie kann und wie man sie einrichtet</a>). <code>classroom.json</code> schaltet sie ein. Die Datei enthält den <strong>Schulschlüssel</strong>: <strong>einen Schlüssel für die ganze Schule</strong>, auf jedem Gerät derselbe.</p>
-          <p><strong>Den Schlüssel einmal erzeugen</strong>, mit <strong>Schlüssel erzeugen</strong> im <a href="#editor">Editor auf dieser Seite</a>, und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und sonst nirgends aufbewahren. Nicht für jeden Stick einen neuen Schlüssel erzeugen: Geräte mit verschiedenen Schlüsseln erreichen einander nicht.</p>
-          <p><strong>Die Datei enthält ein Geheimnis.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen; das gemeinsame Konto <code>schule</code> nicht. Ein Gerät mit TPM 2.0 speichert ihn verschlüsselt, eine ausgebaute Festplatte verrät ihn also nicht.</p>
-          <p class="without"><b>Ohne die Datei:</b> Keine Klassenraum-Verwaltung: keine App Klassenraum, das Gerät meldet sich nicht im Netz an, lässt sich weder ansehen, steuern, sperren noch schalten und zeigt keine Anzeige.</p>
+          <p>Mit der App <strong>Klassenraum</strong> sehen Lehrer:innen die Bildschirme der Geräte im Raum. Sie sperren Bildschirme, Internet, Netzlaufwerke, USB-Sticks und Mediengeräte, steuern ein Gerät, schalten Geräte ein und aus und sehen die Meldungen der Schüler:innen. Die Seite <a href="../../classroom/">Klassenraum</a> zeigt, was die App kann und wie sie eingerichtet wird. <code>classroom.json</code> schaltet die App ein. Die Datei enthält den <strong>Schulschlüssel</strong>. <strong>Die ganze Schule hat einen Schlüssel</strong>, auf jedem Gerät denselben.</p>
+          <p><strong>Den Schlüssel einmal erzeugen.</strong> Im <a href="#editor">Editor auf dieser Seite</a> auf <strong>Schlüssel erzeugen</strong> klicken und <code>classroom.json</code> herunterladen. Dieselbe Datei auf jeden Installations-Stick der Schule legen und nirgends sonst ablegen. Nicht für jeden Stick einen neuen Schlüssel erzeugen. Geräte mit verschiedenen Schlüsseln erreichen einander nicht.</p>
+          <p><strong>Die Datei ist geheim.</strong> Wer sie hat, kann jedes Gerät der Schule ansehen, steuern, sperren und ausschalten und sein Internet sperren. Den Stick sicher aufbewahren. Auf dem Gerät kann nur root den Schlüssel lesen, das gemeinsame Konto <code>schule</code> kann es nicht. Ein Gerät mit TPM 2.0 speichert den Schlüssel verschlüsselt. Eine ausgebaute Festplatte verrät ihn dann nicht.</p>
+          <p class="without"><b>Ohne die Datei:</b> Keine Klassenraum-Verwaltung. Das Gerät hat keine App Klassenraum, meldet sich nicht im Netzwerk, lässt sich nicht ansehen, steuern, sperren oder schalten und zeigt keine Anzeige.</p>
         </div>
       </div>
     </section>
@@ -119,10 +119,10 @@
           <h2 id="more-1-title">Den Schlüssel auf die Geräte bringen</h2>
         </div>
         <div class="card prose">
-          <p><strong>Bei der Installation:</strong> Liegt <code>classroom.json</code> auf dem Stick, hat jedes davon installierte Gerät den Schlüssel.</p>
-          <p><strong>Bereits installierte Geräte:</strong> als <code>admin</code> anmelden, <strong>Geräte-Einrichtung</strong> öffnen, den Stick einstecken und auf der Seite <strong>USB-Stick</strong> <strong>Übernehmen</strong> drücken. Übernommen werden nur die Dateien auf dem Stick; alles andere bleibt, wie es ist. Ein Stick mit nur <code>classroom.json</code> genügt also.</p>
-          <p><strong>Prüfen:</strong> Die Geräte-Einrichtung zeigt auf ihrer Seite <em>Gerät</em> den Fingerabdruck des Schlüssels (<em>Schulschlüssel</em>). Es ist derselbe Fingerabdruck, den der Editor unter dem Schlüssel zeigt; auf einem Gerät ohne die Datei steht dort <em>Nicht eingerichtet</em>.</p>
-          <p><strong>Ein neuer Schlüssel</strong> (etwa nach einem verlorenen Stick): erzeugen, auf die Sticks legen und auf jedem Gerät einlesen. Bis ein Gerät den neuen Schlüssel eingelesen hat, erreicht es die App eines Geräts mit dem neuen Schlüssel nicht.</p>
+          <p><strong>Bei der Installation:</strong> Liegt <code>classroom.json</code> auf dem Stick, hat jedes Gerät den Schlüssel, das von diesem Stick installiert wird.</p>
+          <p><strong>Schon installierte Geräte:</strong> Als <code>admin</code> anmelden und die <strong>Geräte-Einrichtung</strong> öffnen. Den Stick einstecken und auf der Seite <strong>USB-Stick</strong> auf <strong>Übernehmen</strong> klicken. Das Gerät übernimmt nur die Dateien auf dem Stick. Alles andere bleibt. Ein Stick mit nur <code>classroom.json</code> genügt.</p>
+          <p><strong>Prüfen:</strong> Die Geräte-Einrichtung zeigt auf der Seite <em>Gerät</em> unter <em>Schulschlüssel</em> den Fingerabdruck des Schlüssels. Der Editor zeigt denselben Fingerabdruck unter dem Schlüssel. Auf einem Gerät ohne die Datei steht dort <em>Nicht eingerichtet</em>.</p>
+          <p><strong>Ein neuer Schlüssel</strong>, zum Beispiel nach einem verlorenen Stick: Den Schlüssel erzeugen, auf die Sticks legen und auf jedem Gerät übernehmen. Die App eines Geräts mit dem neuen Schlüssel erreicht ein Gerät mit dem alten Schlüssel nicht.</p>
         </div>
       </div>
     </section>
@@ -133,8 +133,8 @@
           <h2 id="more-2-title">Der Lehrerrechner und wer die App öffnen darf</h2>
         </div>
         <div class="card prose">
-          <p>Der <strong>Lehrerrechner</strong> eines Raums ist das Gerät mit dem Schalter <strong>Lehrerrechner</strong> auf der Seite <em>Gerät</em> der Geräte-Einrichtung (danach <em>Übernehmen</em> drücken), oder mit <code>"role": "teacher"</code> in <a href="../device/"><code>device.json</code></a> auf einem Stick für dieses eine Gerät. Auf dem Lehrerrechner öffnet sich die App <em>Klassenraum</em> <strong>ohne Passwort</strong>, und der Lehrerrechner selbst erscheint nicht unter den Geräten.</p>
-          <p>Auf <strong>jedem anderen Gerät</strong> mit dem Schulschlüssel fragt die App nach dem <strong>Admin-Passwort</strong>, jedes Mal; nichts wird gemerkt. Geräte ohne <code>classroom.json</code> haben keine App <em>Klassenraum</em>, melden sich nicht im Netz an und sind nicht erreichbar.</p>
+          <p>Ein Gerät wird zum <strong>Lehrerrechner</strong> seines Raums, wenn in der Geräte-Einrichtung auf der Seite <em>Gerät</em> der Schalter <strong>Lehrerrechner</strong> eingeschaltet ist. Danach auf <em>Übernehmen</em> klicken. Dasselbe bewirkt <code>"role": "teacher"</code> in <a href="../device/"><code>device.json</code></a> auf einem Stick für dieses eine Gerät. Auf dem Lehrerrechner öffnet sich die App <em>Klassenraum</em> <strong>ohne Passwort</strong>. Der Lehrerrechner selbst hat keine Kachel.</p>
+          <p>Auf <strong>jedem anderen Gerät</strong> mit dem Schulschlüssel fragt die App jedes Mal nach dem <strong>Admin-Passwort</strong>. Das Gerät merkt es sich nicht. Ein Gerät ohne <code>classroom.json</code> hat keine App <em>Klassenraum</em>, meldet sich nicht im Netzwerk und ist nicht erreichbar.</p>
         </div>
       </div>
     </section>
@@ -145,9 +145,9 @@
           <h2 id="more-3-title">Mit einem Schulserver</h2>
         </div>
         <div class="card prose">
-          <p>Ein <a href="../server/">Schulserver</a> ändert daran nichts: Jedes Gerät behält den Schulschlüssel, und Lehrerrechner und Admin-Passwort funktionieren wie bisher, auch wenn der Server aus ist. <code>classroom.json</code> gehört auch auf den Schulserver (auf seinen Stick, oder über die Seite <em>USB-Stick</em> seiner <em>Geräte-Einrichtung</em>).</p>
-          <p>Zusätzlich bekommt eine <strong>Lehrer:in</strong>, die sich auf einem Gerät der Schule mit <em>Meine Dateien</em> anmeldet, auf diesem Gerät die Berechtigung für <em>Klassenraum</em> ohne Admin-Passwort, bis zur Abmeldung, spätestens bis Mitternacht. Schüler:innen bekommen keine Berechtigung.</p>
-          <p>Auf dem Schulserver schaltet die Seite <em>Geräte</em> der App <em>Schulserver</em> Geräte ein, startet sie neu, schaltet sie aus und lädt Updates (<em>Update jetzt laden</em>); ein Neustart oder Ausschalten wird auf dem Gerät 60 Sekunden vorher angekündigt. Auch Lehrerrechner, aber nur diese Befehle.</p>
+          <p>Ein <a href="../server/">Schulserver</a> ändert daran nichts. Jedes Gerät behält den Schulschlüssel. Lehrerrechner und Admin-Passwort funktionieren wie bisher, auch wenn der Schulserver ausgeschaltet ist. <code>classroom.json</code> gehört auch auf den Schulserver. Sie kommt bei der Installation vom Stick oder später über die Seite <em>USB-Stick</em> seiner <em>Geräte-Einrichtung</em>.</p>
+          <p>Mit Schulserver gibt es einen weiteren Weg: Meldet sich eine <strong>Lehrer:in</strong> auf einem Gerät der Schule in <em>Meine Dateien</em> an, öffnet sich <em>Klassenraum</em> auf diesem Gerät ohne Admin-Passwort. Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.</p>
+          <p>Auf dem Schulserver hat die Seite <em>Geräte</em> der App <em>Schulserver</em> die Befehle <em>Einschalten</em>, <em>Neu starten</em>, <em>Ausschalten</em> und <em>Update jetzt laden</em>. Vor dem Neustart und vor dem Ausschalten zeigt das Gerät 60 Sekunden lang einen Hinweis. Die Befehle gelten auch für Lehrerrechner. Andere Befehle nehmen Lehrerrechner nicht an.</p>
         </div>
       </div>
     </section>
@@ -170,7 +170,7 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="classroom.json">
-          <div><dt><code>private_key</code> <span class="type">Text</span></dt><dd>Der Schulschlüssel: ein privater Ed25519-Schlüssel im Format von OpenSSH ohne Passphrase, der Text von <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> bis <code>-----END OPENSSH PRIVATE KEY-----</code> mit <code>\n</code> für die Zeilenenden. <strong>Schlüssel erzeugen</strong> im Editor schreibt ihn; nicht der Beispielwert <code>generate-me</code>. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>private_key</code> <span class="type">Text</span></dt><dd>Der Schulschlüssel: ein privater Ed25519-Schlüssel im Format von OpenSSH ohne Passphrase, der Text von <code>-----BEGIN OPENSSH PRIVATE KEY-----</code> bis <code>-----END OPENSSH PRIVATE KEY-----</code> mit <code>\n</code> für die Zeilenenden. <strong>Schlüssel erzeugen</strong> im Editor schreibt ihn. Der Beispielwert <code>generate-me</code> wird abgelehnt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
         </dl>
       </div>
     </section>
@@ -186,7 +186,7 @@
   &quot;private_key&quot;: &quot;generate-me&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
-        <p>Das Beispiel oben im Formular bearbeiten oder eine eigene Datei öffnen. Der Editor prüft die Datei schon beim Tippen mit den Regeln des Installers und lädt sie herunter, wenn sie in Ordnung ist. Nichts verlässt den Browser.</p>
+        <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
         <div class="gf-editor ge-panel" data-editor="classroom"></div>
       </div>
     </section>
