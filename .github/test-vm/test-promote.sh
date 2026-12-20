@@ -18,16 +18,13 @@ version=$3
 artifacts=$4
 here=$(cd "$(dirname "$0")" && pwd)
 
-conf=$(mktemp)
-trap 'rm -f "$conf"' EXIT
-printf '[[registry]]\nlocation = "%s"\ninsecure = true\n' "$registry" > "$conf"
-export CONTAINERS_REGISTRIES_CONF=$conf
+export TLS_VERIFY=false
 fail() {
     echo "::error::FAIL: $*"
     exit 1
 }
 promote() { "$here/../promote-image.sh" "$@"; }
-digest_of() { skopeo inspect --format '{{.Digest}}' "docker://${registry}/${repo}:$1"; }
+digest_of() { skopeo inspect --tls-verify=false --format '{{.Digest}}' "docker://${registry}/${repo}:$1"; }
 
 promote "${registry}/${repo}:latest" testing > "$artifacts/promote-testing.txt" 2>&1 ||
     fail "promote-image.sh could not give the image the tag testing (promote-testing.txt)"
