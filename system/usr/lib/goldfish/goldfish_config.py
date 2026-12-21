@@ -964,6 +964,22 @@ def layout_extensions(layout, layouts_dir=LAYOUTS_DIR):
     return _layout_extensions_line(layout_keyfile(layout, layouts_dir))[1]
 
 
+def layout_values(layout, layouts_dir=LAYOUTS_DIR):
+    """The dconf keys of a layout and their values as text:
+    [("/org/gnome/shell/enabled-extensions", "['...']"), ...]."""
+    values, group = [], None
+    for line in layout_keyfile(layout, layouts_dir).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            group = line.strip("[]").strip("/")
+        elif group and "=" in line:
+            key, value = line.split("=", 1)
+            values.append((f"/{group}/{key.strip()}", value.strip()))
+    return values
+
+
 def layout_switch_keyfile(layout, layouts_dir=LAYOUTS_DIR):
     """The first of the two steps that switch a running session to LAYOUT:
     its keyfile with only the extensions that all layouts share, so GNOME

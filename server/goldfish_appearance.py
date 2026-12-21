@@ -89,6 +89,8 @@ def wallpapers():
 # GNOME Shell's extensions (org.gnome.Shell.Extensions, GetExtensionInfo
 # "state") and the cover of goldfish-desktop-start.
 EXTENSIONS_BUS = ("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions", "org.gnome.Shell.Extensions")
+# The account's own dconf database (dconf's writer service).
+USER_DB_BUS = ("ca.desrt.dconf", "/ca/desrt/dconf/Writer/user", "ca.desrt.dconf.Writer")
 COVER_BUS = ("org.gnome.Shell", "/io/github/wi_wissen/GoldfishOS/DesktopStart",
              "io.github.wi_wissen.GoldfishOS.DesktopStart1")
 ACTIVE, ERROR, DEACTIVATING, ACTIVATING = 1, 3, 7, 8
@@ -113,6 +115,7 @@ class LayoutSwitch:
         self.Gio, self.GLib, self.call, self.log = Gio, GLib, call, log
         self.lock = threading.Lock()
         self.wanted, self.queued, self.running = None, False, False
+        self.target = None
 
     def apply(self, layout):
         with self.lock:
@@ -163,14 +166,41 @@ class LayoutSwitch:
             except self.GLib.Error:
                 time.sleep(0.2)
 
-    def helper(self, layout, phase):
+    def helper(self, bus, layout, phase):
         answer = self.call({"command": "layout", "layout": layout, "phase": phase})
         if answer.get("result") != "ok":
             raise RuntimeError(f"the sign-in helper answered {answer.get('result')} to {phase}")
+        self.notify(bus)
+
+    def notify(self, bus):
+        """Makes the session's programs read the layout's keys again. A new
+        system database ("dconf update") only tells them that writability
+        may have changed, not that values did, so GNOME Shell would not
+        notice its new list of extensions. A change of the same keys in the
+        account's own database does: each key is written there and reset
+        at once (locked keys keep the system databases' value throughout;
+        the others get the layout's value, which stays after the reset)."""
+        values = {}
+        for name in config.LAYOUTS:
+            for path, text in config.layout_values(name):
+                if name == (self.target or name) or path not in values:
+                    values[path] = text
+        written, reset = {}, {}
+        for path, text in values.items():
+            try:
+                written[path] = self.GLib.Variant.parse(None, text, None, None)
+            except self.GLib.Error:
+                continue
+            reset[path] = None
+        for changes in (written, reset):
+            data = self.GLib.Variant("a{smv}", changes).get_data_as_bytes().get_data()
+            bus.call_sync(*USER_DB_BUS, "Change", self.GLib.Variant("(ay)", (data,)),
+                          None, self.Gio.DBusCallFlags.NONE, 5000, None)
 
     def switch(self, layout):
         started = time.monotonic()
         target = layout or config.booted_layout()
+        self.target = target
         own = {name: set(config.layout_extensions(name)) for name in config.LAYOUTS}
         shared = set.intersection(*own.values())
         wanted = own[target] - shared
@@ -181,18 +211,18 @@ class LayoutSwitch:
             return all(states[u] == ACTIVE for u in wanted) and \
                 not any(states[u] in (ACTIVE, ACTIVATING, DEACTIVATING) for u in gone)
         if is_on(self.states(bus, wanted | gone)):
-            self.helper(layout, "on")    # the same layout: only the database (an account's or none)
+            self.helper(bus, layout, "on")    # the same layout: only the database (an account's or none)
             self.log(f"desktop layout {target}: already shown")
             return
         self.cover(bus, "Cover")
         try:
-            self.helper(layout, "off")
+            self.helper(bus, layout, "off")
             states = self.wait(bus, gone, lambda s: not any(s[u] in (ACTIVE, ACTIVATING, DEACTIVATING)
                                                             for u in gone))
             still = [u for u in gone if states[u] in (ACTIVE, ACTIVATING, DEACTIVATING)]
             if still:
                 raise RuntimeError(f"still on after the first step: {', '.join(sorted(still))}")
-            self.helper(layout, "on")
+            self.helper(bus, layout, "on")
             states = self.wait(bus, wanted, lambda s: all(s[u] in (ACTIVE, ERROR) for u in wanted))
         finally:
             self.cover(bus, "Uncover")
