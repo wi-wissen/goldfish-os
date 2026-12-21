@@ -154,7 +154,10 @@ def activate(application):
         held["events"] = held["resolve_fails"] = True
         nft(True)
         subprocess.run(["pkill", "-9", "-f", DAEMON])
-        subprocess.run(["firewall-cmd", "-q", "--policy", "goldfish-classroom-nointernet", "--add-disable"])
+        # A restart lifts the firewall blocks (runtime configuration only).
+        for policy in ("goldfish-classroom-nointernet", "goldfish-classroom-nolocalsend-in",
+                       "goldfish-classroom-nolocalsend-out"):
+            subprocess.run(["firewall-cmd", "-q", "--policy", policy, "--add-disable"])
         noticed = yield from wait(lambda: not connected(), 40)
         # Off for a while longer: the app tries in vain.
         yield from wait(lambda: False, 12)

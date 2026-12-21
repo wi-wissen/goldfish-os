@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Part of the block "Netzlaufwerke und LocalSend" of the classroom management
+  (classroom/, goldfish_classroom_controls.py): rejects what comes in to
+  port 53317 (TCP and UDP), LocalSend's port for its announcements
+  (multicast), its HTTP API and its transfers (https://github.com/localsend/protocol).
+  The other direction is goldfish-classroom-nolocalsend-out.xml.
+  The priority below zero puts it before the rules of the zones (the
+  service goldfish-localsend of the zone goldfish) and before the internet
+  block (priority -100), which accepts local networks.
+  Shipped disabled; goldfish-classroomd enables it in firewalld's runtime
+  configuration only (firewall-cmd with the options policy and
+  remove-disable, without permanent), so it never survives a restart or a
+  reload of firewalld. See firewalld.policy(5) and firewalld.richlanguage(5).
+-->
+<policy target="CONTINUE" priority="-200">
+  <short>Goldfish OS: LocalSend blocked, incoming (classroom management)</short>
+  <description>Rejects LocalSend's port 53317 (TCP and UDP) for what comes in. Disabled unless the classroom management switches it on until the next restart.</description>
+  <disable/>
+  <ingress-zone name="ANY"/>
+  <egress-zone name="HOST"/>
+  <rule><port port="53317" protocol="tcp"/><reject/></rule>
+  <rule><port port="53317" protocol="udp"/><reject/></rule>
+</policy>

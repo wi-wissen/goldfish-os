@@ -13,7 +13,7 @@ aktiv". Not while the device is locked. Keys still held are let go when
 the view loses the focus, changes mode or ends. Devices can be locked and
 unlocked, all at once or one by one (right click on a tile, or its menu);
 they can also be switched on, restarted and switched off, their internet,
-network drives, USB sticks and media devices blocked, and their signs
+network drives and LocalSend, USB sticks and media devices blocked, and their signs
 ("Melden") are shown in order (see goldfish_classroom_room.py); the
 teacher's own screen can be shown on them ("Bildschirm zeigen",
 goldfish_classroom_show_app.py). A device that

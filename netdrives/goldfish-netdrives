@@ -368,13 +368,15 @@ def localsend_running():
     return LOCALSEND in out.split()
 
 
-def set_localsend_alias(alias):
+def set_localsend_alias(alias, restart=True):
     """LocalSend shows other devices "<username> (<device name>)" while
     someone is signed in, and the device name again afterwards. The alias is
     LocalSend's setting "flutter.ls_alias" (see goldfish-reset-home, step
     10), read only when LocalSend starts, and LocalSend writes its settings
     back while it runs: a running LocalSend is closed, the setting changed,
-    and LocalSend started again. Runs in a thread of its own."""
+    and LocalSend started again, unless RESTART is false (the block
+    "Netzlaufwerke und LocalSend" of the classroom management ends
+    LocalSend). Runs in a thread of its own."""
     path = os.path.join(os.path.expanduser("~"), ".var", "app", LOCALSEND, "data", LOCALSEND,
                         "shared_preferences.json")
     if not os.path.exists(path):
@@ -398,14 +400,14 @@ def set_localsend_alias(alias):
         os.replace(path + ".tmp", path)
     except (OSError, ValueError) as error:
         log(f"LocalSend's alias not changed: {error}")
-    if running:
+    if running and restart:
         subprocess.Popen(["flatpak", "run", LOCALSEND], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
 
 
-def set_localsend_alias_later(alias):
-    threading.Thread(target=set_localsend_alias, args=(alias,), daemon=True).start()
+def set_localsend_alias_later(alias, restart=True):
+    threading.Thread(target=set_localsend_alias, args=(alias, restart), daemon=True).start()
 
 
 def setup_gi():
@@ -1363,7 +1365,7 @@ def run(services):
                     self.password_window.close()
             if self.signed_in_as:
                 log("signed out")
-                set_localsend_alias_later(device_name())
+                set_localsend_alias_later(device_name(), restart=not self.drives_locked)
             self.signed_in_as = ""
             if self.alert is not None:
                 self.alert.force_close()  # "Not signed out" is out of date

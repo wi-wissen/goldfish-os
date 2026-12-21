@@ -39,6 +39,12 @@
 #  11. data volume and the teacher PC's processor time with 1 and 16 viewers,
 #      still and scrolling (classroom/tests/show-probe.py)
 #  12. a restart of the teacher PC ends the showing on the devices
+#  13. the block Netzlaufwerke und LocalSend blocks LocalSend on the pupil
+#      devices, the teacher PC plays the other device
+#      (classroom-localsend-checks.sh; run after check 6b)
+#
+# GOLDFISH_SHOW_ONLY=localsend: after the VMs are up, only check 13
+# (classroom-localsend-test.sh).
 #
 # Test-only changes as in server-test.sh: serial console, SSH, the apps are
 # not installed. Screenshots and logs end up in WORKDIR/artifacts, the
@@ -392,6 +398,17 @@ done
 
 # --- 1. The app finds the devices ---------------------------------------------------------
 
+if [ "${GOLDFISH_SHOW_ONLY:-}" = localsend ]; then
+    app_start
+    app_state 60 "s['ready'] and all(s['devices'].get(n, {}).get('connection') == 'connected' for n in ('r12-02', 'r12-03'))" 13-app.json ||
+        die "the app does not show both devices connected (13-app.json)"
+    # shellcheck source=classroom-localsend-checks.sh
+    . "$here/classroom-localsend-checks.sh"
+    echo "${passes} checks passed, ${failures} failed"
+    [ "$failures" = 0 ]
+    exit
+fi
+
 log "check 1: the app Klassenraum on the teacher PC"
 vm_ssh teacher "test -e /run/goldfish-classroom/teacher" || fail "r12-01 has no teacher mark"
 for vm in pupil1 pupil2; do
@@ -656,7 +673,7 @@ fi
 # keeps its blocks while it shows the teacher's screen, and starting or
 # ending the showing switches none of them.
 log "check 6b: the four blocks while the screen is shown in full screen"
-blocks="InternetBlocked DrivesLocked StorageBlocked MediaBlocked"
+blocks="InternetBlocked DrivesLocked LocalSendBlocked StorageBlocked MediaBlocked"
 block_files() { vm_ssh "$1" "test -e /run/polkit-1/rules.d/05-goldfish-classroom-storage.rules && test -e /run/udev/rules.d/72-goldfish-classroom-media.rules"; }
 ok=yes
 for key in internet drives storage media; do app_cmd "switch ${key} on"; sleep 2; done
@@ -685,6 +702,11 @@ if [ "$ok" = yes ]; then
 else
     fail "check 6b: ${ok}"
 fi
+
+# --- 13. Netzlaufwerke und LocalSend -------------------------------------------------------
+
+# shellcheck source=classroom-localsend-checks.sh
+. "$here/classroom-localsend-checks.sh"
 
 # --- 7. Beenden ---------------------------------------------------------------------------
 
