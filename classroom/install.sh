@@ -56,7 +56,7 @@ done
 install -D -m 0644 "$src/system/goldfish-classroom-nointernet.xml" \
     /usr/lib/firewalld/policies/goldfish-classroom-nointernet.xml
 firewall-offline-cmd --info-policy goldfish-classroom-nointernet | grep -q "disable: yes"
-# LocalSend, part of the block "Netzlaufwerke und LocalSend": two firewalld
+# The block "LocalSend gesperrt": two firewalld
 # policies (in, out), shipped disabled like the internet block.
 for policy in goldfish-classroom-nolocalsend-in goldfish-classroom-nolocalsend-out; do
     install -D -m 0644 "$src/system/$policy.xml" "/usr/lib/firewalld/policies/$policy.xml"

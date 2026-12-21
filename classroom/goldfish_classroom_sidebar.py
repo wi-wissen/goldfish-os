@@ -5,7 +5,7 @@ Adw.OverlaySplitView with its sidebar at the end). Used by the window
 maintainer's decision): it shows for the whole room at all times what is
 switched on.
 
-    Sperren          switch rows Bildschirme, Internet, Netzlaufwerke und
+    Sperren          switch rows Bildschirme, Internet, Netzlaufwerke,
                      LocalSend, USB-Sticks, Mediengeräte (goldfish_classroom_room.py
                      sets the room; "N von M" beside the switch while devices
                      differ from it, see RoomControls.count)
@@ -33,7 +33,8 @@ from goldfish_common import tr  # noqa: E402
 # The rows of "Sperren": key of goldfish_classroom_room.REAPPLY, label.
 LOCK_ROWS = (("locked", ("Screens", "Bildschirme")),
              ("internet", ("Internet", "Internet")),
-             ("drives", ("Network drives and LocalSend", "Netzlaufwerke und LocalSend")),
+             ("drives", ("Network drives", "Netzlaufwerke")),
+             ("localsend", ("LocalSend", "LocalSend")),
              ("storage", ("USB sticks", "USB-Sticks")),
              ("media", ("Media devices", "Mediengeräte")))
 FULLSCREEN, WINDOW = gc.SHOW_MODES

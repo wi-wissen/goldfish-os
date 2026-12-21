@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The VM test of "Bildschirm zeigen" with only check 13 (the block
-# "Netzlaufwerke und LocalSend", classroom-localsend-checks.sh), to try it
+# "LocalSend gesperrt", classroom-localsend-checks.sh), to try it
 # faster (workflow "Test school server (fast)", input script).
 #
 #   classroom-localsend-test.sh IMAGE WORKDIR
