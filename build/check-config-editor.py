@@ -178,6 +178,11 @@ CASES = [
     ("desktop.json", j('{"version": 1, "layout": "dock"}')),
     ("desktop.json", j('{"version": 1, "layout": "Dock", "pointer": {"mouse_speed": 0.5}}')),
     ("desktop.json", j('{"version": 1, "layout": ["dock"]}')),
+    ("desktop.json", j('{"version": 1, "appearance": {"style": "dark", "accent": "teal", "wallpaper": "beach"}}')),
+    ("desktop.json", j('{"version": 1, "appearance": {"style": "Dark", "accent": "black", "wallpaper": "../x.jpg", "font": 1}}')),
+    ("desktop.json", j('{"version": 1, "appearance": {"style": "", "accent": 3, "wallpaper": "beach\\n"}}')),
+    ("desktop.json", j('{"version": 1, "appearance": "dark"}')),
+    ("desktop.json", j('{"version": 1, "appearance": {}}')),
     # rooms.json
     ("rooms.json", j('{"version": 1, "printers": "x", "rooms": {}, "default_printers": "Room-1"}')),
     ("rooms.json", j('{"version": 1, "printers": [5, {"name": "A b", "uri": "http://x/ipp"}, {"uri": "ipp://"},'

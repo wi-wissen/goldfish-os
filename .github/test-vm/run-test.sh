@@ -3072,7 +3072,7 @@ sleep 25
 screenshot update-now.png
 stop_as_root goldfish-test-update-now
 # Device setup: one screenshot per page (the tool's --page option).
-for page in device network apps desktop rooms netdrives; do
+for page in device network apps desktop bookmarks rooms netdrives; do
     show_as_root "goldfish-test-device-setup-${page}" "goldfish-device-setup --page ${page}"
     sleep 8
     screenshot "device-setup-${page}.png"
@@ -3091,16 +3091,16 @@ grep -q -F test-wifi-password "$artifacts/device-setup-network.txt" && fail "Dev
 grep -q "Goldfish Test" "$artifacts/device-setup-network.txt" || echo "note: OCR did not find the Wi-Fi name on device-setup-network.png"
 # The bookmarks are a list: one row per bookmark with its title and address
 # (no "Title|URL; ..." text), and a row to add one.
-ocr device-setup-desktop.png > /dev/null
+ocr device-setup-bookmarks.png > /dev/null
 # (The first title may be selected, as the field has the focus; its address
 # stands for the row.)
 for text in "lernsax.de" "Example" "example.org" "Lesezeichen hinzuf"; do
-    grep -q -F "$text" "$artifacts/device-setup-desktop.txt" ||
-        fail "Device setup's page Desktop does not show ${text} (device-setup-desktop.png)"
+    grep -q -F "$text" "$artifacts/device-setup-bookmarks.txt" ||
+        fail "Device setup's page Lesezeichen does not show ${text} (device-setup-bookmarks.png)"
 done
-grep -q -F "LernSax|" "$artifacts/device-setup-desktop.txt" &&
-    fail "Device setup shows the bookmarks as one text 'Title|URL' (device-setup-desktop.png)"
-pass "Device setup's page Desktop lists the two bookmarks as rows with title and address and offers 'Lesezeichen hinzufügen' (device-setup-desktop.png)"
+grep -q -F "LernSax|" "$artifacts/device-setup-bookmarks.txt" &&
+    fail "Device setup shows the bookmarks as one text 'Title|URL' (device-setup-bookmarks.png)"
+pass "Device setup's page Lesezeichen lists the two bookmarks as rows with title and address and offers 'Lesezeichen hinzufügen' (device-setup-bookmarks.png)"
 
 # Feedback 14: after reading the stick and Apply the window showed the bars
 # but no page. "Übernehmen" on the page USB stick applies the device's own

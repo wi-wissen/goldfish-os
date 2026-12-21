@@ -41,6 +41,7 @@ import base64
 import glob
 import hashlib
 import html
+import json
 import os
 import re
 import runpy
@@ -342,35 +343,43 @@ T["apps"] = {
 
 T["desktop"] = {
     "en": {
-        "title": "Bookmarks, wallpaper, pointer speeds, layout",
-        "lead": "Firefox bookmarks, the desktop background, the speed of mouse and touchpad and the layout of the desktop.",
+        "title": "Bookmarks, wallpaper, pointer speeds, layout, appearance",
+        "lead": "Firefox bookmarks, the desktop background, the speed of mouse and touchpad, the layout of the desktop and the appearance of the shared account.",
         "purpose": [
             "The bookmarks are in the bookmarks toolbar of Firefox in the shared account. The wallpaper is a JPEG or PNG picture. It is on the stick next to <code>desktop.json</code>. The pointer speeds apply from the next login.",
             "The layout is the taskbar (taskbar with start menu at the bottom, window buttons on the right) or the dock (bar at the top, dock at the bottom, window buttons on the left). It applies from the next start.",
+            "<code>appearance</code> is the device's default for style, accent colour and wallpaper, the same choices as the window <em>Darstellung</em>. A person signed in to the school server can choose their own there; after <em>Abmelden</em> the device's default applies again. The wallpaper is one of the selection in the image (<code>config/wallpapers/</code>); a picture of its own (<code>wallpaper</code>) wins over it.",
         ],
-        "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>, the taskbar.",
+        "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>, the taskbar, the light style with the accent colour blue.",
         "keys": [
             ("bookmarks", "list of <code>{\"title\", \"url\"}</code>", "Bookmarks in the Firefox toolbar. <code>url</code> starts with <code>http://</code> or <code>https://</code>.", "none"),
             ("wallpaper", "text", "File name of a JPEG or PNG picture next to <code>desktop.json</code>, at most 20 MB.", "the system's wallpaper"),
             ("pointer.touchpad_speed", "number", "-1.0 (slow) to 1.0 (fast).", "<code>TOUCHPAD_SPEED</code> of <code>school.env</code>"),
             ("pointer.mouse_speed", "number", "-1.0 to 1.0.", "<code>MOUSE_SPEED</code> of <code>school.env</code>"),
             ("layout", "text", "<code>\"taskbar\"</code> or <code>\"dock\"</code>.", "<code>\"taskbar\"</code>"),
+            ("appearance.style", "text", "<code>\"light\"</code> or <code>\"dark\"</code>.", "<code>\"light\"</code>"),
+            ("appearance.accent", "text", "<code>\"blue\"</code>, <code>\"teal\"</code>, <code>\"green\"</code>, <code>\"yellow\"</code>, <code>\"orange\"</code>, <code>\"red\"</code>, <code>\"pink\"</code>, <code>\"purple\"</code> or <code>\"slate\"</code>.", "<code>\"blue\"</code>"),
+            ("appearance.wallpaper", "text", "Name of a picture of the selection: its file name in <code>config/wallpapers/</code> without <code>.jpg</code>, for example <code>\"beach\"</code>.", "the system's wallpaper"),
         ],
     },
     "de": {
-        "title": "Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung",
-        "lead": "Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad und die Anordnung des Desktops.",
+        "title": "Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung, Darstellung",
+        "lead": "Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad, die Anordnung des Desktops und die Darstellung des gemeinsamen Kontos.",
         "purpose": [
             "Die Lesezeichen stehen in der Lesezeichenleiste von Firefox im gemeinsamen Konto. Das Hintergrundbild ist ein JPEG- oder PNG-Bild. Es liegt auf dem Stick neben <code>desktop.json</code>. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.",
             "Die Anordnung ist die Taskleiste (Taskleiste mit Startmenü unten, Fensterknöpfe rechts) oder das Dock (Leiste oben, Dock unten, Fensterknöpfe links). Sie gilt ab dem nächsten Start.",
+            "<code>appearance</code> ist die Voreinstellung des Geräts für Stil, Akzentfarbe und Hintergrundbild, dieselbe Auswahl wie im Fenster <em>Darstellung</em>. Wer am Schulserver angemeldet ist, kann dort eine eigene wählen; nach <em>Abmelden</em> gilt wieder die des Geräts. Das Hintergrundbild ist eines der Auswahl im Image (<code>config/wallpapers/</code>); ein eigenes Bild (<code>wallpaper</code>) hat Vorrang.",
         ],
-        "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste.",
+        "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste, der helle Stil mit der Akzentfarbe Blau.",
         "keys": [
             ("bookmarks", "Liste von <code>{\"title\", \"url\"}</code>", "Lesezeichen in der Firefox-Leiste. <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>.", "keine"),
             ("wallpaper", "Text", "Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB.", "Hintergrundbild des Systems"),
             ("pointer.touchpad_speed", "Zahl", "-1.0 (langsam) bis 1.0 (schnell).", "<code>TOUCHPAD_SPEED</code> aus <code>school.env</code>"),
             ("pointer.mouse_speed", "Zahl", "-1.0 bis 1.0.", "<code>MOUSE_SPEED</code> aus <code>school.env</code>"),
             ("layout", "Text", "<code>\"taskbar\"</code> (Taskleiste) oder <code>\"dock\"</code> (Dock).", "<code>\"taskbar\"</code>"),
+            ("appearance.style", "Text", "<code>\"light\"</code> (Hell) oder <code>\"dark\"</code> (Dunkel).", "<code>\"light\"</code>"),
+            ("appearance.accent", "Text", "<code>\"blue\"</code>, <code>\"teal\"</code>, <code>\"green\"</code>, <code>\"yellow\"</code>, <code>\"orange\"</code>, <code>\"red\"</code>, <code>\"pink\"</code>, <code>\"purple\"</code> oder <code>\"slate\"</code>.", "<code>\"blue\"</code>"),
+            ("appearance.wallpaper", "Text", "Name eines Bildes der Auswahl: sein Dateiname in <code>config/wallpapers/</code> ohne <code>.jpg</code>, zum Beispiel <code>\"beach\"</code>.", "Hintergrundbild des Systems"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "bookmarks": [\n    { "title": "LernSax", "url": "https://www.lernsax.de" }\n  ]\n}\n',
@@ -1204,6 +1213,28 @@ def csp_of(page_text):
             "img-src data:; base-uri 'none'; form-action 'none'")
 
 
+WALLPAPER_ROW = re.compile(r"^\|\s*`([^`]+)\.(?:jpg|png)`\s*\|\s*([^|,]+?)\s*,\s*([^|]+?)\s*\|")
+EDITOR_SCRIPT = os.path.join(REPO, "site", "assets", "config-editor.js")
+
+
+def editor_script():
+    """site/assets/config-editor.js with its WALLPAPERS line written from
+    the table of config/WALLPAPER-CREDITS.md (the selection in the image)."""
+    rows = []
+    with open(os.path.join(REPO, "config", "WALLPAPER-CREDITS.md"), encoding="utf-8") as f:
+        for line in f:
+            match = WALLPAPER_ROW.match(line.strip())
+            if match:
+                rows.append([match.group(1), match.group(3), match.group(2)])
+    with open(EDITOR_SCRIPT, encoding="utf-8") as f:
+        text = f.read()
+    line = "  var WALLPAPERS = " + json.dumps(rows, ensure_ascii=False) + ";\n"
+    new, count = re.subn(r"^  var WALLPAPERS = .*;\n", lambda _m: line, text, count=1, flags=re.M)
+    if count != 1:
+        raise SystemExit("site-docs: site/assets/config-editor.js has no line \"  var WALLPAPERS = ...;\".")
+    return new
+
+
 def editor_page():
     """installer/stick/config-editor.html: build/config-editor.html.in with the shared
     parts inlined (<!-- inline: PATH --> becomes the file in a <script> or
@@ -1213,8 +1244,11 @@ def editor_page():
 
     def inline(match):
         path = match.group(1)
-        with open(os.path.join(REPO, path), encoding="utf-8") as f:
-            content = f.read()
+        if os.path.join(REPO, path) == EDITOR_SCRIPT:
+            content = editor_script()
+        else:
+            with open(os.path.join(REPO, path), encoding="utf-8") as f:
+                content = f.read()
         if "</script" in content or "</style" in content:
             raise SystemExit(f"site-docs: {path} cannot be inlined (it contains </script or </style).")
         name = os.path.splitext(os.path.basename(path))[0].replace("config-", "goldfish-")
@@ -1227,7 +1261,7 @@ def editor_page():
 
 def outputs():
     """{path: text} of every page this script writes."""
-    files = {EDITOR_PAGE: editor_page()}
+    files = {EDITOR_PAGE: editor_page(), EDITOR_SCRIPT: editor_script()}
     for lang in ("en", "de"):
         base = os.path.join(REPO, "site", *(["de"] if lang == "de" else []), "config")
         files[os.path.join(base, "index.html")] = overview_page(lang)

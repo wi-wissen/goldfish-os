@@ -26,9 +26,11 @@
 #   5. another account neither reads nor changes them; the server refuses
 #      unknown keys and values; nothing of it is in the session of schule
 #   6. a restart of the device clears everything
-#   7. Device setup's page Desktop shows the layout pictures (Anordnung:
-#      Taskleiste, Dock), the wallpaper and the speed sliders, light and
-#      dark (screenshots of it and of the page Gerät)
+#   7. desktop.json "appearance" from the school server is the device's
+#      default from the next start; a person's own wins while signed in,
+#      Abmelden brings the default back; Device setup's page Desktop has the
+#      pickers of Darstellung, the page Lesezeichen the bookmarks, and
+#      "Übernehmen" sits in the header bar (screenshots)
 #   after stage S7: the values are still with the account on the server
 #   that took the backup over (r14-01)
 
@@ -434,9 +436,70 @@ vm_root device "test -s /run/goldfish/dconf/goldfish-account && ! grep -q pictur
     fail "after the restart the wallpaper database is not empty or a session is left"
 pass "after a restart (lena.look was signed in) the device starts with the school's defaults, an empty wallpaper database and no session (look-6-device.json)"
 
-# --- 7. Device setup's page Desktop -----------------------------------------------------------
+# --- 7. The device's default (desktop.json "appearance") --------------------------------------
 
-log "Look check 7: Device setup's page Desktop with the pickers of Darstellung"
+log "Look check 7: the device's default from the school server, a person's own over it, Device setup"
+look_save_desktop() { # VM: its desktop.json and own wallpaper, to put back later
+    vm_root "$1" "rm -rf /root/look-saved && install -d -m 0700 /root/look-saved &&
+        if [ -f /etc/goldfish/config/desktop.json ]; then cp /etc/goldfish/config/desktop.json /root/look-saved/; fi &&
+        if [ -f /etc/goldfish/config/wallpaper.jpg ]; then cp /etc/goldfish/config/wallpaper.jpg /root/look-saved/; fi"
+}
+look_restore_desktop() { # VM
+    vm_root "$1" "if [ -f /root/look-saved/desktop.json ]; then /usr/libexec/goldfish/goldfish-apply-setup --package /root/look-saved desktop
+        else /usr/libexec/goldfish/goldfish-apply-setup --reset desktop; fi; rm -rf /root/look-saved" >> "$artifacts/look-7-restore.txt" 2>&1 ||
+        fail "desktop.json of $1 could not be put back (look-7-restore.txt)"
+}
+look_reboot() { # VM
+    vm_root "$1" "rpm-ostree cleanup --pending > /dev/null 2>&1 || true"
+    vm_root "$1" "systemctl reboot" > /dev/null 2>&1 || true
+    sleep 30
+    wait_for_ssh "$1"
+    wait_for_desktop "$1"
+    sleep 10
+}
+second_id=$(jq -r '.[1].id' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")
+second_file=$(jq -r '.[1].file' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")
+vm_ssh device "test -s /usr/share/backgrounds/goldfish/CREDITS.md" || fail "the image has no credits next to the wallpaper selection"
+look_save_desktop server
+look_save_desktop device
+distribute_before=$(vm_ssh server "jq -r '.distribute // false' /var/lib/goldfish-server/settings.json 2> /dev/null || echo false")
+look_desktop=$(jq -nc --arg w "$second_id" '{version: 1, bookmarks: [{title: "Schulportal", url: "https://portal.schule.example/"},
+    {title: "Mediathek", url: "https://mediathek.schule.example/"}], appearance: {style: "dark", accent: "green", wallpaper: $w}}')
+printf '%s\n' "$look_desktop" | vm_ssh server "cat > /tmp/look-desktop.json"
+vm_root server "rm -rf /root/look-stick && install -d -m 0700 /root/look-stick && install -m 0600 /tmp/look-desktop.json /root/look-stick/desktop.json &&
+    rm /tmp/look-desktop.json && /usr/libexec/goldfish/goldfish-apply-setup --package /root/look-stick desktop; rm -rf /root/look-stick" > "$artifacts/look-7-server.txt" 2>&1 ||
+    fail "desktop.json with \"appearance\" was refused on r12-01 (look-7-server.txt)"
+vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server distribute on" >> "$artifacts/look-7-server.txt" 2>&1 ||
+    fail "distribution could not be switched on (look-7-server.txt)"
+since=$(vm_ssh device "date '+%Y-%m-%d %H:%M:%S'")
+vm_root device "timeout 900 systemctl start goldfish-update-check.service" > "$artifacts/look-7-update-check.txt" 2>&1 || true
+vm_root device "journalctl --no-pager -o cat -u goldfish-update-check.service -u goldfish-server-client.service --since '$since'; cat /etc/goldfish/config/desktop.json" >> "$artifacts/look-7-update-check.txt" 2>&1 || true
+vm_root device "jq -c .appearance /etc/goldfish/config/desktop.json" | grep -qxF "$(jq -c .appearance <<< "$look_desktop")" ||
+    fail "the device did not take desktop.json's \"appearance\" from the school server (look-7-update-check.txt)"
+look_reboot device
+now=$(look_now device)
+echo "$now" > "$artifacts/look-7-default.json"
+jq -e '.style == "prefer-dark" and .accent == "green" and .wallpaper == "file:///run/goldfish/wallpaper.jpg"' <<< "$now" > /dev/null ||
+    fail "after the start the device does not show its default dark, green (look-7-default.json)"
+[ "$(vm_ssh device "readlink -f /run/goldfish/wallpaper.jpg")" = "/usr/share/backgrounds/goldfish/${second_file}" ] ||
+    fail "the device's wallpaper is not ${second_file} of the selection"
+look_shot device look-7-default.png
+# A person's own over it, and back after Abmelden.
+look_sign_in device lena.look "${look_pw[lena]}" lena-default
+now=$(look_now device)
+echo "$now" > "$artifacts/look-7-signed-in.json"
+jq -e --arg w "file:///usr/share/backgrounds/goldfish/$(jq -r '.[0].file' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")" \
+    '.accent == "teal" and .style == "prefer-dark" and .wallpaper == $w' <<< "$now" > /dev/null ||
+    fail "lena.look's own appearance does not win over the device's default (look-7-signed-in.json)"
+look_sign_out device
+sleep 3
+now=$(look_now device)
+echo "$now" > "$artifacts/look-7-signed-out.json"
+jq -e '.style == "prefer-dark" and .accent == "green" and .wallpaper == "file:///run/goldfish/wallpaper.jpg"' <<< "$now" > /dev/null ||
+    fail "after Abmelden the device's default is not back (look-7-signed-out.json)"
+
+# Device setup: the page Desktop with the pickers of Darstellung (light and
+# dark), the page Lesezeichen, "Übernehmen" in the header bar.
 look_setup_shot() { # PAGE FILE [ENV]: Device setup on the device, maximized
     gui device goldfish-test-look-setup "${3:+env $3 }goldfish-device-setup --page $1"
     sleep 8
@@ -446,20 +509,35 @@ look_setup_shot() { # PAGE FILE [ENV]: Device setup on the device, maximized
     gui_stop device goldfish-test-look-setup
     sleep 2
 }
+look_ocr() { # FILE: the window's text (enlarged, without the taskbar)
+    python3 "$here/image-tool.py" enlarge-box "$artifacts/$1" "$work/look-ocr.png" 0 0 1920 1030
+    tesseract "$work/look-ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/${1%.png}.txt" || true
+}
 look_setup_shot desktop look-setup-desktop.png
 look_setup_shot desktop look-setup-desktop-dark.png ADW_DEBUG_COLOR_SCHEME=prefer-dark
+look_setup_shot bookmarks look-setup-bookmarks.png
 look_setup_shot device look-setup-device.png
-python3 "$here/image-tool.py" enlarge-box "$artifacts/look-setup-desktop.png" "$work/look-ocr.png" 300 80 1920 1000
-tesseract "$work/look-ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/look-setup-desktop.txt" || true
-for word in Anordnung Taskleiste Dock Hintergrundbild Lesezeichen; do
+look_ocr look-setup-desktop.png
+for word in Anordnung Taskleiste Dock Akzentfarbe Hintergrund bernehmen; do
     grep -q "$word" "$artifacts/look-setup-desktop.txt" ||
         fail "Device setup's page Desktop does not show \"${word}\" (look-setup-desktop.png, look-setup-desktop.txt)"
 done
-# The sliders may be below the window's edge (information only).
-grep -q Touchpad "$artifacts/look-setup-desktop.txt" || echo "note: 'Touchpad' was not read on look-setup-desktop.png"
-pass "Device setup's page Desktop: bookmarks, the layouts as pictures (Taskleiste, Dock), the wallpaper as a thumbnail, the pointer speeds as sliders (look-setup-desktop.png, dark: look-setup-desktop-dark.png; page Gerät: look-setup-device.png)"
+grep -q "Lesezeichen hinzuf" "$artifacts/look-setup-desktop.txt" && fail "the bookmarks are still on the page Desktop (look-setup-desktop.png)"
+look_ocr look-setup-bookmarks.png
+for word in Lesezeichen Schulportal mediathek.schule.example "Lesezeichen hinzuf"; do
+    grep -q "$word" "$artifacts/look-setup-bookmarks.txt" ||
+        fail "Device setup's page Lesezeichen does not show \"${word}\" (look-setup-bookmarks.png, look-setup-bookmarks.txt)"
+done
+grep -q "Erscheinen in der Firefox" "$artifacts/look-setup-bookmarks.txt" && fail "the page Lesezeichen still has the sentence under its heading"
 
-# After stage S7: the values moved with the backup to r14-01.
+# Back to how it was: the server's and the device's desktop.json, the
+# distribution, and a start with the defaults.
+look_restore_desktop server
+[ "$distribute_before" = true ] || vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server distribute off" >> "$artifacts/look-7-restore.txt" 2>&1 || true
+look_restore_desktop device
+look_reboot device
+pass "desktop.json \"appearance\" (dark, green, ${second_id}) came from the school server and applies from the start (look-7-default.json, look-7-default.png); lena.look's own wins while she is signed in, Abmelden brings the device's default back (look-7-signed-in.json, look-7-signed-out.json); the selection's credits are in the image; Device setup's page Desktop has Anordnung, Stil, Akzentfarbe, Hintergrund and Zeiger and Übernehmen in the header bar (look-setup-desktop.png, dark: look-setup-desktop-dark.png), the page Lesezeichen the two bookmarks without the sentence (look-setup-bookmarks.png; page Gerät: look-setup-device.png)"
+
 look_after_restore() {
     log "Look check 7: the appearance is kept by backup and restore"
     [ "$(look_stored fresh lena.look | jq -S -c .)" = "$(jq -S -c . <<< "$want")" ] ||

@@ -15,7 +15,8 @@ server) can carry topics an older image does not know yet.
                     instead (password_hash, boot_hash), never the password
     apps.json       the Flatpak apps (instead of, or changing, the image's list)
     desktop.json    Firefox bookmarks, wallpaper, pointer speeds, layout of the
-                    desktop (taskbar or dock)
+                    desktop (taskbar or dock), appearance of the shared account
+                    (style, accent colour, a wallpaper of the selection)
     rooms.json      the school's rooms and the printers of each room
                     (absent: free input of the room, automatic printer
                     discovery in the network)
@@ -84,6 +85,16 @@ UPDATE_VERSION = re.compile(r"^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$")
 # in LAYOUTS_DIR (see layout_keyfile).
 LAYOUTS = ("taskbar", "dock")
 LAYOUTS_DIR = "/usr/share/goldfish/layouts"
+# desktop.json "appearance": the shared account's default style, accent
+# colour and wallpaper, the same values a person signed in to the school
+# server chooses in "Darstellung" (server/goldfish_accounts.check_appearance).
+# The wallpaper is a picture of the selection in the image (config/wallpapers/,
+# installed in WALLPAPERS_DIR with wallpapers.json), named by its id (the
+# file name without .jpg); desktop.json's own "wallpaper" wins over it.
+STYLES = ("light", "dark")
+ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
+WALLPAPER_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+WALLPAPERS_DIR = "/usr/share/backgrounds/goldfish"
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 # The placeholder of the example classroom.json: every school makes its own key.
@@ -461,7 +472,7 @@ def check_wallpaper_file(c, name, package_dir):
 
 
 def check_desktop(c, obj, package_dir=None):
-    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout"))
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"))
     if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
         for index, mark in enumerate(obj["bookmarks"]):
             path = ("bookmarks", index)
@@ -492,6 +503,22 @@ def check_desktop(c, obj, package_dir=None):
     if layout is not None and layout not in LAYOUTS:
         c.add(("layout",), f"\"layout\" is \"taskbar\" or \"dock\", not \"{layout}\".",
               f"\"layout\" ist \"taskbar\" oder \"dock\", nicht \"{layout}\".")
+    if "appearance" in obj and c.is_type(("appearance",), obj["appearance"], dict):
+        look = obj["appearance"]
+        c.keys(("appearance",), look, ("style", "accent", "wallpaper"))
+        style = c.text(("appearance",), look, "style")
+        if style is not None and style not in STYLES:
+            c.add(("appearance", "style"), f"\"style\" is \"light\" or \"dark\", not \"{style}\".",
+                  f"\"style\" ist \"light\" oder \"dark\", nicht \"{style}\".")
+        accent = c.text(("appearance",), look, "accent")
+        if accent is not None and accent not in ACCENTS:
+            c.add(("appearance", "accent"), f"\"accent\" is one of {', '.join(ACCENTS)}, not \"{accent}\".",
+                  f"\"accent\" ist eine von {', '.join(ACCENTS)}, nicht \"{accent}\".")
+        picture = c.text(("appearance",), look, "wallpaper")
+        if picture is not None and not WALLPAPER_ID.match(picture):
+            c.add(("appearance", "wallpaper"),
+                  f"\"wallpaper\" is the name of a picture of the selection (for example \"beach\"), not \"{picture}\".",
+                  f"\"wallpaper\" ist der Name eines Bildes der Auswahl (zum Beispiel \"beach\"), nicht \"{picture}\".")
 
 
 def check_rooms(c, obj):

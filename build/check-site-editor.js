@@ -17,6 +17,9 @@
  *   the fingerprint the installer's checks compute (Device setup shows it);
  * - the page of server.json, English and German: "Generate key" in its
  *   editor writes a pairing key the installer accepts;
+ * - the page of desktop.json, English and German: the choices of
+ *   "appearance" (style, accent colour, a wallpaper of the selection) are
+ *   written as the installer accepts them, and "Default" leaves the key out;
  * - the editor with all files, installer/stick/config-editor.html, opened as a file
  *   with every request blocked (as on the stick): it shows all nine files
  *   and fills them from the examples.
@@ -253,6 +256,39 @@ async function checkServerPage(browser, base, lang) {
   await context.close();
 }
 
+// The page of desktop.json: the three choices of "appearance".
+async function checkDesktopPage(browser, base, lang) {
+  const where = `${lang} desktop.json`;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: lang === "de" ? "de-DE" : "en-US" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.addInitScript((l) => { try { localStorage.setItem("goldfish-lang", l); } catch (e) { /* none */ } }, lang);
+  await page.goto(`${base}/${lang === "de" ? "de/" : ""}config/desktop/`);
+  await page.waitForSelector('.gf-editor[data-editor="desktop"] .topic');
+  const editor = page.locator(".gf-editor[data-editor]");
+  const names = lang === "de" ? ["Stil", "Akzentfarbe", "Hintergrundbild der Auswahl"] : ["Style", "Accent colour", "Wallpaper of the selection"];
+  await editor.getByLabel(names[0], { exact: true }).selectOption("dark");
+  await editor.getByLabel(names[1], { exact: true }).selectOption("teal");
+  await editor.getByLabel(names[2], { exact: true }).selectOption("mountains-sunset");
+  let file = await written(page);
+  ok(JSON.stringify(JSON.parse(file).appearance) === JSON.stringify({ style: "dark", accent: "teal", wallpaper: "mountains-sunset" }),
+    `${where}: the choices are not written as "appearance":\n${file}`);
+  ok((await shownProblems(page)).length === 0 && installerProblems("desktop", file, lang).length === 0,
+    `${where}: the choices show problems: ${await shownProblems(page)} ${installerProblems("desktop", file, lang)}`);
+  if (shots) {
+    await editor.getByLabel(names[0], { exact: true }).scrollIntoViewIfNeeded();
+    await page.evaluate(() => scrollBy(0, 200));
+    await page.screenshot({ path: path.join(shots, `page-desktop-appearance-${lang}-1280.png`) });
+  }
+  for (const name of names) await editor.getByLabel(name, { exact: true }).selectOption("");
+  file = await written(page);
+  ok(!("appearance" in JSON.parse(file)), `${where}: "Default" everywhere does not leave "appearance" out:\n${file}`);
+  ok(errors.length === 0, `${where}: errors in the browser: ${errors.join("; ")}`);
+  await context.close();
+}
+
 async function checkStandalone(browser) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -295,6 +331,7 @@ async function checkStandalone(browser) {
     for (const lang of ["en", "de"]) {
       await checkClassroomPage(browser, base, lang);
       await checkServerPage(browser, base, lang);
+      await checkDesktopPage(browser, base, lang);
     }
     await checkStandalone(browser);
   } finally {
@@ -306,5 +343,5 @@ async function checkStandalone(browser) {
     problems.forEach((p) => console.log("- " + p));
     process.exit(1);
   }
-  console.log(`Configuration editor in the browser: ${checks} checks passed (apps, rooms, netdrives, the keys of classroom and server; English and German; 1280 and 390 px; the editor with all files offline).`);
+  console.log(`Configuration editor in the browser: ${checks} checks passed (apps, rooms, netdrives, the keys of classroom and server, the appearance of desktop.json; English and German; 1280 and 390 px; the editor with all files offline).`);
 })().catch((e) => { console.error(e); process.exit(1); });

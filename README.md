@@ -151,9 +151,11 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   Wi-Fi, the admin password and the bookmarks of one device, whether it is the teacher PC
   of its room (*Lehrerrechner*, see [Classroom management](#classroom-management-optional)),
   what it shows at the start (*Beim Start*, see [The login screen](#the-login-screen)),
-  its desktop layout and the pointer speeds of the shared account, and can switch its
-  wallpaper back to the default. Its page *Desktop* shows these choices as pictures,
-  thumbnails and sliders, as the window *Darstellung* does. Apps, rooms and printers, network drives and the school
+  the desktop layout, style, accent colour, wallpaper (the default, the device's own
+  picture or one of the selection) and pointer speeds of the shared account. Its page
+  *Desktop* shows these choices with the pickers of the window *Darstellung*; the
+  bookmarks have their own page *Lesezeichen*. *Übernehmen* (Apply) sits in the header
+  bar of the page. Apps, rooms and printers, network drives and the school
   key are changed with
   the files on a stick: plug in an installer stick with the new files and open the
   page *USB stick* (*USB-Stick*, below the other pages). It shows the stick and one
@@ -218,7 +220,7 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   mouse and touchpad speed. The server keeps these four with the account and gives
   them to no other account; they apply at every sign-in on any device and at once when
   changed (also in GNOME Settings, except the wallpaper), and *Abmelden* or a restart
-  brings back the school's settings. Nothing else of a session is kept: this is no
+  brings back the device's settings (`desktop.json` `appearance`). Nothing else of a session is kept: this is no
   roaming profile. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
   only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
   logged in `/var/lib/goldfish-server/audit.log`. Below 5 GiB free space all shares
@@ -835,7 +837,7 @@ The version, the build date and the Git commit are recorded
 | Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `schule` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
 | Taskbar (Dash to Panel, Fedora RPM; app icons 32 px with a small dot when running and a rounded highlight when focused; the windows of an app share one icon, with window previews on hover) and start menu on the Super key and on the start button, which shows GNOME's symbol for all apps (ArcMenu, pinned release from extensions.gnome.org); the session starts on the desktop, never in GNOME's overview (ArcMenu's `hide-overview-on-startup`, which since GNOME 50 misses when the extensions are enabled after the startup completes, so Goldfish's own extension `goldfish-desktop-start` closes the overview once per login in that case); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home`, `system/usr/share/gnome-shell/extensions/goldfish-desktop-start@wi-wissen.github.io/` |
 | Two desktop layouts for `schule`, chosen per device with `layout` in `desktop.json` (default `taskbar`) or on the page *Desktop* of Device setup (*Anordnung*), from the next start: **Taskbar** (*Taskleiste*: Dash to Panel and ArcMenu as above, window buttons on the right, Alt+Tab goes through the windows with a preview of each, Super+Tab through the apps) and **Dock** (GNOME's top bar; Dash to Dock, Fedora RPM, always visible at the bottom and centred, with the taskbar's pinned apps, a dot under running apps, the button for all apps at the left end, the trash and mounted removable drives at the right end after the separator; window buttons on the left; natural scrolling for mouse and touchpad; Alt+Tab goes through the apps, GNOME's default). No hot corner in either. In both: Tiling Assistant (Ubuntu's maintained extension, Fedora RPM; windows snap to halves and quarters; the popup that offers a second window only in the taskbar) and GNOME Sushi (space bar in Files shows a preview). The layouts are `config/dconf/layouts/taskbar` and `dock` (the keys that differ; the build appends the extensions of the optional parts, My files and the classroom management, to both); `goldfish-apply-setup --boot` writes the device's into the dconf database `goldfish-layout`, which `schule`'s profile reads after the locking database `schule`. Written at boot only: switched in a running session, GNOME Shell would have Dash to Panel and Dash to Dock on at the same time for a moment. `admin` always has the taskbar | `build/88-layouts.sh`, `config/dconf/layouts/`, `goldfish-apply-setup` |
-| Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/config/wallpaper.jpg`, the picture `desktop.json` names (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default). *Device setup* also sets the pointer speeds of `desktop.json` with two sliders, marked at the image's default | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
+| Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/config/wallpaper.jpg`, the picture `desktop.json` names (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default), or a picture of the selection that `desktop.json` `appearance.wallpaper` names. *Device setup* also sets the pointer speeds of `desktop.json` with two sliders, marked at the image's default | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
@@ -1122,9 +1124,15 @@ For schools, explained step by step: [goldfish-os.wi7.net/config/desktop/](https
 | `pointer.touchpad_speed` | number | -1.0 (slow) to 1.0 (fast) | `TOUCHPAD_SPEED` of `config/school.env` |
 | `pointer.mouse_speed` | number | -1.0 to 1.0 | `MOUSE_SPEED` of `config/school.env` |
 | `layout` | text | `"taskbar"` or `"dock"` | `"taskbar"` |
+| `appearance.style` | text | `"light"` or `"dark"` | `"light"` |
+| `appearance.accent` | text | `"blue"`, `"teal"`, `"green"`, `"yellow"`, `"orange"`, `"red"`, `"pink"`, `"purple"` or `"slate"` | `"blue"` |
+| `appearance.wallpaper` | text | a picture of the selection in the image: its file name in `config/wallpapers/` without `.jpg` | the image's wallpaper |
 
-The pointer speeds apply to the shared account from its next login, the layout from the
-next start.
+The pointer speeds, style and accent colour apply to the shared account from its next login,
+the layout from the next start. `appearance` is the device's default for the choices of
+*Darstellung*: a person signed in to the school server chooses their own there, and after
+*Abmelden* the device's default applies again. A `wallpaper` of its own wins over
+`appearance.wallpaper`.
 
 <!-- example: desktop.json -->
 ```json
@@ -1139,7 +1147,12 @@ next start.
     "touchpad_speed": 0.3,
     "mouse_speed": 0.0
   },
-  "layout": "taskbar"
+  "layout": "taskbar",
+  "appearance": {
+    "style": "light",
+    "accent": "blue",
+    "wallpaper": "beach"
+  }
 }
 ```
 
@@ -1735,11 +1748,12 @@ See also [For a forking school](#for-a-forking-school).
   itself (`ImpressWindowState`, `Visible` false). Their tools are in the tabs Einfügen,
   Start, Layout and the tabs that appear for a selected object (Zeichnen, Bild, 3D),
   the rest in the sidebar; a person can show them again under ☰ > Symbolleisten.
-- Wallpapers for *Darstellung* (school server only): the pictures in `config/wallpapers/`
-  (JPEG or PNG, at most 3840x2160 is enough; larger ones are scaled down), each with a
-  line in the table of `config/WALLPAPER-CREDITS.md`, which also gives its German and
-  English name and its place in the window; the build fails for a picture without one.
-  The school's own wallpaper is always offered first.
+- The wallpaper selection (in every image; the device's default in `desktop.json`
+  `appearance.wallpaper`, and *Darstellung* with a school server): the pictures in
+  `config/wallpapers/` (JPEG or PNG, at most 3840x2160 is enough; larger ones are scaled
+  down), each with a line in the table of `config/WALLPAPER-CREDITS.md`, which also gives
+  its German and English name and its place in the window; the build fails for a picture
+  without one. The device's own wallpaper is always offered first.
 - Concat: its language is `"locale"` in
   `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json`
   (`de`; it does not follow `LANGUAGES`).

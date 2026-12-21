@@ -74,6 +74,9 @@ var GoldfishEditor = (function () {
       pointer: "Pointer speed", touchpad: "Touchpad", mouse: "Mouse",
       speedHint: "From -1.0 (slow) to 1.0 (fast); empty: the default.",
       layout: "Layout", layoutTaskbar: "Taskbar", layoutDock: "Dock",
+      appearance: "Appearance of the shared account", style: "Style", accent: "Accent colour",
+      selection: "Wallpaper of the selection", systemDefault: "Default",
+      selectionHint: "A wallpaper file above wins.",
       // rooms
       roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
@@ -161,6 +164,9 @@ var GoldfishEditor = (function () {
       pointer: "Zeigergeschwindigkeit", touchpad: "Touchpad", mouse: "Maus",
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
       layout: "Anordnung", layoutTaskbar: "Taskleiste", layoutDock: "Dock",
+      appearance: "Darstellung des gemeinsamen Kontos", style: "Stil", accent: "Akzentfarbe",
+      selection: "Hintergrundbild der Auswahl", systemDefault: "Standard",
+      selectionHint: "Eine Bilddatei oben hat Vorrang.",
       roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
       pUri: "Adresse", pUriHint: "Die feste IP-Adresse des Druckers (zum Beispiel 192.168.10.25) oder, ohne feste Adresse, sein Bonjour-Name von seiner Netzwerk-Statusseite (zum Beispiel hp-lehrerzimmer; nur im selben Netzwerksegment). Eine vollständige ipp://- oder ipps://-Adresse wird so übernommen.", pUriResult: "In der Datei steht dann: ",
@@ -201,7 +207,7 @@ var GoldfishEditor = (function () {
       network: ["Wi-Fi network and its password", "network cable only."],
       admin: ["Admin password", "the installer asks for the admin password on every device."],
       apps: ["Apps added, removed or replaced", "the default app list."],
-      desktop: ["Bookmarks, wallpaper, pointer speeds, layout", "no bookmarks, the system's wallpaper and pointer speeds, the taskbar."],
+      desktop: ["Bookmarks, wallpaper, pointer speeds, layout, appearance", "no bookmarks, the system's wallpaper and pointer speeds, the taskbar, a light style with blue."],
       rooms: ["Rooms and their printers", "the room is typed in; printers are found in the network automatically."],
       netdrives: ["Network drives for \u201cMy files\u201d", "no network drives, no sign-in window."],
       classroom: ["School key of the classroom management", "no classroom management."],
@@ -212,7 +218,7 @@ var GoldfishEditor = (function () {
       network: ["WLAN und sein Passwort", "nur Netzwerkkabel."],
       admin: ["Admin-Passwort", "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort."],
       apps: ["Apps hinzufügen, entfernen oder ersetzen", "die Standardliste der Apps."],
-      desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems, die Taskleiste."],
+      desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung, Darstellung", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems, die Taskleiste, der helle Stil mit Blau."],
       rooms: ["Räume und ihre Drucker", "Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden."],
       netdrives: ["Netzlaufwerke für \u201eMeine Dateien\u201c", "keine Netzlaufwerke, kein Anmeldefenster."],
       classroom: ["Schulschlüssel der Klassenraum-Verwaltung", "keine Klassenraum-Verwaltung."],
@@ -220,13 +226,21 @@ var GoldfishEditor = (function () {
     }
   };
 
+  // The wallpapers of the selection in the image: [id, English, German].
+  // Written by build/site-docs.py from config/WALLPAPER-CREDITS.md.
+  var WALLPAPERS = [["beach", "Beach", "Strand"], ["mountains-sunset", "Mountains at sunset", "Berge im Abendlicht"], ["elephant", "Elephant", "Elefant"], ["kitten", "Kitten", "Kätzchen"], ["mountains-stars", "Starry sky", "Sternenhimmel"], ["flowers", "Flowers", "Blumen"], ["jellyfish", "Jellyfish", "Quallen"]];
+  var STYLE_NAMES = { light: ["Light", "Hell"], dark: ["Dark", "Dunkel"] };
+  var ACCENT_NAMES = { blue: ["Blue", "Blau"], teal: ["Teal", "Türkis"], green: ["Green", "Grün"], yellow: ["Yellow", "Gelb"],
+    orange: ["Orange", "Orange"], red: ["Red", "Rot"], pink: ["Pink", "Rosa"], purple: ["Purple", "Lila"], slate: ["Slate", "Schiefer"] };
+
   var ORDER = {
     network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
     admin: ["version", "password"],
     device: ["version", "room", "number", "role", "login", "updates"], classroom: ["version", "private_key"],
     server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
-    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout"], pointer: ["touchpad_speed", "mouse_speed"],
+    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"], pointer: ["touchpad_speed", "mouse_speed"],
+    appearance: ["style", "accent", "wallpaper"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
     service: ["name", "domain", "drives"], netdrives: ["version", "services"]
   };
@@ -567,11 +581,40 @@ var GoldfishEditor = (function () {
           } } });
         return el("label", { cls: "check", kids: [radio, el("span", { text: label })] });
       }
+      // The appearance: three choices; "Default" leaves the key out.
+      var lookPart;
+      var look = m.get("appearance");
+      if (m.has("appearance") && !isMap(look)) lookPart = wrongPart(topic, function () { m.delete("appearance"); });
+      else {
+        var a = isMap(look) ? look : new Map();
+        var choose = function (key, options) {
+          var current = a.get(key);
+          if (typeof current === "string" && !options.some(function (o) { return o[0] === current; })) options = options.concat([[current, current]]);
+          var select = el("select", { kids: [el("option", { value: "", text: t("systemDefault") })].concat(options.map(function (o) {
+            return el("option", { value: o[0], text: o[1] });
+          })) });
+          select.value = typeof current === "string" ? current : "";
+          select.addEventListener("change", function () {
+            if (select.value === "") a.delete(key);
+            else C.put(a, key, select.value, ORDER.appearance);
+            if (a.size && !m.has("appearance")) C.put(m, "appearance", a, ORDER.desktop);
+            if (!a.size) m.delete("appearance");
+            changed(topic);
+          });
+          return select;
+        };
+        var named = function (names) { return Object.keys(names).map(function (k) { return [k, names[k][german() ? 1 : 0]]; }); };
+        lookPart = el("div", { cls: "grid", kids: [
+          field(t("style"), choose("style", named(STYLE_NAMES))),
+          field(t("accent"), choose("accent", named(ACCENT_NAMES))),
+          field(t("selection"), choose("wallpaper", WALLPAPERS.map(function (w) { return [w[0], w[german() ? 2 : 1]]; })), t("selectionHint"))] });
+      }
       return [el("fieldset", { kids: [el("legend", { text: t("bookmarks") })].concat(marks) }),
         field(t("wallpaper"), text(topic, m, "wallpaper", { emptyDeletes: true, order: ORDER.desktop }), t("wallpaperHint")),
         el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] }),
         el("fieldset", { kids: [el("legend", { text: t("layout") }), el("div", { cls: "checks", kids: [
-          layoutChoice(t("layoutTaskbar"), "taskbar"), layoutChoice(t("layoutDock"), "dock")] })] })];
+          layoutChoice(t("layoutTaskbar"), "taskbar"), layoutChoice(t("layoutDock"), "dock")] })] }),
+        el("fieldset", { kids: [el("legend", { text: t("appearance") }), lookPart] })];
     };
 
     function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }

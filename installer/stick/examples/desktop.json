@@ -9,5 +9,10 @@
     "touchpad_speed": 0.3,
     "mouse_speed": 0.0
   },
-  "layout": "taskbar"
+  "layout": "taskbar",
+  "appearance": {
+    "style": "light",
+    "accent": "blue",
+    "wallpaper": "beach"
+  }
 }

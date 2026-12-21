@@ -19,10 +19,13 @@ admin password hash, no school key.
                    (classroom.json)
     Network        Wi-Fi name, hidden, password (never shown)      editable
     Apps           the app list and where it comes from            read-only
-    Desktop        bookmarks (one row each), layout (taskbar or    editable
-                   dock, from the next start; pictures),
-                   wallpaper (the default or the device's own;
-                   thumbnails), pointer speeds (sliders)
+    Desktop        the pickers of the window Darstellung: layout   editable
+                   (taskbar or dock, from the next start), style,
+                   accent colour (desktop.json "appearance"),
+                   wallpaper (the default, the device's own
+                   picture or one of the selection), pointer speeds
+    Bookmarks      the Firefox bookmarks of desktop.json, one row  editable
+                   each with title and address, in their order
     Rooms          this device's room, the rooms of rooms.json and read-only
                    the printers this device gets (or automatic
                    search without rooms.json)
@@ -59,7 +62,7 @@ script that applies the installer's package on the first boot, as a partial
 package on stdin. It runs as root through pkexec, which asks for the admin
 password. Passwords travel on stdin and are never written to a file.
 
-    goldfish-device-setup [--page device|network|apps|desktop|rooms|netdrives|server|stick]
+    goldfish-device-setup [--page device|network|apps|desktop|bookmarks|rooms|netdrives|server|stick]
                           [--read-stick DIR] [--stick-off TOPIC,...] [--confirm]
                           [--connect NAME] [--change ADDRESS]
                           [--backup FILE] [--restore FILE [--confirm]]
@@ -136,7 +139,7 @@ CACHE_USAGE = "/var/lib/goldfish-server/cache-status.json"
 CACHE_LIST = "/var/lib/goldfish/cache-status.json"
 # On the school server: the caches that announced themselves there.
 CACHES_ON_SERVER = "/var/lib/goldfish-server/caches.json"
-PAGES = ("device", "network", "apps", "desktop", "rooms", "netdrives") + (
+PAGES = ("device", "network", "apps", "desktop", "bookmarks", "rooms", "netdrives") + (
     ("server",) if os.path.exists(SERVER_CLIENT) else ())
 # The sidebar: the pages, then below a line the page USB stick.
 SIDEBAR = PAGES + ("stick",)
@@ -164,10 +167,10 @@ RESETS = {
              ("Reset", "Zurücksetzen"),
              ("The system's app list applies", "Es gilt die App-Liste des Systems")),
     "desktop": (("Reset desktop", "Desktop zurücksetzen"),
-                ("Removes this device's settings; afterwards the bookmarks, wallpaper, layout and pointer "
-                 "speeds of the system apply again.",
-                 "Entfernt die Einstellungen dieses Geräts; danach gelten wieder Lesezeichen, Hintergrundbild, "
-                 "Anordnung und Zeigergeschwindigkeit des Systems."),
+                ("Removes this device's settings; afterwards the bookmarks, layout, style, accent colour, "
+                 "wallpaper and pointer speeds of the system apply again.",
+                 "Entfernt die Einstellungen dieses Geräts; danach gelten wieder Lesezeichen, Anordnung, Stil, "
+                 "Akzentfarbe, Hintergrundbild und Zeigergeschwindigkeit des Systems."),
                 ("Reset", "Zurücksetzen"),
                 ("The system's desktop settings apply", "Es gelten die Desktop-Einstellungen des Systems")),
     "rooms": (("Reset rooms", "Räume zurücksetzen"),
@@ -330,6 +333,17 @@ KIND_TITLES = ((("Stable", "Stabil"), "stable"), (("Testing", "Test"), "testing"
                (("Fixed version", "Feste Version"), "fixed"))
 
 
+def config_wallpapers():
+    """The wallpaper selection of the image (build/install-wallpapers.py):
+    [{"id", "file", "thumbnail", "name"}]."""
+    try:
+        with open(os.path.join(config.WALLPAPERS_DIR, "wallpapers.json"), encoding="utf-8") as f:
+            items = json.load(f)
+        return [i for i in items if isinstance(i, dict) and {"id", "file", "thumbnail"} <= set(i)]
+    except (OSError, ValueError):
+        return []
+
+
 def image_speed(key):
     """The image's pointer speed ("touchpad_speed" or "mouse_speed") from
     TOUCHPAD_SPEED and MOUSE_SPEED in school.env; GNOME's 0 without one."""
@@ -453,6 +467,7 @@ class SetupWindow(Adw.ApplicationWindow):
             ("network", tr("Network", "Netzwerk"), "network-wireless-symbolic", self.network_page()),
             ("apps", tr("Apps", "Apps"), "goldfish-apps-symbolic", self.apps_page()),
             ("desktop", tr("Desktop", "Desktop"), "preferences-desktop-wallpaper-symbolic", self.desktop_page()),
+            ("bookmarks", tr("Bookmarks", "Lesezeichen"), "user-bookmarks-symbolic", self.bookmarks_page()),
             ("rooms", tr("Rooms", "Räume"), "goldfish-door-symbolic", self.rooms_page()),
             ("netdrives", tr("Network drives", "Netzlaufwerke"), "folder-remote-symbolic", self.netdrives_page()),
         ) + ((("server", tr("Server", "Server"), "network-server-symbolic", self.server_page()),)
@@ -485,8 +500,8 @@ class SetupWindow(Adw.ApplicationWindow):
         """The layout of GNOME Settings: a sidebar with the areas and the
         page of the chosen one (AdwNavigationSplitView). In a narrow window
         it collapses to the list, and a page opens with a back button. The
-        action "Apply" sits in a bar below both, so that it is there in
-        either state; the page USB stick has its own and hides the bar."""
+        action "Apply" sits at the end of the page's header bar; the page USB
+        stick has its own and hides it."""
         self.titles = {name: title for name, title, _icon, _page in pages}
         self.titles["stick"] = tr("USB stick", "USB-Stick")
         self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -512,24 +527,22 @@ class SetupWindow(Adw.ApplicationWindow):
         self.stack = Gtk.Stack()
         self.stack.add_named(self.stick_page(), "stick")
         content_view = Adw.ToolbarView(content=self.stack)
-        content_view.add_top_bar(Adw.HeaderBar())
+        # "Apply" at the end of the content's header bar (GNOME's place for
+        # the suggested action); the page USB stick has its own.
+        content_header = Adw.HeaderBar()
+        self.apply_button = Gtk.Button(label=tr("Apply", "Übernehmen"))
+        self.apply_button.add_css_class("suggested-action")
+        self.apply_button.connect("clicked", self.on_apply)
+        content_header.pack_end(self.apply_button)
+        content_view.add_top_bar(content_header)
         self.content_page = Adw.NavigationPage(title="", tag="content", child=content_view)
         self.split = Adw.NavigationSplitView(sidebar=sidebar_page, content=self.content_page,
                                              min_sidebar_width=200, max_sidebar_width=260)
 
-        actions = Gtk.ActionBar()
-        apply_button = Gtk.Button(label=tr("Apply", "Übernehmen"))
-        apply_button.add_css_class("suggested-action")
-        apply_button.connect("clicked", self.on_apply)
-        actions.pack_end(apply_button)
-
-        outer = Adw.ToolbarView(content=self.split)
-        outer.add_bottom_bar(actions)
-        self.outer = outer
         if not self.stick:
             # The page USB stick follows plugging the stick in and out.
             GLib.timeout_add_seconds(2, self.poll_stick)
-        self.toasts = Adw.ToastOverlay(child=outer)
+        self.toasts = Adw.ToastOverlay(child=self.split)
         self.set_content(self.toasts)
         self.set_size_request(360, 480)
         breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 640sp"))
@@ -539,7 +552,7 @@ class SetupWindow(Adw.ApplicationWindow):
     def show_page(self, name, show_content=True):
         self.stack.set_visible_child_name(name)
         self.content_page.set_title(self.titles[name])
-        self.outer.set_reveal_bottom_bars(name != "stick")
+        self.apply_button.set_visible(name != "stick")
         row = self.sidebar.get_row_at_index(SIDEBAR.index(name))
         if self.sidebar.get_selected_row() is not row:
             self.sidebar.select_row(row)
@@ -854,13 +867,108 @@ class SetupWindow(Adw.ApplicationWindow):
         return page
 
     def desktop_page(self):
+        """The shared account's desktop with the pickers of the window
+        Darstellung (goldfish_pickers): layout, style, accent colour,
+        wallpaper and pointer speeds. Layout, style, accent colour and the
+        speeds apply from the next start or login."""
         page = Adw.PreferencesPage()
-        self.bookmarks_group = group(
-            title=tr("Firefox bookmarks", "Firefox-Lesezeichen"),
-            description=tr("Shown in the Firefox toolbar of the shared account. The address starts with "
-                           "https:// or http://.",
-                           "Erscheinen in der Firefox-Leiste des gemeinsamen Kontos. Die Adresse beginnt mit "
-                           "https:// oder http://."))
+        pickers.load_css()
+        look = self.desktop.get("appearance") or {}
+        # The wallpapers: the image's default, the device's own picture (from
+        # the configuration package) if it has one, then the selection.
+        self.wallpaper_items = [{"id": "default", "name": tr("Default", "Standard"),
+                                 "texture": pickers.texture(DEFAULT_WALLPAPER, 480, 270)}]
+        if self.desktop.get("wallpaper") and os.path.isfile(DEVICE_WALLPAPER):
+            self.wallpaper_items.append({"id": "device", "name": tr("This device", "Dieses Gerät"),
+                                         "texture": pickers.texture(DEVICE_WALLPAPER, 480, 270)})
+        language = tr("en", "de")
+        for item in config_wallpapers():
+            self.wallpaper_items.append({"id": item["id"], "name": (item.get("name") or {}).get(language, item["id"]),
+                                         "texture": pickers.texture(os.path.join(config.WALLPAPERS_DIR,
+                                                                                 item["thumbnail"]), 320, 180)})
+        ids = [item["id"] for item in self.wallpaper_items]
+        if "device" in ids:
+            self.wallpaper_start = "device"
+        elif look.get("wallpaper") in ids:
+            self.wallpaper_start = look["wallpaper"]
+        else:
+            self.wallpaper_start = "default"
+        self.wallpaper_choice = self.wallpaper_start
+        pictures = []
+
+        def chosen_texture():
+            return next(i["texture"] for i in self.wallpaper_items if i["id"] == self.wallpaper_choice)
+
+        # Anordnung (desktop.json "layout", from the next start).
+        layout = group(title=tr("Layout", "Anordnung"))
+        current = self.desktop.get("layout") if self.desktop.get("layout") in config.LAYOUTS else config.LAYOUTS[0]
+        options = []
+        for name, text in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
+            content, picture = pickers.layout_preview(name)
+            pictures.append(picture)
+            options.append((name, text, content))
+        cards, self.layout_buttons, show_layout = pickers.preview_cards(options, lambda _name: None)
+        show_layout(current)
+        layout.add(pickers.card(cards))
+        page.add(layout)
+
+        # Stil and Akzentfarbe (desktop.json "appearance"): the shared
+        # account's default; a person signed in to the school server may
+        # choose their own in Darstellung.
+        style = group(title=tr("Style", "Stil"))
+        options = []
+        for value, label in (("light", tr("Light", "Hell")), ("dark", tr("Dark", "Dunkel"))):
+            content, picture = pickers.style_preview(value)
+            pictures.append(picture)
+            options.append((value, label, content))
+        self.style_start = look.get("style") if look.get("style") in config.STYLES else "light"
+        self.style_choice = self.style_start
+        cards, _checks, show_style = pickers.preview_cards(options, lambda v: setattr(self, "style_choice", v))
+        show_style(self.style_start)
+        style.add(pickers.card(cards))
+        page.add(style)
+
+        accent = group(title=tr("Accent colour", "Akzentfarbe"))
+        self.accent_start = look.get("accent") if look.get("accent") in config.ACCENTS else "blue"
+        self.accent_choice = self.accent_start
+        swatches, show_accent = pickers.accent_swatches(tr, lambda v: setattr(self, "accent_choice", v))
+        show_accent(self.accent_start)
+        accent.add(pickers.card(swatches))
+        page.add(accent)
+
+        # Hintergrund.
+        wallpaper = group(title=tr("Background", "Hintergrund"))
+
+        def wallpaper_chosen(ident):
+            self.wallpaper_choice = ident
+            for picture in pictures:
+                picture.set_paintable(chosen_texture())
+        grid, show_wallpaper = pickers.wallpaper_grid(self.wallpaper_items, wallpaper_chosen)
+        show_wallpaper(self.wallpaper_start)
+        wallpaper_chosen(self.wallpaper_start)
+        wallpaper.add(pickers.card(grid))
+        page.add(wallpaper)
+
+        # Zeiger (desktop.json "pointer"); a speed that is not set stays the
+        # image's default (school.env, marked on the slider).
+        pointer = self.desktop.get("pointer") or {}
+        speeds = group(title=tr("Pointer", "Zeiger"))
+        self.speeds = {}
+        for key, label in (("mouse_speed", tr("Mouse speed", "Mausgeschwindigkeit")),
+                           ("touchpad_speed", tr("Touchpad speed", "Touchpad-Geschwindigkeit"))):
+            row, scale, show_speed = pickers.speed_row(label, image_speed(key), lambda _value: None)
+            show_speed(pointer.get(key, image_speed(key)))
+            self.speeds[key] = scale
+            speeds.add(row)
+        page.add(speeds)
+        self.add_reset(page, "desktop")
+        return page
+
+    def bookmarks_page(self):
+        """The Firefox bookmarks of the shared account (desktop.json
+        "bookmarks"): one row each with title and address, in their order."""
+        page = Adw.PreferencesPage()
+        self.bookmarks_group = group(title=tr("Firefox bookmarks", "Firefox-Lesezeichen"))
         self.bookmark_rows, self.bookmarks_add_row = [], None
         for mark in self.desktop.get("bookmarks") or []:
             self.add_bookmark_row(mark.get("title", ""), mark.get("url", ""))
@@ -873,90 +981,57 @@ class SetupWindow(Adw.ApplicationWindow):
         self.bookmarks_group.add(add)
         self.bookmarks_add_row = add
         page.add(self.bookmarks_group)
-
-        pickers.load_css()
-        # The desktop layout (desktop.json "layout"), from the next start
-        # (goldfish-apply-setup writes it at boot), as pictures over the
-        # wallpaper, the way the window Darstellung shows its choices.
-        own = self.desktop.get("wallpaper") and os.path.isfile(DEVICE_WALLPAPER)
-        wallpapers = [{"id": "default", "name": tr("Default", "Standard"),
-                       "texture": pickers.texture(DEFAULT_WALLPAPER, 480, 270)}]
-        if own:
-            wallpapers.append({"id": "device", "name": tr("This device", "Dieses Gerät"),
-                               "texture": pickers.texture(DEVICE_WALLPAPER, 480, 270)})
-        current_wallpaper = wallpapers[-1]["texture"]
-        layout = group(title=tr("Layout", "Anordnung"))
-        current = self.desktop.get("layout") if self.desktop.get("layout") in config.LAYOUTS else config.LAYOUTS[0]
-        options = []
-        for name, text in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
-            content, picture = pickers.layout_preview(name)
-            picture.set_paintable(current_wallpaper)
-            options.append((name, text, content))
-        cards, self.layout_buttons, show_layout = pickers.preview_cards(options, lambda _name: None)
-        show_layout(current)
-        layout.add(pickers.card(cards))
-        page.add(layout)
-
-        # The wallpaper: the system's default, and the device's own picture
-        # from the configuration package if it has one (choosing the default
-        # removes it).
-        wallpaper = group(title=tr("Wallpaper", "Hintergrundbild"))
-        self.wallpaper_choice = self.wallpaper_start = wallpapers[-1]["id"]
-
-        def chosen(ident):
-            self.wallpaper_choice = ident
-        grid, show_wallpaper = pickers.wallpaper_grid(wallpapers, chosen)
-        show_wallpaper(self.wallpaper_choice)
-        wallpaper.add(pickers.card(grid))
-        page.add(wallpaper)
-
-        # The pointer speeds of the shared account (desktop.json "pointer");
-        # a speed that is not set stays the image's default (school.env,
-        # marked on the slider).
-        pointer = self.desktop.get("pointer") or {}
-        speeds = group(title=tr("Pointer speed of the shared account", "Zeigergeschwindigkeit des gemeinsamen Kontos"))
-        self.speeds = {}
-        for key, label in (("mouse_speed", tr("Mouse", "Maus")), ("touchpad_speed", tr("Touchpad", "Touchpad"))):
-            row, scale, show_speed = pickers.speed_row(label, image_speed(key), lambda _value: None)
-            show_speed(pointer.get(key, image_speed(key)))
-            self.speeds[key] = scale
-            speeds.add(row)
-        page.add(speeds)
-        self.add_reset(page, "desktop")
         return page
 
     def add_bookmark_row(self, title, url, focus=False):
-        """One bookmark: its title and address side by side, and a button that
-        removes it. New rows go above the row "Add bookmark"."""
+        """One bookmark: its title and address side by side, buttons that
+        move it up and down, and one that removes it. New rows go above the
+        row "Add bookmark"."""
         title_entry = Gtk.Entry(text=title, placeholder_text=tr("Title", "Titel"), width_chars=16,
                                 valign=Gtk.Align.CENTER)
         title_entry.update_property([Gtk.AccessibleProperty.LABEL], [tr("Title", "Titel")])
         url_entry = Gtk.Entry(text=url, placeholder_text="https://", hexpand=True, valign=Gtk.Align.CENTER,
                               input_purpose=Gtk.InputPurpose.URL)
         url_entry.update_property([Gtk.AccessibleProperty.LABEL], [tr("Address", "Adresse")])
-        remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
-                            tooltip_text=tr("Remove bookmark", "Lesezeichen entfernen"))
-        remove.add_css_class("flat")
         box = Gtk.Box(spacing=8, margin_top=6, margin_bottom=6, margin_start=12, margin_end=6)
-        for widget in (title_entry, url_entry, remove):
-            box.append(widget)
+        box.append(title_entry)
+        box.append(url_entry)
         row = Adw.PreferencesRow(child=box, activatable=False, focusable=False)
         entry = (row, title_entry, url_entry)
+        for icon, tip, step in (("go-up-symbolic", tr("Move up", "Nach oben"), -1),
+                                ("go-down-symbolic", tr("Move down", "Nach unten"), 1),
+                                ("user-trash-symbolic", tr("Remove bookmark", "Lesezeichen entfernen"), 0)):
+            button = Gtk.Button(icon_name=icon, valign=Gtk.Align.CENTER, tooltip_text=tip)
+            button.add_css_class("flat")
+            button.connect("clicked", lambda _b, s=step: self.move_bookmark(entry, s))
+            box.append(button)
         self.bookmark_rows.append(entry)
-
-        def on_remove(_button):
-            self.bookmark_rows.remove(entry)
-            self.bookmarks_group.remove(row)
-        remove.connect("clicked", on_remove)
-        # PreferencesGroup.add appends; to keep "Add bookmark" last, move it.
-        if self.bookmarks_add_row is not None:
-            self.bookmarks_group.remove(self.bookmarks_add_row)
-            self.bookmarks_group.add(row)
-            self.bookmarks_group.add(self.bookmarks_add_row)
-        else:
-            self.bookmarks_group.add(row)
+        self.show_bookmarks()
         if focus:
             title_entry.grab_focus()
+
+    def move_bookmark(self, entry, step):
+        """Move ENTRY by STEP rows (0: remove it)."""
+        index = self.bookmark_rows.index(entry)
+        self.bookmark_rows.remove(entry)
+        if step:
+            self.bookmark_rows.insert(max(0, min(len(self.bookmark_rows), index + step)), entry)
+        else:
+            self.bookmarks_group.remove(entry[0])
+        self.show_bookmarks()
+
+    def show_bookmarks(self):
+        """The rows in their order, "Add bookmark" last (PreferencesGroup.add
+        appends, so the group is filled again)."""
+        for row, _title, _url in self.bookmark_rows:
+            if row.get_parent() is not None:
+                self.bookmarks_group.remove(row)
+        if self.bookmarks_add_row is not None:
+            self.bookmarks_group.remove(self.bookmarks_add_row)
+        for row, _title, _url in self.bookmark_rows:
+            self.bookmarks_group.add(row)
+        if self.bookmarks_add_row is not None:
+            self.bookmarks_group.add(self.bookmarks_add_row)
 
     def bookmarks(self):
         """The bookmarks of the rows (rows with neither title nor address are
@@ -1533,26 +1608,39 @@ class SetupWindow(Adw.ApplicationWindow):
                     package["network"]["wifi"]["password"] = password
         desktop = dict(self.desktop) or {"version": 1}
         marks = self.bookmarks()
+        if marks:
+            desktop["bookmarks"] = marks
+        else:
+            desktop.pop("bookmarks", None)
         layout = next(name for name, button in self.layout_buttons.items() if button.get_active())
-        layout_changed = layout != (self.desktop.get("layout") or config.LAYOUTS[0])
-        if layout_changed:
+        if layout != (self.desktop.get("layout") or config.LAYOUTS[0]):
             desktop["layout"] = layout
-        default_wallpaper = self.wallpaper_choice != self.wallpaper_start
         pointer = dict(self.desktop.get("pointer") or {})
         for key, scale in self.speeds.items():
             value = round(scale.get_value(), 2)
             if value != round(pointer.get(key, image_speed(key)), 2):
                 pointer[key] = float(value)
-        pointer_changed = pointer != (self.desktop.get("pointer") or {})
-        if pointer_changed:
+        if pointer:
             desktop["pointer"] = pointer
-        if marks != (self.desktop.get("bookmarks") or []) or default_wallpaper or layout_changed or pointer_changed:
-            if marks:
-                desktop["bookmarks"] = marks
-            else:
-                desktop.pop("bookmarks", None)
-            if default_wallpaper:
-                desktop.pop("wallpaper", None)
+        # Style, accent colour and wallpaper: written when chosen differently.
+        # A picture of the selection (or the default) replaces the device's
+        # own picture, which would win over it.
+        look = dict(self.desktop.get("appearance") or {})
+        if self.style_choice != self.style_start:
+            look["style"] = self.style_choice
+        if self.accent_choice != self.accent_start:
+            look["accent"] = self.accent_choice
+        if self.wallpaper_choice != self.wallpaper_start:
+            desktop.pop("wallpaper", None)
+            if self.wallpaper_choice == "default":
+                look.pop("wallpaper", None)
+            elif self.wallpaper_choice != "device":
+                look["wallpaper"] = self.wallpaper_choice
+        if look:
+            desktop["appearance"] = look
+        else:
+            desktop.pop("appearance", None)
+        if desktop != (dict(self.desktop) or {"version": 1}):
             package["desktop"] = desktop
         return package
 

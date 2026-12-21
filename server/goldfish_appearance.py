@@ -210,11 +210,14 @@ def show_window(app, look, tr, Adw, Gtk, Gdk, GdkPixbuf, GLib):
     window.set_content(toolbar)
     updaters = []
 
-    # The wallpapers: the school's first, then the selection.
+    # The wallpapers: the device's (the school's) first, then the selection.
     language = tr("en", "de")
     items = [{"id": "school", "name": tr("School", "Schule"),
               "texture": pickers.texture(SCHOOL_WALLPAPER, 480, 270)}]
+    school_file = os.path.realpath(SCHOOL_WALLPAPER)
     for item in wallpapers():
+        if os.path.realpath(os.path.join(WALLPAPER_DIR, item["file"])) == school_file:
+            continue   # the device's default is a picture of the selection: shown once, as "school"
         names = item.get("name") or {}
         items.append({"id": item["id"], "name": names.get(language, item["id"]),
                       "texture": pickers.texture(os.path.join(WALLPAPER_DIR, item["thumbnail"]), 320, 180)})

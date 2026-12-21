@@ -1,6 +1,8 @@
 #!/usr/bin/python3
-"""Installs the wallpaper selection of "Darstellung" into the image
-(called by server/install.sh):
+"""Installs the wallpaper selection into the image (called by
+build/50-desktop.sh): the device's default may be one of them (desktop.json
+"appearance"), and a person signed in to the school server chooses one in
+"Darstellung":
 
     install-wallpapers.py CONFIG-DIR TARGET-DIR
 

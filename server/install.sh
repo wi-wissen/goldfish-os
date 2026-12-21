@@ -78,10 +78,8 @@ fi
 # (its licence is in server/words/LICENSE.md).
 install -D -m 0644 "$src/words/nouns-de.txt" /usr/share/goldfish-server/nouns-de.txt
 test "$(grep -c -E '^[A-Z][a-z]{3,7}$' /usr/share/goldfish-server/nouns-de.txt)" -ge 1000
-# Darstellung: the wallpaper selection of config/wallpapers/ with thumbnails
-# and names (server/install-wallpapers.py), which a person signed in to the
-# school server chooses from; the server accepts only these.
-python3 "$src/install-wallpapers.py" "$src/../config" /usr/share/backgrounds/goldfish
+# Darstellung chooses from the wallpaper selection of every image
+# (build/install-wallpapers.py, called by build/50-desktop.sh).
 test -s /usr/share/backgrounds/goldfish/wallpapers.json
 # libcrypt for the admin password check (yescrypt hashes of /etc/shadow).
 # shellcheck disable=SC2016 # Python code, not shell
