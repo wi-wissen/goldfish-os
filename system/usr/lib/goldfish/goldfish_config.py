@@ -46,6 +46,7 @@ netdrive_services).
 The schemas are described in README.md ("The configuration package").
 """
 
+import ast
 import base64
 import hashlib
 import json
@@ -84,6 +85,9 @@ UPDATE_VERSION = re.compile(r"^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$")
 # in LAYOUTS_DIR (see layout_keyfile).
 LAYOUTS = ("taskbar", "dock")
 LAYOUTS_DIR = "/usr/share/goldfish/layouts"
+# The layout goldfish-apply-setup --boot wrote into the dconf database
+# goldfish-layout at this start (see booted_layout).
+BOOTED_LAYOUT = "/run/goldfish/device-layout"
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 # The placeholder of the example classroom.json: every school makes its own key.
@@ -925,7 +929,7 @@ def device_layout(config_dir=CONFIG_DIR):
 def layout_keyfile(layout, layouts_dir=LAYOUTS_DIR):
     """The dconf settings of a desktop layout ("taskbar" or "dock") as the
     text of a dconf keyfile: the extensions, window buttons, hot corner,
-    scroll direction, Alt+Tab and the tiling popup. Both layouts set the same
+    scroll direction and the tiling popup. Both layouts set the same
     keys, so either one replaces the other when it is put into a dconf
     database ahead of the other (goldfish-apply-setup --boot writes the
     device's into goldfish-layout; an account's own choice can go into a
@@ -934,6 +938,60 @@ def layout_keyfile(layout, layouts_dir=LAYOUTS_DIR):
         raise ValueError(f"unknown layout {layout!r}")
     with open(os.path.join(layouts_dir, layout), encoding="utf-8") as f:
         return f.read()
+
+
+def _layout_extensions_line(text):
+    """The line number and the list of [org/gnome/shell] enabled-extensions
+    in the text of a layout's keyfile."""
+    group = None
+    for number, line in enumerate(text.splitlines()):
+        line = line.strip()
+        if line.startswith("["):
+            group = line.strip("[]").strip("/")
+        elif group == "org/gnome/shell" and line.split("=", 1)[0].strip() == "enabled-extensions":
+            value = line.split("=", 1)[1].strip()
+            if value.startswith("@as "):
+                value = value[4:]
+            extensions = ast.literal_eval(value)
+            if not isinstance(extensions, list) or not all(isinstance(u, str) for u in extensions):
+                raise ValueError("enabled-extensions is not a list of strings")
+            return number, extensions
+    raise ValueError("the layout names no enabled-extensions")
+
+
+def layout_extensions(layout, layouts_dir=LAYOUTS_DIR):
+    """The GNOME Shell extensions a layout turns on, in its order."""
+    return _layout_extensions_line(layout_keyfile(layout, layouts_dir))[1]
+
+
+def layout_switch_keyfile(layout, layouts_dir=LAYOUTS_DIR):
+    """The first of the two steps that switch a running session to LAYOUT:
+    its keyfile with only the extensions that all layouts share, so GNOME
+    Shell turns the old layout's own extensions off. Once they are off,
+    layout_keyfile, the second step, turns the new layout's on. (GNOME
+    Shell 51 also turns removed extensions off before new ones on within
+    one change; the two steps let the caller wait for each and do not
+    depend on that.)"""
+    text = layout_keyfile(layout, layouts_dir)
+    number, own = _layout_extensions_line(text)
+    others = [layout_extensions(other, layouts_dir) for other in LAYOUTS]
+    shared = [uuid for uuid in own if all(uuid in extensions for extensions in others)]
+    lines = text.splitlines()
+    lines[number] = "enabled-extensions=" + ("[" + ", ".join(f"'{uuid}'" for uuid in shared) + "]"
+                                             if shared else "@as []")
+    return "\n".join(lines) + "\n"
+
+
+def booted_layout(path=BOOTED_LAYOUT):
+    """The layout of the database goldfish-layout, as goldfish-apply-setup
+    --boot wrote it at this start (desktop.json may name another one from
+    the next start): what a session shows without an account's own choice."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            layout = f.read().strip()
+    except OSError:
+        return LAYOUTS[0]
+    return layout if layout in LAYOUTS else LAYOUTS[0]
 
 
 def image_app_entries(path=IMAGE_APP_LIST):

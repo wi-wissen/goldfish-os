@@ -411,6 +411,24 @@ def test_config():
     check("dash-to-dock@micxgx.gmail.com" in config.layout_keyfile("dock", layouts_dir) and
           "dash-to-panel@jderose9.github.com" in config.layout_keyfile("taskbar", layouts_dir),
           "config: layout_keyfile gives the dock's and the taskbar's settings")
+    # The live switch of an account's own layout: the first step keeps only
+    # the extensions both layouts share, the rest of the keyfile unchanged.
+    for name in config.LAYOUTS:
+        first = config.layout_switch_keyfile(name, layouts_dir)
+        full = config.layout_keyfile(name, layouts_dir)
+        check(all(uuid not in first for uuid in ("dash-to-panel@", "arcmenu@", "dash-to-dock@")) and
+              "tiling-assistant@leleat-on-github" in first and
+              [line for line in first.splitlines() if not line.startswith("enabled-extensions=")] ==
+              [line for line in full.splitlines() if not line.startswith("enabled-extensions=")],
+              f"config: the first step of switching to {name} turns off only the layouts' own extensions")
+    with tempfile.TemporaryDirectory() as tmp:
+        booted = [config.booted_layout(os.path.join(tmp, "none"))]
+        for text in ("dock\n", "taskbar\n", "Dock\n"):
+            with open(os.path.join(tmp, "layout"), "w", encoding="utf-8") as f:
+                f.write(text)
+            booted.append(config.booted_layout(os.path.join(tmp, "layout")))
+        check(booted == ["taskbar", "dock", "taskbar", "taskbar"],
+              f"config: the booted layout is the taskbar unless the boot wrote \"dock\" ({booted})")
 
 
 # --- inventory-add ---------------------------------------------------------------
