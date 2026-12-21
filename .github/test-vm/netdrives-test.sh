@@ -166,6 +166,16 @@ nd_gvfs_names_shown() { # screenshot: the control for nd_no_gvfs_names
 nd_count() { # word screenshot [left top right bottom]
     python3 "$here/netdrives-tool.py" count "$artifacts/$2" "$1" "${@:3}"
 }
+# computer:/// (the Network view's "Verbunden") into artifacts/FILE; prints
+# a NOTE for every entry of the test servers that is listed more than once
+# or under the name gvfs gives it (diagnostics).
+nd_computer() { # file
+    as_schule "gio list -a standard::display-name,standard::target-uri computer:///" > "$artifacts/$1" 2>&1 || true
+    cat "$artifacts/$1"
+    grep -o "standard::display-name=.*" "$artifacts/$1" | sort | uniq -d | sed "s/^/NOTE: $1 lists twice: /"
+    grep -i "display-name=.* auf schulserver" "$artifacts/$1" | sed "s/^/NOTE: $1 lists as gvfs names it: /"
+    true
+}
 nd_count_exact() { # word screenshot [left top right bottom]
     python3 "$here/netdrives-tool.py" count-exact "$artifacts/$2" "$1" "${@:3}"
 }
@@ -569,6 +579,7 @@ nd_no_gvfs_names netdrives-files-signed-in.png
 nd_click_text Netzwerk netdrives-files-network-0.png 0 0 1920 1040
 sleep 4
 screenshot netdrives-files-network.png
+cp "$artifacts/netdrives-files-network.png" "$artifacts/site-shots/network-view-signed-in.png"
 nd_shows Tauschlauf netdrives-files-network.png || fail "the Network view of Files does not show Tauschlaufwerk (netdrives-files-network.png)"
 nd_no_gvfs_names netdrives-files-network.png
 # The Network view lists the places of gvfs's computer:///.
@@ -585,6 +596,7 @@ pass "check 30c: Files on Downloads shows Eigene Dateien and Tauschlaufwerk once
 # --- 30g: the volume monitor stops, crashes and comes back -------------------
 
 log "check 30g: without goldfish-netdrives-volumes Files shows the names of gvfs"
+nd_files_downloads netdrives-monitor-before.png
 # Masked, so that no program starts it again by D-Bus activation meanwhile.
 vm_root "systemctl --user --machine=schule@.host mask --runtime goldfish-netdrives-volumes.service &&
     systemctl --user --machine=schule@.host stop goldfish-netdrives-volumes.service"
@@ -604,9 +616,24 @@ screenshot netdrives-monitor-started.png
 nd_shows Tauschlauf netdrives-monitor-started.png || fail "Files does not show Tauschlaufwerk again (netdrives-monitor-started.png)"
 nd_no_gvfs_names netdrives-monitor-started.png
 nd_expect_places netdrives-places-started.json "Eigene Dateien" "Tauschlaufwerk"
+# What the Network view (gvfsd-computer's computer:///) lists after the
+# monitor came back, in the open window and in a new one.
+nd_computer netdrives-computer-started.txt
+nd_click_text Netzwerk netdrives-monitor-network-0.png 0 0 1920 1040
+sleep 4
+screenshot netdrives-monitor-network.png
+nd_gvfs_names_shown netdrives-monitor-network.png &&
+    echo "NOTE: the open Network view still lists the drives as gvfs names them after the monitor came back (netdrives-monitor-network.png)"
+nd_files_downloads netdrives-monitor-new-window.png
+nd_click_text Netzwerk netdrives-monitor-network-new-0.png 0 0 1920 1040
+sleep 4
+screenshot netdrives-monitor-network-new.png
+nd_gvfs_names_shown netdrives-monitor-network-new.png &&
+    echo "NOTE: a new Network view lists the drives as gvfs names them after the monitor came back (netdrives-monitor-network-new.png)"
 pass "check 30g: goldfish-netdrives-volumes stopped: Files (still open) shows the drives as gvfs names them; started again: goldfish-netdrives hands it the drives again and Files shows their names (netdrives-monitor-stopped.png, netdrives-monitor-started.png)"
 
 log "check 30g: goldfish-netdrives-volumes killed"
+nd_files_downloads netdrives-monitor-before-kill.png
 pid=$(vm_root "systemctl --user --machine=schule@.host show --value --property=MainPID goldfish-netdrives-volumes.service")
 vm_root "kill -KILL ${pid}"
 for _ in $(seq 20); do
@@ -665,6 +692,9 @@ grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" && fail "goldfish-netdrives-volumes
 grep -q "Tauschlaufwerk" <<< "$(nd_state)" && fail "the panel's menu still lists Tauschlaufwerk: $(nd_state)"
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
 sleep 2
+nd_computer netdrives-computer-unmounted.txt
+grep -q "display-name=Tauschlaufwerk" "$artifacts/netdrives-computer-unmounted.txt" &&
+    echo "NOTE: computer:/// still lists Tauschlaufwerk after it was unmounted (netdrives-computer-unmounted.txt)"
 pass "check 30h: 'Aushängen' in Files' sidebar with a file open asked 'Trotzdem aushängen'; cancelled, the drive stayed; then unmounted: gone from Files, from goldfish-netdrives-volumes and from the panel's menu, Eigene Dateien stays (netdrives-unmount-busy.png, netdrives-unmounted.png)"
 
 # --- 30d: signing out ---------------------------------------------------------
@@ -719,6 +749,13 @@ pass "check 30d: 'Abmelden' unmounted the drive, goldfish-netdrives-volumes name
 
 log "check 30d: nothing of the drives in Files after signing out"
 nd_files_downloads netdrives-files-guest.png
+nd_computer netdrives-computer-guest.txt
+grep -q -i "target-uri=.*schulserver" "$artifacts/netdrives-computer-guest.txt" &&
+    echo "NOTE: computer:/// (the Network view) still lists a drive after signing out (netdrives-computer-guest.txt)"
+nd_click_text Netzwerk netdrives-files-guest-network-0.png 0 0 1920 1040
+sleep 4
+screenshot netdrives-files-guest-network.png
+cp "$artifacts/netdrives-files-guest-network.png" "$artifacts/site-shots/network-view-guest.png"
 cp "$artifacts/netdrives-files-guest.png" "$artifacts/site-shots/files-sidebar-guest.png"
 nd_shows Eigene netdrives-files-guest.png && fail "Files shows Eigene Dateien after signing out (netdrives-files-guest.png)"
 nd_shows Tauschlauf netdrives-files-guest.png && fail "Files shows Tauschlaufwerk after signing out (netdrives-files-guest.png)"
