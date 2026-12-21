@@ -383,6 +383,17 @@ insecure = true
         sudo ln -s /dev/null "$deploy/etc/systemd/system/$unit"
         sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy/etc/systemd/system/$unit"
     done
+    # r12-01 and r12-02 follow IMAGE:latest of school.env (channel stable):
+    # goldfish-update.service (its timer or the catch-up of the check after
+    # boot) could stage the published image, which their restarts would boot
+    # instead of the image under test. Only their download is replaced; r12-03
+    # follows the test's registry, and its update is the subject of check 6.
+    if [ "$vm" != old ]; then
+        put_file "$deploy/etc/systemd/system/goldfish-update.service.d/90-vm-test.conf" 0644 systemd_unit_file_t "[Service]
+ExecStart=
+ExecStart=/usr/bin/echo 'VM test: no system image download, the VM keeps the image under test'
+"
+    fi
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish

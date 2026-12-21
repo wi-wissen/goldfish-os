@@ -252,6 +252,19 @@ for vm in server device second fresh; do
         sudo ln -s /dev/null "$deploy/etc/systemd/system/$unit"
         sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy/etc/systemd/system/$unit"
     done
+    # No system image download: the VMs follow IMAGE:latest of school.env
+    # (channel stable), and goldfish-update.service (its timer, the catch-up
+    # of the check after boot, "Update jetzt laden" of S5) would stage the
+    # published image, which the next restart boots instead of the image
+    # under test (run 50751547206 attempt 2: r12-03 staged :latest 437 s
+    # after boot, and the restart of look check 4 booted 2026.12.20.1, without
+    # wallpapers.json). Only the download is replaced: the service still
+    # starts and succeeds, with the report to the school server before it,
+    # and the check without download (goldfish-update-check) runs unchanged.
+    put_file "$deploy/etc/systemd/system/goldfish-update.service.d/90-vm-test.conf" 0644 systemd_unit_file_t "[Service]
+ExecStart=
+ExecStart=/usr/bin/echo 'VM test: no system image download, the VM keeps the image under test'
+"
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish
