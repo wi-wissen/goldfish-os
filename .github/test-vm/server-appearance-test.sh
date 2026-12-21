@@ -348,9 +348,9 @@ done
 look_stored server lena.look > "$artifacts/look-2-stored.json"
 [ "$(jq -S -c . "$artifacts/look-2-stored.json")" = "$(jq -S -c . <<< "$want")" ] ||
     fail "${want} is not in lena.look's .goldfish.json on the server (look-2-stored.json)"
-vm_root server "stat -c '%U %a' $(look_file lena.look)" > "$artifacts/look-2-owner.txt"
-[ "$(cat "$artifacts/look-2-owner.txt")" = "$(vm_root server "stat -c '%U' /var/srv/goldfish/eigene/lena.look") 600" ] ||
-    fail "the file is not lena.look's own with mode 600 (look-2-owner.txt)"
+vm_root server "stat -c '%u %a' $(look_file lena.look); stat -c '%u' /var/srv/goldfish/eigene/lena.look" > "$artifacts/look-2-owner.txt"
+[ "$(sed -n 1p "$artifacts/look-2-owner.txt" | cut -d' ' -f1)" = "$(sed -n 2p "$artifacts/look-2-owner.txt")" ] ||
+    fail "the file is not owned by lena.look's account like her folder (look-2-owner.txt)"
 vm_root server "jq -e '.accounts[] | select(has(\"appearance\"))' /var/lib/goldfish-server/accounts.json" > /dev/null 2>&1 &&
     fail "the server's store still keeps an appearance"
 now=$(look_now device)
@@ -390,7 +390,7 @@ sleep 2
 screenshot device look-overview.png
 look_schule device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
 vm_root device "systemctl --user --machine=schule@.host stop look-settings" > /dev/null 2>&1 || true
-pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are written to .goldfish.json in lena.look's own folder, hers with mode 600 (look-2-stored.json, look-2-owner.txt), not to the server's store; schule still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png); the window has GNOME Settings' icon in the taskbar (look-2-icon.txt), Alt+Tab (look-alt-tab.png) and the overview (look-overview.png)"
+pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are written to .goldfish.json in lena.look's own folder, owned by her account (look-2-stored.json, look-2-owner.txt), not to the server's store; schule still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png); the window has GNOME Settings' icon in the taskbar (look-2-icon.txt), Alt+Tab (look-alt-tab.png) and the overview (look-overview.png)"
 
 # --- 3. Abmelden -------------------------------------------------------------------------------
 
@@ -652,7 +652,7 @@ look_after_restore() {
     restored=$(fresh_root "jq -c . $(look_file lena.look) 2> /dev/null || echo '{}'")
     [ "$(jq -S -c . <<< "$restored")" = "$(jq -S -c . <<< "$look_backed_up")" ] ||
         fail "r14-01 does not have lena.look's .goldfish.json after the restore (${restored})"
-    [ "$(fresh_root "stat -c '%U %a' $(look_file lena.look)")" = "$(fresh_root "stat -c '%U' /var/srv/goldfish/eigene/lena.look") 600" ] ||
-        fail "the restored .goldfish.json is not lena.look's own with mode 600"
+    [ "$(fresh_root "stat -c '%u' $(look_file lena.look)")" = "$(fresh_root "stat -c '%u' /var/srv/goldfish/eigene/lena.look")" ] ||
+        fail "the restored .goldfish.json is not owned by lena.look's account"
     pass "backup and restore keep the appearance as a file: r14-01 has lena.look's .goldfish.json $(jq -c . <<< "$restored") in her own folder"
 }

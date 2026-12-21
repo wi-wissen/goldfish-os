@@ -112,12 +112,14 @@ def signed_out():
     end_permission()
 
 
-def drives(answer, address):
+def drives(answer, address, username):
+    """The drives the server named; the own folder (the share named like
+    USERNAME) marked "personal"."""
     result = []
     for d in answer.get("drives", []):
         if isinstance(d, dict) and d.get("share"):
             drive = {"name": str(d.get("name", ""))[:60], "url": f"smb://{address}/{d['share']}"}
-            if d["share"] == answer.get("username"):
+            if username and d["share"] == username:
                 drive["personal"] = True
             result.append(drive)
     return result
@@ -144,7 +146,7 @@ def handle(request):
             keep_session({"session": answer["session"], "state": answer.get("state"), **person(answer)})
             if answer.get("state") == "change":
                 return {"result": "change", **person(answer)}
-            return {"result": "ok", **person(answer), "drives": drives(answer, address),
+            return {"result": "ok", **person(answer), "drives": drives(answer, address, answer.get("username")),
                     "classroom": classroom_permission(answer["session"], answer.get("role"))}
         if status == 423:
             return {"result": "locked", "seconds": answer.get("seconds", 300)}
@@ -161,7 +163,7 @@ def handle(request):
             keep_session(dict(session, state="active"))
             classroom = command == "set_password" and classroom_permission(session["session"], session.get("role"))
             return {"result": "ok", **{k: session.get(k, "") for k in ("username", "display_name", "role")},
-                    "drives": drives(answer, address),
+                    "drives": drives(answer, address, session.get("username")),
                     "classroom": bool(classroom or (gsc and gsc.holds_permission()))}
         if status == 400:
             return {"result": "weak", "message": answer.get("message", "")}
