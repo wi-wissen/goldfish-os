@@ -401,13 +401,21 @@ vm_root device "test -e /run/goldfish-classroom/power && ss -ltn | grep -q ':471
 # The power command right after the desktop appears, before GNOME Shell owns
 # org.freedesktop.Notifications: the notice is retried and must still show.
 s5_no_staged device || fail "an image staged on r12-02 could not be dropped before the early switch-off"
-s5_early_ok=
-for _ in $(seq 45); do
-    s5_admin '{"command": "power", "action": "poweroff", "names": ["r12-02"]}' > "$artifacts/s5-7-early-poweroff.json" 2>&1 || true
-    jq -e '.results["r12-02"] == "ok"' "$artifacts/s5-7-early-poweroff.json" > /dev/null 2>&1 && { s5_early_ok=yes; break; }
+# The precondition of any power command: the server reaches r12-02 on port 47100.
+s5_early_reach=
+for _ in $(seq 60); do
+    vm_root server "timeout 3 bash -c 'exec 3<>/dev/tcp/${ip[device]}/47100'" > /dev/null 2>&1 && { s5_early_reach=yes; break; }
     sleep 2
 done
-[ -n "$s5_early_ok" ] || fail "the server could not switch off the teacher PC right after its desktop appeared (s5-7-early-poweroff.json)"
+[ -n "$s5_early_reach" ] || fail "the server does not reach r12-02 on port 47100 after its restart (s5-7-early-poweroff.json)"
+if s5_as_schule device "busctl --user status org.freedesktop.Notifications" > /dev/null 2>&1; then
+    echo "early power command: the Shell already owned org.freedesktop.Notifications" > "$artifacts/s5-7-early-poweroff.json"
+else
+    echo "early power command: the Shell did not own org.freedesktop.Notifications yet" > "$artifacts/s5-7-early-poweroff.json"
+fi
+s5_admin '{"command": "power", "action": "poweroff", "names": ["r12-02"]}' >> "$artifacts/s5-7-early-poweroff.json"
+tail -n 1 "$artifacts/s5-7-early-poweroff.json" | jq -e '.results["r12-02"] == "ok"' > /dev/null ||
+    fail "the server could not switch off the teacher PC right after its desktop appeared (s5-7-early-poweroff.json)"
 s5_wait_notifications device
 sleep 3
 s5_wake device
