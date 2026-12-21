@@ -107,6 +107,7 @@ class SignIn(Base):
         status, done = self.call("/v1/account/password", session=answer["session"], new_password="geheim-123")
         self.assertEqual(status, 200)
         self.assertEqual([d["share"] for d in done["drives"]], ["paula.beispiel", "7a", "schule"])
+        self.assertEqual([d["name"] for d in done["drives"]][0::2], ["Persönlicher Ordner", "Schule"])
         self.assertEqual([a["username"] for a in self.store.samba_users()], ["paula.beispiel"])
         status, _ = self.call("/v1/account/signin", username="paula.beispiel", password=first)
         self.assertEqual(status, 403)          # the first password does not work a second time
