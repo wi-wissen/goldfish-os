@@ -139,14 +139,24 @@ print(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 1))
 EOF
 }
 heads_check() { # taskbar|dock
-    local seen start top2
+    local seen start top2 middle
     seen=$(monitors_seen)
     echo "monitors: ${seen}"
     [ "$seen" = 2 ] || fail "GNOME does not see two monitors (${seen})"
+    # A window on the first monitor only: the two screenshots must differ
+    # there, or both show the same head.
+    in_session "goldfish-test-files-heads-$1" nautilus --new-window /var/home/schule/Downloads
+    sleep 6
     wake_screen
     screenshot "layout-two-monitors-$1-1.png"
     screenshot_head2 "layout-two-monitors-$1-2.png"
+    as_schule "nautilus --quit" || true
+    middle=$(part_diff "layout-two-monitors-$1-1.png" "layout-two-monitors-$1-2.png" 300 100 1620 900)
+    echo "the two monitors' middles differ by ${middle} (a Files window on the first only)"
+    python3 -c "import sys; sys.exit(float(sys.argv[1]) < 10)" "$middle" ||
+        fail "the screenshots of the two monitors do not differ where the Files window is (${middle}; layout-two-monitors-$1-*.png)"
     if [ "$1" = taskbar ]; then
+        clock_in "layout-two-monitors-taskbar-1.png" bottom || fail "the first monitor's taskbar has no clock (layout-two-monitors-taskbar-1.png)"
         # As Windows 11: a taskbar on each monitor with the start button and the clock.
         clock_in "layout-two-monitors-taskbar-2.png" bottom || fail "the second monitor's taskbar has no clock (layout-two-monitors-taskbar-2.png)"
         start=$(part_diff layout-two-monitors-taskbar-1.png layout-two-monitors-taskbar-2.png 0 1032 48 1080)

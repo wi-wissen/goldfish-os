@@ -885,9 +885,15 @@ def run(services):
         # --- Sign in at the school server --------------------------------------
 
         def ask_server(self, request, done):
-            """REQUEST to the sign-in helper in a thread, DONE(answer) here."""
+            """REQUEST to the sign-in helper in a thread, DONE(answer) here. A
+            wallpaper the helper changed is shown at once."""
             def work():
                 answer = session_call(request)
+                if looks is not None:
+                    try:
+                        looks.notify_account_db(Gio, GLib, answer)
+                    except GLib.Error as error:
+                        log(f"wallpaper not shown at once: {error.message}")
                 GLib.idle_add(lambda: (done(answer), GLib.SOURCE_REMOVE)[1])
             threading.Thread(target=work, daemon=True).start()
 

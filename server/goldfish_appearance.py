@@ -20,8 +20,10 @@ style, accent colour and speeds in the session's own settings (the dconf
 user database, which the reset at boot deletes), notices every change of
 them and stores it on the server; the wallpaper is applied by the device's
 sign-in helper (server/goldfish-server-session) as a dconf system
-database. The layout goes into the same database, switched in the
-running session by LayoutSwitch; without one the device's layout holds.
+database, which the session's programs read again once
+notify_account_db() tells them. The layout goes into the same database,
+switched in the running session by LayoutSwitch; without one the
+device's layout holds.
 At the sign-out all go back to the school's and the device's defaults.
 """
 
@@ -95,6 +97,37 @@ COVER_BUS = ("org.gnome.Shell", "/io/github/wi_wissen/GoldfishOS/DesktopStart",
              "io.github.wi_wissen.GoldfishOS.DesktopStart1")
 ACTIVE, ERROR, DEACTIVATING, ACTIVATING = 1, 3, 7, 8
 SWITCH_TIMEOUT = 15   # s to wait for each of the two steps
+WALLPAPER_SCHEMA, WALLPAPER_PATH = "org.gnome.desktop.background", "/org/gnome/desktop/background/"
+WALLPAPER_KEYS = ("picture-uri", "picture-uri-dark")
+
+
+def poke(Gio, GLib, bus, values):
+    """Makes the session's programs read the keys VALUES (dconf path:
+    GLib.Variant) again. A new system database ("dconf update") only tells
+    them that writability may have changed, not that values did: GNOME
+    Shell would neither show a new wallpaper nor notice a new list of
+    extensions. A change of the same keys in the session's own database
+    does: each key is written there and reset at once (dconf's writer
+    ignores a change that changes nothing, hence both). A locked key keeps
+    the system databases' value throughout; for the others VALUES should be
+    the value they get, which stays after the reset."""
+    reset = dict.fromkeys(values)
+    for changes in (values, reset):
+        data = GLib.Variant("a{smv}", changes).get_data_as_bytes().get_data()
+        bus.call_sync(*USER_DB_BUS, "Change", GLib.Variant("(ay)", (data,)),
+                      None, Gio.DBusCallFlags.NONE, 5000, None)
+
+
+def notify_account_db(Gio, GLib, answer):
+    """After an ANSWER of the sign-in helper that changed the wallpaper of
+    the database goldfish-account ("account_db": ["50-account", ...]): the
+    session shows it at once. The layout's keys ("60-layout") are
+    LayoutSwitch's."""
+    if "50-account" not in (answer.get("account_db") or ()):
+        return
+    settings = Gio.Settings.new(WALLPAPER_SCHEMA)
+    poke(Gio, GLib, Gio.bus_get_sync(Gio.BusType.SESSION, None),
+         {f"{WALLPAPER_PATH}{key}": settings.get_value(key) for key in WALLPAPER_KEYS})
 
 
 class LayoutSwitch:
@@ -173,32 +206,27 @@ class LayoutSwitch:
         self.notify(bus)
 
     def notify(self, bus):
-        """Makes the session's programs read the layout's keys again. A new
-        system database ("dconf update") only tells them that writability
-        may have changed, not that values did, so GNOME Shell would not
-        notice its new list of extensions. A change of the same keys in the
-        account's own database does: each key is written there and reset
-        at once (locked keys keep the system databases' value throughout;
-        the others get the layout's value, which stays after the reset)."""
+        """Makes the session's programs read the layouts' keys again (poke),
+        with the target layout's values."""
         values = {}
         for name in config.LAYOUTS:
             for path, text in config.layout_values(name):
                 if name == (self.target or name) or path not in values:
                     values[path] = text
-        written, reset = {}, {}
+        variants = {}
         for path, text in values.items():
             try:
-                written[path] = self.GLib.Variant.parse(None, text, None, None)
+                variants[path] = self.GLib.Variant.parse(None, text, None, None)
             except self.GLib.Error:
                 continue
-            reset[path] = None
-        for changes in (written, reset):
-            data = self.GLib.Variant("a{smv}", changes).get_data_as_bytes().get_data()
-            bus.call_sync(*USER_DB_BUS, "Change", self.GLib.Variant("(ay)", (data,)),
-                          None, self.Gio.DBusCallFlags.NONE, 5000, None)
+        poke(self.Gio, self.GLib, bus, variants)
 
     def switch(self, layout):
         started = time.monotonic()
+        marks = []
+
+        def mark(what):
+            marks.append(f"{what} {time.monotonic() - started:.2f}")
         target = layout or config.booted_layout()
         self.target = target
         own = {name: set(config.layout_extensions(name)) for name in config.LAYOUTS}
@@ -215,21 +243,26 @@ class LayoutSwitch:
             self.log(f"desktop layout {target}: already shown")
             return
         self.cover(bus, "Cover")
+        mark("covered")
         try:
             self.helper(bus, layout, "off")
+            mark("first step")
             states = self.wait(bus, gone, lambda s: not any(s[u] in (ACTIVE, ACTIVATING, DEACTIVATING)
                                                             for u in gone))
+            mark("old off")
             still = [u for u in gone if states[u] in (ACTIVE, ACTIVATING, DEACTIVATING)]
             if still:
                 raise RuntimeError(f"still on after the first step: {', '.join(sorted(still))}")
             self.helper(bus, layout, "on")
+            mark("second step")
             states = self.wait(bus, wanted, lambda s: all(s[u] in (ACTIVE, ERROR) for u in wanted))
+            mark("new on")
         finally:
             self.cover(bus, "Uncover")
         failed = [f"{u} ({states[u]})" for u in sorted(wanted) if states[u] != ACTIVE]
         if failed:
             raise RuntimeError(f"not on after the second step: {', '.join(failed)}")
-        self.log(f"desktop layout {target}: switched in {time.monotonic() - started:.1f} s")
+        self.log(f"desktop layout {target}: switched in {time.monotonic() - started:.2f} s ({', '.join(marks)})")
 
 
 class AccountAppearance:

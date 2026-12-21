@@ -31,7 +31,9 @@ Each answer: {"result": "ok" | "change" | "wrong" | "locked" | "weak" |
 "refused" | "signed_out" | "unreachable" | "not_paired" | "error", ...}.
 "ok" and "change" carry "username", "display_name", "role"; "ok" after a
 sign-in or a set password also "drives": [{"name", "url"}] (smb:// at the
-paired server's address) and "appearance".
+paired server's address) and "appearance". An answer after which files of
+the database goldfish-account changed names them: "account_db": ["50-account",
+"60-layout"].
 
 Darstellung (the person's appearance, stored with the account on the
 server): style, accent colour and pointer speeds are applied by Meine
@@ -160,6 +162,14 @@ def apply_wallpaper(appearance):
     update_account_db("50-account", text)
 
 
+# The files of goldfish-account that changed during the current request:
+# the answer names them ("account_db"), as "dconf update" only tells the
+# session's programs that writability may have changed, not that values
+# did. Meine Dateien then makes them read the changed keys again
+# (goldfish_appearance.notify_account_db, LayoutSwitch.notify).
+changed_account_db = set()
+
+
 def update_account_db(name, text):
     """Writes the file NAME of the database goldfish-account (TEXT None:
     removes it) and recompiles the database if it changed."""
@@ -183,6 +193,7 @@ def update_account_db(name, text):
                             check=False)
     if result.returncode != 0:
         print(f"{name} not applied: {result.stderr.strip()}", file=sys.stderr)
+    changed_account_db.add(name)
 
 
 def apply_layout(layout, phase):
@@ -328,6 +339,7 @@ def main():
             request = json.loads(line)
             if not isinstance(request, dict):
                 raise ValueError("not an object")
+            changed_account_db.clear()
             answer = handle(request)
         except ValueError:
             answer = {"result": "error", "message": "bad request"}
@@ -336,6 +348,8 @@ def main():
         except (OSError, gs.ServerError) as error:
             print(f"school server not reached: {error}", file=sys.stderr)
             answer = {"result": "unreachable"}
+        if changed_account_db:
+            answer["account_db"] = sorted(changed_account_db)
         if answer.get("result") not in ("ok", "change"):
             print(f"{request.get('command', '?') if isinstance(request, dict) else '?'}: {answer['result']}",
                   file=sys.stderr)
