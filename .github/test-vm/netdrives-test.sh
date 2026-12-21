@@ -116,7 +116,7 @@ vm_root "echo '10.0.2.2 schulserver' >> /etc/hosts"
 nd_config='{"version": 1, "services": [
   {"name": "Schulserver", "domain": "GOLDTEST", "drives": [
     {"name": "Eigene Dateien", "url": "smb://Schulserver/{user}$"},
-    {"name": "Tauschlaufwerk", "url": "smb://Schulserver/tausch"}]},
+    {"name": "Tausch", "url": "smb://Schulserver/tausch"}]},
   {"name": "Schulcloud", "drives": [
     {"name": "Cloud {user}", "url": "dav://SchulServer:8088/dav/{user}/"}]}
 ]}'
@@ -463,21 +463,21 @@ grep -q "'signed-in': <true>" "$artifacts/netdrives-state-smb.txt" || {
 mounts=$(nd_mounts)
 echo "$mounts"
 grep -q -F "smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$/" <<< "$mounts" || fail "Eigene Dateien is not mounted"
-grep -q -F "smb://GOLDTEST;${nd_user}@schulserver/tausch/" <<< "$mounts" || fail "Tauschlaufwerk is not mounted"
+grep -q -F "smb://GOLDTEST;${nd_user}@schulserver/tausch/" <<< "$mounts" || fail "Tausch is not mounted"
 nd_vols=$(nd_volumes)
 echo "goldfish-netdrives-volumes: ${nd_vols}"
 for want in "('Eigene Dateien', 'smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$')" \
-    "('Tauschlaufwerk', 'smb://GOLDTEST;${nd_user}@schulserver/tausch')"; do
+    "('Tausch', 'smb://GOLDTEST;${nd_user}@schulserver/tausch')"; do
     grep -q -F "$want" <<< "$nd_vols" || fail "goldfish-netdrives-volumes does not name ${want}: ${nd_vols}"
 done
-nd_expect_places netdrives-places-smb.json "Eigene Dateien" "Tauschlaufwerk"
+nd_expect_places netdrives-places-smb.json "Eigene Dateien" "Tausch"
 sleep 3
 screenshot netdrives-signed-in.png
 nd_shows max netdrives-signed-in.png 1100 1032 1920 1080 || echo "note: OCR did not read ${nd_user} on netdrives-signed-in.png"
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-signed-in.png" green ||
     fail "the taskbar does not show the green dot (netdrives-signed-in.png)"
 nd_shows Melde netdrives-signed-in.png && fail "the window is still open after signing in"
-pass "check 30c: signed in as ${nd_user}: Eigene Dateien and Tauschlaufwerk are mounted, the window closed, the taskbar shows the green dot and the name (netdrives-signed-in.png)"
+pass "check 30c: signed in as ${nd_user}: Eigene Dateien and Tausch are mounted, the window closed, the taskbar shows the green dot and the name (netdrives-signed-in.png)"
 alias=""
 for _ in $(seq 12); do
     alias=$(nd_localsend_alias)
@@ -496,8 +496,8 @@ as_schule "echo 'Von Goldfish OS' > '${home_path}/von-goldfish.txt'"
 [ "$(sudo cat "$nd_srv/home/von-goldfish.txt")" = "Von Goldfish OS" ] || fail "the file written through the mount is not on the server"
 tausch_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/tausch/")
 as_schule "cp '${home_path}/von-goldfish.txt' '${tausch_path}/'"
-sudo test -f "$nd_srv/tausch/von-goldfish.txt" || fail "the file copied to Tauschlaufwerk is not on the server"
-pass "check 30c: files written in ${home_path} and copied to Tauschlaufwerk are on the server"
+sudo test -f "$nd_srv/tausch/von-goldfish.txt" || fail "the file copied to Tausch is not on the server"
+pass "check 30c: files written in ${home_path} and copied to Tausch are on the server"
 
 log "check 30c: the LibreOffice Flatpak saves a document to the drive"
 nd_lo_start
@@ -507,13 +507,9 @@ grep -q "read back: Gespeichert auf dem Schulserver" "$artifacts/netdrives-lo-sm
     fail "LibreOffice could not save to and read from the Samba drive (netdrives-lo-smb.txt)"
 [ "$(sudo unzip -p "$nd_srv/home/Brief aus LibreOffice.odt" mimetype)" = application/vnd.oasis.opendocument.text ] ||
     fail "the document saved by LibreOffice is not an OpenDocument text on the server"
-# In the Save As dialog OCR looks for "Tauschlauf": the LibreOffice
-# Flatpak's own GTK 3 dialog has a narrow sidebar and cuts the name
-# ("Tauschlaufwe…"). Files opens wider for schule (window-state
-# initial-size), so there the full names are asserted.
-# The drives in LibreOffice's Save As dialog: the file dialog of the
-# portal, which is Files (xdg-desktop-portal-gnome), each drive once under
-# its name.
+# The drives in LibreOffice's Save As dialog (the Flatpak's own GTK 3
+# dialog, whose sidebar the shadowed mounts reach through gvfs), each drive
+# once under its name.
 sleep 3
 press ctrl-shift-s
 sleep 6
@@ -521,14 +517,14 @@ screenshot netdrives-lo-save-dialog.png
 cp "$artifacts/netdrives-lo-save-dialog.png" "$artifacts/site-shots/save-dialog-drives.png"
 as_schule "ps -eo args= | grep -E 'xdg-desktop-portal-gnome|nautilus' | grep -v grep" > "$artifacts/netdrives-lo-save-dialog-ps.txt" 2>&1 || true
 nd_shows Eigene netdrives-lo-save-dialog.png || fail "the Save As dialog does not show Eigene Dateien (netdrives-lo-save-dialog.png)"
-count=$(nd_count Tauschlauf netdrives-lo-save-dialog.png)
-[ "$count" = 1 ] || fail "the Save As dialog shows Tauschlaufwerk ${count} times, not once (netdrives-lo-save-dialog.png)"
+count=$(nd_count Tausch netdrives-lo-save-dialog.png)
+[ "$count" = 1 ] || fail "the Save As dialog shows Tausch ${count} times, not once (netdrives-lo-save-dialog.png)"
 nd_no_gvfs_names netdrives-lo-save-dialog.png
 press esc
 sleep 1
 nd_lo_stop
 pass "check 30c: the LibreOffice Flatpak saved 'Brief aus LibreOffice.odt' to Eigene Dateien (smb:// through GIO/gvfs, as from its file dialog) and read it back; the file on the server is an OpenDocument text (netdrives-lo-smb.txt)"
-pass "check 30c: its Save As dialog shows Eigene Dateien and Tauschlaufwerk once each and no drive as gvfs names it (netdrives-lo-save-dialog.png)"
+pass "check 30c: its Save As dialog shows Eigene Dateien and Tausch once each and no drive as gvfs names it (netdrives-lo-save-dialog.png)"
 
 log "check 30c: no keyring entry, the password nowhere"
 as_schule "secret-tool search --all --unlock server schulserver 2>&1; secret-tool search --all --unlock protocol smb 2>&1" \
@@ -553,9 +549,9 @@ nd_click_text Dateien netdrives-menu-2.png 1100 500 1920 1040
 sleep 8
 screenshot netdrives-files.png
 cp "$artifacts/netdrives-files.png" "$artifacts/site-shots/files-drives.png"
-nd_shows Tauschlauf netdrives-files.png || fail "Files does not show the drive Tauschlaufwerk in its sidebar (netdrives-files.png)"
-[ "$(nd_count_exact Tauschlaufwerk netdrives-files.png)" = 1 ] ||
-    fail "Files' sidebar does not show the name Tauschlaufwerk in full (netdrives-files.png)"
+nd_shows Tausch netdrives-files.png || fail "Files does not show the drive Tausch in its sidebar (netdrives-files.png)"
+[ "$(nd_count_exact Tausch netdrives-files.png)" = 1 ] ||
+    fail "Files' sidebar does not show the name Tausch in full (netdrives-files.png)"
 nd_shows Lesetagebuch netdrives-files.png || fail "Files does not show the content of Eigene Dateien (netdrives-files.png)"
 nd_no_gvfs_names netdrives-files.png
 as_schule "test ! -e ~/.config/gtk-3.0/bookmarks || ! grep -i schulserver ~/.config/gtk-3.0/bookmarks" ||
@@ -565,7 +561,7 @@ pass "check 30c: a click on the indicator opens its menu with the drives, 'Datei
 log "check 30c: Files' sidebar and its Network view show each drive once, under its name"
 nd_files_downloads netdrives-files-signed-in.png
 cp "$artifacts/netdrives-files-signed-in.png" "$artifacts/site-shots/files-sidebar-signed-in.png"
-for drive in Eigene Tauschlauf; do
+for drive in Eigene Tausch; do
     count=$(nd_count "$drive" netdrives-files-signed-in.png)
     [ "$count" = 1 ] || fail "Files on Downloads shows ${drive} ${count} times, not once (netdrives-files-signed-in.png)"
 done
@@ -573,25 +569,25 @@ done
 # and the drive.
 [ "$(nd_count_exact Eigene netdrives-files-signed-in.png)" = 1 ] &&
     [ "$(nd_count_exact Dateien netdrives-files-signed-in.png)" -ge 2 ] &&
-    [ "$(nd_count_exact Tauschlaufwerk netdrives-files-signed-in.png)" = 1 ] ||
-    fail "Files' sidebar does not show 'Eigene Dateien' and 'Tauschlaufwerk' in full (netdrives-files-signed-in.png)"
+    [ "$(nd_count_exact Tausch netdrives-files-signed-in.png)" = 1 ] ||
+    fail "Files' sidebar does not show 'Eigene Dateien' and 'Tausch' in full (netdrives-files-signed-in.png)"
 nd_no_gvfs_names netdrives-files-signed-in.png
 nd_click_text Netzwerk netdrives-files-network-0.png 0 0 1920 1040
 sleep 4
 screenshot netdrives-files-network.png
 cp "$artifacts/netdrives-files-network.png" "$artifacts/site-shots/network-view-signed-in.png"
-nd_shows Tauschlauf netdrives-files-network.png || fail "the Network view of Files does not show Tauschlaufwerk (netdrives-files-network.png)"
+nd_shows Tausch netdrives-files-network.png || fail "the Network view of Files does not show Tausch (netdrives-files-network.png)"
 nd_no_gvfs_names netdrives-files-network.png
 # The Network view lists the places of gvfs's computer:///.
 as_schule "gio list -a standard::display-name computer:///" > "$artifacts/netdrives-computer.txt" 2>&1 || true
 cat "$artifacts/netdrives-computer.txt"
-for drive in "Eigene Dateien" Tauschlaufwerk; do
+for drive in "Eigene Dateien" Tausch; do
     [ "$(grep -c -F "standard::display-name=${drive}" "$artifacts/netdrives-computer.txt")" = 1 ] ||
         fail "computer:/// (the Network view) does not list ${drive} exactly once (netdrives-computer.txt)"
 done
 grep -i "display-name=.*schulserver" "$artifacts/netdrives-computer.txt" &&
     fail "computer:/// (the Network view) lists a drive as gvfs names it (netdrives-computer.txt)"
-pass "check 30c: Files on Downloads shows Eigene Dateien and Tauschlaufwerk once each and in full in its sidebar, its Network view lists them under their names (computer:/// once each), nowhere '… auf schulserver' (netdrives-files-signed-in.png, netdrives-files-network.png, netdrives-places-smb.json)"
+pass "check 30c: Files on Downloads shows Eigene Dateien and Tausch once each and in full in its sidebar, its Network view lists them under their names (computer:/// once each), nowhere '… auf schulserver' (netdrives-files-signed-in.png, netdrives-files-network.png, netdrives-places-smb.json)"
 
 # --- 30g: the volume monitor stops, crashes and comes back -------------------
 
@@ -607,15 +603,15 @@ nd_gvfs_names_shown netdrives-monitor-stopped.png ||
 vm_root "systemctl --user --machine=schule@.host unmask --runtime goldfish-netdrives-volumes.service &&
     systemctl --user --machine=schule@.host start goldfish-netdrives-volumes.service"
 for _ in $(seq 20); do
-    grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" && break
+    grep -q "Tausch" <<< "$(nd_volumes)" && break
     sleep 1
 done
-grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" || fail "goldfish-netdrives did not hand the drives to goldfish-netdrives-volumes again after its start: $(nd_volumes)"
+grep -q "Tausch" <<< "$(nd_volumes)" || fail "goldfish-netdrives did not hand the drives to goldfish-netdrives-volumes again after its start: $(nd_volumes)"
 sleep 3
 screenshot netdrives-monitor-started.png
-nd_shows Tauschlauf netdrives-monitor-started.png || fail "Files does not show Tauschlaufwerk again (netdrives-monitor-started.png)"
+nd_shows Tausch netdrives-monitor-started.png || fail "Files does not show Tausch again (netdrives-monitor-started.png)"
 nd_no_gvfs_names netdrives-monitor-started.png
-nd_expect_places netdrives-places-started.json "Eigene Dateien" "Tauschlaufwerk"
+nd_expect_places netdrives-places-started.json "Eigene Dateien" "Tausch"
 # What the Network view (gvfsd-computer's computer:///) lists after the
 # monitor came back, in the open window and in a new one.
 nd_computer netdrives-computer-started.txt
@@ -639,24 +635,27 @@ vm_root "kill -KILL ${pid}"
 for _ in $(seq 20); do
     sleep 1
     new_pid=$(vm_root "systemctl --user --machine=schule@.host show --value --property=MainPID goldfish-netdrives-volumes.service")
-    [ "$new_pid" != 0 ] && [ "$new_pid" != "$pid" ] && grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" && break
+    [ "$new_pid" != 0 ] && [ "$new_pid" != "$pid" ] && grep -q "Tausch" <<< "$(nd_volumes)" && break
 done
 [ "$new_pid" != 0 ] && [ "$new_pid" != "$pid" ] || fail "goldfish-netdrives-volumes was not restarted after it was killed"
-grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" || fail "the drives were not handed to the restarted goldfish-netdrives-volumes: $(nd_volumes)"
+grep -q "Tausch" <<< "$(nd_volumes)" || fail "the drives were not handed to the restarted goldfish-netdrives-volumes: $(nd_volumes)"
 sleep 3
 screenshot netdrives-monitor-restarted.png
 nd_no_gvfs_names netdrives-monitor-restarted.png
-nd_expect_places netdrives-places-restarted.json "Eigene Dateien" "Tauschlaufwerk"
+nd_expect_places netdrives-places-restarted.json "Eigene Dateien" "Tausch"
 pass "check 30g: killed (PID ${pid}), goldfish-netdrives-volumes is restarted (PID ${new_pid}), gets the drives again, and Files shows their names (netdrives-monitor-restarted.png)"
 
 # --- 30h: unmounting in Files ----------------------------------------------------
 
 log "check 30h: 'Aushängen' in Files' sidebar while a program has a file of the drive open"
-tausch_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/tausch/")
-# Kept open as in check 30d (through gvfs's FUSE path); "sleep 601" marks it.
-as_schule "setsid -f bash -c 'exec 3< \"${tausch_path}/von-goldfish.txt\"; exec sleep 601' < /dev/null > /dev/null 2>&1"
-sleep 3
-vm_root "pgrep -u schule -f 'sleep 601'" || fail "the program that keeps a file of Tauschlaufwerk open did not start"
+# Kept open through GIO, as an app does: gvfs asks about its own handles
+# only (not about a file open through the FUSE path, see check 30d).
+# "sleep(601)" marks the program; its output in netdrives-holder.txt.
+as_schule "setsid -f python3 -I -c 'import sys, time; from gi.repository import Gio; s = Gio.File.new_for_uri(sys.argv[1]).read(None); print(\"open\", flush=True); time.sleep(601)' 'smb://GOLDTEST;${nd_user}@schulserver/tausch/von-goldfish.txt' < /dev/null > /tmp/netdrives-holder.txt 2>&1"
+sleep 4
+vm_root "cat /tmp/netdrives-holder.txt" > "$artifacts/netdrives-holder.txt" 2>&1 || true
+{ vm_root "pgrep -u schule -f 'sleep.601'" && grep -q "^open" "$artifacts/netdrives-holder.txt"; } ||
+    fail "the program that keeps a file of Tausch open did not start (netdrives-holder.txt)"
 nd_files_downloads netdrives-unmount-0.png
 nd_files_rclick() { # word screenshot
     local xy
@@ -665,7 +664,7 @@ nd_files_rclick() { # word screenshot
     sudo python3 "$here/netdrives-tool.py" rclick "$work/qmp.sock" $xy || fail "the right click on '$1' failed"
     sleep 2
 }
-nd_files_rclick Tauschlauf netdrives-unmount-0.png
+nd_files_rclick Tausch netdrives-unmount-0.png
 nd_click_text Aushängen netdrives-unmount-menu.png 0 0 1920 1040
 sleep 5
 screenshot netdrives-unmount-busy.png
@@ -674,42 +673,42 @@ screenshot netdrives-unmount-busy.png
 if nd_shows Trotzdem netdrives-unmount-busy.png; then
     press esc
     sleep 3
-    grep -q -F "/tausch/" <<< "$(nd_mounts)" || fail "Tauschlaufwerk is gone although the question was cancelled"
-    nd_expect_places netdrives-places-busy.json "Eigene Dateien" "Tauschlaufwerk"
+    grep -q -F "/tausch/" <<< "$(nd_mounts)" || fail "Tausch is gone although the question was cancelled"
+    nd_expect_places netdrives-places-busy.json "Eigene Dateien" "Tausch"
 else
-    nd_late_failures+="Files did not ask whether to unmount Tauschlaufwerk anyway with a file open (netdrives-unmount-busy.png); "
+    nd_late_failures+="Files did not ask whether to unmount Tausch anyway with a file open (netdrives-unmount-busy.png); "
     echo "FAILED (reported at the end): no question with a file open (netdrives-unmount-busy.png)"
 fi
-vm_root "pkill -u schule -f 'sleep 601'" || true
+vm_root "pkill -u schule -f 'sleep.601'" || true
 sleep 2
 screenshot netdrives-unmount-1.png
 if grep -q -F "/tausch/" <<< "$(nd_mounts)"; then
-    nd_files_rclick Tauschlauf netdrives-unmount-1.png
+    nd_files_rclick Tausch netdrives-unmount-1.png
     nd_click_text Aushängen netdrives-unmount-menu-2.png 0 0 1920 1040
 fi
 for _ in $(seq 20); do
     grep -q -F "/tausch/" <<< "$(nd_mounts)" || break
     sleep 1
 done
-grep -q -F "/tausch/" <<< "$(nd_mounts)" && fail "Tauschlaufwerk is still mounted after 'Aushängen' in Files"
+grep -q -F "/tausch/" <<< "$(nd_mounts)" && fail "Tausch is still mounted after 'Aushängen' in Files"
 # goldfish-netdrives takes the drive out of the volume monitor when gvfs
 # reports the unmount.
 for _ in $(seq 10); do
-    grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" || break
+    grep -q "Tausch" <<< "$(nd_volumes)" || break
     sleep 1
 done
 sleep 2
 screenshot netdrives-unmounted.png
-nd_shows Tauschlauf netdrives-unmounted.png && fail "Files still shows Tauschlaufwerk after unmounting it (netdrives-unmounted.png)"
+nd_shows Tausch netdrives-unmounted.png && fail "Files still shows Tausch after unmounting it (netdrives-unmounted.png)"
 nd_no_gvfs_names netdrives-unmounted.png
 nd_expect_places netdrives-places-unmounted.json "Eigene Dateien"
-grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" && fail "goldfish-netdrives-volumes still names Tauschlaufwerk: $(nd_volumes)"
-grep -q "Tauschlaufwerk" <<< "$(nd_state)" && fail "the panel's menu still lists Tauschlaufwerk: $(nd_state)"
+grep -q "Tausch" <<< "$(nd_volumes)" && fail "goldfish-netdrives-volumes still names Tausch: $(nd_volumes)"
+grep -q "Tausch" <<< "$(nd_state)" && fail "the panel's menu still lists Tausch: $(nd_state)"
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
 sleep 2
 nd_computer netdrives-computer-unmounted.txt
-grep -q "display-name=Tauschlaufwerk" "$artifacts/netdrives-computer-unmounted.txt" &&
-    echo "NOTE: computer:/// still lists Tauschlaufwerk after it was unmounted (netdrives-computer-unmounted.txt)"
+grep -q "display-name=Tausch" "$artifacts/netdrives-computer-unmounted.txt" &&
+    echo "NOTE: computer:/// still lists Tausch after it was unmounted (netdrives-computer-unmounted.txt)"
 pass "check 30h: 'Aushängen' in Files' sidebar with a file open asked 'Trotzdem aushängen'; cancelled, the drive stayed; then unmounted: gone from Files, from goldfish-netdrives-volumes and from the panel's menu, Eigene Dateien stays (netdrives-unmount-busy.png, netdrives-unmounted.png)"
 
 # --- 30d: signing out ---------------------------------------------------------
@@ -773,7 +772,7 @@ screenshot netdrives-files-guest-network.png
 cp "$artifacts/netdrives-files-guest-network.png" "$artifacts/site-shots/network-view-guest.png"
 cp "$artifacts/netdrives-files-guest.png" "$artifacts/site-shots/files-sidebar-guest.png"
 nd_shows Eigene netdrives-files-guest.png && fail "Files shows Eigene Dateien after signing out (netdrives-files-guest.png)"
-nd_shows Tauschlauf netdrives-files-guest.png && fail "Files shows Tauschlaufwerk after signing out (netdrives-files-guest.png)"
+nd_shows Tausch netdrives-files-guest.png && fail "Files shows Tausch after signing out (netdrives-files-guest.png)"
 nd_no_gvfs_names netdrives-files-guest.png
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
 sleep 2

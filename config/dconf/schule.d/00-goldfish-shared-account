@@ -22,6 +22,6 @@ power-options=[(2, true), (3, true), (4, true), (0, true), (1, false), (5, false
 [org/gnome/nautilus/window-state]
 # Files opens wide enough that its sidebar (a fifth of the window, at least
 # 180 px; Nautilus has no key for its width) shows the network drives'
-# names, such as "Eigene Dateien" or "Tauschlaufwerk", in full beside their
+# names, such as "Eigene Dateien" or "Tausch", in full beside their
 # eject button. Fits a 1366x768 screen; GNOME's default is (890, 550).
 initial-size=(1200, 700)
