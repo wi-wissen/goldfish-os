@@ -11,8 +11,10 @@ service are mounted with GIO/gvfs, the same way Files (Nautilus) mounts a
 network location, with the one username and password. The password is
 handed to gvfs over D-Bus and never saved (Gio.PasswordSave.NEVER), never
 logged and never put on a command line. The drives appear in Files and in
-the file dialogs of the apps; a bookmark with the drive's name is added for
-each and removed again at sign-out.
+the file dialogs of the apps once each, under the drive's name: while
+signed in, this program hands their names and addresses to
+goldfish-netdrives-volumes, a gvfs volume monitor, and empties that list at
+the sign-out (see there).
 
 The panel shows who is signed in through a small GNOME Shell extension
 (goldfish-netdrives@wi-wissen.github.io), which only draws what this program
@@ -91,6 +93,11 @@ MOUNT_TIMEOUT = 40
 CLASSROOM_BUS = "io.github.wi_wissen.GoldfishOS.Classroom"
 CLASSROOM_PATH = "/io/github/wi_wissen/GoldfishOS/Classroom"
 CLASSROOM_INTERFACE = "io.github.wi_wissen.GoldfishOS.Classroom1"
+# The names of the drives in Files (goldfish-netdrives-volumes, a gvfs
+# volume monitor, started by D-Bus activation).
+VOLUMES_BUS = "org.gtk.vfs.GoldfishNetDrivesVolumeMonitor"
+VOLUMES_PATH = "/io/github/wi_wissen/GoldfishOS/NetDrives/Volumes"
+VOLUMES_INTERFACE = "io.github.wi_wissen.GoldfishOS.NetDrives.Volumes1"
 
 DBUS_XML = f"""
 <node>
@@ -246,8 +253,13 @@ def split_username(typed, service, scheme):
 def drive_uri(url, user, domain):
     """The URI gvfs mounts: the configured url with {user} filled in, and the
     username (and for smb the domain) in front of the server, so that the
-    mount belongs to this user."""
+    mount belongs to this user. The server's name in lower case: the volume
+    that names the drive in Files (goldfish-netdrives-volumes) finds its
+    mount only by the exact address, and gvfs keeps a WebDAV server's name
+    as written."""
     scheme, rest = url.split("://", 1)
+    host, slash, path = rest.partition("/")
+    rest = host.lower() + slash + path
     rest = rest.replace("{user}", quote(user, safe=""))
     userinfo = quote(user, safe="")
     if scheme == "smb" and domain:
@@ -549,7 +561,7 @@ def run(services):
             self.services = services
             self.signed_in_as = ""        # the typed username while signed in
             self.mounted = []             # [(drive name, uri)] mounted by this program
-            self.bookmarks = []           # bookmark lines this program added
+            self.published = []           # [(drive name, uri)] the volume monitor names in Files
             self.window = None
             self.busy = False
             self.dbus_ids = []
@@ -632,6 +644,8 @@ def run(services):
             self.monitor = Gio.VolumeMonitor.get()
             self.monitor.connect("mount-removed", lambda *_: self.forget_unmounted())
             self.monitor.connect("mount-added", lambda *_: self.drives_locked and self.disconnect_servers())
+            Gio.bus_watch_name(Gio.BusType.SESSION, VOLUMES_BUS, Gio.BusNameWatcherFlags.NONE,
+                               lambda *_: self.on_volumes_appeared(), None)
             Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
                                       CLASSROOM_BUS, CLASSROOM_PATH, CLASSROOM_INTERFACE, None,
                                       self.on_classroom_proxy)
@@ -848,6 +862,7 @@ def run(services):
 
             def on_result(result):
                 results.append(result)
+                self.publish_drives([(r.drive["name"], r.uri) for r in results if r.kind == "ok"])
                 # A refused password is not tried on the other drives: the
                 # same account would be refused again, and too many failed
                 # tries can lock it. The same for an unreachable server.
@@ -868,7 +883,7 @@ def run(services):
                     return
                 self.signed_in_as = split_username(typed, service, "smb")[0]
                 self.mounted = [(r.drive["name"], r.uri) for r in ok]
-                self.add_bookmarks()
+                self.publish_drives(self.mounted)
                 set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})")
                 log(f"signed in to {service['name']}: {len(ok)} of {len(results) + len(drives)} drive(s)")
                 self.window.close()
@@ -1001,6 +1016,7 @@ def run(services):
 
             def on_result(result):
                 results.append(result)
+                self.publish_drives([(r.drive["name"], r.uri) for r in results if r.kind == "ok"])
                 if result.kind in ("auth", "unreachable") and not any(r.kind == "ok" for r in results):
                     finished()
                     return
@@ -1022,7 +1038,7 @@ def run(services):
                 self.server_role = role
                 self.start_look(answer.get("appearance"))
                 self.mounted = [(r.drive["name"], r.uri) for r in ok]
-                self.add_bookmarks()
+                self.publish_drives(self.mounted)
                 if role == "teacher":
                     teacher_entry(True)
                     classroom_entry(classroom)
@@ -1195,46 +1211,33 @@ def run(services):
             notification.set_priority(Gio.NotificationPriority.HIGH)
             self.send_notification("missing", notification)
 
-        # --- Bookmarks: the drives by name in Files and the file dialogs ------
+        # --- The drives by name in Files and the file dialogs ----------------
 
-        def bookmarks_file(self):
-            return os.path.join(GLib.get_user_config_dir(), "gtk-3.0", "bookmarks")
-
-        def add_bookmarks(self):
-            path = self.bookmarks_file()
-            try:
-                with open(path, encoding="utf-8") as f:
-                    lines = f.read().splitlines()
-            except FileNotFoundError:
-                lines = []
-            except OSError as error:
-                log(f"bookmarks not added: {error.strerror}")
+        def publish_drives(self, drives):
+            """Hands the mounted drives (name, uri) to the volume monitor
+            goldfish-netdrives-volumes, which names them in Files and the
+            file dialogs (it is started by D-Bus activation if need be).
+            Without it, Files shows them under the names of gvfs."""
+            self.published = list(drives)
+            connection = self.get_dbus_connection()
+            if connection is None:
                 return
-            self.bookmarks = [f"{uri} {name}" for name, uri in self.mounted]
-            lines = [line for line in lines if line not in self.bookmarks] + self.bookmarks
-            self.write_bookmarks(path, lines)
 
-        def remove_bookmarks(self):
-            if not self.bookmarks:
-                return
-            path = self.bookmarks_file()
-            try:
-                with open(path, encoding="utf-8") as f:
-                    lines = f.read().splitlines()
-            except OSError:
-                self.bookmarks = []
-                return
-            self.write_bookmarks(path, [line for line in lines if line not in self.bookmarks])
-            self.bookmarks = []
+            def done(source, result):
+                try:
+                    source.call_finish(result)
+                except GLib.Error as error:
+                    log(f"drive names in Files not set: {error.message}")
 
-        def write_bookmarks(self, path, lines):
-            try:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path + ".tmp", "w", encoding="utf-8") as f:
-                    f.write("".join(line + "\n" for line in lines))
-                os.replace(path + ".tmp", path)
-            except OSError as error:
-                log(f"bookmarks not written: {error.strerror}")
+            connection.call(VOLUMES_BUS, VOLUMES_PATH, VOLUMES_INTERFACE, "SetDrives",
+                            GLib.Variant("(a(ss))", (self.published,)), None, Gio.DBusCallFlags.NONE,
+                            10000, None, done)
+
+        def on_volumes_appeared(self):
+            """The volume monitor started again (after a crash): it knows
+            no drives, so they are sent again."""
+            if self.published:
+                self.publish_drives(self.published)
 
         # --- Panel actions ----------------------------------------------------
 
@@ -1269,6 +1272,7 @@ def run(services):
             still = [(n, u) for n, u, m in self.our_mounts() if m is not None]
             if still != self.mounted:
                 self.mounted = still
+                self.publish_drives(still)
                 if not still:
                     self.finish_sign_out()
                 else:
@@ -1342,6 +1346,7 @@ def run(services):
                     return
                 if blocked:
                     self.mounted = [(n, u) for n, u, _d in blocked]
+                    self.publish_drives(self.mounted)
                     log(f"sign-out: {len(blocked)} drive(s) still in use")
                     self.emit_state()
                     self.ask_force(blocked)
@@ -1360,7 +1365,7 @@ def run(services):
 
         def finish_sign_out(self):
             self.mounted = []
-            self.remove_bookmarks()
+            self.publish_drives([])
             if self.server_session:
                 self.server_session = False
                 self.server_role = ""
@@ -1445,7 +1450,7 @@ def run(services):
             signed_in = bool(self.signed_in_as)
 
             def done(count):
-                if self.signed_in_as or self.mounted or self.bookmarks:
+                if self.signed_in_as or self.mounted or self.published:
                     self.finish_sign_out()
                 if signed_in or count:
                     notification = Gio.Notification.new(tr("Network drives were disconnected",
@@ -1457,10 +1462,14 @@ def run(services):
 
         def server_mounts(self):
             """The mounts of the configured servers, also those connected in
-            Files."""
+            Files. Not the names of goldfish-netdrives-volumes (a mount with
+            a volume): unmounting one unmounts the gvfs mount it names,
+            which is in the list itself."""
             hosts = {server_of(d["url"]).lower() for s in self.services for d in s["drives"]}
             found = []
             for mount in self.monitor.get_mounts():
+                if mount.get_volume() is not None:
+                    continue
                 root = mount.get_root()
                 if root.get_uri_scheme() in SCHEMES and (urlsplit(root.get_uri()).hostname or "").lower() in hosts:
                     found.append(mount)
