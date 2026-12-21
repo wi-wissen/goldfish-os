@@ -18,6 +18,11 @@
         Only moves the pointer there.
     netdrives-tool.py scroll QMP-SOCKET X Y NOTCHES
         Moves the pointer there and turns the wheel down NOTCHES notches.
+    netdrives-tool.py hold QMP-SOCKET SECONDS HELD KEY...
+        Holds the key HELD (a QEMU qcode, e.g. alt), presses and releases
+        each KEY (e.g. tab) and releases HELD after SECONDS, as a person
+        holding Alt+Tab. (HMP's "sendkey alt-tab N" waits N ms between
+        every press and release, so Tab comes only after N ms.)
 """
 
 import json
@@ -145,7 +150,43 @@ def qmp_click(path, x, y, press=True, wheel=0):
         events(btn(False))
 
 
+def qmp_hold(path, seconds, held, keys):
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.connect(path)
+        reader = conn.makefile("r")
+        json.loads(reader.readline())  # greeting
+
+        def send(command, arguments=None):
+            message = {"execute": command, **({"arguments": arguments} if arguments else {})}
+            conn.sendall(json.dumps(message).encode() + b"\n")
+            while True:  # skip events up to the answer
+                answer = json.loads(reader.readline())
+                if "return" in answer:
+                    return
+                if "error" in answer:
+                    raise RuntimeError(f"{command}: {answer['error']}")
+
+        def key(name, down):
+            send("input-send-event", {"events": [
+                {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": name}}}]})
+        send("qmp_capabilities")
+        key(held, True)
+        try:
+            time.sleep(0.2)
+            for name in keys:
+                key(name, True)
+                time.sleep(0.1)
+                key(name, False)
+                time.sleep(0.2)
+            time.sleep(seconds)
+        finally:
+            key(held, False)
+
+
 def main():
+    if sys.argv[1] == "hold":
+        qmp_hold(sys.argv[2], float(sys.argv[3]), sys.argv[4], sys.argv[5:])
+        return 0
     if sys.argv[1] in ("click", "move"):
         qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=sys.argv[1] == "click")
         return 0

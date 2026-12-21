@@ -224,12 +224,13 @@ keys_check() { # taskbar|dock
         close_overview
     fi
     sleep 2
-    # Held for four seconds: the switcher stays while the key is down.
-    monitor "sendkey alt-tab 4000"
-    sleep 2
+    # Alt held for five seconds after the Tab: the switcher stays while it is down.
+    sudo python3 "$here/netdrives-tool.py" hold "$work/qmp.sock" 5 alt tab &
+    local holding=$!
+    sleep 2.5
     screenshot "keys-$1-alt-tab.png"
     [ "$(overview_state)" = false ] || fail "Alt+Tab opened GNOME's overview in the layout $1 (keys-$1-alt-tab.png)"
-    sleep 3
+    wait "$holding" || fail "Alt+Tab could not be held through QEMU's QMP"
     switcher=$(part_diff "keys-$1-before.png" "keys-$1-alt-tab.png" 300 300 1620 800)
     echo "Alt+Tab, change of the screen's middle while held: ${switcher}"
     python3 -c "import sys; sys.exit(float(sys.argv[1]) < 3)" "$switcher" ||
