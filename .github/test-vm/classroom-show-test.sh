@@ -355,7 +355,14 @@ for vm in "${vms[@]}"; do
     sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$(dirname "$setup")"
     sudo ln -s /usr/lib/systemd/system/sshd.service "$deploy/etc/systemd/system/multi-user.target.wants/sshd.service"
     sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy/etc/systemd/system/multi-user.target.wants/sshd.service"
-    for unit in goldfish-apps.service goldfish-apps-update.service; do
+    # No system image update either: the VMs follow IMAGE:latest of
+    # school.env (channel stable), and goldfish-update.timer (2 min after
+    # boot plus up to UPDATE_RANDOM_DELAY) could stage the published image,
+    # which the restarts of checks 10 and 12 then boot instead of the image
+    # under test (run 50732949604: r12-03 came back as 2026.12.20.1, without
+    # "Bildschirm zeigen").
+    for unit in goldfish-apps.service goldfish-apps-update.service goldfish-update.service \
+        goldfish-update-check.service; do
         sudo ln -s /dev/null "$deploy/etc/systemd/system/$unit"
         sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy/etc/systemd/system/$unit"
     done
