@@ -53,8 +53,8 @@ PAGE = {
                         "<p>Sign in to <strong>My files</strong> (Meine Dateien) as a teacher. After that the app opens without the admin password. This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>\n<p>The setup is described under <a href=\"{server}classroom/\">Classroom by sign-in</a>.</p>"),
                     "shots": [{
                         "img": "open-signed-in", "src": "klassenraum-lehrerin", "crop": "window",
-                        "alt": ("Die App Klassenraum auf einem Gerät, an dem eine Lehrerin angemeldet ist: ihr Anmeldename steht in der Taskleiste.",
-                                "The app Classroom on a device where a teacher is signed in: the sign-in name is in the taskbar."),
+                        "alt": ("Die App Klassenraum, geöffnet mit der Anmeldung einer Lehrerin: links die Kacheln der Geräte r12-01 und r12-03, rechts die Leiste Alle Geräte.",
+                                "The app Classroom, opened by a teacher's sign-in: at the left the tiles of the devices r12-01 and r12-03, at the right the pane Alle Geräte."),
                         "caption": ("Geöffnet mit der Anmeldung.", "Opened by sign-in."),
                     }],
                 },
@@ -77,8 +77,8 @@ PAGE = {
                         "<p>Click the three dots, or right-click the tile. The menu is for this device only. It has the same actions as the pane <em>All devices</em> (Alle Geräte), plus <em>View</em> (Ansehen), <em>Control</em> (Steuern) and <em>Remove sign</em> (Meldung entfernen).</p>"),
                     "shots": [{
                         "img": "tile-menu", "src": "classroom-tile-menu", "crop": "window",
-                        "alt": ("Das Menü der Kachel r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.",
-                                "The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten."),
+                        "alt": ("Das Menü der Kachel r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke und LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.",
+                                "The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke und LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten."),
                         "caption": ("Das Menü einer Kachel.", "A tile's menu."),
                     }],
                 },
@@ -95,8 +95,8 @@ PAGE = {
                         "<p>Click a tile. The large view shows the whole screen of the device, sharp enough to read.</p>\n<p>At the top are <em>View</em> and <em>Control</em>, the arrows to the previous and next seat, the button <em>Lock</em> (Sperren) for this device and the menu with the other actions. The back arrow returns to the overview.</p>\n<p>With <em>Control</em> the teacher PC works the device's mouse and keyboard. This works only while the device is not locked.</p>"),
                     "shots": [{
                         "img": "view", "src": "classroom-view", "crop": [322, 88, 1276, 856],
-                        "alt": ("Die große Ansicht des Geräts r12-02: oben Ansehen und Steuern, Pfeile und der Knopf Sperren, darunter der Bildschirm des Geräts.",
-                                "The large view of the device r12-02: at the top Ansehen and Steuern, arrows and the button Sperren, below it the device's screen."),
+                        "alt": ("Die große Ansicht des Geräts r12-02: oben Ansehen und Steuern, Pfeile und der Knopf Sperren, darunter der Bildschirm des Geräts mit einem Text in LibreOffice Writer.",
+                                "The large view of the device r12-02: at the top Ansehen and Steuern, arrows and the button Sperren, below it the device's screen with a text in LibreOffice Writer."),
                         "caption": ("Die große Ansicht.", "The large view."),
                     }],
                 },
@@ -106,8 +106,8 @@ PAGE = {
             "id": "all", "eyebrow": ("Alle Geräte", "All devices"),
             "heading": ("Die Leiste <em>Alle Geräte</em>", "The pane <em>All devices</em>"),
             "intro": (
-                "Die Leiste steht rechts neben den Kacheln. Sie gilt für alle Geräte des Raums.",
-                "The pane is at the right of the tiles. It applies to all devices of the room."),
+                "Die Leiste steht rechts neben den Kacheln. Sie gilt für alle Geräte des Raums. Wie das Zeigen geht, steht unter <a href=\"{classroom}show/\">Bildschirm zeigen</a>.",
+                "The pane is at the right of the tiles. It applies to all devices of the room. How showing works is under <a href=\"{classroom}show/\">Showing the screen</a>."),
             "steps": [
                 {
                     "id": "lock", "title": ("Sperren", "Lock"),
@@ -122,40 +122,22 @@ PAGE = {
                     }],
                 },
                 {
-                    "id": "show", "title": ("Zeigen", "Show"),
-                    "text": (
-                        "<p>Unter <strong>Zeigen als</strong> <em>Vollbild</em> oder <em>Fenster</em> wählen. Dann auf <strong>Bildschirm zeigen</strong> klicken. Alle Geräte zeigen den Bildschirm des Lehrerrechners. Die App wird minimiert.</p>\n<p>Zum Beenden in der Taskleiste auf das orange <strong>Bildschirm wird gezeigt</strong> klicken, dann auf <strong>Zeigen beenden</strong>. Sperren gelten weiter.</p>\n<p>Mehr dazu steht unter <a href=\"{classroom}show/\">Bildschirm zeigen</a>.</p>",
-                        "<p>Choose <em>Full screen</em> (Vollbild) or <em>Window</em> (Fenster) under <strong>Show as</strong> (Zeigen als). Then click <strong>Show screen</strong> (Bildschirm zeigen). All devices show the screen of the teacher PC. The app is minimised.</p>\n<p>To end it, click the orange <strong>The screen is shown</strong> (Bildschirm wird gezeigt) in the taskbar, then <strong>Stop showing</strong> (Zeigen beenden). Blocks stay in force.</p>\n<p>More is under <a href=\"{classroom}show/\">Showing the screen</a>.</p>"),
-                    "shots": [{
-                        "img": "show-indicator-menu", "src": "show-indicator-menu", "crop": [1180, 900, 740, 180],
-                        "alt": ("Die Taskleiste des Lehrerrechners: orange Bildschirm wird gezeigt, darüber das Menü mit Zeigen beenden.",
-                                "The teacher PC's taskbar: the orange Bildschirm wird gezeigt with its menu Zeigen beenden."),
-                        "caption": ("<em>Bildschirm wird gezeigt</em> in der Taskleiste.", "<em>The screen is shown</em> in the taskbar."),
-                    }],
-                },
-                {
                     "id": "signs", "title": ("Meldungen", "Signs"),
                     "text": (
                         "<p>Schüler:innen melden sich mit einem von sieben Zeichen: Frage, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer, Bitte schneller.</p>\n<p>Die Kachel zeigt das Zeichen und die Reihenfolge der Meldungen: <em>1.</em>, <em>2.</em> … Ein Klick auf das Zeichen entfernt die Meldung. <strong>Alle Meldungen entfernen</strong> entfernt alle.</p>",
                         "<p>Pupils raise one of seven signs: Question (Frage), Thumbs up (Daumen hoch), Thumbs down (Daumen runter), Done (Fertig), Break (Pause), Slower, please (Bitte langsamer), Faster, please (Bitte schneller).</p>\n<p>The tile shows the sign and the order of the signs: <em>1.</em>, <em>2.</em> … A click on the sign removes it. <strong>Remove all signs</strong> (Alle Meldungen entfernen) removes all.</p>"),
+                    "shots": [{
+                        "img": "signs-teacher", "src": "classroom-signs", "crop": ["window", 0, 0, 600, 290], "narrow": True,
+                        "alt": ("Die App Klassenraum: Auf der Kachel 02 steht 1. mit dem Zeichen Frage, auf der Kachel 03 steht 2. mit dem Zeichen Fertig.",
+                                "The app Classroom: the tile 02 shows 1. with the sign Question, the tile 03 shows 2. with the sign Done."),
+                        "caption": ("Zwei Meldungen in ihrer Reihenfolge.", "Two signs in their order."),
+                    }],
                 },
                 {
                     "id": "power", "title": ("Gerätesteuerung", "Device control"),
                     "text": (
                         "<p><strong>Alle Geräte einschalten</strong>, <strong>Alle Geräte neu starten</strong> und <strong>Alle Geräte ausschalten</strong> gelten für den ganzen Raum. Vor dem Neustart und dem Ausschalten fragt die App nach. Danach geschieht es sofort. Nicht Gespeichertes geht verloren.</p>\n<p>Ein ausgeschaltetes Gerät behält seine Kachel mit dem Knopf <em>Einschalten</em>. Einschalten geht nur mit Netzwerkkabel und mit Wake-on-LAN in der Firmware des Geräts.</p>",
                         "<p><strong>Switch on all devices</strong> (Alle Geräte einschalten), <strong>Restart all devices</strong> (Alle Geräte neu starten) and <strong>Switch off all devices</strong> (Alle Geräte ausschalten) apply to the whole room. Before a restart and before switching off the app asks. Then it happens at once. Unsaved work is lost.</p>\n<p>A device that is off keeps its tile with the button <em>Switch on</em> (Einschalten). Switching on works only with a network cable and with Wake-on-LAN in the device's firmware.</p>"),
-                },
-                {
-                    "id": "narrow", "title": ("Schmales Fenster", "Narrow window"),
-                    "text": (
-                        "<p>Ist das Fenster schmal oder die Leiste ausgeblendet, stehen dieselben Schalter und Aktionen oben im Menü <strong>Geräte</strong>.</p>",
-                        "<p>If the window is narrow or the pane is hidden, the same switches and actions are in the menu <strong>Devices</strong> (Geräte) at the top.</p>"),
-                    "shots": [{
-                        "img": "menu-narrow", "src": "classroom-menu-narrow", "crop": "window",
-                        "alt": ("Die App Klassenraum in einem schmalen Fenster: Das Menü Geräte ist offen mit den Schaltern Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt, darunter Bildschirm zeigen, Meldungen und Gerätesteuerung.",
-                                "The app Classroom in a narrow window: the menu Geräte is open with the switches Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt, below them showing, signs and device control."),
-                        "caption": ("Das Menü <em>Geräte</em>.", "The menu <em>Devices</em>."),
-                    }],
                 },
             ],
         },
@@ -179,9 +161,9 @@ PAGE = {
                 {
                     "title": ("Internet, Laufwerke, Sticks und Geräte", "Internet, drives, sticks and devices"),
                     "shots": [{
-                        "img": "blocks-quick-settings",
-                        "alt": ("Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
-                                "Pupil device: at the right of the taskbar a white icon each for internet, network drives, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
+                        "img": "blocks-quick-settings", "src": "classroom-blocks-quick-settings", "crop": [1490, 610, 430, 470],
+                        "alt": ("Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke und LocalSend, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke und LocalSend gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
+                                "Pupil device: at the right of the taskbar a white icon each for internet, network drives and LocalSend, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Netzlaufwerke und LocalSend gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
                         "caption": (
                             "Symbole in der Taskleiste, Zeilen in den Schnelleinstellungen.",
                             "Icons in the taskbar, rows in the quick settings."),
@@ -203,12 +185,6 @@ PAGE = {
                         "<p><em>Files</em> does not open a blocked USB stick and does not ask for a password. The block does not apply to the account <code>admin</code>.</p>"),
                 },
                 {
-                    "title": ("Zeigen", "Showing"),
-                    "text": (
-                        "<p>Das Gerät zeigt den Bildschirm des Lehrerrechners. Im Vollbild reagieren Maus und Tastatur nicht. Das Fenster <em>Lehrerrechner</em> steht neben der eigenen Arbeit. Übertragen wird nur das Bild, kein Ton.</p>\n<p>Bilder dazu stehen unter <a href=\"{classroom}show/\">Bildschirm zeigen</a>.</p>",
-                        "<p>The device shows the teacher PC's screen. In full screen mouse and keyboard do not respond. The window <em>Teacher PC</em> (Lehrerrechner) is next to the pupil's own work. Only the picture is sent, no sound.</p>\n<p>Pictures are under <a href=\"{classroom}show/\">Showing the screen</a>.</p>"),
-                },
-                {
                     "title": ("Fernansicht und Fernsteuerung", "Remote view and remote control"),
                     "text": (
                         "<p>Ist eine App Klassenraum mit dem Gerät verbunden, steht in der Taskleiste <em>Fernansicht aktiv</em>. Nur dann nimmt das Gerät Bilder des Bildschirms auf.</p>\n<p>Wird das Gerät gesteuert, wird die Anzeige orange und zeigt <em>Fernsteuerung aktiv</em>. Maus und Tastatur am Gerät funktionieren weiter.</p>",
@@ -216,6 +192,12 @@ PAGE = {
                 },
                 {
                     "title": ("Melden", "Signs"),
+                    "shots": [{
+                        "img": "signs-pupil", "src": "classroom-signs-pupil", "crop": [1380, 680, 540, 400], "narrow": True,
+                        "alt": ("Gerät der Klasse: Das Menü der Anzeige Fernansicht aktiv ist offen. Unter Melden stehen Frage mit Haken, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer und Bitte schneller.",
+                                "Pupil device: the menu of the display Fernansicht aktiv is open. Under Melden are Frage with a check mark, Daumen hoch, Daumen runter, Fertig, Pause, Bitte langsamer and Bitte schneller."),
+                        "caption": ("<em>Melden</em> in der Taskleiste.", "<em>Raise a sign</em> in the taskbar."),
+                    }],
                     "text": (
                         "<p>Auf die Anzeige klicken. Unter <em>Melden</em> stehen die sieben Zeichen. Das gewählte Zeichen hat einen Haken. Ein zweiter Klick nimmt die Meldung zurück. Melden geht nur, solange eine App Klassenraum verbunden ist.</p>",
                         "<p>Click the display. The seven signs are under <em>Raise a sign</em> (Melden). The chosen sign has a check mark. A second click takes it back. Raising a sign works only while an app Classroom is connected.</p>"),
