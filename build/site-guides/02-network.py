@@ -65,10 +65,15 @@ def _internet_hosts():
         if image_host in hosts:
             what = ("Installation über das Netz, Systemupdates", "installation over the network, system updates")
         elif source.lower().startswith("flathub"):
-            what = ("Apps von Flathub, Laufzeiten aller Apps", "apps from Flathub, runtimes of all apps")
+            what = ('Apps von <a href="https://flathub.org/de">Flathub</a>, Laufzeiten aller Apps',
+                    'apps from <a href="https://flathub.org/en">Flathub</a>, runtimes of all apps')
         else:
             names = ", ".join(refs.get(hosts[0], []))
-            what = ("App " + names, "app " + names) if names else ("Apps", "apps")
+            if "flatpark" in hosts[0]:
+                what = ('Apps von <a href="https://flatpark.org/">FlatPark</a>' + (": " + names if names else ""),
+                        'apps from <a href="https://flatpark.org/">FlatPark</a>' + (": " + names if names else ""))
+            else:
+                what = ("App " + names, "app " + names) if names else ("Apps", "apps")
         rows.append([_code(hosts), ("Jedes Gerät, Installer, Zwischenspeicher", "every device, installer, cache"), what])
     missing = [h for h in [image_host, *refs] if h not in seen]
     if missing:
