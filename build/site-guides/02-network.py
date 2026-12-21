@@ -70,10 +70,8 @@ def _internet_hosts():
         else:
             names = ", ".join(refs.get(hosts[0], []))
             if "flatpark" in hosts[0]:
-                what = ('Apps von <a href="https://flatpark.org/">FlatPark</a>, einer Sammlung, die auch mit KI '
-                        'entwickelte Apps aufnimmt' + ("; derzeit " + names if names else ""),
-                        'apps from <a href="https://flatpark.org/">FlatPark</a>, a collection that also takes apps '
-                        'developed with AI' + ("; at present " + names if names else ""))
+                what = ('Apps von <a href="https://flatpark.org/">FlatPark</a>' + (", derzeit " + names if names else ""),
+                        'apps from <a href="https://flatpark.org/">FlatPark</a>' + (", at present " + names if names else ""))
             else:
                 what = ("App " + names, "app " + names) if names else ("Apps", "apps")
         rows.append([_code(hosts), ("Jedes Gerät, Installer, Zwischenspeicher", "every device, installer, cache"), what])
