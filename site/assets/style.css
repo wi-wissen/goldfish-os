@@ -710,6 +710,17 @@ section[id] {
   color: #c4cde0;
 }
 
+/* On a phone the captions wrap: the counter gets its own line and the caption
+   keeps the room of three lines, so the picture does not jump between steps. */
+@media (max-width: 30rem) {
+  .lightbox-figure figcaption {
+    min-height: 4.8em;
+  }
+  .lightbox-count {
+    display: block;
+  }
+}
+
 .lightbox button {
   position: fixed;
   display: grid;
