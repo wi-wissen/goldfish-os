@@ -39,21 +39,21 @@ state_file=/var/lib/goldfish/update-state.json
 # "downloading"); removed when the run ends.
 phase_file=/run/goldfish/update-phase
 school_env=/usr/share/goldfish/school.env
-# Optional, machine-local: an image reference that replaces IMAGE from
-# school.env on this device only (used by the VM test with a local registry).
-image_override=/etc/goldfish/update-image
 # The staged version the users have been told about in this boot (/run is
 # emptied at every boot).
 notified_file=/run/goldfish/notified-version
 # Reads KEY from a KEY=value file (see the rules in env-value).
 env_value=/usr/libexec/goldfish/env-value
 
-# The image this device follows: IMAGE from school.env with the tag :latest.
-if [ -s "$image_override" ]; then
-    target=$(tr -d '[:space:]' < "$image_override")
-else
-    target="$("$env_value" "$school_env" IMAGE):latest"
-fi
+# The image this device follows: IMAGE from school.env with the tag of its
+# update channel (stable: :latest, testing: :testing, a fixed version: its
+# version tag), from the school server or device.json; see
+# goldfish-update-channel. A changed channel is a changed image reference,
+# which the code below follows with bootc switch.
+channel_info=$(/usr/libexec/goldfish/goldfish-update-channel)
+target=$(jq -r .image <<< "$channel_info")
+channel=$(jq -r .channel <<< "$channel_info")
+channel_source=$(jq -r .source <<< "$channel_info")
 os_name=$("$env_value" "$school_env" OS_NAME)
 os_name=${os_name:-Goldfish OS}
 
@@ -91,6 +91,8 @@ write_state() {
         --arg result "$result" \
         --arg error "$error_message" \
         --arg image "$target" \
+        --arg channel "$channel" \
+        --arg channel_source "$channel_source" \
         --arg boot_id "$(cat /proc/sys/kernel/random/boot_id)" \
         --arg booted_version "$(jq -r '.status.booted.image.version // empty' <<< "$status")" \
         --arg staged_version "$staged_version" \
@@ -100,6 +102,7 @@ write_state() {
         --argjson pending_boots "$pending_boots" \
         --arg pending_boot_id "$pending_boot_id" \
         '{last_check: $last_check, mode: $mode, result: $result, error: $error, image: $image,
+          channel: $channel, channel_source: $channel_source,
           boot_id: $boot_id, booted_version: $booted_version,
           update_staged: $staged, staged_version: $staged_version,
           update_available: ($staged or ($check_found and ($check_version == "" or $check_version != $booted_version))),
@@ -144,7 +147,7 @@ notify_users() {
     echo "$count"
 }
 
-echo "Checking ${target}"
+echo "Checking ${target} (channel ${channel}, from ${channel_source})"
 # The image the device follows now, and how bootc fetches it ("registry"
 # means from a container registry over the network).
 spec=$(bootc status --format json | jq -c '.spec.image // {}')
@@ -204,9 +207,10 @@ if [ "$followed_ref" = "$target" ] && [ "$followed_transport" = registry ]; then
     fi
 else
     set_phase downloading
-    # The device follows another image (for example after IMAGE was changed in
-    # school.env, or after a manual switch to a local image): stage the
-    # configured one from the registry instead.
+    # The device follows another image (another update channel, or IMAGE
+    # was changed in school.env): stage the configured one from the
+    # registry instead. bootc switch stages it whether it is newer or older
+    # than the running version.
     echo "Device follows ${followed_transport:-nothing}:${followed_ref:-nothing}, switching to registry:${target}"
     command=(bootc switch --quiet --transport registry "$target")
 fi

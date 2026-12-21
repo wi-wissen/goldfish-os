@@ -4,18 +4,26 @@
 #
 # Runs on every push to main and when started by hand (Actions tab, "Run
 # workflow"). A push that only changes the website (site/), the documentation
-# (docs/), README.md, the VM test or the installer stick (installer/, its
-# workflow and test) does not build a new image; a manual run
+# (docs/), README.md, the VM test, the installer stick (installer/, its
+# workflow and test) or the workflow "Release as stable" does not build a
+# new image; a manual run
 # always builds. There is no scheduled build.
 #
 # Each build gets the version YYYY.MM.DD.N (UTC date, N counts the builds of
 # that day). The release has three jobs, so that devices only ever get an
 # image that passed the VM test:
-#   1. build_push: builds the image and pushes it as :<version> only.
-#   2. test:       runs the VM test (test-vm.yml) on :<version>.
-#   3. release:    moves :latest, the tag the devices follow, to :<version>.
-# If the test fails, :latest stays where it was; the version tag of the
-# failed build remains in the registry but is never :latest.
+#   1. build_push: builds the image and pushes it as :build-<version> only.
+#   2. test:       runs the VM test (test-vm.yml) on :build-<version>.
+#   3. release:    gives that digest the tags :<version> and :testing, the
+#                  tag of the update channel "Test" (.github/promote-image.sh).
+# If the test fails, the build keeps only its tag :build-<version>: it gets
+# no version tag and never becomes :testing. A version tag therefore always
+# names a tested image; the version list of Device setup offers a version
+# only if its :build-<version> exists too (goldfish_update.py), which leaves
+# out the version tags that untested builds got before this order.
+# The update channel "Stabil" follows :latest. Only the manual workflow
+# "Release as stable" (release-stable.yml) moves :stable and :latest, to the
+# image :testing points to; nothing is rebuilt.
 #
 # A manual run on another branch builds and lints the image but does not
 # push it. Nothing is pushed or released if main has meanwhile received a
@@ -40,6 +48,7 @@ on:
       - "installer/**"
       - ".github/test-stick/**"
       - ".github/workflows/build-stick.yml"
+      - ".github/workflows/release-stable.yml"
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.
@@ -105,10 +114,11 @@ jobs:
           today=$(date -u +%Y.%m.%d)
 
           # Highest build number of today among the tags already in the
-          # registry. On the very first build the repository does not exist yet.
+          # registry, tested (<version>) or not (build-<version>). On the very
+          # first build the repository does not exist yet.
           if tags=$(skopeo list-tags "docker://${IMAGE}" 2> skopeo.err); then
             last=$(jq -r --arg d "$today" \
-              '[(.Tags // [])[] | select(startswith($d + ".")) | ltrimstr($d + ".") | select(test("^[0-9]+$")) | tonumber] | max // 0' \
+              '[(.Tags // [])[] | ltrimstr("build-") | select(startswith($d + ".")) | ltrimstr($d + ".") | select(test("^[0-9]+$")) | tonumber] | max // 0' \
               <<< "$tags")
           elif grep -q -i -E 'name unknown|manifest unknown' skopeo.err; then
             cat skopeo.err
@@ -166,7 +176,7 @@ jobs:
           check "os-release GOLDFISH_GIT_COMMIT" "$(sed -n 's/^GOLDFISH_GIT_COMMIT=//p' <<< "$os_release")" "$GITHUB_SHA"
           echo "All version fields are set."
 
-      - name: Push to GHCR as :<version>
+      - name: Push to GHCR as :build-<version>
         id: push
         if: github.ref == 'refs/heads/main'
         env:
@@ -174,33 +184,37 @@ jobs:
         run: |
           set -euo pipefail
 
-          # A re-run of an old run must not publish old code as :latest.
+          # A re-run of an old run must not publish old code as :testing.
           if ! .github/main-unchanged.sh "$GITHUB_SHA"; then
             echo "::warning::Not pushed: main has image changes that ${GITHUB_SHA} does not have."
             exit 0
           fi
 
-          # A version tag is never overwritten.
-          if skopeo inspect --raw "docker://${IMAGE}:${VERSION}" > /dev/null 2> skopeo.err; then
-            echo "::error::${IMAGE}:${VERSION} already exists, not pushing."
-            exit 1
-          elif ! grep -q -i 'manifest unknown' skopeo.err; then
-            cat skopeo.err
-            echo "::error::Could not check whether ${IMAGE}:${VERSION} exists."
-            exit 1
-          fi
+          # A version is never overwritten.
+          for tag in "build-${VERSION}" "${VERSION}"; do
+            if skopeo inspect --raw "docker://${IMAGE}:${tag}" > /dev/null 2> skopeo.err; then
+              echo "::error::${IMAGE}:${tag} already exists, not pushing."
+              exit 1
+            elif ! grep -q -i 'manifest unknown' skopeo.err; then
+              cat skopeo.err
+              echo "::error::Could not check whether ${IMAGE}:${tag} exists."
+              exit 1
+            fi
+          done
 
-          # Only the version tag: :latest follows after the VM test (job "release").
-          podman push "${IMAGE}:${VERSION}"
+          # Only the build tag: :<version> and :testing follow after the VM
+          # test (job "release").
+          podman tag "${IMAGE}:${VERSION}" "${IMAGE}:build-${VERSION}"
+          podman push "${IMAGE}:build-${VERSION}"
           {
             echo "pushed=true"
             echo "version=${VERSION}"
-            echo "image=${IMAGE}:${VERSION}"
+            echo "image=${IMAGE}:build-${VERSION}"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Image pushed"
             echo
-            echo "- \`${IMAGE}:${VERSION}\` (becomes \`:latest\` if the VM test passes)"
+            echo "- \`${IMAGE}:build-${VERSION}\` (gets \`:${VERSION}\` and \`:testing\` if the VM test passes)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:
@@ -214,9 +228,9 @@ jobs:
       image: ${{ needs.build_push.outputs.image }}
 
   release:
-    name: Release as latest
+    name: Release as testing
     # Runs only on main, and only if the image was pushed and the VM test
-    # passed. A run on any other branch never moves :latest.
+    # passed. A run on any other branch never moves :testing.
     needs: [build_push, test]
     if: github.ref == 'refs/heads/main' && needs.build_push.outputs.pushed == 'true'
     runs-on: ubuntu-26.04
@@ -226,7 +240,8 @@ jobs:
       packages: write
 
     env:
-      IMAGE_VERSION: ${{ needs.build_push.outputs.image }}
+      IMAGE_BUILD: ${{ needs.build_push.outputs.image }}
+      VERSION: ${{ needs.build_push.outputs.version }}
 
     steps:
       - name: Checkout
@@ -241,7 +256,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Move :latest to the tested version
+      - name: Tag the tested image as :<version> and :testing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -250,16 +265,16 @@ jobs:
           # The test took a while; do not publish old code if main received
           # an image change meanwhile (changes that build no image are fine).
           if ! .github/main-unchanged.sh "$GITHUB_SHA"; then
-            echo "::warning::Not released: main has image changes that ${GITHUB_SHA} does not have. ${IMAGE_VERSION} stays in the registry, :latest is unchanged."
+            echo "::warning::Not released: main has image changes that ${GITHUB_SHA} does not have. ${IMAGE_BUILD} stays in the registry without a version tag, :testing is unchanged."
             exit 0
           fi
 
           # Same registry and repository: only the manifest is copied, the
           # digest stays the same.
-          latest="${IMAGE_VERSION%:*}:latest"
-          skopeo copy --preserve-digests "docker://${IMAGE_VERSION}" "docker://${latest}"
+          .github/promote-image.sh --expect-version "$VERSION" "$IMAGE_BUILD" "$VERSION" testing
           {
-            echo "### Released"
+            echo "### Released as testing"
             echo
-            echo "- \`${latest}\` now points to \`${IMAGE_VERSION}\`"
+            echo "- \`${IMAGE_BUILD%:*}:${VERSION}\` and \`:testing\` now point to \`${IMAGE_BUILD}\`"
+            echo "- Devices on the channel Stabil (\`:latest\`) get it after \"Release as stable\"."
           } >> "$GITHUB_STEP_SUMMARY"

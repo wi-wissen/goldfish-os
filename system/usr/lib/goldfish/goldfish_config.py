@@ -5,7 +5,8 @@ optional; a missing file means the default (or the feature is off). Files
 with other names are ignored, so that a newer package (or a later control
 server) can carry topics an older image does not know yet.
 
-    device.json     room and number of this device (name <room>-<number>)
+    device.json     room and number of this device (name <room>-<number>),
+                    its update channel ("updates")
     network.json    the Wi-Fi network (name, password, hidden); the copy kept
                     on the device has no password (it is in NetworkManager's
                     connection, readable by root only)
@@ -72,6 +73,10 @@ ROLES = ("teacher", "pupil")
 # account in (GDM's automatic login), "screen" shows the login screen, where
 # a click on "Schule" signs in without a password.
 LOGINS = ("automatic", "screen")
+# device.json "updates": the update channel, or a fixed version (its version
+# tag); see goldfish_update.py.
+UPDATE_CHANNELS = ("stable", "testing")
+UPDATE_VERSION = re.compile(r"^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$")
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 # The placeholder of the example classroom.json: every school makes its own key.
@@ -332,7 +337,7 @@ class Checker:
 
 
 def check_device(c, obj):
-    c.keys((), obj, ("version", "room", "number", "role", "login", "cache", "server"), ("room", "number"))
+    c.keys((), obj, ("version", "room", "number", "role", "login", "cache", "server", "updates"), ("room", "number"))
     for key in ("cache", "server"):
         if key in obj:
             c.is_type((key,), obj[key], bool)
@@ -344,6 +349,12 @@ def check_device(c, obj):
     if login is not None and login not in LOGINS:
         c.add(("login",), f"\"login\" is \"automatic\" or \"screen\", not \"{login}\".",
               f"\"login\" ist \"automatic\" oder \"screen\", nicht \"{login}\".")
+    updates = c.text((), obj, "updates")
+    if updates is not None and updates not in UPDATE_CHANNELS and not UPDATE_VERSION.match(updates):
+        c.add(("updates",), f"\"updates\" is \"stable\", \"testing\" or a version such as 2026.12.20.1, "
+              f"not \"{updates}\".",
+              f"\"updates\" ist \"stable\", \"testing\" oder eine Version wie 2026.12.20.1, "
+              f"nicht \"{updates}\".")
     for key in ("room", "number"):
         value = c.text((), obj, key)
         if value is not None and not NAME_PART.match(value.strip().lower()):

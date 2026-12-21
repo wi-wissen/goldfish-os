@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/server/updates/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Update channels – Goldfish OS</title>
+  <meta name="description" content="Which version the devices of Goldfish OS follow: stable, test or a fixed version. On the school server for the whole school and single rooms, without a server on the device.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/server/updates/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/updates/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/updates/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/updates/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/server/updates/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Every school picks <em>its pace</em>.</h1>
+      <p class="lead">The devices fetch updates by themselves. The channel decides which version they get.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+          <li><a href="../../classroom/show/">Showing the screen</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../../server/">Overview</a></li>
+          <li><a href="../../server/connect/">Set up, connect devices</a></li>
+          <li><a href="../../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/updates/" aria-current="page">Update channels</a></li>
+          <li><a href="../../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/classroom/">Classroom by sign-in, switching devices</a></li>
+          <li><a href="../../server/beste-schule/">Import from beste.schule</a></li>
+          <li><a href="../../server/backup/">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="channels" aria-labelledby="channels-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">The channels</span>
+          <h2 id="channels-title">Three channels</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Stable</h3>
+            <p>Versions that were in testing and are released. The default.</p>
+          </div>
+          <div class="card">
+            <h3>Test</h3>
+            <p>Every new version as soon as it passed the automatic tests. For a few devices that go first.</p>
+          </div>
+          <div class="card">
+            <h3>Fixed version</h3>
+            <p>One particular version, for example 2026.12.20.1. The devices stay with it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="server" aria-labelledby="server-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">With a school server</span>
+          <h2 id="server-title">Set it on the server</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="school">
+            <div>
+              <h3>The school's channel and exceptions</h3>
+              <p>On the server: <em>Device setup</em>, page <em>Server</em>, group <em>Updates</em>. Under <em>Rooms with another channel</em> (Räume mit anderem Kanal) add a room and pick its channel.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/channel-school-600.webp" data-zoom="server">
+                <img src="../../img/server/channel-school-600.webp" srcset="../../img/server/channel-school-480.webp 480w, ../../img/server/channel-school-600.webp 600w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="600" height="285" loading="lazy" alt="Device setup on the server, page Server: group Updates with channel Test, below it rooms with another channel with room r12 on version 2026.12.19.7.">
+              </a>
+              <figcaption>The school on <em>Test</em>, room r12 stays with one version.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="devices">
+            <div>
+              <h3>The devices follow</h3>
+              <p>Before every update check the connected devices ask the server. On the device the channel can only be seen, not changed.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/channel-from-server-610.webp" data-zoom="server">
+                <img src="../../img/server/channel-from-server-610.webp" srcset="../../img/server/channel-from-server-480.webp 480w, ../../img/server/channel-from-server-610.webp 610w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="610" height="170" loading="lazy" alt="Device setup on a device, page Gerät: group Updates with channel Feste Version and version 2026.12.19.7, neither can be changed.">
+              </a>
+              <figcaption>On the device: the channel from the server.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="list">
+            <div>
+              <h3>Keep an eye on it</h3>
+              <p>The app <strong>School server</strong> shows the version and channel of every device on the page <em>Devices</em> (Geräte).</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/channel-devices-920.webp" data-zoom="server">
+                <img src="../../img/server/channel-devices-800.webp" srcset="../../img/server/channel-devices-480.webp 480w, ../../img/server/channel-devices-800.webp 800w, ../../img/server/channel-devices-920.webp 920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="183" loading="lazy" alt="The app Schulserver, page Geräte: list with the columns Version and Kanal (channel).">
+              </a>
+              <figcaption>Version and channel in the device list.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section" id="alone" aria-labelledby="alone-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Without a school server</span>
+          <h2 id="alone-title">Set it on the device</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="device">
+            <div>
+              <h3>Pick the channel</h3>
+              <p><em>Device setup</em>, page <em>Device</em> (Gerät), group <em>Updates</em>. With <em>Fixed version</em> (Feste Version) pick the version.</p>
+              <p>For many devices at once: <code>updates</code> in the stick's <a href="../../config/device/">device.json</a>.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/channel-fixed-610.webp" data-zoom="server">
+                <img src="../../img/server/channel-fixed-610.webp" srcset="../../img/server/channel-fixed-480.webp 480w, ../../img/server/channel-fixed-610.webp 610w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="610" height="170" loading="lazy" alt="Device setup, page Gerät: group Updates with the choices Kanal (Feste Version) and Version (2026.12.19.8).">
+              </a>
+              <figcaption><em>Fixed version</em> (Feste Version) with the version below it.</figcaption>
+            </figure>
+          </li>
+        </ol>
+        <p class="note">Next: <a href="../../server/accounts/">Accounts and passwords</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/server/updates/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

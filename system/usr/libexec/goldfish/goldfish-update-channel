@@ -1,0 +1,18 @@
+#!/usr/bin/python3
+"""Prints the update channel of this device and the image reference it
+follows, as one JSON object: {"channel", "source", "image"} (see
+/usr/lib/goldfish/goldfish_update.py). Called by goldfish-update.
+
+    goldfish-update-channel
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
+import goldfish_update as update  # noqa: E402
+
+found = update.current(config)
+found["image"] = update.reference(found["channel"])
+print(json.dumps(found))

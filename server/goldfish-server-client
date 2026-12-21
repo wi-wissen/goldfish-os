@@ -8,11 +8,13 @@
         Device setup ("Mit Server verbinden", through goldfish-apply-setup
         --pair-server) uses it.
     goldfish-server-client report
-        at every boot (goldfish-server-client.service) and after every
+        at every boot (goldfish-server-client.service) and before every
         update check: a device with server.json that is not paired with the
         school server named there finds it by mDNS and pairs with the
         school's key (a mutual proof, see goldfish_server.py); then a paired
-        device sends its inventory to the school server. Does nothing on a
+        device sends its inventory to the school server and keeps the
+        update channel the server answers (server-status.json, "updates",
+        which goldfish-update follows). Does nothing on a
         device without server.json and pairing, and on the server itself.
         After the report it follows an announced server change (only once
         it reached the new server with the announced fingerprint and was
@@ -47,6 +49,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
+import goldfish_update as gu  # noqa: E402
 from goldfish_common import german  # noqa: E402
 try:
     import goldfish_classroom as gc  # noqa: E402
@@ -293,6 +296,11 @@ def report():
         return 1
     status(last_result="ok", last_report=now(), last_attempt=now(), last_error="")
     print(f"Reported to {pairing['address']}.")
+    if gu.valid(data.get("updates")):
+        # The update channel of this device's room; goldfish-update follows
+        # it (goldfish_update.current).
+        status(updates=data["updates"])
+        print(f"Update channel from the server: {data['updates']}.")
     teacher_pc_power(pairing)
     change = data.get("change")
     if isinstance(change, dict) and gs.normal_fingerprint(str(change.get("fingerprint"))) != pairing["fingerprint"]:
