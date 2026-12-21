@@ -392,11 +392,17 @@ vm_root device "journalctl -b -1 --no-pager -o cat -u 'goldfish-classroom-power@
 grep -q "notice shown to schule" "$artifacts/s5-7-powerd.txt" || fail "the teacher PC did not log the notice (s5-7-powerd.txt)"
 wait_for_ssh device
 wait_for_desktop device
+# After its restart the teacher PC is power only again, and the server switches it off.
+for _ in $(seq 40); do
+    vm_root device "test -e /run/goldfish-classroom/power && systemctl is-active --quiet goldfish-classroom-ssh.socket && ss -ltn | grep -q ':47100 '" 2> /dev/null && break
+    sleep 3
+done
+vm_root device "test -e /run/goldfish-classroom/power && ss -ltn | grep -q ':47100 '" || fail "the teacher PC does not listen for the server's power commands after its restart"
 # The power command right after the desktop appears, before GNOME Shell owns
 # org.freedesktop.Notifications: the notice is retried and must still show.
 s5_no_staged device || fail "an image staged on r12-02 could not be dropped before the early switch-off"
 s5_early_ok=
-for _ in $(seq 30); do
+for _ in $(seq 45); do
     s5_admin '{"command": "power", "action": "poweroff", "names": ["r12-02"]}' > "$artifacts/s5-7-early-poweroff.json" 2>&1 || true
     jq -e '.results["r12-02"] == "ok"' "$artifacts/s5-7-early-poweroff.json" > /dev/null 2>&1 && { s5_early_ok=yes; break; }
     sleep 2
