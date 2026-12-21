@@ -169,10 +169,11 @@ def qmp_click(path, x, y, press=True, wheel=0, button="left"):
         send(conn, "qmp_capabilities")
         events(abs_("x", x, 1920), abs_("y", y, 1080))
         time.sleep(0.5)
-        button = "wheel-down" if wheel > 0 else "wheel-up"
+        # Not "button": btn() below reads that name for the click.
+        wheel_button = "wheel-down" if wheel > 0 else "wheel-up"
         for _ in range(abs(wheel)):
-            events({"type": "btn", "data": {"button": button, "down": True}})
-            events({"type": "btn", "data": {"button": button, "down": False}})
+            events({"type": "btn", "data": {"button": wheel_button, "down": True}})
+            events({"type": "btn", "data": {"button": wheel_button, "down": False}})
             time.sleep(0.1)
         if not press:
             return
