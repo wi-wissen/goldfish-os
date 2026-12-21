@@ -16,6 +16,8 @@
         lands where it should whatever the pointer settings are.
     netdrives-tool.py move QMP-SOCKET X Y
         Only moves the pointer there.
+    netdrives-tool.py scroll QMP-SOCKET X Y NOTCHES
+        Moves the pointer there and turns the wheel down NOTCHES notches.
 """
 
 import json
@@ -100,7 +102,7 @@ def find_text(path, word, box=None):
     return None
 
 
-def qmp_click(path, x, y, press=True):
+def qmp_click(path, x, y, press=True, wheel=0):
     def send(conn, command, arguments=None):
         message = {"execute": command}
         if arguments:
@@ -132,6 +134,10 @@ def qmp_click(path, x, y, press=True):
         send(conn, "qmp_capabilities")
         events(abs_("x", x, 1920), abs_("y", y, 1080))
         time.sleep(0.5)
+        for _ in range(wheel):
+            events({"type": "btn", "data": {"button": "wheel-down", "down": True}})
+            events({"type": "btn", "data": {"button": "wheel-down", "down": False}})
+            time.sleep(0.1)
         if not press:
             return
         events(btn(True))
@@ -142,6 +148,9 @@ def qmp_click(path, x, y, press=True):
 def main():
     if sys.argv[1] in ("click", "move"):
         qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=sys.argv[1] == "click")
+        return 0
+    if sys.argv[1] == "scroll":   # SOCKET X Y NOTCHES: the wheel down at X Y
+        qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=False, wheel=int(sys.argv[5]))
         return 0
     command, path, what = sys.argv[1:4]
     box = tuple(int(v) for v in sys.argv[4:8]) or None

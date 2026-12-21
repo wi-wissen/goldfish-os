@@ -24,6 +24,12 @@
 #   5. another account neither reads nor changes them; the server refuses
 #      unknown keys and values; nothing of it is in the session of schule
 #   6. a restart of the device clears everything
+#   8. Anordnung: the layout of the account (Taskleiste, Dock) in the window,
+#      switched 22 times in one session with open windows, at the sign-in
+#      and back to the device's at the sign-out; after each switch exactly
+#      the layout's extensions on, none in ERROR, its settings, the panel
+#      where it belongs; no GNOME Shell crash, no JS error of a layout
+#      extension; the dock on every wallpaper, light and dark
 #   after stage S7: the values are still with the account on the server
 #   that took the backup over (r14-01)
 
@@ -405,6 +411,215 @@ echo "$now" > "$artifacts/look-6-device.json"
 vm_root device "test -s /run/goldfish/dconf/goldfish-account && ! grep -q picture-uri /run/goldfish/dconf/goldfish-account.d/50-account 2> /dev/null && test ! -e /run/goldfish/server-session.json" ||
     fail "after the restart the wallpaper database is not empty or a session is left"
 pass "after a restart (lena.look was signed in) the device starts with the school's defaults, an empty wallpaper database and no session (look-6-device.json)"
+
+# --- 8. Anordnung: the layout of the account, switched live ---------------------------------
+
+# The extensions of the two layouts and their states in schule's session.
+lay_uuids="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
+lay_states() { # VM: "uuid=STATE ..." of the layouts' extensions
+    look_schule "$1" "for u in ${lay_uuids}; do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u 2> /dev/null | sed -n 's/^ *State: //p')\"; done"
+}
+# Fails unless exactly the layout's extensions are on, none is in ERROR, and
+# the layout's settings hold (window buttons, scrolling, tiling popup).
+lay_check() { # VM taskbar|dock WHAT
+    local states settings want_on want_off want_settings uuid state
+    states=$(lay_states "$1")
+    if [ "$2" = dock ]; then
+        want_on="dash-to-dock@micxgx.gmail.com"
+        want_off="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com"
+        want_settings="'close,minimize,maximize:' true false"
+    else
+        want_on="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com"
+        want_off="dash-to-dock@micxgx.gmail.com"
+        want_settings="'appmenu:minimize,maximize,close' false true"
+    fi
+    [[ "$states" != *"=ERROR"* ]] || fail "$3: an extension is in ERROR (${states})"
+    for uuid in $want_on tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io; do
+        [[ " ${states}" == *" ${uuid}=ACTIVE "* ]] || fail "$3: ${uuid} is not on in the layout $2 (${states})"
+    done
+    for uuid in $want_off; do
+        state=$(sed -E "s/.*${uuid}=([A-Z_]*).*/\1/" <<< " ${states}")
+        [ "$state" != ACTIVE ] && [ "$state" != ACTIVATING ] || fail "$3: ${uuid} is still on in the layout $2 (${states})"
+    done
+    settings=$(look_schule "$1" "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.peripherals.mouse natural-scroll; gsettings get org.gnome.shell.extensions.tiling-assistant enable-tiling-popup" | tr '\n' ' ')
+    [ "$settings" = "${want_settings} " ] || fail "$3: the settings of the layout $2 do not hold (${settings})"
+}
+# Waits for Meine Dateien's journal line about the Nth switch since SINCE.
+lay_wait() { # VM SINCE N WHAT
+    local journal
+    for _ in $(seq 60); do
+        journal=$(vm_root "$1" "journalctl --no-pager -o cat --since=@$2 _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true)
+        if grep -q "desktop layout not switched" <<< "$journal"; then
+            echo "$journal" > "$artifacts/look-8-journal.txt"
+            fail "$4: $(grep -m1 'desktop layout not switched' <<< "$journal") (look-8-journal.txt)"
+        fi
+        if [ "$(grep -c -E 'desktop layout [a-z]+: (switched|already shown)' <<< "$journal")" -ge "$3" ]; then
+            sleep 1
+            return 0
+        fi
+        sleep 0.5
+    done
+    echo "$journal" > "$artifacts/look-8-journal.txt"
+    fail "$4: Meine Dateien did not finish the switch (look-8-journal.txt)"
+}
+# The panel where the layout puts it: the clock in GNOME's top bar (dock)
+# or at the right end of the taskbar at the bottom.
+lay_clock() { # SCREENSHOT taskbar|dock
+    python3 - "$artifacts/$1" "$2" "$work/lay-clock.png" << 'EOF'
+import sys
+from PIL import Image, ImageOps
+image = Image.open(sys.argv[1]).convert("L")
+box = (700, 0, 1220, 32) if sys.argv[2] == "dock" else (1500, 1032, 1920, 1080)
+part = ImageOps.invert(image.crop(box))
+part.resize((part.width * 4, part.height * 4), Image.LANCZOS).save(sys.argv[3])
+EOF
+    tesseract "$work/lay-clock.png" - --psm 7 2> /dev/null | grep -q -E '[0-9]{1,2}[:.][0-9]{2}'
+}
+# How far the strips along the top and bottom left edge of SCREENSHOT are
+# from those of REF (mean difference per pixel).
+lay_bands() { # SCREENSHOT REF
+    python3 - "$artifacts/$1" "$artifacts/$2" << 'EOF'
+import sys
+from PIL import Image, ImageChops, ImageStat
+a, b = (Image.open(p).convert("L") for p in sys.argv[1:3])
+total = 0
+for box in ((0, 0, 400, 30), (0, 1036, 400, 1080)):
+    total += ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0]
+print(round(total / 2, 1))
+EOF
+}
+lay_pick() { # SCREENSHOT taskbar|dock WHAT: clicks the layout in the window
+    local x y
+    read -r x y < <(python3 "$here/netdrives-tool.py" text "$artifacts/$1" Taskleiste) ||
+        fail "$3: 'Taskleiste' is not in the window ($1)"
+    # The two columns are 200 px wide with 24 px between them.
+    [ "$2" = dock ] && x=$((x + 224))
+    look_click device "$x" "$y"
+}
+
+log "Look check 8: Anordnung, the account's layout switched in the running session"
+lay_since=$(vm_ssh device date +%s)
+lay_count=1
+look_sign_in device lena.look "${look_pw[lena]}" lena-layout
+lay_wait device "$lay_since" "$lay_count" "sign-in without a layout of her own"
+lay_check device taskbar "sign-in without a layout of her own"
+# Open windows: two of Files, then the window Darstellung on top.
+for n in 1 2; do
+    vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-files-$n nautilus --new-window /var/home/schule" || true
+    sleep 3
+done
+look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+sleep 5
+look_shot device look-8-window-top.png
+xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/look-8-window-top.png" Akzentfarbe) ||
+    fail "the window Darstellung did not open (look-8-window-top.png)"
+# shellcheck disable=SC2086 # x and y
+sudo python3 "$here/netdrives-tool.py" scroll "$work/qmp-device.sock" $xy 15
+sleep 2
+look_shot device look-window-layout.png
+for word in Anordnung Taskleiste; do
+    python3 "$here/netdrives-tool.py" text "$artifacts/look-window-layout.png" "$word" > /dev/null ||
+        fail "the window Darstellung has no '${word}' (look-window-layout.png)"
+done
+lay_shot=look-window-layout.png
+lay_times=()
+switches=22
+for i in $(seq "$switches"); do
+    if [ $((i % 2)) = 1 ]; then target=dock other=taskbar; else target=taskbar other=dock; fi
+    started=$(date +%s.%N)
+    lay_pick "$lay_shot" "$target" "switch ${i} to ${target}"
+    lay_count=$((lay_count + 1))
+    lay_wait device "$lay_since" "$lay_count" "switch ${i} to ${target}"
+    lay_times+=("$(python3 -c "import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 1))" "$started" "$(date +%s.%N)")")
+    lay_check device "$target" "switch ${i} to ${target}"
+    lay_shot="look-8-switch-$(printf '%02d' "$i")-${target}.png"
+    look_shot device "$lay_shot"
+    if [ "$i" -le 2 ]; then
+        # The references for the later switches, with the panel where it belongs.
+        lay_clock "$lay_shot" "$target" || fail "switch ${i}: no clock where the layout ${target} puts its panel (${lay_shot})"
+        cp "$artifacts/$lay_shot" "$artifacts/look-layout-${target}-live.png"
+    else
+        own=$(lay_bands "$lay_shot" "look-layout-${target}-live.png")
+        theirs=$(lay_bands "$lay_shot" "look-layout-${other}-live.png")
+        echo "switch ${i} to ${target}: ${lay_times[-1]} s, edges ${own} from ${target}, ${theirs} from ${other}"
+        python3 -c "import sys; a, b = map(float, sys.argv[1:]); sys.exit(not (a < 12 and b > a + 10))" "$own" "$theirs" ||
+            fail "switch ${i}: the screen's edges do not show the layout ${target} (${own} from it, ${theirs} from ${other}; ${lay_shot})"
+    fi
+done
+for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .layout)" = taskbar ] && break; sleep 1; done
+[ "$(look_stored server lena.look | jq -r .layout)" = taskbar ] || fail "the server did not keep the last choice taskbar ($(look_stored server lena.look))"
+# The last choice is the dock, kept with the account.
+lay_pick "$lay_shot" dock "switch to the dock before the sign-out"
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "switch to the dock before the sign-out"
+lay_check device dock "switch to the dock before the sign-out"
+for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .layout)" = dock ] && break; sleep 1; done
+[ "$(look_stored server lena.look | jq -r .layout)" = dock ] || fail "the server did not keep the layout dock ($(look_stored server lena.look))"
+want=$(jq -c '. + {layout: "dock"}' <<< "$want")
+
+# The dock on every wallpaper, dark and light.
+wallpaper_ids=$(vm_ssh device "jq -r '.[].id' /usr/share/backgrounds/goldfish/wallpapers.json" | tr '\n' ' ')
+for style in dark light; do
+    if [ "$style" = dark ]; then scheme=prefer-dark; else scheme=default; fi
+    look_schule device "gsettings set org.gnome.desktop.interface color-scheme ${scheme}"
+    sleep 3
+    for id in school $wallpaper_ids; do
+        look_helper device "$(jq -nc --arg w "$id" --argjson v "$(look_stored server lena.look)" '{command: "appearance", appearance: ($v + {wallpaper: $w})}')" > /dev/null
+        sleep 2
+        screenshot device "look-8-dock-${style}-${id}.png"
+    done
+done
+python3 - "$artifacts" "$wallpaper_ids" << 'EOF'
+import sys
+from PIL import Image
+folder, ids = sys.argv[1], ["school"] + sys.argv[2].split()
+crop = (560, 990, 1360, 1080)
+sheet = Image.new("RGB", (2 * 800, len(ids) * 90), "white")
+for row, ident in enumerate(ids):
+    for column, style in enumerate(("light", "dark")):
+        shot = Image.open(f"{folder}/look-8-dock-{style}-{ident}.png").convert("RGB")
+        sheet.paste(shot.crop(crop), (column * 800, row * 90))
+sheet.save(f"{folder}/look-dock-wallpapers.png")
+EOF
+# Back to her values (dark, her wallpaper) for the checks after the restore.
+look_schule device "gsettings set org.gnome.desktop.interface color-scheme prefer-dark"
+sleep 3
+look_helper device "$(jq -nc --argjson v "$want" '{command: "appearance", appearance: $v}')" > /dev/null
+
+# Abmelden: the device's taskbar comes back; signing in brings her dock.
+look_sign_out device
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "sign-out"
+lay_check device taskbar "sign-out"
+vm_root device "test ! -e /run/goldfish/dconf/goldfish-account.d/60-layout" || fail "the layout of the account is left after Abmelden"
+look_shot device look-8-signed-out.png
+lay_clock look-8-signed-out.png taskbar || fail "after Abmelden the taskbar is not at the bottom (look-8-signed-out.png)"
+look_sign_in device lena.look "${look_pw[lena]}" lena-layout-again
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "sign-in with the dock"
+lay_check device dock "sign-in with the dock"
+look_shot device look-8-signed-in-dock.png
+lay_clock look-8-signed-in-dock.png dock || fail "after the sign-in the top bar of the dock layout is missing (look-8-signed-in-dock.png)"
+look_sign_out device
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "second sign-out"
+lay_check device taskbar "second sign-out"
+for n in 1 2; do vm_root device "systemctl --user --machine=schule@.host stop look-files-$n" > /dev/null 2>&1 || true; done
+
+# No crash, no extension in ERROR, no error of the layouts' extensions.
+vm_root device "journalctl --no-pager -o short-monotonic --since=@${lay_since} _COMM=gnome-shell + SYSLOG_IDENTIFIER=gnome-shell + SYSLOG_IDENTIFIER=systemd-coredump" \
+    > "$artifacts/look-8-shell.log" 2>&1 || true
+if crash=$(shell_crash "$artifacts/look-8-shell.log" "$(vm_ssh device id -u schule)" "$artifacts/look-8-shell-crash.log"); then
+    fail "${crash} (look-8-shell-crash.log)"
+fi
+grep -a -A 25 "JS ERROR" "$artifacts/look-8-shell.log" > "$artifacts/look-8-js-errors.log" || true
+if grep -a -q -E "extensions/(dash-to-panel|arcmenu|dash-to-dock|tiling-assistant|goldfish-desktop-start)@" "$artifacts/look-8-js-errors.log"; then
+    fail "a layout extension threw an error during the switches (look-8-js-errors.log)"
+fi
+all=$(look_schule device "for u in \$(gnome-extensions list --enabled); do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u | sed -n 's/^ *State: //p')\"; done")
+[[ "$all" != *"=ERROR"* ]] || fail "an extension is in ERROR after the switches (${all})"
+sorted=$(printf '%s\n' "${lay_times[@]}" | sort -n)
+pass "Anordnung in Darstellung (look-window-layout.png); ${switches} switches in one session with two Files windows and Darstellung open, each with the layout's extensions on and the others off, none in ERROR, buttons, scrolling and tiling popup right, the panel where the layout puts it (look-layout-dock-live.png, look-layout-taskbar-live.png); a switch took $(head -n1 <<< "$sorted")-$(tail -n1 <<< "$sorted") s from the click; the choice is kept with the account; Abmelden brings the device's taskbar, the next sign-in her dock; no GNOME Shell crash, no JS error of a layout extension ($(grep -c 'JS ERROR' "$artifacts/look-8-js-errors.log" || true) other JS errors, look-8-js-errors.log); the dock on every wallpaper (look-dock-wallpapers.png)"
 
 # After stage S7: the values moved with the backup to r14-01.
 look_after_restore() {
