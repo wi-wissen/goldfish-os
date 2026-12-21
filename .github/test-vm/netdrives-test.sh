@@ -166,6 +166,9 @@ nd_gvfs_names_shown() { # screenshot: the control for nd_no_gvfs_names
 nd_count() { # word screenshot [left top right bottom]
     python3 "$here/netdrives-tool.py" count "$artifacts/$2" "$1" "${@:3}"
 }
+nd_count_exact() { # word screenshot [left top right bottom]
+    python3 "$here/netdrives-tool.py" count-exact "$artifacts/$2" "$1" "${@:3}"
+}
 # Files in a new window on Downloads (the drives then only in its sidebar).
 nd_files_downloads() { # screenshot
     as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
@@ -494,7 +497,10 @@ grep -q "read back: Gespeichert auf dem Schulserver" "$artifacts/netdrives-lo-sm
     fail "LibreOffice could not save to and read from the Samba drive (netdrives-lo-smb.txt)"
 [ "$(sudo unzip -p "$nd_srv/home/Brief aus LibreOffice.odt" mimetype)" = application/vnd.oasis.opendocument.text ] ||
     fail "the document saved by LibreOffice is not an OpenDocument text on the server"
-# OCR looks for "Tauschlauf": narrow sidebars cut the name ("Tauschlaufwe…").
+# In the Save As dialog OCR looks for "Tauschlauf": the LibreOffice
+# Flatpak's own GTK 3 dialog has a narrow sidebar and cuts the name
+# ("Tauschlaufwe…"). Files opens wider for schule (window-state
+# initial-size), so there the full names are asserted.
 # The drives in LibreOffice's Save As dialog: the file dialog of the
 # portal, which is Files (xdg-desktop-portal-gnome), each drive once under
 # its name.
@@ -538,6 +544,8 @@ sleep 8
 screenshot netdrives-files.png
 cp "$artifacts/netdrives-files.png" "$artifacts/site-shots/files-drives.png"
 nd_shows Tauschlauf netdrives-files.png || fail "Files does not show the drive Tauschlaufwerk in its sidebar (netdrives-files.png)"
+[ "$(nd_count_exact Tauschlaufwerk netdrives-files.png)" = 1 ] ||
+    fail "Files' sidebar does not show the name Tauschlaufwerk in full (netdrives-files.png)"
 nd_shows Lesetagebuch netdrives-files.png || fail "Files does not show the content of Eigene Dateien (netdrives-files.png)"
 nd_no_gvfs_names netdrives-files.png
 as_schule "test ! -e ~/.config/gtk-3.0/bookmarks || ! grep -i schulserver ~/.config/gtk-3.0/bookmarks" ||
@@ -551,6 +559,12 @@ for drive in Eigene Tauschlauf; do
     count=$(nd_count "$drive" netdrives-files-signed-in.png)
     [ "$count" = 1 ] || fail "Files on Downloads shows ${drive} ${count} times, not once (netdrives-files-signed-in.png)"
 done
+# In full, not cut ("Eige… teien"): "Dateien" twice, the sidebar's title
+# and the drive.
+[ "$(nd_count_exact Eigene netdrives-files-signed-in.png)" = 1 ] &&
+    [ "$(nd_count_exact Dateien netdrives-files-signed-in.png)" -ge 2 ] &&
+    [ "$(nd_count_exact Tauschlaufwerk netdrives-files-signed-in.png)" = 1 ] ||
+    fail "Files' sidebar does not show 'Eigene Dateien' and 'Tauschlaufwerk' in full (netdrives-files-signed-in.png)"
 nd_no_gvfs_names netdrives-files-signed-in.png
 nd_click_text Netzwerk netdrives-files-network-0.png 0 0 1920 1040
 sleep 4
@@ -566,7 +580,7 @@ for drive in "Eigene Dateien" Tauschlaufwerk; do
 done
 grep -i "display-name=.*schulserver" "$artifacts/netdrives-computer.txt" &&
     fail "computer:/// (the Network view) lists a drive as gvfs names it (netdrives-computer.txt)"
-pass "check 30c: Files on Downloads shows Eigene Dateien and Tauschlaufwerk once each in its sidebar, its Network view lists them under their names (computer:/// once each), nowhere '… auf schulserver' (netdrives-files-signed-in.png, netdrives-files-network.png, netdrives-places-smb.json)"
+pass "check 30c: Files on Downloads shows Eigene Dateien and Tauschlaufwerk once each and in full in its sidebar, its Network view lists them under their names (computer:/// once each), nowhere '… auf schulserver' (netdrives-files-signed-in.png, netdrives-files-network.png, netdrives-places-smb.json)"
 
 # --- 30g: the volume monitor stops, crashes and comes back -------------------
 

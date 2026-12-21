@@ -87,8 +87,8 @@ def find_text(path, word, box=None, exact=False):
     return None
 
 
-def count_text(path, word, box=None):
-    return max(sum(1 for text, _x, _y in tokens if text.startswith(word))
+def count_text(path, word, box=None, exact=False):
+    return max(sum(1 for text, _x, _y in tokens if (text == word if exact else text.startswith(word)))
                for _attempt, tokens in read_words(path, box))
 
 
@@ -219,8 +219,8 @@ def main():
         return 0
     command, path, what = sys.argv[1:4]
     box = tuple(int(v) for v in sys.argv[4:8]) or None
-    if command == "count":
-        print(count_text(path, what, box))
+    if command in ("count", "count-exact"):
+        print(count_text(path, what, box, exact=command == "count-exact"))
         return 0
     found = find_dot(path, what) if command == "dot" else find_text(path, what, box, exact=command == "exact")
     if found is None:

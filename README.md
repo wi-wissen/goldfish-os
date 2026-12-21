@@ -195,7 +195,9 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   with an eject button, instead of gvfs's "share on server": a gvfs remote volume
   monitor (`goldfish-netdrives-volumes`, D-Bus activated in every session, empty while
   nobody is signed in) gives each mounted drive a volume that shadows its mount. No
-  bookmarks are written. Server names in the addresses are read in lower case, because
+  bookmarks are written. Files opens at 1200x700 for `schule` (`window-state
+  initial-size` in `config/dconf/schule.d/`), so that its sidebar shows the names in full
+  beside the eject button. Server names in the addresses are read in lower case, because
   gvfs compares the user's address and its own mount exactly.
 - **The password is not saved.** It is handed to GNOME's own file system layer (GIO and
   gvfs, the same as in Files) and kept only in memory while the drives are mounted:
