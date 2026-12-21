@@ -193,7 +193,8 @@ def peer(seconds, do_announce):
 
     sock = multicast_socket()
     sock.bind(("0.0.0.0", PORT))
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack("4s4s", GROUP, socket.inet_aton("0.0.0.0")))
+    membership = struct.pack("4s4s", GROUP, socket.inet_aton("0.0.0.0"))
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
     deadline = time.monotonic() + seconds
     next_announce = time.monotonic()
     while (left := deadline - time.monotonic()) > 0:

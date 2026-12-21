@@ -233,8 +233,8 @@ class Controls:
     # --- State -------------------------------------------------------------------
 
     def state(self):
-        return {"internet": self.internet, "drives": self.drives and self.localsend, "storage": self.storage, "media": self.media,
-                "sign": self.sign, "user": self.user,
+        return {"internet": self.internet, "drives": self.drives and self.localsend, "storage": self.storage,
+                "media": self.media, "sign": self.sign, "user": self.user,
                 "sign_age": round(time.monotonic() - self.sign_since, 1) if self.sign else 0,
                 "room": self.daemon.room, "seat": self.daemon.seat, "macs": self.macs}
 
