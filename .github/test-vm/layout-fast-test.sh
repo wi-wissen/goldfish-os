@@ -27,5 +27,7 @@ mkdir -p "$HOME/.config/containers/registries.conf.d"
 printf '[[registry]]\nlocation = "localhost:5001"\ninsecure = true\n' \
     > "$HOME/.config/containers/registries.conf.d/90-goldfish-overlay.conf"
 
-export GOLDFISH_TEST_ONLY=layout GOLDFISH_TEST_SKIP_APPS=1
+# With a second monitor (a second graphics card), for the layouts' checks
+# of two monitors (layout-test.sh, heads_check).
+export GOLDFISH_TEST_ONLY=layout GOLDFISH_TEST_SKIP_APPS=1 GOLDFISH_TEST_HEADS=2
 exec "$here/run-test.sh" localhost:5001/goldfish-os:overlay "$work"

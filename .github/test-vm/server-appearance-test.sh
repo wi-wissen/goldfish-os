@@ -415,7 +415,7 @@ pass "after a restart (lena.look was signed in) the device starts with the schoo
 # --- 8. Anordnung: the layout of the account, switched live ---------------------------------
 
 # The extensions of the two layouts and their states in schule's session.
-lay_uuids="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
+lay_uuids="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
 lay_states() { # VM: "uuid=STATE ..." of the layouts' extensions
     look_schule "$1" "for u in ${lay_uuids}; do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u 2> /dev/null | sed -n 's/^ *State: //p')\"; done"
 }
@@ -425,12 +425,12 @@ lay_check() { # VM taskbar|dock WHAT
     local states settings want_on want_off want_settings uuid state
     states=$(lay_states "$1")
     if [ "$2" = dock ]; then
-        want_on="dash-to-dock@micxgx.gmail.com"
+        want_on="dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx"
         want_off="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com"
         want_settings="'close,minimize,maximize:' true false"
     else
         want_on="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com"
-        want_off="dash-to-dock@micxgx.gmail.com"
+        want_off="dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx"
         want_settings="'appmenu:minimize,maximize,close' false true"
     fi
     [[ "$states" != *"=ERROR"* ]] || fail "$3: an extension is in ERROR (${states})"
@@ -487,6 +487,10 @@ for box in ((0, 0, 400, 30), (0, 1036, 400, 1080)):
     total += ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0]
 print(round(total / 2, 1))
 EOF
+}
+# GNOME Shell's share of one CPU over 15 s without input, in percent.
+lay_cpu() { # VM
+    vm_root "$1" "pid=\$(pgrep -u schule -x gnome-shell | head -n1); a=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); sleep 15; b=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); echo \$(( (b - a) * 100 / (15 * \$(getconf CLK_TCK)) ))"
 }
 lay_pick() { # SCREENSHOT taskbar|dock WHAT: clicks the layout in the window
     local x y
@@ -548,11 +552,14 @@ for i in $(seq "$switches"); do
 done
 for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .layout)" = taskbar ] && break; sleep 1; done
 [ "$(look_stored server lena.look | jq -r .layout)" = taskbar ] || fail "the server did not keep the last choice taskbar ($(look_stored server lena.look))"
+cpu_taskbar=$(lay_cpu device)
 # The last choice is the dock, kept with the account.
 lay_pick "$lay_shot" dock "switch to the dock before the sign-out"
 lay_count=$((lay_count + 1))
 lay_wait device "$lay_since" "$lay_count" "switch to the dock before the sign-out"
 lay_check device dock "switch to the dock before the sign-out"
+cpu_dock=$(lay_cpu device)
+echo "GNOME Shell without input: ${cpu_taskbar} % of a CPU in the taskbar, ${cpu_dock} % in the dock (static blur)"
 for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .layout)" = dock ] && break; sleep 1; done
 [ "$(look_stored server lena.look | jq -r .layout)" = dock ] || fail "the server did not keep the layout dock ($(look_stored server lena.look))"
 want=$(jq -c '. + {layout: "dock"}' <<< "$want")
@@ -619,7 +626,7 @@ fi
 all=$(look_schule device "for u in \$(gnome-extensions list --enabled); do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u | sed -n 's/^ *State: //p')\"; done")
 [[ "$all" != *"=ERROR"* ]] || fail "an extension is in ERROR after the switches (${all})"
 sorted=$(printf '%s\n' "${lay_times[@]}" | sort -n)
-pass "Anordnung in Darstellung (look-window-layout.png); ${switches} switches in one session with two Files windows and Darstellung open, each with the layout's extensions on and the others off, none in ERROR, buttons, scrolling and tiling popup right, the panel where the layout puts it (look-layout-dock-live.png, look-layout-taskbar-live.png); a switch took $(head -n1 <<< "$sorted")-$(tail -n1 <<< "$sorted") s from the click; the choice is kept with the account; Abmelden brings the device's taskbar, the next sign-in her dock; no GNOME Shell crash, no JS error of a layout extension ($(grep -c 'JS ERROR' "$artifacts/look-8-js-errors.log" || true) other JS errors, look-8-js-errors.log); the dock on every wallpaper (look-dock-wallpapers.png)"
+pass "Anordnung in Darstellung (look-window-layout.png); ${switches} switches in one session with two Files windows and Darstellung open, each with the layout's extensions on and the others off, none in ERROR, buttons, scrolling and tiling popup right, the panel where the layout puts it (look-layout-dock-live.png, look-layout-taskbar-live.png); a switch took $(head -n1 <<< "$sorted")-$(tail -n1 <<< "$sorted") s from the click; the choice is kept with the account; Abmelden brings the device's taskbar, the next sign-in her dock; no GNOME Shell crash, no JS error of a layout extension ($(grep -c 'JS ERROR' "$artifacts/look-8-js-errors.log" || true) other JS errors, look-8-js-errors.log); the dock on every wallpaper (look-dock-wallpapers.png); GNOME Shell without input ${cpu_taskbar} % of a CPU in the taskbar, ${cpu_dock} % in the dock"
 
 # After stage S7: the values moved with the backup to r14-01.
 look_after_restore() {

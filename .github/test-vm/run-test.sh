@@ -822,6 +822,7 @@ start_vm() {
         -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:47100-:47100 \
         -device virtio-net-pci,netdev=net0 \
         -device virtio-vga,xres=1920,yres=1080 -display none \
+        ${GOLDFISH_TEST_HEADS:+-device virtio-gpu-pci,id=gpu1,xres=1920,yres=1080} \
         -device qemu-xhci,id=xhci \
         -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
         -serial file:"$artifacts/serial.log" \
