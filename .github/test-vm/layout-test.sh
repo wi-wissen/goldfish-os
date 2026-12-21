@@ -171,6 +171,32 @@ EOF
     echo "$heads_note"
 }
 
+# One workspace (local.d/00-goldfish-desktop): the settings, and the
+# shortcuts that switch or move to another workspace change nothing on the
+# screen (a switch would show an empty desktop without the Files window).
+workspace_check() { # taskbar|dock
+    local settings changed
+    settings=$(as_schule "gsettings get org.gnome.mutter dynamic-workspaces; gsettings get org.gnome.desktop.wm.preferences num-workspaces
+        gsettings writable org.gnome.desktop.wm.preferences num-workspaces" | tr '\n' ' ')
+    [ "$settings" = "false 1 false " ] || fail "the layout $1 does not have one fixed workspace that schule cannot change (${settings})"
+    in_session "goldfish-test-files-ws-$1" nautilus --new-window /var/home/schule/Downloads
+    sleep 6
+    wake_screen
+    screenshot "workspace-$1-before.png"
+    press meta_l-pgdn
+    sleep 1
+    press ctrl-alt-down
+    sleep 1
+    press shift-meta_l-pgdn
+    sleep 2
+    screenshot "workspace-$1-after.png"
+    as_schule "nautilus --quit" || true
+    changed=$(part_diff "workspace-$1-before.png" "workspace-$1-after.png" 300 100 1620 1000)
+    echo "workspace shortcuts, change of the screen: ${changed}"
+    python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 3)" "$changed" ||
+        fail "a workspace shortcut changed the screen in the layout $1 (${changed}; workspace-$1-*.png)"
+}
+
 layout_taskbar_check() {
     local taskbar
     log "check 35a: the taskbar layout (default)"
@@ -204,9 +230,10 @@ layout_taskbar_check() {
         --method org.gnome.NautilusPreviewer2.Close" > /dev/null 2>&1 || true
     vm_root "rm -f /var/home/schule/Downloads/goldfish-preview.txt"
     layout_shot taskbar
+    workspace_check taskbar
     heads_note=""
     [ -z "${GOLDFISH_TEST_HEADS:-}" ] || heads_check taskbar
-    pass "check 35a${heads_note:+ (${heads_note}, layout-two-monitors-taskbar-*.png)}: taskbar: Dash to Panel, ArcMenu and Tiling Assistant active, Dash to Dock not; Alt+Tab through the windows, Super+Tab through the apps, tiling popup on; windows grouped with previews; start button with the symbol for all apps; Sushi shows a preview (layout-sushi.png)"
+    pass "check 35a${heads_note:+ (${heads_note}, layout-two-monitors-taskbar-*.png)}: taskbar: Dash to Panel, ArcMenu and Tiling Assistant active, Dash to Dock not; Alt+Tab through the windows, Super+Tab through the apps, tiling popup on; windows grouped with previews; start button with the symbol for all apps; one workspace, its shortcuts change nothing; Sushi shows a preview (layout-sushi.png)"
 }
 
 layout_dock_check() {
@@ -250,6 +277,7 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
     echo "Quick Settings: ${shot}"
     [ -n "${shot// /}" ] || fail "Quick Settings did not open in the dock layout (layout-dock-quick-settings.png)"
     layout_shot dock
+    workspace_check dock
     heads_note=""
     [ -z "${GOLDFISH_TEST_HEADS:-}" ] || heads_check dock
     show_as_root goldfish-test-device-setup-desktop "goldfish-device-setup --page desktop"
@@ -264,7 +292,7 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
         grep -q "$word" "$artifacts/device-setup-desktop-layout.txt" ||
             fail "Device setup's page Desktop does not show \"${word}\" (device-setup-desktop-layout.png)"
     done
-    pass "check 35c${heads_note:+ (${heads_note}, layout-two-monitors-dock-*.png)}: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the windows as in the taskbar, no tiling popup; extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
+    pass "check 35c${heads_note:+ (${heads_note}, layout-two-monitors-dock-*.png)}: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the windows as in the taskbar, no tiling popup; one workspace, its shortcuts change nothing; extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
 
     log "check 35d: the dock layout survives a restart"
     restart_into dock
