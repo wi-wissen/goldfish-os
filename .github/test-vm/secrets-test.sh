@@ -221,12 +221,34 @@ wait_paired() { # VM
     for _ in $(seq 45); do [ -n "$(pairing_of "$1")" ] && return 0; sleep 2; done
     return 1
 }
+# wifi_diagnosis VM WIFI_FILE: what NetworkManager and the file hold, without
+# the password itself (only whether it matches), once and again 20 s later.
+wifi_diagnosis() {
+    local want file_psk nm_psk
+    want=$(printf '%s\n' "$wifi_password" | sha256sum | cut -d ' ' -f 1)
+    for round in now "20 s later"; do
+        [ "$round" = now ] || sleep 20
+        echo "== ${round}"
+        vm_root "$1" "nmcli -g NAME,UUID,TYPE,FILENAME connection show; ls -laZ $(printf '%q' "$(dirname "$2")"); date -u +%T.%N"
+        file_psk=$(vm_root "$1" "sed -n 's/^psk=//p' $(printf '%q' "$2") | sha256sum | cut -d ' ' -f 1")
+        nm_psk=$(vm_root "$1" "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi 2>&1 | sha256sum | cut -d ' ' -f 1")
+        echo "psk in the file is the test's password: $([ "$file_psk" = "$want" ] && echo yes || echo no)"
+        echo "psk NetworkManager gives is the test's password: $([ "$nm_psk" = "$want" ] && echo yes || echo no)"
+        echo "psk NetworkManager gives is empty: $([ "$nm_psk" = "$(printf '\n' | sha256sum | cut -d ' ' -f 1)" ] && echo yes || echo no)"
+        vm_root "$1" "nmcli -g 802-11-wireless-security.key-mgmt,802-11-wireless-security.psk-flags connection show goldfish-wifi 2>&1"
+    done
+    vm_root "$1" "journalctl -b --no-pager -o short-monotonic -u NetworkManager | tail -n 30"
+}
 # check_working VM WIFI_FILE WHAT: Wi-Fi connection, school key and pairing are in use.
 check_working() {
     local wifi
     wifi=$(wifi_of "$1")
     [ "$(sed -n 1p <<< "$wifi")" = "$2" ] || fail "$3: NetworkManager reads the Wi-Fi connection from '$(sed -n 1p <<< "$wifi")', not $2"
-    [ "$(sed -n 2p <<< "$wifi")" = "$wifi_password" ] || fail "$3: NetworkManager's Wi-Fi connection does not have the password"
+    if [ "$(sed -n 2p <<< "$wifi")" != "$wifi_password" ]; then
+        { echo "the check saw $(wc -l <<< "$wifi") lines; its second line is empty: $([ -z "$(sed -n 2p <<< "$wifi")" ] && echo yes || echo no)"
+          wifi_diagnosis "$1" "$2"; } > "$artifacts/wifi-diagnosis-$1.txt" 2>&1 || true
+        fail "$3: NetworkManager's Wi-Fi connection does not have the password (wifi-diagnosis-$1.txt)"
+    fi
     [ "$(vm_root "$1" "nmcli -g 802-11-wireless.ssid connection show goldfish-wifi")" = "$wifi_ssid" ] || fail "$3: the Wi-Fi name is wrong"
     [ "$(school_key_of "$1")" = "$school_public" ] || fail "$3: the classroom management does not have the school key"
     vm_ssh "$1" "ss -ltn | grep -q ':47100 '" || fail "$3: the classroom management does not listen (port 47100)"
