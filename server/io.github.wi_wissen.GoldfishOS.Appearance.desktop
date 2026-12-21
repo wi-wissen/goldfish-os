@@ -1,0 +1,13 @@
+# The window "Darstellung" of Meine Dateien (goldfish_appearance.py) has this
+# application id: the taskbar, the dock and Alt+Tab show its name and icon
+# (GNOME Settings' icon). Not in the start menu (NoDisplay): it opens from the
+# menu next to the clock while a person is signed in to the school server.
+[Desktop Entry]
+Type=Application
+Name=Appearance
+Name[de]=Darstellung
+Comment=Style, accent colour, background and pointer of your account
+Comment[de]=Stil, Akzentfarbe, Hintergrund und Zeiger deines Kontos
+Exec=gapplication action io.github.wi_wissen.GoldfishOS.NetDrives appearance
+Icon=org.gnome.Settings
+NoDisplay=true

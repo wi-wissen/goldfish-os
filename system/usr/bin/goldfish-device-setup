@@ -19,9 +19,10 @@ admin password hash, no school key.
                    (classroom.json)
     Network        Wi-Fi name, hidden, password (never shown)      editable
     Apps           the app list and where it comes from            read-only
-    Desktop        bookmarks (one row each), wallpaper, layout     bookmarks,
-                   (taskbar or dock, from the next start), pointer wallpaper and
-                   speeds                                          layout editable
+    Desktop        bookmarks (one row each), layout (taskbar or    editable
+                   dock, from the next start; pictures),
+                   wallpaper (the default or the device's own;
+                   thumbnails), pointer speeds (sliders)
     Rooms          this device's room, the rooms of rooms.json and read-only
                    the printers this device gets (or automatic
                    search without rooms.json)
@@ -104,15 +105,19 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_update as update  # noqa: E402
+import goldfish_pickers as pickers  # noqa: E402
 try:
     import goldfish_server as server  # noqa: E402  (server/, optional)
 except ImportError:
     server = None
-from goldfish_common import tr  # noqa: E402
+from goldfish_common import SCHOOL_ENV, read_env_file, tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceSetup"
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
 APP_TITLES = "/usr/share/goldfish/app-titles.json"
+# The wallpapers the page Desktop shows (see goldfish-wallpaper).
+DEFAULT_WALLPAPER = "/usr/share/goldfish/wallpaper.jpg"
+DEVICE_WALLPAPER = "/etc/goldfish/config/wallpaper.jpg"
 # The school key's public half, written by goldfish-classroom-prepare (the
 # key itself and classroom.json are readable by root only).
 SCHOOL_PUB = "/etc/goldfish/classroom/school.pub"
@@ -323,6 +328,16 @@ def channel_title(channel):
 
 KIND_TITLES = ((("Stable", "Stabil"), "stable"), (("Testing", "Test"), "testing"),
                (("Fixed version", "Feste Version"), "fixed"))
+
+
+def image_speed(key):
+    """The image's pointer speed ("touchpad_speed" or "mouse_speed") from
+    TOUCHPAD_SPEED and MOUSE_SPEED in school.env; GNOME's 0 without one."""
+    value = read_env_file(SCHOOL_ENV).get(key.upper(), "")
+    try:
+        return max(-1.0, min(1.0, float(value)))
+    except ValueError:
+        return 0.0
 
 
 def group(title, description=""):
@@ -859,39 +874,53 @@ class SetupWindow(Adw.ApplicationWindow):
         self.bookmarks_add_row = add
         page.add(self.bookmarks_group)
 
-        wallpaper = group(title=tr("Wallpaper", "Hintergrundbild"))
-        self.wallpaper_default = Adw.SwitchRow(
-            title=tr("Use the default wallpaper of the system", "Standard-Hintergrundbild des Systems verwenden"))
-        if self.desktop.get("wallpaper"):
-            wallpaper.set_description(GLib.markup_escape_text(tr("This device has its own wallpaper from the configuration package.",
-                                         "Dieses Gerät hat ein eigenes Hintergrundbild aus dem Konfigurationspaket.")))
-            wallpaper.add(self.wallpaper_default)
-        else:
-            wallpaper.add(self.info_row(tr("The default wallpaper of the system", "Das Standard-Hintergrundbild des Systems")))
-        page.add(wallpaper)
-
+        pickers.load_css()
         # The desktop layout (desktop.json "layout"), from the next start
-        # (goldfish-apply-setup writes it at boot). Two rows with a radio
-        # button each, as "At the start" on the page Device.
+        # (goldfish-apply-setup writes it at boot), as pictures over the
+        # wallpaper, the way the window Darstellung shows its choices.
+        own = self.desktop.get("wallpaper") and os.path.isfile(DEVICE_WALLPAPER)
+        wallpapers = [{"id": "default", "name": tr("Default", "Standard"),
+                       "texture": pickers.texture(DEFAULT_WALLPAPER, 480, 270)}]
+        if own:
+            wallpapers.append({"id": "device", "name": tr("This device", "Dieses Gerät"),
+                               "texture": pickers.texture(DEVICE_WALLPAPER, 480, 270)})
+        current_wallpaper = wallpapers[-1]["texture"]
         layout = group(title=tr("Layout", "Anordnung"))
         current = self.desktop.get("layout") if self.desktop.get("layout") in config.LAYOUTS else config.LAYOUTS[0]
-        self.layout_buttons = {}
+        options = []
         for name, text in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
-            button = Gtk.CheckButton(active=current == name, valign=Gtk.Align.CENTER,
-                                     group=next(iter(self.layout_buttons.values()), None))
-            self.layout_buttons[name] = button
-            row = Adw.ActionRow(title=text, activatable_widget=button)
-            row.add_prefix(button)
-            layout.add(row)
+            content, picture = pickers.layout_preview(name)
+            picture.set_paintable(current_wallpaper)
+            options.append((name, text, content))
+        cards, self.layout_buttons, show_layout = pickers.preview_cards(options, lambda _name: None)
+        show_layout(current)
+        layout.add(pickers.card(cards))
         page.add(layout)
 
+        # The wallpaper: the system's default, and the device's own picture
+        # from the configuration package if it has one (choosing the default
+        # removes it).
+        wallpaper = group(title=tr("Wallpaper", "Hintergrundbild"))
+        self.wallpaper_choice = self.wallpaper_start = wallpapers[-1]["id"]
+
+        def chosen(ident):
+            self.wallpaper_choice = ident
+        grid, show_wallpaper = pickers.wallpaper_grid(wallpapers, chosen)
+        show_wallpaper(self.wallpaper_choice)
+        wallpaper.add(pickers.card(grid))
+        page.add(wallpaper)
+
+        # The pointer speeds of the shared account (desktop.json "pointer");
+        # a speed that is not set stays the image's default (school.env,
+        # marked on the slider).
         pointer = self.desktop.get("pointer") or {}
-        speeds = group(title=tr("Pointer speed of the shared account", "Zeigergeschwindigkeit des gemeinsamen Kontos"),
-                                      description=tr("From -1.0 (slow) to 1.0 (fast).", "Von -1,0 (langsam) bis 1,0 (schnell)."))
-        for key, label in (("touchpad_speed", tr("Touchpad", "Touchpad")), ("mouse_speed", tr("Mouse", "Maus"))):
-            value = (f"{pointer[key]:.1f}".replace(".", "," if german_ui() else ".") if key in pointer
-                     else tr("default of the system", "Standard des Systems"))
-            speeds.add(self.info_row(label, "", value))
+        speeds = group(title=tr("Pointer speed of the shared account", "Zeigergeschwindigkeit des gemeinsamen Kontos"))
+        self.speeds = {}
+        for key, label in (("mouse_speed", tr("Mouse", "Maus")), ("touchpad_speed", tr("Touchpad", "Touchpad"))):
+            row, scale, show_speed = pickers.speed_row(label, image_speed(key), lambda _value: None)
+            show_speed(pointer.get(key, image_speed(key)))
+            self.speeds[key] = scale
+            speeds.add(row)
         page.add(speeds)
         self.add_reset(page, "desktop")
         return page
@@ -1508,12 +1537,21 @@ class SetupWindow(Adw.ApplicationWindow):
         layout_changed = layout != (self.desktop.get("layout") or config.LAYOUTS[0])
         if layout_changed:
             desktop["layout"] = layout
-        if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active() or layout_changed:
+        default_wallpaper = self.wallpaper_choice != self.wallpaper_start
+        pointer = dict(self.desktop.get("pointer") or {})
+        for key, scale in self.speeds.items():
+            value = round(scale.get_value(), 2)
+            if value != round(pointer.get(key, image_speed(key)), 2):
+                pointer[key] = float(value)
+        pointer_changed = pointer != (self.desktop.get("pointer") or {})
+        if pointer_changed:
+            desktop["pointer"] = pointer
+        if marks != (self.desktop.get("bookmarks") or []) or default_wallpaper or layout_changed or pointer_changed:
             if marks:
                 desktop["bookmarks"] = marks
             else:
                 desktop.pop("bookmarks", None)
-            if self.wallpaper_default.get_active():
+            if default_wallpaper:
                 desktop.pop("wallpaper", None)
             package["desktop"] = desktop
         return package

@@ -18,12 +18,17 @@
 #      Zeiger; GNOME Settings offers no wallpaper of GNOME or Fedora
 #   2. the four values changed (in the window: wallpaper, accent colour,
 #      style; in GNOME Settings' way, gsettings: the pointer speeds) apply at
-#      once and are stored with the account on the server
+#      once and are stored with the account on the server; the window has
+#      its own icon in the taskbar (GNOME Settings', not Meine Dateien's),
+#      also in Alt+Tab and the overview (screenshots)
 #   3. "Abmelden": the school's defaults again (the wallpaper database empty)
 #   4. the same person signed in on the second device gets the values there
 #   5. another account neither reads nor changes them; the server refuses
 #      unknown keys and values; nothing of it is in the session of schule
 #   6. a restart of the device clears everything
+#   7. Device setup's page Desktop shows the layout pictures (Anordnung:
+#      Taskleiste, Dock), the wallpaper and the speed sliders, light and
+#      dark (screenshots of it and of the page Gerät)
 #   after stage S7: the values are still with the account on the server
 #   that took the backup over (r14-01)
 
@@ -326,8 +331,31 @@ site_shot device meine-dateien-darstellung-dunkel
 vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-settings gnome-control-center background"
 sleep 8
 look_shot device look-settings-appearance.png
+# The window's own icon: its taskbar slot (the last one, focused in
+# look-window-dark.png) looks like that of GNOME Settings (focused here),
+# not like that of Meine Dateien' window (look-lena-window.png).
+look_slot() { python3 "$here/image-tool.py" taskbar-icons "$artifacts/$1" | tail -n 1; }
+# shellcheck disable=SC2046 # the slot's two columns
+same=$(python3 "$here/image-tool.py" slot-diff "$artifacts/look-window-dark.png" $(look_slot look-window-dark.png) \
+    "$artifacts/look-settings-appearance.png" $(look_slot look-settings-appearance.png))
+# shellcheck disable=SC2046
+other=$(python3 "$here/image-tool.py" slot-diff "$artifacts/look-window-dark.png" $(look_slot look-window-dark.png) \
+    "$artifacts/look-lena-window.png" $(look_slot look-lena-window.png))
+echo "taskbar icon of Darstellung: differs by ${same} from GNOME Settings', by ${other} from Meine Dateien'" | tee "$artifacts/look-2-icon.txt"
+python3 -c "import sys; sys.exit(not (float(sys.argv[1]) < 8 and float(sys.argv[2]) > 15))" "$same" "$other" ||
+    fail "the window Darstellung does not have GNOME Settings' icon in the taskbar (look-2-icon.txt, look-window-dark.png, look-settings-appearance.png)"
+# Alt+Tab (held for four seconds) and the overview with both windows.
+echo "sendkey alt-tab 4000" | sudo socat - "UNIX-CONNECT:${work}/monitor-device.sock" > /dev/null
+sleep 1.5
+echo "screendump ${artifacts}/look-alt-tab.png -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-device.sock" > /dev/null
+sleep 4
+sudo chown "$(id -u):$(id -g)" "$artifacts/look-alt-tab.png"
+look_schule device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<true>'" > /dev/null 2>&1 || true
+sleep 2
+screenshot device look-overview.png
+look_schule device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
 vm_root device "systemctl --user --machine=schule@.host stop look-settings" > /dev/null 2>&1 || true
-pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are stored with the account on the server (look-2-stored.json); schule still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png)"
+pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are stored with the account on the server (look-2-stored.json); schule still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png); the window has GNOME Settings' icon in the taskbar (look-2-icon.txt), Alt+Tab (look-alt-tab.png) and the overview (look-overview.png)"
 
 # --- 3. Abmelden -------------------------------------------------------------------------------
 
@@ -405,6 +433,31 @@ echo "$now" > "$artifacts/look-6-device.json"
 vm_root device "test -s /run/goldfish/dconf/goldfish-account && ! grep -q picture-uri /run/goldfish/dconf/goldfish-account.d/50-account 2> /dev/null && test ! -e /run/goldfish/server-session.json" ||
     fail "after the restart the wallpaper database is not empty or a session is left"
 pass "after a restart (lena.look was signed in) the device starts with the school's defaults, an empty wallpaper database and no session (look-6-device.json)"
+
+# --- 7. Device setup's page Desktop -----------------------------------------------------------
+
+log "Look check 7: Device setup's page Desktop with the pickers of Darstellung"
+look_setup_shot() { # PAGE FILE [ENV]: Device setup on the device, maximized
+    gui device goldfish-test-look-setup "${3:+env $3 }goldfish-device-setup --page $1"
+    sleep 8
+    look_press device meta_l-up
+    sleep 4
+    screenshot device "$2"
+    gui_stop device goldfish-test-look-setup
+    sleep 2
+}
+look_setup_shot desktop look-setup-desktop.png
+look_setup_shot desktop look-setup-desktop-dark.png ADW_DEBUG_COLOR_SCHEME=prefer-dark
+look_setup_shot device look-setup-device.png
+python3 "$here/image-tool.py" enlarge-box "$artifacts/look-setup-desktop.png" "$work/look-ocr.png" 300 80 1920 1000
+tesseract "$work/look-ocr.png" - -l deu+eng 2> /dev/null > "$artifacts/look-setup-desktop.txt" || true
+for word in Anordnung Taskleiste Dock Hintergrundbild Lesezeichen; do
+    grep -q "$word" "$artifacts/look-setup-desktop.txt" ||
+        fail "Device setup's page Desktop does not show \"${word}\" (look-setup-desktop.png, look-setup-desktop.txt)"
+done
+# The sliders may be below the window's edge (information only).
+grep -q Touchpad "$artifacts/look-setup-desktop.txt" || echo "note: 'Touchpad' was not read on look-setup-desktop.png"
+pass "Device setup's page Desktop: bookmarks, the layouts as pictures (Taskleiste, Dock), the wallpaper as a thumbnail, the pointer speeds as sliders (look-setup-desktop.png, dark: look-setup-desktop-dark.png; page Gerät: look-setup-device.png)"
 
 # After stage S7: the values moved with the backup to r14-01.
 look_after_restore() {

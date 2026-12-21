@@ -44,6 +44,10 @@ for module in goldfish_server goldfish_cache goldfish_accounts goldfish_server_a
     install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
 done
+# The window "Darstellung" has its own application id, name and icon.
+install -D -m 0644 "$src/io.github.wi_wissen.GoldfishOS.Appearance.desktop" \
+    /usr/share/applications/io.github.wi_wissen.GoldfishOS.Appearance.desktop
+desktop-file-validate /usr/share/applications/io.github.wi_wissen.GoldfishOS.Appearance.desktop
 # The teacher permission and power (stage S5) build on the classroom
 # management (classroom/, installed before by build/86-classroom.sh); an
 # image without it has neither.
