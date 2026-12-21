@@ -139,7 +139,7 @@ print(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 1))
 EOF
 }
 heads_check() { # taskbar|dock
-    local seen start clock2 top2 dock2
+    local seen start top2
     seen=$(monitors_seen)
     echo "monitors: ${seen}"
     [ "$seen" = 2 ] || fail "GNOME does not see two monitors (${seen})"
@@ -157,16 +157,7 @@ heads_check() { # taskbar|dock
     else
         clock_in "layout-two-monitors-dock-1.png" top || fail "the first monitor has no top bar in the dock layout (layout-two-monitors-dock-1.png)"
         if clock_in "layout-two-monitors-dock-2.png" top; then top2=yes; else top2=no; fi
-        # A dock: the bottom middle differs from the bottom left corner (the wallpaper).
-        dock2=$(python3 - "$artifacts/layout-two-monitors-dock-2.png" << 'EOF'
-import sys
-from PIL import Image, ImageChops, ImageStat
-image = Image.open(sys.argv[1]).convert("L")
-middle, corner = image.crop((760, 1000, 1160, 1080)), image.crop((0, 1000, 400, 1080))
-print(round(ImageStat.Stat(ImageChops.difference(middle, corner)).mean[0], 1))
-EOF
-)
-        heads_note="second monitor: top bar ${top2}, bottom middle differs from the corner by ${dock2} (a dock would be > 20)"
+        heads_note="second monitor: GNOME's top bar ${top2}; the dock only on the first (screenshots)"
     fi
     echo "$heads_note"
 }
@@ -195,6 +186,46 @@ workspace_check() { # taskbar|dock
     echo "workspace shortcuts, change of the screen: ${changed}"
     python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 3)" "$changed" ||
         fail "a workspace shortcut changed the screen in the layout $1 (${changed}; workspace-$1-*.png)"
+}
+
+# The Super key: the start menu in the taskbar (ArcMenu's hotkey, as on
+# Windows 11), GNOME's overview in the dock. Alt+Tab, held: only the window
+# switcher, no overview, in both. Two Files windows are open.
+keys_check() { # taskbar|dock
+    local menu switcher
+    in_session "goldfish-test-files-keys-1-$1" nautilus --new-window /var/home/schule/Downloads
+    sleep 4
+    in_session "goldfish-test-files-keys-2-$1" nautilus --new-window /var/home/schule
+    sleep 5
+    close_overview
+    wake_screen
+    screenshot "keys-$1-before.png"
+    press meta_l
+    sleep 2
+    screenshot "keys-$1-super.png"
+    if [ "$1" = taskbar ]; then
+        [ "$(overview_state)" = false ] || fail "the Super key opened GNOME's overview in the taskbar (keys-taskbar-super.png)"
+        menu=$(ocr_changed keys-taskbar-before.png keys-taskbar-super.png | tr -s '[:space:]' ' ')
+        echo "Super: ${menu}"
+        grep -q -i -E "Alle|Angeheftet|Apps" <<< "$menu" || fail "the Super key did not open the start menu (keys-taskbar-super.png)"
+        press esc
+    else
+        [ "$(overview_state)" = true ] || fail "the Super key did not open GNOME's overview in the dock (keys-dock-super.png)"
+        close_overview
+    fi
+    sleep 2
+    # Held for four seconds: the switcher stays while the key is down.
+    monitor "sendkey alt-tab 4000"
+    sleep 2
+    screenshot "keys-$1-alt-tab.png"
+    [ "$(overview_state)" = false ] || fail "Alt+Tab opened GNOME's overview in the layout $1 (keys-$1-alt-tab.png)"
+    sleep 3
+    switcher=$(part_diff "keys-$1-before.png" "keys-$1-alt-tab.png" 300 300 1620 800)
+    echo "Alt+Tab, change of the screen's middle while held: ${switcher}"
+    python3 -c "import sys; sys.exit(float(sys.argv[1]) < 3)" "$switcher" ||
+        fail "Alt+Tab showed no window switcher in the layout $1 (keys-$1-alt-tab.png)"
+    as_schule "nautilus --quit" || true
+    sleep 2
 }
 
 layout_taskbar_check() {
@@ -231,9 +262,10 @@ layout_taskbar_check() {
     vm_root "rm -f /var/home/schule/Downloads/goldfish-preview.txt"
     layout_shot taskbar
     workspace_check taskbar
+    keys_check taskbar
     heads_note=""
     [ -z "${GOLDFISH_TEST_HEADS:-}" ] || heads_check taskbar
-    pass "check 35a${heads_note:+ (${heads_note}, layout-two-monitors-taskbar-*.png)}: taskbar: Dash to Panel, ArcMenu and Tiling Assistant active, Dash to Dock not; Alt+Tab through the windows, Super+Tab through the apps, tiling popup on; windows grouped with previews; start button with the symbol for all apps; one workspace, its shortcuts change nothing; Sushi shows a preview (layout-sushi.png)"
+    pass "check 35a${heads_note:+ (${heads_note}, layout-two-monitors-taskbar-*.png)}: taskbar: Dash to Panel, ArcMenu and Tiling Assistant active, Dash to Dock not; Alt+Tab through the windows, Super+Tab through the apps, tiling popup on; windows grouped with previews; start button with the symbol for all apps; one workspace, its shortcuts change nothing; Super opens the start menu, held Alt+Tab only the window switcher (keys-taskbar-*.png); Sushi shows a preview (layout-sushi.png)"
 }
 
 layout_dock_check() {
@@ -278,6 +310,7 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
     [ -n "${shot// /}" ] || fail "Quick Settings did not open in the dock layout (layout-dock-quick-settings.png)"
     layout_shot dock
     workspace_check dock
+    keys_check dock
     heads_note=""
     [ -z "${GOLDFISH_TEST_HEADS:-}" ] || heads_check dock
     show_as_root goldfish-test-device-setup-desktop "goldfish-device-setup --page desktop"
@@ -292,7 +325,7 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
         grep -q "$word" "$artifacts/device-setup-desktop-layout.txt" ||
             fail "Device setup's page Desktop does not show \"${word}\" (device-setup-desktop-layout.png)"
     done
-    pass "check 35c${heads_note:+ (${heads_note}, layout-two-monitors-dock-*.png)}: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the windows as in the taskbar, no tiling popup; one workspace, its shortcuts change nothing; extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
+    pass "check 35c${heads_note:+ (${heads_note}, layout-two-monitors-dock-*.png)}: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the windows as in the taskbar, no tiling popup; one workspace, its shortcuts change nothing; Super opens GNOME's overview, held Alt+Tab only the window switcher (keys-dock-*.png); extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
 
     log "check 35d: the dock layout survives a restart"
     restart_into dock
