@@ -41,6 +41,7 @@
 # artifacts/site-shots/.
 
 nd_user=max.muster
+nd_late_failures=""
 nd_password=Test2026geheim    # test value of the throw-away test servers
 nd_srv=/srv/goldfish-test
 nd_bus="--session --dest io.github.wi_wissen.GoldfishOS.NetDrives --object-path /io/github/wi_wissen/GoldfishOS/NetDrives"
@@ -651,10 +652,11 @@ pass "check 30g: killed (PID ${pid}), goldfish-netdrives-volumes is restarted (P
 # --- 30h: unmounting in Files ----------------------------------------------------
 
 log "check 30h: 'Aushängen' in Files' sidebar while a program has a file of the drive open"
-tausch_uri="smb://GOLDTEST;${nd_user}@schulserver/tausch"
-# Open through GIO, as an app does: gvfs then names the program.
-as_schule "setsid -f python3 -I -c 'import sys, time; from gi.repository import Gio; s = Gio.File.new_for_uri(sys.argv[1]).read(None); time.sleep(600)' '${tausch_uri}/von-goldfish.txt' < /dev/null > /dev/null 2>&1"
+tausch_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/tausch/")
+# Kept open as in check 30d (through gvfs's FUSE path); "sleep 601" marks it.
+as_schule "setsid -f bash -c 'exec 3< \"${tausch_path}/von-goldfish.txt\"; exec sleep 601' < /dev/null > /dev/null 2>&1"
 sleep 3
+vm_root "pgrep -u schule -f 'sleep 601'" || fail "the program that keeps a file of Tauschlaufwerk open did not start"
 nd_files_downloads netdrives-unmount-0.png
 nd_files_rclick() { # word screenshot
     local xy
@@ -667,22 +669,36 @@ nd_files_rclick Tauschlauf netdrives-unmount-0.png
 nd_click_text Aushängen netdrives-unmount-menu.png 0 0 1920 1040
 sleep 5
 screenshot netdrives-unmount-busy.png
-nd_shows Trotzdem netdrives-unmount-busy.png || fail "Files did not ask whether to unmount anyway (netdrives-unmount-busy.png)"
-press esc
-sleep 3
-grep -q -F "/tausch/" <<< "$(nd_mounts)" || fail "Tauschlaufwerk is gone although the question was cancelled"
-nd_expect_places netdrives-places-busy.json "Eigene Dateien" "Tauschlaufwerk"
-vm_root "pkill -u schule -f 'time.sleep\(600\)'" || true
+# A missing question is reported at the end of the section, so that the
+# checks after it (sign-out, WebDAV) still run.
+if nd_shows Trotzdem netdrives-unmount-busy.png; then
+    press esc
+    sleep 3
+    grep -q -F "/tausch/" <<< "$(nd_mounts)" || fail "Tauschlaufwerk is gone although the question was cancelled"
+    nd_expect_places netdrives-places-busy.json "Eigene Dateien" "Tauschlaufwerk"
+else
+    nd_late_failures+="Files did not ask whether to unmount Tauschlaufwerk anyway with a file open (netdrives-unmount-busy.png); "
+    echo "FAILED (reported at the end): no question with a file open (netdrives-unmount-busy.png)"
+fi
+vm_root "pkill -u schule -f 'sleep 601'" || true
 sleep 2
 screenshot netdrives-unmount-1.png
-nd_files_rclick Tauschlauf netdrives-unmount-1.png
-nd_click_text Aushängen netdrives-unmount-menu-2.png 0 0 1920 1040
+if grep -q -F "/tausch/" <<< "$(nd_mounts)"; then
+    nd_files_rclick Tauschlauf netdrives-unmount-1.png
+    nd_click_text Aushängen netdrives-unmount-menu-2.png 0 0 1920 1040
+fi
 for _ in $(seq 20); do
     grep -q -F "/tausch/" <<< "$(nd_mounts)" || break
     sleep 1
 done
 grep -q -F "/tausch/" <<< "$(nd_mounts)" && fail "Tauschlaufwerk is still mounted after 'Aushängen' in Files"
-sleep 3
+# goldfish-netdrives takes the drive out of the volume monitor when gvfs
+# reports the unmount.
+for _ in $(seq 10); do
+    grep -q "Tauschlaufwerk" <<< "$(nd_volumes)" || break
+    sleep 1
+done
+sleep 2
 screenshot netdrives-unmounted.png
 nd_shows Tauschlauf netdrives-unmounted.png && fail "Files still shows Tauschlaufwerk after unmounting it (netdrives-unmounted.png)"
 nd_no_gvfs_names netdrives-unmounted.png
@@ -854,4 +870,5 @@ for _ in $(seq 40); do
     vm_root "journalctl -b --no-pager -o cat -u goldfish-update-check.service | grep -q '^Check only:'" && break
     sleep 10
 done
+[ -z "${nd_late_failures:-}" ] || fail "${nd_late_failures}"
 true
