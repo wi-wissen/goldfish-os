@@ -59,7 +59,8 @@ shipped disabled and only enabled in the runtime configuration, put back
 after a reload or a new start of firewalld while the block is meant to be
 on, and open connections to or from that port are ended. With the block,
 a running LocalSend of the shared account is ended (flatpak kill, as that
-account). The state's "drives" is true only while both parts are on.
+account). The state's "drives" is true only while both parts are on. A
+restarted daemon starts with both parts off (DrivesLocked lives in memory).
 
 Removable storage (USB sticks, external disks, SD cards) and media devices
 (phones, cameras, players over MTP or PTP): goldfish_classroom_devices.py,
@@ -176,7 +177,7 @@ class Controls:
         Gio.bus_watch_name_on_connection(connection, FIREWALLD, Gio.BusNameWatcherFlags.NONE,
                                          lambda *_a: self.firewall_restarted("started"), None)
         self.run_firewall("query")
-        self.run_localsend(None)
+        self.run_localsend(False)   # a restarted daemon has the drives unlocked: LocalSend too
 
     def has_property(self, name):
         return name in PROPERTY_TYPES
@@ -375,17 +376,14 @@ class Controls:
             self.run_firewall("block")
         elif getattr(self, "connection", None):
             self.run_firewall("query")
-        if self.want_localsend or self.localsend:
+        if self.want_localsend:
             log(f"firewalld {how}: the LocalSend block is put back")
-            self.run_localsend(True)
-        elif getattr(self, "connection", None):
-            self.run_localsend(None)
+        self.run_localsend(self.want_localsend)
 
     def run_localsend(self, on):
-        """Blocks (True) or unblocks (False) LocalSend, or reads whether it
-        is blocked (None), in a thread; the result comes back in the main
-        loop. One at a time; the last wish wins. A restarted daemon that
-        finds the block on keeps it, with the network drives locked."""
+        """Blocks (True) or unblocks (False) LocalSend in a thread; the
+        result comes back in the main loop. One at a time; the last wish
+        wins."""
         if self.localsend_busy:
             self.localsend_next = (on,)
             return
@@ -403,13 +401,7 @@ class Controls:
             if blocked != self.localsend:
                 self.localsend = blocked
                 log("LocalSend blocked" if blocked else "LocalSend not blocked")
-                names = ["LocalSendBlocked"]
-                if blocked and on is None and not self.drives:
-                    # A restarted daemon: the block was on before.
-                    self.want_localsend = self.drives = True
-                    log("network drives locked (the block was on before the restart)")
-                    names.append("DrivesLocked")
-                self.changed(*names)
+                self.changed("LocalSendBlocked")
             else:
                 self.daemon.broadcast_state()
             if self.localsend_next:
@@ -492,19 +484,18 @@ def localsend_enabled(policy):
 
 
 def localsend_firewall(on):
-    """Enables (True) or disables (False) both LocalSend policies at runtime,
-    or only reads them (None). Returns True only if both are enabled, else
+    """Enables (True) or disables (False) both LocalSend policies at runtime.
+    Returns True only if both are enabled, else
     False (also if firewalld cannot be asked: without firewalld none of its
     rules are in force). Only one of them on counts as off and is disabled
     again."""
     states = {policy: localsend_enabled(policy) for policy in LOCALSEND_POLICIES}
-    if on is not None:
-        for policy, enabled in states.items():
-            if enabled is not None and enabled != on:
-                result = firewall_cmd("--remove-disable" if on else "--add-disable", policy=policy)
-                if result is not None and result.returncode != 0:
-                    log(f"firewall-cmd --policy {policy}: {result.stderr.strip() or result.stdout.strip()}")
-        states = {policy: localsend_enabled(policy) for policy in LOCALSEND_POLICIES}
+    for policy, enabled in states.items():
+        if enabled is not None and enabled != on:
+            result = firewall_cmd("--remove-disable" if on else "--add-disable", policy=policy)
+            if result is not None and result.returncode != 0:
+                log(f"firewall-cmd --policy {policy}: {result.stderr.strip() or result.stdout.strip()}")
+    states = {policy: localsend_enabled(policy) for policy in LOCALSEND_POLICIES}
     values = set(states.values())
     if values == {True}:
         if on:
