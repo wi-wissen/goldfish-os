@@ -9,11 +9,18 @@
         Prints "x y", the middle of the first word on the screenshot (or in
         the given part of it) that starts with WORD (tesseract, German and
         English). Exit status 1 if it is not found.
+    netdrives-tool.py exact SCREENSHOT WORD [LEFT TOP RIGHT BOTTOM]
+        The same for a word that is exactly WORD.
+    netdrives-tool.py count SCREENSHOT WORD [LEFT TOP RIGHT BOTTOM]
+        Prints how often a word that starts with WORD is on the screenshot
+        (the most any one size or contrast of the text recognition reads).
     netdrives-tool.py click QMP-SOCKET X Y
         Clicks at the point (of the 1920x1080 screen) with the USB tablet
         that netdrives-test.sh plugs into the VM: absolute
         positions through QEMU's QMP command input-send-event, so the click
         lands where it should whatever the pointer settings are.
+    netdrives-tool.py rclick QMP-SOCKET X Y
+        The same with the right button (a context menu).
     netdrives-tool.py move QMP-SOCKET X Y
         Only moves the pointer there.
     netdrives-tool.py scroll QMP-SOCKET X Y NOTCHES
@@ -72,7 +79,22 @@ def find_dot(path, colour):
     return None
 
 
-def find_text(path, word, box=None):
+def find_text(path, word, box=None, exact=False):
+    for _attempt, tokens in read_words(path, box):
+        for text, x, y in tokens:
+            if text == word if exact else text.startswith(word):
+                return x, y
+    return None
+
+
+def count_text(path, word, box=None):
+    return max(sum(1 for text, _x, _y in tokens if text.startswith(word))
+               for _attempt, tokens in read_words(path, box))
+
+
+def read_words(path, box=None):
+    """For each size and contrast of the text recognition: (attempt, the
+    words read as [(text, x, y)], x and y the middle on the screenshot)."""
     image = Image.open(path).convert("L")
     left0, top0 = 0, 0
     if box:
@@ -97,17 +119,18 @@ def find_text(path, word, box=None):
                 version.save(f.name)
                 tsv = subprocess.run(["tesseract", f.name, "-", "-l", "deu+eng", "tsv"],
                                      capture_output=True, text=True).stdout
+            tokens = []
             for line in tsv.splitlines()[1:]:
                 fields = line.split("\t")
                 if len(fields) < 12 or not fields[11].strip():
                     continue
-                if fields[11].strip().startswith(word):
-                    left, top, w, h = (int(v) for v in fields[6:10])
-                    return left0 + (left + w // 2) // scale, top0 + (top + h // 2) // scale
-    return None
+                left, top, w, h = (int(v) for v in fields[6:10])
+                tokens.append((fields[11].strip(), left0 + (left + w // 2) // scale,
+                               top0 + (top + h // 2) // scale))
+            yield (scale, kind), tokens
 
 
-def qmp_click(path, x, y, press=True, wheel=0):
+def qmp_click(path, x, y, press=True, wheel=0, button="left"):
     def send(conn, command, arguments=None):
         message = {"execute": command}
         if arguments:
@@ -130,7 +153,7 @@ def qmp_click(path, x, y, press=True, wheel=0):
         return {"type": "abs", "data": {"axis": axis, "value": round(value * 0x7FFF / (size - 1))}}
 
     def btn(down):
-        return {"type": "btn", "data": {"button": "left", "down": down}}
+        return {"type": "btn", "data": {"button": button, "down": down}}
 
     with socket.socket(socket.AF_UNIX) as conn:
         conn.connect(path)
@@ -187,15 +210,19 @@ def main():
     if sys.argv[1] == "hold":
         qmp_hold(sys.argv[2], float(sys.argv[3]), sys.argv[4], sys.argv[5:])
         return 0
-    if sys.argv[1] in ("click", "move"):
-        qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=sys.argv[1] == "click")
+    if sys.argv[1] in ("click", "move", "rclick"):
+        qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=sys.argv[1] != "move",
+                  button="right" if sys.argv[1] == "rclick" else "left")
         return 0
     if sys.argv[1] == "scroll":   # SOCKET X Y NOTCHES: the wheel down at X Y
         qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=False, wheel=int(sys.argv[5]))
         return 0
     command, path, what = sys.argv[1:4]
     box = tuple(int(v) for v in sys.argv[4:8]) or None
-    found = find_dot(path, what) if command == "dot" else find_text(path, what, box)
+    if command == "count":
+        print(count_text(path, what, box))
+        return 0
+    found = find_dot(path, what) if command == "dot" else find_text(path, what, box, exact=command == "exact")
     if found is None:
         return 1
     print(*found)
