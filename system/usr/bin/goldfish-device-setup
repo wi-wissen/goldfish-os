@@ -646,10 +646,7 @@ class SetupWindow(Adw.ApplicationWindow):
 
         start = group(
             title=tr("At the start", "Beim Start"),
-            description=tr("Takes effect at the next start. On the login screen a click on Schule signs in "
-                           "without a password; other accounts ask for their password.",
-                           "Gilt ab dem nächsten Start. Auf dem Anmeldebildschirm meldet ein Klick auf Schule "
-                           "ohne Passwort an; andere Konten fragen nach ihrem Passwort."))
+            description=tr("Takes effect at the next start.", "Gilt ab dem nächsten Start."))
         # Two rows with a radio button each (not a drop-down), so that the
         # whole text of the choice is always visible.
         self.login_automatic = Gtk.CheckButton(active=self.device.get("login") != "screen",
@@ -666,15 +663,11 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(self.updates_group())
 
         classroom = group(
-            title=tr("Classroom management", "Klassenraum-Verwaltung"),
-            description=tr("The app Klassenraum locks and views the devices of a room.",
-                           "Die App Klassenraum sperrt und zeigt die Geräte eines Raums."))
+            title=tr("Classroom management", "Klassenraum-Verwaltung"))
         self.teacher = Adw.SwitchRow(
             title=tr("Teacher PC (Lehrerrechner)", "Lehrerrechner"),
-            subtitle=tr("Klassenraum works here without a password and this device is not shown in it. "
-                        "On other devices it asks for the admin password.",
-                        "Klassenraum funktioniert hier ohne Passwort, und dieses Gerät erscheint nicht "
-                        "darin. Auf anderen Geräten fragt die App nach dem Admin-Passwort."),
+            subtitle=tr("Klassenraum works here without a password; this device is not shown in it.",
+                        "Klassenraum funktioniert hier ohne Passwort; dieses Gerät erscheint nicht darin."),
             active=self.device.get("role") == "teacher")
         classroom.add(self.teacher)
         fingerprint = school_key_fingerprint()
@@ -830,8 +823,6 @@ class SetupWindow(Adw.ApplicationWindow):
                            "entfernt die WLAN-Verbindung (nur Netzwerkkabel)."))
         self.ssid = Adw.EntryRow(title=tr("Network name (SSID)", "Netzwerkname (SSID)"), text=wifi.get("ssid", ""))
         self.hidden = Adw.SwitchRow(title=tr("Hidden network", "Verstecktes Netzwerk"),
-                                    subtitle=tr("The network does not show its name.",
-                                                "Das Netzwerk zeigt seinen Namen nicht an."),
                                     active=bool(wifi.get("hidden")))
         self.wifi_password = Adw.PasswordEntryRow(title=tr("Password", "Passwort"))
         self.wifi_open = Adw.SwitchRow(title=tr("Open network without password", "Offenes Netzwerk ohne Passwort"))
