@@ -235,7 +235,8 @@ wifi_diagnosis() {
         echo "psk in the file is the test's password: $([ "$file_psk" = "$want" ] && echo yes || echo no)"
         echo "psk NetworkManager gives is the test's password: $([ "$nm_psk" = "$want" ] && echo yes || echo no)"
         echo "psk NetworkManager gives is empty: $([ "$nm_psk" = "$(printf '\n' | sha256sum | cut -d ' ' -f 1)" ] && echo yes || echo no)"
-        vm_root "$1" "nmcli -g 802-11-wireless-security.key-mgmt,802-11-wireless-security.psk-flags connection show goldfish-wifi 2>&1"
+        vm_root "$1" "nmcli -g 802-11-wireless-security.key-mgmt,802-11-wireless-security.psk-flags connection show goldfish-wifi 2>&1
+            nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi 2>&1 > /dev/null; echo \"nmcli -s exit status \$?\""
     done
     vm_root "$1" "journalctl -b --no-pager -o short-monotonic -u NetworkManager | tail -n 30"
 }
@@ -403,8 +404,12 @@ vm_root server "test ! -e /etc/goldfish/wifi.nmconnection.cred && ! ls /etc/gold
     [ \"\$(stat -c %a /etc/goldfish/config/server.json)\" = 600 ] && [ \"\$(stat -c %a /etc/goldfish/config/classroom.json)\" = 600 ]" ||
     fail "without a TPM there is an encrypted file, or a plain one is not root's alone"
 wifi=$(wifi_of server)
-[ "$(sed -n 1p <<< "$wifi")" = /etc/NetworkManager/system-connections/goldfish-wifi.nmconnection ] &&
-    [ "$(sed -n 2p <<< "$wifi")" = "$wifi_password" ] || fail "without a TPM the Wi-Fi connection is not NetworkManager's own file with the password"
+plain_file=/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
+if [ "$(sed -n 1p <<< "$wifi")" != "$plain_file" ] || [ "$(sed -n 2p <<< "$wifi")" != "$wifi_password" ]; then
+    { echo "the check saw $(wc -l <<< "$wifi") lines; the first is the plain file: $([ "$(sed -n 1p <<< "$wifi")" = "$plain_file" ] && echo yes || echo no); the second is empty: $([ -z "$(sed -n 2p <<< "$wifi")" ] && echo yes || echo no)"
+      wifi_diagnosis server "$plain_file"; } > "$artifacts/wifi-diagnosis-server.txt" 2>&1 || true
+    fail "without a TPM the Wi-Fi connection is not NetworkManager's own file with the password (wifi-diagnosis-server.txt)"
+fi
 for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
 vm_ssh server "ss -ltn | grep -q ':47110 '" || fail "r12-01 did not take the school server role"
 pass "without a TPM (r12-01): the secrets are plain files of root as before, the Wi-Fi connection is NetworkManager's own file, the school server runs"
