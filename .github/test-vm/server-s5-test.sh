@@ -81,6 +81,19 @@ s5_connected() { vm_ssh second "busctl get-property ${classroom_bus} Connected";
 s5_polkit() {
     vm_root device "pkcheck --action-id io.github.wi_wissen.GoldfishOS.classroom --process \$(pgrep -u schule -x gnome-shell | head -n 1) > /dev/null 2>&1 && echo yes || echo no"
 }
+# Waits until schule's GNOME Shell on VM serves notifications (owns
+# org.freedesktop.Notifications on the session bus). wait_for_desktop returns
+# as soon as gnome-shell runs, a few seconds before the Shell takes the name;
+# a notice sent before is refused ("The name is not activatable"). Fails
+# after 90 s.
+s5_wait_notifications() { # VM
+    local _
+    for _ in $(seq 45); do
+        s5_as_schule "$1" "busctl --user status org.freedesktop.Notifications" > /dev/null 2>&1 && return 0
+        sleep 2
+    done
+    fail "schule's GNOME Shell on $1 does not serve notifications 90 s after the desktop appeared"
+}
 s5_wake() { # VM: shift on its keyboard, so that the screen is on
     echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
     sleep 2
@@ -385,6 +398,8 @@ for _ in $(seq 40); do
     sleep 3
 done
 vm_root device "test -e /run/goldfish-classroom/power && ss -ltn | grep -q ':47100 '" || fail "the teacher PC does not listen for the server's power commands after its restart"
+# A person at the teacher PC sees the notice once the Shell has started.
+s5_wait_notifications device
 s5_no_staged device || fail "an image staged on r12-02 could not be dropped before it is switched off"
 s5_admin '{"command": "power", "action": "poweroff", "names": ["r12-02"]}' > "$artifacts/s5-7-poweroff.json"
 jq -e '.results["r12-02"] == "ok"' "$artifacts/s5-7-poweroff.json" > /dev/null || fail "the server could not switch off the teacher PC (s5-7-poweroff.json)"
