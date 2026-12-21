@@ -79,7 +79,8 @@ look_stored() { # VM USERNAME
 look_put() { # USERNAME
     local dir=/var/srv/goldfish/eigene/$1
     base64 -w0 | { read -r data; vm_root server "rm -f $(look_file "$1") && base64 -d <<< '${data}' > $(look_file "$1") &&
-        chown --reference=${dir} $(look_file "$1") && chmod 0600 $(look_file "$1")"; }
+        chown --reference=${dir} $(look_file "$1") && chmod 0600 $(look_file "$1")"; } ||
+        fail "the file of $1 could not be put on the server"
 }
 look_press() { # VM KEYS...
     local vm=$1 key
@@ -427,7 +428,8 @@ look_good=$(look_stored server lena.look)
 echo "$look_good" > "$artifacts/look-5-good.json"
 [ "$(look_api /v1/account/appearance '{"appearance": {"accent": "red"}}' | jq -r .status)" != 200 ] ||
     fail "the server still answers /v1/account/appearance"
-look_put tom.look <<< '{"style": "dark", "accent": "red"}'
+# A valid file outside lena.look's share (/data in the Samba container).
+vm_root server "printf '%s' '{\"style\": \"dark\", \"accent\": \"red\"}' > /var/srv/goldfish/look-elsewhere.json"
 second_file=$(jq -r '.[1].file' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")
 : > "$artifacts/look-5-hostile.txt"
 for case in path url types large json link; do
@@ -437,7 +439,7 @@ for case in path url types large json link; do
         types) printf '{"style": 1, "accent": ["red"], "wallpaper": {"id": "beach"}, "mouse_speed": "0.5", "touchpad_speed": true}' | look_put lena.look ;;
         large) { printf '{"style": "dark", "accent": "red", "x": "'; head -c 6000 /dev/zero | tr '\0' a; printf '"}'; } | look_put lena.look ;;
         json) printf 'style: dark\naccent = red\n' | look_put lena.look ;;
-        link) vm_root server "rm -f $(look_file lena.look) && ln -s ../tom.look/.goldfish.json $(look_file lena.look)" ;;
+        link) vm_root server "rm -f $(look_file lena.look) && ln -s ../../look-elsewhere.json $(look_file lena.look)" ;;
     esac
     before=$(vm_root server "sha256sum < $(look_file lena.look) 2> /dev/null; readlink $(look_file lena.look) || true")
     look_sign_in device lena.look "${look_pw[lena]}" "lena-hostile-${case}"
@@ -453,9 +455,9 @@ for case in path url types large json link; do
     [ "$(vm_root server "sha256sum < $(look_file lena.look) 2> /dev/null; readlink $(look_file lena.look) || true")" = "$before" ] ||
         fail "the hostile file (${case}) was rewritten without a change"
 done
-vm_root server "rm -f $(look_file lena.look) $(look_file tom.look)"
+vm_root server "rm -f $(look_file lena.look) /var/srv/goldfish/look-elsewhere.json"
 look_put lena.look <<< "$look_good"
-pass "hostile files in lena.look's own folder change nothing (look-5-hostile.txt): a path and an address as wallpaper, wrong types, 6 kB, not JSON, a link to tom.look's file; each signs in with the device's defaults, no wallpaper, Darstellung still offered, the file untouched; the server answers no appearance requests and keeps none"
+pass "hostile files in lena.look's own folder change nothing (look-5-hostile.txt): a path and an address as wallpaper, wrong types, 6 kB, not JSON, a link to a valid file outside her share; each signs in with the device's defaults, no wallpaper, Darstellung still offered, the file untouched; the server answers no appearance requests and keeps none"
 
 # --- 5b. A read-only share ----------------------------------------------------------------
 
