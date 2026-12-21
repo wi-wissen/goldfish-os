@@ -25,7 +25,7 @@ sys.exit(0 if ($2) else 1)" "$(sstep "$1")" 2> /dev/null; then
         fail "pane Alle Geräte: $3: $(sstep "$1" | python3 -c 'import json, sys; s = json.load(sys.stdin); print(s["sidebar"], s["tiles"])' 2>&1 | cut -c 1-700) ($out/sidebar-app.txt, $out/sidebar-app.log)"
     fi
 }
-scheck wide "b['shown'] and b['toggle'] and not b['devices_button'] and b['counts'] == {'locked': '1 von 7', 'internet': '', 'drives': '4 von 7', 'localsend': '2 von 7', 'storage': '2 von 7', 'media': '2 von 7'} and b['switches'] == {'locked': False, 'internet': True, 'drives': False, 'storage': False, 'media': False} and b['show'] == ['Zeigen als', 'Bildschirm zeigen'] and b['clear_signs_sensitive'] and s['tiles']['per_line'] >= 3 and s['tiles']['width'] >= s['tiles']['natural']" \
+scheck wide "b['shown'] and b['toggle'] and not b['devices_button'] and b['counts'] == {'locked': '1 von 7', 'internet': '', 'drives': '4 von 7', 'localsend': '2 von 7', 'storage': '2 von 7', 'media': '2 von 7'} and b['switches'] == {'locked': False, 'internet': True, 'drives': False, 'localsend': False, 'storage': False, 'media': False} and b['show'] == ['Zeigen als', 'Bildschirm zeigen'] and b['clear_signs_sensitive'] and s['tiles']['per_line'] >= 3 and s['tiles']['width'] >= s['tiles']['natural']" \
     "beside the tiles at the default size (no menu Geräte); a switch on when every device has it; \"N von M\" where devices differ (connected devices with the block in force, of all connected devices of the room); no tile narrower than it needs ($out/sidebar-wide.png)"
 scheck storage "b['switches']['storage'] and b['counts']['storage'] == '' and every('storage')" \
     "USB-Sticks on: all seven connected devices, no count"
