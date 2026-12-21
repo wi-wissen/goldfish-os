@@ -261,7 +261,7 @@ class Appearance(SignIn):
         answer = self.session(self.pupil, "geheim-123")
         self.assertEqual(answer["appearance"], {})
         value = {"style": "dark", "accent": "teal", "wallpaper": "beach", "mouse_speed": 0.25,
-                 "touchpad_speed": -1}
+                 "touchpad_speed": -1, "layout": "dock"}
         status, stored = self.call("/v1/account/appearance", session=answer["session"], appearance=value)
         self.assertEqual(status, 200)
         self.assertEqual(stored["appearance"], dict(value, touchpad_speed=-1.0))
@@ -284,6 +284,7 @@ class Appearance(SignIn):
         for bad in ({"style": "blue"}, {"accent": "black"}, {"wallpaper": "../etc/passwd"},
                     {"wallpaper": "own.jpg"}, {"mouse_speed": 1.5}, {"mouse_speed": True},
                     {"touchpad_speed": "0.2"}, {"touchpad_speed": float("nan")}, {"font": "big"},
+                    {"layout": "Dock"}, {"layout": "menu"}, {"layout": None},
                     ["style", "dark"], "dark"):
             status, refused = self.call("/v1/account/appearance", session=answer["session"], appearance=bad)
             self.assertEqual(status, 400, bad)

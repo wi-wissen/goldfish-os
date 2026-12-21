@@ -70,6 +70,8 @@ RESERVED = {SCHOOL_SHARE, "homes", "global", "printers", "ipc$", "admin", "root"
 # wallpapers of config/wallpapers/ as the image holds them (server/install.sh).
 WALLPAPERS = "/usr/share/backgrounds/goldfish/wallpapers.json"
 ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
+# The desktop layouts of a device (goldfish_config.LAYOUTS): Taskleiste, Dock.
+LAYOUTS = ("taskbar", "dock")
 
 
 class AccountError(Exception):
@@ -249,6 +251,7 @@ def check_appearance(value, wallpapers=None):
         "accent": one of ACCENTS (GNOME's accent colours)
         "wallpaper": "school" | an id of the image's selection
         "mouse_speed", "touchpad_speed": a number from -1.0 to 1.0
+        "layout": one of LAYOUTS (the device's own layout without it)
     Returns a clean copy; anything else is refused."""
     if not isinstance(value, dict):
         raise AccountError("Ungültige Darstellung.")
@@ -260,6 +263,8 @@ def check_appearance(value, wallpapers=None):
         elif key == "accent" and item in ACCENTS:
             clean[key] = item
         elif key == "wallpaper" and isinstance(item, str) and item in ids:
+            clean[key] = item
+        elif key == "layout" and item in LAYOUTS:
             clean[key] = item
         elif key in ("mouse_speed", "touchpad_speed") and isinstance(item, (int, float)) \
                 and not isinstance(item, bool) and -1.0 <= item <= 1.0:
