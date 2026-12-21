@@ -130,7 +130,11 @@ PY" > "$artifacts/classroom-drives-mount.txt" 2>&1 || true
     as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 || true
     sleep 3
     screenshot classroom-drives-locked.png
-    shown=$(ocr classroom-drives-locked.png)
+    # Read above the taskbar as well: on the whole screen the nine dots of
+    # the start button can throw tesseract's page layout off, and then it
+    # reads nothing of the window (run 50708978969, attempt 2).
+    image_tool enlarge-box "$artifacts/classroom-drives-locked.png" "$work/ocr.png" 0 0 1920 1032
+    shown="$(ocr classroom-drives-locked.png; tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null | tee -a "$artifacts/classroom-drives-locked.txt")"
     press esc
     cr_peer classroom-drives-off wait:2 'send:{"cmd":"drives","on":false}' wait:3
     cr_drives_off
