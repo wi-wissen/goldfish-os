@@ -65,13 +65,13 @@ def _internet_hosts():
         if image_host in hosts:
             what = ("Installation über das Netz, Systemupdates", "installation over the network, system updates")
         elif source.lower().startswith("flathub"):
-            what = ('Apps von <a href="https://flathub.org/de">Flathub</a>, Laufzeiten aller Apps',
-                    'apps from <a href="https://flathub.org/en">Flathub</a>, runtimes of all apps')
+            what = ('Apps von <a href="https://flathub.org/de">Flathub</a>, offizieller Flatpak-Store',
+                    'apps from <a href="https://flathub.org/en">Flathub</a>, the official Flatpak store')
         else:
             names = ", ".join(refs.get(hosts[0], []))
             if "flatpark" in hosts[0]:
-                what = ('Apps von <a href="https://flatpark.org/">FlatPark</a>' + (", derzeit " + names if names else ""),
-                        'apps from <a href="https://flatpark.org/">FlatPark</a>' + (", at present " + names if names else ""))
+                what = ('Apps von <a href="https://flatpark.org/">FlatPark</a>, Flatpak-Store mit KI-Erlaubnis',
+                        'apps from <a href="https://flatpark.org/">FlatPark</a>, a Flatpak store that allows AI')
             else:
                 what = ("App " + names, "app " + names) if names else ("Apps", "apps")
         rows.append([_code(hosts), ("Jedes Gerät, Installer, Zwischenspeicher", "every device, installer, cache"), what])
