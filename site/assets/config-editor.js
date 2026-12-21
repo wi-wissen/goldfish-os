@@ -706,7 +706,7 @@ var GoldfishEditor = (function () {
           if (!isMap(d)) { driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [wrongPart(topic, function () { drives[j] = new Map([["name", ""], ["url", ""]]); })])); return; }
           driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [el("div", { cls: "grid", kids: [
             field(t("dName"), text(topic, d, "name", { order: ["name", "url"] })),
-            field(t("dUrl"), text(topic, d, "url", { order: ["name", "url"] }), t("dUrlHint"))] })]));
+            field(t("dUrl"), text(topic, d, "url", { order: ["name", "url"], parse: C.netdriveUrl }), t("dUrlHint"))] })]));
         });
         driveItems.push(button(t("addDrive"), function () {
           list(s, "drives", ORDER.service).push(new Map([["name", ""], ["url", ""]]));

@@ -367,6 +367,16 @@ def test_config():
           config.netdrive_services({"version": 1, "services": services}) == services and
           config.netdrive_services(None) == [],
           "config: netdrives.json as {version, services} and as the old bare list are accepted and read alike")
+    with tempfile.TemporaryDirectory() as tmp:
+        drives = '[{"name": "D", "url": "davs://Cloud.Example:8443/Dav/{user}/"}, {"name": "E", "url": "smb://SRV/Home$"}]'
+        urls = []
+        for text in ('{"version": 1, "services": [{"name": "S", "drives": ' + drives + '}]}',
+                     '[{"name": "S", "drives": ' + drives + '}]'):
+            write_stick(tmp, {"netdrives.json": text})
+            urls.append([d["url"] for d in config.netdrive_services(
+                config.read_package(tmp, ("netdrives",))["netdrives"])[0]["drives"]])
+        check(urls == [["davs://cloud.example:8443/Dav/{user}/", "smb://srv/Home$"]] * 2,
+              f"config: a package's netdrives.json is read with the servers' names in lower case, the rest as written ({urls})")
     netdrives_tool = os.path.join(REPO, "netdrives/goldfish-netdrives")
     if os.path.exists(netdrives_tool):
         with tempfile.TemporaryDirectory() as tmp:
