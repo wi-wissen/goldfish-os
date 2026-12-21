@@ -392,6 +392,31 @@ vm_root device "journalctl -b -1 --no-pager -o cat -u 'goldfish-classroom-power@
 grep -q "notice shown to schule" "$artifacts/s5-7-powerd.txt" || fail "the teacher PC did not log the notice (s5-7-powerd.txt)"
 wait_for_ssh device
 wait_for_desktop device
+# The power command right after the desktop appears, before GNOME Shell owns
+# org.freedesktop.Notifications: the notice is retried and must still show.
+s5_no_staged device || fail "an image staged on r12-02 could not be dropped before the early switch-off"
+s5_early_ok=
+for _ in $(seq 30); do
+    s5_admin '{"command": "power", "action": "poweroff", "names": ["r12-02"]}' > "$artifacts/s5-7-early-poweroff.json" 2>&1 || true
+    jq -e '.results["r12-02"] == "ok"' "$artifacts/s5-7-early-poweroff.json" > /dev/null 2>&1 && { s5_early_ok=yes; break; }
+    sleep 2
+done
+[ -n "$s5_early_ok" ] || fail "the server could not switch off the teacher PC right after its desktop appeared (s5-7-early-poweroff.json)"
+s5_wait_notifications device
+sleep 3
+s5_wake device
+screenshot device lehrerrechner-frueher-hinweis.png
+python3 "$here/netdrives-tool.py" text "$artifacts/lehrerrechner-frueher-hinweis.png" Ausschalten > /dev/null ||
+    fail "the teacher PC shows no notice when the power command came before the notification name was owned (lehrerrechner-frueher-hinweis.png)"
+# The early switch-off runs its 60 seconds; then the regular case below starts from a fresh boot.
+for _ in $(seq 60); do
+    sudo kill -0 "$(sudo cat "$work/qemu-device.pid")" 2> /dev/null || break
+    sleep 3
+done
+sudo kill -0 "$(sudo cat "$work/qemu-device.pid")" 2> /dev/null && fail "the teacher PC did not switch off after the early command"
+start_vm device
+wait_for_ssh device
+wait_for_desktop device
 # After its restart the teacher PC is power only again, and the server switches it off.
 for _ in $(seq 40); do
     vm_root device "test -e /run/goldfish-classroom/power && systemctl is-active --quiet goldfish-classroom-ssh.socket && ss -ltn | grep -q ':47100 '" 2> /dev/null && break

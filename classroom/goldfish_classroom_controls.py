@@ -537,6 +537,29 @@ def end_localsend(uid):
         log(f"flatpak kill {LOCALSEND_APP}: {result.stderr.strip()}")
 
 
+NOTICE_RETRY_SECONDS = 30  # well below NOTICE_SECONDS
+
+
+def notify_user(name, uid, title, body):
+    """One notification to one person's session. Shortly after the desktop
+    starts GNOME Shell does not own org.freedesktop.Notifications yet and
+    notify-send fails at once ("The name is not activatable"); try again
+    every second until the notice is accepted or NOTICE_RETRY_SECONDS are
+    over."""
+    deadline = time.monotonic() + NOTICE_RETRY_SECONDS
+    while True:
+        result = subprocess.run(["runuser", "-u", name, "--", "env",
+                                 f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
+                                 "notify-send", "--urgency=critical", "--app-name=Goldfish OS",
+                                 "--icon=system-shutdown-symbolic", title, body],
+                                capture_output=True, text=True)
+        if result.returncode == 0 or time.monotonic() >= deadline:
+            break
+        time.sleep(1)
+    log(f"notice shown to {name}: {title}" if result.returncode == 0 else
+        f"notice not shown to {name}: {result.stderr.strip()}")
+
+
 def notify_sessions(title, body):
     """A notification that stays (urgency critical) in every graphical
     session of a person on this device."""
@@ -545,6 +568,7 @@ def notify_sessions(title, body):
                                   timeout=10).stdout.split("\n")
     except (OSError, subprocess.TimeoutExpired):
         return
+    threads = []
     for line in sessions:
         if not line.split():
             continue
@@ -561,10 +585,8 @@ def notify_sessions(title, body):
             uid = pwd.getpwnam(values["Name"]).pw_uid
         except KeyError:
             continue
-        result = subprocess.run(["runuser", "-u", values["Name"], "--", "env",
-                                 f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
-                                 "notify-send", "--urgency=critical", "--app-name=Goldfish OS",
-                                 "--icon=system-shutdown-symbolic", title, body],
-                                capture_output=True, text=True)
-        log(f"notice shown to {values['Name']}: {title}" if result.returncode == 0 else
-            f"notice not shown to {values['Name']}: {result.stderr.strip()}")
+        thread = threading.Thread(target=notify_user, args=(values["Name"], uid, title, body), daemon=True)
+        thread.start()
+        threads.append(thread)
+    for thread in threads:
+        thread.join()
