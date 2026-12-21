@@ -8,7 +8,7 @@ container image (bootc) based on Fedora Silverblue with GNOME, built by GitHub A
 and published on the GitHub Container Registry. Schools install it from a USB stick.
 
 The website with a step-by-step guide and screenshots is
-<https://goldfish-os.wi7.net/> ([German](https://goldfish-os.wi7.net/de/)). The full
+<https://goldfish-os.de/> ([German](https://goldfish-os.de/de/)). The full
 specification is [docs/SPEC.md](docs/SPEC.md).
 
 > **Status: release candidate.** [v2.0-rc2](https://github.com/wi-wissen/goldfish-os/releases/tag/v2.0-rc2)
@@ -68,7 +68,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 4. **Add the configuration files.** The `GOLDFISH` drive has a folder `examples` with
    one JSON file per topic. Copy the files you need to the top level of the drive and
    edit them with any text editor; every file is optional. Or fill them in with the
-   configuration editor (each file's page on the [website](https://goldfish-os.wi7.net/config/)
+   configuration editor (each file's page on the [website](https://goldfish-os.de/config/)
    has one; all files at once, without a network, as `examples/config-editor.html` on the
    stick), which checks them as the installer does and sends nothing anywhere:
 
@@ -84,7 +84,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 
    Every key, a complete example and the rules are in
    [The configuration package](#the-configuration-package) and on the website's
-   [configuration page](https://goldfish-os.wi7.net/config/). The installer
+   [configuration page](https://goldfish-os.de/config/). The installer
    checks every file before it erases anything and names the file, the line and the
    reason of a problem. **`admin.json` and `network.json` hold passwords: keep the
    stick in a safe place.**
@@ -410,8 +410,8 @@ Without `classroom.json` nothing of it runs or shows: no service, no announcemen
 the network, no app in the menu, no indicator.
 
 For teachers and admins, with what the pupils see:
-[goldfish-os.wi7.net/classroom/](https://goldfish-os.wi7.net/classroom/)
-([German](https://goldfish-os.wi7.net/de/classroom/)). Setting it up takes three steps:
+[goldfish-os.de/classroom/](https://goldfish-os.de/classroom/)
+([German](https://goldfish-os.de/de/classroom/)). Setting it up takes three steps:
 
 1. **Make the school key once**: *Generate key* on the page of
    [`classroom.json`](#classroomjson) or in the configuration editor, and put the same
@@ -518,8 +518,8 @@ The checklist for a test on real hardware is
 ## School server (optional)
 
 New in version 4, for schools that want it; without it every device works as before.
-Explained step by step for schools: [goldfish-os.wi7.net/server/](https://goldfish-os.wi7.net/server/)
-([German](https://goldfish-os.wi7.net/de/server/)). Everything of it is in
+Explained step by step for schools: [goldfish-os.de/server/](https://goldfish-os.de/server/)
+([German](https://goldfish-os.de/de/server/)). Everything of it is in
 [`server/`](server/), installed by `build/87-server.sh`; Samba, zot and nginx run as
 Podman containers pinned by digest in [`server/containers.lock`](server/containers.lock)
 and are pulled only when their role is switched on.
@@ -1029,8 +1029,8 @@ What happens to the files:
 
 ### device.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/device/](https://goldfish-os.wi7.net/config/device/)
-([German](https://goldfish-os.wi7.net/de/config/device/)).
+For schools, explained step by step: [goldfish-os.de/config/device/](https://goldfish-os.de/config/device/)
+([German](https://goldfish-os.de/de/config/device/)).
 
 Room and number of **one** device; the device is named `<room>-<number>`. Without it
 the installer asks (or takes the kernel arguments `goldfish.room=` and
@@ -1057,8 +1057,8 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 
 ### network.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/network/](https://goldfish-os.wi7.net/config/network/)
-([German](https://goldfish-os.wi7.net/de/config/network/)).
+For schools, explained step by step: [goldfish-os.de/config/network/](https://goldfish-os.de/config/network/)
+([German](https://goldfish-os.de/de/config/network/)).
 
 The Wi-Fi network the devices join (WPA2/WPA3 personal or open; enterprise Wi-Fi with
 user names is not supported), with its password. Without the file, or without `wifi`:
@@ -1086,8 +1086,8 @@ device keeps the file without the password (see above).
 
 ### admin.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/admin/](https://goldfish-os.wi7.net/config/admin/)
-([German](https://goldfish-os.wi7.net/de/config/admin/)).
+For schools, explained step by step: [goldfish-os.de/config/admin/](https://goldfish-os.de/config/admin/)
+([German](https://goldfish-os.de/de/config/admin/)).
 
 The admin password. Without the file the installer asks for it on every device.
 **Never stored on the device and never shown or logged; keep the stick in a safe
@@ -1107,8 +1107,8 @@ place.**
 
 ### apps.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/apps/](https://goldfish-os.wi7.net/config/apps/)
-([German](https://goldfish-os.wi7.net/de/config/apps/)).
+For schools, explained step by step: [goldfish-os.de/config/apps/](https://goldfish-os.de/config/apps/)
+([German](https://goldfish-os.de/de/config/apps/)).
 
 Changes the app list of the image (`config/flatpaks.list`) for the devices of this
 stick. Without it: the image's list. Either `add` and `remove`, or `apps`, which
@@ -1136,8 +1136,8 @@ with `apps`; both are generated from `config/flatpaks.list` by `build/site-docs.
 
 ### desktop.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/desktop/](https://goldfish-os.wi7.net/config/desktop/)
-([German](https://goldfish-os.wi7.net/de/config/desktop/)).
+For schools, explained step by step: [goldfish-os.de/config/desktop/](https://goldfish-os.de/config/desktop/)
+([German](https://goldfish-os.de/de/config/desktop/)).
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
@@ -1180,8 +1180,8 @@ the layout from the next start. `appearance` is the device's default for the cho
 
 ### rooms.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/rooms/](https://goldfish-os.wi7.net/config/rooms/)
-([German](https://goldfish-os.wi7.net/de/config/rooms/)).
+For schools, explained step by step: [goldfish-os.de/config/rooms/](https://goldfish-os.de/config/rooms/)
+([German](https://goldfish-os.de/de/config/rooms/)).
 
 The school's rooms and their printers. The installer always asks for the room as free
 text; without the file, printers are found in the network automatically (cups-browsed,
@@ -1252,8 +1252,8 @@ device, also in a room without printers (that room then has none).
 
 ### netdrives.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/netdrives/](https://goldfish-os.wi7.net/config/netdrives/)
-([German](https://goldfish-os.wi7.net/de/config/netdrives/)).
+For schools, explained step by step: [goldfish-os.de/config/netdrives/](https://goldfish-os.de/config/netdrives/)
+([German](https://goldfish-os.de/de/config/netdrives/)).
 
 Network drives for the sign-in window "Meine Dateien" ([My files](#my-files-network-drives-optional)):
 stored as `/etc/goldfish/config/netdrives.json` (readable for everyone), where the window
@@ -1298,8 +1298,8 @@ hidden Windows share, often a user's home folder shared under the user's name. T
 
 ### classroom.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/classroom/](https://goldfish-os.wi7.net/config/classroom/)
-([German](https://goldfish-os.wi7.net/de/config/classroom/)).
+For schools, explained step by step: [goldfish-os.de/config/classroom/](https://goldfish-os.de/config/classroom/)
+([German](https://goldfish-os.de/de/config/classroom/)).
 
 The school key of the [classroom management](#classroom-management-optional), the same
 on every stick of the school. Without it the classroom management is off on the
@@ -1334,8 +1334,8 @@ the page *USB stick*); until then the device can be reached only with the old ke
 
 ### server.json
 
-For schools, explained step by step: [goldfish-os.wi7.net/config/server/](https://goldfish-os.wi7.net/config/server/)
-([German](https://goldfish-os.wi7.net/de/config/server/)).
+For schools, explained step by step: [goldfish-os.de/config/server/](https://goldfish-os.de/config/server/)
+([German](https://goldfish-os.de/de/config/server/)).
 
 The pairing key of the school server, the same on every stick of the school. The device
 named in `server` takes the role *Schulserver* by itself (at first start and after *Read

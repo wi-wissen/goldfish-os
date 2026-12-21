@@ -39,7 +39,7 @@ without quotes, texts in double quotes, and no comma after the last entry.
 Save as UTF-8 (the default of Notepad; "Unicode" works too); a name that
 Windows saved as ".json.txt" is fine. admin.json and network.json hold
 passwords, classroom.json and server.json secret keys: keep the stick in a safe place.
-Details: https://goldfish-os.wi7.net/config/
+Details: https://goldfish-os.de/config/
 
 config-editor.html opens in any browser and fills in and checks these files
 without the internet; nothing leaves the computer.

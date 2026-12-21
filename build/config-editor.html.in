@@ -69,7 +69,7 @@ footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
 
   <footer class="wrap">
     <p data-t="footer">Copy the downloaded files to the top level of the stick's drive GOLDFISH, next to inventory.csv (unpack the ZIP first). The installer checks them again before it erases anything.</p>
-    <p><span data-t="docs">Every key is described on</span> <a href="https://goldfish-os.wi7.net/config/" id="docs">goldfish-os.wi7.net/config</a>.</p>
+    <p><span data-t="docs">Every key is described on</span> <a href="https://goldfish-os.de/config/" id="docs">goldfish-os.de/config</a>.</p>
   </footer>
 
   <div class="ge-drop" id="drop" hidden><span data-t="dropNow">Drop the files to open them.</span></div>
@@ -102,7 +102,7 @@ footer { color: var(--muted); font-size: .9rem; padding: 0 0 2rem; }
     document.title = t("title") + " \u2013 Goldfish OS";
     document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
     document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
-    document.getElementById("docs").href = "https://goldfish-os.wi7.net/" + (lang === "de" ? "de/" : "") + "config/";
+    document.getElementById("docs").href = "https://goldfish-os.de/" + (lang === "de" ? "de/" : "") + "config/";
     if (history.replaceState) history.replaceState(null, "", "#" + lang);
     refreshZip();
   }

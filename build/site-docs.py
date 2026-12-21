@@ -78,7 +78,7 @@ def guide_images(guide):
     return guide.get("images", GUIDE_IMAGES)
 
 APP_LIST = os.path.join(REPO, "config/flatpaks.list")
-SITE = "https://goldfish-os.wi7.net/"
+SITE = "https://goldfish-os.de/"
 REPO_URL = "https://github.com/wi-wissen/goldfish-os"
 E = html.escape
 

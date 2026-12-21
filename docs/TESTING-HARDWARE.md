@@ -35,7 +35,7 @@ there; the last section lists what only real hardware shows.
 
 ### 2. Make `classroom.json` once (on the computer with the browser)
 
-- [ ] Open <https://goldfish-os.wi7.net/de/config/classroom/> (or
+- [ ] Open <https://goldfish-os.de/de/config/classroom/> (or
       `examples/config-editor.html` on the stick, section *classroom.json*).
 - [ ] Press **Schlüssel erzeugen**. A key appears, and below it its fingerprint
       (`SHA256:...`). Note its first eight characters: ______

@@ -19,7 +19,7 @@ Download either the network stick or all parts of the full stick, plus `SHA256SU
 - **Full stick** (`goldfish-installer-@VERSION@.img.xz.001`, `.002`, ...): the installer and the image. Installs without a network. Join the parts first (Windows: `copy /b goldfish-installer-@VERSION@.img.xz.001 + goldfish-installer-@VERSION@.img.xz.002 goldfish-installer-@VERSION@.img.xz`, or open the `.001` file with 7-Zip; Linux and macOS: `cat goldfish-installer-@VERSION@.img.xz.0* > goldfish-installer-@VERSION@.img.xz`). USB stick of 8 GB or more.
 - `SHA256SUMS`: checksums of every file, of the parts and of the joined file. Check with `sha256sum -c --ignore-missing SHA256SUMS` (Linux), or compare the output of `shasum -a 256 <file>` (macOS) or `certutil -hashfile <file> SHA256` (Windows) with the file's line in `SHA256SUMS`.
 
-Write the `.img.xz` file to a USB stick with Rufus (DD mode), balenaEtcher or Fedora Media Writer, then copy the configuration files you need from the folder `examples` to the top level of the stick's drive `GOLDFISH` and edit them (every file and key: https://goldfish-os.wi7.net/config/). **The installation erases the internal disk of the computer.**
+Write the `.img.xz` file to a USB stick with Rufus (DD mode), balenaEtcher or Fedora Media Writer, then copy the configuration files you need from the folder `examples` to the top level of the stick's drive `GOLDFISH` and edit them (every file and key: https://goldfish-os.de/config/). **The installation erases the internal disk of the computer.**
 
 Devices installed with an earlier stick convert their settings to the configuration files by themselves at the first boot of this version.
 
@@ -29,8 +29,8 @@ From version 2 on, Goldfish OS is licensed under the GNU General Public License,
 
 ## Installation guide
 
-- Step by step with screenshots: https://goldfish-os.wi7.net/install/
-- The configuration files: https://goldfish-os.wi7.net/config/
+- Step by step with screenshots: https://goldfish-os.de/install/
+- The configuration files: https://goldfish-os.de/config/
 - README with the full install guide, daily use, admin tasks and troubleshooting: @REPO_URL@#readme
 
 ## Tested and not tested
