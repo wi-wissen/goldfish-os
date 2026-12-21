@@ -3,8 +3,8 @@
 # shared account (docs/SPEC.md "Desktop"), only where the dock differs from
 # the taskbar that the other checks cover.
 #
-#   35a the taskbar, the default without "layout" in desktop.json: Alt+Tab goes through the windows, Super+Tab
-#       through the apps; the taskbar groups an app's windows into one icon
+#   35a the taskbar, the default without "layout" in desktop.json: Alt+Tab
+#       goes through the windows, Super+Tab through the apps; the taskbar groups an app's windows into one icon
 #       and shows window previews; the start button shows the symbol for all
 #       apps; Tiling Assistant is active with its popup; Sushi shows a
 #       preview over Files' D-Bus interface
@@ -12,8 +12,8 @@
 #       (it applies from the next start)
 #   35c after a restart: Dash to Dock active, Dash to Panel and ArcMenu not,
 #       the session started on the desktop; window buttons on the left,
-#       natural scrolling, no hot corner, Alt+Tab through the apps, no tiling
-#       popup; the extensions stay locked; the dock's settings; Quick
+#       natural scrolling, no hot corner, Alt+Tab still through the windows, no
+#       tiling popup; the extensions stay locked; the dock's settings; Quick
 #       Settings opens in the top bar, the classroom management's extension
 #       is active; Device setup's page Desktop shows "Anordnung"
 #   35d after another restart (the home of schule is new) the dock is back
@@ -25,7 +25,7 @@
 # device-setup-desktop-layout.png.
 
 taskbar_extensions="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
-dock_extensions="dash-to-dock@micxgx.gmail.com tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
+dock_extensions="dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
 
 # The settings that differ between the layouts, one per line.
 layout_settings() {
@@ -48,8 +48,8 @@ dock_settings="'close,minimize,maximize:'
 true
 true
 false
-@as []
-['<Super>Tab', '<Alt>Tab']
+['<Alt>Tab']
+['<Super>Tab']
 false"
 
 extension_state() { # uuid
@@ -60,7 +60,7 @@ extension_state() { # uuid
 layout_extensions_check() { # taskbar|dock
     local uuid state active=$taskbar_extensions
     [ "$1" = dock ] && active=$dock_extensions
-    for uuid in dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com tiling-assistant@leleat-on-github; do
+    for uuid in dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx tiling-assistant@leleat-on-github; do
         state=$(extension_state "$uuid")
         echo "${uuid}: ${state:-no answer}"
         if [[ " ${active} " == *" ${uuid} "* ]]; then
@@ -104,6 +104,141 @@ restart_into() { # taskbar|dock
         fail "goldfish-apply-setup --boot did not write the layout $1"
 }
 
+# Two monitors (GOLDFISH_TEST_HEADS=2, layout-fast-test.sh): a second
+# graphics card with its own screen, as a projector next to the display.
+screenshot_head2() { # name
+    monitor "screendump ${artifacts}/$1 -f png gpu1"
+    sleep 1
+    sudo chown "$(id -u):$(id -g)" "$artifacts/$1"
+}
+monitors_seen() {
+    as_schule "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+        --method org.gnome.Mutter.DisplayConfig.GetCurrentState" | grep -o -E "\(\('[A-Za-z]+-[A-Za-z]*-?[0-9]+'" | sort -u | wc -l
+}
+# A clock in a strip of a screenshot: top (GNOME's top bar) or bottom
+# (the right end of the taskbar).
+clock_in() { # screenshot top|bottom
+    python3 - "$artifacts/$1" "$2" "$work/clock.png" << 'EOF'
+import sys
+from PIL import Image, ImageOps
+image = Image.open(sys.argv[1]).convert("L")
+box = (700, 0, 1220, 32) if sys.argv[2] == "top" else (1500, 1032, 1920, 1080)
+part = ImageOps.invert(image.crop(box))
+part.resize((part.width * 4, part.height * 4), Image.LANCZOS).save(sys.argv[3])
+EOF
+    tesseract "$work/clock.png" - --psm 7 2> /dev/null | grep -q -E '[0-9]{1,2}[:.][0-9]{2}'
+}
+# Mean difference of a part of two screenshots.
+part_diff() { # screenshot screenshot left top right bottom
+    python3 - "$artifacts/$1" "$artifacts/$2" "${@:3}" << 'EOF'
+import sys
+from PIL import Image, ImageChops, ImageStat
+box = tuple(map(int, sys.argv[3:7]))
+a, b = (Image.open(p).convert("L").crop(box) for p in sys.argv[1:3])
+print(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 1))
+EOF
+}
+heads_check() { # taskbar|dock
+    local seen start top2 middle
+    seen=$(monitors_seen)
+    echo "monitors: ${seen}"
+    [ "$seen" = 2 ] || fail "GNOME does not see two monitors (${seen})"
+    # A window on the first monitor only: the two screenshots must differ
+    # there, or both show the same head.
+    in_session "goldfish-test-files-heads-$1" nautilus --new-window /var/home/schule/Downloads
+    sleep 6
+    wake_screen
+    screenshot "layout-two-monitors-$1-1.png"
+    screenshot_head2 "layout-two-monitors-$1-2.png"
+    as_schule "nautilus --quit" || true
+    middle=$(part_diff "layout-two-monitors-$1-1.png" "layout-two-monitors-$1-2.png" 300 100 1620 900)
+    echo "the two monitors' middles differ by ${middle} (a Files window on the first only)"
+    python3 -c "import sys; sys.exit(float(sys.argv[1]) < 10)" "$middle" ||
+        fail "the screenshots of the two monitors do not differ where the Files window is (${middle}; layout-two-monitors-$1-*.png)"
+    if [ "$1" = taskbar ]; then
+        clock_in "layout-two-monitors-taskbar-1.png" bottom || fail "the first monitor's taskbar has no clock (layout-two-monitors-taskbar-1.png)"
+        # As Windows 11: a taskbar on each monitor with the start button and the clock.
+        clock_in "layout-two-monitors-taskbar-2.png" bottom || fail "the second monitor's taskbar has no clock (layout-two-monitors-taskbar-2.png)"
+        start=$(part_diff layout-two-monitors-taskbar-1.png layout-two-monitors-taskbar-2.png 0 1032 48 1080)
+        echo "start button, difference between the monitors: ${start}"
+        python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 15)" "$start" ||
+            fail "the second monitor's taskbar has no start button like the first (difference ${start})"
+        heads_note="second monitor: taskbar with start button and clock"
+    else
+        clock_in "layout-two-monitors-dock-1.png" top || fail "the first monitor has no top bar in the dock layout (layout-two-monitors-dock-1.png)"
+        if clock_in "layout-two-monitors-dock-2.png" top; then top2=yes; else top2=no; fi
+        heads_note="second monitor: GNOME's top bar ${top2}; the dock only on the first (screenshots)"
+    fi
+    echo "$heads_note"
+}
+
+# One workspace (local.d/00-goldfish-desktop): the settings, and the
+# shortcuts that switch or move to another workspace change nothing on the
+# screen (a switch would show an empty desktop without the Files window).
+workspace_check() { # taskbar|dock
+    local settings changed
+    settings=$(as_schule "gsettings get org.gnome.mutter dynamic-workspaces; gsettings get org.gnome.desktop.wm.preferences num-workspaces
+        gsettings writable org.gnome.desktop.wm.preferences num-workspaces" | tr '\n' ' ')
+    [ "$settings" = "false 1 false " ] || fail "the layout $1 does not have one fixed workspace that schule cannot change (${settings})"
+    in_session "goldfish-test-files-ws-$1" nautilus --new-window /var/home/schule/Downloads
+    sleep 6
+    wake_screen
+    screenshot "workspace-$1-before.png"
+    press meta_l-pgdn
+    sleep 1
+    press ctrl-alt-down
+    sleep 1
+    press shift-meta_l-pgdn
+    sleep 2
+    screenshot "workspace-$1-after.png"
+    as_schule "nautilus --quit" || true
+    changed=$(part_diff "workspace-$1-before.png" "workspace-$1-after.png" 300 100 1620 1000)
+    echo "workspace shortcuts, change of the screen: ${changed}"
+    python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 3)" "$changed" ||
+        fail "a workspace shortcut changed the screen in the layout $1 (${changed}; workspace-$1-*.png)"
+}
+
+# The Super key: the start menu in the taskbar (ArcMenu's hotkey, as on
+# Windows 11), GNOME's overview in the dock. Alt+Tab, held: only the window
+# switcher, no overview, in both. Two Files windows are open.
+keys_check() { # taskbar|dock
+    local menu switcher
+    in_session "goldfish-test-files-keys-1-$1" nautilus --new-window /var/home/schule/Downloads
+    sleep 4
+    in_session "goldfish-test-files-keys-2-$1" nautilus --new-window /var/home/schule
+    sleep 5
+    close_overview
+    wake_screen
+    screenshot "keys-$1-before.png"
+    press meta_l
+    sleep 2
+    screenshot "keys-$1-super.png"
+    if [ "$1" = taskbar ]; then
+        [ "$(overview_state)" = false ] || fail "the Super key opened GNOME's overview in the taskbar (keys-taskbar-super.png)"
+        menu=$(ocr_changed keys-taskbar-before.png keys-taskbar-super.png | tr -s '[:space:]' ' ')
+        echo "Super: ${menu}"
+        grep -q -i -E "Alle|Angeheftet|Apps" <<< "$menu" || fail "the Super key did not open the start menu (keys-taskbar-super.png)"
+        press esc
+    else
+        [ "$(overview_state)" = true ] || fail "the Super key did not open GNOME's overview in the dock (keys-dock-super.png)"
+        close_overview
+    fi
+    sleep 2
+    # Alt held for five seconds after the Tab: the switcher stays while it is down.
+    sudo python3 "$here/netdrives-tool.py" hold "$work/qmp.sock" 5 alt tab &
+    local holding=$!
+    sleep 2.5
+    screenshot "keys-$1-alt-tab.png"
+    [ "$(overview_state)" = false ] || fail "Alt+Tab opened GNOME's overview in the layout $1 (keys-$1-alt-tab.png)"
+    wait "$holding" || fail "Alt+Tab could not be held through QEMU's QMP"
+    switcher=$(part_diff "keys-$1-before.png" "keys-$1-alt-tab.png" 300 300 1620 800)
+    echo "Alt+Tab, change of the screen's middle while held: ${switcher}"
+    python3 -c "import sys; sys.exit(float(sys.argv[1]) < 3)" "$switcher" ||
+        fail "Alt+Tab showed no window switcher in the layout $1 (keys-$1-alt-tab.png)"
+    as_schule "nautilus --quit" || true
+    sleep 2
+}
+
 layout_taskbar_check() {
     local taskbar
     log "check 35a: the taskbar layout (default)"
@@ -137,7 +272,11 @@ layout_taskbar_check() {
         --method org.gnome.NautilusPreviewer2.Close" > /dev/null 2>&1 || true
     vm_root "rm -f /var/home/schule/Downloads/goldfish-preview.txt"
     layout_shot taskbar
-    pass "check 35a: taskbar: Dash to Panel, ArcMenu and Tiling Assistant active, Dash to Dock not; Alt+Tab through the windows, Super+Tab through the apps, tiling popup on; windows grouped with previews; start button with the symbol for all apps; Sushi shows a preview (layout-sushi.png)"
+    workspace_check taskbar
+    keys_check taskbar
+    heads_note=""
+    [ -z "${GOLDFISH_TEST_HEADS:-}" ] || heads_check taskbar
+    pass "check 35a${heads_note:+ (${heads_note}, layout-two-monitors-taskbar-*.png)}: taskbar: Dash to Panel, ArcMenu and Tiling Assistant active, Dash to Dock not; Alt+Tab through the windows, Super+Tab through the apps, tiling popup on; windows grouped with previews; start button with the symbol for all apps; one workspace, its shortcuts change nothing; Super opens the start menu, held Alt+Tab only the window switcher (keys-taskbar-*.png); Sushi shows a preview (layout-sushi.png)"
 }
 
 layout_dock_check() {
@@ -153,11 +292,18 @@ layout_dock_check() {
     layout_settings_check dock
     [ "$(as_schule "gsettings writable org.gnome.shell enabled-extensions; gsettings writable org.gnome.desktop.wm.preferences button-layout")" = "false
 false" ] || fail "schule can change the extensions or the window buttons in the dock layout"
-    settings=$(as_schule "for key in dock-position dock-fixed autohide intellihide extend-height show-apps-at-top running-indicator-style show-trash show-mounts show-mounts-only-mounted show-mounts-network; do
+    settings=$(as_schule "for key in dock-position dock-fixed autohide intellihide extend-height show-apps-at-top running-indicator-style show-trash show-mounts show-mounts-only-mounted show-mounts-network multi-monitor; do
         gsettings get org.gnome.shell.extensions.dash-to-dock \$key; done" | tr '\n' ' ')
     echo "Dash to Dock: ${settings}"
-    [ "$settings" = "'BOTTOM' true false false false true 'DOTS' true true true false " ] ||
+    [ "$settings" = "'BOTTOM' true false false false true 'DOTS' true true true false false " ] ||
         fail "Dash to Dock does not have the dock's settings (${settings})"
+    blur=$(as_schule "s=org.gnome.shell.extensions.blur-my-shell
+        gsettings get \$s.dash-to-dock static-blur; gsettings get \$s.panel static-blur
+        gsettings get \$s.panel override-background-dynamically
+        for part in overview appfolder lockscreen popup applications; do gsettings get \$s.\$part blur; done" | tr '\n' ' ')
+    echo "Blur my Shell: ${blur}"
+    [ "$blur" = "true true true false false false false false " ] ||
+        fail "Blur my Shell does not have the dock's settings: static blur of dock and top bar, nothing else (${blur})"
     # Quick Settings sits in GNOME's top bar now; the classroom management's
     # extension puts its indicator and its rows for the blocks there.
     classroom=$(extension_state goldfish-classroom@wi-wissen.github.io)
@@ -174,6 +320,10 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
     echo "Quick Settings: ${shot}"
     [ -n "${shot// /}" ] || fail "Quick Settings did not open in the dock layout (layout-dock-quick-settings.png)"
     layout_shot dock
+    workspace_check dock
+    keys_check dock
+    heads_note=""
+    [ -z "${GOLDFISH_TEST_HEADS:-}" ] || heads_check dock
     show_as_root goldfish-test-device-setup-desktop "goldfish-device-setup --page desktop"
     sleep 8
     screenshot device-setup-desktop-layout.png
@@ -186,7 +336,7 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
         grep -q "$word" "$artifacts/device-setup-desktop-layout.txt" ||
             fail "Device setup's page Desktop does not show \"${word}\" (device-setup-desktop-layout.png)"
     done
-    pass "check 35c: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the apps, no tiling popup; extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
+    pass "check 35c${heads_note:+ (${heads_note}, layout-two-monitors-dock-*.png)}: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the windows as in the taskbar, no tiling popup; one workspace, its shortcuts change nothing; Super opens GNOME's overview, held Alt+Tab only the window switcher (keys-dock-*.png); extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
 
     log "check 35d: the dock layout survives a restart"
     restart_into dock

@@ -2,8 +2,8 @@
 # shellcheck disable=SC2154 # ip, work, artifacts, admin_password: set by server-test.sh
 # shellcheck disable=SC2015 # "A && B || fail": fail ends the test
 # VM test of "Darstellung" (docs/SPEC.md, "Appearance of a signed-in
-# person"): style, accent colour, wallpaper and pointer speeds of a person
-# signed in to the school server. Sourced by server-test.sh after the checks
+# person"): style, accent colour, wallpaper, pointer speeds and layout of a
+# person with a personal drive (the own folder on the school server). Sourced by server-test.sh after the checks
 # of stage S5 (or after those of stage S1 alone, SERVER_STAGES=look,
 # server-look-only.sh), before those of stage S7; uses its VMs, variables and
 # helpers: r12-01 the school server, r12-02 the device, and the third VM as a
@@ -14,8 +14,8 @@
 # artifacts start with look-):
 #   1. a Schüler:in signed in through Meine Dateien finds "Darstellung" in the
 #      menu next to the clock (between "Dateien öffnen" and "Passwort
-#      ändern"); it opens the window with Stil, Akzentfarbe, Hintergrund and
-#      Zeiger; GNOME Settings offers no wallpaper of GNOME or Fedora
+#      ändern"); it opens the window with Stil, Anordnung, Akzentfarbe,
+#      Hintergrund and (scrolled) Zeiger; GNOME Settings offers no wallpaper of GNOME or Fedora
 #   2. the four values changed (in the window: wallpaper, accent colour,
 #      style; in GNOME Settings' way, gsettings: the pointer speeds) apply at
 #      once and are stored in .goldfish.json in the person's own folder on
@@ -39,8 +39,16 @@
 #      Abmelden brings the default back; Device setup's page Desktop has the
 #      pickers of Darstellung, the page Lesezeichen the bookmarks, and
 #      "Übernehmen" sits in the header bar (screenshots)
-#   after stage S7: the file is back in the own folder on the server that
-#   took the backup over (r14-01), as part of the files
+#   8. Anordnung: the layout of the account (Taskleiste, Dock) in the window,
+#      switched 22 times in one session with open windows, at the sign-in
+#      and back to the device's at the sign-out; after each switch exactly
+#      the layout's extensions on, none in ERROR, its settings, the panel
+#      where it belongs; no GNOME Shell crash, no JS error of a layout
+#      extension; every wallpaper chosen in the window is on the screen at
+#      once (each screenshot nearest to its own picture), light and dark,
+#      with the dock over it
+#   after stage S7 (look_after_restore): the file is back in the own folder
+#   on the server that took the backup over (r14-01), as part of the files
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 look_bus="--session --dest io.github.wi_wissen.GoldfishOS.NetDrives --object-path /io/github/wi_wissen/GoldfishOS/NetDrives"
@@ -316,16 +324,28 @@ read -r _ y_pw < <(python3 "$here/netdrives-tool.py" text "$artifacts/meine-date
 look_click device "$x_look" "$y_look"
 sleep 4
 look_shot device look-window.png
-for word in Dunkel Akzentfarbe Hintergrund Zeiger Mausgeschwindigkeit; do
+for word in Dunkel Anordnung Taskleiste Akzentfarbe Hintergrund; do
     python3 "$here/netdrives-tool.py" text "$artifacts/look-window.png" "$word" > /dev/null ||
         fail "the window Darstellung has no '${word}' (look-window.png)"
 done
+# Zeiger is last and scrolls into view; then back to the top for check 2.
+read -r x_acc y_acc < <(python3 "$here/netdrives-tool.py" text "$artifacts/look-window.png" Akzentfarbe)
+sudo python3 "$here/netdrives-tool.py" scroll "$work/qmp-device.sock" "$x_acc" "$y_acc" 15
+sleep 2
+look_shot device look-window-bottom.png
+for word in Zeiger Mausgeschwindigkeit; do
+    python3 "$here/netdrives-tool.py" text "$artifacts/look-window-bottom.png" "$word" > /dev/null ||
+        fail "the window Darstellung has no '${word}' below (look-window-bottom.png)"
+done
+sudo python3 "$here/netdrives-tool.py" scroll "$work/qmp-device.sock" "$x_acc" "$y_acc" -30
+sleep 2
+look_shot device look-window.png
 site_shot device meine-dateien-darstellung
 lists=$(vm_ssh device "ls /usr/share/gnome-background-properties/ 2> /dev/null | grep -c '\.xml$' || true")
 [ "$lists" = 0 ] || fail "the image still lists ${lists} wallpapers of GNOME or Fedora for Settings"
 [ "$(vm_ssh device "jq length /usr/share/backgrounds/goldfish/wallpapers.json")" = "$(find "$here/../../config/wallpapers" -name '*.jpg' | wc -l)" ] ||
     fail "the image does not hold the selection of config/wallpapers/"
-pass "Darstellung in the menu next to the clock between 'Dateien öffnen' and 'Passwort ändern' (meine-dateien-menu-darstellung.png); the window has Stil, Akzentfarbe, Hintergrund, Zeiger (look-window.png); no wallpaper list of GNOME or Fedora in the image, the selection of config/wallpapers/ is"
+pass "Darstellung in the menu next to the clock between 'Dateien öffnen' and 'Passwort ändern' (meine-dateien-menu-darstellung.png); the window has Stil, Anordnung, Akzentfarbe, Hintergrund (look-window.png) and, scrolled, Zeiger (look-window-bottom.png); no wallpaper list of GNOME or Fedora in the image, the selection of config/wallpapers/ is"
 
 # --- 2. The four values ---------------------------------------------------------------------
 
@@ -646,10 +666,373 @@ look_restore_desktop device
 look_reboot device
 pass "desktop.json \"appearance\" (dark, green, ${second_id}) came from the school server and applies from the start (look-7-default.json, look-7-default.png); lena.look's own wins while she is signed in, Abmelden brings the device's default back (look-7-signed-in.json, look-7-signed-out.json); the selection's credits are in the image; Device setup's page Desktop has Anordnung, Stil, Akzentfarbe, Hintergrund and Zeiger and Übernehmen in the header bar (look-setup-desktop.png, dark: look-setup-desktop-dark.png), the page Lesezeichen the two bookmarks without the sentence (look-setup-bookmarks.png; page Gerät: look-setup-device.png)"
 
+# --- 8. Anordnung: the layout of the account, switched live ---------------------------------
+
+# The extensions of the two layouts and their states in schule's session.
+lay_uuids="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
+lay_states() { # VM: "uuid=STATE ..." of the layouts' extensions
+    look_schule "$1" "for u in ${lay_uuids}; do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u 2> /dev/null | sed -n 's/^ *State: //p')\"; done"
+}
+# Fails unless exactly the layout's extensions are on, none is in ERROR, and
+# the layout's settings hold (window buttons, scrolling, tiling popup).
+lay_check() { # VM taskbar|dock WHAT
+    local states settings want_on want_off want_settings uuid state
+    states=$(lay_states "$1")
+    if [ "$2" = dock ]; then
+        want_on="dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx"
+        want_off="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com"
+        want_settings="'close,minimize,maximize:' true false"
+    else
+        want_on="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com"
+        want_off="dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx"
+        want_settings="'appmenu:minimize,maximize,close' false true"
+    fi
+    [[ "$states" != *"=ERROR"* ]] || fail "$3: an extension is in ERROR (${states})"
+    for uuid in $want_on tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io; do
+        [[ " ${states}" == *" ${uuid}=ACTIVE "* ]] || fail "$3: ${uuid} is not on in the layout $2 (${states})"
+    done
+    for uuid in $want_off; do
+        state=$(sed -E "s/.*${uuid}=([A-Z_]*).*/\1/" <<< " ${states}")
+        [ "$state" != ACTIVE ] && [ "$state" != ACTIVATING ] || fail "$3: ${uuid} is still on in the layout $2 (${states})"
+    done
+    settings=$(look_schule "$1" "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.peripherals.mouse natural-scroll; gsettings get org.gnome.shell.extensions.tiling-assistant enable-tiling-popup" | tr '\n' ' ')
+    [ "$settings" = "${want_settings} " ] || fail "$3: the settings of the layout $2 do not hold (${settings})"
+}
+# Waits for Meine Dateien's journal line about the Nth switch since SINCE.
+lay_wait() { # VM SINCE N WHAT
+    local journal
+    for _ in $(seq 60); do
+        journal=$(vm_root "$1" "journalctl --no-pager -o cat --since=@$2 _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true)
+        if grep -q "desktop layout not switched" <<< "$journal"; then
+            echo "$journal" > "$artifacts/look-8-journal.txt"
+            fail "$4: $(grep -m1 'desktop layout not switched' <<< "$journal") (look-8-journal.txt)"
+        fi
+        if [ "$(grep -c -E 'desktop layout [a-z]+: (switched|already shown)' <<< "$journal")" -ge "$3" ]; then
+            lay_last=$(grep -E 'desktop layout [a-z]+: (switched|already shown)' <<< "$journal" | tail -n1)
+            sleep 1
+            return 0
+        fi
+        sleep 0.5
+    done
+    echo "$journal" > "$artifacts/look-8-journal.txt"
+    fail "$4: Meine Dateien did not finish the switch (look-8-journal.txt)"
+}
+# The panel where the layout puts it: the clock in GNOME's top bar (dock)
+# or at the right end of the taskbar at the bottom.
+lay_clock() { # SCREENSHOT taskbar|dock
+    python3 - "$artifacts/$1" "$2" "$work/lay-clock.png" << 'EOF'
+import sys
+from PIL import Image, ImageOps
+image = Image.open(sys.argv[1]).convert("L")
+box = (700, 0, 1220, 32) if sys.argv[2] == "dock" else (1500, 1032, 1920, 1080)
+part = ImageOps.invert(image.crop(box))
+part.resize((part.width * 4, part.height * 4), Image.LANCZOS).save(sys.argv[3])
+EOF
+    tesseract "$work/lay-clock.png" - --psm 7 2> /dev/null | grep -q -E '[0-9]{1,2}[:.][0-9]{2}'
+}
+# How far the strips along the top and bottom left edge of SCREENSHOT are
+# from those of REF (mean difference per pixel).
+lay_bands() { # SCREENSHOT REF
+    python3 - "$artifacts/$1" "$artifacts/$2" << 'EOF'
+import sys
+from PIL import Image, ImageChops, ImageStat
+a, b = (Image.open(p).convert("L") for p in sys.argv[1:3])
+total = 0
+for box in ((0, 0, 400, 30), (0, 1036, 400, 1080)):
+    total += ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0]
+print(round(total / 2, 1))
+EOF
+}
+# GNOME Shell's share of one CPU over 15 s without input, in percent.
+lay_cpu() { # VM
+    vm_root "$1" "pid=\$(pgrep -u schule -x gnome-shell | head -n1); a=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); sleep 15; b=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); echo \$(( (b - a) * 100 / (15 * \$(getconf CLK_TCK)) ))"
+}
+lay_pick() { # SCREENSHOT taskbar|dock WHAT: clicks the layout in the window
+    local x y
+    read -r x y < <(python3 "$here/netdrives-tool.py" text "$artifacts/$1" Taskleiste) ||
+        fail "$3: 'Taskleiste' is not in the window ($1)"
+    # The two columns are 200 px wide with 24 px between them.
+    [ "$2" = dock ] && x=$((x + 224))
+    look_click device "$x" "$y"
+}
+
+log "Look check 8: Anordnung, the account's layout switched in the running session"
+lay_since=$(vm_ssh device date +%s)
+lay_count=1
+look_sign_in device lena.look "${look_pw[lena]}" lena-layout
+lay_wait device "$lay_since" "$lay_count" "sign-in without a layout of her own"
+lay_check device taskbar "sign-in without a layout of her own"
+# Open windows: two of Files, then the window Darstellung on top.
+for n in 1 2; do
+    vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-files-$n nautilus --new-window /var/home/schule" || true
+    sleep 3
+done
+look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+sleep 5
+look_shot device look-8-window-top.png
+python3 "$here/netdrives-tool.py" text "$artifacts/look-8-window-top.png" Akzentfarbe > /dev/null ||
+    fail "the window Darstellung did not open (look-8-window-top.png)"
+# Anordnung is the second group, below Stil: no scrolling needed.
+cp "$artifacts/look-8-window-top.png" "$artifacts/look-window-layout.png"
+for word in Anordnung Taskleiste; do
+    python3 "$here/netdrives-tool.py" text "$artifacts/look-window-layout.png" "$word" > /dev/null ||
+        fail "the window Darstellung has no '${word}' (look-window-layout.png)"
+done
+lay_shot=look-window-layout.png
+lay_times=()
+lay_own=()
+switches=22
+for i in $(seq "$switches"); do
+    if [ $((i % 2)) = 1 ]; then target=dock other=taskbar; else target=taskbar other=dock; fi
+    started=$(date +%s.%N)
+    lay_pick "$lay_shot" "$target" "switch ${i} to ${target}"
+    lay_count=$((lay_count + 1))
+    lay_wait device "$lay_since" "$lay_count" "switch ${i} to ${target}"
+    lay_times+=("$(python3 -c "import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 1))" "$started" "$(date +%s.%N)")")
+    lay_own+=("$(grep -o -E 'switched in [0-9.]+' <<< "$lay_last" | grep -o -E '[0-9.]+$' || echo "?")")
+    lay_check device "$target" "switch ${i} to ${target}"
+    lay_shot="look-8-switch-$(printf '%02d' "$i")-${target}.png"
+    look_shot device "$lay_shot"
+    if [ "$i" -le 2 ]; then
+        # The references for the later switches, with the panel where it belongs.
+        lay_clock "$lay_shot" "$target" || fail "switch ${i}: no clock where the layout ${target} puts its panel (${lay_shot})"
+        cp "$artifacts/$lay_shot" "$artifacts/look-layout-${target}-live.png"
+    else
+        own=$(lay_bands "$lay_shot" "look-layout-${target}-live.png")
+        theirs=$(lay_bands "$lay_shot" "look-layout-${other}-live.png")
+        echo "switch ${i} to ${target}: ${lay_times[-1]} s in the test, edges ${own} from ${target}, ${theirs} from ${other}; ${lay_last}"
+        python3 -c "import sys; a, b = map(float, sys.argv[1:]); sys.exit(not (a < 12 and b > a + 10))" "$own" "$theirs" ||
+            fail "switch ${i}: the screen's edges do not show the layout ${target} (${own} from it, ${theirs} from ${other}; ${lay_shot})"
+    fi
+done
+for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .layout)" = taskbar ] && break; sleep 1; done
+[ "$(look_stored server lena.look | jq -r .layout)" = taskbar ] || fail "the file did not keep the last choice taskbar ($(look_stored server lena.look))"
+cpu_taskbar=$(lay_cpu device)
+# The last choice is the dock, kept with the account.
+lay_pick "$lay_shot" dock "switch to the dock before the sign-out"
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "switch to the dock before the sign-out"
+lay_check device dock "switch to the dock before the sign-out"
+cpu_dock=$(lay_cpu device)
+echo "GNOME Shell without input: ${cpu_taskbar} % of a CPU in the taskbar, ${cpu_dock} % in the dock (static blur)"
+for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .layout)" = dock ] && break; sleep 1; done
+[ "$(look_stored server lena.look | jq -r .layout)" = dock ] || fail "the file did not keep the layout dock ($(look_stored server lena.look))"
+want=$(look_stored server lena.look)
+
+# The wallpaper chosen in the window, under the dock, dark and light: the
+# screen shows each picture at once, and the right one. First the helper
+# alone, as before Meine Dateien told the session (notify_account_db): its
+# new database changes the setting but not, without the notify, the screen.
+vm_ssh device "cat /usr/share/backgrounds/goldfish/wallpapers.json" > "$work/wallpapers.json"
+wallpaper_ids="school $(jq -r '.[].id' "$work/wallpapers.json" | tr '\n' ' ')"
+mkdir -p "$work/wallpapers"
+for id in $wallpaper_ids; do
+    [ "$id" = school ] && continue
+    file=$(jq -r --arg i "$id" '.[] | select(.id == $i) | .file' "$work/wallpapers.json")
+    vm_root device "base64 -w0 /usr/share/backgrounds/goldfish/$(basename "$file")" | base64 -d > "$work/wallpapers/${id}.jpg"
+done
+lay_wallpaper_source() { # VM ID: the picture GNOME shows for the school's wallpaper
+    local uri
+    uri=$(look_schule "$1" "gsettings get org.gnome.desktop.background picture-uri" | tr -d "'")
+    vm_root "$1" "base64 -w0 '${uri#file://}'" | base64 -d > "$work/wallpapers/$2.jpg"
+}
+# The middles of the wallpapers in the window (rows of four below 'Hintergrund').
+lay_thumbs() { # SCREENSHOT COUNT
+    local xy
+    xy=$(python3 "$here/netdrives-tool.py" text "$artifacts/$1" Hintergrund) || return 1
+    python3 - "$artifacts/$1" "$xy" "$2" << 'EOF'
+import sys
+from PIL import Image
+image = Image.open(sys.argv[1]).convert("RGB")
+x, y = map(int, sys.argv[2].split())
+total = int(sys.argv[3])
+pixels = image.load()
+background = pixels[x, y + 28]           # the card's top padding below the heading
+left, right = max(0, x - 40), min(image.width, x + 525)
+
+def differs(column, row):
+    return sum(abs(a - b) for a, b in zip(pixels[column, row], background)) > 60
+
+def segments(flags, low, high, offset):
+    """Runs of True in FLAGS LOW..HIGH long, as (start, end)."""
+    found, start = [], None
+    for i, flag in enumerate(flags + [False]):
+        if flag and start is None:
+            start = i
+        elif not flag and start is not None:
+            if low <= i - start <= high:
+                found.append((offset + start, offset + i))
+            start = None
+    return found
+
+# Rows of pictures: bands of pixel rows that hold anything but the card,
+# separated by the card's gaps; in each, the pictures: columns with
+# anything but the card, separated by the gaps between the pictures.
+top, bottom = y + 15, min(image.height, y + 400)
+rows = segments([any(differs(c, r) for c in range(left, right)) for r in range(top, bottom)], 40, 200, top)
+centres = []
+for start, end in rows:
+    columns = segments([any(differs(c, r) for r in range(start, end)) for c in range(left, right)], 80, 200, left)
+    centres += [((a + b) // 2, (start + end) // 2) for a, b in columns]
+    if len(centres) >= total:
+        break
+if len(centres) != total:
+    sys.exit(f"found {len(centres)} of {total} wallpapers below the heading at {x} {y}")
+for cx, cy in centres:
+    print(cx, cy)
+EOF
+}
+look_schule device "gsettings set org.gnome.desktop.interface color-scheme prefer-dark"
+sleep 3
+screenshot device look-8-probe-before.png
+probe_id=$(awk '{print $NF}' <<< "$wallpaper_ids")
+probe_request=$(jq -nc --arg w "$probe_id" '{wallpaper: $w}')
+look_schule device "printf '%s\n' $(printf '%q' "$probe_request") | python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); print(s.makefile().readline())' /run/goldfish-account-db.sock" > "$work/probe-helper.txt" 2>&1 || true
+jq -e '.result == "ok"' "$work/probe-helper.txt" > /dev/null 2>&1 || fail "the root helper goldfish-account-db did not take the wallpaper ${probe_id} ($(cat "$work/probe-helper.txt"))"
+sleep 2
+screenshot device look-8-probe-helper-only.png
+count=$(wc -w <<< "$wallpaper_ids")
+for style in dark light; do
+    if [ "$style" = dark ]; then scheme=prefer-dark; else scheme=default; fi
+    look_schule device "gsettings set org.gnome.desktop.interface color-scheme ${scheme}"
+    look_shot device "look-8-wallpapers-${style}.png"
+    thumbs=$(lay_thumbs "look-8-wallpapers-${style}.png" "$count") ||
+        fail "the wallpapers were not found in the window (look-8-wallpapers-${style}.png)"
+    n=0
+    for id in $wallpaper_ids; do
+        n=$((n + 1))
+        # shellcheck disable=SC2046 # x and y
+        look_click device $(sed -n "${n}p" <<< "$thumbs")
+        screenshot device "look-8-dock-${style}-${id}.png"
+        [ "$id" = school ] && [ ! -s "$work/wallpapers/school.jpg" ] && lay_wallpaper_source device school
+    done
+done
+# Each screenshot against every picture, on the part of the screen that is
+# the desktop (what changes between the wallpapers of one style; the top bar
+# and the dock with their blur left out): the nearest must be the chosen one.
+python3 - "$artifacts" "$work/wallpapers" "$wallpaper_ids" "$probe_id" > "$work/wallpaper-match.txt" << 'EOF' ||
+import sys
+from PIL import Image, ImageChops, ImageOps, ImageStat
+folder, sources, ids, probe = sys.argv[1], sys.argv[2], sys.argv[3].split(), sys.argv[4]
+size = (240, 135)
+small = lambda image: image.convert("RGB").resize(size, Image.BOX)
+expected = {i: small(ImageOps.fit(Image.open(f"{sources}/{i}.jpg").convert("RGB"), (1920, 1080), Image.LANCZOS))
+            for i in ids}
+
+def masked(a, b, mask):
+    difference = ImageChops.difference(a, b).convert("L")
+    return ImageStat.Stat(difference, mask).mean[0]
+
+ok = True
+masks = {}
+for style in ("dark", "light"):
+    shots = {i: small(Image.open(f"{folder}/look-8-dock-{style}-{i}.png")) for i in ids}
+    # Desktop: pixels that differ between the shots of one style, below the top bar, above the dock.
+    mask = Image.new("L", size, 0)
+    grey = [s.convert("L").load() for s in shots.values()]
+    for x in range(size[0]):
+        for y in range(6, 120):
+            values = [g[x, y] for g in grey]
+            if max(values) - min(values) > 24:
+                mask.putpixel((x, y), 255)
+    share = mask.histogram()[255] / (size[0] * size[1])
+    masks[style] = mask
+    print(f"{style}: the desktop is {share:.0%} of the screen")
+    if share < 0.08:
+        print(f"FAIL {style}: the screen hardly changed between the wallpapers")
+        ok = False
+        continue
+    for i in ids:
+        diffs = {j: masked(shots[i], expected[j], mask) for j in ids}
+        best = min(diffs, key=diffs.get)
+        others = min(d for j, d in diffs.items() if j != i)
+        print(f"{style} {i}: {diffs[i]:.1f} from its picture, nearest other {others:.1f}, nearest {best}")
+        if best != i or diffs[i] > 30 or others - diffs[i] < 8:
+            print(f"FAIL {style} {i}: the screen does not show the chosen wallpaper")
+            ok = False
+    for a in ids:
+        for b in ids:
+            if a < b and masked(shots[a], shots[b], mask) < 8:
+                print(f"FAIL {style}: {a} and {b} look the same")
+                ok = False
+# The helper alone (dark): which picture the screen showed before and after.
+for name in ("before", "helper-only"):
+    if not masks["dark"].histogram()[255]:
+        print(f"probe {name}: shows unknown (no desktop to compare)")
+        continue
+    shot = small(Image.open(f"{folder}/look-8-probe-{name}.png"))
+    diffs = {j: masked(shot, expected[j], masks["dark"]) for j in ids}
+    print(f"probe {name}: shows {min(diffs, key=diffs.get)} ({min(diffs.values()):.1f}); the helper set {probe}")
+sys.exit(0 if ok else 1)
+EOF
+    { cat "$work/wallpaper-match.txt"; fail "the screen did not show the chosen wallpapers ($(grep -m1 FAIL "$work/wallpaper-match.txt"); look-8-dock-*.png)"; }
+cat "$work/wallpaper-match.txt"
+cp "$work/wallpaper-match.txt" "$artifacts/look-8-wallpaper-match.txt"
+probe_shown=$(sed -n 's/^probe helper-only: shows \([^ ]*\).*/\1/p' "$work/wallpaper-match.txt")
+python3 - "$artifacts" "$wallpaper_ids" << 'EOF'
+import sys
+from PIL import Image
+folder, ids = sys.argv[1], sys.argv[2].split()
+crop = (560, 990, 1360, 1080)
+sheet = Image.new("RGB", (2 * 800, len(ids) * 90), "white")
+for row, ident in enumerate(ids):
+    for column, style in enumerate(("light", "dark")):
+        shot = Image.open(f"{folder}/look-8-dock-{style}-{ident}.png").convert("RGB")
+        sheet.paste(shot.crop(crop), (column * 800, row * 90))
+sheet.save(f"{folder}/look-dock-wallpapers.png")
+EOF
+# Back to her values (dark, her wallpaper, chosen in the window) for the checks after the restore.
+look_schule device "gsettings set org.gnome.desktop.interface color-scheme prefer-dark"
+look_shot device look-8-wallpapers-back.png
+thumbs=$(lay_thumbs look-8-wallpapers-back.png "$count") || fail "the wallpapers were not found in the window (look-8-wallpapers-back.png)"
+n=$(( $(tr ' ' '\n' <<< "$wallpaper_ids" | grep -n -x "$(jq -r .wallpaper <<< "$want")" | cut -d: -f1) ))
+# shellcheck disable=SC2046 # x and y
+look_click device $(sed -n "${n}p" <<< "$thumbs")
+sleep 3
+for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -S -c .)" = "$(jq -S -c . <<< "$want")" ] && break; sleep 1; done
+[ "$(look_stored server lena.look | jq -S -c .)" = "$(jq -S -c . <<< "$want")" ] ||
+    fail "after choosing her wallpaper again the file does not hold her values ($(look_stored server lena.look), not ${want})"
+
+# Abmelden: the device's taskbar comes back; signing in brings her dock.
+look_sign_out device
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "sign-out"
+lay_check device taskbar "sign-out"
+vm_root device "test ! -e /run/goldfish/dconf/goldfish-account.d/60-layout" || fail "the layout of the account is left after Abmelden"
+look_shot device look-8-signed-out.png
+lay_clock look-8-signed-out.png taskbar || fail "after Abmelden the taskbar is not at the bottom (look-8-signed-out.png)"
+look_sign_in device lena.look "${look_pw[lena]}" lena-layout-again
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "sign-in with the dock"
+lay_check device dock "sign-in with the dock"
+look_shot device look-8-signed-in-dock.png
+lay_clock look-8-signed-in-dock.png dock || fail "after the sign-in the top bar of the dock layout is missing (look-8-signed-in-dock.png)"
+look_sign_out device
+lay_count=$((lay_count + 1))
+lay_wait device "$lay_since" "$lay_count" "second sign-out"
+lay_check device taskbar "second sign-out"
+for n in 1 2; do vm_root device "systemctl --user --machine=schule@.host stop look-files-$n" > /dev/null 2>&1 || true; done
+
+# No crash, no extension in ERROR, no error of the layouts' extensions.
+vm_root device "journalctl --no-pager -o short-monotonic --since=@${lay_since} _COMM=gnome-shell + SYSLOG_IDENTIFIER=gnome-shell + SYSLOG_IDENTIFIER=systemd-coredump" \
+    > "$artifacts/look-8-shell.log" 2>&1 || true
+if crash=$(shell_crash "$artifacts/look-8-shell.log" "$(vm_ssh device id -u schule)" "$artifacts/look-8-shell-crash.log"); then
+    fail "${crash} (look-8-shell-crash.log)"
+fi
+grep -a -A 25 "JS ERROR" "$artifacts/look-8-shell.log" > "$artifacts/look-8-js-errors.log" || true
+if grep -a -q -E "extensions/(dash-to-panel|arcmenu|dash-to-dock|tiling-assistant|goldfish-desktop-start)@" "$artifacts/look-8-js-errors.log"; then
+    fail "a layout extension threw an error during the switches (look-8-js-errors.log)"
+fi
+all=$(look_schule device "for u in \$(gnome-extensions list --enabled); do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u | sed -n 's/^ *State: //p')\"; done")
+[[ "$all" != *"=ERROR"* ]] || fail "an extension is in ERROR after the switches (${all})"
+sorted=$(printf '%s\n' "${lay_times[@]}" | sort -n)
+own_sorted=$(printf '%s\n' "${lay_own[@]}" | sort -n)
+pass "Anordnung in Darstellung (look-window-layout.png); ${switches} switches in one session with two Files windows and Darstellung open, each with the layout's extensions on and the others off, none in ERROR, buttons, scrolling and tiling popup right, the panel where the layout puts it (look-layout-dock-live.png, look-layout-taskbar-live.png); a switch took $(head -n1 <<< "$own_sorted")-$(tail -n1 <<< "$own_sorted") s in Meine Dateien ($(head -n1 <<< "$sorted")-$(tail -n1 <<< "$sorted") s from the click to the test seeing it); the choice is kept with the account; Abmelden brings the device's taskbar, the next sign-in her dock; no GNOME Shell crash, no JS error of a layout extension ($(grep -c 'JS ERROR' "$artifacts/look-8-js-errors.log" || true) other JS errors, look-8-js-errors.log); every wallpaper chosen in the window shown at once and the right picture, dark and light (look-8-wallpaper-match.txt, look-dock-wallpapers.png); the root helper's database alone, without Meine Dateien's notify: ${probe_id} set, ${probe_shown:-?} on the screen (look-8-probe-helper-only.png); GNOME Shell without input ${cpu_taskbar} % of a CPU in the taskbar, ${cpu_dock} % in the dock"
+
 # Before stage S7: the file as the backup will find it.
 look_backed_up=$(look_stored server lena.look)
 look_after_restore() {
-    log "Look check 8: .goldfish.json is backed up and restored with the files"
+    log "Look check 9: .goldfish.json is backed up and restored with the files"
     local restored
     restored=$(fresh_root "jq -c . $(look_file lena.look) 2> /dev/null || echo '{}'")
     [ "$(jq -S -c . <<< "$restored")" = "$(jq -S -c . <<< "$look_backed_up")" ] ||

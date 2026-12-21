@@ -900,22 +900,10 @@ class SetupWindow(Adw.ApplicationWindow):
         def chosen_texture():
             return next(i["texture"] for i in self.wallpaper_items if i["id"] == self.wallpaper_choice)
 
-        # Anordnung (desktop.json "layout", from the next start).
-        layout = group(title=tr("Layout", "Anordnung"))
-        current = self.desktop.get("layout") if self.desktop.get("layout") in config.LAYOUTS else config.LAYOUTS[0]
-        options = []
-        for name, text in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
-            content, picture = pickers.layout_preview(name)
-            pictures.append(picture)
-            options.append((name, text, content))
-        cards, self.layout_buttons, show_layout = pickers.preview_cards(options, lambda _name: None)
-        show_layout(current)
-        layout.add(pickers.card(cards))
-        page.add(layout)
-
         # Stil and Akzentfarbe (desktop.json "appearance"): the shared
-        # account's default; a person signed in to the school server may
-        # choose their own in Darstellung.
+        # account's default; a person with a personal drive may choose their
+        # own in Darstellung. The order is the window's: Stil, Anordnung,
+        # Akzentfarbe, Hintergrund, Zeiger.
         style = group(title=tr("Style", "Stil"))
         options = []
         for value, label in (("light", tr("Light", "Hell")), ("dark", tr("Dark", "Dunkel"))):
@@ -928,6 +916,19 @@ class SetupWindow(Adw.ApplicationWindow):
         show_style(self.style_start)
         style.add(pickers.card(cards))
         page.add(style)
+
+        # Anordnung (desktop.json "layout", from the next start).
+        layout = group(title=tr("Layout", "Anordnung"))
+        current = self.desktop.get("layout") if self.desktop.get("layout") in config.LAYOUTS else config.LAYOUTS[0]
+        options = []
+        for name, text in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
+            content, picture = pickers.layout_preview(name)
+            pictures.append(picture)
+            options.append((name, text, content))
+        cards, self.layout_buttons, show_layout = pickers.preview_cards(options, lambda _name: None)
+        show_layout(current)
+        layout.add(pickers.card(cards))
+        page.add(layout)
 
         accent = group(title=tr("Accent colour", "Akzentfarbe"))
         self.accent_start = look.get("accent") if look.get("accent") in config.ACCENTS else "blue"

@@ -36,6 +36,12 @@ class Parse(unittest.TestCase):
                     "https://example.org/x.jpg", "beach.jpg", "smb://srv/x", "", None, 3, ["beach"]):
             self.assertEqual(looks.parse(json.dumps({"wallpaper": bad}).encode(), IDS), {}, bad)
 
+    def test_layout_one_of_the_two(self):
+        self.assertEqual(looks.parse(b'{"layout": "dock"}', IDS), {"layout": "dock"})
+        self.assertEqual(looks.parse(b'{"layout": "taskbar"}', IDS), {"layout": "taskbar"})
+        for bad in ("Dock", "classic", "", None, 1, ["dock"], {"dock": True}):
+            self.assertEqual(looks.parse(json.dumps({"layout": bad}).encode(), IDS), {}, bad)
+
     def test_speeds_clamped(self):
         self.assertEqual(looks.parse(b'{"mouse_speed": 7, "touchpad_speed": -1e300}', IDS),
                          {"mouse_speed": 1.0, "touchpad_speed": -1.0})

@@ -348,7 +348,7 @@ T["desktop"] = {
         "purpose": [
             "The bookmarks are in the bookmarks toolbar of Firefox in the shared account. The wallpaper is a JPEG or PNG picture. It is on the stick next to <code>desktop.json</code>. The pointer speeds apply from the next login.",
             "The layout is the taskbar (taskbar with start menu at the bottom, window buttons on the right) or the dock (bar at the top, dock at the bottom, window buttons on the left). It applies from the next start.",
-            "<code>appearance</code> is the device's default for style, accent colour and wallpaper, the same choices as the window <em>Darstellung</em>. A person signed in to the school server can choose their own there; after <em>Abmelden</em> the device's default applies again. The wallpaper is one of the selection in the image (<code>config/wallpapers/</code>); a picture of its own (<code>wallpaper</code>) wins over it.",
+            "<code>appearance</code> is the device's default for style, accent colour and wallpaper, the same choices as the window <em>Darstellung</em>. A person with a personal drive can choose their own there; after <em>Abmelden</em> the device's default applies again. The wallpaper is one of the selection in the image (<code>config/wallpapers/</code>); a picture of its own (<code>wallpaper</code>) wins over it.",
         ],
         "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>, the taskbar, the light style with the accent colour blue.",
         "keys": [
@@ -368,7 +368,7 @@ T["desktop"] = {
         "purpose": [
             "Die Lesezeichen stehen in der Lesezeichenleiste von Firefox im gemeinsamen Konto. Das Hintergrundbild ist ein JPEG- oder PNG-Bild. Es liegt auf dem Stick neben <code>desktop.json</code>. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.",
             "Die Anordnung ist die Taskleiste (Taskleiste mit Startmenü unten, Fensterknöpfe rechts) oder das Dock (Leiste oben, Dock unten, Fensterknöpfe links). Sie gilt ab dem nächsten Start.",
-            "<code>appearance</code> ist die Voreinstellung des Geräts für Stil, Akzentfarbe und Hintergrundbild, dieselbe Auswahl wie im Fenster <em>Darstellung</em>. Wer am Schulserver angemeldet ist, kann dort eine eigene wählen; nach <em>Abmelden</em> gilt wieder die des Geräts. Das Hintergrundbild ist eines der Auswahl im Image (<code>config/wallpapers/</code>); ein eigenes Bild (<code>wallpaper</code>) hat Vorrang.",
+            "<code>appearance</code> ist die Voreinstellung des Geräts für Stil, Akzentfarbe und Hintergrundbild, dieselbe Auswahl wie im Fenster <em>Darstellung</em>. Wer mit einem persönlichen Laufwerk angemeldet ist, kann dort eine eigene wählen; nach <em>Abmelden</em> gilt wieder die des Geräts. Das Hintergrundbild ist eines der Auswahl im Image (<code>config/wallpapers/</code>); ein eigenes Bild (<code>wallpaper</code>) hat Vorrang.",
         ],
         "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste, der helle Stil mit der Akzentfarbe Blau.",
         "keys": [

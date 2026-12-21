@@ -85,7 +85,7 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
     /usr/libexec/goldfish/goldfish-home-folders \
     /usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish/goldfish_hosts.py \
     /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py \
-    /usr/libexec/goldfish/goldfish-update-channel /usr/libexec/goldfish/goldfish-account-wallpaper \
+    /usr/libexec/goldfish/goldfish-update-channel /usr/libexec/goldfish/goldfish-account-db \
     /usr/lib/goldfish/goldfish_appearance.py
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
@@ -99,7 +99,7 @@ systemctl enable \
     goldfish-update-check.timer \
     goldfish-update.timer \
     goldfish-check-now.socket \
-    goldfish-account-wallpaper.socket
+    goldfish-account-db.socket
 
 # No saved radio switches are restored at boot (airplane mode,
 # Wi-Fi or Bluetooth switched off by a user): systemd-rfkill would set the

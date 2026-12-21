@@ -106,7 +106,7 @@
 #                 Sushi) and, after desktop.json "layout": "dock" and a
 #                 restart, the dock (Dash to Dock instead of Dash to Panel and
 #                 ArcMenu, window buttons left, natural scrolling, Alt+Tab
-#                 through the apps), also after another restart, and back
+#                 still through the windows), also after another restart, and back
 #                 (layout-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
@@ -822,6 +822,7 @@ start_vm() {
         -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:47100-:47100 \
         -device virtio-net-pci,netdev=net0 \
         -device virtio-vga,xres=1920,yres=1080 -display none \
+        ${GOLDFISH_TEST_HEADS:+-device virtio-gpu-pci,id=gpu1,xres=1920,yres=1080} \
         -device qemu-xhci,id=xhci \
         -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
         -serial file:"$artifacts/serial.log" \

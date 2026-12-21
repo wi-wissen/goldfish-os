@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/server/desktop/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Desktop: taskbar or dock – Goldfish OS</title>
+  <meta name="description" content="Goldfish OS has two desktop layouts: the taskbar as on Windows 11 and a dock with a bar at the top. The school chooses one per device, signed-in pupils and teachers choose their own.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/server/desktop/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/server/desktop/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/server/desktop/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/server/desktop/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/server/desktop/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Everyone feels <em>at home at once</em>.</h1>
+      <p class="lead">The taskbar is the default. The dock is the second layout. Programs, files and shortcuts are the same in both.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+          <li><a href="../../classroom/show/">Showing the screen</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../../server/">Overview</a></li>
+          <li><a href="../../server/connect/">Set up, connect devices</a></li>
+          <li><a href="../../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../../server/desktop/" aria-current="page">Desktop: taskbar or dock</a></li>
+          <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/updates/">Update channels</a></li>
+          <li><a href="../../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/classroom/">Classroom by sign-in, switching devices</a></li>
+          <li><a href="../../server/beste-schule/">Import from beste.schule</a></li>
+          <li><a href="../../server/backup/">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="layouts" aria-labelledby="layouts-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Two layouts</span>
+          <h2 id="layouts-title">Taskbar and dock</h2>
+        </div>
+        <div class="next-steps">
+          <div class="card">
+            <h3>Taskbar (Taskleiste)</h3>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/layout-taskbar-1920.webp" data-zoom="server">
+                <img src="../../img/server/layout-taskbar-800.webp" srcset="../../img/server/layout-taskbar-480.webp 480w, ../../img/server/layout-taskbar-800.webp 800w, ../../img/server/layout-taskbar-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="The desktop with the taskbar: at the bottom a black bar with the start button of nine dots at the left, the apps next to it and at the right clock, network, volume and power. In the middle the window Dateien (Files).">
+              </a>
+              <figcaption>The taskbar.</figcaption>
+            </figure>
+            <p>At the bottom the taskbar with start button, apps and clock, the window buttons on the right. The Super key opens the start menu.</p>
+          </div>
+          <div class="card">
+            <h3>Dock</h3>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/layout-dock-1920.webp" data-zoom="server">
+                <img src="../../img/server/layout-dock-800.webp" srcset="../../img/server/layout-dock-480.webp 480w, ../../img/server/layout-dock-800.webp 800w, ../../img/server/layout-dock-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="450" loading="lazy" alt="The desktop with the dock: at the top a narrow bar with date and time in the middle, at the bottom centre the dock with the button for all apps, the apps and the trash. Bar and dock show the wallpaper blurred. In the middle the window Dateien (Files) with the window buttons on the left.">
+              </a>
+              <figcaption>The dock.</figcaption>
+            </figure>
+            <p>At the top GNOME's bar, at the bottom the dock. Both show the wallpaper slightly blurred. When a window touches the bar, it turns black. The window buttons are on the left. The Super key opens the overview.</p>
+          </div>
+        </div>
+        <p class="note"><p>In both layouts: Alt+Tab switches between the windows and shows a preview of each. There is exactly one workspace, no virtual desktops.</p></p>
+      </div>
+    </section>
+
+    <section class="page-section" id="choose" aria-labelledby="choose-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">For the device</span>
+          <h2 id="choose-title">The device's layout</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="device">
+            <div>
+              <h3>In Device setup</h3>
+              <p>In <em>Device setup</em> choose it on the page <em>Desktop</em> under <em>Anordnung</em> (layout). It applies from the next start.</p>
+              <p>With <a href="../../server/settings/">Distribute settings</a> all devices get the school server's layout. In <a href="../../config/desktop/"><code>desktop.json</code></a> the entry is <code>layout</code>.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/device-setup-layout-1176.webp" data-zoom="server">
+                <img src="../../img/server/device-setup-layout-800.webp" srcset="../../img/server/device-setup-layout-480.webp 480w, ../../img/server/device-setup-layout-800.webp 800w, ../../img/server/device-setup-layout-1176.webp 1176w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="623" loading="lazy" alt="Device setup, page Desktop: the group Anordnung with the previews Taskleiste and Dock.">
+              </a>
+              <figcaption><em>Layout</em> (Anordnung) in Device setup.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section" id="personal" aria-labelledby="personal-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">For signed-in people</span>
+          <h2 id="personal-title">Your own layout</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="own">
+            <div>
+              <h3>In the appearance</h3>
+              <p>Anyone signed in with a personal drive (on the <a href="../../server/accounts/">school server</a> the own folder) chooses their own in <em>Darstellung</em> (appearance) under <em>Anordnung</em>. The desktop changes at once, open windows stay open.</p>
+              <p>The choice applies on every device after signing in. After <em>Abmelden</em> (sign out) the device's layout applies again.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../../img/server/appearance-layout-620.webp" data-zoom="server">
+                <img src="../../img/server/appearance-layout-620.webp" srcset="../../img/server/appearance-layout-480.webp 480w, ../../img/server/appearance-layout-620.webp 620w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="620" height="266" loading="lazy" alt="The window Darstellung, group Anordnung: two previews with the wallpaper, Taskleiste (chosen) on the left, Dock on the right.">
+              </a>
+              <figcaption><em>Layout</em> (Anordnung) in the appearance.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section" id="monitors" aria-labelledby="monitors-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Several screens</span>
+          <h2 id="monitors-title">With a projector or a second screen</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card" id="two">
+            <div>
+              <h3>A taskbar on every screen</h3>
+              <p>In the taskbar layout every screen has its own taskbar with start button and clock, as on Windows 11. Each shows all apps.</p>
+              <p>In the dock layout the bar and the dock are on the main screen only.</p>
+            </div>
+            <figure class="shot">
+              <a class="zoom" href="../../img/server/two-monitors-1920.webp" data-zoom="server">
+                <img src="../../img/server/two-monitors-800.webp" srcset="../../img/server/two-monitors-480.webp 480w, ../../img/server/two-monitors-800.webp 800w, ../../img/server/two-monitors-1920.webp 1920w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="225" loading="lazy" alt="Two screens side by side, both with the same taskbar at the bottom: start button, apps, clock.">
+              </a>
+              <figcaption>Two screens, two taskbars.</figcaption>
+            </figure>
+          </li>
+        </ol>
+        <p class="note">Next: <a href="../../server/cache/">Cache updates</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/server/desktop/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

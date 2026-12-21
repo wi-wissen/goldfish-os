@@ -14,6 +14,8 @@ arcmenu-hotkey-overlay-key-enabled=true
 # 40 pixels: panel size 48 minus twice the icon padding of 4.
 menu-button-icon='view-app-grid-symbolic'
 menu-button-icon-size=40
+# A start button on the taskbar of every monitor, as on Windows 11.
+multi-monitor=true
 # Start on the desktop, not in GNOME's overview. Only ArcMenu does this (it
 # is enabled before Dash to Panel); it works only when ArcMenu is enabled
 # before the shell's startup completes, so the extension

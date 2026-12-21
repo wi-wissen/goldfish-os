@@ -26,3 +26,9 @@ highlight-appicon-hover-border-radius=8
 # defaults today), so that the behaviour does not depend on upstream.
 group-apps=true
 show-window-previews=true
+# Several monitors, as Windows 11 sets it by default: a taskbar on every
+# monitor (with the clock, panel-element-positions above), each showing
+# the apps of all monitors ("Show my taskbar apps on: All taskbars").
+# Explicit, though both are Dash to Panel's defaults.
+multi-monitors=true
+isolate-monitors=false

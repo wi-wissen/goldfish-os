@@ -40,10 +40,10 @@ the account's own applications folder, removed at sign-out).
 Darstellung: while the person's own drive is mounted (the school server's
 drive "Eigene", or the drive with "personal": true in the configuration),
 the panel's menu offers "Darstellung" (style, accent colour, wallpaper and
-pointer speeds). They are kept in the file .goldfish.json in the root of
+pointer speeds, and the desktop layout). They are kept in the file .goldfish.json in the root of
 that drive, read and written here through the mount, as schule
 (/usr/lib/goldfish/goldfish_appearance.py checks it as hostile input); the
-wallpaper goes through the root helper goldfish-account-wallpaper. A file
+wallpaper and the layout go through the root helper goldfish-account-db. A file
 that cannot be read or written changes nothing: the device's defaults hold,
 and a change is then only kept until the sign-out.
 
@@ -82,9 +82,9 @@ CONFIG = "/etc/goldfish/config/netdrives.json"
 # secrets) and the device's sign-in helper.
 SERVER_STATUS = "/var/lib/goldfish/server-status.json"
 SERVER_SOCKET = "/run/goldfish-server-session.sock"
-# The root helper that applies the wallpaper of Darstellung
-# (system/usr/libexec/goldfish/goldfish-account-wallpaper).
-WALLPAPER_SOCKET = "/run/goldfish-account-wallpaper.sock"
+# The root helper that applies the wallpaper and layout of Darstellung
+# (system/usr/libexec/goldfish/goldfish-account-db).
+ACCOUNT_DB_SOCKET = "/run/goldfish-account-db.sock"
 SERVER_SERVICE = "Schulserver"
 TEACHER_DESKTOP = "io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop"
 CLASSROOM_DESKTOP = "io.github.wi_wissen.GoldfishOS.Classroom.desktop"
@@ -448,21 +448,35 @@ def appearance_module():
     return goldfish_appearance
 
 
-def wallpaper_call(wallpaper):
-    """The wallpaper of Darstellung (an id of the selection, or None for the
-    device's) through the root helper. True if applied. Runs in a thread."""
+def account_db_call(request):
+    """One REQUEST to the root helper goldfish-account-db (the wallpaper or
+    a step of the layout switch); its answer, {"result": "error"} if it
+    does not answer. Runs in a thread."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
             connection.settimeout(30)
-            connection.connect(WALLPAPER_SOCKET)
+            connection.connect(ACCOUNT_DB_SOCKET)
             stream = connection.makefile("rw", encoding="utf-8")
-            stream.write(json.dumps({"wallpaper": wallpaper}) + "\n")
+            stream.write(json.dumps(request) + "\n")
             stream.flush()
             answer = json.loads(stream.readline() or "{}")
-            return isinstance(answer, dict) and answer.get("result") == "ok"
+            return answer if isinstance(answer, dict) else {"result": "error"}
     except (OSError, ValueError) as error:
-        log(f"wallpaper not applied: {error}")
-        return False
+        log(f"goldfish-account-db not reached: {error}")
+        return {"result": "error"}
+
+
+def wallpaper_call(wallpaper, looks):
+    """The wallpaper of Darstellung (an id of the selection, or None for the
+    device's) through the root helper, shown at once. True if applied.
+    Runs in a thread."""
+    from gi.repository import Gio, GLib
+    answer = account_db_call({"wallpaper": wallpaper})
+    try:
+        looks.notify_account_db(Gio, GLib, answer)
+    except GLib.Error as error:
+        log(f"wallpaper not shown at once: {error.message}")
+    return answer.get("result") == "ok"
 
 
 def look_file(Gio, uri, looks):
@@ -1224,15 +1238,16 @@ def run(services):
                 if self.personal_uri != uri:
                     return   # signed out meanwhile
                 if self.look is None:
-                    self.look = looks.AccountAppearance(Gio, GLib, self.save_look, None, self.look_changed)
+                    self.look = looks.AccountAppearance(Gio, GLib, self.save_look, None, self.look_changed,
+                                                        looks.LayoutSwitch(Gio, GLib, account_db_call, log))
                 self.look.start(values)
                 log("appearance applied: " + (", ".join(sorted(values)) if values else "defaults"))
                 self.emit_state()
             threading.Thread(target=work, daemon=True).start()
 
         def stop_look(self):
-            """At the sign-out: the device's defaults again (a pending change
-            is still written), and the device's wallpaper."""
+            """At the sign-out: the device's defaults and layout again (a
+            pending change is still written), and the device's wallpaper."""
             if self.look_window is not None:
                 self.look_window.close()
             if self.look is not None:
@@ -1246,7 +1261,7 @@ def run(services):
             person's, else the device's: one call at a time, so that the
             sign-out's comes last. Runs in a thread."""
             with self.wallpaper_lock:
-                wallpaper_call(wallpaper if uri and uri == self.personal_uri else None)
+                wallpaper_call(wallpaper if uri and uri == self.personal_uri else None, looks)
 
         def look_available(self):
             return bool(self.look is not None and self.look.active and self.personal_uri
