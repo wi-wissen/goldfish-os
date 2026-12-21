@@ -497,6 +497,28 @@ site_shot teacher classroom-view
 app_cmd "back"
 app_state 10 "s.get('view') is None" 1-view-back.json || true
 sleep 1
+# For the website: signs ("Melden"), on the teacher's tiles and in the
+# pupil's indicator menu; nothing is checked.
+as_schule pupil1 "busctl call ${bus} SetSign s question" > "$artifacts/1-signs-raise.txt" 2>&1 || true
+sleep 2
+as_schule pupil2 "busctl call ${bus} SetSign s done" >> "$artifacts/1-signs-raise.txt" 2>&1 || true
+app_state 20 "s['devices']['r12-02']['sign'] == 'question' and s['devices']['r12-03']['sign'] == 'done'" 1-signs.json || true
+sleep 3
+site_shot teacher classroom-signs
+site_wallpaper pupil1 image
+sleep 4
+# The indicator "Fernansicht aktiv" left of the clock; where the text
+# recognition misses it, its usual place.
+click_text pupil1 1-signs-pupil-before.png "Fernansicht" || click_at pupil1 1562 1056 || true
+sleep 3
+screenshot pupil1 site-shots/classroom-signs-pupil.png
+monitor pupil1 "sendkey esc"
+site_wallpaper pupil1 device
+for vm in pupil1 pupil2; do
+    as_schule "$vm" "busctl call ${bus} SetSign s ''" >> "$artifacts/1-signs-raise.txt" 2>&1 || true
+done
+app_state 20 "not s['devices']['r12-02']['sign'] and not s['devices']['r12-03']['sign']" 1-signs-cleared.json || true
+sleep 1
 
 # --- 2. Full screen -----------------------------------------------------------------------
 
