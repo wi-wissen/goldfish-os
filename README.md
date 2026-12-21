@@ -191,7 +191,12 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   the taskbar shows a green dot and the username, or a grey dot and *Gast*. A click on
   the name opens a menu with the drives, *Dateien öffnen* and *Abmelden*; a click on
   *Gast* opens the window again. The drives appear in Files and in the file dialogs of
-  the apps (LibreOffice saves to them directly).
+  the apps (LibreOffice saves to them directly), each once under its configured name
+  with an eject button, instead of gvfs's "share on server": a gvfs remote volume
+  monitor (`goldfish-netdrives-volumes`, D-Bus activated in every session, empty while
+  nobody is signed in) gives each mounted drive a volume that shadows its mount. No
+  bookmarks are written. Server names in the addresses are read in lower case, because
+  gvfs compares the user's address and its own mount exactly.
 - **The password is not saved.** It is handed to GNOME's own file system layer (GIO and
   gvfs, the same as in Files) and kept only in memory while the drives are mounted:
   no keyring entry, nothing in the journal or on a command line (checked by the VM
