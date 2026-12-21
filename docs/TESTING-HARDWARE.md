@@ -83,10 +83,10 @@ On the teacher's device only:
       **Neu gestartet**, with a notification; a click on the tile removes the mark. A
       device switched on later is marked **Neu**.
 - [ ] The tile's menu (right click or the three dots) reads, in this order: *Ansehen,
-      Steuern | Sperren, Entsperren | Internet gesperrt, Netzlaufwerke und LocalSend gesperrt, USB-Sticks
-      gesperrt, Mediengeräte gesperrt | Bildschirm zeigen, Im Fenster zeigen | Meldung
+      Steuern | Sperren, Entsperren | Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt,
+      USB-Sticks gesperrt, Mediengeräte gesperrt | Bildschirm zeigen, Im Fenster zeigen | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten*. **Geräte** in the header bar:
-      the switches *Internet gesperrt*, *Netzlaufwerke und LocalSend gesperrt*, *USB-Sticks gesperrt*
+      the switches *Internet gesperrt*, *Netzlaufwerke gesperrt*, *LocalSend gesperrt*, *USB-Sticks gesperrt*
       and *Mediengeräte gesperrt*, *Bildschirm zeigen, Im Fenster zeigen*, *Alle Meldungen
       entfernen*, *Alle einschalten, Alle neu starten, Alle ausschalten*.
 - [ ] Note how long the app takes from opening until all tiles have pictures: ______
@@ -123,7 +123,7 @@ On the teacher's device only:
       Delay of a movement on the pupil device: ______
 - [ ] The arrows in the header bar go to the previous and next seat; the back arrow
       returns to the overview. The button there locks and unlocks just this device.
-- [ ] Its menu (three dots) has *Internet gesperrt, Netzlaufwerke und LocalSend gesperrt, USB-Sticks
+- [ ] Its menu (three dots) has *Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks
       gesperrt, Mediengeräte gesperrt | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten* for this device.
 - [ ] Play a video on the pupil device: the large view follows, coarser but smooth
@@ -204,9 +204,15 @@ knows it.
 - [ ] Close the app with the switch on: the pupil device keeps the icon and *Internet
       gesperrt* in Quick Settings; after a restart it has internet again.
 - [ ] Switch **Internet gesperrt** off: websites load again.
-- [ ] With a pupil signed in to **Meine Dateien**, switch **Netzlaufwerke und LocalSend gesperrt** on:
+- [ ] With a pupil signed in to **Meine Dateien**, switch **Netzlaufwerke gesperrt** on:
       the drives disappear from Files; signing in says *Die Laufwerke sind gerade
-      gesperrt.* Switched off, signing in works again. USB sticks are not affected.
+      gesperrt.* Switched off, signing in works again. USB sticks and LocalSend are not
+      affected.
+- [ ] With LocalSend open on two pupil devices and a phone in the same Wi-Fi, switch
+      **LocalSend gesperrt** on for one device: its LocalSend closes; started again, it
+      sees no other device and the others and the phone do not see it; Quick Settings
+      say *LocalSend gesperrt*. The network drives stay connected. Switched off,
+      sending works again.
 - [ ] With a USB stick open in Files on a pupil device, switch **USB-Sticks gesperrt**
       on: the stick's folder closes; a click on the stick in the sidebar says that
       access is not permitted and asks for no password; Quick Settings say *USB-Sticks

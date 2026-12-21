@@ -329,7 +329,7 @@ screen): the capture agent takes about 8 to 10 % of one CPU core while the scree
 
 The pane *Alle Geräte* at the right of the tiles acts on all devices of the room and
 shows at all times what is switched on: *Sperren* (switches *Bildschirme*, *Internet*,
-*Netzlaufwerke und LocalSend*, *USB-Sticks*, *Mediengeräte*), *Zeigen* (*Zeigen als* *Vollbild* or
+*Netzlaufwerke*, *LocalSend*, *USB-Sticks*, *Mediengeräte*), *Zeigen* (*Zeigen als* *Vollbild* or
 *Fenster*, *Bildschirm zeigen*), *Meldungen* (*Alle Meldungen entfernen*) and
 *Gerätesteuerung* (*Alle Geräte einschalten*, *neu starten*, *ausschalten*). A switch
 sets every device: on, also those that come (back) later; off, also those set one by
@@ -360,16 +360,16 @@ the large view:
   runtime configuration only: a restart always lifts it, and every device works on its
   own again. A proxy or DNS server inside the school network that reaches the internet
   for the devices is not blocked.
-- **Netzlaufwerke und LocalSend gesperrt** (a switch; *Laufwerke gesperrt* until 19 Dec
-  2026, *Netzlaufwerke gesperrt* until 21 Dec 2026): the network drives of *Meine
-  Dateien* are disconnected (also one connected by hand in Files to a server of
-  `netdrives.json`) and signing in says *Die Laufwerke sind gerade gesperrt.* until they
-  are unlocked or the device restarts. LocalSend is blocked too (the internet block
-  keeps local networks, and so LocalSend, reachable): a running LocalSend is ended, and
+- **Netzlaufwerke gesperrt** (a switch; *Laufwerke gesperrt* until 19 Dec 2026): the
+  network drives of *Meine Dateien* are disconnected (also one connected by hand in
+  Files to a server of `netdrives.json`) and signing in says *Die Laufwerke sind gerade
+  gesperrt.* until they are unlocked or the device restarts.
+- **LocalSend gesperrt** (a switch, since 21 Dec 2026): the internet block keeps local
+  networks, and so LocalSend, reachable. This switch ends a running LocalSend, and
   firewalld rejects LocalSend's port 53317 (TCP and UDP) in both directions, so started
   again it neither finds nor reaches other devices, nor phones in the same Wi-Fi. Like
   the internet block, two firewalld policies enabled in the runtime configuration only.
-  The device reports the block as on only while both parts are on.
+  The device reports the block as on only while both policies are on.
 - **USB-Sticks gesperrt** (a switch): `schule` cannot mount removable storage (USB
   sticks, external disks, SD cards), unlock an encrypted one or format it; what is
   mounted is unmounted. Files shows the device and says that access is not permitted;
