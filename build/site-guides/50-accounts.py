@@ -1,8 +1,8 @@
 PAGE = {
     "path": "server/accounts/", "order": 50,
     "nav": ("Konten und Passwörter", "Accounts and passwords"),
-    "summary": ("Konten für Schüler:innen und Lehrer:innen anlegen oder importieren, Passwortliste drucken, Passwörter neu setzen.",
-                "Create or import accounts for pupils and teachers, print the password list, reset passwords."),
+    "summary": ("Konten für Schüler:innen und Lehrer:innen anlegen oder importieren, Passwortliste drucken, Passwörter neu setzen, die eigene Darstellung.",
+                "Create or import accounts for pupils and teachers, print the password list, reset passwords, your own appearance."),
     "title": ("Konten und Passwörter auf dem Schulserver – Goldfish OS", "Accounts and passwords on the school server – Goldfish OS"),
     "description": (
         "Konten auf dem Schulserver von Goldfish OS: anlegen oder aus einer CSV-Datei importieren, Erstpasswörter als Liste, die erste Anmeldung und Passwort neu setzen durch Lehrer:innen.",
@@ -93,6 +93,18 @@ PAGE = {
                         "alt": ("Das Fenster Passwort ändern mit den Feldern Altes Passwort, Neues Passwort und Neues Passwort wiederholen und den Knöpfen Abbrechen und Ändern.",
                                 "The window Passwort ändern with the fields Altes Passwort, Neues Passwort and Neues Passwort wiederholen and the buttons Abbrechen and Ändern."),
                         "caption": ("<em>Passwort ändern</em>.", "<em>Change password</em>."),
+                    }],
+                },
+                {
+                    "id": "appearance", "title": ("Die Darstellung wählen", "Choose the appearance"),
+                    "text": (
+                        "<p>Im selben Menü: <em>Darstellung</em>. Dort wählst du Hell oder Dunkel, die Akzentfarbe, den Hintergrund und das Tempo von Maus und Touchpad.</p>\n<p>Die Wahl gilt sofort und an jedem Gerät, an dem du dich anmeldest. Nach <em>Abmelden</em> oder einem Neustart gilt wieder die Einstellung der Schule.</p>",
+                        "<p>In the same menu: <em>Darstellung</em> (appearance). There you choose light or dark, the accent colour, the background and the speed of mouse and touchpad.</p>\n<p>The choice applies at once and on every device where you sign in. After <em>Abmelden</em> (sign out) or a restart the school's settings apply again.</p>"),
+                    "shots": [{
+                        "img": "appearance", "src": "meine-dateien-darstellung", "crop": [642, 58, 636, 916], "narrow": True,
+                        "alt": ("Das Fenster Darstellung: Stil mit den Vorschauen Hell und Dunkel, neun runde Akzentfarben, acht Hintergrundbilder, darunter Mausgeschwindigkeit und Touchpad-Geschwindigkeit als Schieberegler.",
+                                "The window Darstellung: Stil (style) with the previews Hell and Dunkel, nine round accent colours, eight background pictures, below them mouse and touchpad speed as sliders."),
+                        "caption": ("Das Fenster <em>Darstellung</em>.", "The window <em>Darstellung</em>."),
                     }],
                 },
             ],

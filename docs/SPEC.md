@@ -140,7 +140,7 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 - **ArcMenu** as start menu; the Super (Windows) key opens it.
 - Window buttons: minimise, maximise, close.
 - Theme **adw-gtk3** for GTK 3 apps (RPM `adw-gtk3-theme` and Flathub `org.gtk.Gtk3theme.adw-gtk3`), light appearance.
-- Wallpaper from `config/wallpaper.jpg`, set as default and locked; a wallpaper.jpg on the installer stick replaces it on the devices installed from that stick.
+- Wallpaper from `config/wallpaper.jpg`, set as default and locked; a wallpaper.jpg on the installer stick replaces it on the devices installed from that stick. *Added on 20 Dec 2026:* a person signed in to the school server may choose another one of the school's selection (see "Appearance of a signed-in person").
 - No lock screen, no password prompt after screen blanking, hot corner off.
 - Laptops: tap-to-click on, natural defaults for lid and battery.
 - *Maintainer's instruction of 13 Dec:* closing the lid on external power does not suspend the laptop (`HandleLidSwitchExternalPower=ignore`, in `config/lid-switch.conf`), so that laptops put away closed on the charger overnight still download updates; on battery a closed lid suspends as before.
@@ -321,6 +321,15 @@ There are two independent roles. A **cache** (*Updates zwischenspeichern*) keeps
 - **Deleted account:** signing in ends at once; the files are kept 30 days, then removed. The school admin may open pupils' folders from the app; each opening is logged. The app never offers teachers' folders. Whoever has the server's admin password can technically read the disk; the documentation says so.
 - **On the device:** a paired device shows the server as a service *Schulserver* in the sign-in window of *Meine Dateien*, without a `netdrives.json` entry. After the sign-in the device asks the server for the person's drives (own folder, groups, school) and mounts them as `smb://` drives, as with a Windows server. SMB itself is not pinned, as with any SMB server.
 - **Accepted compromise:** all devices use the shared account `schule`, so LibreOffice may show another person's lock as one's own. Not solved. Windows clients are not supported.
+
+### Appearance of a signed-in person
+
+*Decided by the maintainer on 20 Dec 2026.* A person signed in to the school server through *Meine Dateien* sets exactly four things, and nothing else of a session is ever kept: this is deliberately no roaming profile.
+
+- **The four:** *Stil* (light or dark, GNOME's `color-scheme`), *Akzentfarbe* (GNOME's nine accent colours), *Hintergrund* (the school's wallpaper or one picture of the selection in `config/wallpapers/`, named in `config/WALLPAPER-CREDITS.md`; no own pictures) and *Zeiger* (mouse and touchpad speed, from -1 to 1, defaults as `MOUSE_SPEED` and `TOUCHPAD_SPEED` of `school.env` and the device's `desktop.json`).
+- **Window:** *Darstellung* in the indicator's menu, between *Dateien öffnen* and *Passwort ändern*, shown only while signed in to the school server; a small libadwaita window with the groups *Stil* (two preview cards), *Akzentfarbe* (round swatches), *Hintergrund* (thumbnails, the chosen one with an accent ring and a check) and *Zeiger* (two sliders with a mark at the default). No explanatory text. Without a school server (no account, or only `netdrives.json`) there is no such item.
+- **Stored with the account** on the server (a small JSON object; the server accepts only the four known keys with allowed values), so it is part of the backup. Read and written only over the pinned channel with the person's session, always for the account of that session; one account never reads or changes another's. The admin may see the values; they are not files.
+- **Applied** at every sign-in on any device and at once when changed; *Abmelden* and a restart bring back the school's defaults. While signed in, the four are the account's wherever they change: in the window, or in GNOME Settings for style, accent colour and the speeds (the session's own dconf settings, which the reset at boot deletes). The wallpaper stays locked for `schule`: the device's root sign-in helper applies it as a dconf system database in `/run`, read after the locking database, so `schule` itself still cannot change it. GNOME's and Fedora's wallpapers are not in the image, so Settings offers none.
 
 ### Teacher permission and power
 

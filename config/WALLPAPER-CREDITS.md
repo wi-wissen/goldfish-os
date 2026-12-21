@@ -12,6 +12,10 @@ The pictures in `wallpapers/` are photos from Unsplash, cropped to 16:9 and scal
 They are under the [Unsplash License](https://unsplash.com/license), not under the
 licence of this repository.
 
+On a device with a school server, a signed-in person chooses one of them (or the school's
+wallpaper) in *Darstellung*, in the order of this table, with the name of the second
+column. Every picture in `wallpapers/` needs a line here; the build fails otherwise.
+
 | File | Name (German, English) | Photo | Source |
 |---|---|---|---|
 | `beach.jpg` | Strand, Beach | [Sean Oulashin](https://unsplash.com/@oulashin) | https://unsplash.com/photos/KMn4VEeEPR8 |

@@ -76,6 +76,15 @@ echo "dconf profile for ${user}: /etc/dconf/profile/schule"
 # does not keep the device from starting.
 warn() { echo "Warning: $*" >&2; }
 
+# The profile's database "goldfish-account" (the wallpaper a person signed
+# in to the school server chose, see server/goldfish-server-session) starts
+# empty: /etc/dconf/db/goldfish-account links to /run/goldfish/dconf. Without
+# it the account's programs only warn and use the other databases.
+rm -rf /run/goldfish/dconf
+{ install -d -m 0755 /run/goldfish /run/goldfish/dconf /run/goldfish/dconf/goldfish-account.d &&
+    dconf compile /run/goldfish/dconf/goldfish-account /run/goldfish/dconf/goldfish-account.d; } ||
+    warn "the empty database goldfish-account could not be made."
+
 # 5. Files of the account outside its home, for example in /var/tmp or a mail
 #    spool (/tmp and /dev/shm are in memory anyway). Directories that are
 #    large and never belong to the account are skipped. Only the number of
