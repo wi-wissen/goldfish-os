@@ -9,12 +9,12 @@ Each file defines `PAGE`, a dictionary. Every text is a pair `(German, English)`
 | Key | Content |
 | --- | --- |
 | `path` | the page's path on the site, for example `server/cache/` |
-| `group` | optional: `"classroom"` puts the page into the navigation's group *In the classroom* instead of *School server* |
+| `group` | optional: `"classroom"` puts the page into the navigation's group *In the classroom*, `"install"` into *Installation*, instead of *School server* |
 | `images` | optional: the folder of its pictures under `site/`, for example `img/classroom/` (default `img/server/`) |
 | `order` | its place in the navigation and in the overview |
 | `nav`, `summary` | its name in the navigation and one sentence for the overview page |
 | `title`, `description`, `h1`, `lead` | the page's head |
-| `sections` | a list of parts, each with `id`, `heading`, optionally `eyebrow`, `intro`, `steps`, `cards`, `callout`, `note`, `pages` (the cards of all other guides) |
+| `sections` | a list of parts, each with `id`, `heading`, optionally `eyebrow`, `intro`, `steps`, `cards`, `table` (`head`: the columns' names, `rows`: lists of cells, each a pair or plain HTML), `facts` (one-line texts, a list), `callout`, `note`, `pages` (the cards of all other guides) |
 
 A step has `id`, `title`, `text`, optionally `tag` and `shots`. A card has `title`, `text`
 and optionally `shots`. A shot has `img` (the files `site/img/server/IMG-WIDTH.webp`),
