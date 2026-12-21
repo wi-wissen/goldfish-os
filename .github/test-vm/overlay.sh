@@ -23,6 +23,10 @@ find . -type f | while IFS= read -r path; do
     install -m "$mode" "$path" "/${path#./}"
 done
 find . -type l -exec cp -P {} /{} \;
+# The lists of extensions that the optional parts wrote in the published
+# image start from its config/dconf/local.d/; they are written again below
+# from the branch's (netdrives/install.sh, classroom/install.sh).
+rm -f /etc/dconf/db/local.d/95-goldfish-netdrives /etc/dconf/db/local.d/96-goldfish-classroom
 for dir in /ctx/config/dconf/*.d; do
     db=/etc/dconf/db/$(basename "$dir")
     install -d -m 0755 "$db" "$db/locks"
