@@ -1,0 +1,62 @@
+# Layout "dock" (German UI: "Dock"): GNOME's top bar and Dash to Dock at the
+# bottom, window buttons on the left, natural scrolling, Alt+Tab goes through
+# the apps (GNOME's default). See "taskbar" next to this file for how the
+# layouts are used.
+
+[org/gnome/shell]
+# Dash to Dock instead of Dash to Panel and ArcMenu. Tiling Assistant and
+# goldfish-desktop-start (the session starts on the desktop) stay; the build
+# appends the extensions of the optional parts, as in "taskbar".
+enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
+
+[org/gnome/desktop/wm/preferences]
+# Close, minimise, maximise on the left.
+button-layout='close,minimize,maximize:'
+
+[org/gnome/desktop/interface]
+# No hot corner; the overview opens with the Super key and the button at the
+# top left.
+enable-hot-corners=false
+
+[org/gnome/desktop/peripherals/mouse]
+# Natural scrolling: the content follows the wheel and the fingers.
+natural-scroll=true
+
+[org/gnome/desktop/peripherals/touchpad]
+natural-scroll=true
+
+[org/gnome/desktop/wm/keybindings]
+# GNOME's defaults: Alt+Tab goes through the apps.
+switch-windows=@as []
+switch-windows-backward=@as []
+switch-applications=['<Super>Tab', '<Alt>Tab']
+switch-applications-backward=['<Shift><Super>Tab', '<Shift><Alt>Tab']
+
+[org/gnome/shell/extensions/tiling-assistant]
+# No popup that offers a second window after a window was tiled.
+enable-tiling-popup=false
+
+[org/gnome/shell/extensions/dash-to-dock]
+# Always visible at the bottom, centred, not across the whole width. The
+# pinned apps are the taskbar's (favorite-apps in local.d/20-goldfish-apps).
+dock-position='BOTTOM'
+dock-fixed=true
+autohide=false
+intellihide=false
+extend-height=false
+# The button for all apps at the left end.
+show-show-apps-button=true
+show-apps-at-top=true
+# A dot under each running app.
+running-indicator-style='DOTS'
+# The trash and mounted removable drives at the right end, after the
+# separator; no network drives.
+show-trash=true
+show-mounts=true
+show-mounts-only-mounted=true
+show-mounts-network=false
+# A click focuses the app, a second click minimises it; with several windows
+# it shows their previews.
+click-action='focus-minimize-or-previews'
+# The session starts on the desktop (see goldfish-desktop-start).
+disable-overview-on-startup=true

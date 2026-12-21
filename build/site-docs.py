@@ -342,31 +342,35 @@ T["apps"] = {
 
 T["desktop"] = {
     "en": {
-        "title": "Bookmarks, wallpaper, pointer speeds",
-        "lead": "Firefox bookmarks, the desktop background and the speed of mouse and touchpad.",
+        "title": "Bookmarks, wallpaper, pointer speeds, layout",
+        "lead": "Firefox bookmarks, the desktop background, the speed of mouse and touchpad and the layout of the desktop.",
         "purpose": [
             "The bookmarks are in the bookmarks toolbar of Firefox in the shared account. The wallpaper is a JPEG or PNG picture. It is on the stick next to <code>desktop.json</code>. The pointer speeds apply from the next login.",
+            "The layout is the taskbar (taskbar with start menu at the bottom, window buttons on the right) or the dock (bar at the top, dock at the bottom, window buttons on the left). It applies from the next start.",
         ],
-        "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.",
+        "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>, the taskbar.",
         "keys": [
             ("bookmarks", "list of <code>{\"title\", \"url\"}</code>", "Bookmarks in the Firefox toolbar. <code>url</code> starts with <code>http://</code> or <code>https://</code>.", "none"),
             ("wallpaper", "text", "File name of a JPEG or PNG picture next to <code>desktop.json</code>, at most 20 MB.", "the system's wallpaper"),
             ("pointer.touchpad_speed", "number", "-1.0 (slow) to 1.0 (fast).", "<code>TOUCHPAD_SPEED</code> of <code>school.env</code>"),
             ("pointer.mouse_speed", "number", "-1.0 to 1.0.", "<code>MOUSE_SPEED</code> of <code>school.env</code>"),
+            ("layout", "text", "<code>\"taskbar\"</code> or <code>\"dock\"</code>.", "<code>\"taskbar\"</code>"),
         ],
     },
     "de": {
-        "title": "Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit",
-        "lead": "Firefox-Lesezeichen, das Hintergrundbild und die Geschwindigkeit von Maus und Touchpad.",
+        "title": "Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung",
+        "lead": "Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad und die Anordnung des Desktops.",
         "purpose": [
             "Die Lesezeichen stehen in der Lesezeichenleiste von Firefox im gemeinsamen Konto. Das Hintergrundbild ist ein JPEG- oder PNG-Bild. Es liegt auf dem Stick neben <code>desktop.json</code>. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.",
+            "Die Anordnung ist die Taskleiste (Taskleiste mit Startmenü unten, Fensterknöpfe rechts) oder das Dock (Leiste oben, Dock unten, Fensterknöpfe links). Sie gilt ab dem nächsten Start.",
         ],
-        "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.",
+        "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste.",
         "keys": [
             ("bookmarks", "Liste von <code>{\"title\", \"url\"}</code>", "Lesezeichen in der Firefox-Leiste. <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>.", "keine"),
             ("wallpaper", "Text", "Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB.", "Hintergrundbild des Systems"),
             ("pointer.touchpad_speed", "Zahl", "-1.0 (langsam) bis 1.0 (schnell).", "<code>TOUCHPAD_SPEED</code> aus <code>school.env</code>"),
             ("pointer.mouse_speed", "Zahl", "-1.0 bis 1.0.", "<code>MOUSE_SPEED</code> aus <code>school.env</code>"),
+            ("layout", "Text", "<code>\"taskbar\"</code> (Taskleiste) oder <code>\"dock\"</code> (Dock).", "<code>\"taskbar\"</code>"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "bookmarks": [\n    { "title": "LernSax", "url": "https://www.lernsax.de" }\n  ]\n}\n',

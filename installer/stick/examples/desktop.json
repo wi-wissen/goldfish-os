@@ -8,5 +8,6 @@
   "pointer": {
     "touchpad_speed": 0.3,
     "mouse_speed": 0.0
-  }
+  },
+  "layout": "taskbar"
 }

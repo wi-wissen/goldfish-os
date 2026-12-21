@@ -9,6 +9,8 @@
 #              cannot change. The admin account keeps GNOME's lock screen
 #              and can change everything.
 #   gdm.d/     the login screen
+#   layouts/   the two desktop layouts of the shared account, "taskbar" (the
+#              default) and "dock"; desktop.json chooses one per device
 #
 # Each [section] is a settings path, each line a key with a value in GVariant
 # notation (strings in single quotes). The values are defaults: a user can
@@ -28,8 +30,18 @@ enable-hot-corners=false
 show-battery-percentage=true
 
 [org/gnome/desktop/wm/preferences]
-# Window buttons like on Windows: minimise, maximise, close.
+# Window buttons like on Windows: minimise, maximise, close. (The layout
+# "dock" puts them on the left, see layouts/.)
 button-layout='appmenu:minimize,maximize,close'
+
+[org/gnome/desktop/wm/keybindings]
+# Alt+Tab goes through the windows with a preview of each, like on Windows;
+# Super+Tab through the apps. (The layout "dock" keeps GNOME's default,
+# Alt+Tab through the apps.)
+switch-windows=['<Alt>Tab']
+switch-windows-backward=['<Shift><Alt>Tab']
+switch-applications=['<Super>Tab']
+switch-applications-backward=['<Shift><Super>Tab']
 
 [org/gnome/desktop/background]
 # The wallpaper. Do not change the path here: set WALLPAPER in school.env.
@@ -71,11 +83,13 @@ logout=@as []
 tap-to-click=true
 
 [org/gnome/shell]
-# The taskbar (Dash to Panel), the start menu (ArcMenu) and Goldfish's
+# The taskbar (Dash to Panel), the start menu (ArcMenu), Tiling Assistant
+# (windows snap to halves and quarters of the screen) and Goldfish's
 # goldfish-desktop-start (the session starts on the desktop). Locked for the
 # shared account (schule.d/locks/), so that they cannot be switched off;
-# user-installed extensions are not allowed.
-enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'goldfish-desktop-start@wi-wissen.github.io']
+# user-installed extensions are not allowed. The shared account gets the
+# list of its device's layout (layouts/taskbar or layouts/dock).
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
 disabled-extensions=@as []
 disable-user-extensions=false
 allow-extension-installation=false

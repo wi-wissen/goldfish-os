@@ -19,8 +19,9 @@ admin password hash, no school key.
                    (classroom.json)
     Network        Wi-Fi name, hidden, password (never shown)      editable
     Apps           the app list and where it comes from            read-only
-    Desktop        bookmarks (one row each), wallpaper, pointer    bookmarks and
-                   speeds                                          wallpaper editable
+    Desktop        bookmarks (one row each), wallpaper, layout     bookmarks,
+                   (taskbar or dock, from the next start), pointer wallpaper and
+                   speeds                                          layout editable
     Rooms          this device's room, the rooms of rooms.json and read-only
                    the printers this device gets (or automatic
                    search without rooms.json)
@@ -158,10 +159,10 @@ RESETS = {
              ("Reset", "Zurücksetzen"),
              ("The system's app list applies", "Es gilt die App-Liste des Systems")),
     "desktop": (("Reset desktop", "Desktop zurücksetzen"),
-                ("Removes this device's settings; afterwards the bookmarks, wallpaper and pointer speeds "
-                 "of the system apply again.",
-                 "Entfernt die Einstellungen dieses Geräts; danach gelten wieder Lesezeichen, Hintergrundbild "
-                 "und Zeigergeschwindigkeit des Systems."),
+                ("Removes this device's settings; afterwards the bookmarks, wallpaper, layout and pointer "
+                 "speeds of the system apply again.",
+                 "Entfernt die Einstellungen dieses Geräts; danach gelten wieder Lesezeichen, Hintergrundbild, "
+                 "Anordnung und Zeigergeschwindigkeit des Systems."),
                 ("Reset", "Zurücksetzen"),
                 ("The system's desktop settings apply", "Es gelten die Desktop-Einstellungen des Systems")),
     "rooms": (("Reset rooms", "Räume zurücksetzen"),
@@ -869,6 +870,21 @@ class SetupWindow(Adw.ApplicationWindow):
             wallpaper.add(self.info_row(tr("The default wallpaper of the system", "Das Standard-Hintergrundbild des Systems")))
         page.add(wallpaper)
 
+        # The desktop layout (desktop.json "layout"), from the next start
+        # (goldfish-apply-setup writes it at boot). Two rows with a radio
+        # button each, as "At the start" on the page Device.
+        layout = group(title=tr("Layout", "Anordnung"))
+        current = self.desktop.get("layout") if self.desktop.get("layout") in config.LAYOUTS else config.LAYOUTS[0]
+        self.layout_buttons = {}
+        for name, text in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
+            button = Gtk.CheckButton(active=current == name, valign=Gtk.Align.CENTER,
+                                     group=next(iter(self.layout_buttons.values()), None))
+            self.layout_buttons[name] = button
+            row = Adw.ActionRow(title=text, activatable_widget=button)
+            row.add_prefix(button)
+            layout.add(row)
+        page.add(layout)
+
         pointer = self.desktop.get("pointer") or {}
         speeds = group(title=tr("Pointer speed of the shared account", "Zeigergeschwindigkeit des gemeinsamen Kontos"),
                                       description=tr("From -1.0 (slow) to 1.0 (fast).", "Von -1,0 (langsam) bis 1,0 (schnell)."))
@@ -1488,7 +1504,11 @@ class SetupWindow(Adw.ApplicationWindow):
                     package["network"]["wifi"]["password"] = password
         desktop = dict(self.desktop) or {"version": 1}
         marks = self.bookmarks()
-        if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active():
+        layout = next(name for name, button in self.layout_buttons.items() if button.get_active())
+        layout_changed = layout != (self.desktop.get("layout") or config.LAYOUTS[0])
+        if layout_changed:
+            desktop["layout"] = layout
+        if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active() or layout_changed:
             if marks:
                 desktop["bookmarks"] = marks
             else:

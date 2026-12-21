@@ -15,6 +15,7 @@ var GoldfishCore = (function () {
   var LOGINS = ["automatic", "screen"];
   var UPDATE_CHANNELS = ["stable", "testing"];
   var UPDATE_VERSION = /^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$/;
+  var LAYOUTS = ["taskbar", "dock"];
 
   // Python's str.isspace() and the \s of its re module.
   var SPACE = "\\t\\n\\x0b\\x0c\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
@@ -740,7 +741,7 @@ var GoldfishCore = (function () {
   }
 
   function checkDesktop(c, obj) {
-    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer"]);
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout"]);
     if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
       obj.get("bookmarks").forEach(function (mark, index) {
         var path = ["bookmarks", index];
@@ -771,6 +772,10 @@ var GoldfishCore = (function () {
           }
         }
       });
+    }    var layout = c.text([], obj, "layout");
+    if (layout !== null && LAYOUTS.indexOf(layout) < 0) {
+      c.add(["layout"], '"layout" is "taskbar" or "dock", not "' + layout + '".',
+        '"layout" ist "taskbar" oder "dock", nicht "' + layout + '".');
     }
   }
 

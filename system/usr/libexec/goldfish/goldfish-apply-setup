@@ -31,8 +31,9 @@ and README.md, "The configuration package"). Run as root.
                                          .service): the one-time migration of
                                          a device installed before version 2,
                                          the Firefox policy, the pointer
-                                         speeds of the shared account and the
-                                         login screen setting
+                                         speeds and the desktop layout of the
+                                         shared account and the login screen
+                                         setting
     goldfish-apply-setup --printers      sets up the printers of rooms.json
                                          for this device's room
                                          (goldfish-printers.service)
@@ -86,7 +87,8 @@ state after --reset, or when the installer's package has no such file):
                     the image's list.
     desktop.json    bookmarks (Firefox policy), the wallpaper (a picture next
                     to the file, copied to /etc/goldfish/config/wallpaper.jpg),
-                    pointer speeds. Default: the image's defaults.
+                    pointer speeds, the desktop layout (from the next start).
+                    Default: the image's defaults, layout "taskbar".
     rooms.json      stored; goldfish-printers.service sets up the printers of
                     the device's room (or "default_printers"); while it
                     lists printers, automatic discovery (cups-browsed) stays
@@ -151,6 +153,9 @@ FIREFOX_POLICY = ("/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/"
 # The dconf database with the pointer speeds of desktop.json; the profile of
 # schule (/etc/dconf/profile/schule) reads it before the image's databases.
 POINTER_DB = "/etc/dconf/db/goldfish-device"
+# The dconf database with the desktop layout of desktop.json; schule's
+# profile reads it after the locking database "schule".
+LAYOUT_DB = "/etc/dconf/db/goldfish-layout"
 # Read by the boot menu (GRUB); see set_boot_menu_password.
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
 # PBKDF2 rounds of the boot menu password hash (grub2-mkpasswd-pbkdf2 uses
@@ -496,6 +501,32 @@ def write_pointer_db():
     os.replace(POINTER_DB + ".new", POINTER_DB)
     if lines:
         print("Pointer speeds: " + ", ".join(f"{k} {v}" for k, v in pointer.items()))
+
+
+def write_layout_db():
+    """The desktop layout of desktop.json ("taskbar" or "dock", see
+    goldfish_config.layout_keyfile) as the dconf database goldfish-layout.
+    Written at boot only (--boot), before anyone logs in: written into a
+    running session, GNOME Shell would switch the extensions at once, and
+    for a moment Dash to Panel and Dash to Dock would both be on. So a
+    changed layout takes effect at the next start."""
+    layout = config.device_layout()
+    try:
+        text = config.layout_keyfile(layout)
+    except (OSError, ValueError) as error:
+        warn(f"the desktop layout could not be read ({error}).")
+        return
+    with tempfile.TemporaryDirectory() as keyfiles:
+        with open(os.path.join(keyfiles, "50-goldfish-layout"), "w", encoding="utf-8") as f:
+            f.write(text)
+        try:
+            run("dconf", "compile", LAYOUT_DB + ".new", keyfiles)
+        except (OSError, subprocess.CalledProcessError) as error:
+            warn(f"the desktop layout could not be written ({error}).")
+            return
+    os.chmod(LAYOUT_DB + ".new", 0o644)
+    os.replace(LAYOUT_DB + ".new", LAYOUT_DB)
+    print(f"Desktop layout: {layout}")
 
 
 def check_wallpaper(path):
@@ -895,6 +926,7 @@ def main(args):
             migrate()
             write_firefox_policy()
             write_pointer_db()
+            write_layout_db()
             write_login_conf()
             write_roles()
         elif args == ["--printers"]:
