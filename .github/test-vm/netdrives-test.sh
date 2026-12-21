@@ -823,6 +823,10 @@ nd_password_nowhere "WebDAV"
 as_schule "secret-tool search --all --unlock server schulserver 2>&1" | grep -q -E "^(secret|attribute\.)" && fail "the keyring has an entry for the WebDAV server"
 pass "check 30e: a click on 'Gast' opened the window; signed in to Schulcloud (WebDAV): mounted, a file and a LibreOffice document arrived on the server, no keyring entry, the password nowhere (netdrives-lo-dav.txt)"
 pass "check 30e: Files shows the WebDAV drive once as 'Cloud ${nd_user}' (its name 'Cloud {user}'), also though gvfs mounted the address above it (netdrives-dav.png, netdrives-places-dav.json)"
+put_schule "$here/netdrives-names-check.py" "Documents/nd-test/netdrives-names-check.py"
+as_schule "LANG=de_DE.UTF-8 python3 -I /var/home/schule/Documents/nd-test/netdrives-names-check.py" > "$artifacts/netdrives-names-check.txt" 2>&1 ||
+    fail "a drive name with {user} and an awkward account name is not cleaned as expected (netdrives-names-check.txt)"
+pass "check 30e: a drive name with {user} and an awkward account name (/, \\, control characters, 100 characters) is cleaned, not refused (netdrives-names-check.txt)"
 
 # --- 30f: after a restart -------------------------------------------------
 
