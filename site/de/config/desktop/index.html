@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>desktop.json – Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung – Goldfish OS</title>
-  <meta name="description" content="Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad und die Anordnung des Desktops.">
+  <title>desktop.json – Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung, Darstellung – Goldfish OS</title>
+  <meta name="description" content="Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad, die Anordnung des Desktops und die Darstellung des gemeinsamen Kontos.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/de/config/desktop/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/desktop/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/desktop/">
@@ -43,8 +43,8 @@
     </header>
 
     <div class="wrap page-hero">
-      <h1><code>desktop.json</code> Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung</h1>
-      <p class="lead">Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad und die Anordnung des Desktops.</p>
+      <h1><code>desktop.json</code> Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung, Darstellung</h1>
+      <p class="lead">Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad, die Anordnung des Desktops und die Darstellung des gemeinsamen Kontos.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -109,7 +109,8 @@
         <div class="card prose">
           <p>Die Lesezeichen stehen in der Lesezeichenleiste von Firefox im gemeinsamen Konto. Das Hintergrundbild ist ein JPEG- oder PNG-Bild. Es liegt auf dem Stick neben <code>desktop.json</code>. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.</p>
           <p>Die Anordnung ist die Taskleiste (Taskleiste mit Startmenü unten, Fensterknöpfe rechts) oder das Dock (Leiste oben, Dock unten, Fensterknöpfe links). Sie gilt ab dem nächsten Start.</p>
-          <p class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste.</p>
+          <p><code>appearance</code> ist die Voreinstellung des Geräts für Stil, Akzentfarbe und Hintergrundbild, dieselbe Auswahl wie im Fenster <em>Darstellung</em>. Wer mit einem persönlichen Laufwerk angemeldet ist, kann dort eine eigene wählen; nach <em>Abmelden</em> gilt wieder die des Geräts. Das Hintergrundbild ist eines der Auswahl im Image (<code>config/wallpapers/</code>); ein eigenes Bild (<code>wallpaper</code>) hat Vorrang.</p>
+          <p class="without"><b>Ohne die Datei:</b> Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste, der helle Stil mit der Akzentfarbe Blau.</p>
         </div>
       </div>
     </section>
@@ -139,6 +140,9 @@
           <div><dt><code>pointer.touchpad_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 (langsam) bis 1.0 (schnell). <span class="default">Voreinstellung: <code>TOUCHPAD_SPEED</code> aus <code>school.env</code></span></dd></div>
           <div><dt><code>pointer.mouse_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 bis 1.0. <span class="default">Voreinstellung: <code>MOUSE_SPEED</code> aus <code>school.env</code></span></dd></div>
           <div><dt><code>layout</code> <span class="type">Text</span></dt><dd><code>"taskbar"</code> (Taskleiste) oder <code>"dock"</code> (Dock). <span class="default">Voreinstellung: <code>"taskbar"</code></span></dd></div>
+          <div><dt><code>appearance.style</code> <span class="type">Text</span></dt><dd><code>"light"</code> (Hell) oder <code>"dark"</code> (Dunkel). <span class="default">Voreinstellung: <code>"light"</code></span></dd></div>
+          <div><dt><code>appearance.accent</code> <span class="type">Text</span></dt><dd><code>"blue"</code>, <code>"teal"</code>, <code>"green"</code>, <code>"yellow"</code>, <code>"orange"</code>, <code>"red"</code>, <code>"pink"</code>, <code>"purple"</code> oder <code>"slate"</code>. <span class="default">Voreinstellung: <code>"blue"</code></span></dd></div>
+          <div><dt><code>appearance.wallpaper</code> <span class="type">Text</span></dt><dd>Name eines Bildes der Auswahl: sein Dateiname in <code>config/wallpapers/</code> ohne <code>.jpg</code>, zum Beispiel <code>"beach"</code>. <span class="default">Voreinstellung: Hintergrundbild des Systems</span></dd></div>
         </dl>
       </div>
     </section>
@@ -160,7 +164,12 @@
     &quot;touchpad_speed&quot;: 0.3,
     &quot;mouse_speed&quot;: 0.0
   },
-  &quot;layout&quot;: &quot;taskbar&quot;
+  &quot;layout&quot;: &quot;taskbar&quot;,
+  &quot;appearance&quot;: {
+    &quot;style&quot;: &quot;light&quot;,
+    &quot;accent&quot;: &quot;blue&quot;,
+    &quot;wallpaper&quot;: &quot;beach&quot;
+  }
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
         <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>

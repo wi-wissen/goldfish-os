@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.gtk.vfs.GoldfishNetDrivesVolumeMonitor
+Exec=/usr/libexec/goldfish-netdrives/goldfish-netdrives-volumes
+SystemdService=goldfish-netdrives-volumes.service

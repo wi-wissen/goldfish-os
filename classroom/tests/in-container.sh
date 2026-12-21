@@ -66,6 +66,13 @@ source "$src/classroom/tests/stage2-setup.sh"
 $libexec/goldfish-classroom-prepare
 # sshd as goldfish-classroom-ssh.socket runs it, here as a daemon.
 /usr/sbin/sshd -f /usr/share/goldfish-classroom/sshd_config -o Port=47100 -E "$out/sshd.log"
+# The volume monitor of "Meine Dateien" (netdrives/install.sh), before the
+# session starts: every GIO process asks it once at its start. Without
+# systemd, the session bus starts it by the Exec line of its service file.
+install -D -m 0755 "$src/netdrives/goldfish-netdrives-volumes" /usr/libexec/goldfish-netdrives/goldfish-netdrives-volumes
+install -D -m 0644 "$src/netdrives/goldfish-netdrives.monitor" /usr/share/gvfs/remote-volume-monitors/goldfish-netdrives.monitor
+install -D -m 0644 "$src/netdrives/org.gtk.vfs.GoldfishNetDrivesVolumeMonitor.service" \
+    /usr/share/dbus-1/services/org.gtk.vfs.GoldfishNetDrivesVolumeMonitor.service
 # schule's session: session bus, PipeWire, headless GNOME Shell with the extension.
 install -d -m 0700 -o schule -g schule /run/user/1000
 schule dbus-daemon --session --address=unix:path=/run/user/1000/bus --fork

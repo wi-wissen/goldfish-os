@@ -15,7 +15,8 @@ server) can carry topics an older image does not know yet.
                     instead (password_hash, boot_hash), never the password
     apps.json       the Flatpak apps (instead of, or changing, the image's list)
     desktop.json    Firefox bookmarks, wallpaper, pointer speeds, layout of the
-                    desktop (taskbar or dock)
+                    desktop (taskbar or dock), appearance of the shared account
+                    (style, accent colour, a wallpaper of the selection)
     rooms.json      the school's rooms and the printers of each room
                     (absent: free input of the room, automatic printer
                     discovery in the network)
@@ -85,6 +86,16 @@ UPDATE_VERSION = re.compile(r"^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$")
 # in LAYOUTS_DIR (see layout_keyfile).
 LAYOUTS = ("taskbar", "dock")
 LAYOUTS_DIR = "/usr/share/goldfish/layouts"
+# desktop.json "appearance": the shared account's default style, accent
+# colour and wallpaper, the same values a person chooses in "Darstellung"
+# (goldfish_appearance.py, which takes STYLES and ACCENTS from here).
+# The wallpaper is a picture of the selection in the image (config/wallpapers/,
+# installed in WALLPAPERS_DIR with wallpapers.json), named by its id (the
+# file name without .jpg); desktop.json's own "wallpaper" wins over it.
+STYLES = ("light", "dark")
+ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
+WALLPAPER_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+WALLPAPERS_DIR = "/usr/share/backgrounds/goldfish"
 # The layout goldfish-apply-setup --boot wrote into the dconf database
 # goldfish-layout at this start (see booted_layout).
 BOOTED_LAYOUT = "/run/goldfish/device-layout"
@@ -465,7 +476,7 @@ def check_wallpaper_file(c, name, package_dir):
 
 
 def check_desktop(c, obj, package_dir=None):
-    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout"))
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"))
     if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
         for index, mark in enumerate(obj["bookmarks"]):
             path = ("bookmarks", index)
@@ -496,6 +507,22 @@ def check_desktop(c, obj, package_dir=None):
     if layout is not None and layout not in LAYOUTS:
         c.add(("layout",), f"\"layout\" is \"taskbar\" or \"dock\", not \"{layout}\".",
               f"\"layout\" ist \"taskbar\" oder \"dock\", nicht \"{layout}\".")
+    if "appearance" in obj and c.is_type(("appearance",), obj["appearance"], dict):
+        look = obj["appearance"]
+        c.keys(("appearance",), look, ("style", "accent", "wallpaper"))
+        style = c.text(("appearance",), look, "style")
+        if style is not None and style not in STYLES:
+            c.add(("appearance", "style"), f"\"style\" is \"light\" or \"dark\", not \"{style}\".",
+                  f"\"style\" ist \"light\" oder \"dark\", nicht \"{style}\".")
+        accent = c.text(("appearance",), look, "accent")
+        if accent is not None and accent not in ACCENTS:
+            c.add(("appearance", "accent"), f"\"accent\" is one of {', '.join(ACCENTS)}, not \"{accent}\".",
+                  f"\"accent\" ist eine von {', '.join(ACCENTS)}, nicht \"{accent}\".")
+        picture = c.text(("appearance",), look, "wallpaper")
+        if picture is not None and not WALLPAPER_ID.match(picture):
+            c.add(("appearance", "wallpaper"),
+                  f"\"wallpaper\" is the name of a picture of the selection (for example \"beach\"), not \"{picture}\".",
+                  f"\"wallpaper\" ist der Name eines Bildes der Auswahl (zum Beispiel \"beach\"), nicht \"{picture}\".")
 
 
 def check_rooms(c, obj):
@@ -578,14 +605,17 @@ def check_netdrives(c, obj):
 
 def check_netdrive_services(c, path, services):
     """The list of services [{"name", "domain" (optional), "drives":
-    [{"name", "url"}]}] at PATH. The rules are the same as the check of "My
-    files", so that a file accepted here is not refused there."""
+    [{"name", "url", "personal" (optional)}]}] at PATH. "personal": true
+    marks the person's own drive, which keeps their "Darstellung" (the file
+    .goldfish.json); at most one drive has it. The rules are the same as the
+    check of "My files", so that a file accepted here is not refused there."""
     if not services:
         where = '"services"' if path else "the list"
         where_de = '"services"' if path else "die Liste"
         c.add(path, f"{where} is empty (leave the file out for no network drives).",
               f"{where_de} ist leer (ohne Netzlaufwerke die Datei weglassen).")
     names = []
+    personal = []
     for index, service in enumerate(services):
         path_ = path + (index,)
         if not c.is_type(path_, service, dict):
@@ -609,11 +639,16 @@ def check_netdrive_services(c, path, services):
             dpath = path_ + ("drives", number)
             if not c.is_type(dpath, drive, dict):
                 continue
-            c.keys(dpath, drive, ("name", "url"), ("name", "url"))
+            c.keys(dpath, drive, ("name", "url", "personal"), ("name", "url"))
             c.text(dpath, drive, "name")
             url = c.text(dpath, drive, "url")
             if url is not None:
                 check_netdrive_url(c, dpath + ("url",), url)
+            if "personal" in drive and c.is_type(dpath + ("personal",), drive["personal"], bool) and drive["personal"]:
+                personal.append(dpath)
+    for dpath in personal[1:]:
+        c.add(dpath + ("personal",), "only one drive can be the personal one (\"personal\": true).",
+              "nur ein Laufwerk kann das persönliche sein (\"personal\": true).")
 
 
 def netdrive_services(data):
@@ -623,6 +658,26 @@ def netdrive_services(data):
     if isinstance(data, list):
         return data
     return (data or {}).get("services", [])
+
+
+def netdrive_url_lower_host(url):
+    """URL with its server's name in lower case (the rest as written): "My
+    files" names a drive in Files by the exact address gvfs mounts, and
+    gvfs keeps a WebDAV server's name as written."""
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        return url
+    host, slash, path = rest.partition("/")
+    return scheme + sep + host.lower() + slash + path
+
+
+def normalized_netdrives(data):
+    """netdrives.json with the servers' names in lower case."""
+    for service in netdrive_services(data):
+        for drive in service.get("drives", []) if isinstance(service, dict) else []:
+            if isinstance(drive, dict) and isinstance(drive.get("url"), str):
+                drive["url"] = netdrive_url_lower_host(drive["url"])
+    return data
 
 
 def check_netdrive_url(c, path, url):
@@ -829,7 +884,7 @@ def read_package(directory, topics=TOPICS):
         if found:
             problems += found
         else:
-            package[topic] = doc.data
+            package[topic] = normalized_netdrives(doc.data) if topic == "netdrives" else doc.data
     if problems:
         raise ConfigError(problems)
     return package

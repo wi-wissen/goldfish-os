@@ -12,8 +12,8 @@
 // completes, or at once if it has completed already. Later enables (after
 // the lock screen) change nothing, so an overview the user opens stays.
 //
-// It also covers the screen while the desktop layout of a person signed in
-// to the school server is switched (server/goldfish_appearance.py,
+// It also covers the screen while the desktop layout of a person with a
+// personal drive is switched (system/usr/lib/goldfish/goldfish_appearance.py,
 // LayoutSwitch): Cover() lays a still picture of the screen over
 // everything, as GNOME's screenshot tool does, so that the panel moving
 // from the bottom to the top (or back) is not seen; Uncover() fades it out

@@ -19,12 +19,12 @@ PAGE = {
                 {
                     "id": "mine", "title": ("Anmelden, Ordner öffnen", "Sign in, open the folders"),
                     "text": (
-                        "<p>In <strong>Meine Dateien</strong> anmelden. Danach stehen die Ordner im Menü neben der Uhr und in <em>Dateien</em>: <em>Eigene</em>, ein Ordner pro Gruppe und <em>Schule</em>.</p>\n<p>Nach dem Abmelden und nach dem Ausschalten sind die Ordner nicht mehr auf dem Gerät.</p>",
-                        "<p>Sign in to <strong>My files</strong> (Meine Dateien). After that the folders are in the menu next to the clock and in <em>Files</em>: <em>Eigene</em> (own), one folder per group and <em>Schule</em> (school).</p>\n<p>After sign-out and after power-off the folders are no longer on the device.</p>"),
+                        "<p>In <strong>Meine Dateien</strong> anmelden. Danach stehen die Ordner im Menü neben der Uhr und in <em>Dateien</em>: <em>Persönlicher Ordner</em>, ein Ordner pro Gruppe und <em>Schule</em>.</p>\n<p>Nach dem Abmelden und nach dem Ausschalten sind die Ordner nicht mehr auf dem Gerät.</p>",
+                        "<p>Sign in to <strong>My files</strong> (Meine Dateien). After that the folders are in the menu next to the clock and in <em>Files</em>: <em>Persönlicher Ordner</em> (personal folder), one folder per group and <em>Schule</em> (school).</p>\n<p>After sign-out and after power-off the folders are no longer on the device.</p>"),
                     "shots": [{
                         "img": "folders-menu", "src": "meine-dateien-menu", "crop": [1400, 720, 520, 360], "narrow": True,
-                        "alt": ("Das Menü neben der Uhr, geöffnet am Benutzernamen mit dem grünen Punkt: die Ordner Eigene, 7a, Chor und Schule, darunter Dateien öffnen, Passwort ändern und Abmelden.",
-                                "The menu next to the clock, opened at the username with the green dot: the folders Eigene, 7a, Chor and Schule, below them Dateien öffnen, Passwort ändern and Abmelden."),
+                        "alt": ("Das Menü neben der Uhr, geöffnet am Benutzernamen mit dem grünen Punkt: die Ordner Persönlicher Ordner, 7a, Chor und Schule, darunter Dateien öffnen, Passwort ändern und Abmelden.",
+                                "The menu next to the clock, opened at the username with the green dot: the folders Persönlicher Ordner, 7a, Chor and Schule, below them Dateien öffnen, Passwort ändern and Abmelden."),
                         "caption": ("Die eigenen Ordner im Menü neben der Uhr.", "Your folders in the menu next to the clock."),
                     }],
                 },

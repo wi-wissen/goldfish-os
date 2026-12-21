@@ -1,0 +1,11 @@
+# One connection to goldfish-account-db.socket.
+[Unit]
+Description=Goldfish OS: wallpaper and layout of the signed-in person (one connection)
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/goldfish/goldfish-account-db
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=1min

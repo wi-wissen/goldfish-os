@@ -1,0 +1,147 @@
+#!/usr/bin/python3
+"""The wallpaper and the desktop layout of the person signed in to Meine
+Dateien ("Darstellung", see /usr/lib/goldfish/goldfish_appearance.py).
+Runs as root, started by systemd for each connection to
+/run/goldfish-account-db.sock (goldfish-account-db.socket, group schule).
+One JSON object per line:
+
+    {"wallpaper": "<id of the selection>"}   that picture
+    {"wallpaper": null} (or "school", or anything else)   the device's again
+    {"command": "layout", "layout": "taskbar" | "dock" | null, "phase": "off" | "on"}
+
+The shared account schule cannot change its wallpaper or layout (locked in
+config/dconf/schule.d/locks/). This writes the dconf system database
+"goldfish-account" that schule's profile reads after the locking database
+"schule" (system/etc/dconf/profile/schule): the file 50-account for the
+wallpaper, 60-layout for the layout. It lives in /run (gone at the next
+start; goldfish-reset-home makes it empty at boot). Only an id of the
+image's selection and one of the image's layouts are taken: never a path
+or address.
+
+The layout is switched in two steps that Meine Dateien asks for in turn
+(goldfish_appearance.LayoutSwitch): "off" writes the layout without its
+own extensions (goldfish_config.layout_switch_keyfile), so GNOME Shell
+turns the old layout's extensions off; "on" writes the whole layout
+(goldfish_config.layout_keyfile) and GNOME Shell turns the new ones on.
+Layout null is the device's own layout (goldfish_config.booted_layout):
+"on" removes the file.
+
+Each answer: {"result": "ok" | "error"[, "layout"]}. An answer after which
+files of the database changed names them, "account_db": ["50-account"],
+as "dconf update" only tells the session's programs that writability may
+have changed, not that values did; Meine Dateien then makes them read the
+changed keys again (goldfish_appearance.notify_account_db, LayoutSwitch).
+"""
+
+import json
+import os
+import pwd
+import socket
+import struct
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_appearance as looks  # noqa: E402
+import goldfish_config as config  # noqa: E402
+
+ALLOWED_USERS = ("schule", "root")
+ACCOUNT_DB = "/run/goldfish/dconf/goldfish-account.d"     # /etc/dconf/db/goldfish-account links here
+
+
+def update_account_db(name, text, changed):
+    """Writes the file NAME of the database goldfish-account (TEXT None:
+    removes it) and recompiles the database if it changed; adds NAME to
+    the set CHANGED then."""
+    os.makedirs(ACCOUNT_DB, mode=0o755, exist_ok=True)
+    keyfile = os.path.join(ACCOUNT_DB, name)
+    try:
+        with open(keyfile, encoding="utf-8") as f:
+            current = f.read()
+    except OSError:
+        current = None
+    if current == text and os.path.exists(os.path.dirname(ACCOUNT_DB) + "/goldfish-account"):
+        return True
+    if text is None:
+        os.remove(keyfile)
+    else:
+        with open(keyfile + ".new", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(keyfile + ".new", 0o644)
+        os.replace(keyfile + ".new", keyfile)
+    result = subprocess.run(["dconf", "update", os.path.dirname(ACCOUNT_DB)], capture_output=True, text=True,
+                            check=False)
+    if result.returncode != 0:
+        print(f"{name} not applied: {result.stderr.strip()}", file=sys.stderr)
+        return False
+    changed.add(name)
+    return True
+
+
+def apply_wallpaper(wallpaper, changed):
+    """WALLPAPER (an id of the selection) as the file 50-account, or none:
+    the device's wallpaper again."""
+    path = looks.wallpaper_file(wallpaper) if isinstance(wallpaper, str) and wallpaper != "school" else None
+    text = "# The wallpaper of the person signed in to Meine Dateien (goldfish-account-db).\n"
+    if path:
+        uri = "file://" + path
+        text += f"[org/gnome/desktop/background]\npicture-uri='{uri}'\npicture-uri-dark='{uri}'\n"
+    return update_account_db("50-account", text, changed)
+
+
+def apply_layout(layout, phase, changed):
+    """One step of switching the session to LAYOUT (None: the device's own),
+    see the module's docstring. Returns the layout the session gets."""
+    target = layout or config.booted_layout()
+    header = "# The desktop layout of the person signed in to Meine Dateien (goldfish-account-db).\n"
+    if phase == "off":
+        update_account_db("60-layout", header + config.layout_switch_keyfile(target), changed)
+    elif layout is None:
+        update_account_db("60-layout", None, changed)
+    else:
+        update_account_db("60-layout", header + config.layout_keyfile(target), changed)
+    return target
+
+
+def handle(request, changed):
+    if request.get("command") == "layout":
+        layout, phase = request.get("layout"), request.get("phase")
+        if layout not in (None, *config.LAYOUTS) or phase not in ("off", "on"):
+            return {"result": "error", "message": "bad layout"}
+        return {"result": "ok", "layout": apply_layout(layout, phase, changed)}
+    if "wallpaper" in request:
+        return {"result": "ok" if apply_wallpaper(request.get("wallpaper"), changed) else "error"}
+    return {"result": "error", "message": "unknown request"}
+
+
+def peer_allowed(connection):
+    _pid, uid, _gid = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
+                                                                struct.calcsize("3i")))
+    try:
+        return pwd.getpwuid(uid).pw_name in ALLOWED_USERS
+    except KeyError:
+        return False
+
+
+def main():
+    connection = socket.socket(fileno=0)   # the connection systemd accepted (Accept=yes)
+    if not peer_allowed(connection):
+        return 1
+    stream = connection.makefile("rw", encoding="utf-8")
+    for line in stream:
+        changed = set()
+        try:
+            request = json.loads(line) if len(line) <= 1024 else None
+            answer = handle(request, changed) if isinstance(request, dict) else {"result": "error"}
+        except (ValueError, OSError) as error:
+            print(f"request not applied: {error}", file=sys.stderr)
+            answer = {"result": "error"}
+        if changed:
+            answer["account_db"] = sorted(changed)
+        stream.write(json.dumps(answer) + "\n")
+        stream.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -710,6 +710,17 @@ section[id] {
   color: #c4cde0;
 }
 
+/* On a phone the captions wrap: the counter gets its own line and the caption
+   keeps the room of three lines, so the picture does not jump between steps. */
+@media (max-width: 30rem) {
+  .lightbox-figure figcaption {
+    min-height: 4.8em;
+  }
+  .lightbox-count {
+    display: block;
+  }
+}
+
 .lightbox button {
   position: fixed;
   display: grid;
@@ -1974,4 +1985,42 @@ pre.code {
   aspect-ratio: 16 / 9;
   object-fit: cover;
   object-position: top left;
+}
+
+/* ---------- Start page: the two desktop layouts ---------- */
+
+#layouts {
+  padding-top: 0;
+}
+
+.layouts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+}
+
+.layout-shot {
+  margin: 0;
+}
+
+.layout-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow);
+}
+
+.layout-shot figcaption {
+  margin-top: 0.75rem;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+@media (max-width: 48rem) {
+  .layouts {
+    grid-template-columns: 1fr;
+  }
 }

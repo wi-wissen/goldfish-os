@@ -478,16 +478,28 @@ def write_firefox_policy():
 
 
 def write_pointer_db():
-    """The pointer speeds of desktop.json as the dconf database
+    """The pointer speeds, style and accent colour of desktop.json as the dconf database
     goldfish-device, which schule's profile reads before the image's
     defaults (TOUCHPAD_SPEED and MOUSE_SPEED in school.env). Defaults only,
     not locked. Always written, empty without speeds, so that dconf finds
     the database the profile names. Takes effect at the next login."""
-    pointer = (config.load_applied("desktop") or {}).get("pointer", {})
+    desktop = config.load_applied("desktop") or {}
+    pointer = desktop.get("pointer", {})
     lines = []
     for key, device in (("touchpad_speed", "touchpad"), ("mouse_speed", "mouse")):
         if key in pointer:
             lines += [f"[org/gnome/desktop/peripherals/{device}]", f"speed={float(pointer[key])}", ""]
+    # The device's default style and accent colour (desktop.json
+    # "appearance"); a person's own in "Darstellung" goes into the account's
+    # settings before them and is reset at the sign-out.
+    look = desktop.get("appearance") or {}
+    interface = []
+    if look.get("style") in config.STYLES:
+        interface.append("color-scheme='{}'".format("prefer-dark" if look["style"] == "dark" else "default"))
+    if look.get("accent") in config.ACCENTS:
+        interface.append(f"accent-color='{look['accent']}'")
+    if interface:
+        lines += ["[org/gnome/desktop/interface]"] + interface + [""]
     with tempfile.TemporaryDirectory() as keyfiles:
         with open(os.path.join(keyfiles, "50-goldfish-device"), "w", encoding="utf-8") as f:
             f.write("# Written by goldfish-apply-setup from /etc/goldfish/config/desktop.json.\n")
@@ -499,8 +511,10 @@ def write_pointer_db():
             return
     os.chmod(POINTER_DB + ".new", 0o644)
     os.replace(POINTER_DB + ".new", POINTER_DB)
-    if lines:
+    if pointer:
         print("Pointer speeds: " + ", ".join(f"{k} {v}" for k, v in pointer.items()))
+    if interface:
+        print("Style and accent colour: " + ", ".join(interface))
 
 
 def write_layout_db():

@@ -5,7 +5,7 @@
       "name": "School server",
       "domain": "SCHOOL",
       "drives": [
-        { "name": "My files", "url": "smb://server.school.example/{user}$" },
+        { "name": "My files", "url": "smb://server.school.example/{user}$", "personal": true },
         { "name": "Shared", "url": "smb://server.school.example/shared" }
       ]
     },

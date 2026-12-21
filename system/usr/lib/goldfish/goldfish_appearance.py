@@ -1,9 +1,9 @@
-"""Darstellung: the appearance of a person signed in to the school server
-(docs/SPEC.md, "Appearance of a signed-in person"). Used by Meine Dateien
+"""Darstellung: the appearance of a signed-in person (docs/SPEC.md,
+"Appearance of a signed-in person"). Used by Meine Dateien
 (netdrives/goldfish-netdrives) in the session of the shared account schule.
 
-Exactly these things, stored with the account on the server
-(goldfish_accounts.check_appearance) and nothing else:
+Exactly these values and nothing else (FIELDS; clean() is the one check of
+them, for the file and for every other caller):
 
     style       "light" | "dark"        org.gnome.desktop.interface color-scheme
     accent      GNOME's nine colours    org.gnome.desktop.interface accent-color
@@ -11,37 +11,43 @@ Exactly these things, stored with the account on the server
     mouse_speed, touchpad_speed         org.gnome.desktop.peripherals.{mouse,touchpad} speed
     layout      "taskbar" | "dock"      the desktop layout (goldfish_config.LAYOUTS)
 
-A key that is missing is the school's default. While a person is signed in,
-these values are theirs wherever they are changed: in the window
-"Darstellung", or in GNOME Settings for style, accent colour and the
-pointer speeds (Appearance gives the wallpaper no choice: schule cannot
-change it, config/dconf/schule.d/locks/). AccountAppearance applies
-style, accent colour and speeds in the session's own settings (the dconf
-user database, which the reset at boot deletes), notices every change of
-them and stores it on the server; the wallpaper is applied by the device's
-sign-in helper (server/goldfish-server-session) as a dconf system
-database, which the session's programs read again once
-notify_account_db() tells them. The layout goes into the same database,
-switched in the running session by LayoutSwitch; without one the
-device's layout holds.
-At the sign-out all go back to the school's and the device's defaults.
+They are kept in one place for everyone: the file .goldfish.json in the
+root of the person's own network drive (FILE_NAME; the drive "Persönlicher Ordner" of
+the school server, or the drive marked "personal" in netdrives.json). Meine
+Dateien reads it through the mounted drive as schule, and writes it back
+there; the file is the person's, so it is hostile input (parse()). A key
+that is missing or not valid is the device's default.
+
+While a person is signed in, these values are theirs wherever they are
+changed: in the window "Darstellung", or in GNOME Settings for style,
+accent colour and the pointer speeds (Appearance gives the wallpaper no
+choice: schule cannot change it, config/dconf/schule.d/locks/).
+AccountAppearance applies style, accent colour and speeds in the session's
+own settings (the dconf user database, which the reset at boot deletes),
+notices every change of them and stores it; the wallpaper is applied by
+the root helper goldfish-account-db as a dconf system database, which the
+session's programs read again once notify_account_db() tells them. The
+layout goes into the same database, switched in the running session by
+LayoutSwitch; without one the device's layout holds. At the sign-out all
+go back to the device's defaults.
 """
 
 import json
+import math
 import os
+import sys
 import threading
 import time
 
-import goldfish_config as config
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import goldfish_config as config  # noqa: E402
 
 WALLPAPER_DIR = "/usr/share/backgrounds/goldfish"
 SCHOOL_WALLPAPER = "/run/goldfish/wallpaper.jpg"
-# GNOME's accent colours (libadwaita's AdwAccentColor) in their order, with names.
-ACCENTS = [("blue", "#3584e4", "Blue", "Blau"), ("teal", "#2190a4", "Teal", "Türkis"),
-           ("green", "#3a944a", "Green", "Grün"), ("yellow", "#c88800", "Yellow", "Gelb"),
-           ("orange", "#ed5b00", "Orange", "Orange"), ("red", "#e62d42", "Red", "Rot"),
-           ("pink", "#d56199", "Pink", "Rosa"), ("purple", "#9141ac", "Purple", "Lila"),
-           ("slate", "#6f8396", "Slate", "Schiefer")]
+# The window's own application id: its desktop entry
+# (io.github.wi_wissen.GoldfishOS.Appearance.desktop) gives the taskbar,
+# the dock and Alt+Tab its name and icon instead of those of Meine Dateien.
+APP_ID = "io.github.wi_wissen.GoldfishOS.Appearance"
 # The keys kept in the session's settings: (field, schema, key).
 KEYS = [("style", "org.gnome.desktop.interface", "color-scheme"),
         ("accent", "org.gnome.desktop.interface", "accent-color"),
@@ -49,43 +55,96 @@ KEYS = [("style", "org.gnome.desktop.interface", "color-scheme"),
         ("touchpad_speed", "org.gnome.desktop.peripherals.touchpad", "speed")]
 SAVE_DELAY = 800   # ms after the last change (a slider sends many)
 
-CSS = """
-.goldfish-look-card { padding: 18px; }
-.goldfish-look-preview { border-radius: 9px; outline: 3px solid transparent; outline-offset: 2px; }
-.goldfish-look-preview.selected { outline-color: var(--accent-bg-color); }
-.goldfish-look-preview-window { border-radius: 7px 7px 0 0; }
-.goldfish-look-preview-window.light { background: #fafafb; }
-.goldfish-look-preview-window.dark { background: #2e2e32; }
-.goldfish-look-preview-bar { min-height: 6px; border-radius: 3px; }
-.light .goldfish-look-preview-bar { background: rgba(0, 0, 0, 0.14); }
-.dark .goldfish-look-preview-bar { background: rgba(255, 255, 255, 0.18); }
-.goldfish-look-preview-pill { min-height: 10px; min-width: 34px; border-radius: 5px;
-                              background: var(--accent-bg-color); }
-button.goldfish-look-swatch { min-width: 36px; min-height: 36px; padding: 0; border-radius: 9999px;
-                              color: white; box-shadow: none; }
-.goldfish-look-thumb { border-radius: 8px; }
-flowboxchild.goldfish-look-wallpaper { padding: 0; border-radius: 10px; outline: 3px solid transparent;
-                                       outline-offset: 2px; background: none; }
-flowboxchild.goldfish-look-wallpaper.selected { outline-color: var(--accent-bg-color); }
-.goldfish-look-check { background: var(--accent-bg-color); color: white; border-radius: 9999px;
-                       padding: 3px; margin: 6px; }
-.goldfish-look-layout-bar { background: rgba(20, 20, 24, 0.82); }
-.goldfish-look-layout-dock { background: rgba(20, 20, 24, 0.82); border-radius: 7px; padding: 4px 6px; }
-.goldfish-look-layout-icon { min-width: 9px; min-height: 9px; border-radius: 3px;
-                             background: rgba(255, 255, 255, 0.85); }
-.goldfish-look-layout-icon.start { background: var(--accent-bg-color); }
-""" + "".join(f"button.goldfish-look-swatch.{name} {{ background: {color}; }}\n"
-              for name, color, _en, _de in ACCENTS)
+
+# The file on the person's own drive, and the most it may hold.
+FILE_NAME = ".goldfish.json"
+FILE_LIMIT = 4096
+STYLES = config.STYLES
+ACCENTS = config.ACCENTS
+SPEEDS = ("mouse_speed", "touchpad_speed")
+FIELDS = ("style", "accent", "wallpaper") + SPEEDS + ("layout",)
 
 
-def wallpapers():
+def wallpapers(directory=WALLPAPER_DIR):
     """The selection of the image: [{"id", "file", "thumbnail", "name"}]."""
     try:
-        with open(os.path.join(WALLPAPER_DIR, "wallpapers.json"), encoding="utf-8") as f:
+        with open(os.path.join(directory, "wallpapers.json"), encoding="utf-8") as f:
             items = json.load(f)
         return [i for i in items if isinstance(i, dict) and {"id", "file", "thumbnail"} <= set(i)]
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return []
+
+
+def clean_field(field, value, ids):
+    """VALUE of FIELD if it is valid (a speed clamped to -1.0 .. 1.0), else
+    None. IDS: the wallpaper ids of the selection."""
+    if field == "style":
+        return value if value in STYLES else None
+    if field == "accent":
+        return value if value in ACCENTS else None
+    if field == "wallpaper":
+        return value if isinstance(value, str) and (value == "school" or value in ids) else None
+    if field == "layout":
+        return value if value in config.LAYOUTS else None
+    if field in SPEEDS:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            return None
+        return round(min(1.0, max(-1.0, float(value))), 2)
+    return None
+
+
+def clean(values, ids=None):
+    """The valid values of VALUES (a dict), each key on its own: unknown
+    keys and values that are not valid are left out, so that the device's
+    default holds for them. IDS: the wallpaper ids (default: the image's)."""
+    if not isinstance(values, dict):
+        return {}
+    if ids is None:
+        ids = {item["id"] for item in wallpapers()}
+    result = {}
+    for field in FIELDS:
+        if field in values:
+            value = clean_field(field, values[field], ids)
+            if value is not None:
+                result[field] = value
+    return result
+
+
+def parse(data, ids=None):
+    """The values of the file's bytes DATA: at most FILE_LIMIT bytes of UTF-8
+    with one JSON object (duplicate keys refused), cleaned by clean(). {}
+    for anything else."""
+    if not isinstance(data, (bytes, bytearray)) or len(data) > FILE_LIMIT:
+        return {}
+
+    def pairs(items):
+        keys = [k for k, _v in items]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate key")
+        return dict(items)
+
+    def constant(_name):
+        raise ValueError("not JSON")   # NaN, Infinity
+    try:
+        values = json.loads(bytes(data).decode("utf-8"), object_pairs_hook=pairs, parse_constant=constant)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return {}
+    return clean(values, ids)
+
+
+def dump(values):
+    """The file's bytes for VALUES (already clean)."""
+    return (json.dumps({k: values[k] for k in FIELDS if k in values}, indent=1, ensure_ascii=False) + "\n").encode()
+
+
+def wallpaper_file(wallpaper, directory=WALLPAPER_DIR):
+    """The picture of a wallpaper id of the selection, or None ("school",
+    anything else)."""
+    for item in wallpapers(directory):
+        if item.get("id") == wallpaper and isinstance(item.get("file"), str):
+            path = os.path.join(directory, os.path.basename(item["file"]))
+            return path if os.path.isfile(path) else None
+    return None
 
 
 # GNOME Shell's extensions (org.gnome.Shell.Extensions, GetExtensionInfo
@@ -119,7 +178,7 @@ def poke(Gio, GLib, bus, values):
 
 
 def notify_account_db(Gio, GLib, answer):
-    """After an ANSWER of the sign-in helper that changed the wallpaper of
+    """After an ANSWER of the root helper goldfish-account-db that changed the wallpaper of
     the database goldfish-account ("account_db": ["50-account", ...]): the
     session shows it at once. The layout's keys ("60-layout") are
     LayoutSwitch's."""
@@ -133,14 +192,14 @@ def notify_account_db(Gio, GLib, answer):
 class LayoutSwitch:
     """Switches the running session to a desktop layout (an account's own,
     or None: the device's), in this order: the screen is covered (the
-    extension goldfish-desktop-start), the sign-in helper writes the layout
+    extension goldfish-desktop-start), the root helper goldfish-account-db writes the layout
     without its own extensions ("off") and the old layout's extensions go
     off, the helper writes the whole layout ("on") and the new layout's
     extensions come on, the cover fades out. GNOME Shell cannot be
     restarted on Wayland; turning extensions off and on is what it does at
     every lock screen.
 
-    CALL(request) asks the sign-in helper and returns its answer (it runs
+    CALL(request) asks the root helper goldfish-account-db and returns its answer (it runs
     in a thread of its own); LOG(text) writes to the journal. apply() only
     queues: a choice made during a switch follows it."""
 
@@ -202,7 +261,7 @@ class LayoutSwitch:
     def helper(self, bus, layout, phase):
         answer = self.call({"command": "layout", "layout": layout, "phase": phase})
         if answer.get("result") != "ok":
-            raise RuntimeError(f"the sign-in helper answered {answer.get('result')} to {phase}")
+            raise RuntimeError(f"the helper answered {answer.get('result')} to {phase}")
         self.notify(bus)
 
     def notify(self, bus):
@@ -267,12 +326,12 @@ class LayoutSwitch:
 
 class AccountAppearance:
     """Style, accent colour and pointer speeds of the signed-in person in
-    the session's settings, and their changes stored on the server.
+    the session's settings, and their changes stored in the file.
 
-    SAVE(values, done) sends the whole appearance to the server through the
-    sign-in helper and calls DONE(answer); ON_ERROR(text) reports a failed
-    save; ON_CHANGE() tells an open window; LAYOUTS (a LayoutSwitch)
-    switches the desktop layout."""
+    SAVE(values, done) stores the whole appearance (the file on the own
+    drive, and the wallpaper through the root helper) and calls
+    DONE(answer); ON_ERROR(answer) reports a failed save; ON_CHANGE() tells
+    an open window; LAYOUTS (a LayoutSwitch) switches the desktop layout."""
 
     def __init__(self, Gio, GLib, save, on_error=None, on_change=None, layouts=None):
         self.Gio, self.GLib = Gio, GLib
@@ -283,7 +342,7 @@ class AccountAppearance:
         for field, schema, key in KEYS:
             if source.lookup(schema, True) and source.lookup(schema, True).has_key(key):
                 self.settings[field] = (Gio.Settings.new(schema), key)
-        self.values = {}       # the person's appearance as the server keeps it
+        self.values = {}       # the person's appearance as the file keeps it
         self.effective = {}    # what the session shows now, per field
         self.handlers = []
         self.timer = 0
@@ -323,7 +382,7 @@ class AccountAppearance:
     # --- Sign-in and sign-out ---------------------------------------------------
 
     def start(self, values):
-        """At the sign-in: the school's defaults, then the person's values."""
+        """At the sign-in: the device's defaults, then the person's values."""
         self.stop()
         self.values = dict(values) if isinstance(values, dict) else {}
         for field, (settings, key) in self.settings.items():
@@ -341,7 +400,7 @@ class AccountAppearance:
             self.layouts.apply(self.values.get("layout"))
 
     def stop(self):
-        """At the sign-out: back to the school's defaults (a pending change
+        """At the sign-out: back to the device's defaults (a pending change
         is still stored)."""
         if self.timer:
             self.GLib.source_remove(self.timer)
@@ -400,53 +459,70 @@ class AccountAppearance:
         self.save(dict(self.values), done)
 
 
+def own_app_id(window, app_id):
+    """Give WINDOW the application id APP_ID on Wayland (GNOME Shell finds
+    its desktop entry by it), not the id of the program it belongs to. Set
+    once the window is shown; the shell follows the change."""
+    try:
+        import gi
+        gi.require_version("GdkWayland", "4.0")
+        from gi.repository import GdkWayland
+    except (ImportError, ValueError):
+        return
+
+    def mapped(widget):
+        surface = widget.get_surface()
+        if isinstance(surface, GdkWayland.WaylandToplevel):
+            surface.set_application_id(app_id)
+    window.connect("map", mapped)
+
+
+def window_height(Gdk, natural=1200):
+    """The window's height: what it needs (NATURAL), at most the screen's
+    height without room for the panels of both layouts (the window manager
+    keeps it inside the work area anyway); the rest scrolls."""
+    try:
+        monitors = Gdk.Display.get_default().get_monitors()
+        height = monitors.get_item(0).get_geometry().height
+    except (AttributeError, TypeError):
+        return 900
+    return max(480, min(natural, height - 100))
+
+
 def show_window(app, look, tr, Adw, Gtk, Gdk, GdkPixbuf, GLib):
     """The window "Darstellung" of APP for LOOK (an AccountAppearance):
-    Stil, Akzentfarbe, Hintergrund, Zeiger, Anordnung. Returns the window."""
-    display = Gdk.Display.get_default()
-    if not getattr(app, "_goldfish_look_css", None):
-        provider = Gtk.CssProvider()
-        provider.load_from_string(CSS)
-        Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        app._goldfish_look_css = provider
-
+    Stil, Anordnung, Akzentfarbe, Hintergrund, Zeiger, on one page that
+    applies at once. Returns the window."""
+    # The pickers are shared with Device setup (system/usr/lib/goldfish/,
+    # next to this module).
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.append(here)
+    import goldfish_pickers as pickers
+    pickers.load_css()
     window = Adw.ApplicationWindow(application=app, title=tr("Appearance", "Darstellung"),
-                                   default_width=620, default_height=900)
+                                   default_width=620, default_height=window_height(Gdk),
+                                   icon_name="org.gnome.Settings")
+    own_app_id(window, APP_ID)
     toasts = Adw.ToastOverlay()
     page = Adw.PreferencesPage()
     toasts.set_child(page)
     toolbar = Adw.ToolbarView(content=toasts)
     toolbar.add_top_bar(Adw.HeaderBar())
     window.set_content(toolbar)
-    updating = [False]
     updaters = []
 
-    def card(child):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.add_css_class("card")
-        box.add_css_class("goldfish-look-card")
-        box.append(child)
-        return box
-
-    def texture(path, width, height):
-        """A small texture of a picture, scaled while it is read."""
-        try:
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width, height, True)
-        except GLib.Error:
-            return None
-        fmt = Gdk.MemoryFormat.R8G8B8A8 if pixbuf.get_has_alpha() else Gdk.MemoryFormat.R8G8B8
-        return Gdk.MemoryTexture.new(pixbuf.get_width(), pixbuf.get_height(), fmt,
-                                     pixbuf.read_pixel_bytes(), pixbuf.get_rowstride())
-
-    # The wallpapers: the school's first, then the selection.
+    # The wallpapers: the device's (the school's) first, then the selection.
     language = tr("en", "de")
-    items = [{"id": "school", "name": tr("School", "Schule"), "texture": texture(SCHOOL_WALLPAPER, 480, 270),
-              "file": SCHOOL_WALLPAPER}]
+    items = [{"id": "school", "name": tr("School", "Schule"),
+              "texture": pickers.texture(SCHOOL_WALLPAPER, 480, 270)}]
+    school_file = os.path.realpath(SCHOOL_WALLPAPER)
     for item in wallpapers():
+        if os.path.realpath(os.path.join(WALLPAPER_DIR, item["file"])) == school_file:
+            continue   # the device's default is a picture of the selection: shown once, as "school"
         names = item.get("name") or {}
         items.append({"id": item["id"], "name": names.get(language, item["id"]),
-                      "texture": texture(os.path.join(WALLPAPER_DIR, item["thumbnail"]), 320, 180),
-                      "file": os.path.join(WALLPAPER_DIR, item["file"])})
+                      "texture": pickers.texture(os.path.join(WALLPAPER_DIR, item["thumbnail"]), 320, 180)})
 
     def current_texture():
         chosen = look.get("wallpaper")
@@ -454,220 +530,67 @@ def show_window(app, look, tr, Adw, Gtk, Gdk, GdkPixbuf, GLib):
 
     # --- Stil ---------------------------------------------------------------------
     style_group = Adw.PreferencesGroup(title=tr("Style", "Stil"))
-    styles = Gtk.Box(spacing=24, homogeneous=True, halign=Gtk.Align.CENTER)
-    style_checks, previews, preview_pictures = {}, {}, []
-    first_check = None
+    options, preview_pictures = [], []
     for value, label in (("light", tr("Light", "Hell")), ("dark", tr("Dark", "Dunkel"))):
-        preview = Gtk.Overlay(width_request=200, height_request=124, overflow=Gtk.Overflow.HIDDEN)
-        preview.add_css_class("goldfish-look-preview")
-        picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
+        content, picture = pickers.style_preview(value)
         preview_pictures.append(picture)
-        preview.set_child(picture)
-        win = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.FILL,
-                      valign=Gtk.Align.END, margin_start=26, margin_end=26, margin_top=22,
-                      height_request=102)
-        win.add_css_class("goldfish-look-preview-window")
-        win.add_css_class(value)
-        for width, top in ((96, 18), (64, 0)):
-            bar = Gtk.Box(halign=Gtk.Align.START, width_request=width, margin_start=14, margin_top=top)
-            bar.add_css_class("goldfish-look-preview-bar")
-            win.append(bar)
-        pill = Gtk.Box(halign=Gtk.Align.END, valign=Gtk.Align.END, vexpand=True, margin_end=14, margin_bottom=14)
-        pill.add_css_class("goldfish-look-preview-pill")
-        win.append(pill)
-        preview.add_overlay(win)
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_a, v=value: style_checks[v].set_active(True))
-        preview.add_controller(click)
-        preview.set_cursor_from_name("pointer")
-        check = Gtk.CheckButton(label=label, halign=Gtk.Align.CENTER)
-        if first_check is None:
-            first_check = check
-        else:
-            check.set_group(first_check)
-        check.connect("toggled", lambda c, v=value: c.get_active() and not updating[0] and look.set("style", v))
-        style_checks[value], previews[value] = check, preview
-        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        column.append(preview)
-        column.append(check)
-        styles.append(column)
-    style_group.add(card(styles))
+        options.append((value, label, content))
+    styles, _checks, show_style = pickers.preview_cards(options, lambda v: look.set("style", v))
+    style_group.add(pickers.card(styles))
     page.add(style_group)
 
     def update_style():
-        chosen = look.get("style")
-        style_checks[chosen].set_active(True)
-        for value, preview in previews.items():
-            (preview.add_css_class if value == chosen else preview.remove_css_class)("selected")
+        show_style(look.get("style"))
         for picture in preview_pictures:
             picture.set_paintable(current_texture())
     updaters.append(update_style)
 
-    # --- Akzentfarbe ----------------------------------------------------------------
-    accent_group = Adw.PreferencesGroup(title=tr("Accent colour", "Akzentfarbe"))
-    swatches = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
-    accent_buttons, first_button = {}, None
-    for name, _color, english, german_name in ACCENTS:
-        button = Gtk.ToggleButton(tooltip_text=tr(english, german_name), valign=Gtk.Align.CENTER)
-        button.add_css_class("goldfish-look-swatch")
-        button.add_css_class(name)
-        button.set_child(Gtk.Image(icon_name="object-select-symbolic", visible=False))
-        if first_button is None:
-            first_button = button
-        else:
-            button.set_group(first_button)
-
-        def toggled(b, n=name):
-            b.get_child().set_visible(b.get_active())
-            if b.get_active() and not updating[0]:
-                look.set("accent", n)
-        button.connect("toggled", toggled)
-        accent_buttons[name] = button
-        swatches.append(button)
-    accent_group.add(card(swatches))
-    page.add(accent_group)
-
-    def update_accent():
-        button = accent_buttons.get(look.get("accent"))
-        if button:
-            button.set_active(True)
-    updaters.append(update_accent)
-
-    # --- Hintergrund ------------------------------------------------------------------
-    wallpaper_group = Adw.PreferencesGroup(title=tr("Background", "Hintergrund"))
-    flow = Gtk.FlowBox(min_children_per_line=4, max_children_per_line=4, homogeneous=True,
-                       selection_mode=Gtk.SelectionMode.NONE, column_spacing=12, row_spacing=12)
-    children = {}
-    for item in items:
-        overlay = Gtk.Overlay()
-        picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True, width_request=118,
-                              height_request=66, overflow=Gtk.Overflow.HIDDEN)
-        picture.add_css_class("goldfish-look-thumb")
-        if item["texture"] is not None:
-            picture.set_paintable(item["texture"])
-        overlay.set_child(picture)
-        mark = Gtk.Image(icon_name="object-select-symbolic", halign=Gtk.Align.END, valign=Gtk.Align.END,
-                         visible=False)
-        mark.add_css_class("goldfish-look-check")
-        overlay.add_overlay(mark)
-        child = Gtk.FlowBoxChild(child=overlay, tooltip_text=item["name"])
-        child.add_css_class("goldfish-look-wallpaper")
-        child.mark = mark
-        child.wallpaper = item["id"]
-        flow.append(child)
-        children[item["id"]] = child
-    flow.connect("child-activated", lambda _f, child: (look.set("wallpaper", child.wallpaper), refresh()))
-    wallpaper_group.add(card(flow))
-    page.add(wallpaper_group)
-
-    def update_wallpaper():
-        chosen = look.get("wallpaper")
-        if chosen not in children:
-            chosen = "school"
-        for ident, child in children.items():
-            (child.add_css_class if ident == chosen else child.remove_css_class)("selected")
-            child.mark.set_visible(ident == chosen)
-    updaters.append(update_wallpaper)
-
-    # --- Zeiger -----------------------------------------------------------------------
-    pointer_group = Adw.PreferencesGroup(title=tr("Pointer", "Zeiger"))
-    scales = {}
-    for field, english, german_name in (("mouse_speed", "Mouse speed", "Mausgeschwindigkeit"),
-                                        ("touchpad_speed", "Touchpad speed", "Touchpad-Geschwindigkeit")):
-        if look.get(field) is None:
-            continue
-        row = Adw.ActionRow(title=tr(english, german_name))
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -1.0, 1.0, 0.05)
-        scale.set_draw_value(False)
-        scale.set_size_request(300, -1)
-        scale.set_valign(Gtk.Align.CENTER)
-        scale.add_mark(look.default(field), Gtk.PositionType.BOTTOM, None)
-        scale.connect("value-changed", lambda s, f=field: not updating[0] and look.set(f, round(s.get_value(), 2)))
-        row.add_suffix(scale)
-        pointer_group.add(row)
-        scales[field] = scale
-    page.add(pointer_group)
-
-    def update_pointer():
-        for field, scale in scales.items():
-            scale.set_value(look.get(field))
-    updaters.append(update_pointer)
-
-    # --- Anordnung ---------------------------------------------------------------------
+    # --- Anordnung ------------------------------------------------------------------
     layout_group = Adw.PreferencesGroup(title=tr("Layout", "Anordnung"))
-    layouts_box = Gtk.Box(spacing=24, homogeneous=True, halign=Gtk.Align.CENTER)
-    layout_checks, layout_previews, layout_pictures = {}, {}, []
-    first_layout = None
-
-    def icons(count):
-        row = Gtk.Box(spacing=4)
-        for number in range(count):
-            icon = Gtk.Box()
-            icon.add_css_class("goldfish-look-layout-icon")
-            if number == 0:
-                icon.add_css_class("start")
-            row.append(icon)
-        return row
-
+    options, layout_pictures = [], []
     for value, label in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
-        preview = Gtk.Overlay(width_request=200, height_request=124, overflow=Gtk.Overflow.HIDDEN)
-        preview.add_css_class("goldfish-look-preview")
-        picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
+        content, picture = pickers.layout_preview(value)
         layout_pictures.append(picture)
-        preview.set_child(picture)
-        if value == "taskbar":
-            bar = Gtk.Box(valign=Gtk.Align.END, height_request=17)
-            bar.add_css_class("goldfish-look-layout-bar")
-            row = icons(4)
-            row.set_margin_start(6)
-            row.set_valign(Gtk.Align.CENTER)
-            bar.append(row)
-            preview.add_overlay(bar)
-        else:
-            bar = Gtk.Box(valign=Gtk.Align.START, height_request=8)
-            bar.add_css_class("goldfish-look-layout-bar")
-            preview.add_overlay(bar)
-            dock = icons(5)
-            dock.set_halign(Gtk.Align.CENTER)
-            dock.set_valign(Gtk.Align.END)
-            dock.set_margin_bottom(6)
-            dock.add_css_class("goldfish-look-layout-dock")
-            preview.add_overlay(dock)
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_a, v=value: layout_checks[v].set_active(True))
-        preview.add_controller(click)
-        preview.set_cursor_from_name("pointer")
-        check = Gtk.CheckButton(label=label, halign=Gtk.Align.CENTER)
-        if first_layout is None:
-            first_layout = check
-        else:
-            check.set_group(first_layout)
-        check.connect("toggled", lambda c, v=value: c.get_active() and not updating[0] and
-                      (look.set("layout", v), update_layout()))
-        layout_checks[value], layout_previews[value] = check, preview
-        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        column.append(preview)
-        column.append(check)
-        layouts_box.append(column)
-    layout_group.add(card(layouts_box))
+        options.append((value, label, content))
+    layouts, _checks, show_layout = pickers.preview_cards(options, lambda v: look.set("layout", v))
+    layout_group.add(pickers.card(layouts))
     page.add(layout_group)
 
     def update_layout():
-        chosen = look.get("layout")
-        layout_checks[chosen].set_active(True)
-        for value, preview in layout_previews.items():
-            (preview.add_css_class if value == chosen else preview.remove_css_class)("selected")
+        show_layout(look.get("layout"))
         for picture in layout_pictures:
             picture.set_paintable(current_texture())
     updaters.append(update_layout)
 
+    # --- Akzentfarbe ----------------------------------------------------------------
+    accent_group = Adw.PreferencesGroup(title=tr("Accent colour", "Akzentfarbe"))
+    swatches, show_accent = pickers.accent_swatches(tr, lambda n: look.set("accent", n))
+    accent_group.add(pickers.card(swatches))
+    page.add(accent_group)
+    updaters.append(lambda: show_accent(look.get("accent")))
+
+    # --- Hintergrund ------------------------------------------------------------------
+    wallpaper_group = Adw.PreferencesGroup(title=tr("Background", "Hintergrund"))
+    flow, show_wallpaper = pickers.wallpaper_grid(items, lambda ident: (look.set("wallpaper", ident), refresh()))
+    wallpaper_group.add(pickers.card(flow))
+    page.add(wallpaper_group)
+    updaters.append(lambda: show_wallpaper(look.get("wallpaper")))
+
+    # --- Zeiger -----------------------------------------------------------------------
+    pointer_group = Adw.PreferencesGroup(title=tr("Pointer", "Zeiger"))
+    for field, english, german_name in (("mouse_speed", "Mouse speed", "Mausgeschwindigkeit"),
+                                        ("touchpad_speed", "Touchpad speed", "Touchpad-Geschwindigkeit")):
+        if look.get(field) is None:
+            continue
+        row, _scale, show_speed = pickers.speed_row(tr(english, german_name), look.default(field),
+                                                    lambda value, f=field: look.set(f, value))
+        pointer_group.add(row)
+        updaters.append(lambda f=field, show=show_speed: show(look.get(f)))
+    page.add(pointer_group)
+
     def refresh():
-        updating[0] = True
-        try:
-            for update in updaters:
-                update()
-        finally:
-            updating[0] = False
+        for update in updaters:
+            update()
 
     def failed(text):
         toasts.add_toast(Adw.Toast(title=text))
