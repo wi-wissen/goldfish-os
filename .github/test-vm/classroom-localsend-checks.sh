@@ -64,7 +64,10 @@ ls_wait_api() { # SECONDS
 }
 # What pupil1 sends to the teacher PC's port 53317 while the peer listens.
 ls_outgoing() { # ARTIFACT
-    vm_root teacher "rm -f /tmp/ls-out.json; setsid -f bash -c 'timeout 30 python3 -I /tmp/localsend-probe.py peer 12 > /tmp/ls-out.json 2>&1'"
+    # A unit of its own: a process left behind by the SSH session would be ended with it.
+    vm_root teacher "rm -f /tmp/ls-out.json; systemctl reset-failed goldfish-test-ls-peer 2> /dev/null
+        systemd-run --quiet --collect --unit=goldfish-test-ls-peer --property=StandardOutput=file:/tmp/ls-out.json \
+            --property=StandardError=file:/tmp/ls-out.json python3 -I /tmp/localsend-probe.py peer 12"
     sleep 2
     vm_ssh pupil1 "python3 -I /tmp/localsend-probe.py poke ${ip[teacher]}" > "$artifacts/$1-poke.txt" 2>&1 || true
     sleep 12
@@ -122,7 +125,15 @@ monitor pupil1 "sendkey meta_l-s"
 sleep 2
 screenshot pupil1 13b-quick-settings.png
 monitor pupil1 "sendkey esc"
-ocr_has 13b-quick-settings.png "LocalSend" || note "Quick Settings on r12-02 do not name the block (13b-quick-settings.png)"
+# The menu at the bottom right, inverted and enlarged: OCR does not read
+# its light text on the dark menu over the wallpaper.
+python3 -c 'import sys
+from PIL import Image, ImageOps
+im = Image.open(sys.argv[1]).convert("L")
+w, h = im.size
+part = ImageOps.invert(im.crop((w * 3 // 4, h // 2, w, h - 60)))
+part.resize((part.width * 2, part.height * 2)).save(sys.argv[2])' "$artifacts/13b-quick-settings.png" "$artifacts/13b-quick-settings-menu.png"
+ocr_has 13b-quick-settings-menu.png "Netzlaufwerke und LocalSend gesperrt" || note "Quick Settings on r12-02 do not name the block (13b-quick-settings.png)"
 screenshot teacher 13b-teacher-app.png
 # Started again while the block is on: it runs, but nothing gets through.
 ls_start
