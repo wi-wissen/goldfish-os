@@ -1,0 +1,205 @@
+#!/usr/bin/python3
+"""The names of the network drives in Files: a gvfs remote volume monitor.
+
+gvfs names a network mount after the share and the server ("max.muster$
+on schulserver"), and the backends fix that name. gvfs has one way to
+show such a mount under another name: a volume monitor publishes a volume
+whose activation root is the mount's address, and every program's GIO
+(the proxy volume monitor of gvfs, in Files, the file dialogs, the Shell)
+then shows the mount once, as a "shadow mount" with the volume's name and
+icon, and hides the raw one. GNOME Online Accounts uses this for its
+drives (gvfs-goa-volume-monitor); this is the same, out of process, over
+the D-Bus interface org.gtk.Private.RemoteVolumeMonitor of gvfs
+(monitor/proxy/dbus-interfaces.xml, unchanged since 2018), registered in
+/usr/share/gvfs/remote-volume-monitors/goldfish-netdrives.monitor.
+
+This program only publishes volumes. Mounting and unmounting stay with
+gvfs: goldfish-netdrives mounts each drive and then tells this program
+the drive's name and its exact address (SetDrives, only accepted from
+goldfish-netdrives' own bus name); while it is signed in, the volumes
+exist, and at the sign-out, the classroom lock or an eject in Files the
+list is empty again. If goldfish-netdrives leaves the bus, the list is
+emptied too. Unmounting in Files goes to the real gvfs mount (with its
+"busy" question). If this program is not running, Files shows the raw
+mount, as without it.
+
+Every program asks this one "IsSupported" when it first uses GIO's volume
+monitor, and leaves it out for its whole life if there is no answer. So
+it must always be startable: D-Bus activation (with the systemd user unit
+goldfish-netdrives-volumes.service), for every account, with an empty list
+where nobody is signed in. It loads no GTK, so that it answers fast.
+
+    goldfish-netdrives-volumes    started by D-Bus activation
+"""
+
+import hashlib
+import os
+import sys
+
+# Never load the proxy volume monitors here (they would ask this very
+# program) nor the rest of gvfs.
+os.environ["GVFS_REMOTE_VOLUME_MONITOR_IGNORE"] = "1"
+os.environ["GIO_USE_VFS"] = "local"
+
+from gi.repository import Gio, GLib  # noqa: E402
+
+BUS_NAME = "org.gtk.vfs.GoldfishNetDrivesVolumeMonitor"
+MONITOR_PATH = "/org/gtk/Private/RemoteVolumeMonitor"
+MONITOR_INTERFACE = "org.gtk.Private.RemoteVolumeMonitor"
+CONTROL_PATH = "/io/github/wi_wissen/GoldfishOS/NetDrives/Volumes"
+CONTROL_INTERFACE = "io.github.wi_wissen.GoldfishOS.NetDrives.Volumes1"
+# goldfish-netdrives (its GApplication ID is its bus name): the only
+# program whose drives are published.
+APP_BUS = "io.github.wi_wissen.GoldfishOS.NetDrives"
+APP_PATH = "/io/github/wi_wissen/GoldfishOS/NetDrives"
+APP_INTERFACE = "io.github.wi_wissen.GoldfishOS.NetDrives1"
+
+VOLUME = "(ssssssbbssa{ss}sa{sv})"
+DRIVE = "(ssssbbbbbbbbuasa{ss}sa{sv})"
+MOUNT = "(ssssssbsassa{sv})"
+
+XML = f"""
+<node>
+  <interface name="{MONITOR_INTERFACE}">
+    <signal name="VolumeAdded"><arg type="s"/><arg type="s"/><arg type="{VOLUME}"/></signal>
+    <signal name="VolumeChanged"><arg type="s"/><arg type="s"/><arg type="{VOLUME}"/></signal>
+    <signal name="VolumeRemoved"><arg type="s"/><arg type="s"/><arg type="{VOLUME}"/></signal>
+    <method name="IsSupported"><arg type="b" direction="out"/></method>
+    <method name="List">
+      <arg type="a{DRIVE}" direction="out"/>
+      <arg type="a{VOLUME}" direction="out"/>
+      <arg type="a{MOUNT}" direction="out"/>
+    </method>
+    <method name="CancelOperation">
+      <arg type="s" direction="in"/><arg type="b" direction="out"/>
+    </method>
+    <method name="VolumeMount">
+      <arg type="s" direction="in"/><arg type="s" direction="in"/>
+      <arg type="u" direction="in"/><arg type="s" direction="in"/>
+    </method>
+  </interface>
+  <interface name="{CONTROL_INTERFACE}">
+    <method name="SetDrives"><arg type="a(ss)" name="drives" direction="in"/></method>
+    <method name="GetDrives"><arg type="a(ss)" name="drives" direction="out"/></method>
+  </interface>
+</node>
+"""
+
+drives = []      # [(name, uri)] as goldfish-netdrives sent them
+volumes = {}     # id -> the volume tuple
+
+
+def log(message):
+    print(f"goldfish-netdrives-volumes: {message}", file=sys.stderr, flush=True)
+
+
+def volume_id(uri):
+    return "goldfish-" + hashlib.sha256(uri.encode()).hexdigest()[:16]
+
+
+def volume_of(number, name, uri):
+    """A volume as the proxy volume monitor of gvfs reads it
+    (gproxyvolume.c, g_proxy_volume_update): id, name, icon, symbolic icon,
+    uuid, activation root, can mount, should automount, drive id, mount id,
+    identifiers, sort key, expansion. "always-call-mount": a click on the
+    volume while its mount is gone comes here (VolumeMount) instead of
+    gvfs asking for a password."""
+    return (volume_id(uri), name, "folder-remote", "folder-remote-symbolic", "", uri,
+            True, False, "", "", {"class": "network"}, f"goldfish-{number:03d}",
+            {"always-call-mount": GLib.Variant("b", True)})
+
+
+def emit(connection, signal, volume):
+    connection.emit_signal(None, MONITOR_PATH, MONITOR_INTERFACE, signal,
+                           GLib.Variant(f"(ss{VOLUME})", (BUS_NAME, volume[0], volume)))
+
+
+def publish(connection, new_drives):
+    """Replaces the drives: signals for what was removed, changed or added."""
+    global drives
+    drives = new_drives
+    wanted = {}
+    for number, (name, uri) in enumerate(new_drives):
+        volume = volume_of(number, name, uri)
+        wanted[volume[0]] = volume
+    for vid in [v for v in volumes if v not in wanted]:
+        emit(connection, "VolumeRemoved", volumes.pop(vid))
+    for vid, volume in wanted.items():
+        if vid not in volumes:
+            volumes[vid] = volume
+            emit(connection, "VolumeAdded", volume)
+        elif volumes[vid] != volume:
+            volumes[vid] = volume
+            emit(connection, "VolumeChanged", volume)
+    log(f"{len(volumes)} drive(s) published")
+
+
+def valid_drives(value):
+    for name, uri in value:
+        scheme = uri.split("://", 1)[0]
+        if not name.strip() or scheme not in ("smb", "dav", "davs") or "://" not in uri:
+            return False
+    return True
+
+
+def app_owner(connection):
+    try:
+        reply = connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                     "GetNameOwner", GLib.Variant("(s)", (APP_BUS,)), GLib.VariantType("(s)"),
+                                     Gio.DBusCallFlags.NONE, 5000, None)
+    except GLib.Error:
+        return None
+    return reply.unpack()[0]
+
+
+def on_call(connection, sender, _path, interface, method, params, invocation):
+    if method == "IsSupported":
+        invocation.return_value(GLib.Variant("(b)", (True,)))
+    elif method == "List":
+        invocation.return_value(GLib.Variant(f"(a{DRIVE}a{VOLUME}a{MOUNT})", ([], list(volumes.values()), [])))
+    elif method == "CancelOperation":
+        invocation.return_value(GLib.Variant("(b)", (False,)))
+    elif method == "VolumeMount":
+        # The volume of a drive whose mount is gone (only for a moment:
+        # goldfish-netdrives removes it). Connecting goes through the
+        # sign-in window, never through a password question of gvfs.
+        connection.call(APP_BUS, APP_PATH, APP_INTERFACE, "ShowSignIn", None, None,
+                        Gio.DBusCallFlags.NO_AUTO_START, 5000, None, None)
+        invocation.return_error_literal(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED, "")
+    elif method == "GetDrives":
+        invocation.return_value(GLib.Variant("(a(ss))", (drives,)))
+    elif method == "SetDrives":
+        if sender != app_owner(connection):
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied",
+                                         f"only {APP_BUS} sets the drives")
+            return
+        value = params.unpack()[0]
+        if not valid_drives(value):
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", "not a list of drives")
+            return
+        publish(connection, value)
+        invocation.return_value(None)
+
+
+def main():
+    loop = GLib.MainLoop()
+    node = Gio.DBusNodeInfo.new_for_xml(XML)
+
+    def on_bus(connection, _name):
+        connection.register_object(MONITOR_PATH, node.lookup_interface(MONITOR_INTERFACE), on_call, None, None)
+        connection.register_object(CONTROL_PATH, node.lookup_interface(CONTROL_INTERFACE), on_call, None, None)
+        # goldfish-netdrives gone (ended, crashed): nothing of it stays.
+        Gio.bus_watch_name_on_connection(connection, APP_BUS, Gio.BusNameWatcherFlags.NONE, None,
+                                         lambda c, _n: c is not None and volumes and publish(c, []))
+
+    def on_lost(_connection, _name):
+        log(f"the bus name {BUS_NAME} is taken or the bus is gone")
+        loop.quit()
+
+    Gio.bus_own_name(Gio.BusType.SESSION, BUS_NAME, Gio.BusNameOwnerFlags.NONE, on_bus, None, on_lost)
+    loop.run()
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

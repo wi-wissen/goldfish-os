@@ -373,7 +373,7 @@ def canonical(value):
 HARNESS = r"""
 const fs = require("fs");
 const vm = require("vm");
-const [coreFile, casesFile, urisFile] = process.argv.slice(2);
+const [coreFile, casesFile, urisFile, drivesFile] = process.argv.slice(2);
 const context = { TextEncoder, TextDecoder, Uint8Array, DataView, Promise };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(coreFile, "utf8") + "\nthis.GoldfishCore = GoldfishCore;", context);
@@ -395,6 +395,7 @@ const files = cases.slice(0, 3).map(([name, b64], i) => ({ name: i + "-" + name,
 const zipped = C.zip(files, new Date(2026, 11, 17, 10, 30, 0));
 const back = C.unzipEntries(zipped).map((e) => [e.name, e.method, Buffer.from(e.data).toString("base64")]);
 const uris = JSON.parse(fs.readFileSync(urisFile, "utf8")).map((value) => C.printerUri(value));
+const drives = JSON.parse(fs.readFileSync(drivesFile, "utf8")).map((value) => C.netdriveUrl(value));
 (async () => {
   const keys = [];
   for (let i = 0; i < 3; i++) {
@@ -402,7 +403,7 @@ const uris = JSON.parse(fs.readFileSync(urisFile, "utf8")).map((value) => C.prin
     keys.push([key, await C.schoolKeyFingerprint(globalThis.crypto, key)]);
   }
   const pairing = [0, 1, 2].map(() => C.generatePairingKey(globalThis.crypto));
-  process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, uris, keys, pairing }));
+  process.stdout.write(JSON.stringify({ out, zip: Buffer.from(zipped).toString("base64"), back, uris, drives, keys, pairing }));
 })().catch((error) => { console.error(error); process.exit(1); });
 """
 
@@ -427,6 +428,21 @@ PRINTER_URIS = [
     ("", None),
 ]
 
+# The address field of a network drive: what a person types; the page
+# writes it with the server's name in lower case, as the installer reads a
+# package (goldfish_config.netdrive_url_lower_host).
+NETDRIVE_URLS = [
+    "smb://Schulserver/{user}$",
+    "smb://SRV.Schule.Example:445/Home$/{user}",
+    "davs://Cloud.Example.ORG/remote.php/dav/files/{user}/",
+    "dav://SchulServer:8088/Dav/{user}/",
+    "davs://www.lernsax.de/webdav.php",
+    "smb://[FD00::25]/Tausch",
+    "SMB://Server",
+    "smb:",
+    "",
+]
+
 node = shutil.which("node")
 if not node:
     sys.exit("check-config-editor: node is not installed.")
@@ -439,8 +455,11 @@ with tempfile.TemporaryDirectory() as tmp:
         json.dump([[name, base64.b64encode(raw).decode()] for name, raw in CASES], f)
     with open(os.path.join(tmp, "uris.json"), "w", encoding="utf-8") as f:
         json.dump([typed for typed, _ in PRINTER_URIS], f)
+    with open(os.path.join(tmp, "drives.json"), "w", encoding="utf-8") as f:
+        json.dump(NETDRIVE_URLS, f)
     run = subprocess.run([node, os.path.join(tmp, "harness.js"), os.path.join(tmp, "core.js"),
-                          os.path.join(tmp, "cases.json"), os.path.join(tmp, "uris.json")],
+                          os.path.join(tmp, "cases.json"), os.path.join(tmp, "uris.json"),
+                          os.path.join(tmp, "drives.json")],
                          capture_output=True, text=True)
     if run.returncode:
         sys.exit("check-config-editor: the page's script failed in node:\n" + run.stderr)
@@ -536,12 +555,18 @@ for (typed, expected), got in zip(PRINTER_URIS, result["uris"]):
     elif expected is None and typed.strip() and not uri_problems(got):
         problems.append(f"printer address {typed!r}: kept as typed, but the installer accepts it")
 
+for typed, got in zip(NETDRIVE_URLS, result["drives"]):
+    want = gc.netdrive_url_lower_host(typed)
+    if got != want:
+        problems.append(f"network drive address {typed!r}: the page writes {got!r}, the installer reads {want!r}")
+
 if problems:
     print("The configuration editor (installer/stick/config-editor.html) and the installer's checks disagree:\n")
     for p in problems:
         print("-", p)
     sys.exit(1)
 print(f"Configuration editor: {len(CASES)} files checked the same as the installer, "
-      f"{len(EXAMPLE_NAMES)} examples written back unchanged, {len(PRINTER_URIS)} printer addresses built "
+      f"{len(EXAMPLE_NAMES)} examples written back unchanged, {len(PRINTER_URIS)} printer addresses built, "
+      f"{len(NETDRIVE_URLS)} network drive addresses written with the server in lower case "
       f"as expected, {len(result['keys'])} generated school keys read by ssh-keygen, "
       "ZIP and Content-Security-Policy fine.")

@@ -91,7 +91,7 @@ var GoldfishEditor = (function () {
       netNote: "The sign-in window \"My files\" connects these network drives with the user name and password a student types.",
       service: "Service", sName: "Name", sNameHint: "Shown in the sign-in window, for example School server",
       domain: "Domain", domainHint: "Optional: the Windows domain of the sign-in.",
-      drives: "Drives", drive: "Drive", dName: "Name", dUrl: "Address",
+      drives: "Drives", drive: "Drive", dName: "Name", dNameHint: "Shown in Files. {user} stands for the user name typed in.", dUrl: "Address",
       dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in. A share name ending in $ is a hidden Windows share: smb://server/{user}$ becomes smb://server/anna.muster$ for anna.muster.",
       addDrive: "Add drive", addService: "Add service",
       personal: "Personal drive: keeps the person's appearance (file .goldfish.json)",
@@ -180,7 +180,7 @@ var GoldfishEditor = (function () {
       netNote: "Das Anmeldefenster „Meine Dateien“ verbindet diese Netzlaufwerke mit dem Benutzernamen und Passwort, die die Person eingibt, Schüler:in oder Lehrer:in.",
       service: "Dienst", sName: "Name", sNameHint: "Steht im Anmeldefenster, zum Beispiel Schulserver",
       domain: "Domäne", domainHint: "Optional: die Windows-Domäne der Anmeldung.",
-      drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dUrl: "Adresse",
+      drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dNameHint: "So heißt das Laufwerk in Dateien. {user} steht für den eingegebenen Benutzernamen.", dUrl: "Adresse",
       dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen. Ein Freigabename mit $ am Ende ist eine versteckte Windows-Freigabe: Aus smb://server/{user}$ wird für anna.muster smb://server/anna.muster$.",
       addDrive: "Laufwerk hinzufügen", addService: "Dienst hinzufügen",
       personal: "Persönliches Laufwerk: speichert die Darstellung der Person (Datei .goldfish.json)",
@@ -750,8 +750,8 @@ var GoldfishEditor = (function () {
           var removeDrive = function () { drives.splice(j, 1); restructure(topic); };
           if (!isMap(d)) { driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [wrongPart(topic, function () { drives[j] = new Map([["name", ""], ["url", ""]]); })])); return; }
           driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [el("div", { cls: "grid", kids: [
-            field(t("dName"), text(topic, d, "name", { order: ORDER.drive })),
-            field(t("dUrl"), text(topic, d, "url", { order: ORDER.drive }), t("dUrlHint"))] }),
+            field(t("dName"), text(topic, d, "name", { order: ORDER.drive }), t("dNameHint")),
+            field(t("dUrl"), text(topic, d, "url", { order: ORDER.drive, parse: C.netdriveUrl }), t("dUrlHint"))] }),
             check(t("personal"), d.get("personal") === true, function (on) {
               // At most one personal drive: marking this one unmarks the others.
               if (on) all.forEach(function (other) {

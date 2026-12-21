@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c2mXcHIUN4ddJp2WOQgV9FPN55fYbGgWGY40kwzdkdg=' 'sha256-NfbXdfUv97yRzuAyjaw4zpE60QExeMyoAJCk9DRThw0=' 'sha256-j5eMII0EfOnI10Y2zNCTGEUiXSzUshR92BBeHfSSOJ0='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YM0BxaVfwlMk9+YIhlNaVGAB/6x6MJcyP3Etw4/DMGI=' 'sha256-w6gNBixM7cAZIM80uZYm5vkKEN8vevQZLg9tcwCsg+4=' 'sha256-j5eMII0EfOnI10Y2zNCTGEUiXSzUshR92BBeHfSSOJ0='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -1244,6 +1244,17 @@ var GoldfishCore = (function () {
     return value;
   }
 
+  // A network drive's address as a person types it, with the server's name
+  // in lower case (goldfish_config.netdrive_url_lower_host): "My files" names
+  // the drive in Files by the exact address gvfs mounts.
+  function netdriveUrl(value) {
+    var i = value.indexOf("://");
+    if (i < 0) return value;
+    var rest = value.slice(i + 3), j = rest.indexOf("/");
+    return j < 0 ? value.slice(0, i + 3) + rest.toLowerCase()
+      : value.slice(0, i + 3) + rest.slice(0, j).toLowerCase() + rest.slice(j);
+  }
+
   // The topic of a file name as the installer finds it (any case, also
   // ".json.txt"); a browser's " (1)" of a second download is accepted too.
   function topicOf(name) {
@@ -1359,7 +1370,7 @@ var GoldfishCore = (function () {
   return {
     TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
     checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
-    newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri,
+    newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri, netdriveUrl: netdriveUrl,
     generateSchoolKey: generateSchoolKey, schoolKeyFingerprint: schoolKeyFingerprint, generatePairingKey: generatePairingKey
   };
 })();
@@ -1458,7 +1469,7 @@ var GoldfishEditor = (function () {
       netNote: "The sign-in window \"My files\" connects these network drives with the user name and password a student types.",
       service: "Service", sName: "Name", sNameHint: "Shown in the sign-in window, for example School server",
       domain: "Domain", domainHint: "Optional: the Windows domain of the sign-in.",
-      drives: "Drives", drive: "Drive", dName: "Name", dUrl: "Address",
+      drives: "Drives", drive: "Drive", dName: "Name", dNameHint: "Shown in Files. {user} stands for the user name typed in.", dUrl: "Address",
       dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in. A share name ending in $ is a hidden Windows share: smb://server/{user}$ becomes smb://server/anna.muster$ for anna.muster.",
       addDrive: "Add drive", addService: "Add service",
       personal: "Personal drive: keeps the person's appearance (file .goldfish.json)",
@@ -1547,7 +1558,7 @@ var GoldfishEditor = (function () {
       netNote: "Das Anmeldefenster „Meine Dateien“ verbindet diese Netzlaufwerke mit dem Benutzernamen und Passwort, die die Person eingibt, Schüler:in oder Lehrer:in.",
       service: "Dienst", sName: "Name", sNameHint: "Steht im Anmeldefenster, zum Beispiel Schulserver",
       domain: "Domäne", domainHint: "Optional: die Windows-Domäne der Anmeldung.",
-      drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dUrl: "Adresse",
+      drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dNameHint: "So heißt das Laufwerk in Dateien. {user} steht für den eingegebenen Benutzernamen.", dUrl: "Adresse",
       dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen. Ein Freigabename mit $ am Ende ist eine versteckte Windows-Freigabe: Aus smb://server/{user}$ wird für anna.muster smb://server/anna.muster$.",
       addDrive: "Laufwerk hinzufügen", addService: "Dienst hinzufügen",
       personal: "Persönliches Laufwerk: speichert die Darstellung der Person (Datei .goldfish.json)",
@@ -2117,8 +2128,8 @@ var GoldfishEditor = (function () {
           var removeDrive = function () { drives.splice(j, 1); restructure(topic); };
           if (!isMap(d)) { driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [wrongPart(topic, function () { drives[j] = new Map([["name", ""], ["url", ""]]); })])); return; }
           driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [el("div", { cls: "grid", kids: [
-            field(t("dName"), text(topic, d, "name", { order: ORDER.drive })),
-            field(t("dUrl"), text(topic, d, "url", { order: ORDER.drive }), t("dUrlHint"))] }),
+            field(t("dName"), text(topic, d, "name", { order: ORDER.drive }), t("dNameHint")),
+            field(t("dUrl"), text(topic, d, "url", { order: ORDER.drive, parse: C.netdriveUrl }), t("dUrlHint"))] }),
             check(t("personal"), d.get("personal") === true, function (on) {
               // At most one personal drive: marking this one unmarks the others.
               if (on) all.forEach(function (other) {

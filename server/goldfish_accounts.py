@@ -837,7 +837,7 @@ class Store:
 
     def drives(self, account):
         """The shares of an account: own folder, its groups' folders, school."""
-        result = [{"name": "Eigene", "share": account["username"]}]
+        result = [{"name": "Persönlicher Ordner", "share": account["username"]}]
         for group in self.data["groups"]:
             if group["folder"] and group["id"] in account.get("groups", []):
                 result.append({"name": self.dir_of(group), "share": group["share"]})

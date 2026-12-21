@@ -1155,7 +1155,7 @@ class FoldersPage(Page):
         self.body.append(self.page)
         self.rows = []
         own = Adw.PreferencesGroup(title="Eigene Ordner")
-        row = Adw.ActionRow(title="Eigene")
+        row = Adw.ActionRow(title="Persönlicher Ordner")
         row.add_suffix(Gtk.Label(label=f"{len(self.accounts)} Ordner", css_classes=["dim-label"]))
         own.add(row)
         self.page.add(own)

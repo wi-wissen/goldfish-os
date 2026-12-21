@@ -1,0 +1,18 @@
+# The names of the network drives in Files (goldfish-netdrives-volumes, a
+# gvfs remote volume monitor). Started by D-Bus activation the first time a
+# program of the session uses GIO's volume monitor, for every account (an
+# empty list where nobody is signed in to "My files"): a program that gets
+# no answer then leaves the monitor out for its whole life. Restarted after
+# a crash; meanwhile Files shows the drives under the names of gvfs.
+[Unit]
+Description=Goldfish OS: names of the network drives in Files
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.gtk.vfs.GoldfishNetDrivesVolumeMonitor
+ExecStart=/usr/libexec/goldfish-netdrives/goldfish-netdrives-volumes
+Environment=GVFS_REMOTE_VOLUME_MONITOR_IGNORE=1 GIO_USE_VFS=local
+Restart=on-failure
+RestartSec=1
+Slice=session.slice

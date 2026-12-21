@@ -1065,6 +1065,17 @@ var GoldfishCore = (function () {
     return value;
   }
 
+  // A network drive's address as a person types it, with the server's name
+  // in lower case (goldfish_config.netdrive_url_lower_host): "My files" names
+  // the drive in Files by the exact address gvfs mounts.
+  function netdriveUrl(value) {
+    var i = value.indexOf("://");
+    if (i < 0) return value;
+    var rest = value.slice(i + 3), j = rest.indexOf("/");
+    return j < 0 ? value.slice(0, i + 3) + rest.toLowerCase()
+      : value.slice(0, i + 3) + rest.slice(0, j).toLowerCase() + rest.slice(j);
+  }
+
   // The topic of a file name as the installer finds it (any case, also
   // ".json.txt"); a browser's " (1)" of a second download is accepted too.
   function topicOf(name) {
@@ -1180,7 +1191,7 @@ var GoldfishCore = (function () {
   return {
     TOPICS: TOPICS, PyFloat: PyFloat, num: num, floatRepr: floatRepr, Problem: Problem,
     checkFile: checkFile, checkData: checkData, dumps: dumps, topicOf: topicOf, put: put,
-    newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri,
+    newModel: newModel, newService: newService, upgrade: upgrade, zip: zip, unzipEntries: unzipEntries, printerUri: printerUri, netdriveUrl: netdriveUrl,
     generateSchoolKey: generateSchoolKey, schoolKeyFingerprint: schoolKeyFingerprint, generatePairingKey: generatePairingKey
   };
 })();

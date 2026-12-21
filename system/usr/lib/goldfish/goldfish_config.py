@@ -660,6 +660,26 @@ def netdrive_services(data):
     return (data or {}).get("services", [])
 
 
+def netdrive_url_lower_host(url):
+    """URL with its server's name in lower case (the rest as written): "My
+    files" names a drive in Files by the exact address gvfs mounts, and
+    gvfs keeps a WebDAV server's name as written."""
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        return url
+    host, slash, path = rest.partition("/")
+    return scheme + sep + host.lower() + slash + path
+
+
+def normalized_netdrives(data):
+    """netdrives.json with the servers' names in lower case."""
+    for service in netdrive_services(data):
+        for drive in service.get("drives", []) if isinstance(service, dict) else []:
+            if isinstance(drive, dict) and isinstance(drive.get("url"), str):
+                drive["url"] = netdrive_url_lower_host(drive["url"])
+    return data
+
+
 def check_netdrive_url(c, path, url):
     without_placeholder = url.replace("{user}", "")
     if re.search(r"\s", url):
@@ -864,7 +884,7 @@ def read_package(directory, topics=TOPICS):
         if found:
             problems += found
         else:
-            package[topic] = doc.data
+            package[topic] = normalized_netdrives(doc.data) if topic == "netdrives" else doc.data
     if problems:
         raise ConfigError(problems)
     return package

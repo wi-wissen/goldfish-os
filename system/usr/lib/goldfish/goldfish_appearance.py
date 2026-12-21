@@ -12,7 +12,7 @@ them, for the file and for every other caller):
     layout      "taskbar" | "dock"      the desktop layout (goldfish_config.LAYOUTS)
 
 They are kept in one place for everyone: the file .goldfish.json in the
-root of the person's own network drive (FILE_NAME; the drive "Eigene" of
+root of the person's own network drive (FILE_NAME; the drive "Persönlicher Ordner" of
 the school server, or the drive marked "personal" in netdrives.json). Meine
 Dateien reads it through the mounted drive as schule, and writes it back
 there; the file is the person's, so it is hostile input (parse()). A key

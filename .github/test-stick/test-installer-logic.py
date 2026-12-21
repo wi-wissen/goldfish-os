@@ -367,6 +367,16 @@ def test_config():
           config.netdrive_services({"version": 1, "services": services}) == services and
           config.netdrive_services(None) == [],
           "config: netdrives.json as {version, services} and as the old bare list are accepted and read alike")
+    with tempfile.TemporaryDirectory() as tmp:
+        drives = '[{"name": "D", "url": "davs://Cloud.Example:8443/Dav/{user}/"}, {"name": "E", "url": "smb://SRV/Home$"}]'
+        urls = []
+        for text in ('{"version": 1, "services": [{"name": "S", "drives": ' + drives + '}]}',
+                     '[{"name": "S", "drives": ' + drives + '}]'):
+            write_stick(tmp, {"netdrives.json": text})
+            urls.append([d["url"] for d in config.netdrive_services(
+                config.read_package(tmp, ("netdrives",))["netdrives"])[0]["drives"]])
+        check(urls == [["davs://cloud.example:8443/Dav/{user}/", "smb://srv/Home$"]] * 2,
+              f"config: a package's netdrives.json is read with the servers' names in lower case, the rest as written ({urls})")
     netdrives_tool = os.path.join(REPO, "netdrives/goldfish-netdrives")
     if os.path.exists(netdrives_tool):
         with tempfile.TemporaryDirectory() as tmp:
@@ -381,6 +391,18 @@ def test_config():
                 outputs.append((result.returncode, result.stdout.strip()))
             check([code for code, _ in outputs] == [0, 0, 1, 1] and outputs[0] == outputs[1],
                   f"My files: --check reads the old list and {{version, services}} alike, refuses another version ({outputs})")
+    # {user} in a drive's name: accepted by the installer and by My files.
+    named = {"version": 1, "services": [{"name": "S", "drives": [{"name": "{user}", "url": "smb://srv/{user}$"}]}]}
+    check(config.check_data("netdrives", named) is None,
+          "config: a drive named \"{user}\" (the signed-in account's name) is accepted")
+    if os.path.exists(netdrives_tool):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "named.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(named, f)
+            result = subprocess.run([sys.executable, "-I", netdrives_tool, "--check", path],
+                                    capture_output=True, text=True)
+            check(result.returncode == 0, f"My files: --check accepts a drive named \"{{user}}\" ({result.stdout}{result.stderr})")
     apps = {"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}
     with tempfile.NamedTemporaryFile("w", suffix=".list") as image_list:
         image_list.write("# image\norg.mozilla.firefox\norg.gnome.Calculator\n")

@@ -85,7 +85,9 @@
 #                 without passwords, "reading the stick" (--package), broken
 #                 files are refused with file and line and change nothing
 #        check 30 "My files" (netdrives/): sign-in window, network drives from
-#                 Samba and WebDAV, panel indicator (netdrives-test.sh)
+#                 Samba and WebDAV, each once under its name in Files, the
+#                 file dialog and the Network view (volume monitor), panel
+#                 indicator (netdrives-test.sh)
 #        check 31 only Downloads among the standard folders of schule (the
 #                 others are the home itself, Files shows only Downloads),
 #                 with a note that sorts first and comes back at every

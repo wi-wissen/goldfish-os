@@ -194,7 +194,14 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   the taskbar shows a green dot and the username, or a grey dot and *Gast*. A click on
   the name opens a menu with the drives, *Dateien öffnen* and *Abmelden*; a click on
   *Gast* opens the window again. The drives appear in Files and in the file dialogs of
-  the apps (LibreOffice saves to them directly).
+  the apps (LibreOffice saves to them directly), each once under its configured name
+  with an eject button, instead of gvfs's "share on server": a gvfs remote volume
+  monitor (`goldfish-netdrives-volumes`, D-Bus activated in every session, empty while
+  nobody is signed in) gives each mounted drive a volume that shadows its mount. No
+  bookmarks are written. Files opens at 1200x700 for `schule` (`window-state
+  initial-size` in `config/dconf/schule.d/`), so that its sidebar shows the names in full
+  beside the eject button. Server names in the addresses are read in lower case, because
+  gvfs compares the user's address and its own mount exactly.
 - **The password is not saved.** It is handed to GNOME's own file system layer (GIO and
   gvfs, the same as in Files) and kept only in memory while the drives are mounted:
   no keyring entry, nothing in the journal or on a command line (checked by the VM
@@ -1257,7 +1264,7 @@ drives. Without it: no network drives, and nothing of *Meine Dateien* starts or 
 | --- | --- | --- | --- |
 | `services[].name` | text | the server's name in the window | required |
 | `services[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
-| `services[].drives[].name` | text | the drive's name | required |
+| `services[].drives[].name` | text | the drive's name, also in Files; `{user}` is replaced by the user name given at sign-in, e.g. `{ "name": "{user}", "url": "smb://server.school.example/{user}$" }` (cleaned of control characters, `/` and `\`, at most 64 characters) | required |
 | `services[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
 | `services[].drives[].personal` | `true` or `false` | `true` marks the person's own drive, which keeps their *Darstellung* in `.goldfish.json` (at most one drive; the school server's own folder is marked by itself) | `false` |
 
