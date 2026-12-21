@@ -57,8 +57,8 @@ PAGE = {
                         "<p>In <em>Device setup</em> choose it on the page <em>Desktop</em> under <em>Anordnung</em> (layout). It applies from the next start.</p>\n<p>With <a href=\"{server}settings/\">Distribute settings</a> all devices get the school server's layout. In <a href=\"{home}config/desktop/\"><code>desktop.json</code></a> the entry is <code>layout</code>.</p>"),
                     "shots": [{
                         "img": "device-setup-layout", "src": "device-setup-desktop-layout", "crop": "window",
-                        "alt": ("Geräte-Einrichtung, Seite Desktop: die Gruppe Anordnung mit den Vorschauen Taskleiste und Dock.",
-                                "Device setup, page Desktop: the group Anordnung with the previews Taskleiste and Dock."),
+                        "alt": ("Geräte-Einrichtung, Seite Desktop: die Gruppen Stil, Anordnung mit den Vorschauen Taskleiste und Dock (gewählt) und Akzentfarbe.",
+                                "Device setup, page Desktop: the groups Stil (style), Anordnung with the previews Taskleiste and Dock (chosen) and Akzentfarbe (accent colour)."),
                         "caption": ("<em>Anordnung</em> in der Geräte-Einrichtung.", "<em>Layout</em> (Anordnung) in Device setup."),
                     }],
                 },

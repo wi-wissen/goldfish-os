@@ -22,9 +22,9 @@ PAGE = {
                         "<p>In <strong>Meine Dateien</strong> anmelden. Danach stehen die Ordner im Menü neben der Uhr und in <em>Dateien</em>: <em>Persönlicher Ordner</em>, ein Ordner pro Gruppe und <em>Schule</em>.</p>\n<p>Nach dem Abmelden und nach dem Ausschalten sind die Ordner nicht mehr auf dem Gerät.</p>",
                         "<p>Sign in to <strong>My files</strong> (Meine Dateien). After that the folders are in the menu next to the clock and in <em>Files</em>: <em>Persönlicher Ordner</em> (personal folder), one folder per group and <em>Schule</em> (school).</p>\n<p>After sign-out and after power-off the folders are no longer on the device.</p>"),
                     "shots": [{
-                        "img": "folders-menu", "src": "meine-dateien-menu", "crop": [1400, 720, 520, 360], "narrow": True,
-                        "alt": ("Das Menü neben der Uhr, geöffnet am Benutzernamen mit dem grünen Punkt: die Ordner Persönlicher Ordner, 7a, Chor und Schule, darunter Dateien öffnen, Passwort ändern und Abmelden.",
-                                "The menu next to the clock, opened at the username with the green dot: the folders Persönlicher Ordner, 7a, Chor and Schule, below them Dateien öffnen, Passwort ändern and Abmelden."),
+                        "img": "folders-menu", "src": "meine-dateien-menu", "crop": [1400, 672, 520, 408], "narrow": True,
+                        "alt": ("Das Menü neben der Uhr, geöffnet am Benutzernamen mit dem grünen Punkt: die Ordner Persönlicher Ordner, 7a, Chor und Schule, darunter Dateien öffnen, Darstellung, Passwort ändern und Abmelden.",
+                                "The menu next to the clock, opened at the username with the green dot: the folders Persönlicher Ordner, 7a, Chor and Schule, below them Dateien öffnen, Darstellung, Passwort ändern and Abmelden."),
                         "caption": ("Die eigenen Ordner im Menü neben der Uhr.", "Your folders in the menu next to the clock."),
                     }],
                 },
@@ -54,8 +54,8 @@ PAGE = {
                         "<p>On the page <em>Ordner</em> (folders) choose for every group folder and for <em>Schule</em> who may write: <em>alle</em> (everyone) or <em>nur Lehrer:innen</em> (teachers only).</p>\n<p>The admin can open a pupil's folder here. The school server logs that. The admin cannot open teachers' folders.</p>"),
                     "shots": [{
                         "img": "folders", "src": "app-ordner", "crop": ["window", 260, 0, 920, 660],
-                        "alt": ("Die App Schulserver, Seite Ordner: Eigene Ordner, die Gruppenordner 7a, 7b und Chor und der Ordner Schule, jeweils mit der Auswahl, wer schreiben darf, darunter die Suche nach dem Ordner einer Person.",
-                                "The app Schulserver, page Ordner: own folders, the group folders 7a, 7b and Chor and the folder Schule, each with the choice who may write, below it the search for a person's folder."),
+                        "alt": ("Die App Schulserver, Seite Ordner: unter Eigene Ordner der Eintrag Persönlicher Ordner, die Gruppenordner 7a, 7b und Chor und der Ordner Schule, jeweils mit der Auswahl, wer schreiben darf, darunter die Suche nach dem Ordner einer Person.",
+                                "The app Schulserver, page Ordner: under Eigene Ordner the entry Persönlicher Ordner, the group folders 7a, 7b and Chor and the folder Schule, each with the choice who may write, below it the search for a person's folder."),
                         "caption": ("Die Seite <em>Ordner</em>.", "The page <em>Ordner</em>."),
                     }],
                 },
