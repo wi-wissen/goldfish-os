@@ -172,9 +172,8 @@ nd_count() { # word screenshot [left top right bottom]
 nd_computer() { # file
     as_schule "gio list -a standard::display-name,standard::target-uri computer:///" > "$artifacts/$1" 2>&1 || true
     cat "$artifacts/$1"
-    grep -o "standard::display-name=.*" "$artifacts/$1" | sort | uniq -d | sed "s/^/NOTE: $1 lists twice: /"
-    grep -i "display-name=.* auf schulserver" "$artifacts/$1" | sed "s/^/NOTE: $1 lists as gvfs names it: /"
-    true
+    { grep -o "standard::display-name=.*" "$artifacts/$1" || true; } | sort | uniq -d | sed "s/^/NOTE: $1 lists twice: /"
+    { grep -i "display-name=.* auf schulserver" "$artifacts/$1" || true; } | sed "s/^/NOTE: $1 lists as gvfs names it: /"
 }
 nd_count_exact() { # word screenshot [left top right bottom]
     python3 "$here/netdrives-tool.py" count-exact "$artifacts/$2" "$1" "${@:3}"
