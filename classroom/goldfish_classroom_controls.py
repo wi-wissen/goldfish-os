@@ -1,7 +1,7 @@
 """What a controlling device can do on a pupil device besides looking and
 locking (goldfish-classroomd, root): switch it off or restart it, block its
-internet, lock its network drives, block removable storage and media
-devices; and the sign ("Melden") its pupil
+internet, lock its network drives and LocalSend, block removable storage
+and media devices; and the sign ("Melden") its pupil
 raises. All of it arrives over the same authenticated connection as the
 lock (SSH with the school's key, see goldfish-classroomd); nothing of it can
 be changed by the pupil, except raising and taking back the sign.
@@ -16,11 +16,13 @@ Messages from a controlling device:
                                         Device Info starts (its socket)
     {"cmd": "internet", "on": bool}     on: the internet is blocked
     {"cmd": "drives", "on": bool}       on: the network drives are locked
+                                        and LocalSend is blocked
     {"cmd": "storage", "on": bool}      on: removable storage is blocked
     {"cmd": "media", "on": bool}        on: media devices are blocked
     {"cmd": "clear-sign"}
 Added to the device's "state" message:
-    "internet", "drives", "storage", "media": bool; "sign": a name of goldfish_classroom_signs
+    "internet", "drives", "storage", "media": bool ("drives": both
+    parts of that block are on); "sign": a name of goldfish_classroom_signs
     or ""; "sign_age": seconds since the sign was raised; "room", "seat";
     "macs": the wired MAC addresses (for switching it on, see
     goldfish_classroom_wol.py).
@@ -44,9 +46,20 @@ of it puts it back. Connections that were open before the block are ended
 (ss -K): firewalld lets packets of established connections through before
 any policy.
 
-Network drives: the property DrivesLocked; "Meine Dateien"
+Network drives and LocalSend (one block, "Netzlaufwerke und LocalSend";
+LocalSend joined it on 21 Dec 2026, the maintainer's decision): two parts.
+The network drives: the property DrivesLocked; "Meine Dateien"
 (netdrives/goldfish-netdrives, in the pupil's session) disconnects the drives
-and refuses to sign in while it is true.
+and refuses to sign in while it is true. LocalSend: the firewalld policies
+goldfish-classroom-nolocalsend-in and -out (system/goldfish-classroom-
+nolocalsend-*.xml) reject what comes in to or goes out to port 53317 (TCP
+and UDP), LocalSend's port for its announcements (multicast), its API and
+its transfers; property LocalSendBlocked. Like the internet block, they are
+shipped disabled and only enabled in the runtime configuration, put back
+after a reload or a new start of firewalld while the block is meant to be
+on, and open connections to or from that port are ended. With the block,
+a running LocalSend of the shared account is ended (flatpak kill, as that
+account). The state's "drives" is true only while both parts are on.
 
 Removable storage (USB sticks, external disks, SD cards) and media devices
 (phones, cameras, players over MTP or PTP): goldfish_classroom_devices.py,
@@ -54,8 +67,8 @@ a polkit rule and a udev rule below /run; properties StorageBlocked and
 MediaBlocked. A restarted daemon finds them by their files.
 
 D-Bus (read by the extension, see io.github.wi_wissen.GoldfishOS.Classroom.conf):
-    properties InternetBlocked (b), DrivesLocked (b), StorageBlocked (b),
-    MediaBlocked (b), Sign (s)
+    properties InternetBlocked (b), DrivesLocked (b), LocalSendBlocked (b),
+    StorageBlocked (b), MediaBlocked (b), Sign (s)
     method SetSign(s): only the shared account schule, only while a
     controlling device is connected; "" takes the sign back.
     property User (s), method SetUser(s): who is signed in to "Meine
@@ -80,6 +93,10 @@ import goldfish_classroom_signs as signs  # noqa: E402
 import goldfish_classroom_wol as wol  # noqa: E402
 
 POLICY = "goldfish-classroom-nointernet"
+# LocalSend (part of the block "drives"): incoming and outgoing.
+LOCALSEND_POLICIES = ("goldfish-classroom-nolocalsend-in", "goldfish-classroom-nolocalsend-out")
+LOCALSEND_APP = "org.localsend.localsend_app"
+LOCALSEND_PORT = 53317
 FIREWALLD = "org.fedoraproject.FirewallD1"
 SYSTEMCTL = "/usr/bin/systemctl"
 POWER_ACTIONS = ("poweroff", "reboot")
@@ -97,14 +114,15 @@ LOCAL_V6 = ("fc00::/7", "fe80::/10", "ff00::/8", "::1/128")
 PROPERTIES_XML = """
     <property name="InternetBlocked" type="b" access="read"/>
     <property name="DrivesLocked" type="b" access="read"/>
+    <property name="LocalSendBlocked" type="b" access="read"/>
     <property name="StorageBlocked" type="b" access="read"/>
     <property name="MediaBlocked" type="b" access="read"/>
     <property name="Sign" type="s" access="read"/>
     <method name="SetSign"><arg type="s" name="sign" direction="in"/></method>
     <property name="User" type="s" access="read"/>
     <method name="SetUser"><arg type="s" name="user" direction="in"/></method>"""
-PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "StorageBlocked": "b", "MediaBlocked": "b",
-                  "Sign": "s", "User": "s"}
+PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "LocalSendBlocked": "b", "StorageBlocked": "b",
+                  "MediaBlocked": "b", "Sign": "s", "User": "s"}
 # The blocks of goldfish_classroom_devices.py: command and state key -> property.
 DEVICE_BLOCKS = {"storage": "StorageBlocked", "media": "MediaBlocked"}
 MAX_USER = 64
@@ -125,6 +143,9 @@ class Controls:
         self.daemon = daemon
         self.internet = False
         self.drives = False
+        self.localsend = False       # LocalSend's firewall policies are on
+        self.want_localsend = False  # what the controlling device asked for last
+        self.localsend_busy = False
         # Removable storage and media devices: their files below /run say
         # whether they are blocked (a restarted daemon keeps them).
         self.storage = devices.storage_blocked()
@@ -155,13 +176,15 @@ class Controls:
         Gio.bus_watch_name_on_connection(connection, FIREWALLD, Gio.BusNameWatcherFlags.NONE,
                                          lambda *_a: self.firewall_restarted("started"), None)
         self.run_firewall("query")
+        self.run_localsend(None)
 
     def has_property(self, name):
         return name in PROPERTY_TYPES
 
     def get_property(self, name):
-        value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "StorageBlocked": self.storage,
-                 "MediaBlocked": self.media, "Sign": self.sign, "User": self.user}[name]
+        value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "LocalSendBlocked": self.localsend,
+                 "StorageBlocked": self.storage, "MediaBlocked": self.media, "Sign": self.sign,
+                 "User": self.user}[name]
         return GLib.Variant(PROPERTY_TYPES[name], value)
 
     def changed(self, *names):
@@ -209,7 +232,7 @@ class Controls:
     # --- State -------------------------------------------------------------------
 
     def state(self):
-        return {"internet": self.internet, "drives": self.drives, "storage": self.storage, "media": self.media,
+        return {"internet": self.internet, "drives": self.drives and self.localsend, "storage": self.storage, "media": self.media,
                 "sign": self.sign, "user": self.user,
                 "sign_age": round(time.monotonic() - self.sign_since, 1) if self.sign else 0,
                 "room": self.daemon.room, "seat": self.daemon.seat, "macs": self.macs}
@@ -253,6 +276,8 @@ class Controls:
                 self.changed("DrivesLocked")
             else:
                 self.daemon.broadcast_state()
+            self.want_localsend = on
+            self.run_localsend(on)
         elif cmd in DEVICE_BLOCKS:
             self.run_device_block(cmd, bool(header.get("on")))
         elif cmd == "clear-sign":
@@ -350,6 +375,48 @@ class Controls:
             self.run_firewall("block")
         elif getattr(self, "connection", None):
             self.run_firewall("query")
+        if self.want_localsend or self.localsend:
+            log(f"firewalld {how}: the LocalSend block is put back")
+            self.run_localsend(True)
+        elif getattr(self, "connection", None):
+            self.run_localsend(None)
+
+    def run_localsend(self, on):
+        """Blocks (True) or unblocks (False) LocalSend, or reads whether it
+        is blocked (None), in a thread; the result comes back in the main
+        loop. One at a time; the last wish wins. A restarted daemon that
+        finds the block on keeps it, with the network drives locked."""
+        if self.localsend_busy:
+            self.localsend_next = (on,)
+            return
+        self.localsend_busy = True
+        self.localsend_next = None
+
+        def work():
+            blocked = localsend_firewall(on)
+            if blocked and on:
+                end_localsend(self.shared_uid)
+            GLib.idle_add(done, blocked)
+
+        def done(blocked):
+            self.localsend_busy = False
+            if blocked != self.localsend:
+                self.localsend = blocked
+                log("LocalSend blocked" if blocked else "LocalSend not blocked")
+                names = ["LocalSendBlocked"]
+                if blocked and on is None and not self.drives:
+                    # A restarted daemon: the block was on before.
+                    self.want_localsend = self.drives = True
+                    log("network drives locked (the block was on before the restart)")
+                    names.append("DrivesLocked")
+                self.changed(*names)
+            else:
+                self.daemon.broadcast_state()
+            if self.localsend_next:
+                self.run_localsend(self.localsend_next[0])
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
 
     def run_firewall(self, what):
         """Runs firewall-cmd in a thread (it takes a moment); the result
@@ -379,9 +446,9 @@ class Controls:
         threading.Thread(target=work, daemon=True).start()
 
 
-def firewall_cmd(*args):
+def firewall_cmd(*args, policy=POLICY):
     try:
-        return subprocess.run(["firewall-cmd", "--policy", POLICY, *args], capture_output=True, text=True,
+        return subprocess.run(["firewall-cmd", "--policy", policy, *args], capture_output=True, text=True,
                               timeout=30, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as error:
         log(f"firewall-cmd {' '.join(args)}: {error}")
@@ -413,6 +480,70 @@ def firewall(what):
             log(f"ss -K: {error}")
     return blocked
 
+
+def localsend_enabled(policy):
+    """Whether POLICY is enabled at runtime; None if firewalld cannot say."""
+    result = firewall_cmd("--query-disable", policy=policy)
+    if result is None or result.stdout.strip() not in ("yes", "no"):
+        if result is not None:
+            log(f"firewall-cmd --policy {policy} --query-disable: {result.stderr.strip()}")
+        return None
+    return result.stdout.strip() == "no"
+
+
+def localsend_firewall(on):
+    """Enables (True) or disables (False) both LocalSend policies at runtime,
+    or only reads them (None). Returns True only if both are enabled, else
+    False (also if firewalld cannot be asked: without firewalld none of its
+    rules are in force). Only one of them on counts as off and is disabled
+    again."""
+    states = {policy: localsend_enabled(policy) for policy in LOCALSEND_POLICIES}
+    if on is not None:
+        for policy, enabled in states.items():
+            if enabled is not None and enabled != on:
+                result = firewall_cmd("--remove-disable" if on else "--add-disable", policy=policy)
+                if result is not None and result.returncode != 0:
+                    log(f"firewall-cmd --policy {policy}: {result.stderr.strip() or result.stdout.strip()}")
+        states = {policy: localsend_enabled(policy) for policy in LOCALSEND_POLICIES}
+    values = set(states.values())
+    if values == {True}:
+        if on:
+            # End the connections to or from LocalSend's port that were open before.
+            try:
+                out = subprocess.run(["ss", "-K", "-n", "-t", "-u",
+                                      f"( dport = :{LOCALSEND_PORT} or sport = :{LOCALSEND_PORT} )"],
+                                     capture_output=True, text=True, timeout=30)
+                if out.returncode != 0:
+                    log(f"ss -K: {out.stderr.strip()}")
+            except (OSError, subprocess.SubprocessError) as error:
+                log(f"ss -K: {error}")
+        return True
+    if values != {False}:
+        # Half a block is no block: what is on is switched off again.
+        log(f"LocalSend's policies (enabled): {states}; not blocked")
+        for policy, enabled in states.items():
+            if enabled:
+                firewall_cmd("--add-disable", policy=policy)
+    return False
+
+
+def end_localsend(uid):
+    """Ends a running LocalSend of the shared account (flatpak kill, run as
+    that account: Flatpak keeps its instances in the account's runtime
+    directory)."""
+    if uid is None:
+        return
+    try:
+        result = subprocess.run(["runuser", "-u", gc.SHARED_USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+                                 "flatpak", "kill", LOCALSEND_APP], capture_output=True, text=True, timeout=30,
+                                stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as error:
+        log(f"flatpak kill {LOCALSEND_APP}: {error}")
+        return
+    if result.returncode == 0:
+        log("LocalSend ended")
+    elif "not running" not in result.stderr.lower():
+        log(f"flatpak kill {LOCALSEND_APP}: {result.stderr.strip()}")
 
 
 def notify_sessions(title, body):

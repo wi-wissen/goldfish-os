@@ -56,6 +56,13 @@ done
 install -D -m 0644 "$src/system/goldfish-classroom-nointernet.xml" \
     /usr/lib/firewalld/policies/goldfish-classroom-nointernet.xml
 firewall-offline-cmd --info-policy goldfish-classroom-nointernet | grep -q "disable: yes"
+# LocalSend, part of the block "Netzlaufwerke und LocalSend": two firewalld
+# policies (in, out), shipped disabled like the internet block.
+for policy in goldfish-classroom-nolocalsend-in goldfish-classroom-nolocalsend-out; do
+    install -D -m 0644 "$src/system/$policy.xml" "/usr/lib/firewalld/policies/$policy.xml"
+    firewall-offline-cmd --info-policy "$policy" | grep -q "disable: yes"
+done
+command -v runuser flatpak > /dev/null
 # Wake-on-LAN on the wired interfaces (magic packet), for "Einschalten".
 install -D -m 0644 "$src/system/90-goldfish-classroom-wol.conf" \
     /usr/lib/NetworkManager/conf.d/90-goldfish-classroom-wol.conf
