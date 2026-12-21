@@ -16,7 +16,6 @@ logged.
     {"command": "set_password", "new_password"}           after a first password
     {"command": "change_password", "old_password", "new_password"}
     {"command": "signout"}
-    {"command": "appearance"[, "appearance"]}             Darstellung: read, or replace
     {"command": "pupils"}                                  teacher mode
     {"command": "reset", "account"}                        teacher mode
     {"command": "state"}
@@ -29,19 +28,11 @@ longer knows end it (revoke).
 Each answer: {"result": "ok" | "change" | "wrong" | "locked" | "weak" |
 "refused" | "signed_out" | "unreachable" | "not_paired" | "error", ...}.
 "ok" and "change" carry "username", "display_name", "role"; "ok" after a
-sign-in or a set password also "drives": [{"name", "url"}] (smb:// at the
-paired server's address) and "appearance".
-
-Darstellung (the person's appearance, stored with the account on the
-server): style, accent colour and pointer speeds are applied by Meine
-Dateien in the session's own settings; the wallpaper, which schule cannot
-change (config/dconf/schule.d/locks/), is applied here, as the dconf
-system database "goldfish-account" that schule's profile reads after the
-locking database "schule" and before the image's defaults
-(system/etc/dconf/profile/schule). It lives in /run (gone at the next
-start; goldfish-reset-home makes it empty at boot) and holds the
-wallpaper of the signed-in person, or nothing: a new sign-in, the
-sign-out and a session the server no longer knows empty it.
+sign-in or a set password also "drives": [{"name", "url"[, "personal"]}]
+(smb:// at the paired server's address). The own folder ("Eigene", the
+share named like the username) is marked "personal": true; Meine Dateien
+keeps the person's "Darstellung" there, in the file .goldfish.json
+(system/usr/lib/goldfish/goldfish_appearance.py).
 """
 
 import json
@@ -49,7 +40,6 @@ import os
 import pwd
 import socket
 import struct
-import subprocess
 import sys
 
 sys.path.insert(0, "/usr/lib/goldfish")
@@ -62,8 +52,6 @@ except ImportError:  # an image without the classroom management
 
 SESSION = "/run/goldfish/server-session.json"
 ALLOWED_USERS = ("schule", "root")
-ACCOUNT_DB = "/run/goldfish/dconf/goldfish-account.d"     # /etc/dconf/db/goldfish-account links here
-WALLPAPER_DIR = "/usr/share/backgrounds/goldfish"
 
 
 def read_json(path):
@@ -119,58 +107,20 @@ def end_permission():
         gsc.revoke()
 
 
-def wallpaper_file(wallpaper):
-    """The picture of a wallpaper id of the image's selection, or None."""
-    try:
-        with open(os.path.join(WALLPAPER_DIR, "wallpapers.json"), encoding="utf-8") as f:
-            items = json.load(f)
-    except (OSError, ValueError):
-        return None
-    for item in items if isinstance(items, list) else []:
-        if isinstance(item, dict) and item.get("id") == wallpaper and isinstance(item.get("file"), str):
-            path = os.path.join(WALLPAPER_DIR, os.path.basename(item["file"]))
-            return path if os.path.isfile(path) else None
-    return None
-
-
-def apply_wallpaper(appearance):
-    """The person's wallpaper as the database goldfish-account, or none
-    (APPEARANCE None or without one of the selection): the school's
-    wallpaper again. "dconf update" replaces the file, marks the old one
-    invalid and tells the running programs, which change at once."""
-    wallpaper = (appearance or {}).get("wallpaper")
-    path = wallpaper_file(wallpaper) if isinstance(wallpaper, str) and wallpaper != "school" else None
-    text = "# The wallpaper of the person signed in to the school server (goldfish-server-session).\n"
-    if path:
-        uri = "file://" + path
-        text += f"[org/gnome/desktop/background]\npicture-uri='{uri}'\npicture-uri-dark='{uri}'\n"
-    os.makedirs(ACCOUNT_DB, mode=0o755, exist_ok=True)
-    keyfile = os.path.join(ACCOUNT_DB, "50-account")
-    try:
-        with open(keyfile, encoding="utf-8") as f:
-            if f.read() == text and os.path.exists(os.path.dirname(ACCOUNT_DB) + "/goldfish-account"):
-                return
-    except OSError:
-        pass
-    with open(keyfile + ".new", "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(keyfile + ".new", 0o644)
-    os.replace(keyfile + ".new", keyfile)
-    result = subprocess.run(["dconf", "update", os.path.dirname(ACCOUNT_DB)], capture_output=True, text=True,
-                            check=False)
-    if result.returncode != 0:
-        print(f"wallpaper not applied: {result.stderr.strip()}", file=sys.stderr)
-
-
 def signed_out():
     keep_session(None)
     end_permission()
-    apply_wallpaper(None)
 
 
 def drives(answer, address):
-    return [{"name": str(d.get("name", ""))[:60], "url": f"smb://{address}/{d.get('share', '')}"}
-            for d in answer.get("drives", []) if isinstance(d, dict) and d.get("share")]
+    result = []
+    for d in answer.get("drives", []):
+        if isinstance(d, dict) and d.get("share"):
+            drive = {"name": str(d.get("name", ""))[:60], "url": f"smb://{address}/{d['share']}"}
+            if d["share"] == answer.get("username"):
+                drive["personal"] = True
+            result.append(drive)
+    return result
 
 
 def person(answer):
@@ -194,9 +144,7 @@ def handle(request):
             keep_session({"session": answer["session"], "state": answer.get("state"), **person(answer)})
             if answer.get("state") == "change":
                 return {"result": "change", **person(answer)}
-            appearance = answer.get("appearance") if isinstance(answer.get("appearance"), dict) else {}
-            apply_wallpaper(appearance)
-            return {"result": "ok", **person(answer), "drives": drives(answer, address), "appearance": appearance,
+            return {"result": "ok", **person(answer), "drives": drives(answer, address),
                     "classroom": classroom_permission(answer["session"], answer.get("role"))}
         if status == 423:
             return {"result": "locked", "seconds": answer.get("seconds", 300)}
@@ -212,11 +160,8 @@ def handle(request):
         if status == 200:
             keep_session(dict(session, state="active"))
             classroom = command == "set_password" and classroom_permission(session["session"], session.get("role"))
-            appearance = answer.get("appearance") if isinstance(answer.get("appearance"), dict) else {}
-            if command == "set_password":
-                apply_wallpaper(appearance)
             return {"result": "ok", **{k: session.get(k, "") for k in ("username", "display_name", "role")},
-                    "drives": drives(answer, address), "appearance": appearance,
+                    "drives": drives(answer, address),
                     "classroom": bool(classroom or (gsc and gsc.holds_permission()))}
         if status == 400:
             return {"result": "weak", "message": answer.get("message", "")}
@@ -233,16 +178,7 @@ def handle(request):
         except (OSError, LookupError, gs.ServerError):
             pass   # the session ends at midnight anyway
         return {"result": "signed_out"}
-    if command == "appearance":
-        if "appearance" in request:
-            body["appearance"] = request["appearance"]
-        status, answer, _address = server_call("/v1/account/appearance", body)
-        if status == 200 and isinstance(answer.get("appearance"), dict):
-            apply_wallpaper(answer["appearance"])
-            return {"result": "ok", "appearance": answer["appearance"]}
-        if status == 400:
-            return {"result": "refused", "message": answer.get("message", "")}
-    elif command == "pupils":
+    if command == "pupils":
         status, answer, _address = server_call("/v1/teacher/pupils", body)
         if status == 200:
             return {"result": "ok", "pupils": answer.get("pupils", []), "own_groups": answer.get("own_groups", [])}

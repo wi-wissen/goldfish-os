@@ -184,6 +184,20 @@ async function checkPage(browser, base, lang, topic, width) {
     await page.waitForTimeout(300);
     ok(await written(page) === example, `${where}: the bare list of services is not written as {version, services}:\n${await written(page)}`);
     ok((await shownProblems(page)).length === 0, `${where}: the bare list of services shows problems`);
+    // The personal drive: at most one; marking another moves the mark.
+    const marks = page.locator(".gf-editor[data-editor]").getByLabel(/^(Personal drive|Persönliches Laufwerk)/);
+    ok(await marks.count() === 3, `${where}: not one "personal drive" box per drive (${await marks.count()})`);
+    await marks.nth(1).check();
+    const moved = JSON.parse(await written(page)).services[0].drives;
+    ok(moved[0].personal === undefined && moved[1].personal === true, `${where}: the personal mark did not move: ${JSON.stringify(moved)}`);
+    ok((await shownProblems(page)).length === 0, `${where}: the moved personal mark shows problems`);
+    if (shots && width === 1280) {
+      await marks.nth(1).scrollIntoViewIfNeeded();
+      await page.evaluate(() => scrollBy(0, 150));
+      await page.screenshot({ path: path.join(shots, `page-netdrives-personal-${lang}-${width}.png`) });
+    }
+    await marks.nth(1).uncheck();
+    ok(!(await written(page)).includes('"personal"'), `${where}: unmarking does not remove "personal"`);
   }
   fs.rmSync(tmp, { recursive: true, force: true });
   ok(errors.length === 0, `${where}: errors in the browser: ${errors.join("; ")}`);

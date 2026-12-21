@@ -94,6 +94,7 @@ var GoldfishEditor = (function () {
       drives: "Drives", drive: "Drive", dName: "Name", dUrl: "Address",
       dUrlHint: "smb://, dav:// or davs://; {user} stands for the user name typed in. A share name ending in $ is a hidden Windows share: smb://server/{user}$ becomes smb://server/anna.muster$ for anna.muster.",
       addDrive: "Add drive", addService: "Add service",
+      personal: "Personal drive: keeps the person's appearance (file .goldfish.json)",
       // classroom
       teacherPc: "Teacher PC of the room",
       teacherPcHint: "The app Classroom (Klassenraum) of a teacher PC locks and views the devices of its room without a password; on any other device it asks for the admin password.",
@@ -182,6 +183,7 @@ var GoldfishEditor = (function () {
       drives: "Laufwerke", drive: "Laufwerk", dName: "Name", dUrl: "Adresse",
       dUrlHint: "smb://, dav:// oder davs://; {user} steht für den eingegebenen Benutzernamen. Ein Freigabename mit $ am Ende ist eine versteckte Windows-Freigabe: Aus smb://server/{user}$ wird für anna.muster smb://server/anna.muster$.",
       addDrive: "Laufwerk hinzufügen", addService: "Dienst hinzufügen",
+      personal: "Persönliches Laufwerk: speichert die Darstellung der Person (Datei .goldfish.json)",
       teacherPc: "Lehrerrechner des Raums",
       teacherPcHint: "Die App Klassenraum eines Lehrerrechners sperrt und zeigt die Geräte ihres Raums ohne Passwort; auf jedem anderen Gerät fragt sie nach dem Admin-Passwort.",
       loginScreen: "Beim Start den Anmeldebildschirm zeigen",
@@ -242,7 +244,7 @@ var GoldfishEditor = (function () {
     desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"], pointer: ["touchpad_speed", "mouse_speed"],
     appearance: ["style", "accent", "wallpaper"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
-    service: ["name", "domain", "drives"], netdrives: ["version", "services"]
+    service: ["name", "domain", "drives"], drive: ["name", "url", "personal"], netdrives: ["version", "services"]
   };
 
   function el(tag, opts) {
@@ -748,8 +750,18 @@ var GoldfishEditor = (function () {
           var removeDrive = function () { drives.splice(j, 1); restructure(topic); };
           if (!isMap(d)) { driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [wrongPart(topic, function () { drives[j] = new Map([["name", ""], ["url", ""]]); })])); return; }
           driveItems.push(item(t("drive") + " " + (j + 1), removeDrive, [el("div", { cls: "grid", kids: [
-            field(t("dName"), text(topic, d, "name", { order: ["name", "url"] })),
-            field(t("dUrl"), text(topic, d, "url", { order: ["name", "url"] }), t("dUrlHint"))] })]));
+            field(t("dName"), text(topic, d, "name", { order: ORDER.drive })),
+            field(t("dUrl"), text(topic, d, "url", { order: ORDER.drive }), t("dUrlHint"))] }),
+            check(t("personal"), d.get("personal") === true, function (on) {
+              // At most one personal drive: marking this one unmarks the others.
+              if (on) all.forEach(function (other) {
+                if (isMap(other) && Array.isArray(other.get("drives"))) other.get("drives").forEach(function (o) {
+                  if (isMap(o)) o.delete("personal");
+                });
+              });
+              if (on) C.put(d, "personal", true, ORDER.drive); else d.delete("personal");
+              restructure(topic);
+            })]));
         });
         driveItems.push(button(t("addDrive"), function () {
           list(s, "drives", ORDER.service).push(new Map([["name", ""], ["url", ""]]));

@@ -232,6 +232,10 @@ CASES = [
     # netdrives.json with "version" (the lists above: the form before it)
     ("netdrives.json", j('{"version": 1, "services": [{"name": "S", "drives": [{"name": "a", "url": "smb://h/{user}$"}]}]}')),
     ("netdrives.json", j('{"version": 1, "services": []}')),
+    ("netdrives.json", j('{"version": 1, "services": [{"name": "S", "drives": [{"name": "a", "url": "smb://h/{user}$", "personal": true},'
+                         ' {"name": "b", "url": "smb://h/b", "personal": false}]}]}')),
+    ("netdrives.json", j('{"version": 1, "services": [{"name": "S", "drives": [{"name": "a", "url": "smb://h/a", "personal": true}]},'
+                         ' {"name": "T", "drives": [{"name": "b", "url": "davs://c/b", "personal": true}, {"name": "c", "url": "davs://c/c", "personal": "yes"}]}]}')),
     ("netdrives.json", j('{"version": 1, "services": {}, "drives": []}')),
     ("netdrives.json", j('{"version": 2}')),
     ("netdrives.json", j('{"services": [5, {"name": "A"}, {"name": "A", "domain": "-bad", "drives": [{"name": "b", "url": "ftp://x"}]}]}')),

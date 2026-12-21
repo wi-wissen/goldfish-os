@@ -1,0 +1,15 @@
+# The wallpaper chosen in "Darstellung" by the person signed in to Meine
+# Dateien, which the shared account schule cannot set itself
+# (system/usr/libexec/goldfish/goldfish-account-wallpaper).
+[Unit]
+Description=Goldfish OS: wallpaper of the signed-in person
+
+[Socket]
+ListenStream=/run/goldfish-account-wallpaper.sock
+SocketUser=root
+SocketGroup=schule
+SocketMode=0660
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

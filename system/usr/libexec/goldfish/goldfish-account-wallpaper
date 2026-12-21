@@ -1,0 +1,99 @@
+#!/usr/bin/python3
+"""The wallpaper of the person signed in to Meine Dateien ("Darstellung",
+see /usr/lib/goldfish/goldfish_appearance.py). Runs as root, started by
+systemd for each connection to /run/goldfish-account-wallpaper.sock
+(goldfish-account-wallpaper.socket, group schule). One JSON object per
+line:
+
+    {"wallpaper": "<id of the selection>"}   that picture
+    {"wallpaper": null} (or "school", or anything else)   the device's again
+
+The shared account schule cannot change its wallpaper (locked in
+config/dconf/schule.d/locks/). This writes the dconf system database
+"goldfish-account" that schule's profile reads after the locking database
+"schule" (system/etc/dconf/profile/schule). It lives in /run (gone at the
+next start; goldfish-reset-home makes it empty at boot). Only an id of the
+image's selection is taken: never a path or address.
+
+Each answer: {"result": "ok" | "error"}.
+"""
+
+import json
+import os
+import pwd
+import socket
+import struct
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_appearance as looks  # noqa: E402
+
+ALLOWED_USERS = ("schule", "root")
+ACCOUNT_DB = "/run/goldfish/dconf/goldfish-account.d"     # /etc/dconf/db/goldfish-account links here
+
+
+def apply_wallpaper(wallpaper):
+    """WALLPAPER (an id of the selection) as the database goldfish-account,
+    or none: the device's wallpaper again. "dconf update" replaces the
+    file, marks the old one invalid and tells the running programs, which
+    change at once."""
+    path = looks.wallpaper_file(wallpaper) if isinstance(wallpaper, str) and wallpaper != "school" else None
+    text = "# The wallpaper of the person signed in to Meine Dateien (goldfish-account-wallpaper).\n"
+    if path:
+        uri = "file://" + path
+        text += f"[org/gnome/desktop/background]\npicture-uri='{uri}'\npicture-uri-dark='{uri}'\n"
+    os.makedirs(ACCOUNT_DB, mode=0o755, exist_ok=True)
+    keyfile = os.path.join(ACCOUNT_DB, "50-account")
+    try:
+        with open(keyfile, encoding="utf-8") as f:
+            if f.read() == text and os.path.exists(os.path.dirname(ACCOUNT_DB) + "/goldfish-account"):
+                return True
+    except OSError:
+        pass
+    with open(keyfile + ".new", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(keyfile + ".new", 0o644)
+    os.replace(keyfile + ".new", keyfile)
+    result = subprocess.run(["dconf", "update", os.path.dirname(ACCOUNT_DB)], capture_output=True, text=True,
+                            check=False)
+    if result.returncode != 0:
+        print(f"wallpaper not applied: {result.stderr.strip()}", file=sys.stderr)
+        return False
+    return True
+
+
+def peer_allowed(connection):
+    _pid, uid, _gid = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
+                                                                struct.calcsize("3i")))
+    try:
+        return pwd.getpwuid(uid).pw_name in ALLOWED_USERS
+    except KeyError:
+        return False
+
+
+def main():
+    if sys.argv[1:] == ["--clear"]:   # for tests and the command line
+        return 0 if apply_wallpaper(None) else 1
+    connection = socket.socket(fileno=0)   # the connection systemd accepted (Accept=yes)
+    if not peer_allowed(connection):
+        return 1
+    stream = connection.makefile("rw", encoding="utf-8")
+    for line in stream:
+        if len(line) > 1024:
+            answer = {"result": "error"}
+        else:
+            try:
+                request = json.loads(line)
+                ok = isinstance(request, dict) and apply_wallpaper(request.get("wallpaper"))
+                answer = {"result": "ok" if ok else "error"}
+            except (ValueError, OSError) as error:
+                print(f"bad request: {error}", file=sys.stderr)
+                answer = {"result": "error"}
+        stream.write(json.dumps(answer) + "\n")
+        stream.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

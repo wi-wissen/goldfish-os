@@ -48,5 +48,5 @@ bash /ctx/build/88-layouts.sh
 # A new unit of system/ and the one program of classroom/ that reads the
 # school key (the image build enables and installs them in 30-system.sh and
 # classroom/install.sh).
-systemctl enable goldfish-secrets.service
+systemctl enable goldfish-secrets.service goldfish-account-wallpaper.socket
 install -m 0755 /ctx/classroom/goldfish-classroom-prepare /usr/libexec/goldfish-classroom/goldfish-classroom-prepare

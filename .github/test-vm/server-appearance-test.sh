@@ -18,21 +18,29 @@
 #      Zeiger; GNOME Settings offers no wallpaper of GNOME or Fedora
 #   2. the four values changed (in the window: wallpaper, accent colour,
 #      style; in GNOME Settings' way, gsettings: the pointer speeds) apply at
-#      once and are stored with the account on the server; the window has
+#      once and are stored in .goldfish.json in the person's own folder on
+#      the server (written through the drive, owned by the account); the window has
 #      its own icon in the taskbar (GNOME Settings', not Meine Dateien's),
 #      also in Alt+Tab and the overview (screenshots)
 #   3. "Abmelden": the school's defaults again (the wallpaper database empty)
 #   4. the same person signed in on the second device gets the values there
-#   5. another account neither reads nor changes them; the server refuses
-#      unknown keys and values; nothing of it is in the session of schule
+#   5. hostile files (a path or address as wallpaper, wrong types, too
+#      large, not JSON, a link to another account's file) change nothing and
+#      are not rewritten; the server keeps no appearance (no endpoint, no
+#      value in its store)
+#   5b. a read-only share (below the free-space limit): a change applies in
+#      the session but is not saved, the window keeps working, the next
+#      sign-in has the file's values
+#   5c. a drive of netdrives.json marked "personal": true (the same share,
+#      as a foreign server) keeps Darstellung; not marked: no "Darstellung"
 #   6. a restart of the device clears everything
 #   7. desktop.json "appearance" from the school server is the device's
 #      default from the next start; a person's own wins while signed in,
 #      Abmelden brings the default back; Device setup's page Desktop has the
 #      pickers of Darstellung, the page Lesezeichen the bookmarks, and
 #      "Übernehmen" sits in the header bar (screenshots)
-#   after stage S7: the values are still with the account on the server
-#   that took the backup over (r14-01)
+#   after stage S7: the file is back in the own folder on the server that
+#   took the backup over (r14-01), as part of the files
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 look_bus="--session --dest io.github.wi_wissen.GoldfishOS.NetDrives --object-path /io/github/wi_wissen/GoldfishOS/NetDrives"
@@ -61,9 +69,17 @@ look_now() { # VM
         \"\$(gsettings get org.gnome.desktop.peripherals.touchpad speed)\" \
         \"\$(gsettings get org.gnome.desktop.background picture-uri | tr -d \"'\")\""
 }
-# The values on the server, with the account (the store itself).
+# The values in the file on the person's own folder on the server ({} without one).
+look_file() { echo "/var/srv/goldfish/eigene/$1/.goldfish.json"; }
 look_stored() { # VM USERNAME
-    vm_root "$1" "jq -c --arg u '$2' '.accounts[] | select(.username == \$u) | .appearance // {}' /var/lib/goldfish-server/accounts.json"
+    vm_root "$1" "jq -c . $(look_file "$2") 2> /dev/null || echo '{}'"
+}
+# Puts CONTENT (from stdin) as the file of USERNAME on the server, owned by
+# the account like a file written over SMB.
+look_put() { # USERNAME
+    local dir=/var/srv/goldfish/eigene/$1
+    base64 -w0 | { read -r data; vm_root server "rm -f $(look_file "$1") && base64 -d <<< '${data}' > $(look_file "$1") &&
+        chown --reference=${dir} $(look_file "$1") && chmod 0600 $(look_file "$1")"; }
 }
 look_press() { # VM KEYS...
     local vm=$1 key
@@ -154,7 +170,7 @@ start, end = runs(middle, pixels[x, y + 28])[n - 1]
 print((start + end) // 2, middle)
 EOF
 }
-look_sign_in() { # VM USERNAME PASSWORD TAG: through the window of Meine Dateien
+look_sign_in() { # VM USERNAME PASSWORD TAG [SERVICE]: through the window of Meine Dateien
     local vm=$1 since journal
     look_schule "$vm" "gdbus call ${look_bus} --method ${look_iface}.ShowSignIn" > /dev/null 2>&1 || {
         vm_root "$vm" "systemctl --user --machine=schule@.host restart goldfish-netdrives.service"
@@ -162,6 +178,9 @@ look_sign_in() { # VM USERNAME PASSWORD TAG: through the window of Meine Dateien
         look_schule "$vm" "gdbus call ${look_bus} --method ${look_iface}.ShowSignIn" > /dev/null 2>&1 || true
     }
     sleep 6
+    if [ -n "${5:-}" ]; then
+        look_click_text "$vm" "$5" "look-$4-services.png" 0 0 1920 1040 || fail "the window offers no service $5 (look-$4-services.png)"
+    fi
     look_click_text "$vm" Benutzername "look-$4-window.png" 0 0 1920 1040 ||
         echo "the label 'Benutzername' was not read on look-$4-window.png; typing into the field with the focus"
     since=$(vm_ssh "$vm" date +%s)
@@ -171,14 +190,21 @@ look_sign_in() { # VM USERNAME PASSWORD TAG: through the window of Meine Dateien
     look_press "$vm" ret
     for _ in $(seq 40); do
         journal=$(vm_root "$vm" "journalctl --no-pager -o cat --since=@${since} _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true)
-        grep -q "signed in to Schulserver" <<< "$journal" && break
+        grep -q "signed in to ${5:-Schulserver}" <<< "$journal" && break
         sleep 2
     done
     echo "$journal" > "$artifacts/look-$4-journal.txt"
-    grep -q "signed in to Schulserver" <<< "$journal" || {
+    grep -q "signed in to ${5:-Schulserver}" <<< "$journal" || {
         look_shot "$vm" "look-$4-failed.png"
         fail "$2 could not sign in on ${vm} (look-$4-journal.txt, look-$4-failed.png)"
     }
+    # The file on the own drive is read after the sign-in.
+    for _ in $(seq 15); do
+        grep -q "appearance applied" <<< "$journal" && break
+        sleep 1
+        journal=$(vm_root "$vm" "journalctl --no-pager -o cat --since=@${since} _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true)
+    done
+    echo "$journal" > "$artifacts/look-$4-journal.txt"
     sleep 3
 }
 look_sign_out() { # VM
@@ -258,7 +284,9 @@ for who in lena:pupil tom:teacher; do
 $(jq -nc --arg p "${look_pw[$first]}" '{command: "set_password", new_password: $p}')
 {\"command\": \"signout\"}")
     [ "$(sed -n 2p <<< "$answers" | jq -r .result)" = ok ] || fail "${first}.look could not set an own password"
-    sed -n 2p <<< "$answers" | jq -e '.appearance == {}' > /dev/null || fail "a new account has an appearance ($(sed -n 2p <<< "$answers" | jq -c .appearance))"
+    sed -n 2p <<< "$answers" | jq -e 'has("appearance") | not' > /dev/null || fail "the server still gives an appearance at the sign-in"
+    sed -n 2p <<< "$answers" | jq -e '[.drives[] | select(.personal == true) | .url] == ["smb://'"${ip[server]}"'/'"${first}"'.look"]' > /dev/null ||
+        fail "the own folder of ${first}.look is not the only drive marked personal ($(sed -n 2p <<< "$answers" | jq -c .drives))"
 done
 defaults_device=$(look_now device)
 defaults_second=$(look_now second)
@@ -319,7 +347,12 @@ for _ in $(seq 20); do
 done
 look_stored server lena.look > "$artifacts/look-2-stored.json"
 [ "$(jq -S -c . "$artifacts/look-2-stored.json")" = "$(jq -S -c . <<< "$want")" ] ||
-    fail "the server did not store ${want} with lena.look (look-2-stored.json)"
+    fail "${want} is not in lena.look's .goldfish.json on the server (look-2-stored.json)"
+vm_root server "stat -c '%U %a' $(look_file lena.look)" > "$artifacts/look-2-owner.txt"
+[ "$(cat "$artifacts/look-2-owner.txt")" = "$(vm_root server "stat -c '%U' /var/srv/goldfish/eigene/lena.look") 600" ] ||
+    fail "the file is not lena.look's own with mode 600 (look-2-owner.txt)"
+vm_root server "jq -e '.accounts[] | select(has(\"appearance\"))' /var/lib/goldfish-server/accounts.json" > /dev/null 2>&1 &&
+    fail "the server's store still keeps an appearance"
 now=$(look_now device)
 echo "$now" > "$artifacts/look-2-device.json"
 jq -e --arg w "file:///usr/share/backgrounds/goldfish/$(jq -r '.[0].file' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")" \
@@ -357,7 +390,7 @@ sleep 2
 screenshot device look-overview.png
 look_schule device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
 vm_root device "systemctl --user --machine=schule@.host stop look-settings" > /dev/null 2>&1 || true
-pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are stored with the account on the server (look-2-stored.json); schule still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png); the window has GNOME Settings' icon in the taskbar (look-2-icon.txt), Alt+Tab (look-alt-tab.png) and the overview (look-overview.png)"
+pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are written to .goldfish.json in lena.look's own folder, hers with mode 600 (look-2-stored.json, look-2-owner.txt), not to the server's store; schule still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png); the window has GNOME Settings' icon in the taskbar (look-2-icon.txt), Alt+Tab (look-alt-tab.png) and the overview (look-overview.png)"
 
 # --- 3. Abmelden -------------------------------------------------------------------------------
 
@@ -387,35 +420,108 @@ look_sign_out second
 [ "$(jq -S -c . <<< "$(look_now second)")" = "$(jq -S -c . <<< "$defaults_second")" ] || fail "after Abmelden the second device does not show its defaults"
 pass "lena.look signed in on r12-03 gets her style, accent colour, wallpaper and pointer speeds there (look-4-second.json, look-second-device.png); Abmelden brings back the defaults"
 
-# --- 5. Only the own account; refused values ---------------------------------------------------
+# --- 5. Hostile files -------------------------------------------------------------------
 
-log "Look check 5: no other account, no unknown values"
-lena_id=$(look_admin server '{"command": "accounts"}' | jq -r '.accounts[] | select(.username == "lena.look") | .id')
-lena_before=$(look_stored server lena.look)
-look_helper device "$(jq -nc --arg p "${look_pw[tom]}" '{command: "signin", username: "tom.look", password: $p}')" |
-    jq -e '.result == "ok" and .appearance == {}' > /dev/null || fail "tom.look could not sign in, or got an appearance"
-answer=$(look_api /v1/account/appearance "$(jq -nc --arg id "$lena_id" '{account: $id, username: "lena.look", appearance: {accent: "red"}}')")
-echo "$answer" > "$artifacts/look-5-other.json"
-jq -e '.status == 200 and .answer.appearance == {accent: "red"}' <<< "$answer" > /dev/null || fail "tom.look's request did not change tom.look's own appearance (look-5-other.json)"
-[ "$(look_stored server lena.look)" = "$lena_before" ] || fail "tom.look's request changed lena.look's appearance (look-5-other.json)"
-[ "$(look_stored server tom.look)" = '{"accent":"red"}' ] || fail "tom.look's appearance was not stored"
-: > "$artifacts/look-5-refused.txt"
-for bad in '{"font": "big"}' '{"wallpaper": "../../etc/passwd"}' '{"wallpaper": "own.jpg"}' '{"mouse_speed": 3}' \
-    '{"style": "blue"}' '{"accent": "black"}' '{"touchpad_speed": "0.2"}'; do
-    answer=$(look_api /v1/account/appearance "{\"appearance\": ${bad}}")
-    echo "${bad}: ${answer}" >> "$artifacts/look-5-refused.txt"
-    [ "$(jq -r .status <<< "$answer")" = 400 ] || fail "the server did not refuse ${bad} (look-5-refused.txt)"
+log "Look check 5: hostile files change nothing"
+look_good=$(look_stored server lena.look)
+echo "$look_good" > "$artifacts/look-5-good.json"
+[ "$(look_api /v1/account/appearance '{"appearance": {"accent": "red"}}' | jq -r .status)" != 200 ] ||
+    fail "the server still answers /v1/account/appearance"
+look_put tom.look <<< '{"style": "dark", "accent": "red"}'
+second_file=$(jq -r '.[1].file' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")
+: > "$artifacts/look-5-hostile.txt"
+for case in path url types large json link; do
+    case "$case" in
+        path) printf '{"wallpaper": "/usr/share/backgrounds/goldfish/%s", "font": "big"}' "$second_file" | look_put lena.look ;;
+        url) printf '{"wallpaper": "https://example.org/x.jpg"}' | look_put lena.look ;;
+        types) printf '{"style": 1, "accent": ["red"], "wallpaper": {"id": "beach"}, "mouse_speed": "0.5", "touchpad_speed": true}' | look_put lena.look ;;
+        large) { printf '{"style": "dark", "accent": "red", "x": "'; head -c 6000 /dev/zero | tr '\0' a; printf '"}'; } | look_put lena.look ;;
+        json) printf 'style: dark\naccent = red\n' | look_put lena.look ;;
+        link) vm_root server "rm -f $(look_file lena.look) && ln -s ../tom.look/.goldfish.json $(look_file lena.look)" ;;
+    esac
+    before=$(vm_root server "sha256sum < $(look_file lena.look) 2> /dev/null; readlink $(look_file lena.look) || true")
+    look_sign_in device lena.look "${look_pw[lena]}" "lena-hostile-${case}"
+    now=$(look_now device)
+    echo "${case}: ${now}" >> "$artifacts/look-5-hostile.txt"
+    [ "$(jq -S -c . <<< "$now")" = "$(jq -S -c . <<< "$defaults_device")" ] ||
+        fail "the hostile file (${case}) changed the session of schule (look-5-hostile.txt)"
+    vm_root device "grep -q picture-uri /run/goldfish/dconf/goldfish-account.d/50-account" &&
+        fail "the hostile file (${case}) set a wallpaper"
+    look_schule device "gdbus call ${look_bus} --method ${look_iface}.GetState" | grep -q "'appearance-label': <'Darstellung'>" ||
+        fail "with the hostile file (${case}) the menu offers no Darstellung"
+    look_sign_out device
+    [ "$(vm_root server "sha256sum < $(look_file lena.look) 2> /dev/null; readlink $(look_file lena.look) || true")" = "$before" ] ||
+        fail "the hostile file (${case}) was rewritten without a change"
 done
-look_helper device '{"command": "appearance", "appearance": {"font": "big"}}' | jq -e '.result == "refused"' > /dev/null ||
-    fail "the sign-in helper did not report the refusal"
-[ "$(look_stored server tom.look)" = '{"accent":"red"}' ] || fail "a refused request changed the stored appearance"
-answer=$(look_api /v1/account/appearance '{"session": "", "appearance": {"accent": "red"}}')
-[ "$(jq -r .status <<< "$answer")" = 401 ] || fail "the server answered a request without a session ($answer)"
-answer=$(look_api /v1/account/appearance '{"session": "ausgedacht", "appearance": {"accent": "red"}}')
-[ "$(jq -r .status <<< "$answer")" = 401 ] || fail "the server answered a request with a made-up session ($answer)"
-look_helper device '{"command": "signout"}' > /dev/null
-vm_root device "runuser -u schule -- cat /run/goldfish/server-session.json" > /dev/null 2>&1 && fail "schule can read the person's session"
-pass "a session changes only its own account: tom.look's request naming lena.look changed tom.look's, lena.look's stayed $(jq -c . <<< "$lena_before") (look-5-other.json); the server refuses unknown keys and values (400, look-5-refused.txt) and requests without or with a made-up session (401); schule cannot read the session"
+vm_root server "rm -f $(look_file lena.look) $(look_file tom.look)"
+look_put lena.look <<< "$look_good"
+pass "hostile files in lena.look's own folder change nothing (look-5-hostile.txt): a path and an address as wallpaper, wrong types, 6 kB, not JSON, a link to tom.look's file; each signs in with the device's defaults, no wallpaper, Darstellung still offered, the file untouched; the server answers no appearance requests and keeps none"
+
+# --- 5b. A read-only share ----------------------------------------------------------------
+
+log "Look check 5b: the server's shares read-only below the free-space limit"
+look_sign_in device lena.look "${look_pw[lena]}" lena-full
+free=$(vm_ssh server "df -B1 --output=avail /var/srv/goldfish | tail -n 1")
+vm_root server "fallocate -l $((free - 4 * 1024 ** 3)) /var/lib/goldfish-look-filler"
+for _ in $(seq 30); do [ "$(look_admin server '{"command": "status"}' | jq -r .read_only)" = true ] && break; sleep 3; done
+[ "$(look_admin server '{"command": "status"}' | jq -r .read_only)" = true ] || fail "the server did not notice that less than 5 GiB are free"
+look_schule device "gsettings set org.gnome.desktop.interface accent-color red"
+sleep 5
+[ "$(look_now device | jq -r .accent)" = red ] || fail "on a read-only share the change does not apply in the session"
+[ "$(look_stored server lena.look | jq -S -c .)" = "$(jq -S -c . <<< "$look_good")" ] ||
+    fail "the file changed although the share is read-only"
+look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+sleep 4
+look_shot device look-full-window.png
+python3 "$here/netdrives-tool.py" text "$artifacts/look-full-window.png" Akzentfarbe > /dev/null ||
+    fail "the window Darstellung does not open on a read-only share (look-full-window.png)"
+vm_root device "journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=goldfish-netdrives.service | tail -n 20" > "$artifacts/look-5b-journal.txt"
+grep -q "not written" "$artifacts/look-5b-journal.txt" || fail "the failed write is not in the journal (look-5b-journal.txt)"
+look_sign_out device
+vm_root server "rm -f /var/lib/goldfish-look-filler"
+for _ in $(seq 30); do [ "$(look_admin server '{"command": "status"}' | jq -r .read_only)" = false ] && break; sleep 3; done
+look_sign_in device lena.look "${look_pw[lena]}" lena-after-full
+[ "$(look_now device | jq -r .accent)" = "$(jq -r .accent <<< "$look_good")" ] || fail "after the read-only time the next sign-in does not have the file's accent colour"
+look_sign_out device
+pass "below the free-space limit (shares read-only) a change applies in the session but is not saved (only in the journal, look-5b-journal.txt); the window still opens (look-full-window.png); the next sign-in has the file's values"
+
+# --- 5c. A drive of netdrives.json marked personal ----------------------------------------
+
+log "Look check 5c: a drive of netdrives.json marked personal; not marked: no Darstellung"
+look_netdrives() { # PERSONAL(true|false): the server's share as a foreign SMB service
+    jq -nc --arg u "smb://${ip[server]}/{user}" --argjson p "$1" '{version: 1, services: [{name: "Fremdserver", drives: [{name: "Privat", url: $u, personal: $p}]}]}' |
+        vm_ssh device "cat > /tmp/look-netdrives.json"
+    vm_root device "rm -rf /root/look-nd && install -d -m 0700 /root/look-nd && install -m 0600 /tmp/look-netdrives.json /root/look-nd/netdrives.json &&
+        rm /tmp/look-netdrives.json && /usr/libexec/goldfish/goldfish-apply-setup --package /root/look-nd netdrives; rm -rf /root/look-nd" >> "$artifacts/look-5c-setup.txt" 2>&1 ||
+        fail "netdrives.json with \"personal\": $1 was refused (look-5c-setup.txt)"
+    vm_root device "systemctl --user --machine=schule@.host restart goldfish-netdrives.service"
+    sleep 5
+}
+vm_root device "rm -rf /root/look-nd-saved && if [ -f /etc/goldfish/config/netdrives.json ]; then install -d -m 0700 /root/look-nd-saved &&
+    cp /etc/goldfish/config/netdrives.json /root/look-nd-saved/; fi"
+look_netdrives true
+look_sign_in device lena.look "${look_pw[lena]}" lena-foreign Fremdserver
+now=$(look_now device)
+echo "$now" > "$artifacts/look-5c-foreign.json"
+jq -e --argjson g "$look_good" '.accent == $g.accent and .style == "prefer-dark"' <<< "$now" > /dev/null ||
+    fail "signed in through the marked drive of netdrives.json, the session does not have lena.look's values (look-5c-foreign.json)"
+look_schule device "gsettings set org.gnome.desktop.interface accent-color pink"
+for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .accent)" = pink ] && break; sleep 2; done
+[ "$(look_stored server lena.look | jq -r .accent)" = pink ] || fail "a change through the marked drive of netdrives.json is not saved"
+look_sign_out device
+look_put lena.look <<< "$look_good"
+look_netdrives false
+look_sign_in device lena.look "${look_pw[lena]}" lena-unmarked Fremdserver
+look_schule device "gdbus call ${look_bus} --method ${look_iface}.GetState" > "$artifacts/look-5c-unmarked.txt"
+grep -q "'appearance-label': <''>" "$artifacts/look-5c-unmarked.txt" || fail "without a personal drive the menu offers Darstellung (look-5c-unmarked.txt)"
+[ "$(jq -S -c . <<< "$(look_now device)")" = "$(jq -S -c . <<< "$defaults_device")" ] || fail "without a personal drive the session does not have the device's defaults"
+look_sign_out device
+vm_root device "if [ -f /root/look-nd-saved/netdrives.json ]; then /usr/libexec/goldfish/goldfish-apply-setup --package /root/look-nd-saved netdrives
+    else /usr/libexec/goldfish/goldfish-apply-setup --reset netdrives; fi; rm -rf /root/look-nd-saved" >> "$artifacts/look-5c-setup.txt" 2>&1 ||
+    fail "netdrives.json could not be put back (look-5c-setup.txt)"
+vm_root device "systemctl --user --machine=schule@.host restart goldfish-netdrives.service"
+sleep 5
+pass "a drive of netdrives.json marked \"personal\": true (the same share as a foreign SMB service) reads and writes lena.look's .goldfish.json (look-5c-foreign.json); not marked: no Darstellung in the menu and the device's defaults (look-5c-unmarked.txt)"
 
 # --- 6. A restart clears everything -------------------------------------------------------------
 
@@ -538,9 +644,15 @@ look_restore_desktop device
 look_reboot device
 pass "desktop.json \"appearance\" (dark, green, ${second_id}) came from the school server and applies from the start (look-7-default.json, look-7-default.png); lena.look's own wins while she is signed in, Abmelden brings the device's default back (look-7-signed-in.json, look-7-signed-out.json); the selection's credits are in the image; Device setup's page Desktop has Anordnung, Stil, Akzentfarbe, Hintergrund and Zeiger and Übernehmen in the header bar (look-setup-desktop.png, dark: look-setup-desktop-dark.png), the page Lesezeichen the two bookmarks without the sentence (look-setup-bookmarks.png; page Gerät: look-setup-device.png)"
 
+# Before stage S7: the file as the backup will find it.
+look_backed_up=$(look_stored server lena.look)
 look_after_restore() {
-    log "Look check 7: the appearance is kept by backup and restore"
-    [ "$(look_stored fresh lena.look | jq -S -c .)" = "$(jq -S -c . <<< "$want")" ] ||
-        fail "r14-01 does not hold lena.look's appearance after the restore ($(look_stored fresh lena.look))"
-    pass "backup and restore keep the appearance: r14-01 holds lena.look's $(jq -c . <<< "$want")"
+    log "Look check 8: .goldfish.json is backed up and restored with the files"
+    local restored
+    restored=$(fresh_root "jq -c . $(look_file lena.look) 2> /dev/null || echo '{}'")
+    [ "$(jq -S -c . <<< "$restored")" = "$(jq -S -c . <<< "$look_backed_up")" ] ||
+        fail "r14-01 does not have lena.look's .goldfish.json after the restore (${restored})"
+    [ "$(fresh_root "stat -c '%U %a' $(look_file lena.look)")" = "$(fresh_root "stat -c '%U' /var/srv/goldfish/eigene/lena.look") 600" ] ||
+        fail "the restored .goldfish.json is not lena.look's own with mode 600"
+    pass "backup and restore keep the appearance as a file: r14-01 has lena.look's .goldfish.json $(jq -c . <<< "$restored") in her own folder"
 }

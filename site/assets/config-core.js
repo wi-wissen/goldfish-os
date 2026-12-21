@@ -906,7 +906,7 @@ var GoldfishCore = (function () {
       c.add(root, (root.length ? '"services"' : "the list") + " is empty (leave the file out for no network drives).",
         (root.length ? '"services"' : "die Liste") + " ist leer (ohne Netzlaufwerke die Datei weglassen).");
     }
-    var names = [];
+    var names = [], personal = [];
     data.forEach(function (service, index) {
       var path = root.concat([index]);
       if (!c.isType(path, service, "dict")) return;
@@ -930,11 +930,17 @@ var GoldfishCore = (function () {
       drives.forEach(function (drive, number) {
         var dpath = path.concat(["drives", number]);
         if (!c.isType(dpath, drive, "dict")) return;
-        c.keys(dpath, drive, ["name", "url"], ["name", "url"]);
+        c.keys(dpath, drive, ["name", "url", "personal"], ["name", "url"]);
         c.text(dpath, drive, "name");
         var url = c.text(dpath, drive, "url");
         if (url !== null) checkNetdriveUrl(c, dpath.concat(["url"]), url);
+        if (drive.has("personal") && c.isType(dpath.concat(["personal"]), drive.get("personal"), "bool") &&
+            drive.get("personal") === true) personal.push(dpath);
       });
+    });
+    personal.slice(1).forEach(function (dpath) {
+      c.add(dpath.concat(["personal"]), 'only one drive can be the personal one ("personal": true).',
+        'nur ein Laufwerk kann das persönliche sein ("personal": true).');
     });
   }
 

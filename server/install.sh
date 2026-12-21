@@ -40,14 +40,10 @@ for program in goldfish-server goldfish-server-client goldfish-server-admin gold
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
 for module in goldfish_server goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_server_ui \
-    goldfish_bestschule goldfish_appearance; do
+    goldfish_bestschule; do
     install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
 done
-# The window "Darstellung" has its own application id, name and icon.
-install -D -m 0644 "$src/io.github.wi_wissen.GoldfishOS.Appearance.desktop" \
-    /usr/share/applications/io.github.wi_wissen.GoldfishOS.Appearance.desktop
-desktop-file-validate /usr/share/applications/io.github.wi_wissen.GoldfishOS.Appearance.desktop
 # The teacher permission and power (stage S5) build on the classroom
 # management (classroom/, installed before by build/86-classroom.sh); an
 # image without it has neither.
@@ -78,9 +74,6 @@ fi
 # (its licence is in server/words/LICENSE.md).
 install -D -m 0644 "$src/words/nouns-de.txt" /usr/share/goldfish-server/nouns-de.txt
 test "$(grep -c -E '^[A-Z][a-z]{3,7}$' /usr/share/goldfish-server/nouns-de.txt)" -ge 1000
-# Darstellung chooses from the wallpaper selection of every image
-# (build/install-wallpapers.py, called by build/50-desktop.sh).
-test -s /usr/share/backgrounds/goldfish/wallpapers.json
 # libcrypt for the admin password check (yescrypt hashes of /etc/shadow).
 # shellcheck disable=SC2016 # Python code, not shell
 python3 -c 'import ctypes, ctypes.util; c = ctypes.CDLL(ctypes.util.find_library("crypt"))

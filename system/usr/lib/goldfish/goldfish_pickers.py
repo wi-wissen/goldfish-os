@@ -1,4 +1,4 @@
-"""Visual pickers shared by the window "Darstellung" (server/goldfish_appearance.py)
+"""Visual pickers shared by the window "Darstellung" (goldfish_appearance.py)
 and the page Desktop of Device setup (goldfish-device-setup): preview cards
 with a radio button below (style, layout), round accent colour buttons,
 wallpaper thumbnails and pointer speed sliders.

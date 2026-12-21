@@ -29,7 +29,8 @@ admin password hash, no school key.
     Rooms          this device's room, the rooms of rooms.json and read-only
                    the printers this device gets (or automatic
                    search without rooms.json)
-    Network drives the services and drives of netdrives.json       read-only
+    Network drives the services and drives of netdrives.json; which   read-only,
+                   drive is the personal one (switch Persönlich)   except that
     Server         the school server role (device.json "server"),  role editable,
                    its code, on the school server the switch       pairing,
                    "Einstellungen verteilen", the school's update  server
@@ -1104,14 +1105,32 @@ class SetupWindow(Adw.ApplicationWindow):
             box.add(self.reset_row("netdrives"))
             page.add(box)
             return page
-        for service in self.netdrives:
+        # Each drive with a switch "Persönlich": the person's own drive,
+        # which keeps their Darstellung (.goldfish.json). At most one.
+        self.personal_switches = []
+        for number, service in enumerate(self.netdrives):
             description = (tr("Domain {}", "Domäne {}").format(service["domain"]) if service.get("domain") else "")
             box = group(title=service.get("name", "?"), description=description)
-            for drive in service.get("drives", []):
-                box.add(self.info_row(drive.get("name", "?"), drive.get("url", "")))
+            for index, drive in enumerate(service.get("drives", [])):
+                row = self.info_row(drive.get("name", "?"), drive.get("url", ""))
+                switch = Gtk.Switch(active=drive.get("personal") is True, valign=Gtk.Align.CENTER,
+                                    tooltip_text=tr("Personal drive", "Persönliches Laufwerk"))
+                label = Gtk.Label(label=tr("Personal", "Persönlich"))
+                label.add_css_class("dim-label")
+                row.add_suffix(label)
+                row.add_suffix(switch)
+                switch.connect("notify::active", self.on_personal_switch)
+                self.personal_switches.append((number, index, switch))
+                box.add(row)
             page.add(box)
         self.add_reset(page, "netdrives")
         return page
+
+    def on_personal_switch(self, switch, _param):
+        if switch.get_active():
+            for _number, _index, other in self.personal_switches:
+                if other is not switch and other.get_active():
+                    other.set_active(False)
 
     def server_page(self):
         page = Adw.PreferencesPage()
@@ -1642,6 +1661,14 @@ class SetupWindow(Adw.ApplicationWindow):
             desktop.pop("appearance", None)
         if desktop != (dict(self.desktop) or {"version": 1}):
             package["desktop"] = desktop
+        if any(sw.get_active() != (self.netdrives[n]["drives"][i].get("personal") is True)
+               for n, i, sw in getattr(self, "personal_switches", [])):
+            services = json.loads(json.dumps(self.netdrives))
+            for n, i, sw in self.personal_switches:
+                services[n]["drives"][i].pop("personal", None)
+                if sw.get_active():
+                    services[n]["drives"][i]["personal"] = True
+            package["netdrives"] = {"version": 1, "services": services}
         return package
 
     def on_apply(self, _button):

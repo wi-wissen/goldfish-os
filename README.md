@@ -215,21 +215,35 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   account. Five wrong passwords block an account on that device for five minutes (other
   devices are not affected); a password reset by a Lehrer:in or the Admin lifts the block
   at once and expires at midnight. *Passwort ändern* in the menu next to the
-  clock changes it. *Darstellung* in the same menu sets the person's style (light or
-  dark), accent colour, wallpaper (the school's or one of `config/wallpapers/`) and
-  mouse and touchpad speed. The server keeps these four with the account and gives
-  them to no other account; they apply at every sign-in on any device and at once when
-  changed (also in GNOME Settings, except the wallpaper), and *Abmelden* or a restart
-  brings back the device's settings (`desktop.json` `appearance`). Nothing else of a session is kept: this is no
-  roaming profile. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
+  clock changes it. The own folder is the personal drive (see *Darstellung* below).
+  A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
   only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
   logged in `/var/lib/goldfish-server/audit.log`. Below 5 GiB free space all shares
   become read-only until space is free again; there are no quotas. Files of a deleted
   account stay 30 days in `/var/srv/goldfish/eigene/`, then go. Opening a pupil's folder in the
   app is logged; teachers' folders cannot be opened.
+- **Darstellung.** While a person's own drive is mounted, the menu next to the clock
+  offers *Darstellung*: style (light or dark), accent colour, wallpaper (the device's or
+  one of `config/wallpapers/`) and mouse and touchpad speed. They are kept in one place
+  for every school: the file `.goldfish.json` in the root of that drive. With the
+  Goldfish school server that is the own folder (*Eigene*); with other servers it is the
+  drive marked `"personal": true` in `netdrives.json` (at most one). The values apply at
+  every sign-in on any device and at once when changed (also in GNOME Settings, except
+  the wallpaper); *Abmelden* or a restart brings back the device's settings
+  (`desktop.json` `appearance`). The file is the person's, so the device treats it as
+  hostile: at most 4 KiB of JSON, only the known keys, each value checked on its own
+  (the wallpaper only as the name of a picture of the selection, never a path or
+  address; speeds limited to -1 to 1), a link is not followed, anything else is
+  ignored and the device's default holds. It is read and written through the mounted
+  drive by the shared account, never by root. A drive that cannot be written (for
+  example the school server's shares below 5 GiB free) keeps a change only until
+  *Abmelden*; nothing else breaks. The file is backed up with the files. Without a
+  personal drive there is no *Darstellung*. Nothing else of a session is kept: this is
+  no roaming profile.
 - **Configuration.** `netdrives.json` of the [configuration package](#netdrivesjson)
   (keys and example there): on the installer stick, or later with the page *USB stick* of
-  *Device setup*, whose page *Network drives* shows the services. The device keeps it
+  *Device setup*, whose page *Network drives* shows the services and marks the personal
+  drive (*Persönlich*). The device keeps it
   as `/etc/goldfish/config/netdrives.json`, which the window reads. `dav://` is
   unencrypted, only for inside the school network. Without `domain` a user may type
   `DOMAIN\name` for `smb`. Two or three services are offered as buttons, more in a list.
@@ -1244,6 +1258,7 @@ drives. Without it: no network drives, and nothing of *Meine Dateien* starts or 
 | `services[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
 | `services[].drives[].name` | text | the drive's name | required |
 | `services[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
+| `services[].drives[].personal` | `true` or `false` | `true` marks the person's own drive, which keeps their *Darstellung* in `.goldfish.json` (at most one drive; the school server's own folder is marked by itself) | `false` |
 
 A `url` has no spaces (write `%20`), no user name before the server and no `?` or `#`;
 the services' names differ. A share name ending in `$` (`smb://server/{user}$`) is a
@@ -1259,7 +1274,7 @@ hidden Windows share, often a user's home folder shared under the user's name. T
       "name": "School server",
       "domain": "SCHOOL",
       "drives": [
-        { "name": "My files", "url": "smb://server.school.example/{user}$" },
+        { "name": "My files", "url": "smb://server.school.example/{user}$", "personal": true },
         { "name": "Shared", "url": "smb://server.school.example/shared" }
       ]
     },

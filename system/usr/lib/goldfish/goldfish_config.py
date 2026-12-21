@@ -601,14 +601,17 @@ def check_netdrives(c, obj):
 
 def check_netdrive_services(c, path, services):
     """The list of services [{"name", "domain" (optional), "drives":
-    [{"name", "url"}]}] at PATH. The rules are the same as the check of "My
-    files", so that a file accepted here is not refused there."""
+    [{"name", "url", "personal" (optional)}]}] at PATH. "personal": true
+    marks the person's own drive, which keeps their "Darstellung" (the file
+    .goldfish.json); at most one drive has it. The rules are the same as the
+    check of "My files", so that a file accepted here is not refused there."""
     if not services:
         where = '"services"' if path else "the list"
         where_de = '"services"' if path else "die Liste"
         c.add(path, f"{where} is empty (leave the file out for no network drives).",
               f"{where_de} ist leer (ohne Netzlaufwerke die Datei weglassen).")
     names = []
+    personal = []
     for index, service in enumerate(services):
         path_ = path + (index,)
         if not c.is_type(path_, service, dict):
@@ -632,11 +635,16 @@ def check_netdrive_services(c, path, services):
             dpath = path_ + ("drives", number)
             if not c.is_type(dpath, drive, dict):
                 continue
-            c.keys(dpath, drive, ("name", "url"), ("name", "url"))
+            c.keys(dpath, drive, ("name", "url", "personal"), ("name", "url"))
             c.text(dpath, drive, "name")
             url = c.text(dpath, drive, "url")
             if url is not None:
                 check_netdrive_url(c, dpath + ("url",), url)
+            if "personal" in drive and c.is_type(dpath + ("personal",), drive["personal"], bool) and drive["personal"]:
+                personal.append(dpath)
+    for dpath in personal[1:]:
+        c.add(dpath + ("personal",), "only one drive can be the personal one (\"personal\": true).",
+              "nur ein Laufwerk kann das persönliche sein (\"personal\": true).")
 
 
 def netdrive_services(data):

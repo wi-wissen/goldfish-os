@@ -123,6 +123,7 @@
           <p><strong>Das <code>$</code> am Ende</strong> gehört zum Namen der Freigabe. Auf einem Windows-Dateiserver ist eine Freigabe mit <code>$</code> am Ende versteckt. Sie erscheint nicht in der Liste des Servers, öffnet sich aber über ihren genauen Namen. Home-Laufwerke sind oft so unter dem Benutzernamen freigegeben. Meldet sich anna.muster an, wird aus <code>smb://server.schule.example/{user}$</code> die Adresse <code>smb://server.schule.example/anna.muster$</code>. Liegen alle Home-Laufwerke in einer versteckten Freigabe, zum Beispiel <code>home$</code>, lautet die Adresse <code>smb://server.schule.example/home$/{user}</code>.</p>
           <p><strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>. Der Benutzername ist die LernSax-E-Mail-Adresse. Löschen über WebDAV ist in LernSax zunächst ausgeschaltet. Es lässt sich in den Einstellungen jeder Dateiablage erlauben.</p>
           <p><strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Konten mit Zwei-Faktor-Anmeldung brauchen ein App-Passwort (Nextcloud: <em>Einstellungen, Sicherheit, Geräte &amp; Sitzungen</em>).</p>
+          <p><strong>Persönliches Laufwerk.</strong> Das eigene Laufwerk mit <code>"personal": true</code> markieren. Dann bietet das Menü neben der Uhr nach der Anmeldung <em>Darstellung</em> an. Stil, Akzentfarbe, Hintergrundbild und Zeigergeschwindigkeit der Person liegen in der Datei <code>.goldfish.json</code> auf diesem Laufwerk und folgen ihr auf jedes Gerät.</p>
           <p><code>davs://</code> ist verschlüsselt. <code>dav://</code> ist es nicht und gehört nur ins Netzwerk der Schule.</p>
         </div>
       </div>
@@ -157,6 +158,7 @@
           <div><dt><code>services[].domain</code> <span class="type">Text</span></dt><dd>Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>). <span class="default">Voreinstellung: keine</span></dd></div>
           <div><dt><code>services[].drives[].name</code> <span class="type">Text</span></dt><dd>Name des Laufwerks. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>services[].drives[].url</code> <span class="type">Text</span></dt><dd><code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse. <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>services[].drives[].personal</code> <span class="type"><code>true</code> oder <code>false</code></span></dt><dd><code>true</code> markiert das eigene Laufwerk der Person. Dort liegt ihre <em>Darstellung</em> in der Datei <code>.goldfish.json</code>. Höchstens ein Laufwerk. Den eigenen Ordner des Schulservers markiert er selbst. <span class="default">Voreinstellung: <code>false</code></span></dd></div>
         </dl>
       </div>
     </section>
@@ -174,7 +176,7 @@
       &quot;name&quot;: &quot;School server&quot;,
       &quot;domain&quot;: &quot;SCHOOL&quot;,
       &quot;drives&quot;: [
-        { &quot;name&quot;: &quot;My files&quot;, &quot;url&quot;: &quot;smb://server.school.example/{user}$&quot; },
+        { &quot;name&quot;: &quot;My files&quot;, &quot;url&quot;: &quot;smb://server.school.example/{user}$&quot;, &quot;personal&quot;: true },
         { &quot;name&quot;: &quot;Shared&quot;, &quot;url&quot;: &quot;smb://server.school.example/shared&quot; }
       ]
     },

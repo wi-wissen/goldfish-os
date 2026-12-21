@@ -1,28 +1,35 @@
-"""Darstellung: the appearance of a person signed in to the school server
-(docs/SPEC.md, "Appearance of a signed-in person"). Used by Meine Dateien
+"""Darstellung: the appearance of a signed-in person (docs/SPEC.md,
+"Appearance of a signed-in person"). Used by Meine Dateien
 (netdrives/goldfish-netdrives) in the session of the shared account schule.
 
-Exactly four things, stored with the account on the server
-(goldfish_accounts.check_appearance) and nothing else:
+Exactly these values and nothing else (FIELDS; clean() is the one check of
+them, for the file and for every other caller):
 
     style       "light" | "dark"        org.gnome.desktop.interface color-scheme
     accent      GNOME's nine colours    org.gnome.desktop.interface accent-color
     wallpaper   "school" | an id of the selection in /usr/share/backgrounds/goldfish
     mouse_speed, touchpad_speed         org.gnome.desktop.peripherals.{mouse,touchpad} speed
 
-A key that is missing is the school's default. While a person is signed in,
-these values are theirs wherever they are changed: in the window
-"Darstellung", or in GNOME Settings for style, accent colour and the
-pointer speeds (Appearance gives the wallpaper no choice: schule cannot
-change it, config/dconf/schule.d/locks/). AccountAppearance applies
-style, accent colour and speeds in the session's own settings (the dconf
-user database, which the reset at boot deletes), notices every change of
-them and stores it on the server; the wallpaper is applied by the device's
-sign-in helper (server/goldfish-server-session) as a dconf system
-database. At the sign-out the four go back to the school's defaults.
+They are kept in one place for everyone: the file .goldfish.json in the
+root of the person's own network drive (FILE_NAME; the drive "Eigene" of
+the school server, or the drive marked "personal" in netdrives.json). Meine
+Dateien reads it through the mounted drive as schule, and writes it back
+there; the file is the person's, so it is hostile input (parse()). A key
+that is missing or not valid is the device's default.
+
+While a person is signed in, these values are theirs wherever they are
+changed: in the window "Darstellung", or in GNOME Settings for style,
+accent colour and the pointer speeds (Appearance gives the wallpaper no
+choice: schule cannot change it, config/dconf/schule.d/locks/).
+AccountAppearance applies style, accent colour and speeds in the session's
+own settings (the dconf user database, which the reset at boot deletes),
+notices every change of them and stores it; the wallpaper is applied by
+the root helper goldfish-account-wallpaper as a dconf system database. At
+the sign-out all go back to the device's defaults.
 """
 
 import json
+import math
 import os
 import sys
 
@@ -40,23 +47,103 @@ KEYS = [("style", "org.gnome.desktop.interface", "color-scheme"),
 SAVE_DELAY = 800   # ms after the last change (a slider sends many)
 
 
-def wallpapers():
+# The file on the person's own drive, and the most it may hold.
+FILE_NAME = ".goldfish.json"
+FILE_LIMIT = 4096
+STYLES = ("light", "dark")
+ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
+SPEEDS = ("mouse_speed", "touchpad_speed")
+FIELDS = ("style", "accent", "wallpaper") + SPEEDS
+
+
+def wallpapers(directory=WALLPAPER_DIR):
     """The selection of the image: [{"id", "file", "thumbnail", "name"}]."""
     try:
-        with open(os.path.join(WALLPAPER_DIR, "wallpapers.json"), encoding="utf-8") as f:
+        with open(os.path.join(directory, "wallpapers.json"), encoding="utf-8") as f:
             items = json.load(f)
         return [i for i in items if isinstance(i, dict) and {"id", "file", "thumbnail"} <= set(i)]
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return []
+
+
+def clean_field(field, value, ids):
+    """VALUE of FIELD if it is valid (a speed clamped to -1.0 .. 1.0), else
+    None. IDS: the wallpaper ids of the selection."""
+    if field == "style":
+        return value if value in STYLES else None
+    if field == "accent":
+        return value if value in ACCENTS else None
+    if field == "wallpaper":
+        return value if isinstance(value, str) and (value == "school" or value in ids) else None
+    if field in SPEEDS:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            return None
+        return round(min(1.0, max(-1.0, float(value))), 2)
+    return None
+
+
+def clean(values, ids=None):
+    """The valid values of VALUES (a dict), each key on its own: unknown
+    keys and values that are not valid are left out, so that the device's
+    default holds for them. IDS: the wallpaper ids (default: the image's)."""
+    if not isinstance(values, dict):
+        return {}
+    if ids is None:
+        ids = {item["id"] for item in wallpapers()}
+    result = {}
+    for field in FIELDS:
+        if field in values:
+            value = clean_field(field, values[field], ids)
+            if value is not None:
+                result[field] = value
+    return result
+
+
+def parse(data, ids=None):
+    """The values of the file's bytes DATA: at most FILE_LIMIT bytes of UTF-8
+    with one JSON object (duplicate keys refused), cleaned by clean(). {}
+    for anything else."""
+    if not isinstance(data, (bytes, bytearray)) or len(data) > FILE_LIMIT:
+        return {}
+
+    def pairs(items):
+        keys = [k for k, _v in items]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate key")
+        return dict(items)
+
+    def constant(_name):
+        raise ValueError("not JSON")   # NaN, Infinity
+    try:
+        values = json.loads(bytes(data).decode("utf-8"), object_pairs_hook=pairs, parse_constant=constant)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return {}
+    return clean(values, ids)
+
+
+def dump(values):
+    """The file's bytes for VALUES (already clean)."""
+    return (json.dumps({k: values[k] for k in FIELDS if k in values}, indent=1, ensure_ascii=False) + "\n").encode()
+
+
+def wallpaper_file(wallpaper, directory=WALLPAPER_DIR):
+    """The picture of a wallpaper id of the selection, or None ("school",
+    anything else)."""
+    for item in wallpapers(directory):
+        if item.get("id") == wallpaper and isinstance(item.get("file"), str):
+            path = os.path.join(directory, os.path.basename(item["file"]))
+            return path if os.path.isfile(path) else None
+    return None
 
 
 class AccountAppearance:
     """Style, accent colour and pointer speeds of the signed-in person in
-    the session's settings, and their changes stored on the server.
+    the session's settings, and their changes stored in the file.
 
-    SAVE(values, done) sends the whole appearance to the server through the
-    sign-in helper and calls DONE(answer); ON_ERROR(text) reports a failed
-    save; ON_CHANGE() tells an open window."""
+    SAVE(values, done) stores the whole appearance (the file on the own
+    drive, and the wallpaper through the root helper) and calls
+    DONE(answer); ON_ERROR(answer) reports a failed save; ON_CHANGE() tells
+    an open window."""
 
     def __init__(self, Gio, GLib, save, on_error=None, on_change=None):
         self.Gio, self.GLib = Gio, GLib
@@ -66,7 +153,7 @@ class AccountAppearance:
         for field, schema, key in KEYS:
             if source.lookup(schema, True) and source.lookup(schema, True).has_key(key):
                 self.settings[field] = (Gio.Settings.new(schema), key)
-        self.values = {}       # the person's appearance as the server keeps it
+        self.values = {}       # the person's appearance as the file keeps it
         self.effective = {}    # what the session shows now, per field
         self.handlers = []
         self.timer = 0
@@ -103,7 +190,7 @@ class AccountAppearance:
     # --- Sign-in and sign-out ---------------------------------------------------
 
     def start(self, values):
-        """At the sign-in: the school's defaults, then the person's values."""
+        """At the sign-in: the device's defaults, then the person's values."""
         self.stop()
         self.values = dict(values) if isinstance(values, dict) else {}
         for field, (settings, key) in self.settings.items():
@@ -119,7 +206,7 @@ class AccountAppearance:
         self.active = True
 
     def stop(self):
-        """At the sign-out: back to the school's defaults (a pending change
+        """At the sign-out: back to the device's defaults (a pending change
         is still stored)."""
         if self.timer:
             self.GLib.source_remove(self.timer)

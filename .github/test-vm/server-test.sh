@@ -47,10 +47,12 @@
 #   S5 1.-8. teacher permission and power (stage S5, a third VM as pupil
 #      device), see server-s5-test.sh
 #   Look 1.-8. Darstellung: style, accent colour, wallpaper and pointer
-#      speeds of a signed-in person, on both devices, after Abmelden and a
-#      restart, only for the own account, kept by backup and restore; the
-#      window's own icon; Device setup's page Desktop with its pickers, see
-#      server-appearance-test.sh
+#      speeds of a signed-in person in .goldfish.json on the own drive, on
+#      both devices, after Abmelden and a restart, hostile files, a
+#      read-only share, a drive of netdrives.json marked personal, kept by
+#      backup and restore with the files; the window's own icon; the
+#      device's default from desktop.json; Device setup's page Desktop with
+#      its pickers, see server-appearance-test.sh
 #   S7 1.-6. backup and restore with accounts, groups, settings and files
 #      on the new server r14-01, the device follows the change, see
 #      server-s7-test.sh
