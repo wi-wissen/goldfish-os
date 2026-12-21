@@ -31,7 +31,7 @@
 #      on the teacher PC the sending side serves nobody but the root helper
 #   5. the viewer ended by schule in full screen: the cover stays, the picture is back
 #   6. lock and showing together: the showing is seen, the lock is back afterwards
-#  6b. the four blocks stay in force while the screen is shown and after it
+#  6b. the five blocks stay in force while the screen is shown and after it
 #   7. Zeigen beenden from the teacher's taskbar: both devices are back on their own screens, nothing keeps running
 #   8. in a window: both devices show it; one pupil closes the window, the other keeps it
 #   9. one device from its tile; closing the app ends it
@@ -39,7 +39,7 @@
 #  11. data volume and the teacher PC's processor time with 1 and 16 viewers,
 #      still and scrolling (classroom/tests/show-probe.py)
 #  12. a restart of the teacher PC ends the showing on the devices
-#  13. the block Netzlaufwerke und LocalSend blocks LocalSend on the pupil
+#  13. the switch LocalSend blocks LocalSend on the pupil
 #      devices, the teacher PC plays the other device
 #      (classroom-localsend-checks.sh; run after check 6b)
 #
@@ -698,14 +698,14 @@ fi
 
 # --- 6b. Blocks and showing --------------------------------------------------------------
 
-# The four blocks and the showing are independent (docs/SPEC.md): a device
+# The five blocks and the showing are independent (docs/SPEC.md): a device
 # keeps its blocks while it shows the teacher's screen, and starting or
 # ending the showing switches none of them.
-log "check 6b: the four blocks while the screen is shown in full screen"
+log "check 6b: the five blocks while the screen is shown in full screen"
 blocks="InternetBlocked DrivesLocked LocalSendBlocked StorageBlocked MediaBlocked"
 block_files() { vm_ssh "$1" "test -e /run/polkit-1/rules.d/05-goldfish-classroom-storage.rules && test -e /run/udev/rules.d/72-goldfish-classroom-media.rules"; }
 ok=yes
-for key in internet drives storage media; do app_cmd "switch ${key} on"; sleep 2; done
+for key in internet drives localsend storage media; do app_cmd "switch ${key} on"; sleep 2; done
 for vm in pupil1 pupil2; do
     for property in $blocks; do wait_prop "$vm" "$property" "b true" 20 || ok="${property} is not true on ${vm} after the switch"; done
 done
@@ -722,17 +722,17 @@ for vm in pupil1 pupil2; do
     for property in $blocks; do [ "$(prop "$vm" "$property")" = "b true" ] || ok="${property} on ${vm} is $(prop "$vm" "$property") after the showing"; done
     block_files "$vm" || ok="the rules of the storage or media block are gone on ${vm} after the showing"
 done
-for key in internet drives storage media; do app_cmd "switch ${key} off"; sleep 2; done
+for key in internet drives localsend storage media; do app_cmd "switch ${key} off"; sleep 2; done
 for vm in pupil1 pupil2; do
     for property in $blocks; do wait_prop "$vm" "$property" "b false" 20 || ok="${property} is still true on ${vm} after the switch is off"; done
 done
 if [ "$ok" = yes ]; then
-    pass "check 6b: with all four blocks on, both devices show the teacher's screen in full screen; the blocks stay in force while it is shown and after Beenden, and end only with their switches (6b-blocked-shown-pupil1.png)"
+    pass "check 6b: with all five blocks on, both devices show the teacher's screen in full screen; the blocks stay in force while it is shown and after Beenden, and end only with their switches (6b-blocked-shown-pupil1.png)"
 else
     fail "check 6b: ${ok}"
 fi
 
-# --- 13. Netzlaufwerke und LocalSend -------------------------------------------------------
+# --- 13. LocalSend -------------------------------------------------------------------------
 
 # shellcheck source=classroom-localsend-checks.sh
 . "$here/classroom-localsend-checks.sh"

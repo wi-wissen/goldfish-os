@@ -10,7 +10,7 @@
 // accepts it only from the shared account and only while a controlling
 // device is connected (goldfish_classroom_controls.py).
 //
-// The blocks (Internet, Netzlaufwerke und LocalSend, USB-Sticks, Mediengeräte) are shown
+// The blocks (Internet, Netzlaufwerke, LocalSend, USB-Sticks, Mediengeräte) are shown
 // apart from that, as GNOME shows its own states: one white symbolic icon
 // per block that is on among the system indicators of the panel (network,
 // volume, power), with GNOME Shell's Quick Settings API (SystemIndicator,
@@ -48,16 +48,16 @@ export const SIGNS = [
     ['faster', tr('Faster, please', 'Bitte schneller')],
 ];
 const signIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-sign-${name}-symbolic`;
-// The blocks: key, properties of goldfish-classroomd (the block is on
-// while all of them are true: "drives" has two parts, the network drives
-// and LocalSend), icon, row in Quick Settings. Icons: Adwaita's offline network and Goldfish's own
+// The blocks: key, property of goldfish-classroomd, icon, row in Quick
+// Settings. Icons: Adwaita's offline network and Goldfish's own
 // struck-through symbols (icons/blocks/).
 const blockIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-${name}-symbolic`;
 const BLOCKS = [
-    ['internet', ['InternetBlocked'], 'network-offline-symbolic', tr('Internet blocked', 'Internet gesperrt')],
-    ['drives', ['DrivesLocked', 'LocalSendBlocked'], blockIcon('drives-locked'), tr('Network drives and LocalSend blocked', 'Netzlaufwerke und LocalSend gesperrt')],
-    ['storage', ['StorageBlocked'], blockIcon('storage-locked'), tr('USB sticks blocked', 'USB-Sticks gesperrt')],
-    ['media', ['MediaBlocked'], blockIcon('media-locked'), tr('Media devices blocked', 'Mediengeräte gesperrt')],
+    ['internet', 'InternetBlocked', 'network-offline-symbolic', tr('Internet blocked', 'Internet gesperrt')],
+    ['drives', 'DrivesLocked', blockIcon('drives-locked'), tr('Network drives locked', 'Netzlaufwerke gesperrt')],
+    ['localsend', 'LocalSendBlocked', blockIcon('localsend-locked'), tr('LocalSend blocked', 'LocalSend gesperrt')],
+    ['storage', 'StorageBlocked', blockIcon('storage-locked'), tr('USB sticks blocked', 'USB-Sticks gesperrt')],
+    ['media', 'MediaBlocked', blockIcon('media-locked'), tr('Media devices blocked', 'Mediengeräte gesperrt')],
 ];
 const N_COLUMNS = 2;    // the columns of the Quick Settings menu (quickSettings.js)
 
@@ -74,7 +74,7 @@ class GoldfishClassroomBlockIndicator extends SystemIndicator {
         this.name = 'goldfishClassroomBlocks';
         this._icons = {};
         this.rows = {};
-        for (const [key, _properties, icon, text] of BLOCKS) {
+        for (const [key, _property, icon, text] of BLOCKS) {
             this._icons[key] = this._addIndicator();
             this._icons[key].icon_name = icon;
             this._icons[key].visible = false;
@@ -120,8 +120,8 @@ export class Controls {
             return proxy.get_cached_property(name)?.unpack() ?? fallback;
         };
         const on = {};
-        for (const [key, properties] of BLOCKS)
-            on[key] = properties.every(property => get(property, false));
+        for (const [key, property] of BLOCKS)
+            on[key] = get(property, false);
         const any = BLOCKS.some(([key]) => on[key]);
         const sign = get('Sign', '');
 

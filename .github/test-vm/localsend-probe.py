@@ -22,7 +22,7 @@
 
     localsend-probe.py peer SECONDS [announce]
         Acts as another LocalSend device for SECONDS (the classroom block
-        "Netzlaufwerke und LocalSend", classroom-localsend-checks.sh): an
+        "LocalSend gesperrt", classroom-localsend-checks.sh): an
         HTTP server on TCP port 53317 that answers LocalSend's
         POST /api/localsend/v2/register, and a UDP socket on port 53317 in
         LocalSend's multicast group. With "announce", it announces itself

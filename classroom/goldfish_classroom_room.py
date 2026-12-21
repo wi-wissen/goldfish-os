@@ -5,8 +5,8 @@ attribute "controls").
 For all devices of the room: the pane "Alle Geräte" (goldfish_classroom_sidebar.py)
 or, while it is hidden or the window is narrow, the header's menu "Geräte"
 ("Devices") with the same entries:
-    five switches: Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke
-    und LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt
+    six switches: Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke
+    gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt
     Bildschirm zeigen · Im Fenster zeigen, or Zeigen beenden
     Alle Meldungen entfernen
     Alle Geräte einschalten · Alle Geräte neu starten · Alle Geräte ausschalten
@@ -59,9 +59,14 @@ BLOCKS = (
      ("Internet is blocked", "Internet ist gesperrt"),
      ("{}: internet blocked again", "{}: Internet wieder gesperrt")),
     ("drives", "io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic",
-     ("Network drives and LocalSend blocked", "Netzlaufwerke und LocalSend gesperrt"),
-     ("Network drives and LocalSend are blocked", "Netzlaufwerke und LocalSend sind gesperrt"),
-     ("{}: network drives and LocalSend blocked again", "{}: Netzlaufwerke und LocalSend wieder gesperrt")),
+     ("Network drives locked", "Netzlaufwerke gesperrt"),
+     ("Network drives are locked", "Netzlaufwerke sind gesperrt"),
+     ("{}: network drives locked again", "{}: Netzlaufwerke wieder gesperrt")),
+    # LocalSend, a switch of its own since 21 Dec 2026.
+    ("localsend", "io.github.wi_wissen.GoldfishOS.Classroom-localsend-locked-symbolic",
+     ("LocalSend blocked", "LocalSend gesperrt"),
+     ("LocalSend is blocked", "LocalSend ist gesperrt"),
+     ("{}: LocalSend blocked again", "{}: LocalSend wieder gesperrt")),
     # Removable storage and media devices (MTP/PTP), added on 19 Dec 2026.
     ("storage", "io.github.wi_wissen.GoldfishOS.Classroom-storage-locked-symbolic",
      ("USB sticks blocked", "USB-Sticks gesperrt"),
@@ -79,7 +84,8 @@ BLOCK_KEYS = tuple(block[0] for block in BLOCKS)
 # switch or "Alle sperren", or the tile's menu): key, words for the message.
 REAPPLY = (("locked", ("locked again", "wieder gesperrt")),
            ("internet", ("internet blocked again", "Internet wieder gesperrt")),
-           ("drives", ("network drives and LocalSend blocked again", "Netzlaufwerke und LocalSend wieder gesperrt")),
+           ("drives", ("network drives locked again", "Netzlaufwerke wieder gesperrt")),
+           ("localsend", ("LocalSend blocked again", "LocalSend wieder gesperrt")),
            ("storage", ("USB sticks blocked again", "USB-Sticks wieder gesperrt")),
            ("media", ("media devices blocked again", "Mediengeräte wieder gesperrt")))
 
@@ -505,8 +511,9 @@ def simulated_state(device):
     raised = {"02": ("question", 50), "04": ("done", 30), "09": ("thumbs-up", 12), "11": ("slower", 4)}
     sign, age = raised.get(device.seat, ("", 0))
     return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"),
-            "storage": device.seat in ("02", "03", "07"), "media": device.seat in ("03", "08"), "sign": sign, "sign_age": age,
-            "user": {"01": "anna.k", "04": "ben.m", "10": "lea.s"}.get(device.seat, "")}
+            "localsend": device.seat in ("01", "02"),
+            "storage": device.seat in ("02", "03", "07"), "media": device.seat in ("03", "08"),
+            "sign": sign, "sign_age": age, "user": {"01": "anna.k", "04": "ben.m", "10": "lea.s"}.get(device.seat, "")}
 
 
 def simulated_command(link, device, message):

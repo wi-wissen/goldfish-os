@@ -1,7 +1,6 @@
 # shellcheck shell=bash disable=SC2154 # artifacts, here, ip, name: set by classroom-show-test.sh
-# VM check of the block "Netzlaufwerke und LocalSend" of the classroom
-# management (docs/SPEC.md, classroom/goldfish_classroom_controls.py): the
-# network drive block also blocks LocalSend. Sourced by
+# VM check of the block "LocalSend gesperrt" of the classroom management
+# (docs/SPEC.md, classroom/goldfish_classroom_controls.py). Sourced by
 # classroom-show-test.sh (check 13, and alone through
 # classroom-localsend-test.sh), with its three VMs on one network: the
 # teacher PC r12-01 (exempt: no pupil side runs there) plays the other
@@ -12,8 +11,8 @@
 #   13a without the block: an announcement of the other device gets an
 #       answer from pupil1's LocalSend, its API answers the other device,
 #       and what pupil1 sends to port 53317 arrives there
-#   13b with the block (the room's switch): both parts on, on both pupil
-#       devices, the app shows it; the running LocalSend was ended; started
+#   13b with the block (the room's switch): on, on both pupil devices
+#       (the network drives untouched), the app shows it; the running LocalSend was ended; started
 #       again, it neither answers nor reaches the other device; the teacher
 #       PC has no LocalSend block; Quick Settings name the block
 #   13c after a reload and after a restart of firewalld the block is back
@@ -78,7 +77,7 @@ ls_policies_on() { # VM: "no no" while both policies are enabled at runtime
     vm_root "$1" "for p in ${ls_policies}; do firewall-cmd --policy \$p --query-disable; done" 2> /dev/null | tr '\n' ' ' | sed 's/ $//'
 }
 
-log "check 13: the block Netzlaufwerke und LocalSend"
+log "check 13: the switch LocalSend"
 for vm in teacher pupil1; do
     vm_ssh "$vm" "cat > /tmp/localsend-probe.py" < "$here/localsend-probe.py"
 done
@@ -109,13 +108,13 @@ fi
 
 # --- 13b: with the block
 ok=yes
-app_cmd "switch drives on"
+app_cmd "switch localsend on"
 for vm in pupil1 pupil2; do
-    wait_prop "$vm" DrivesLocked "b true" 20 || note "DrivesLocked is not true on ${name[$vm]}"
     wait_prop "$vm" LocalSendBlocked "b true" 20 || note "LocalSendBlocked is not true on ${name[$vm]}"
     [ "$(ls_policies_on "$vm")" = "no no" ] || note "the LocalSend policies are not enabled on ${name[$vm]}: $(ls_policies_on "$vm")"
+    [ "$(prop "$vm" DrivesLocked)" = "b false" ] || note "the network drives of ${name[$vm]} are locked by the LocalSend switch"
 done
-app_state 20 "all(s['devices'][n]['drives'] for n in ('r12-02', 'r12-03'))" 13b-app.json ||
+app_state 20 "all(s['devices'][n]['localsend'] for n in ('r12-02', 'r12-03'))" 13b-app.json ||
     note "the app does not show the block on both devices (13b-app.json)"
 [ "$(ls_policies_on teacher)" = "yes yes" ] || note "the teacher PC has a LocalSend block: $(ls_policies_on teacher)"
 for _ in $(seq 20); do ls_running || break; sleep 1; done
@@ -133,7 +132,7 @@ im = Image.open(sys.argv[1]).convert("L")
 w, h = im.size
 part = ImageOps.invert(im.crop((w * 3 // 4, h // 2, w, h - 60)))
 part.resize((part.width * 2, part.height * 2)).save(sys.argv[2])' "$artifacts/13b-quick-settings.png" "$artifacts/13b-quick-settings-menu.png"
-ocr_has 13b-quick-settings-menu.png "Netzlaufwerke und LocalSend gesperrt" || note "Quick Settings on r12-02 do not name the block (13b-quick-settings.png)"
+ocr_has 13b-quick-settings-menu.png "LocalSend gesperrt" || note "Quick Settings on r12-02 do not name the block (13b-quick-settings.png)"
 screenshot teacher 13b-teacher-app.png
 # Started again while the block is on: it runs, but nothing gets through.
 ls_start
@@ -145,7 +144,7 @@ answered=$(ls_peer 15 announce 13b-peer.json)
 outgoing=$(ls_outgoing 13b-outgoing.json)
 [ "$outgoing" = nothing ] || note "what r12-02 sends to port 53317 arrived with the block on (${outgoing}, 13b-outgoing.json)"
 if [ "$ok" = yes ]; then
-    pass "check 13b: the room's switch Netzlaufwerke und LocalSend: both parts on, on both devices and in the app; the teacher PC stays exempt; the running LocalSend was ended; started again it is not reachable (announcement, API) and reaches nobody on port 53317 (TCP, multicast); Quick Settings name the block (13b-quick-settings.png, 13b-teacher-app.png)"
+    pass "check 13b: the room's switch LocalSend: on, on both devices and in the app, the network drives untouched; the teacher PC stays exempt; the running LocalSend was ended; started again it is not reachable (announcement, API) and reaches nobody on port 53317 (TCP, multicast); Quick Settings name the block (13b-quick-settings.png, 13b-teacher-app.png)"
 else
     fail "check 13b: ${ok}"
 fi
@@ -170,10 +169,9 @@ fi
 
 # --- 13d: switched off
 ok=yes
-app_cmd "switch drives off"
+app_cmd "switch localsend off"
 for vm in pupil1 pupil2; do
     wait_prop "$vm" LocalSendBlocked "b false" 20 || note "LocalSendBlocked is still true on ${name[$vm]}"
-    wait_prop "$vm" DrivesLocked "b false" 20 || note "DrivesLocked is still true on ${name[$vm]}"
     [ "$(ls_policies_on "$vm")" = "yes yes" ] || note "the LocalSend policies are $(ls_policies_on "$vm") on ${name[$vm]}"
 done
 ls_start
