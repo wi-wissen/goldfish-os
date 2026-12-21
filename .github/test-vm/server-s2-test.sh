@@ -46,9 +46,9 @@ update_check() { # FILE [SINCE]
     vm_root device "timeout 900 systemctl start goldfish-update-check.service" > "$artifacts/$1" 2>&1 || true
     local admin_password
     admin_password=$(device_password)
-    # goldfish-update.service too: the device's own timer may stage a newer
-    # image meanwhile (a trial image is older than :latest), and its run asks
-    # the server the same way (goldfish-server-client).
+    # goldfish-update.service too: the device's own timer may run it meanwhile
+    # (it downloads nothing in this test, see server-test.sh), and its run
+    # asks the server the same way (goldfish-server-client).
     vm_root device "journalctl --no-pager -o cat -u goldfish-update-check.service -u goldfish-update.service -u goldfish-server-client.service --since '$since'" >> "$artifacts/$1" 2>&1 || true
 }
 # The admin password the device has now: r12-01's new one once a check

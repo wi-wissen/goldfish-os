@@ -885,9 +885,15 @@ def run(services):
         # --- Sign in at the school server --------------------------------------
 
         def ask_server(self, request, done):
-            """REQUEST to the sign-in helper in a thread, DONE(answer) here."""
+            """REQUEST to the sign-in helper in a thread, DONE(answer) here. A
+            wallpaper the helper changed is shown at once."""
             def work():
                 answer = session_call(request)
+                if looks is not None:
+                    try:
+                        looks.notify_account_db(Gio, GLib, answer)
+                    except GLib.Error as error:
+                        log(f"wallpaper not shown at once: {error.message}")
                 GLib.idle_add(lambda: (done(answer), GLib.SOURCE_REMOVE)[1])
             threading.Thread(target=work, daemon=True).start()
 
@@ -1112,19 +1118,20 @@ def run(services):
 
         def start_look(self, values):
             """The person's appearance at the sign-in (style, accent colour
-            and pointer speeds here; the sign-in helper applied the
-            wallpaper)."""
+            and pointer speeds here, the layout through the sign-in helper,
+            which applied the wallpaper)."""
             if looks is None:
                 return
             if self.look is None:
                 self.look = looks.AccountAppearance(Gio, GLib, self.save_look, self.look_failed,
-                                                    self.look_changed)
+                                                    self.look_changed,
+                                                    looks.LayoutSwitch(Gio, GLib, session_call, log))
             self.look.start(values if isinstance(values, dict) else {})
             log("appearance of the account applied: " + (", ".join(sorted(values)) if values else "defaults"))
 
         def stop_look(self):
-            """At the sign-out: the school's defaults again (the helper's
-            sign-out removes the wallpaper)."""
+            """At the sign-out: the school's defaults and the device's layout
+            again (the helper's sign-out removes the wallpaper)."""
             if self.look_window is not None:
                 self.look_window.close()
             if self.look is not None:

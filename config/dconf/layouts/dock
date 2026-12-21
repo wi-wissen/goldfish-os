@@ -1,13 +1,13 @@
 # Layout "dock" (German UI: "Dock"): GNOME's top bar and Dash to Dock at the
-# bottom, window buttons on the left, natural scrolling, Alt+Tab goes through
-# the apps (GNOME's default). See "taskbar" next to this file for how the
-# layouts are used.
+# bottom, both with a static blur of the wallpaper (Blur my Shell), window
+# buttons on the left, natural scrolling. See "taskbar" next
+# to this file for how the layouts are used.
 
 [org/gnome/shell]
-# Dash to Dock instead of Dash to Panel and ArcMenu. Tiling Assistant and
+# Dash to Dock and Blur my Shell instead of Dash to Panel and ArcMenu. Tiling Assistant and
 # goldfish-desktop-start (the session starts on the desktop) stay; the build
 # appends the extensions of the optional parts, as in "taskbar".
-enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
+enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'blur-my-shell@aunetx', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
 
 [org/gnome/desktop/wm/preferences]
 # Close, minimise, maximise on the left.
@@ -24,13 +24,6 @@ natural-scroll=true
 
 [org/gnome/desktop/peripherals/touchpad]
 natural-scroll=true
-
-[org/gnome/desktop/wm/keybindings]
-# GNOME's defaults: Alt+Tab goes through the apps.
-switch-windows=@as []
-switch-windows-backward=@as []
-switch-applications=['<Super>Tab', '<Alt>Tab']
-switch-applications-backward=['<Shift><Super>Tab', '<Shift><Alt>Tab']
 
 [org/gnome/shell/extensions/tiling-assistant]
 # No popup that offers a second window after a window was tiled.
@@ -60,3 +53,50 @@ show-mounts-network=false
 click-action='focus-minimize-or-previews'
 # The session starts on the desktop (see goldfish-desktop-start).
 disable-overview-on-startup=true
+# One dock, on the primary monitor, as GNOME's dash and the macOS Dock by
+# default (Dash to Dock's default, explicit).
+multi-monitor=false
+
+# Blur my Shell (Fedora RPM), only in this layout: a static blur, a blurred
+# and darkened copy of the wallpaper, behind the dock and the top bar; no
+# live blur. The top bar is GNOME's solid black as soon as a window touches
+# it (maximised, for example). Nothing else is blurred.
+[org/gnome/shell/extensions/blur-my-shell/dash-to-dock]
+blur=true
+static-blur=true
+override-background=true
+style-dash-to-dock=0
+
+[org/gnome/shell/extensions/blur-my-shell/panel]
+blur=true
+static-blur=true
+override-background=true
+style-panel=0
+override-background-dynamically=true
+# 1: GNOME's background when a window is near, not a blur.
+override-background-dynamically-mode=1
+unblur-in-overview=true
+
+[org/gnome/shell/extensions/blur-my-shell/overview]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/appfolder]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/lockscreen]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/screenshot]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/popup]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/window-list]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/coverflow-alt-tab]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/applications]
+blur=false

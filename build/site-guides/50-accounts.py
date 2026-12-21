@@ -98,8 +98,8 @@ PAGE = {
                 {
                     "id": "appearance", "title": ("Die Darstellung wählen", "Choose the appearance"),
                     "text": (
-                        "<p>Im selben Menü: <em>Darstellung</em>. Dort wählst du Hell oder Dunkel, die Akzentfarbe, den Hintergrund und das Tempo von Maus und Touchpad.</p>\n<p>Die Wahl gilt sofort und an jedem Gerät, an dem du dich anmeldest. Nach <em>Abmelden</em> oder einem Neustart gilt wieder die Einstellung der Schule.</p>",
-                        "<p>In the same menu: <em>Darstellung</em> (appearance). There you choose light or dark, the accent colour, the background and the speed of mouse and touchpad.</p>\n<p>The choice applies at once and on every device where you sign in. After <em>Abmelden</em> (sign out) or a restart the school's settings apply again.</p>"),
+                        "<p>Im selben Menü: <em>Darstellung</em>. Dort wählst du Hell oder Dunkel, die Akzentfarbe, den Hintergrund, das Tempo von Maus und Touchpad und die Anordnung: Taskleiste oder Dock.</p>\n<p>Die Wahl gilt sofort und an jedem Gerät, an dem du dich anmeldest. Nach <em>Abmelden</em> oder einem Neustart gilt wieder die Einstellung der Schule.</p>",
+                        "<p>In the same menu: <em>Darstellung</em> (appearance). There you choose light or dark, the accent colour, the background, the speed of mouse and touchpad and the layout: Taskleiste (taskbar) or Dock.</p>\n<p>The choice applies at once and on every device where you sign in. After <em>Abmelden</em> (sign out) or a restart the school's settings apply again.</p>"),
                     "shots": [{
                         "img": "appearance", "src": "meine-dateien-darstellung", "crop": [642, 58, 636, 916], "narrow": True,
                         "alt": ("Das Fenster Darstellung: Stil mit den Vorschauen Hell und Dunkel, neun runde Akzentfarben, acht Hintergrundbilder, darunter Mausgeschwindigkeit und Touchpad-Geschwindigkeit als Schieberegler.",

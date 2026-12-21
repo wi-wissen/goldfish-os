@@ -2,8 +2,8 @@
 # The two desktop layouts of Goldfish OS (SPEC "Desktop", "Layouts") and what
 # both share:
 #
-# - Dash to Dock for the layout "dock" (Dash to Panel and ArcMenu of the
-#   layout "taskbar" are installed by build/50-desktop.sh),
+# - Dash to Dock and Blur my Shell for the layout "dock" (Dash to Panel and
+#   ArcMenu of the layout "taskbar" are installed by build/50-desktop.sh),
 # - Tiling Assistant (Ubuntu's maintained extension) in both layouts,
 # - GNOME Sushi, the preview of a file in Files with the space bar,
 # - the layouts themselves, config/dconf/layouts/, in /usr/share/goldfish/
@@ -19,16 +19,17 @@ set -euo pipefail
 
 # --- Packages ----------------------------------------------------------------
 
-# All three come from Fedora. Fedora's Tiling Assistant is the one Ubuntu
+# All come from Fedora. Fedora's Tiling Assistant is the one Ubuntu
 # maintains (https://github.com/ubuntu/Tiling-Assistant).
-dnf5 install -y gnome-shell-extension-dash-to-dock gnome-shell-extension-tiling-assistant sushi
+dnf5 install -y gnome-shell-extension-dash-to-dock gnome-shell-extension-blur-my-shell \
+    gnome-shell-extension-tiling-assistant sushi
 # The extensions' settings schemas are in /usr/share/glib-2.0/schemas.
 glib-compile-schemas --strict /usr/share/glib-2.0/schemas
 
 # GNOME Shell does not load an extension whose metadata does not name the
 # running Shell version: fail here instead (see build/50-desktop.sh).
 shell_major=$(rpm -q --queryformat '%{VERSION}' gnome-shell | cut -d . -f 1)
-for uuid in dash-to-dock@micxgx.gmail.com tiling-assistant@leleat-on-github; do
+for uuid in dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx tiling-assistant@leleat-on-github; do
     python3 - "/usr/share/gnome-shell/extensions/${uuid}/metadata.json" "$uuid" "$shell_major" <<'PY'
 import json, sys
 path, uuid, shell = sys.argv[1:]
@@ -53,8 +54,8 @@ install -d -m 0755 "$layouts"
 # extensions that the optional parts added to the default list
 # (config/dconf/local.d/ and the files those parts write there) appended to
 # its own list. Checks them against the installed schemas, that they set the
-# same keys (apart from the settings of Dash to Dock, which only the dock
-# uses), so that either one replaces the other completely, and that
+# same keys (apart from the settings of Dash to Dock and Blur my Shell,
+# which only the dock uses), so that either one replaces the other completely, and that
 # "taskbar" is what every account gets by default (local.d/, or the key's own
 # default where local.d does not set it).
 python3 - /ctx/config/dconf/layouts "$layouts" /etc/dconf/db/local.d <<'PY'
@@ -118,8 +119,8 @@ for name, keyfile in files.items():
             continue
         parsed[name][(path, key)] = (value, settings_key)
 
-dock_only = "/org/gnome/shell/extensions/dash-to-dock/"
-for path, key in sorted(set(parsed["taskbar"]) ^ {k for k in parsed["dock"] if k[0] != dock_only}):
+dock_only = ("/org/gnome/shell/extensions/dash-to-dock/", "/org/gnome/shell/extensions/blur-my-shell/")
+for path, key in sorted(set(parsed["taskbar"]) ^ {k for k in parsed["dock"] if not k[0].startswith(dock_only)}):
     errors.append(f"[{path.strip('/')}] {key} is in only one of config/dconf/layouts/taskbar and dock")
 
 for (path, key), (value, settings_key) in parsed["taskbar"].items():

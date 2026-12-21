@@ -17,6 +17,7 @@ logged.
     {"command": "change_password", "old_password", "new_password"}
     {"command": "signout"}
     {"command": "appearance"[, "appearance"]}             Darstellung: read, or replace
+    {"command": "layout", "layout": "taskbar" | "dock" | null, "phase": "off" | "on"}
     {"command": "pupils"}                                  teacher mode
     {"command": "reset", "account"}                        teacher mode
     {"command": "state"}
@@ -30,7 +31,9 @@ Each answer: {"result": "ok" | "change" | "wrong" | "locked" | "weak" |
 "refused" | "signed_out" | "unreachable" | "not_paired" | "error", ...}.
 "ok" and "change" carry "username", "display_name", "role"; "ok" after a
 sign-in or a set password also "drives": [{"name", "url"}] (smb:// at the
-paired server's address) and "appearance".
+paired server's address) and "appearance". An answer after which files of
+the database goldfish-account changed names them: "account_db": ["50-account",
+"60-layout"].
 
 Darstellung (the person's appearance, stored with the account on the
 server): style, accent colour and pointer speeds are applied by Meine
@@ -42,6 +45,17 @@ locking database "schule" and before the image's defaults
 start; goldfish-reset-home makes it empty at boot) and holds the
 wallpaper of the signed-in person, or nothing: a new sign-in, the
 sign-out and a session the server no longer knows empty it.
+
+The person's desktop layout ("layout" of the appearance, Taskleiste or
+Dock) goes into the same database, as the file 60-layout, in two steps
+that Meine Dateien asks for in turn (server/goldfish_appearance.py,
+LayoutSwitch): "off" writes the layout without its own extensions
+(goldfish_config.layout_switch_keyfile), so GNOME Shell turns the old
+layout's extensions off; "on" writes the whole layout
+(goldfish_config.layout_keyfile) and GNOME Shell turns the new ones on.
+Layout null is the device's own layout (goldfish_config.booted_layout):
+"on" removes the file. A layout of its own needs a person signed in;
+null is always allowed, Meine Dateien asks for it at the sign-out.
 """
 
 import json
@@ -53,6 +67,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 try:
     import goldfish_classroom as gc  # noqa: E402
@@ -144,22 +159,56 @@ def apply_wallpaper(appearance):
     if path:
         uri = "file://" + path
         text += f"[org/gnome/desktop/background]\npicture-uri='{uri}'\npicture-uri-dark='{uri}'\n"
+    update_account_db("50-account", text)
+
+
+# The files of goldfish-account that changed during the current request:
+# the answer names them ("account_db"), as "dconf update" only tells the
+# session's programs that writability may have changed, not that values
+# did. Meine Dateien then makes them read the changed keys again
+# (goldfish_appearance.notify_account_db, LayoutSwitch.notify).
+changed_account_db = set()
+
+
+def update_account_db(name, text):
+    """Writes the file NAME of the database goldfish-account (TEXT None:
+    removes it) and recompiles the database if it changed."""
     os.makedirs(ACCOUNT_DB, mode=0o755, exist_ok=True)
-    keyfile = os.path.join(ACCOUNT_DB, "50-account")
+    keyfile = os.path.join(ACCOUNT_DB, name)
     try:
         with open(keyfile, encoding="utf-8") as f:
-            if f.read() == text and os.path.exists(os.path.dirname(ACCOUNT_DB) + "/goldfish-account"):
-                return
+            current = f.read()
     except OSError:
-        pass
-    with open(keyfile + ".new", "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(keyfile + ".new", 0o644)
-    os.replace(keyfile + ".new", keyfile)
+        current = None
+    if current == text and os.path.exists(os.path.dirname(ACCOUNT_DB) + "/goldfish-account"):
+        return
+    if text is None:
+        os.remove(keyfile)
+    else:
+        with open(keyfile + ".new", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(keyfile + ".new", 0o644)
+        os.replace(keyfile + ".new", keyfile)
     result = subprocess.run(["dconf", "update", os.path.dirname(ACCOUNT_DB)], capture_output=True, text=True,
                             check=False)
     if result.returncode != 0:
-        print(f"wallpaper not applied: {result.stderr.strip()}", file=sys.stderr)
+        print(f"{name} not applied: {result.stderr.strip()}", file=sys.stderr)
+    changed_account_db.add(name)
+
+
+def apply_layout(layout, phase):
+    """One step of switching the session to LAYOUT ("taskbar", "dock", or
+    None for the device's own), see the module's docstring. Returns the
+    layout the session gets."""
+    target = layout or config.booted_layout()
+    header = "# The desktop layout of the person signed in to the school server (goldfish-server-session).\n"
+    if phase == "off":
+        update_account_db("60-layout", header + config.layout_switch_keyfile(target))
+    elif layout is None:
+        update_account_db("60-layout", None)
+    else:
+        update_account_db("60-layout", header + config.layout_keyfile(target))
+    return target
 
 
 def signed_out():
@@ -201,6 +250,17 @@ def handle(request):
         if status == 423:
             return {"result": "locked", "seconds": answer.get("seconds", 300)}
         return {"result": "wrong" if status == 403 else "error"}
+    if command == "layout":
+        layout, phase = request.get("layout"), request.get("phase")
+        if layout not in (None, *config.LAYOUTS) or phase not in ("off", "on"):
+            return {"result": "error", "message": "bad layout"}
+        if layout is not None and not (session and session.get("state") == "active"):
+            return {"result": "signed_out"}
+        try:
+            return {"result": "ok", "layout": apply_layout(layout, phase)}
+        except (OSError, ValueError) as error:
+            print(f"layout not applied: {error}", file=sys.stderr)
+            return {"result": "error", "message": "layout not applied"}
     if not session:
         return {"result": "signed_out"}
     body = {"session": session["session"]}
@@ -279,6 +339,7 @@ def main():
             request = json.loads(line)
             if not isinstance(request, dict):
                 raise ValueError("not an object")
+            changed_account_db.clear()
             answer = handle(request)
         except ValueError:
             answer = {"result": "error", "message": "bad request"}
@@ -287,6 +348,8 @@ def main():
         except (OSError, gs.ServerError) as error:
             print(f"school server not reached: {error}", file=sys.stderr)
             answer = {"result": "unreachable"}
+        if changed_account_db:
+            answer["account_db"] = sorted(changed_account_db)
         if answer.get("result") not in ("ok", "change"):
             print(f"{request.get('command', '?') if isinstance(request, dict) else '?'}: {answer['result']}",
                   file=sys.stderr)

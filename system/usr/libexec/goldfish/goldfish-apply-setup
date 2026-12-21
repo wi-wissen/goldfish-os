@@ -505,11 +505,11 @@ def write_pointer_db():
 
 def write_layout_db():
     """The desktop layout of desktop.json ("taskbar" or "dock", see
-    goldfish_config.layout_keyfile) as the dconf database goldfish-layout.
-    Written at boot only (--boot), before anyone logs in: written into a
-    running session, GNOME Shell would switch the extensions at once, and
-    for a moment Dash to Panel and Dash to Dock would both be on. So a
-    changed layout takes effect at the next start."""
+    goldfish_config.layout_keyfile) as the dconf database goldfish-layout,
+    and its name in goldfish_config.BOOTED_LAYOUT. Written at boot only
+    (--boot), before anyone logs in, so a changed layout takes effect at the
+    next start. (An account's own layout is switched in the running session,
+    in two steps and under a cover, see server/goldfish-server-session.)"""
     layout = config.device_layout()
     try:
         text = config.layout_keyfile(layout)
@@ -526,6 +526,13 @@ def write_layout_db():
             return
     os.chmod(LAYOUT_DB + ".new", 0o644)
     os.replace(LAYOUT_DB + ".new", LAYOUT_DB)
+    try:
+        os.makedirs(os.path.dirname(config.BOOTED_LAYOUT), mode=0o755, exist_ok=True)
+        with open(config.BOOTED_LAYOUT, "w", encoding="utf-8") as f:
+            f.write(layout + "\n")
+        os.chmod(config.BOOTED_LAYOUT, 0o644)
+    except OSError as error:
+        warn(f"the name of the desktop layout could not be written ({error}).")
     print(f"Desktop layout: {layout}")
 
 

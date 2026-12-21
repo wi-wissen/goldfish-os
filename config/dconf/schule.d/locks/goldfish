@@ -16,6 +16,11 @@
 /org/gnome/desktop/screensaver/lock-enabled
 /org/gnome/desktop/lockdown/disable-lock-screen
 
+# One workspace.
+/org/gnome/desktop/wm/preferences/num-workspaces
+/org/gnome/mutter/dynamic-workspaces
+/org/gnome/mutter/workspaces-only-on-primary
+
 # Window buttons and hot corner.
 /org/gnome/desktop/wm/preferences/button-layout
 /org/gnome/desktop/interface/enable-hot-corners
