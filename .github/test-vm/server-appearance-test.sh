@@ -1054,6 +1054,41 @@ sorted=$(printf '%s\n' "${lay_times[@]}" | sort -n)
 own_sorted=$(printf '%s\n' "${lay_own[@]}" | sort -n)
 pass "Anordnung in Darstellung (look-window-layout.png); ${switches} switches in one session with two Files windows and Darstellung open, each with the layout's extensions on and the others off, none in ERROR, buttons, scrolling and tiling popup right, the panel where the layout puts it (look-layout-dock-live.png, look-layout-taskbar-live.png); a switch took $(head -n1 <<< "$own_sorted")-$(tail -n1 <<< "$own_sorted") s in Meine Dateien ($(head -n1 <<< "$sorted")-$(tail -n1 <<< "$sorted") s from the click to the test seeing it); the choice is kept with the account; Abmelden brings the device's taskbar, the next sign-in her dock; no GNOME Shell crash, no JS error of a layout extension ($(grep -c 'JS ERROR' "$artifacts/look-8-js-errors.log" || true) other JS errors, look-8-js-errors.log); every wallpaper chosen in the window shown at once and the right picture, dark and light (look-8-wallpaper-match.txt, look-dock-wallpapers.png); the root helper's database alone, without Meine Dateien's notify: ${probe_id} set, ${probe_shown:-?} on the screen (look-8-probe-helper-only.png); GNOME Shell without input ${cpu_taskbar} % of a CPU in the taskbar, ${cpu_dock} % in the dock"
 
+# Pictures for the website (no check): the window Darstellung with the
+# image's wallpaper as the school's, not the test's orange one (stage S2):
+# the window reads that picture when it opens, so the image's goes behind
+# the desktop first. (1) the window alone, light, taskbar, the school's
+# wallpaper chosen; (2) her own values with two Files windows behind it.
+log "Look: pictures of the window Darstellung for the website"
+site_look_saved=$(look_stored server lena.look)
+site_look_window() { # FILE TAG [files]: signed in with the file's values, the window opened
+    look_sign_in device lena.look "${look_pw[lena]}" "$2"
+    if [ "${3:-}" = files ]; then
+        for n in 1 2; do
+            vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-site-files-$n nautilus --new-window /var/home/schule" || true
+            sleep 3
+        done
+    fi
+    look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+    sleep 6
+    look_press device shift
+    sleep 2
+    mkdir -p "$artifacts/site-shots"
+    screenshot device "site-shots/$1.png"
+    python3 "$here/netdrives-tool.py" text "$artifacts/site-shots/$1.png" Akzentfarbe > /dev/null ||
+        echo "note: the window Darstellung is not on site-shots/$1.png"
+}
+site_wallpaper device image
+look_put lena.look <<< '{"style": "light", "accent": "blue", "wallpaper": "school", "layout": "taskbar"}'
+site_look_window darstellung-fenster site-window
+look_sign_out device
+jq -c '. + {layout: "taskbar"}' <<< "$site_look_saved" | look_put lena.look
+site_look_window darstellung-dateien site-files files
+for n in 1 2; do vm_root device "systemctl --user --machine=schule@.host stop look-site-files-$n" > /dev/null 2>&1 || true; done
+look_sign_out device
+site_wallpaper device device
+look_put lena.look <<< "$site_look_saved"
+
 # Before stage S7: the file as the backup will find it.
 look_backed_up=$(look_stored server lena.look)
 look_after_restore() {
