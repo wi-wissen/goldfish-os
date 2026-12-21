@@ -605,8 +605,9 @@ jq -e --arg n "$pupil" '.answer.results[$n] == "ok"' "$artifacts/s5-wake.json" >
 grep -q "^${ip[server]} ${expected}\$" "$artifacts/s5-8-wol.txt" || fail "no magic packet for ${mac[second]} from r12-01 arrived (s5-8-wol.txt)"
 start_vm second
 wait_for_ssh second
-# Last: the update check stages the published image (without this test's
-# changes), which a restart would boot.
+# The update check starts goldfish-update.service, whose download the VMs of
+# this test replace with a message (server-test.sh): r12-03 keeps the image
+# under test for the restarts of the later stages.
 log "Update jetzt laden"
 since=$(vm_ssh second date +%s)
 s5_server_app "--power update ${pupil}" update app-geraete-update.png

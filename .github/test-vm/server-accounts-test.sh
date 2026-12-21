@@ -584,13 +584,22 @@ for vm in server device; do
             fail "a password of this test is in the journal, a log or a process list of the ${vm} VM (s4-21-found-$vm.txt, the password masked)"
         fi
     done
+    # Leave out what this test itself put there: the commands it runs as
+    # root over ssh (sudo logs them with the CSV names and group names of the
+    # test, such as Chor, Beispiel, Muster, Probe, which are nouns of the
+    # list too), and the role labels the server names (Lehrer:in). A first
+    # password that is one of these words would be found there by chance.
+    for f in ours before; do
+        grep -v -E '^ *admin : (TTY=[^;]* ; )?PWD=[^;]* ; USER=root ; COMMAND=' "$work/s4-$f-$vm.txt" |
+            sed -E 's/Lehrer:in(nen)?//g' > "$work/s4-$f-$vm.filtered" || true
+    done
     for secret in "${nouns[@]}"; do
         [ -n "$secret" ] || continue
-        if grep -w -F -- "$secret" "$work/s4-ours-$vm.txt" | grep -v -x -F -f "$work/s4-before-$vm.txt" | sed "s/${secret}/***/g" > "$artifacts/s4-21-found-$vm.txt"; then
+        if grep -w -F -- "$secret" "$work/s4-ours-$vm.filtered" | grep -v -x -F -f "$work/s4-before-$vm.filtered" | sed "s/${secret}/***/g" > "$artifacts/s4-21-found-$vm.txt"; then
             fail "a first password of this test is in a log of the ${vm} VM (s4-21-found-$vm.txt, the password masked)"
         fi
     done
-    rm -f "$work/s4-logs-$vm.txt" "$work/s4-ours-$vm.txt" "$work/s4-before-$vm.txt" "$artifacts/s4-21-found-$vm.txt"
+    rm -f "$work/s4-logs-$vm.txt" "$work/s4-ours-$vm.txt" "$work/s4-before-$vm.txt" "$work/s4-ours-$vm.filtered" "$work/s4-before-$vm.filtered" "$artifacts/s4-21-found-$vm.txt"
 done
 [ "$(vm_root device "stat -c '%U %a' /run/goldfish-server-session.sock")" = "root 660" ] || fail "the sign-in helper's socket is not root's with mode 0660"
 pass "no password of this test in the logs of both VMs: ${#secrets[@]} random ones nowhere in the journal, /var/log, the audit log or the process list; ${#nouns[@]} first passwords not in what the school server, Samba, Meine Dateien, sudo and sshd logged"
