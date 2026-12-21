@@ -46,9 +46,10 @@ echo "== stage 2: what a device reports"
 peer s2-state wait:3
 macs=$(last_state s2-state macs)
 if [ "$macs" = '["52:54:00:12:34:56"]' ] && [ "$(last_state s2-state internet)" = false ] &&
-    [ "$(last_state s2-state drives)" = false ] && [ "$(last_state s2-state sign)" = '""' ] &&
+    [ "$(last_state s2-state drives)" = false ] && [ "$(last_state s2-state localsend)" = false ] &&
+    [ "$(last_state s2-state sign)" = '""' ] &&
     [ "$(last_state s2-state room)" = '"r204"' ] && [ "$(last_state s2-state seat)" = '"07"' ]; then
-    pass "the state has internet, drives, sign, room, seat and the wired MAC address ($macs)"
+    pass "the state has internet, drives, localsend, sign, room, seat and the wired MAC address ($macs)"
 else
     fail "the state lacks the stage 2 fields ($out/s2-state.txt)"
 fi
@@ -136,7 +137,15 @@ after=$(reach_all)
 [ "$after" = "$all_ok" ] && [ "$(prop InternetBlocked)" = "b false" ] && [ "$(runtime_disabled)" = yes ] &&
     pass "unblock: everything reachable again" || fail "unblock: $after, $(prop InternetBlocked), runtime $(runtime_disabled)"
 
-echo "== drive lock (network drives and LocalSend)"
+echo "== drive lock"
+peer s2-drives 'send:{"cmd":"drives","on":true}' wait:2
+locked="$(prop DrivesLocked) $(prop LocalSendBlocked) $(last_state s2-drives drives) $(last_state s2-drives localsend)"
+peer s2-drives-off 'send:{"cmd":"drives","on":false}' wait:2
+[ "$locked" = "b true b false true false" ] && [ "$(prop DrivesLocked)" = "b false" ] && [ "$(last_state s2-drives-off drives)" = false ] &&
+    pass "drives: DrivesLocked follows the controlling device (\"Meine Dateien\" reacts to it, see the netdrives check); LocalSend stays open" ||
+    fail "drives: locked (DrivesLocked, LocalSendBlocked, state) $locked, then $(prop DrivesLocked)"
+
+echo "== LocalSend block"
 # LocalSend's port 53317 on this device and on another one (the test
 # network's local address); 8080 there stays reachable.
 (python3 "$net" serve 53317 > /dev/null 2>&1 &)
@@ -147,47 +156,42 @@ ls_runtime() { for p in $ls_policies; do firewall-cmd --policy $p --query-disabl
 ls_permanent() { for p in $ls_policies; do firewall-cmd --permanent --policy $p --query-disable 2>&1; done | tr '\n' ' ' | sed 's/ $//'; }
 ls_reach() { echo "in $(ip netns exec net python3 "$net" reach 10.77.0.1 53317) / out $(python3 "$net" reach 10.77.0.2 53317) / other $(python3 "$net" reach 10.77.0.2 8080)"; }
 ls_before=$(ls_reach)
-peer s2-drives 'send:{"cmd":"drives","on":true}' wait:3
-locked=$(prop DrivesLocked)
+peer s2-localsend 'send:{"cmd":"localsend","on":true}' wait:3
 ls_blocked=$(ls_reach)
-ls_state="LocalSendBlocked $(prop LocalSendBlocked), runtime disabled: $(ls_runtime), permanent disabled: $(ls_permanent)"
+ls_state="LocalSendBlocked $(prop LocalSendBlocked), DrivesLocked $(prop DrivesLocked), state $(last_state s2-localsend localsend), runtime disabled: $(ls_runtime), permanent disabled: $(ls_permanent)"
 firewall-cmd -q --reload
 sleep 5
 ls_reloaded="$(ls_runtime) / $(ls_reach)"
-peer s2-drives-off 'send:{"cmd":"drives","on":false}' wait:3
+peer s2-localsend-off 'send:{"cmd":"localsend","on":false}' wait:3
 ls_after=$(ls_reach)
 echo "before: $ls_before; blocked: $ls_blocked ($ls_state); after a reload: $ls_reloaded; unblocked: $ls_after, LocalSendBlocked $(prop LocalSendBlocked), runtime disabled: $(ls_runtime)" |
     tee "$out/s2-localsend.txt"
-[ "$locked" = "b true" ] && [ "$(prop DrivesLocked)" = "b false" ] && [ "$(last_state s2-drives drives)" = true ] &&
-    pass "drives: DrivesLocked follows the controlling device (\"Meine Dateien\" reacts to it, see the netdrives check)" ||
-    fail "drives: locked $locked, then $(prop DrivesLocked)"
 ls_ok="in ok / out ok / other ok"
 if [ "$ls_before" = "$ls_ok" ] && [[ "$ls_blocked" =~ ^in\ [A-Za-z]+Error.*/\ out\ [A-Za-z]+Error.*/\ other\ ok$ ]] &&
-    [ "$ls_state" = "LocalSendBlocked b true, runtime disabled: no no, permanent disabled: yes yes" ] &&
+    [ "$ls_state" = "LocalSendBlocked b true, DrivesLocked b false, state true, runtime disabled: no no, permanent disabled: yes yes" ] &&
     [[ "$ls_reloaded" =~ ^no\ no\ /\ in\ [A-Za-z]+Error.*/\ out\ [A-Za-z]+Error.*/\ other\ ok$ ]] &&
     [ "$ls_after" = "$ls_ok" ] && [ "$(prop LocalSendBlocked)" = "b false" ] && [ "$(ls_runtime)" = "yes yes" ] &&
-    [ "$(last_state s2-drives-off drives)" = false ]; then
-    pass "drives: LocalSend's port 53317 rejected in both directions (other local ports reachable), only at runtime, put back after a reload of firewalld; open again afterwards"
+    [ "$(last_state s2-localsend-off localsend)" = false ]; then
+    pass "localsend: port 53317 rejected in both directions (other local ports reachable), network drives untouched, only at runtime, put back after a reload of firewalld; open again afterwards"
 else
-    fail "drives and LocalSend: $(cat "$out/s2-localsend.txt")"
+    fail "localsend: $(cat "$out/s2-localsend.txt")"
 fi
-# Only one of the two parts: without the outgoing policy (firewalld does
+# Only one of the two policies: without the outgoing one (firewalld does
 # not know it) the block is not reported as on and the incoming one is
 # switched off again.
 mv /usr/lib/firewalld/policies/goldfish-classroom-nolocalsend-out.xml /tmp/
 firewall-cmd -q --reload
 sleep 3
-peer s2-drives-half 'send:{"cmd":"drives","on":true}' wait:4
-ls_half="state drives $(last_state s2-drives-half drives), DrivesLocked $(prop DrivesLocked), LocalSendBlocked $(prop LocalSendBlocked), in disabled: $(firewall-cmd --policy goldfish-classroom-nolocalsend-in --query-disable 2>&1)"
-peer s2-drives-half-off 'send:{"cmd":"drives","on":false}' wait:3
+peer s2-localsend-half 'send:{"cmd":"localsend","on":true}' wait:4
+ls_half="state localsend $(last_state s2-localsend-half localsend), LocalSendBlocked $(prop LocalSendBlocked), in disabled: $(firewall-cmd --policy goldfish-classroom-nolocalsend-in --query-disable 2>&1)"
+peer s2-localsend-half-off 'send:{"cmd":"localsend","on":false}' wait:3
 mv /tmp/goldfish-classroom-nolocalsend-out.xml /usr/lib/firewalld/policies/
 firewall-cmd -q --reload
 sleep 3
 echo "$ls_half" | tee "$out/s2-localsend-half.txt"
-[ "$ls_half" = "state drives false, DrivesLocked b true, LocalSendBlocked b false, in disabled: yes" ] &&
-    [ "$(ls_runtime)" = "yes yes" ] && [ "$(prop DrivesLocked)" = "b false" ] &&
-    pass "drives: with only one part applied (no LocalSend policy out) the device does not report the block as on; no half firewall block stays" ||
-    fail "drives with one part: $ls_half; afterwards $(ls_runtime), DrivesLocked $(prop DrivesLocked)"
+[ "$ls_half" = "state localsend false, LocalSendBlocked b false, in disabled: yes" ] && [ "$(ls_runtime)" = "yes yes" ] &&
+    pass "localsend: with only one policy applied (no policy out) the device does not report the block as on; no half block stays" ||
+    fail "localsend with one policy: $ls_half; afterwards $(ls_runtime)"
 pkill -f "stage2-net.py serve 53317" || true
 # "Meine Dateien" with a configuration of its own: it follows DrivesLocked
 # and refuses to sign in while it is true.

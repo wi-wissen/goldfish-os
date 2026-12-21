@@ -21,12 +21,12 @@ rcheck() { # step condition text
         fail "app: $3: $(rstep "$1" | cut -c 1-600) ($out/rejoin-app.txt, $out/rejoin-app.log)"
     fi
 }
-rcheck locked "d['locked'] and d['internet'] and d['drives'] and s['switch_locked']" \
-    "\"Alle sperren\" and both switches: r204-07 locked and blocked"
+rcheck locked "d['locked'] and d['internet'] and d['drives'] and d['localsend'] and s['switch_locked']" \
+    "\"Alle sperren\" and three switches: r204-07 locked and blocked"
 rcheck off "p['noticed'] is not None and p['noticed'] <= 25 and d['connection'] != 'connected'" \
     "hard power off (half-open connection, no goodbye): the app notices it within 25 s"
-rcheck rejoined "p['back'] is not None and p['back'] <= 30 and p['locked'] and p['internet'] and p['drives'] and d['mark'] == 'restarted' and any('locked again' in t and 'internet' in t and 'drives' in t for t in s['notifications'])" \
-    "after the hard power off the device is found again without a new Avahi event, marked restarted, and locked, internet and drives are put back, announced as a desktop notification"
+rcheck rejoined "p['back'] is not None and p['back'] <= 30 and p['locked'] and p['internet'] and p['drives'] and p['localsend'] and d['mark'] == 'restarted' and any('locked again' in t and 'internet' in t and 'drives' in t and 'LocalSend' in t for t in s['notifications'])" \
+    "after the hard power off the device is found again without a new Avahi event, marked restarted, and locked, internet, drives and LocalSend are put back, announced as a desktop notification"
 rcheck user "d['user'] == 'anna'" "the user signed in to \"Meine Dateien\" shows on the tile"
 rcheck hidden "p['viewed_before'] and p['stopped'] is not None and not p['viewed'] and p['connected'] and not p['capture'] and d['pictures'] is False" \
     "minimised: no pictures (no capture agent), Viewed false (no \"Fernansicht aktiv\"), still connected"

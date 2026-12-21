@@ -147,7 +147,8 @@ def activate(application):
         window.lock(list(window.devices.values()), True, everyone=True)
         controls.switches["internet"].set_active(True)
         controls.switches["drives"].set_active(True)
-        yield from wait(lambda: device().locked and device().internet and device().drives, 10)
+        controls.switches["localsend"].set_active(True)
+        yield from wait(lambda: device().locked and device().internet and device().drives and device().localsend, 10)
         report("locked")
 
         # Hard power off.
@@ -168,10 +169,11 @@ def activate(application):
         yield from wait(lambda: subprocess.run(["busctl", "status", BUS[0]], capture_output=True).returncode == 0, 10)
         nft(False)
         held["resolve_fails"] = False
-        back = yield from wait(lambda: connected() and device().locked and device().internet and device().drives, 45)
+        back = yield from wait(lambda: connected() and device().locked and device().internet and device().drives
+                               and device().localsend, 45)
         yield from wait(lambda: False, 1)
         report("rejoined", back=back, locked=prop("Locked"), internet=prop("InternetBlocked"),
-               drives=prop("DrivesLocked"))
+               drives=prop("DrivesLocked"), localsend=prop("LocalSendBlocked"))
         held["events"] = False
 
         # "Meine Dateien": who is signed in.

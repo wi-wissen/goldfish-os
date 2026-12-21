@@ -115,8 +115,10 @@ cr_recover() {
         cr_peer classroom-recover-unlock wait:2 unlock wait:2 || true
     fi
     # A check that ended early must not leave its block or lock to the next.
-    if [ "$(cr_prop InternetBlocked 2> /dev/null)" = "b true" ] || [ "$(cr_prop DrivesLocked 2> /dev/null)" = "b true" ]; then
-        cr_peer classroom-recover-blocks wait:2 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' wait:3 || true
+    if [ "$(cr_prop InternetBlocked 2> /dev/null)" = "b true" ] || [ "$(cr_prop DrivesLocked 2> /dev/null)" = "b true" ] ||
+        [ "$(cr_prop LocalSendBlocked 2> /dev/null)" = "b true" ]; then
+        cr_peer classroom-recover-blocks wait:2 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' \
+            'send:{"cmd":"localsend","on":false}' wait:3 || true
     fi
     vm_root "systemctl --user --machine=schule@.host stop goldfish-test-inhibit" > /dev/null 2>&1 || true
     cr_blocks_recover

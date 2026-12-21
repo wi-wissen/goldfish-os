@@ -2,7 +2,8 @@
 """TEST ONLY (sidebar-checks.sh): the pane "Alle Geräte" of the app
 Klassenraum, with eight made-up devices (--simulate 8: room r204, seven
 connected, 07 off; seat 03 locked, internet blocked on all, network drives
-on 01-04, USB sticks on 02, 03, media devices on 03, 08). Prints "STEP <name> <JSON>" after each
+on 01-04, LocalSend on 01, 02, USB sticks on 02, 03, media devices on 03,
+08). Prints "STEP <name> <JSON>" after each
 step (the app's test state) and writes pictures of the window to /out.
 
     wide       the default size: the pane beside the tiles, the counts of
