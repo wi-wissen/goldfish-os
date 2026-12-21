@@ -18,6 +18,8 @@ against a real Samba server with two shares on one host (anna's home
                no name left in Files, the notification "Netzlaufwerke wurden
                getrennt"; then waits for the unlock
     again      signed in again after the unlock
+    external   "tausch" unmounted from elsewhere (as in Files): only the
+               home share is left, named and in the menu
 
 The JSON has "windows" (the titles or headings of the program's visible
 windows and dialogs), "mounts" (the smb mounts of gvfs, by address),
@@ -164,6 +166,14 @@ def steps():
     yield from wait(lambda: len(smb_mounts()) >= 2, 5)
     yield from wait(lambda: files_names() == ["LOPS", "anna"], 5)
     report("again")
+
+    # Unmounted elsewhere (as "Aushängen" in Files does): the drive leaves
+    # the menu and the volume monitor, the other one stays.
+    tausch = next(u for _n, u in app.mounted if "tausch" in u)
+    subprocess.Popen(["gio", "mount", "-u", tausch])   # another process, as Files
+    yield from wait(lambda: len(smb_mounts()) == 1 and len(named()) == 1, 10)
+    yield from wait(lambda: False, 2)
+    report("external")
     app.sign_out(force=True)
     yield from wait(lambda: not app.signed_in_as, 15)
     app.quit()

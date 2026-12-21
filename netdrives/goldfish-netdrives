@@ -52,7 +52,7 @@ The configuration, an object with "version": 1 and a list of services:
     {"version": 1,
      "services": [{"name": "Schulserver", "domain": "SCHULE",
                    "drives": [{"name": "Eigene Dateien", "url": "smb://srv/{user}$"},
-                              {"name": "Tauschlaufwerk", "url": "smb://srv/tausch"}]},
+                              {"name": "Tausch", "url": "smb://srv/tausch"}]},
                   {"name": "LernSax",
                    "drives": [{"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}]}]}
 The list of services alone, without "version" (the format before version
@@ -663,7 +663,9 @@ def run(services):
             self.add_action(action)
             # A drive unmounted elsewhere (ejected in Files) is no longer ours.
             self.monitor = Gio.VolumeMonitor.get()
-            self.monitor.connect("mount-removed", lambda *_: self.forget_unmounted())
+            self.monitor.connect("mount-removed", lambda *_: (
+                self.forget_unmounted(),
+                GLib.timeout_add(1500, lambda: self.forget_unmounted() and False)))
             self.monitor.connect("mount-added", lambda *_: self.drives_locked and self.disconnect_servers())
             Gio.bus_watch_name(Gio.BusType.SESSION, VOLUMES_BUS, Gio.BusNameWatcherFlags.NONE,
                                lambda *_: self.on_volumes_appeared(), None)
@@ -1289,9 +1291,15 @@ def run(services):
             return result
 
         def forget_unmounted(self):
+            """After a mount went (also unmounted in Files): drops the drives
+            whose gvfs mount is gone: the mount found for the drive must
+            still be among the volume monitor's mounts (find_enclosing_mount
+            may answer from GIO's cache right after an unmount in Files).
+            Once more a moment later."""
             if not self.mounted or self.busy:
                 return
-            still = [(n, u) for n, u, m in self.our_mounts() if m is not None]
+            roots = {m.get_root().get_uri() for m in self.monitor.get_mounts() if m.get_volume() is None}
+            still = [(n, u) for n, u, m in self.our_mounts() if m is not None and m.get_root().get_uri() in roots]
             if still != self.mounted:
                 self.mounted = still
                 self.publish_drives(still)

@@ -41,7 +41,7 @@ for _ in $(seq 120); do grep -q "^STEP open " "$out/nd-smb.txt" 2> /dev/null && 
 peer nd-smb-lock 'send:{"cmd":"drives","on":true}' wait:10
 for _ in $(seq 30); do grep -q "^STEP locked " "$out/nd-smb.txt" && break; sleep 1; done
 peer nd-smb-unlock 'send:{"cmd":"drives","on":false}' wait:2
-for _ in $(seq 60); do grep -q "^STEP again " "$out/nd-smb.txt" && break; sleep 1; done
+for _ in $(seq 60); do grep -q "^STEP external " "$out/nd-smb.txt" && break; sleep 1; done
 sleep 3
 pkill -f netdrives-smb.py || true
 pkill smbd || true
@@ -62,6 +62,8 @@ ncheck locked "not s['alert'] and s['windows'] == [] and not s['mounts'] and not
     "locked with a file open: disconnected without any question, nothing left in Files, the notification \"Netzlaufwerke wurden getrennt\""
 ncheck again "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and s['files'] == ['LOPS', 'anna'] and s['named'] == [['LOPS', 'smb://anna@127.0.0.1/tausch'], ['anna', 'smb://anna@127.0.0.1/anna\$']] and not s['bookmarks'] and s['windows'] == []" \
     "after the unlock signing in works again: exactly the two shares, each once under its name in Files, nothing left over"
+ncheck external "s['signed_in'] == 'anna' and len(s['mounts']) == 1 and s['files'] == ['anna'] and s['named'] == [['anna', 'smb://anna@127.0.0.1/anna\$']] and s['drives'] == ['anna']" \
+    "a share unmounted from elsewhere (as in Files) leaves the menu and Files; the other stays"
 # A drive named "{user}" with an awkward account name: the name is cleaned,
 # never refused (the drive mounts all the same).
 if LANG=de_DE.UTF-8 python3 - "$src/netdrives/goldfish-netdrives" << 'PY'
