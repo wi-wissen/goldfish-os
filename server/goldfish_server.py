@@ -18,7 +18,9 @@ The protocol (JSON in both directions, version 1):
                       403 wrong password, 429 too many attempts (Device setup)
     POST /v1/key/...  pairing with the school's key of server.json (below)
     POST /v1/report   header "Authorization: Bearer TOKEN", body: inventory()
-                      -> {"ok": true, "change": {"address", "fingerprint"}?};
+                      -> {"ok": true, "updates": the update channel of the
+                      device's room (goldfish_update.py), "change":
+                      {"address", "fingerprint"}?};
                       401 unknown token, 404 no school server role
     GET  /v1/settings header "Authorization: Bearer TOKEN" (and If-None-Match)
                       -> {"version": 1, "files": {topic: data}, "wallpaper":
@@ -102,7 +104,7 @@ WALLPAPER_LIMIT = 21 * 1024 * 1024
 # stick first, in its order ("date": the day the device was paired), then
 # the further ones.
 CSV_COLUMNS = ("name", "room", "number", "mac_wired", "mac_wireless", "serial", "date", "image_version",
-               "last_seen", "roles", "ip_addresses", "vendor", "model", "cpu", "ram", "disk")
+               "last_seen", "roles", "ip_addresses", "vendor", "model", "cpu", "ram", "disk", "updates")
 
 
 class ServerError(Exception):
@@ -402,10 +404,16 @@ def _cpu():
     return ""
 
 
+def update_channel(config):
+    """The update channel this device follows (goldfish_update.py)."""
+    import goldfish_update
+    return goldfish_update.current(config)["channel"]
+
+
 def inventory(config):
     """What a device reports: name, room and seat, its roles, MAC
     addresses, IP addresses, vendor, model, serial number, CPU, RAM, disk
-    size, image version. CONFIG is goldfish_config."""
+    size, image version, update channel. CONFIG is goldfish_config."""
     device = config.load_applied("device") or {}
     name = socket.gethostname()
     room, number = device.get("room", ""), device.get("number", "")
@@ -428,11 +436,12 @@ def inventory(config):
         "ram": _ram(),
         "disk": _disk(),
         "image_version": _os_release("GOLDFISH_VERSION"),
+        "updates": update_channel(config),
     }
 
 
 INVENTORY_KEYS = ("name", "room", "number", "roles", "mac_wired", "mac_wireless", "ip_addresses", "vendor",
-                  "model", "serial", "cpu", "ram", "disk", "image_version")
+                  "model", "serial", "cpu", "ram", "disk", "image_version", "updates")
 
 
 def clean_inventory(data):

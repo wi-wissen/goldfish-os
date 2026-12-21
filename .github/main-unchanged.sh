@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Decides whether a run of build-image.yml may still publish the image it
-# built from commit SHA: as :<version> (job build_push) and as :latest (job
+# built from commit SHA: as :<version> (job build_push) and as :testing (job
 # release).
 #
 #   main-unchanged.sh SHA

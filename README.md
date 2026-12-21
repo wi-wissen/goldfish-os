@@ -212,7 +212,13 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   account. Five wrong passwords block an account on that device for five minutes (other
   devices are not affected); a password reset by a Lehrer:in or the Admin lifts the block
   at once and expires at midnight. *Passwort ändern* in the menu next to the
-  clock changes it. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
+  clock changes it. *Darstellung* in the same menu sets the person's style (light or
+  dark), accent colour, wallpaper (the school's or one of `config/wallpapers/`) and
+  mouse and touchpad speed. The server keeps these four with the account and gives
+  them to no other account; they apply at every sign-in on any device and at once when
+  changed (also in GNOME Settings, except the wallpaper), and *Abmelden* or a restart
+  brings back the school's settings. Nothing else of a session is kept: this is no
+  roaming profile. A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
   only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
   logged in `/var/lib/goldfish-server/audit.log`. Below 5 GiB free space all shares
   become read-only until space is free again; there are no quotas. Files of a deleted
@@ -298,7 +304,7 @@ screen): the capture agent takes about 8 to 10 % of one CPU core while the scree
 
 The pane *Alle Geräte* at the right of the tiles acts on all devices of the room and
 shows at all times what is switched on: *Sperren* (switches *Bildschirme*, *Internet*,
-*Netzlaufwerke*, *USB-Sticks*, *Mediengeräte*), *Zeigen* (*Zeigen als* *Vollbild* or
+*Netzlaufwerke und LocalSend*, *USB-Sticks*, *Mediengeräte*), *Zeigen* (*Zeigen als* *Vollbild* or
 *Fenster*, *Bildschirm zeigen*), *Meldungen* (*Alle Meldungen entfernen*) and
 *Gerätesteuerung* (*Alle Geräte einschalten*, *neu starten*, *ausschalten*). A switch
 sets every device: on, also those that come (back) later; off, also those set one by
@@ -329,10 +335,16 @@ the large view:
   runtime configuration only: a restart always lifts it, and every device works on its
   own again. A proxy or DNS server inside the school network that reaches the internet
   for the devices is not blocked.
-- **Netzlaufwerke gesperrt** (a switch; *Laufwerke gesperrt* until 19 Dec 2026): the
-  network drives of *Meine Dateien* are disconnected (also one connected by hand in
-  Files to a server of `netdrives.json`) and signing in says *Die Laufwerke sind gerade
-  gesperrt.* until they are unlocked or the device restarts.
+- **Netzlaufwerke und LocalSend gesperrt** (a switch; *Laufwerke gesperrt* until 19 Dec
+  2026, *Netzlaufwerke gesperrt* until 21 Dec 2026): the network drives of *Meine
+  Dateien* are disconnected (also one connected by hand in Files to a server of
+  `netdrives.json`) and signing in says *Die Laufwerke sind gerade gesperrt.* until they
+  are unlocked or the device restarts. LocalSend is blocked too (the internet block
+  keeps local networks, and so LocalSend, reachable): a running LocalSend is ended, and
+  firewalld rejects LocalSend's port 53317 (TCP and UDP) in both directions, so started
+  again it neither finds nor reaches other devices, nor phones in the same Wi-Fi. Like
+  the internet block, two firewalld policies enabled in the runtime configuration only.
+  The device reports the block as on only while both parts are on.
 - **USB-Sticks gesperrt** (a switch): `schule` cannot mount removable storage (USB
   sticks, external disks, SD cards), unlock an encrypted one or format it; what is
   mounted is unmounted. Files shows the device and says that access is not permitted;
@@ -538,7 +550,8 @@ Everything a school changes is in `config/`; the rest stays generic.
 3. Change apps, desktop, Firefox and home template in `config/` (details in
    [Changing config/](#changing-config)).
 4. Push to `main`. The workflow *Build image* builds the image, tests it in a VM and
-   only then moves `:latest`. After the first build, make the package public (package
+   only then moves `:testing`; run the workflow *Release as stable* to move `:stable`
+   and `:latest` to it (see [Update channels](#update-channels)). After the first build, make the package public (package
    settings on GitHub, "Change visibility"), so that devices can download it without
    logging in.
 5. Make installer sticks with a release: push a tag (`git tag v1.0 && git push origin
@@ -548,8 +561,9 @@ Everything a school changes is in `config/`; the rest stays generic.
    containing `-rc`, `-beta` or `-alpha` becomes a pre-release. The release notes link to this project's
    website; change `installer/release-notes.md` if that does not suit you.
 
-Installed devices follow `:latest` of `IMAGE`, so they get every change you push once
-it has passed the VM test; a new stick is needed only for new installations.
+Installed devices follow `:latest` of `IMAGE` (the channel *Stabil*), so they get a
+change once you released it as stable; devices on the channel *Test* get every change
+that passed the VM test. A new stick is needed only for new installations.
 
 ## Troubleshooting
 
@@ -689,8 +703,11 @@ Not tested yet, on real computers (the checks before version 1.0):
 ## Image
 
 ```
-ghcr.io/wi-wissen/goldfish-os:latest
+ghcr.io/wi-wissen/goldfish-os:latest      (the same image as :stable)
+ghcr.io/wi-wissen/goldfish-os:stable
+ghcr.io/wi-wissen/goldfish-os:testing
 ghcr.io/wi-wissen/goldfish-os:<version>
+ghcr.io/wi-wissen/goldfish-os:build-<version>
 ```
 
 Every push to `main` and every manual run of the workflow
@@ -700,22 +717,62 @@ VM test or the installer stick do not create a new image version. A manual run o
 and checks the image. Its version has the form `YYYY.MM.DD.N` (UTC date, `N` counts the
 builds of that day).
 
-Devices follow `:latest`, so an image becomes `:latest` only after it passed the VM
-test:
+An image gets its version tag and becomes `:testing` only after it passed the VM test:
 
-1. The image is built and pushed as `:<version>`.
-2. The VM test ([`test-vm`](.github/workflows/test-vm.yml)) installs that version in a
+1. The image is built and pushed as `:build-<version>`.
+2. The VM test ([`test-vm`](.github/workflows/test-vm.yml)) installs that build in a
    virtual machine and checks it.
-3. If the test passed, `:latest` is moved to that version.
+3. If the test passed, the same digest gets the tags `:<version>` and `:testing` (job
+   *Release as testing*).
 
-If the test fails, `:latest` stays on the previous version; the version tag of the
-failed build stays in the registry but no device installs it. Nothing is pushed or
+If the test fails, the build keeps only `:build-<version>`, and `:testing` stays on the
+previous version. So a version tag always names a tested image. Builds from before
+20 December 2026 got their version tag before the test; the version list of *Device
+setup* leaves them out, because it offers a version only if `:build-<version>` exists
+too. Nothing is pushed or
 released if `main` has received a change to the image in the meantime (that commit gets
 its own build), or if an old run is started again. Commits that build no image (the
 `paths-ignore` list of the workflow: website, documentation, README, VM test, installer
 stick) do not
 stop the release; [`.github/main-unchanged.sh`](.github/main-unchanged.sh) decides this
 and reads that list from the workflow file.
+
+### Update channels
+
+Each device follows one channel:
+
+| Channel | Device setup | Tag | Gets |
+| --- | --- | --- | --- |
+| `stable` | *Stabil* | `:latest` | a version once the maintainer released it as stable |
+| `testing` | *Test* | `:testing` | every version that passed the VM test |
+| a version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | nothing new: it stays on that version |
+
+*Release as stable* ([`release-stable.yml`](.github/workflows/release-stable.yml)) is
+started by hand in the Actions tab with the version that `:testing` points to (Device
+Info of a device on *Test* shows it). It gives exactly that image, by its digest, the
+tags `:stable` and `:latest` ([`.github/promote-image.sh`](.github/promote-image.sh),
+`skopeo copy --preserve-digests`); nothing is rebuilt. If `:testing` has moved to
+another version meanwhile, it releases nothing. Until the first run, `:latest` stays
+where the last build before the channels put it.
+
+Where the channel is set:
+
+- **Without a school server:** `updates` in [device.json](#devicejson) (default
+  `stable`), or *Device setup* → *Gerät* → *Updates*: *Kanal* (*Stabil*, *Test*,
+  *Feste Version*) and, for a fixed version, *Version*, which lists the 20 newest tested
+  versions of the registry (version tags with a `:build-<version>` beside them).
+- **With a school server:** only on the server, in *Device setup* → *Server* →
+  *Updates*: one channel for the school, and *Räume mit anderem Kanal* for rooms that
+  follow another one (the room is the first part of the device name). A paired device
+  gets the channel of its room in the answer to its report, before each update check,
+  and *Device setup* shows it read-only; the server's app *Schulserver* shows each
+  device's channel on its page *Geräte*.
+
+`goldfish-update` follows the channel's tag: when the tag changes, with `bootc switch`
+(also to an older version, for example from *Test* back to *Stabil*), otherwise with
+`bootc upgrade`, which on a version tag finds nothing new. A cache serves every channel
+its devices follow: zot asks the registry for the tag at each request and keeps a tag
+that devices pulled in the last 30 days.
 
 The version, the build date and the Git commit are recorded
 
@@ -771,11 +828,12 @@ The version, the build date and the Git commit are recorded
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
 | Account of `schule` restored at every boot: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
-| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
+| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, desktop layout, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
 | Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `schule` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
-| Taskbar (Dash to Panel, Fedora RPM; app icons 32 px with a small dot when running and a rounded highlight when focused) and start menu on the Super key (ArcMenu, pinned release from extensions.gnome.org); the session starts on the desktop, never in GNOME's overview (ArcMenu's `hide-overview-on-startup`, which since GNOME 50 misses when the extensions are enabled after the startup completes, so Goldfish's own extension `goldfish-desktop-start` closes the overview once per login in that case); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home`, `system/usr/share/gnome-shell/extensions/goldfish-desktop-start@wi-wissen.github.io/` |
+| Taskbar (Dash to Panel, Fedora RPM; app icons 32 px with a small dot when running and a rounded highlight when focused; the windows of an app share one icon, with window previews on hover) and start menu on the Super key and on the start button, which shows GNOME's symbol for all apps (ArcMenu, pinned release from extensions.gnome.org); the session starts on the desktop, never in GNOME's overview (ArcMenu's `hide-overview-on-startup`, which since GNOME 50 misses when the extensions are enabled after the startup completes, so Goldfish's own extension `goldfish-desktop-start` closes the overview once per login in that case); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home`, `system/usr/share/gnome-shell/extensions/goldfish-desktop-start@wi-wissen.github.io/` |
+| Two desktop layouts for `schule`, chosen per device with `layout` in `desktop.json` (default `taskbar`) or on the page *Desktop* of Device setup (*Anordnung*), from the next start: **Taskbar** (*Taskleiste*: Dash to Panel and ArcMenu as above, window buttons on the right, Alt+Tab goes through the windows with a preview of each, Super+Tab through the apps) and **Dock** (GNOME's top bar; Dash to Dock, Fedora RPM, always visible at the bottom and centred, with the taskbar's pinned apps, a dot under running apps, the button for all apps at the left end, the trash and mounted removable drives at the right end after the separator; window buttons on the left; natural scrolling for mouse and touchpad; Alt+Tab goes through the apps, GNOME's default). No hot corner in either. In both: Tiling Assistant (Ubuntu's maintained extension, Fedora RPM; windows snap to halves and quarters; the popup that offers a second window only in the taskbar) and GNOME Sushi (space bar in Files shows a preview). The layouts are `config/dconf/layouts/taskbar` and `dock` (the keys that differ; the build appends the extensions of the optional parts, My files and the classroom management, to both); `goldfish-apply-setup --boot` writes the device's into the dconf database `goldfish-layout`, which `schule`'s profile reads after the locking database `schule`. Written at boot only: switched in a running session, GNOME Shell would have Dash to Panel and Dash to Dock on at the same time for a moment. `admin` always has the taskbar | `build/88-layouts.sh`, `config/dconf/layouts/`, `goldfish-apply-setup` |
 | Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/config/wallpaper.jpg`, the picture `desktop.json` names (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default) | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
@@ -805,11 +863,10 @@ the Firefox policy in `/var/lib/flatpak/extension/org.mozilla.firefox.systemconf
 Flatpak apps in `/var/lib/flatpak` (with `/var/lib/goldfish/apps-state.json`) and the
 boot menu password in `/boot/grub2/user.cfg`.
 
-A device follows `IMAGE` from `config/school.env` with the tag `:latest`. The optional file
-`/etc/goldfish/update-image` replaces that on one device: it holds a full image reference,
-for example `ghcr.io/wi-wissen/goldfish-os:2026.12.12.3`, and `goldfish-update` switches
-the device to it (with `bootc switch`) at the next check. The VM test uses it to point the
-device to a local registry. Delete the file to return to `:latest`.
+A device follows `IMAGE` from `config/school.env` with the tag of its update channel (see
+[Update channels](#update-channels)). The optional file `/etc/goldfish/update-image`
+replaces `IMAGE` on one device (a tag in it is ignored); the VM test uses it to point the
+device to a local registry.
 
 The installer leaves the configuration package for the first boot in
 `/var/lib/goldfish/setup/` (the JSON files and the wallpaper `desktop.json` names). It
@@ -933,9 +990,10 @@ What happens to the files:
   the device keeps its Wi-Fi, without `admin.json` its admin password; a `network.json`
   without `wifi.password` keeps the saved password). *Reset* (school key: *Remove*) on a page of
   *Device setup* removes `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` or
-  `classroom.json` from the device. If the stick's `device.json` sets `role` or
-  `login`, the page *USB stick* applies them (the device still keeps its name); otherwise
-  the device keeps the role and the start behaviour set in *Device setup*.
+  `classroom.json` from the device. If the stick's `device.json` sets `role`,
+  `login` or `updates`, the page *USB stick* applies them (the device still keeps its
+  name); otherwise the device keeps the role, the start behaviour and the update channel
+  set in *Device setup*.
 - **An image that cannot read the stick's files yet** is refused by the installer
   before it erases anything. Every image carries the label
   `io.github.wi-wissen.goldfish-os.config-version` (read with `skopeo inspect` from the
@@ -961,6 +1019,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
+| `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"` |
 
 <!-- example: device.json -->
 ```json
@@ -1061,8 +1120,10 @@ For schools, explained step by step: [goldfish-os.wi7.net/config/desktop/](https
 | `wallpaper` | text | file name of a JPEG or PNG picture next to `desktop.json`, at most 20 MB | the image's wallpaper |
 | `pointer.touchpad_speed` | number | -1.0 (slow) to 1.0 (fast) | `TOUCHPAD_SPEED` of `config/school.env` |
 | `pointer.mouse_speed` | number | -1.0 to 1.0 | `MOUSE_SPEED` of `config/school.env` |
+| `layout` | text | `"taskbar"` or `"dock"` | `"taskbar"` |
 
-The pointer speeds apply to the shared account from its next login.
+The pointer speeds apply to the shared account from its next login, the layout from the
+next start.
 
 <!-- example: desktop.json -->
 ```json
@@ -1076,7 +1137,8 @@ The pointer speeds apply to the shared account from its next login.
   "pointer": {
     "touchpad_speed": 0.3,
     "mouse_speed": 0.0
-  }
+  },
+  "layout": "taskbar"
 }
 ```
 
@@ -1641,7 +1703,7 @@ Design notes:
 | --- | --- |
 | `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
-| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, `flatpakrefs/`, `lid-switch.conf`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps), `home-template/`, `downloads-note/`, `printer-discovery.conf` |
+| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, `flatpakrefs/`, `lid-switch.conf`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps, the two layouts), `home-template/`, `downloads-note/`, `printer-discovery.conf` |
 | `system/` | Systemd units, scripts and tools shipped in the image |
 | `netdrives/` | Optional part *My files* (network drives), installed by `build/85-netdrives.sh` |
 | `branding/` | Logo files |
@@ -1672,6 +1734,11 @@ See also [For a forking school](#for-a-forking-school).
   itself (`ImpressWindowState`, `Visible` false). Their tools are in the tabs Einfügen,
   Start, Layout and the tabs that appear for a selected object (Zeichnen, Bild, 3D),
   the rest in the sidebar; a person can show them again under ☰ > Symbolleisten.
+- Wallpapers for *Darstellung* (school server only): the pictures in `config/wallpapers/`
+  (JPEG or PNG, at most 3840x2160 is enough; larger ones are scaled down), each with a
+  line in the table of `config/WALLPAPER-CREDITS.md`, which also gives its German and
+  English name and its place in the window; the build fails for a picture without one.
+  The school's own wallpaper is always offered first.
 - Concat: its language is `"locale"` in
   `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json`
   (`de`; it does not follow `LANGUAGES`).

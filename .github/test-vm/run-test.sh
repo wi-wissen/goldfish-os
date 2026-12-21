@@ -27,7 +27,10 @@
 #        check 7  the boot menu asks for a password before an entry can be
 #                 edited (the admin password works, timed), and boots the
 #                 previous version without one
-#        check 8  bootc switch is used when the device follows another image
+#        check 8  the update channel of device.json: goldfish-update follows
+#                 :testing with bootc switch (and, before the VM starts,
+#                 .github/promote-image.sh gives the tags of the channels in
+#                 the local registry)
 #        check 9  if the reset or the first-boot setup fails, schule is not
 #                 logged in and the screen shows a message
 #        check 10 system language, keyboard and time zone from school.env;
@@ -98,6 +101,13 @@
 #        check 34 Device setup's page USB stick: without and with a stick
 #                 plugged in (live), files switched off stay unchanged, a
 #                 broken file switched off does not block (stick-test.sh)
+#        check 35 the desktop layouts: the taskbar (Alt+Tab through the
+#                 windows, grouped windows with previews, Tiling Assistant,
+#                 Sushi) and, after desktop.json "layout": "dock" and a
+#                 restart, the dock (Dash to Dock instead of Dash to Panel and
+#                 ArcMenu, window buttons left, natural scrolling, Alt+Tab
+#                 through the apps), also after another restart, and back
+#                 (layout-test.sh)
 #   The update of a device installed with the previous image (the one-time
 #   migration of version 1 settings) is tested by migration-test.sh.
 #   Screenshots (1920x1080), the serial console and the journals end up in
@@ -606,7 +616,7 @@ end_request_delay() { # request-time log-file
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
 # separated: timers, system, desktop, apps, firefox, office, netdrives,
-# classroom, login, stick); all by
+# classroom, login, stick, layout); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -629,11 +639,13 @@ else
 fi
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
 installed_image="${registry_host}/${repo}:latest"
-# A second tag of the same image for check 8 (only the manifest is copied).
-skopeo copy --preserve-digests --src-tls-verify=false --dest-tls-verify=false \
-    "docker://${registry_host}/${repo}:latest" "docker://${registry_host}/${repo}:original"
-
 version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' "$installed_image")
+
+log "the release of the update channels (.github/promote-image.sh) against the local registry"
+# Its :testing is also the channel Test of check 8.
+"$here/test-promote.sh" "$registry_host" "$repo" "$version" "$artifacts" | tee "$artifacts/promote.txt" ||
+    fail "the release of the update channels (promote.txt)"
+pass "$(sed -n 's/^PASS: //p' "$artifacts/promote.txt")"
 next_version="${version}-next"
 log "version under test: ${version}; update for the test: ${next_version}"
 
@@ -2157,6 +2169,11 @@ if section stick; then
     # salt in the boot menu's hash. Check 7 compares with the hash from here on.
     grub_hash_1=$(vm_root "grep '^GRUB2_PASSWORD=' /boot/grub2/user.cfg")
 fi # section stick
+if section layout; then
+    # check 35: the desktop layouts taskbar and dock: see layout-test.sh.
+    # shellcheck source=layout-test.sh
+    source "$here/layout-test.sh"
+fi # section layout
 if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
@@ -3444,18 +3461,19 @@ wifi_psk=$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show gol
 [ "$wifi_psk" = test-wifi-password ] || fail "the saved Wi-Fi password was not kept"
 pass "Device setup: Wi-Fi name changed, saved password kept"
 
-log "check 8: the device follows another image, goldfish-update switches with bootc switch"
-vm_root "echo ${registry_guest}/${repo}:original > /etc/goldfish/update-image"
+log "check 8: the update channel Test (device.json), goldfish-update switches with bootc switch"
+apply_json '{"device": {"version": 1, "room": "test", "number": "02", "updates": "testing"}}' > "$artifacts/channel-apply.txt" 2>&1 ||
+    fail "Device setup's change to the channel testing failed (channel-apply.txt)"
 vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
 # The whole journal of this boot: bootc logs more than 20 lines per run.
 vm_root "journalctl -b -u goldfish-update.service --no-pager" | tee "$artifacts/goldfish-update-switch.log" |
-    grep -q "switching to registry:${registry_guest}/${repo}:original" || fail "goldfish-update did not switch"
+    grep -q "switching to registry:${registry_guest}/${repo}:testing" || fail "goldfish-update did not switch to the channel testing"
 bootc_status=$(vm_root "bootc status --format json")
-[ "$(json_value .spec.image.image "$bootc_status")" = "${registry_guest}/${repo}:original" ] &&
+[ "$(json_value .spec.image.image "$bootc_status")" = "${registry_guest}/${repo}:testing" ] &&
     [ "$(json_value .spec.image.transport "$bootc_status")" = registry ] ||
-    fail "bootc does not follow ${registry_guest}/${repo}:original from the registry"
+    fail "bootc does not follow ${registry_guest}/${repo}:testing from the registry"
 [ "$(json_value .status.staged.image.version "$bootc_status")" = "$version" ] || fail "${version} is not staged after the switch"
-pass "check 8: goldfish-update used bootc switch for another image; ${version} from :original is staged"
+pass "check 8: device.json \"updates\": \"testing\" makes goldfish-update follow :testing with bootc switch; ${version} is staged"
 
 log "check 25b: Power Off in schule's session acts at once, without the countdown dialog"
 wait_for_desktop

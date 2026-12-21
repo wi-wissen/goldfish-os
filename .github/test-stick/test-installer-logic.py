@@ -390,6 +390,27 @@ def test_config():
               f"config: apps.json add/remove change the image's list ({entries}, {origin})")
         entries, origin = config.effective_app_entries(None, image_list.name)
         check(origin == "image" and "org.gnome.Calculator" in entries, "config: without apps.json the image's list")
+    # The desktop layout: the taskbar without desktop.json, without "layout"
+    # and for a value the checks would refuse; the layouts in config/ set
+    # the same keys apart from Dash to Dock's own.
+    with tempfile.TemporaryDirectory() as tmp:
+        layouts = [config.device_layout(tmp)]
+        for desktop in ({"version": 1}, {"version": 1, "layout": "dock"}, {"version": 1, "layout": "Dock"}):
+            with open(os.path.join(tmp, "desktop.json"), "w", encoding="utf-8") as f:
+                json.dump(desktop, f)
+            layouts.append(config.device_layout(tmp))
+        check(layouts == ["taskbar", "taskbar", "dock", "taskbar"],
+              f"config: the layout is the taskbar unless desktop.json says \"dock\" ({layouts})")
+    try:
+        config.check_data("desktop", {"version": 1, "layout": "Dock"})
+        refused = False
+    except config.ConfigError:
+        refused = True
+    check(refused, "config: desktop.json with another layout than taskbar or dock is refused")
+    layouts_dir = os.path.join(REPO, "config/dconf/layouts")
+    check("dash-to-dock@micxgx.gmail.com" in config.layout_keyfile("dock", layouts_dir) and
+          "dash-to-panel@jderose9.github.com" in config.layout_keyfile("taskbar", layouts_dir),
+          "config: layout_keyfile gives the dock's and the taskbar's settings")
 
 
 # --- inventory-add ---------------------------------------------------------------

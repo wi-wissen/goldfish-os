@@ -40,7 +40,7 @@ for program in goldfish-server goldfish-server-client goldfish-server-admin gold
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
 for module in goldfish_server goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_server_ui \
-    goldfish_bestschule; do
+    goldfish_bestschule goldfish_appearance; do
     install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
 done
@@ -74,6 +74,11 @@ fi
 # (its licence is in server/words/LICENSE.md).
 install -D -m 0644 "$src/words/nouns-de.txt" /usr/share/goldfish-server/nouns-de.txt
 test "$(grep -c -E '^[A-Z][a-z]{3,7}$' /usr/share/goldfish-server/nouns-de.txt)" -ge 1000
+# Darstellung: the wallpaper selection of config/wallpapers/ with thumbnails
+# and names (server/install-wallpapers.py), which a person signed in to the
+# school server chooses from; the server accepts only these.
+python3 "$src/install-wallpapers.py" "$src/../config" /usr/share/backgrounds/goldfish
+test -s /usr/share/backgrounds/goldfish/wallpapers.json
 # libcrypt for the admin password check (yescrypt hashes of /etc/shadow).
 # shellcheck disable=SC2016 # Python code, not shell
 python3 -c 'import ctypes, ctypes.util; c = ctypes.CDLL(ctypes.util.find_library("crypt"))
@@ -88,8 +93,9 @@ for unit in goldfish-server.service goldfish-server-client.service goldfish-cach
 done
 systemctl enable goldfish-server.service goldfish-server-client.service goldfish-cache-client.service \
     goldfish-server-session.socket
-# Pairing and the report at every update check: after the check after boot
-# and after every download run ("Update now", "Check for updates now").
+# Pairing and the report at every update check: before the check after boot
+# and before every download run ("Update now", "Check for updates now"), so
+# that the run follows the update channel the server just named.
 for unit in goldfish-update-check.service goldfish-update.service; do
     install -D -m 0644 "$src/system/50-goldfish-server-report.conf" \
         "/usr/lib/systemd/system/${unit}.d/50-goldfish-server-report.conf"

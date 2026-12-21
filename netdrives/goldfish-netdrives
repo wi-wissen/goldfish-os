@@ -32,7 +32,10 @@ asks the server; the server names the drives (own folder, groups, school),
 which are then mounted as smb:// drives like any other. Signed in with a
 first password, the window asks for an own password at once, as part of
 the sign-in ("Neues Passwort"); signed in to the school server, the
-panel's menu also offers "Passwort ändern". A Lehrer:in also gets the app
+panel's menu also offers "Darstellung" (the person's style, accent colour,
+wallpaper and pointer speeds, stored with the account on the server; see
+server/goldfish_appearance.py, which an image without server/ lacks) and
+"Passwort ändern". A Lehrer:in also gets the app
 Schulserver in teacher mode and, with the classroom permission the server
 issues, the app Klassenraum in the menu while signed in (a menu entry in
 the account's own applications folder, removed at sign-out).
@@ -97,6 +100,7 @@ DBUS_XML = f"""
     <method name="OpenDrive"><arg type="s" name="uri" direction="in"/></method>
     <method name="SignOut"/>
     <method name="ChangePassword"/>
+    <method name="ShowAppearance"/>
     <signal name="StateChanged"><arg type="a{{sv}}" name="state"/></signal>
   </interface>
 </node>
@@ -364,13 +368,15 @@ def localsend_running():
     return LOCALSEND in out.split()
 
 
-def set_localsend_alias(alias):
+def set_localsend_alias(alias, restart=True):
     """LocalSend shows other devices "<username> (<device name>)" while
     someone is signed in, and the device name again afterwards. The alias is
     LocalSend's setting "flutter.ls_alias" (see goldfish-reset-home, step
     10), read only when LocalSend starts, and LocalSend writes its settings
     back while it runs: a running LocalSend is closed, the setting changed,
-    and LocalSend started again. Runs in a thread of its own."""
+    and LocalSend started again, unless RESTART is false (the block
+    "Netzlaufwerke und LocalSend" of the classroom management ends
+    LocalSend). Runs in a thread of its own."""
     path = os.path.join(os.path.expanduser("~"), ".var", "app", LOCALSEND, "data", LOCALSEND,
                         "shared_preferences.json")
     if not os.path.exists(path):
@@ -394,14 +400,14 @@ def set_localsend_alias(alias):
         os.replace(path + ".tmp", path)
     except (OSError, ValueError) as error:
         log(f"LocalSend's alias not changed: {error}")
-    if running:
+    if running and restart:
         subprocess.Popen(["flatpak", "run", LOCALSEND], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
 
 
-def set_localsend_alias_later(alias):
-    threading.Thread(target=set_localsend_alias, args=(alias,), daemon=True).start()
+def set_localsend_alias_later(alias, restart=True):
+    threading.Thread(target=set_localsend_alias, args=(alias, restart), daemon=True).start()
 
 
 def setup_gi():
@@ -410,6 +416,19 @@ def setup_gi():
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gio, GLib, Gtk  # noqa: F401
     return Adw, Gio, GLib, Gtk
+
+
+def appearance_module():
+    """Darstellung of the school server (server/goldfish_appearance.py), or
+    None in an image without it."""
+    sys.path.insert(0, "/usr/lib/goldfish")
+    try:
+        import goldfish_appearance
+    except ImportError:
+        return None
+    finally:
+        sys.path.remove("/usr/lib/goldfish")
+    return goldfish_appearance
 
 
 class Result:
@@ -522,6 +541,7 @@ def mount_drive(Gio, GLib, drive, uri, user, domain, password, done):
 
 def run(services):
     Adw, Gio, GLib, Gtk = setup_gi()
+    looks = appearance_module()
 
     class App(Adw.Application):
         def __init__(self):
@@ -540,6 +560,8 @@ def run(services):
             self.server_session = False   # signed in to the school server
             self.server_role = ""         # the person's role there
             self.password_window = None
+            self.look = None              # Darstellung while signed in to the school server
+            self.look_window = None
 
         # D-Bus: the panel extension reads the state and calls the actions.
         def do_dbus_register(self, connection, object_path):
@@ -565,6 +587,9 @@ def run(services):
                 # offers "Passwort ändern".
                 "change-password-label": GLib.Variant("s", tr("Change password", "Passwort ändern")
                                                       if self.server_session else ""),
+                # Empty unless signed in to the school server: "Darstellung".
+                "appearance-label": GLib.Variant("s", tr("Appearance", "Darstellung")
+                                                 if self.server_session and self.look else ""),
                 "guest-tooltip": GLib.Variant("s", tr("Sign in to get your files",
                                                       "Anmelden, um deine Dateien zu holen")),
             }
@@ -588,6 +613,8 @@ def run(services):
                 self.sign_out()
             elif method == "ChangePassword":
                 self.show_password_window()
+            elif method == "ShowAppearance":
+                self.show_look_window()
 
         def do_startup(self):
             Adw.Application.do_startup(self)
@@ -597,6 +624,9 @@ def run(services):
             # focus).
             action = Gio.SimpleAction(name="change-password")
             action.connect("activate", lambda *_: self.show_password_window())
+            self.add_action(action)
+            action = Gio.SimpleAction(name="appearance")
+            action.connect("activate", lambda *_: self.show_look_window())
             self.add_action(action)
             # A drive unmounted elsewhere (ejected in Files) is no longer ours.
             self.monitor = Gio.VolumeMonitor.get()
@@ -984,6 +1014,7 @@ def run(services):
                 self.signed_in_as = user
                 self.server_session = True
                 self.server_role = role
+                self.start_look(answer.get("appearance"))
                 self.mounted = [(r.drive["name"], r.uri) for r in ok]
                 self.add_bookmarks()
                 if role == "teacher":
@@ -1076,6 +1107,61 @@ def run(services):
             self.password_window = window
             window.present()
             old.grab_focus()
+
+        # --- Darstellung -----------------------------------------------------------
+
+        def start_look(self, values):
+            """The person's appearance at the sign-in (style, accent colour
+            and pointer speeds here; the sign-in helper applied the
+            wallpaper)."""
+            if looks is None:
+                return
+            if self.look is None:
+                self.look = looks.AccountAppearance(Gio, GLib, self.save_look, self.look_failed,
+                                                    self.look_changed)
+            self.look.start(values if isinstance(values, dict) else {})
+            log("appearance of the account applied: " + (", ".join(sorted(values)) if values else "defaults"))
+
+        def stop_look(self):
+            """At the sign-out: the school's defaults again (the helper's
+            sign-out removes the wallpaper)."""
+            if self.look_window is not None:
+                self.look_window.close()
+            if self.look is not None:
+                self.look.stop()
+
+        def save_look(self, values, done):
+            def answered(answer):
+                if answer.get("result") == "ok":
+                    log("appearance stored: " + (", ".join(sorted(values)) if values else "defaults"))
+                else:
+                    log(f"appearance not stored: {answer.get('result')}")
+                done(answer)
+            self.ask_server({"command": "appearance", "appearance": values}, answered)
+
+        def look_failed(self, answer):
+            if self.look_window is not None:
+                self.look_window.failed(tr("Not saved", "Nicht gespeichert") + ": " + self.server_text(answer))
+
+        def look_changed(self):
+            if self.look_window is not None:
+                self.look_window.refresh()
+
+        def show_look_window(self):
+            if not self.server_session or self.look is None:
+                return
+            if self.look_window is not None:
+                self.look_window.present()
+                return
+            import gi
+            gi.require_version("GdkPixbuf", "2.0")
+            from gi.repository import Gdk, GdkPixbuf
+            self.look_window = looks.show_window(self, self.look, tr, Adw, Gtk, Gdk, GdkPixbuf, GLib)
+
+            def closed(*_):
+                self.look_window = None
+                return False
+            self.look_window.connect("close-request", closed)
 
         def failure_text(self, result):
             server = server_of(result.drive["url"])
@@ -1273,12 +1359,13 @@ def run(services):
                 self.server_role = ""
                 teacher_entry(False)
                 classroom_entry(False)
+                self.stop_look()
                 self.ask_server({"command": "signout"}, lambda _a: None)
                 if self.password_window is not None:
                     self.password_window.close()
             if self.signed_in_as:
                 log("signed out")
-                set_localsend_alias_later(device_name())
+                set_localsend_alias_later(device_name(), restart=not self.drives_locked)
             self.signed_in_as = ""
             if self.alert is not None:
                 self.alert.force_close()  # "Not signed out" is out of date

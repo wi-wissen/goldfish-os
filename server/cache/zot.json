@@ -20,7 +20,8 @@
               "patterns": [
                 ".*"
               ],
-              "mostRecentlyPulledCount": 2
+              "mostRecentlyPulledCount": 2,
+              "pulledWithin": "720h"
             }
           ]
         }

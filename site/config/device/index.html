@@ -87,6 +87,7 @@
           <li><a href="../../server/connect/">Set up, connect devices</a></li>
           <li><a href="../../server/settings/">Distribute settings, change server</a></li>
           <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/updates/">Update channels</a></li>
           <li><a href="../../server/accounts/">Accounts and passwords</a></li>
           <li><a href="../../server/folders/">Folders and files</a></li>
           <li><a href="../../server/classroom/">Classroom by sign-in, switching devices</a></li>
@@ -137,6 +138,7 @@
           <div><dt><code>server</code> <span class="type">true/false</span></dt><dd><code>true</code> makes the device the <a href="../server/">school server</a>. <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. The switch <em>School server</em> on the page <em>Server</em> of Device setup does the same. <span class="default">Default: the name in <code>server.json</code></span></dd></div>
           <div><dt><code>cache</code> <span class="type">true/false</span></dt><dd><code>true</code> makes the device a cache. It keeps the system image and the apps ready for the other devices. The other devices ask the cache of their own room first, then another one and last the internet. A web filter then has to let the <a href="https://github.com/wi-wissen/goldfish-os#school-web-filter">hosts of the system and the apps</a> through only for the cache device. The switch <em>Cache updates</em> in Device setup does the same. <a href="../../server/cache/">Cache updates, step by step</a>. <span class="default">Default: <code>false</code></span></dd></div>
           <div><dt><code>login</code> <span class="type">text</span></dt><dd>What the device shows at the start. <code>"automatic"</code> signs the shared account <em>Schule</em> in by itself. <code>"screen"</code> shows the login screen. There a click on <em>Schule</em> signs in without a password. The account <code>admin</code> and accounts the school added ask for their password. <em>At the start</em> in Device setup does the same. <span class="default">Default: <code>"automatic"</code></span></dd></div>
+          <div><dt><code>updates</code> <span class="type">text</span></dt><dd>The update channel. <code>"stable"</code> gets a new version once the project releases it as stable. <code>"testing"</code> gets every new version that passed the automatic tests, a few days earlier. A version such as <code>"2026.12.20.1"</code> keeps the device on exactly that version. A device paired with a <a href="../server/">school server</a> follows the channel set there. The group <em>Updates</em> on the page <em>Device</em> of Device setup does the same. <span class="default">Default: <code>"stable"</code></span></dd></div>
         </dl>
       </div>
     </section>

@@ -62,10 +62,6 @@ fi
 # The goldfish mark is the icon of Device Info, the admin tools and the
 # update notification.
 install -D -m 0644 /ctx/branding/mark.svg /usr/share/icons/hicolor/scalable/apps/goldfish-os.svg
-# The start button on the taskbar: the single-colour mark in white, like the
-# status icons at the other end of the taskbar.
-sed 's/currentColor/#ffffff/g' /ctx/branding/mark-mono.svg > /usr/share/icons/hicolor/scalable/apps/goldfish-os-start.svg
-grep -q '#ffffff' /usr/share/icons/hicolor/scalable/apps/goldfish-os-start.svg
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
 # How often devices look for a new image, and the random delays that spread
@@ -88,7 +84,8 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
     /usr/libexec/goldfish/goldfish-apply-setup /usr/libexec/goldfish/goldfish-apps \
     /usr/libexec/goldfish/goldfish-home-folders \
     /usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish/goldfish_hosts.py \
-    /usr/lib/goldfish/goldfish_config.py
+    /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py \
+    /usr/libexec/goldfish/goldfish-update-channel
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
 systemctl enable \

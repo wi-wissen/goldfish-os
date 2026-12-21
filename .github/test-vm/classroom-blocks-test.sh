@@ -339,7 +339,7 @@ cr_32q() {
     for property in InternetBlocked DrivesLocked StorageBlocked MediaBlocked; do
         [ "$(cr_prop "$property")" = "b false" ] || fail "${property} is still true after unblocking"
     done
-    for word in "Internet gesperrt" "Netzlaufwerke gesperrt" "Sticks gesperrt" "Medienger.te gesperrt"; do
+    for word in "Internet gesperrt" "Netzlaufwerke und LocalSend gesperrt" "Sticks gesperrt" "Medienger.te gesperrt"; do
         grep -q "$word" <<< "$shown" || fail "Quick Settings do not name \"${word}\" with all four blocks on (classroom-blocks-quick-settings.png)"
     done
     pass "check 32q: the switches of the menu \"Geräte\" and of the pane \"Alle Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device Quick Settings name all four blocks in their rows (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png, classroom-blocks-quick-settings.png)"

@@ -6,7 +6,7 @@ For all devices of the room: the pane "Alle Geräte" (goldfish_classroom_sidebar
 or, while it is hidden or the window is narrow, the header's menu "Geräte"
 ("Devices") with the same entries:
     five switches: Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke
-    gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt
+    und LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt
     Bildschirm zeigen · Im Fenster zeigen, or Zeigen beenden
     Alle Meldungen entfernen
     Alle Geräte einschalten · Alle Geräte neu starten · Alle Geräte ausschalten
@@ -59,9 +59,9 @@ BLOCKS = (
      ("Internet is blocked", "Internet ist gesperrt"),
      ("{}: internet blocked again", "{}: Internet wieder gesperrt")),
     ("drives", "io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic",
-     ("Network drives locked", "Netzlaufwerke gesperrt"),
-     ("Network drives are locked", "Netzlaufwerke sind gesperrt"),
-     ("{}: network drives locked again", "{}: Netzlaufwerke wieder gesperrt")),
+     ("Network drives and LocalSend blocked", "Netzlaufwerke und LocalSend gesperrt"),
+     ("Network drives and LocalSend are blocked", "Netzlaufwerke und LocalSend sind gesperrt"),
+     ("{}: network drives and LocalSend blocked again", "{}: Netzlaufwerke und LocalSend wieder gesperrt")),
     # Removable storage and media devices (MTP/PTP), added on 19 Dec 2026.
     ("storage", "io.github.wi_wissen.GoldfishOS.Classroom-storage-locked-symbolic",
      ("USB sticks blocked", "USB-Sticks gesperrt"),
@@ -79,7 +79,7 @@ BLOCK_KEYS = tuple(block[0] for block in BLOCKS)
 # switch or "Alle sperren", or the tile's menu): key, words for the message.
 REAPPLY = (("locked", ("locked again", "wieder gesperrt")),
            ("internet", ("internet blocked again", "Internet wieder gesperrt")),
-           ("drives", ("network drives locked again", "Netzlaufwerke wieder gesperrt")),
+           ("drives", ("network drives and LocalSend blocked again", "Netzlaufwerke und LocalSend wieder gesperrt")),
            ("storage", ("USB sticks blocked again", "USB-Sticks wieder gesperrt")),
            ("media", ("media devices blocked again", "Mediengeräte wieder gesperrt")))
 

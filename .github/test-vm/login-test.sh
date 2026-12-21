@@ -72,12 +72,39 @@ lg_wait_greeter() {
     fail "the login screen did not appear within 2 minutes"
 }
 
+# Waits until USER's GNOME Shell has finished starting: every extension
+# enabled in the settings is active (GNOME Shell sets ACTIVE only after the
+# extension's enable() has returned, also an async one). Ending a session
+# while its Shell is still starting tears the Shell down with extension
+# loading and enabling in flight, which can abort it (gjs: "mismatched
+# hold/release on main loop"); a person does not log out within the first
+# second either. Fails after SECONDS (default 90) with what is missing.
+lg_wait_shell_ready() { # user [seconds]
+    local user=$1 deadline=$((SECONDS + ${2:-90})) uid missing=""
+    uid=$(vm_ssh "id -u '$user'")
+    while [ $SECONDS -lt $deadline ]; do
+        missing=$(vm_root "runuser -u '$user' -- env XDG_RUNTIME_DIR=/run/user/${uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus \
+            python3 -I -c 'import ast, subprocess
+def strv(key):
+    v = subprocess.run([\"gsettings\", \"get\", \"org.gnome.shell\", key], capture_output=True, text=True, check=True).stdout
+    return set(ast.literal_eval(v.removeprefix(\"@as \")))
+wanted = strv(\"enabled-extensions\") - strv(\"disabled-extensions\")
+r = subprocess.run([\"gnome-extensions\", \"list\", \"--enabled\", \"--active\"], capture_output=True, text=True)
+active = set(r.stdout.split()) if r.returncode == 0 else set()
+print(\" \".join(sorted(wanted - active)) if r.returncode == 0 else \"(GNOME Shell not on the bus yet)\")'" 2>&1) || missing="(${missing:-no answer})"
+        [ -n "$missing" ] || return 0
+        sleep 2
+    done
+    fail "the GNOME Shell of ${user} did not finish starting within ${2:-90} s; not active: ${missing}"
+}
+
 # Logs schule out the way the system menu does (gnome-session's Logout,
 # mode 1: without the confirmation dialog), and waits for the login screen.
 # A session that has just started may not take the request yet; it is sent
 # again every 20 seconds.
 lg_logout_schule() {
     local deadline=$((SECONDS + 90)) next=0
+    [ -z "$(lg_session schule)" ] || lg_wait_shell_ready schule
     while [ -n "$(lg_session schule)" ]; do
         [ $SECONDS -lt $deadline ] || fail "schule's session did not end within 90 s after Logout"
         if [ $SECONDS -ge $next ]; then
@@ -224,6 +251,7 @@ lg_click_check() {
     press ret
     lg_wait_session admin 90 || fail "admin did not get a session with the right password (login-admin-wrong.png)"
     pass "check 33c: admin's wrong password is refused (journal), the right one gives a session"
+    lg_wait_shell_ready admin
     vm_root "loginctl terminate-session $(lg_session admin)" || true
     lg_wait_greeter
     lg_click_text Schule login-click-schule-2.png
@@ -281,6 +309,7 @@ lg_third_account_check() {
     lg_type "$password"
     press ret
     lg_wait_session lgthird 90 || fail "the further account did not get a session with its password (login-third-wrong.png)"
+    lg_wait_shell_ready lgthird
     vm_root "loginctl terminate-session $(lg_session lgthird)" || true
     lg_wait_greeter
     lg_remove_user lgthird || fail "the further account could not be removed"

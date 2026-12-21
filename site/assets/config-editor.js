@@ -49,6 +49,7 @@ var GoldfishEditor = (function () {
       // device
       deviceNote: "For one device only: a stick with device.json installs every device under the same name.",
       room: "Room", roomHint: "Letters a–z and digits, for example r204. The device is named <room>-<number>.",
+      updates: "Update channel", updatesHint: "stable, testing or a fixed version such as 2026.12.20.1. Empty: stable. A device paired with a school server follows the server's channel.",
       number: "Number", numberHint: "Letters a–z and digits, for example 07.",
       // network
       useWifi: "Connect to a Wi-Fi network", ssid: "Network name (SSID)", ssidHint: "At most 32 bytes.",
@@ -72,6 +73,7 @@ var GoldfishEditor = (function () {
       wallpaper: "Wallpaper", wallpaperHint: "File name of a JPEG or PNG picture (at most 20 MB). Copy the picture next to desktop.json on the stick.",
       pointer: "Pointer speed", touchpad: "Touchpad", mouse: "Mouse",
       speedHint: "From -1.0 (slow) to 1.0 (fast); empty: the default.",
+      layout: "Layout", layoutTaskbar: "Taskbar", layoutDock: "Dock",
       // rooms
       roomsNote: "The installer shows these rooms above the room question; the room is typed, and any other name is accepted as another room. A device gets the printers of its room; the first one is its default printer.",
       printers: "Printers", printer: "Printer", pName: "Name", pNameHint: "Letters, digits, - _ . (no spaces)",
@@ -138,6 +140,7 @@ var GoldfishEditor = (function () {
       remove: "Entfernen",
       deviceNote: "Nur für ein einzelnes Gerät: Ein Stick mit device.json installiert jedes Gerät unter demselben Namen.",
       room: "Raum", roomHint: "Buchstaben a–z und Ziffern, zum Beispiel r204. Das Gerät heißt <Raum>-<Nummer>.",
+      updates: "Update-Kanal", updatesHint: "stable (Stabil), testing (Test) oder eine feste Version wie 2026.12.20.1. Leer: stable. Ein mit dem Schulserver verbundenes Gerät folgt dem Kanal des Servers.",
       number: "Nummer", numberHint: "Buchstaben a–z und Ziffern, zum Beispiel 07.",
       useWifi: "Mit einem WLAN verbinden", ssid: "Netzname (SSID)", ssidHint: "Höchstens 32 Byte.",
       hidden: "Verstecktes Netz (zeigt seinen Namen nicht)",
@@ -157,6 +160,7 @@ var GoldfishEditor = (function () {
       wallpaper: "Hintergrundbild", wallpaperHint: "Dateiname eines JPEG- oder PNG-Bildes (höchstens 20 MB). Das Bild neben desktop.json auf den Stick kopieren.",
       pointer: "Zeigergeschwindigkeit", touchpad: "Touchpad", mouse: "Maus",
       speedHint: "Von -1,0 (langsam) bis 1,0 (schnell); leer: die Voreinstellung.",
+      layout: "Anordnung", layoutTaskbar: "Taskleiste", layoutDock: "Dock",
       roomsNote: "Der Installer zeigt diese Räume über der Frage nach dem Raum an; der Raum wird eingetippt, jeder andere Name gilt als anderer Raum. Ein Gerät bekommt die Drucker seines Raums; der erste ist sein Standarddrucker.",
       printers: "Drucker", printer: "Drucker", pName: "Name", pNameHint: "Buchstaben, Ziffern, - _ . (keine Leerzeichen)",
       pUri: "Adresse", pUriHint: "Die feste IP-Adresse des Druckers (zum Beispiel 192.168.10.25) oder, ohne feste Adresse, sein Bonjour-Name von seiner Netzwerk-Statusseite (zum Beispiel hp-lehrerzimmer; nur im selben Netzwerksegment). Eine vollständige ipp://- oder ipps://-Adresse wird so übernommen.", pUriResult: "In der Datei steht dann: ",
@@ -197,7 +201,7 @@ var GoldfishEditor = (function () {
       network: ["Wi-Fi network and its password", "network cable only."],
       admin: ["Admin password", "the installer asks for the admin password on every device."],
       apps: ["Apps added, removed or replaced", "the default app list."],
-      desktop: ["Bookmarks, wallpaper, pointer speeds", "no bookmarks, the system's wallpaper and pointer speeds."],
+      desktop: ["Bookmarks, wallpaper, pointer speeds, layout", "no bookmarks, the system's wallpaper and pointer speeds, the taskbar."],
       rooms: ["Rooms and their printers", "the room is typed in; printers are found in the network automatically."],
       netdrives: ["Network drives for \u201cMy files\u201d", "no network drives, no sign-in window."],
       classroom: ["School key of the classroom management", "no classroom management."],
@@ -208,7 +212,7 @@ var GoldfishEditor = (function () {
       network: ["WLAN und sein Passwort", "nur Netzwerkkabel."],
       admin: ["Admin-Passwort", "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort."],
       apps: ["Apps hinzufügen, entfernen oder ersetzen", "die Standardliste der Apps."],
-      desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems."],
+      desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems, die Taskleiste."],
       rooms: ["Räume und ihre Drucker", "Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden."],
       netdrives: ["Netzlaufwerke für \u201eMeine Dateien\u201c", "keine Netzlaufwerke, kein Anmeldefenster."],
       classroom: ["Schulschlüssel der Klassenraum-Verwaltung", "keine Klassenraum-Verwaltung."],
@@ -219,10 +223,10 @@ var GoldfishEditor = (function () {
   var ORDER = {
     network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
     admin: ["version", "password"],
-    device: ["version", "room", "number", "role", "login"], classroom: ["version", "private_key"],
+    device: ["version", "room", "number", "role", "login", "updates"], classroom: ["version", "private_key"],
     server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
-    desktop: ["version", "bookmarks", "wallpaper", "pointer"], pointer: ["touchpad_speed", "mouse_speed"],
+    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout"], pointer: ["touchpad_speed", "mouse_speed"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
     service: ["name", "domain", "drives"], netdrives: ["version", "services"]
   };
@@ -405,7 +409,8 @@ var GoldfishEditor = (function () {
           else if (m.has("login")) m.set("login", "automatic");
           changed(topic);
         }),
-        el("p", { cls: "ge-note", text: t("loginScreenHint") })];
+        el("p", { cls: "ge-note", text: t("loginScreenHint") }),
+        field(t("updates"), text(topic, m, "updates", { emptyDeletes: true, order: ORDER.device }), t("updatesHint"))];
     };
 
     FORMS.classroom = function (topic, m) {
@@ -552,9 +557,21 @@ var GoldfishEditor = (function () {
         pointerPart = el("div", { cls: "grid", kids: [field(t("touchpad"), speed("touchpad_speed"), t("speedHint")),
           field(t("mouse"), speed("mouse_speed"), t("speedHint"))] });
       }
+      // The layout: "taskbar" stays written if the file had a layout (the stick then sets it).
+      function layoutChoice(label, value) {
+        var radio = el("input", { type: "radio", name: prefix + "layout", checked: (m.get("layout") === "dock") === (value === "dock"),
+          on: { change: function () {
+            if (value === "dock") C.put(m, "layout", "dock", ORDER.desktop);
+            else if (m.has("layout")) m.set("layout", "taskbar");
+            changed(topic);
+          } } });
+        return el("label", { cls: "check", kids: [radio, el("span", { text: label })] });
+      }
       return [el("fieldset", { kids: [el("legend", { text: t("bookmarks") })].concat(marks) }),
         field(t("wallpaper"), text(topic, m, "wallpaper", { emptyDeletes: true, order: ORDER.desktop }), t("wallpaperHint")),
-        el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] })];
+        el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] }),
+        el("fieldset", { kids: [el("legend", { text: t("layout") }), el("div", { cls: "checks", kids: [
+          layoutChoice(t("layoutTaskbar"), "taskbar"), layoutChoice(t("layoutDock"), "dock")] })] })];
     };
 
     function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }

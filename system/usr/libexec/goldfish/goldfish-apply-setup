@@ -31,8 +31,9 @@ and README.md, "The configuration package"). Run as root.
                                          .service): the one-time migration of
                                          a device installed before version 2,
                                          the Firefox policy, the pointer
-                                         speeds of the shared account and the
-                                         login screen setting
+                                         speeds and the desktop layout of the
+                                         shared account and the login screen
+                                         setting
     goldfish-apply-setup --printers      sets up the printers of rooms.json
                                          for this device's room
                                          (goldfish-printers.service)
@@ -47,7 +48,9 @@ and README.md, "The configuration package"). Run as root.
     goldfish-apply-setup --server COMMAND [ARG...]
                                          the school server's actions on the
                                          page Server of Device setup:
-                                         distribute on|off, change ADDRESS
+                                         distribute on|off, updates (the
+                                         school's update channels as JSON
+                                         on stdin), change ADDRESS
                                          FINGERPRINT, change --cancel,
                                          backup [--files] (archive on
                                          stdout), restore (archive on stdin)
@@ -61,10 +64,14 @@ state after --reset, or when the installer's package has no such file):
                     device shows at the start ("login": "automatic" signs the
                     shared account in, "screen" shows the login screen;
                     written into GDM's runtime configuration at every boot,
-                    see write_login_conf). A missing "role" or "login" keeps
-                    the device's. --package applies only role and login, and
-                    only if the stick's device.json sets them: a stick names
-                    one device, the page USB stick is for many.
+                    see write_login_conf) and its update channel ("updates":
+                    "stable", "testing" or a fixed version; goldfish-update
+                    follows it, unless the device is paired with a school
+                    server, which sets the channel). A missing "role",
+                    "login" or "updates" keeps the device's. --package
+                    applies only role, login and update channel, and only
+                    if the stick's device.json sets them: a stick names one
+                    device, the page USB stick is for many.
     admin.json      the admin password (account admin, created if missing,
                     and the boot menu password). Never stored; a missing
                     file keeps what the device has. From a school server:
@@ -80,7 +87,8 @@ state after --reset, or when the installer's package has no such file):
                     the image's list.
     desktop.json    bookmarks (Firefox policy), the wallpaper (a picture next
                     to the file, copied to /etc/goldfish/config/wallpaper.jpg),
-                    pointer speeds. Default: the image's defaults.
+                    pointer speeds, the desktop layout (from the next start).
+                    Default: the image's defaults, layout "taskbar".
     rooms.json      stored; goldfish-printers.service sets up the printers of
                     the device's room (or "default_printers"); while it
                     lists printers, automatic discovery (cups-browsed) stays
@@ -145,6 +153,9 @@ FIREFOX_POLICY = ("/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/"
 # The dconf database with the pointer speeds of desktop.json; the profile of
 # schule (/etc/dconf/profile/schule) reads it before the image's databases.
 POINTER_DB = "/etc/dconf/db/goldfish-device"
+# The dconf database with the desktop layout of desktop.json; schule's
+# profile reads it after the locking database "schule".
+LAYOUT_DB = "/etc/dconf/db/goldfish-layout"
 # Read by the boot menu (GRUB); see set_boot_menu_password.
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
 # PBKDF2 rounds of the boot menu password hash (grub2-mkpasswd-pbkdf2 uses
@@ -165,7 +176,7 @@ RESETTABLE = ("apps", "desktop", "rooms", "netdrives", "classroom")
 # without it.
 SERVER_CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
 SERVER_ADMIN = "/usr/libexec/goldfish-server/goldfish-server-admin"
-SERVER_COMMANDS = ("distribute", "change", "backup", "restore")
+SERVER_COMMANDS = ("distribute", "updates", "change", "backup", "restore")
 # The roles of this device (school server, cache), world-readable.
 SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
 
@@ -221,6 +232,7 @@ def apply_device(device):
     current = config.load_applied("device") or {}
     role = device.get("role", current.get("role"))
     login = device.get("login", current.get("login"))
+    updates = device.get("updates", current.get("updates"))
     roles = {key: device.get(key, current.get(key)) for key in ("cache", "server")}
     device = {"version": config.VERSION, "room": device["room"].strip().lower(),
               "number": device["number"].strip().lower()}
@@ -228,12 +240,15 @@ def apply_device(device):
         device["role"] = role
     if login:
         device["login"] = login
+    if updates:
+        device["updates"] = updates
     for key, value in roles.items():
         if isinstance(value, bool):
             device[key] = value
     set_hostname(f"{device['room']}-{device['number']}")
     config.write_file(os.path.join(CONFIG_DIR, "device.json"), device)
     print(f"Role: {role or 'pupil'}")
+    print(f"Update channel: {updates or 'stable'}")
     write_login_conf()
 
 
@@ -259,11 +274,12 @@ def write_login_conf():
 
 
 def role_only(stick_device):
-    """--package: the device's own device.json with the role and the login
-    setting of the stick's device.json, or None if the stick sets neither
+    """--package: the device's own device.json with the role, the login
+    setting and the update channel of the stick's device.json (and the
+    roles), or None if the stick sets none of them
     (or the device has no name yet). A key the stick does not set keeps the
     device's (apply_device)."""
-    if not any(key in stick_device for key in ("role", "login", "cache", "server")):
+    if not any(key in stick_device for key in ("role", "login", "cache", "server", "updates")):
         return None
     current = config.load_applied("device") or {}
     if "room" not in current and "-" in socket.gethostname():
@@ -271,7 +287,7 @@ def role_only(stick_device):
     if "room" not in current:
         return None
     device = {"version": config.VERSION, "room": current["room"], "number": current["number"]}
-    for key in ("role", "login", "cache", "server"):
+    for key in ("role", "login", "cache", "server", "updates"):
         if key in stick_device:
             device[key] = stick_device[key]
     return device
@@ -485,6 +501,32 @@ def write_pointer_db():
     os.replace(POINTER_DB + ".new", POINTER_DB)
     if lines:
         print("Pointer speeds: " + ", ".join(f"{k} {v}" for k, v in pointer.items()))
+
+
+def write_layout_db():
+    """The desktop layout of desktop.json ("taskbar" or "dock", see
+    goldfish_config.layout_keyfile) as the dconf database goldfish-layout.
+    Written at boot only (--boot), before anyone logs in: written into a
+    running session, GNOME Shell would switch the extensions at once, and
+    for a moment Dash to Panel and Dash to Dock would both be on. So a
+    changed layout takes effect at the next start."""
+    layout = config.device_layout()
+    try:
+        text = config.layout_keyfile(layout)
+    except (OSError, ValueError) as error:
+        warn(f"the desktop layout could not be read ({error}).")
+        return
+    with tempfile.TemporaryDirectory() as keyfiles:
+        with open(os.path.join(keyfiles, "50-goldfish-layout"), "w", encoding="utf-8") as f:
+            f.write(text)
+        try:
+            run("dconf", "compile", LAYOUT_DB + ".new", keyfiles)
+        except (OSError, subprocess.CalledProcessError) as error:
+            warn(f"the desktop layout could not be written ({error}).")
+            return
+    os.chmod(LAYOUT_DB + ".new", 0o644)
+    os.replace(LAYOUT_DB + ".new", LAYOUT_DB)
+    print(f"Desktop layout: {layout}")
 
 
 def check_wallpaper(path):
@@ -884,6 +926,7 @@ def main(args):
             migrate()
             write_firefox_policy()
             write_pointer_db()
+            write_layout_db()
             write_login_conf()
             write_roles()
         elif args == ["--printers"]:
@@ -909,7 +952,8 @@ def main(args):
             apply(package, args[1])
             if stick_device is not None:
                 applied = [f"the role {stick_device['role']}" if "role" in stick_device else "",
-                           f"the login setting {stick_device['login']}" if "login" in stick_device else ""]
+                           f"the login setting {stick_device['login']}" if "login" in stick_device else "",
+                           f"the update channel {stick_device['updates']}" if "updates" in stick_device else ""]
                 applied = " and ".join(a for a in applied if a)
                 print("device.json on the stick was not applied: the device keeps its name"
                       + (f" and gets {applied}." if "device" in package else "."))

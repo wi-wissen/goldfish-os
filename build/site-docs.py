@@ -158,6 +158,7 @@ T["device"] = {
             ("server", "true/false", "<code>true</code> makes the device the <a href=\"../server/\">school server</a>. <code>false</code> keeps it from taking the role by the name in <code>server.json</code>. The switch <em>School server</em> on the page <em>Server</em> of Device setup does the same.", "the name in <code>server.json</code>"),
             ("cache", "true/false", "<code>true</code> makes the device a cache. It keeps the system image and the apps ready for the other devices. The other devices ask the cache of their own room first, then another one and last the internet. A web filter then has to let the <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\">hosts of the system and the apps</a> through only for the cache device. The switch <em>Cache updates</em> in Device setup does the same. <a href=\"../../server/cache/\">Cache updates, step by step</a>.", "<code>false</code>"),
             ("login", "text", "What the device shows at the start. <code>\"automatic\"</code> signs the shared account <em>Schule</em> in by itself. <code>\"screen\"</code> shows the login screen. There a click on <em>Schule</em> signs in without a password. The account <code>admin</code> and accounts the school added ask for their password. <em>At the start</em> in Device setup does the same.", "<code>\"automatic\"</code>"),
+            ("updates", "text", "The update channel. <code>\"stable\"</code> gets a new version once the project releases it as stable. <code>\"testing\"</code> gets every new version that passed the automatic tests, a few days earlier. A version such as <code>\"2026.12.20.1\"</code> keeps the device on exactly that version. A device paired with a <a href=\"../server/\">school server</a> follows the channel set there. The group <em>Updates</em> on the page <em>Device</em> of Device setup does the same.", "<code>\"stable\"</code>"),
         ],
     },
     "de": {
@@ -175,6 +176,7 @@ T["device"] = {
             ("server", "true/false", "<code>true</code> macht das Gerät zum <a href=\"../server/\">Schulserver</a>. <code>false</code> verhindert, dass es die Rolle über den Namen in <code>server.json</code> übernimmt. Dasselbe bewirkt der Schalter <em>Schulserver</em> auf der Seite <em>Server</em> der Geräte-Einrichtung.", "der Name in <code>server.json</code>"),
             ("cache", "true/false", "<code>true</code> macht das Gerät zum Zwischenspeicher. Es hält System-Image und Apps für die anderen Geräte bereit. Die anderen Geräte fragen zuerst den Zwischenspeicher ihres Raums, dann einen anderen und zuletzt das Internet. Ein Webfilter muss die <a href=\"https://github.com/wi-wissen/goldfish-os#school-web-filter\" hreflang=\"en\">Hosts des Systems und der Apps</a> dann nur für das Gerät mit dem Zwischenspeicher durchlassen. Dasselbe bewirkt der Schalter <em>Updates zwischenspeichern</em> in der Geräte-Einrichtung. <a href=\"../../server/cache/\">Updates zwischenspeichern, Schritt für Schritt</a>.", "<code>false</code>"),
             ("login", "Text", "Was das Gerät beim Start zeigt. <code>\"automatic\"</code> meldet das gemeinsame Konto <em>Schule</em> von selbst an. <code>\"screen\"</code> zeigt den Anmeldebildschirm. Dort meldet ein Klick auf <em>Schule</em> ohne Passwort an. Das Konto <code>admin</code> und Konten, die die Schule angelegt hat, fragen nach ihrem Passwort. Dasselbe bewirkt <em>Beim Start</em> in der Geräte-Einrichtung.", "<code>\"automatic\"</code>"),
+            ("updates", "Text", "Der Update-Kanal. <code>\"stable\"</code> bekommt eine neue Version, sobald das Projekt sie als stabil freigibt. <code>\"testing\"</code> bekommt jede neue Version, die die automatischen Tests bestanden hat, einige Tage früher. Eine Version wie <code>\"2026.12.20.1\"</code> hält das Gerät genau auf dieser Version. Ein mit dem <a href=\"../server/\">Schulserver</a> verbundenes Gerät folgt dem dort eingestellten Kanal. Dasselbe bewirkt die Gruppe <em>Updates</em> auf der Seite <em>Gerät</em> der Geräte-Einrichtung.", "<code>\"stable\"</code>"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "room": "r204",\n  "number": "07"\n}\n',
@@ -340,31 +342,35 @@ T["apps"] = {
 
 T["desktop"] = {
     "en": {
-        "title": "Bookmarks, wallpaper, pointer speeds",
-        "lead": "Firefox bookmarks, the desktop background and the speed of mouse and touchpad.",
+        "title": "Bookmarks, wallpaper, pointer speeds, layout",
+        "lead": "Firefox bookmarks, the desktop background, the speed of mouse and touchpad and the layout of the desktop.",
         "purpose": [
             "The bookmarks are in the bookmarks toolbar of Firefox in the shared account. The wallpaper is a JPEG or PNG picture. It is on the stick next to <code>desktop.json</code>. The pointer speeds apply from the next login.",
+            "The layout is the taskbar (taskbar with start menu at the bottom, window buttons on the right) or the dock (bar at the top, dock at the bottom, window buttons on the left). It applies from the next start.",
         ],
-        "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>.",
+        "without": "No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>, the taskbar.",
         "keys": [
             ("bookmarks", "list of <code>{\"title\", \"url\"}</code>", "Bookmarks in the Firefox toolbar. <code>url</code> starts with <code>http://</code> or <code>https://</code>.", "none"),
             ("wallpaper", "text", "File name of a JPEG or PNG picture next to <code>desktop.json</code>, at most 20 MB.", "the system's wallpaper"),
             ("pointer.touchpad_speed", "number", "-1.0 (slow) to 1.0 (fast).", "<code>TOUCHPAD_SPEED</code> of <code>school.env</code>"),
             ("pointer.mouse_speed", "number", "-1.0 to 1.0.", "<code>MOUSE_SPEED</code> of <code>school.env</code>"),
+            ("layout", "text", "<code>\"taskbar\"</code> or <code>\"dock\"</code>.", "<code>\"taskbar\"</code>"),
         ],
     },
     "de": {
-        "title": "Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit",
-        "lead": "Firefox-Lesezeichen, das Hintergrundbild und die Geschwindigkeit von Maus und Touchpad.",
+        "title": "Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung",
+        "lead": "Firefox-Lesezeichen, das Hintergrundbild, die Geschwindigkeit von Maus und Touchpad und die Anordnung des Desktops.",
         "purpose": [
             "Die Lesezeichen stehen in der Lesezeichenleiste von Firefox im gemeinsamen Konto. Das Hintergrundbild ist ein JPEG- oder PNG-Bild. Es liegt auf dem Stick neben <code>desktop.json</code>. Die Zeigergeschwindigkeiten gelten ab der nächsten Anmeldung.",
+            "Die Anordnung ist die Taskleiste (Taskleiste mit Startmenü unten, Fensterknöpfe rechts) oder das Dock (Leiste oben, Dock unten, Fensterknöpfe links). Sie gilt ab dem nächsten Start.",
         ],
-        "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule.",
+        "without": "Keine Lesezeichen (die Lesezeichenleiste bleibt verborgen), das Hintergrundbild des Systems, die Zeigergeschwindigkeiten aus der <code>school.env</code> der Schule, die Taskleiste.",
         "keys": [
             ("bookmarks", "Liste von <code>{\"title\", \"url\"}</code>", "Lesezeichen in der Firefox-Leiste. <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>.", "keine"),
             ("wallpaper", "Text", "Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB.", "Hintergrundbild des Systems"),
             ("pointer.touchpad_speed", "Zahl", "-1.0 (langsam) bis 1.0 (schnell).", "<code>TOUCHPAD_SPEED</code> aus <code>school.env</code>"),
             ("pointer.mouse_speed", "Zahl", "-1.0 bis 1.0.", "<code>MOUSE_SPEED</code> aus <code>school.env</code>"),
+            ("layout", "Text", "<code>\"taskbar\"</code> (Taskleiste) oder <code>\"dock\"</code> (Dock).", "<code>\"taskbar\"</code>"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "bookmarks": [\n    { "title": "LernSax", "url": "https://www.lernsax.de" }\n  ]\n}\n',

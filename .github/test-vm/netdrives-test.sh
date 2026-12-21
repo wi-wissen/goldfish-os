@@ -429,6 +429,9 @@ screenshot netdrives-menu.png
 cp "$artifacts/netdrives-menu.png" "$artifacts/site-shots/indicator-menu.png"
 nd_shows Abmelden netdrives-menu.png 1100 500 1920 1040 ||
     fail "a click on the indicator did not open its menu with 'Abmelden' (netdrives-menu.png)"
+# Darstellung needs a school server to keep it: a plain SMB service has no such item.
+nd_shows Darstellung netdrives-menu.png 1100 500 1920 1040 &&
+    fail "the menu offers 'Darstellung' without a school server (netdrives-menu.png)"
 nd_click_text Dateien netdrives-menu-2.png 1100 500 1920 1040
 sleep 8
 screenshot netdrives-files.png

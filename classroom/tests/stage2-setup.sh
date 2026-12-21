@@ -2,8 +2,9 @@
 # TEST ONLY: sourced by in-container.sh during the setup, before
 # goldfish-classroomd starts. Prepares what the checks of stage 2
 # (stage2-checks.sh) need in the container:
-#   - firewalld with Goldfish's zone as default and the classroom policy
-#     goldfish-classroom-nointernet (as classroom/install.sh installs it)
+#   - firewalld with Goldfish's zone as default and the classroom policies
+#     goldfish-classroom-nointernet and -nolocalsend-in/-out (as
+#     classroom/install.sh installs them)
 #   - a network namespace "net" behind a veth pair, with a local address
 #     (10.77.0.2, fd77::2) and an "internet" address (198.51.100.2,
 #     2001:db8:77::2), each with a small HTTP server on port 8080
@@ -14,7 +15,8 @@
 
 echo "== setup of stage 2 (firewalld, test network, systemctl stub)"
 cp -r "$src"/system/usr/lib/firewalld/. /usr/lib/firewalld/
-install -m 0644 "$src/classroom/system/goldfish-classroom-nointernet.xml" /usr/lib/firewalld/policies/
+install -m 0644 "$src/classroom/system/goldfish-classroom-nointernet.xml" "$src"/classroom/system/goldfish-classroom-nolocalsend-*.xml \
+    /usr/lib/firewalld/policies/
 sed -i 's/^DefaultZone=.*/DefaultZone=goldfish/' /etc/firewalld/firewalld.conf
 (firewalld --nofork --nopid > "$out/firewalld.log" 2>&1 &)
 for _ in $(seq 30); do firewall-cmd --state > /dev/null 2>&1 && break; sleep 1; done

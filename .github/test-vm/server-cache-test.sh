@@ -27,6 +27,9 @@
 #      refused for any other name
 #   3. with the device's internet cut: it stages the registry's image
 #      through cache A (zot had it already: hits in zot's and nginx's logs)
+#   3c. the school server sets a fixed version as the school's update
+#      channel: with its internet still cut, the device gets the channel with
+#      its report and stages that version through cache A
 #   4. with the device's internet cut: goldfish-apps installs an app from
 #      Flathub through cache A, the second time entirely from its cache
 #      (HITs in nginx's log); FlatPark's OSTree part (app.concat.editor,
@@ -400,6 +403,37 @@ blobs=$(grep -c "^${ip[device]} \"GET /v2/${repository}/blobs/sha256:[0-9a-f]* H
 ! grep -q '"Copy layer"\|"message":"Copy' "$artifacts/3-zot.log" || fail "zot fetched layers from the registry during the device's download (3-zot.log)"
 grep -q "already synced" "$artifacts/3-zot.log" || fail "zot's log does not show that it served the image it had (3-zot.log)"
 pass "with the internet cut ($(cut_count device) packets rejected) the device staged ${staged:0:19} through r12-03: manifest and ${blobs} blobs it did not have in nginx's log, zot \"already synced\" and no layer fetched from the registry (3-nginx.log, 3-zot.log)"
+
+# --- 3c. An update channel through cache A ---------------------------------------------------
+
+log "the school's channel is a fixed version: the device follows it through r12-03"
+# The second newest version tag of the registry (any version tag can be followed).
+channel=$(skopeo list-tags "docker://${registry}" |
+    jq -r '[.Tags[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$"))] | sort_by(split(".") | map(tonumber)) | reverse | .[1]') &&
+    [ -n "$channel" ] && [ "$channel" != null ] || fail "the runner could not read the versions of ${registry}"
+printf '{"updates": "%s"}\n' "$channel" | vm_ssh server "cat > /tmp/goldfish-channels.json"
+vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server updates < /tmp/goldfish-channels.json" > "$artifacts/3c-channel.txt" 2>&1 ||
+    fail "the school's channel could not be set (3c-channel.txt)"
+zot_m=$(zot_mark cachea)
+nginx_m=$(nginx_mark cachea)
+# goldfish-update.service: its ExecStartPre reports to the school server,
+# whose answer names the channel, and refreshes the caches; then it switches.
+vm_root device "timeout 2400 systemctl start goldfish-update.service" >> "$artifacts/3c-channel.txt" 2>&1 ||
+    fail "the download of the channel ${channel} failed with the internet cut (3c-channel.txt)"
+vm_root device "journalctl --no-pager -o cat -u goldfish-update.service -n 80" >> "$artifacts/3c-channel.txt" 2>&1 || true
+vm_root device "bootc status --format json" > "$artifacts/3c-bootc-status.json"
+jq -e --arg ref "${registry}:${channel}" --arg v "$channel" '.spec.image.image == $ref and .status.staged.image.version == $v' \
+    "$artifacts/3c-bootc-status.json" > /dev/null ||
+    fail "the device does not follow ${registry}:${channel} with ${channel} staged (3c-bootc-status.json, 3c-channel.txt)"
+nginx_since cachea "$nginx_m" > "$artifacts/3c-nginx.log"
+zot_since cachea "$zot_m" > "$artifacts/3c-zot.log"
+grep -q "^${ip[device]} \"GET /v2/${repository}/manifests/${channel} HTTP/1.1\" 200 " "$artifacts/3c-nginx.log" ||
+    fail "r12-03 did not give the device the manifest of ${channel} (3c-nginx.log)"
+blobs=$(grep -c "^${ip[device]} \"GET /v2/${repository}/blobs/sha256:[0-9a-f]* HTTP/1.1\" 200 " "$artifacts/3c-nginx.log" || true)
+pass "with the internet cut ($(cut_count device) packets rejected) the device got the school's channel ${channel} from r12-01 and staged it through r12-03 (bootc switch to ${registry}:${channel}; its manifest and ${blobs} blobs in nginx's log, zot fetched the tag on demand) (3c-channel.txt, 3c-nginx.log, 3c-zot.log)"
+printf '{"updates": "stable"}\n' | vm_ssh server "cat > /tmp/goldfish-channels.json"
+vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server updates < /tmp/goldfish-channels.json" > /dev/null 2>&1 ||
+    fail "the school's channel could not be set back"
 
 # --- 4. Apps through cache A ----------------------------------------------------------------
 

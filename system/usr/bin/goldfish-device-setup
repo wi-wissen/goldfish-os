@@ -10,19 +10,27 @@ admin password hash, no school key.
     Device         room (from the room list of rooms.json or free  editable
                    input) and number (device name), admin password,
                    teacher PC (role in device.json), what it shows at
-                   the start (login in device.json) and the school
-                   key's fingerprint (classroom.json)
+                   the start (login in device.json), the update
+                   channel ("updates" in device.json: Stable, Testing
+                   or a fixed version from the registry's version
+                   tags; read-only on the school server and on a
+                   device paired with it, which follow the server's
+                   channel) and the school key's fingerprint
+                   (classroom.json)
     Network        Wi-Fi name, hidden, password (never shown)      editable
     Apps           the app list and where it comes from            read-only
-    Desktop        bookmarks (one row each), wallpaper, pointer    bookmarks and
-                   speeds                                          wallpaper editable
+    Desktop        bookmarks (one row each), wallpaper, layout     bookmarks,
+                   (taskbar or dock, from the next start), pointer wallpaper and
+                   speeds                                          layout editable
     Rooms          this device's room, the rooms of rooms.json and read-only
                    the printers this device gets (or automatic
                    search without rooms.json)
     Network drives the services and drives of netdrives.json       read-only
     Server         the school server role (device.json "server"),  role editable,
                    its code, on the school server the switch       pairing,
-                   "Einstellungen verteilen", "Server wechseln"    server
+                   "Einstellungen verteilen", the school's update  server
+                   channel and rooms with another channel,
+                   "Server wechseln"
                    (the new server's address, after its code) and  actions
                    backup (with or without the files) and restore;
                    on other devices the server this one is paired
@@ -95,6 +103,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
+import goldfish_update as update  # noqa: E402
 try:
     import goldfish_server as server  # noqa: E402  (server/, optional)
 except ImportError:
@@ -150,10 +159,10 @@ RESETS = {
              ("Reset", "Zurücksetzen"),
              ("The system's app list applies", "Es gilt die App-Liste des Systems")),
     "desktop": (("Reset desktop", "Desktop zurücksetzen"),
-                ("Removes this device's settings; afterwards the bookmarks, wallpaper and pointer speeds "
-                 "of the system apply again.",
-                 "Entfernt die Einstellungen dieses Geräts; danach gelten wieder Lesezeichen, Hintergrundbild "
-                 "und Zeigergeschwindigkeit des Systems."),
+                ("Removes this device's settings; afterwards the bookmarks, wallpaper, layout and pointer "
+                 "speeds of the system apply again.",
+                 "Entfernt die Einstellungen dieses Geräts; danach gelten wieder Lesezeichen, Hintergrundbild, "
+                 "Anordnung und Zeigergeschwindigkeit des Systems."),
                 ("Reset", "Zurücksetzen"),
                 ("The system's desktop settings apply", "Es gelten die Desktop-Einstellungen des Systems")),
     "rooms": (("Reset rooms", "Räume zurücksetzen"),
@@ -303,6 +312,19 @@ def read_json(path):
         return {}
 
 
+def channel_title(channel):
+    """The name of an update channel as Device setup shows it."""
+    if channel == "stable":
+        return tr("Stable", "Stabil")
+    if channel == "testing":
+        return tr("Testing", "Test")
+    return channel
+
+
+KIND_TITLES = ((("Stable", "Stabil"), "stable"), (("Testing", "Test"), "testing"),
+               (("Fixed version", "Feste Version"), "fixed"))
+
+
 def group(title, description=""):
     """A group of rows; its description is plain text (not markup)."""
     return Adw.PreferencesGroup(title=GLib.markup_escape_text(title),
@@ -404,6 +426,11 @@ class SetupWindow(Adw.ApplicationWindow):
         self.server_status = read_json(SERVER_STATUS)
         self.distribute = read_json(SERVER_SETTINGS).get("distribute") is True
         self.change = read_json(SERVER_CHANGE)
+        self.channel = update.current(config)
+        self.policy = update.school_policy()
+        # Combo rows that list versions (filled when the registry answered).
+        self.version_combos = []
+        self.versions = None
 
     def page_list(self):
         return (
@@ -607,6 +634,8 @@ class SetupWindow(Adw.ApplicationWindow):
             start.add(row)
         page.add(start)
 
+        page.add(self.updates_group())
+
         classroom = group(
             title=tr("Classroom management", "Klassenraum-Verwaltung"),
             description=tr("The app Klassenraum locks and views the devices of a room.",
@@ -627,6 +656,139 @@ class SetupWindow(Adw.ApplicationWindow):
         classroom.add(self.reset_row("classroom"))
         page.add(classroom)
         return page
+
+    # --- Update channels ---------------------------------------------------------
+
+    def updates_group(self):
+        """Page Device, group Updates: the channel of this device. Set here
+        only without a school server; on the school server and on a device
+        paired with it the server's channel is shown."""
+        box = group(title=tr("Updates", "Updates"))
+        channel = self.channel["channel"]
+        if self.channel["source"] != "device":
+            kind = update.kind(channel)
+            box.add(self.info_row(tr("Channel", "Kanal"), suffix=tr(*dict(
+                (k, t) for t, k in KIND_TITLES)[kind])))
+            if kind == "fixed":
+                box.add(self.info_row(tr("Version", "Version"), suffix=channel))
+            return box
+        self.device_channel = self.channel_rows(box, channel)
+        return box
+
+    def channel_rows(self, box, channel):
+        """The combo rows Channel and, for a fixed version, Version; returns
+        a function that gives the chosen channel (None: no version chosen)."""
+        kinds = Adw.ComboRow(title=tr("Channel", "Kanal"),
+                             model=Gtk.StringList.new([tr(*t) for t, _k in KIND_TITLES]))
+        kinds.set_selected([k for _t, k in KIND_TITLES].index(update.kind(channel)))
+        versions = Adw.ComboRow(title=tr("Version", "Version"))
+        self.add_version_combo(versions, [], channel if update.kind(channel) == "fixed" else None)
+        versions.set_visible(kinds.get_selected() == 2)
+        kinds.connect("notify::selected", lambda row, _p: versions.set_visible(row.get_selected() == 2))
+        box.add(kinds)
+        box.add(versions)
+
+        def chosen():
+            kind = KIND_TITLES[kinds.get_selected()][1]
+            if kind != "fixed":
+                return kind
+            item = versions.get_selected_item()
+            return item.get_string() if item is not None else None
+        return chosen
+
+    def add_version_combo(self, row, first, value):
+        """ROW lists FIRST (channel names) and the versions of the registry,
+        with VALUE selected; it is filled again when the versions arrive."""
+        self.version_combos.append((row, first, value))
+        self.fill_version_combo(row, first, value)
+        if self.versions is None:
+            self.versions = []
+            self.load_versions()
+
+    def fill_version_combo(self, row, first, value):
+        names = [channel_title(c) for c in first]
+        versions = list(self.versions or [])
+        if value and update.kind(value) == "fixed" and value not in versions:
+            versions.insert(0, value)
+        row.set_model(Gtk.StringList.new(names + versions))
+        row.channels = list(first) + versions
+        if value in row.channels:
+            row.set_selected(row.channels.index(value))
+
+    def load_versions(self):
+        def work():
+            try:
+                found = update.available_versions(update.repository())
+                error = None
+            except (OSError, subprocess.SubprocessError):
+                found, error = [], tr("Versions not available", "Versionen nicht abrufbar")
+            GLib.idle_add(done, found, error)
+
+        def done(found, error):
+            self.versions = found
+            for row, first, _value in self.version_combos:
+                current = row.channels[row.get_selected()] if row.get_selected() < len(row.channels) else None
+                self.fill_version_combo(row, first, current)
+                row.set_subtitle(error or "")
+            return GLib.SOURCE_REMOVE
+        threading.Thread(target=work, daemon=True).start()
+
+    def school_updates_groups(self, page):
+        """On the school server, page Server: the school's channel and the
+        rooms that follow another one."""
+        box = group(title=tr("Updates", "Updates"))
+        self.school_channel = self.channel_rows(box, update.for_room(self.policy, ""))
+        page.add(box)
+        self.rooms_group = group(title=tr("Rooms with another channel", "Räume mit anderem Kanal"))
+        self.room_rows = {}
+        rooms = self.policy.get("rooms") if isinstance(self.policy.get("rooms"), dict) else {}
+        for room, channel in sorted(rooms.items()):
+            self.add_room_row(room, channel)
+        self.new_room = Adw.EntryRow(title=tr("Add room", "Raum hinzufügen"), show_apply_button=True)
+        self.new_room.connect("apply", self.on_add_room)
+        self.rooms_group.add(self.new_room)
+        page.add(self.rooms_group)
+
+    def add_room_row(self, room, channel):
+        row = Adw.ComboRow(title=room, use_markup=False)
+        self.add_version_combo(row, list(update.CHANNELS), channel)
+        remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                            tooltip_text=tr("Remove", "Entfernen"))
+        remove.add_css_class("flat")
+        remove.connect("clicked", lambda _b: (self.rooms_group.remove(row), self.room_rows.pop(room, None)))
+        row.add_suffix(remove)
+        self.room_rows[room] = row
+        if getattr(self, "new_room", None) is not None and self.new_room.get_parent() is not None:
+            # Above the entry row: remove it and add it again at the end.
+            self.rooms_group.remove(self.new_room)
+            self.rooms_group.add(row)
+            self.rooms_group.add(self.new_room)
+        else:
+            self.rooms_group.add(row)
+
+    def on_add_room(self, entry):
+        room = entry.get_text().strip().lower()
+        if not config.NAME_PART.match(room):
+            self.show_message(tr("A room has only letters a-z and digits.", "Ein Raum hat nur Buchstaben a-z und Ziffern."))
+            return
+        if room not in self.room_rows:
+            school = self.school_channel() or "stable"
+            self.add_room_row(room, "testing" if school == "stable" else "stable")
+        entry.set_text("")
+
+    def school_policy_changed(self):
+        """The school's channels as set on the page, if they differ from the
+        saved ones; else None. Raises ValueError without a chosen version."""
+        school = self.school_channel()
+        if school is None:
+            raise ValueError
+        rooms = {}
+        for room, row in self.room_rows.items():
+            rooms[room] = row.channels[row.get_selected()]
+        policy = {"updates": school, "rooms": dict(sorted(rooms.items()))}
+        saved = {"updates": update.for_room(self.policy, ""),
+                 "rooms": dict(sorted((self.policy.get("rooms") or {}).items()))}
+        return policy if policy != saved else None
 
     def network_page(self):
         page = Adw.PreferencesPage()
@@ -707,6 +869,21 @@ class SetupWindow(Adw.ApplicationWindow):
         else:
             wallpaper.add(self.info_row(tr("The default wallpaper of the system", "Das Standard-Hintergrundbild des Systems")))
         page.add(wallpaper)
+
+        # The desktop layout (desktop.json "layout"), from the next start
+        # (goldfish-apply-setup writes it at boot). Two rows with a radio
+        # button each, as "At the start" on the page Device.
+        layout = group(title=tr("Layout", "Anordnung"))
+        current = self.desktop.get("layout") if self.desktop.get("layout") in config.LAYOUTS else config.LAYOUTS[0]
+        self.layout_buttons = {}
+        for name, text in (("taskbar", tr("Taskbar", "Taskleiste")), ("dock", tr("Dock", "Dock"))):
+            button = Gtk.CheckButton(active=current == name, valign=Gtk.Align.CENTER,
+                                     group=next(iter(self.layout_buttons.values()), None))
+            self.layout_buttons[name] = button
+            row = Adw.ActionRow(title=text, activatable_widget=button)
+            row.add_prefix(button)
+            layout.add(row)
+        page.add(layout)
 
         pointer = self.desktop.get("pointer") or {}
         speeds = group(title=tr("Pointer speed of the shared account", "Zeigergeschwindigkeit des gemeinsamen Kontos"),
@@ -945,6 +1122,7 @@ class SetupWindow(Adw.ApplicationWindow):
             row.connect("activated", lambda _r: self.ask_new_server())
         devices.add(row)
         page.add(devices)
+        self.school_updates_groups(page)
         self.add_caches(page)
 
         backup = group(title=tr("Backup", "Sicherung"))
@@ -1291,10 +1469,18 @@ class SetupWindow(Adw.ApplicationWindow):
         server_changed = server_role is not None and server_role != bool(self.roles.get("server"))
         cache_role = self.cache_switch.get_active() if "server" in PAGES else None
         cache_changed = cache_role is not None and cache_role != bool(self.roles.get("cache"))
+        updates = self.device.get("updates") or "stable"
+        if self.channel["source"] == "device":
+            updates = self.device_channel()
+            if updates is None:
+                raise ValueError(tr("Choose a version.", "Bitte eine Version wählen."))
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
                 or role != (self.device.get("role") or "pupil")
-                or login != (self.device.get("login") or "automatic") or server_changed or cache_changed):
+                or login != (self.device.get("login") or "automatic") or server_changed or cache_changed
+                or updates != (self.device.get("updates") or "stable")):
             package["device"] = {"version": 1, "room": room, "number": number, "role": role, "login": login}
+            if updates != "stable" or self.device.get("updates"):
+                package["device"]["updates"] = updates
             if server_changed:
                 # Kept as an explicit true or false: it wins over server.json's rule.
                 package["device"]["server"] = server_role
@@ -1318,7 +1504,11 @@ class SetupWindow(Adw.ApplicationWindow):
                     package["network"]["wifi"]["password"] = password
         desktop = dict(self.desktop) or {"version": 1}
         marks = self.bookmarks()
-        if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active():
+        layout = next(name for name, button in self.layout_buttons.items() if button.get_active())
+        layout_changed = layout != (self.desktop.get("layout") or config.LAYOUTS[0])
+        if layout_changed:
+            desktop["layout"] = layout
+        if marks != (self.desktop.get("bookmarks") or []) or self.wallpaper_default.get_active() or layout_changed:
             if marks:
                 desktop["bookmarks"] = marks
             else:
@@ -1335,11 +1525,18 @@ class SetupWindow(Adw.ApplicationWindow):
         if self.wifi_open.get_active() and self.wifi_password.get_text():
             self.show_message(tr("An open network has no password.", "Ein offenes Netzwerk hat kein Passwort."))
             return
-        package = self.changes()
+        try:
+            package = self.changes()
+            policy = None
+            if "server" in PAGES and self.roles.get("server"):
+                policy = self.school_policy_changed()
+        except ValueError as error:
+            self.show_message(str(error) or tr("Choose a version.", "Bitte eine Version wählen."))
+            return
         distribute = None
         if "server" in PAGES and self.roles.get("server") and self.distribute_switch.get_active() != self.distribute:
             distribute = self.distribute_switch.get_active()
-        if not package and distribute is None:
+        if not package and distribute is None and policy is None:
             self.show_message(tr("Nothing was changed.", "Es wurde nichts geändert."))
             return
         for topic, data in package.items():
@@ -1349,6 +1546,8 @@ class SetupWindow(Adw.ApplicationWindow):
                 self.show_message(error.text(german_ui()))
                 return
         if distribute is not None and not self.run_apply(["--server", "distribute", "on" if distribute else "off"]):
+            return
+        if policy is not None and not self.run_apply(["--server", "updates"], json.dumps(policy)):
             return
         if package:
             self.run_apply(["-"], json.dumps(package))
