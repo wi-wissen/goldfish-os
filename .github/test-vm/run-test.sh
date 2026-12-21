@@ -3074,10 +3074,14 @@ show_as_root goldfish-test-update-now goldfish-update-now
 sleep 25
 screenshot update-now.png
 stop_as_root goldfish-test-update-now
-# Device setup: one screenshot per page (the tool's --page option).
+# Device setup: one screenshot per page (the tool's --page option). A new
+# window does not wake the screen: GNOME blanks it after 5 minutes without
+# input (idle-delay 300 s), as in run 50862470844 from the page Lesezeichen
+# on, 5 min 7 s after the last login ("Display output is not active").
 for page in device network apps desktop bookmarks rooms netdrives; do
     show_as_root "goldfish-test-device-setup-${page}" "goldfish-device-setup --page ${page}"
-    sleep 8
+    sleep 6
+    wake_screen
     screenshot "device-setup-${page}.png"
     stop_as_root "goldfish-test-device-setup-${page}"
 done
