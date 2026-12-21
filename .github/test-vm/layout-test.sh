@@ -125,7 +125,7 @@ layout_taskbar_check() {
     # call with a file of schule's home shows its window.
     vm_root "runuser -u schule -- sh -c 'echo Goldfish > /var/home/schule/Downloads/goldfish-preview.txt'"
     as_schule "gdbus call --session --dest org.gnome.NautilusPreviewer --object-path /org/gnome/NautilusPreviewer \
-        --method org.gnome.NautilusPreviewer2.ShowFile file:///var/home/schule/Downloads/goldfish-preview.txt '' false" \
+        --method org.gnome.NautilusPreviewer2.ShowFile file:///var/home/schule/Downloads/goldfish-preview.txt '' false ''" \
         > "$artifacts/sushi-call.txt" 2>&1 || fail "Sushi did not answer the preview request ($(head -c 300 "$artifacts/sushi-call.txt"))"
     sleep 4
     wake_screen
@@ -179,6 +179,9 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
     screenshot device-setup-desktop-layout.png
     stop_as_root goldfish-test-device-setup-desktop
     ocr device-setup-desktop-layout.png > /dev/null
+    # Also the window alone, enlarged: tesseract drops short words such as "Dock".
+    image_tool enlarge-box "$artifacts/device-setup-desktop-layout.png" "$work/ocr.png" 400 80 1520 950
+    tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null >> "$artifacts/device-setup-desktop-layout.txt" || true
     for word in Anordnung Taskleiste Dock; do
         grep -q "$word" "$artifacts/device-setup-desktop-layout.txt" ||
             fail "Device setup's page Desktop does not show \"${word}\" (device-setup-desktop-layout.png)"
