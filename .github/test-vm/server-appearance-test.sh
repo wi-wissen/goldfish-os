@@ -645,8 +645,29 @@ look_setup_shot desktop look-setup-desktop.png
 look_setup_shot desktop look-setup-desktop-dark.png ADW_DEBUG_COLOR_SCHEME=prefer-dark
 look_setup_shot bookmarks look-setup-bookmarks.png
 look_setup_shot device look-setup-device.png
+# "Übernehmen": the suggested-action button in the header bar (white on
+# the accent colour, which the OCR of the whole window does not read).
+look_header_button() { # FILE: the text of the blue button in the header bar
+    python3 - "$artifacts/$1" "$work/look-button.png" << 'EOF2' || return 1
+import sys
+from PIL import Image, ImageOps
+image = Image.open(sys.argv[1]).convert("RGB").crop((960, 0, 1920, 48))
+px = image.load()
+blue = [(x, y) for x in range(image.width) for y in range(image.height) if px[x, y][2] - px[x, y][0] > 80]
+if not blue:
+    sys.exit("no suggested-action button in the header bar")
+xs, ys = [p[0] for p in blue], [p[1] for p in blue]
+button = ImageOps.invert(image.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1)).convert("L"))
+button.resize((button.width * 4, button.height * 4), Image.LANCZOS).save(sys.argv[2])
+EOF2
+    tesseract "$work/look-button.png" - --psm 7 -l deu 2> /dev/null
+}
+for shot in look-setup-desktop.png look-setup-desktop-dark.png look-setup-bookmarks.png; do
+    look_header_button "$shot" | grep -q "bernehmen" ||
+        fail "Device setup has no \"Übernehmen\" in the header bar (${shot})"
+done
 look_ocr look-setup-desktop.png
-for word in Anordnung Taskleiste Dock Akzentfarbe Hintergrund bernehmen; do
+for word in Anordnung Taskleiste Dock Akzentfarbe Hintergrund; do
     grep -q "$word" "$artifacts/look-setup-desktop.txt" ||
         fail "Device setup's page Desktop does not show \"${word}\" (look-setup-desktop.png, look-setup-desktop.txt)"
 done
