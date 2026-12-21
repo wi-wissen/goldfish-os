@@ -425,7 +425,7 @@ ports_before="$(ports teacher) | $(ports pupil1)"
 app_start
 connected="all(s['devices'].get(n, {}).get('connection') == 'connected' for n in ('r12-02', 'r12-03'))"
 if app_state 60 "s['ready'] and ${connected} and len(s['devices']) == 2" 1-app.json; then
-    menus=$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["menus"]; print(m["devices"][6:9], m["tile"][11:14])' "$artifacts/1-app.json")
+    menus=$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["menus"]; print(m["devices"][7:10], m["tile"][12:15])' "$artifacts/1-app.json")
     if [ "$menus" = "['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden'] ['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden']" ]; then
         pass "check 1: the app on the teacher PC (schule, no password) shows r12-02 and r12-03; the menu Geräte and the tile's menu have Bildschirm zeigen, Im Fenster zeigen, Zeigen beenden"
     else
@@ -441,7 +441,7 @@ log "check 1b: the pane Alle Geräte"
 ok=yes
 note() { [ "$ok" != yes ] || ok=$1; }
 pane="s['sidebar']"
-app_state 10 "${pane}['shown'] and not ${pane}['devices_button'] and ${pane}['show'] == ['Zeigen als', 'Bildschirm zeigen'] and ${pane}['show_start_sensitive'] and ${pane}['counts'] == dict.fromkeys(('locked', 'internet', 'drives', 'storage', 'media'), '')" 1b-wide.json ||
+app_state 10 "${pane}['shown'] and not ${pane}['devices_button'] and ${pane}['show'] == ['Zeigen als', 'Bildschirm zeigen'] and ${pane}['show_start_sensitive'] and ${pane}['counts'] == dict.fromkeys(('locked', 'internet', 'drives', 'localsend', 'storage', 'media'), '')" 1b-wide.json ||
     note "the pane is not beside the tiles as expected at the default size (1b-wide.json)"
 site_shot teacher classroom-sidebar
 cp "$artifacts/site-shots/classroom-sidebar.png" "$artifacts/seite-breit.png"

@@ -279,6 +279,10 @@ for vm in device second; do
         look_sign_out "$vm"
     fi
 done
+# The drives are at the address the device paired with: r12-01.local when
+# it paired by the key (stage S1), the IP address when look_pair paired it.
+look_paired=$(vm_root device "jq -r .address /var/lib/goldfish/server/pairing.json")
+[ -n "$look_paired" ] && [ "$look_paired" != null ] || fail "r12-02 has no paired address"
 # Two accounts with their own passwords (the first sign-in sets them).
 declare -A look_pw
 for who in lena:pupil tom:teacher; do
@@ -294,7 +298,7 @@ $(jq -nc --arg p "${look_pw[$first]}" '{command: "set_password", new_password: $
 {\"command\": \"signout\"}")
     [ "$(sed -n 2p <<< "$answers" | jq -r .result)" = ok ] || fail "${first}.look could not set an own password"
     sed -n 2p <<< "$answers" | jq -e 'has("appearance") | not' > /dev/null || fail "the server still gives an appearance at the sign-in"
-    sed -n 2p <<< "$answers" | jq -e '[.drives[] | select(.personal == true) | .url] == ["smb://'"${ip[server]}"'/'"${first}"'.look"]' > /dev/null ||
+    sed -n 2p <<< "$answers" | jq -e --arg u "smb://${look_paired}/${first}.look" '[.drives[] | select(.personal == true) | .url] == [$u]' > /dev/null ||
         fail "the own folder of ${first}.look is not the only drive marked personal ($(sed -n 2p <<< "$answers" | jq -c .drives))"
 done
 defaults_device=$(look_now device)
