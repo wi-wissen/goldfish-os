@@ -153,6 +153,19 @@ gui_stop() { vm_root "$1" "systemctl --user --machine=root@.host stop $2" > /dev
 # The paired server's data on the device ("" if not paired).
 pairing() { vm_root device "test -f /var/lib/goldfish/server/pairing.json && jq -c '{name, by, kind, fingerprint, address}' /var/lib/goldfish/server/pairing.json || true"; }
 device_status() { vm_ssh device "cat /var/lib/goldfish/server-status.json 2> /dev/null || echo '{}'"; }
+# Waits until the device sees r12-01 announced again by mDNS. A restart of
+# goldfish-server withdraws the announcement (avahi's goodbye) and publishes
+# it again about a second later; the client's search (avahi-browse
+# --terminate) only reads what is known at that moment, so a device that
+# searches in between finds nothing and tries again only at its next start
+# or update check (runs 50783660854 check 4, 50790922841 check 5).
+wait_announced() { # WHAT
+    for _ in $(seq 30); do
+        vm_ssh device "/usr/libexec/goldfish-server/goldfish-server-client discover 3" | jq -e 'any(.[]; .name == "r12-01")' > /dev/null 2>&1 && return 0
+        sleep 2
+    done
+    fail "$1: the device does not see r12-01 announced by mDNS"
+}
 # The server's devices, as the app gets them (its root helper).
 server_devices() {
     vm_root server "printf '%s\n' '{\"command\": \"devices\"}' | /usr/libexec/goldfish-server/goldfish-server-admin | tail -n 1"
@@ -255,6 +268,19 @@ for vm in server device second fresh; do
         sudo ln -s /dev/null "$deploy/etc/systemd/system/$unit"
         sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy/etc/systemd/system/$unit"
     done
+    # No system image download: the VMs follow IMAGE:latest of school.env
+    # (channel stable), and goldfish-update.service (its timer, the catch-up
+    # of the check after boot, "Update jetzt laden" of S5) would stage the
+    # published image, which the next restart boots instead of the image
+    # under test (run 50751547206 attempt 2: r12-03 staged :latest 437 s
+    # after boot, and the restart of look check 4 booted 2026.12.20.1, without
+    # wallpapers.json). Only the download is replaced: the service still
+    # starts and succeeds, with the report to the school server before it,
+    # and the check without download (goldfish-update-check) runs unchanged.
+    put_file "$deploy/etc/systemd/system/goldfish-update.service.d/90-vm-test.conf" 0644 systemd_unit_file_t "[Service]
+ExecStart=
+ExecStart=/usr/bin/echo 'VM test: no system image download, the VM keeps the image under test'
+"
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish
@@ -424,6 +450,7 @@ printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "n
     vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/4-server-without-key.txt" 2>&1 ||
     fail "Device setup could not keep the server role without server.json (4-server-without-key.txt)"
 for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
+wait_announced "r12-01 without the key"
 # The other devices' entries (the server's own entry is refreshed when it starts).
 others() { vm_root server "jq -c 'map_values(select(.self != true))' /var/lib/goldfish-server/devices.json"; }
 devices_before=$(others)
@@ -446,6 +473,8 @@ for vm in server device; do
         install -m 0600 /tmp/goldfish-test-server.json /root/stick/server.json && rm /tmp/goldfish-test-server.json &&
         /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; rm -rf /root/stick" > "$artifacts/5-read-stick-$vm.txt" 2>&1 ||
         fail "reading the stick failed on the $vm VM (5-read-stick-$vm.txt)"
+    # The server restarts with its key; the device pairs as soon as it has read the stick.
+    if [ "$vm" = server ]; then wait_announced "reading the stick with server.json"; fi
 done
 for _ in $(seq 30); do [ -n "$(pairing)" ] && break; sleep 2; done
 paired=$(pairing)
