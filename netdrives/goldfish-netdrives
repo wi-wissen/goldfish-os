@@ -425,9 +425,9 @@ def set_localsend_alias(alias, restart=True):
     LocalSend's setting "flutter.ls_alias" (see goldfish-reset-home, step
     10), read only when LocalSend starts, and LocalSend writes its settings
     back while it runs: a running LocalSend is closed, the setting changed,
-    and LocalSend started again, unless RESTART is false (the block
-    "Netzlaufwerke und LocalSend" of the classroom management ends
-    LocalSend). Runs in a thread of its own."""
+    and LocalSend started again, unless RESTART is false (the classroom
+    management's block "LocalSend gesperrt" ended it). Runs in a thread of
+    its own."""
     path = os.path.join(os.path.expanduser("~"), ".var", "app", LOCALSEND, "data", LOCALSEND,
                         "shared_preferences.json")
     if not os.path.exists(path):
@@ -1018,7 +1018,8 @@ def run(services):
                 self.mounted = [(r.drive["name"], r.uri) for r in ok]
                 self.start_look(next((r.uri for r in ok if r.drive.get("personal") is True), ""))
                 self.publish_drives(self.mounted)
-                set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})")
+                set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})",
+                                          restart=not self.localsend_blocked())
                 log(f"signed in to {service['name']}: {len(ok)} of {len(results) + len(drives)} drive(s)")
                 self.window.close()
                 self.emit_state()
@@ -1171,7 +1172,8 @@ def run(services):
                 if role == "teacher":
                     teacher_entry(True)
                     classroom_entry(classroom)
-                set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})")
+                set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})",
+                                          restart=not self.localsend_blocked())
                 log(f"signed in to {SERVER_SERVICE}: {len(ok)} of {len(results) + len(drives)} drive(s)")
                 self.window.close()
                 self.emit_state()
@@ -1538,7 +1540,7 @@ def run(services):
                     self.password_window.close()
             if self.signed_in_as:
                 log("signed out")
-                set_localsend_alias_later(device_name(), restart=not self.drives_locked)
+                set_localsend_alias_later(device_name(), restart=not self.localsend_blocked())
             self.signed_in_as = ""
             if self.alert is not None:
                 self.alert.force_close()  # "Not signed out" is out of date
@@ -1583,6 +1585,13 @@ def run(services):
                 proxy.call_finish(result)
             except GLib.Error as error:
                 log(f"classroom management not told the user: {error.message}")
+
+        def localsend_blocked(self):
+            """Whether the classroom management blocks LocalSend."""
+            if self.classroom is None or not self.classroom.get_name_owner():
+                return False
+            value = self.classroom.get_cached_property("LocalSendBlocked")
+            return bool(value is not None and value.unpack())
 
         def sync_classroom(self):
             locked = False

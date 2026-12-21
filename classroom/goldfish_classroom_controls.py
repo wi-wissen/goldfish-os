@@ -1,6 +1,6 @@
 """What a controlling device can do on a pupil device besides looking and
 locking (goldfish-classroomd, root): switch it off or restart it, block its
-internet, lock its network drives and LocalSend, block removable storage
+internet, lock its network drives, block LocalSend, removable storage
 and media devices; and the sign ("Melden") its pupil
 raises. All of it arrives over the same authenticated connection as the
 lock (SSH with the school's key, see goldfish-classroomd); nothing of it can
@@ -16,14 +16,13 @@ Messages from a controlling device:
                                         Device Info starts (its socket)
     {"cmd": "internet", "on": bool}     on: the internet is blocked
     {"cmd": "drives", "on": bool}       on: the network drives are locked
-                                        and LocalSend is blocked
+    {"cmd": "localsend", "on": bool}    on: LocalSend is blocked
     {"cmd": "storage", "on": bool}      on: removable storage is blocked
     {"cmd": "media", "on": bool}        on: media devices are blocked
     {"cmd": "clear-sign"}
 Added to the device's "state" message:
-    "internet", "drives", "storage", "media": bool ("drives": both
-    parts of that block are on); "sign": a name of goldfish_classroom_signs
-    or ""; "sign_age": seconds since the sign was raised; "room", "seat";
+    "internet", "drives", "localsend", "storage", "media": bool; "sign": a
+    name of goldfish_classroom_signs or ""; "sign_age": seconds since the sign was raised; "room", "seat";
     "macs": the wired MAC addresses (for switching it on, see
     goldfish_classroom_wol.py).
 
@@ -46,11 +45,11 @@ of it puts it back. Connections that were open before the block are ended
 (ss -K): firewalld lets packets of established connections through before
 any policy.
 
-Network drives and LocalSend (one block, "Netzlaufwerke und LocalSend";
-LocalSend joined it on 21 Dec 2026, the maintainer's decision): two parts.
-The network drives: the property DrivesLocked; "Meine Dateien"
+Network drives: the property DrivesLocked; "Meine Dateien"
 (netdrives/goldfish-netdrives, in the pupil's session) disconnects the drives
-and refuses to sign in while it is true. LocalSend: the firewalld policies
+and refuses to sign in while it is true.
+
+LocalSend (a switch of its own since 21 Dec 2026): the firewalld policies
 goldfish-classroom-nolocalsend-in and -out (system/goldfish-classroom-
 nolocalsend-*.xml) reject what comes in to or goes out to port 53317 (TCP
 and UDP), LocalSend's port for its announcements (multicast), its API and
@@ -59,8 +58,8 @@ shipped disabled and only enabled in the runtime configuration, put back
 after a reload or a new start of firewalld while the block is meant to be
 on, and open connections to or from that port are ended. With the block,
 a running LocalSend of the shared account is ended (flatpak kill, as that
-account). The state's "drives" is true only while both parts are on. A
-restarted daemon starts with both parts off (DrivesLocked lives in memory).
+account). The block is reported as on only while both policies are on. A
+restarted daemon starts with it off, as with the network drives.
 
 Removable storage (USB sticks, external disks, SD cards) and media devices
 (phones, cameras, players over MTP or PTP): goldfish_classroom_devices.py,
@@ -177,7 +176,7 @@ class Controls:
         Gio.bus_watch_name_on_connection(connection, FIREWALLD, Gio.BusNameWatcherFlags.NONE,
                                          lambda *_a: self.firewall_restarted("started"), None)
         self.run_firewall("query")
-        self.run_localsend(False)   # a restarted daemon has the drives unlocked: LocalSend too
+        self.run_localsend(False)   # a restarted daemon starts without the LocalSend block
 
     def has_property(self, name):
         return name in PROPERTY_TYPES
@@ -233,8 +232,8 @@ class Controls:
     # --- State -------------------------------------------------------------------
 
     def state(self):
-        return {"internet": self.internet, "drives": self.drives and self.localsend, "storage": self.storage,
-                "media": self.media, "sign": self.sign, "user": self.user,
+        return {"internet": self.internet, "drives": self.drives, "localsend": self.localsend,
+                "storage": self.storage, "media": self.media, "sign": self.sign, "user": self.user,
                 "sign_age": round(time.monotonic() - self.sign_since, 1) if self.sign else 0,
                 "room": self.daemon.room, "seat": self.daemon.seat, "macs": self.macs}
 
@@ -277,8 +276,9 @@ class Controls:
                 self.changed("DrivesLocked")
             else:
                 self.daemon.broadcast_state()
-            self.want_localsend = on
-            self.run_localsend(on)
+        elif cmd == "localsend":
+            self.want_localsend = bool(header.get("on"))
+            self.run_localsend(self.want_localsend)
         elif cmd in DEVICE_BLOCKS:
             self.run_device_block(cmd, bool(header.get("on")))
         elif cmd == "clear-sign":

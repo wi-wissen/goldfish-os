@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Part of the block "Netzlaufwerke und LocalSend" of the classroom management
+  The block "LocalSend gesperrt" of the classroom management
   (classroom/, goldfish_classroom_controls.py): rejects what this device sends to
   port 53317 (TCP and UDP), LocalSend's port for its announcements
   (multicast), its HTTP API and its transfers (https://github.com/localsend/protocol).
