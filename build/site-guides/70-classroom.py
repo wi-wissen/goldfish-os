@@ -32,9 +32,9 @@ PAGE = {
                         "<p>Als Lehrer:in in <strong>Meine Dateien</strong> anmelden und <strong>Klassenraum</strong> öffnen. Die App zeigt die Bildschirme des Raums und fragt nicht nach dem Admin-Passwort.</p>\n<p>Das gilt bis zur Abmeldung, längstens bis Mitternacht. Schüler:innen können die App nie öffnen.</p>",
                         "<p>Sign in to <strong>My files</strong> (Meine Dateien) as a teacher and open <strong>Classroom</strong> (Klassenraum). The app shows the screens of the room and does not ask for the admin password.</p>\n<p>This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>"),
                     "shots": [{
-                        "img": "classroom-teacher", "src": "klassenraum-lehrerin", "crop": ["window", 0, 0, 1180, 270],
-                        "alt": ("Die App Klassenraum auf dem Gerät einer angemeldeten Lehrerin: die Bildschirme zweier Geräte des Raums r12, oben die Knöpfe Alle entsperren und Alle sperren.",
-                                "The app Classroom on the device of a signed-in teacher: the screens of two devices of room r12, at the top the buttons Alle entsperren and Alle sperren."),
+                        "img": "classroom-teacher", "src": "klassenraum-lehrerin", "crop": ["window", 0, 0, 1180, 400],
+                        "alt": ("Die App Klassenraum auf dem Gerät einer angemeldeten Lehrerin: die Bildschirme zweier Geräte des Raums r12, rechts die Leiste Alle Geräte mit den Schaltern zum Sperren.",
+                                "The app Classroom on the device of a signed-in teacher: the screens of two devices of room r12, at the right the pane Alle Geräte with the switches to lock."),
                         "caption": ("<em>Klassenraum</em>, geöffnet mit der Anmeldung.", "<em>Classroom</em>, opened by sign-in."),
                     }],
                 },
