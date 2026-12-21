@@ -214,6 +214,26 @@ wifi_of() { # the connection NetworkManager holds: FILE and PASSWORD, two lines
     vm_root "$1" "nmcli -g NAME,FILENAME connection show | grep '^goldfish-wifi:' | cut -d: -f2-;
         nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi"
 }
+# wifi_settled VM WIFI_FILE: wifi_of once NetworkManager gives the connection
+# from WIFI_FILE with the test's password, at most 30 s after reading the
+# stick; else what it gave last. Right after "nmcli connection reload"
+# nmcli -s can give the connection without its password for a moment (fast
+# run 50787281162: no password 1-3 s after the reload, the right one 4 s
+# after it, the file right all along).
+wifi_settled() {
+    local wifi deadline=$((SECONDS + 30)) tries=0
+    while :; do
+        wifi=$(wifi_of "$1")
+        tries=$((tries + 1))
+        if [ "$(sed -n 1p <<< "$wifi")" = "$2" ] && [ "$(sed -n 2p <<< "$wifi")" = "$wifi_password" ]; then
+            [ "$tries" = 1 ] || log "NetworkManager gave the Wi-Fi password at try ${tries}" >&2
+            break
+        fi
+        [ $SECONDS -lt $deadline ] || break
+        sleep 1
+    done
+    printf '%s\n' "$wifi"
+}
 school_key_of() { # the public half of the key the classroom management uses
     vm_root "$1" "ssh-keygen -y -f /run/goldfish-classroom/key | cut -d ' ' -f 1-2"
 }
@@ -243,7 +263,7 @@ wifi_diagnosis() {
 # check_working VM WIFI_FILE WHAT: Wi-Fi connection, school key and pairing are in use.
 check_working() {
     local wifi
-    wifi=$(wifi_of "$1")
+    wifi=$(wifi_settled "$1" "$2")
     [ "$(sed -n 1p <<< "$wifi")" = "$2" ] || fail "$3: NetworkManager reads the Wi-Fi connection from '$(sed -n 1p <<< "$wifi")', not $2"
     if [ "$(sed -n 2p <<< "$wifi")" != "$wifi_password" ]; then
         { echo "the check saw $(wc -l <<< "$wifi") lines; its second line is empty: $([ -z "$(sed -n 2p <<< "$wifi")" ] && echo yes || echo no)"
@@ -414,8 +434,8 @@ grep -q -x 'TPM 2.0: no' "$artifacts/1-status-server.txt" || fail "r12-01 has no
 vm_root server "test ! -e /etc/goldfish/wifi.nmconnection.cred && ! ls /etc/goldfish/config/*.cred 2> /dev/null &&
     [ \"\$(stat -c %a /etc/goldfish/config/server.json)\" = 600 ] && [ \"\$(stat -c %a /etc/goldfish/config/classroom.json)\" = 600 ]" ||
     fail "without a TPM there is an encrypted file, or a plain one is not root's alone"
-wifi=$(wifi_of server)
 plain_file=/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
+wifi=$(wifi_settled server "$plain_file")
 if [ "$(sed -n 1p <<< "$wifi")" != "$plain_file" ] || [ "$(sed -n 2p <<< "$wifi")" != "$wifi_password" ]; then
     { echo "the check saw $(wc -l <<< "$wifi") lines; the first is the plain file: $([ "$(sed -n 1p <<< "$wifi")" = "$plain_file" ] && echo yes || echo no); the second is empty: $([ -z "$(sed -n 2p <<< "$wifi")" ] && echo yes || echo no)"
       wifi_diagnosis server "$plain_file"; } > "$artifacts/wifi-diagnosis-server.txt" 2>&1 || true
