@@ -3,8 +3,8 @@
 # shared account (docs/SPEC.md "Desktop"), only where the dock differs from
 # the taskbar that the other checks cover.
 #
-#   35a the taskbar, the default without "layout" in desktop.json: Alt+Tab goes through the windows, Super+Tab
-#       through the apps; the taskbar groups an app's windows into one icon
+#   35a the taskbar, the default without "layout" in desktop.json: Alt+Tab
+#       goes through the windows, Super+Tab through the apps; the taskbar groups an app's windows into one icon
 #       and shows window previews; the start button shows the symbol for all
 #       apps; Tiling Assistant is active with its popup; Sushi shows a
 #       preview over Files' D-Bus interface
@@ -12,8 +12,8 @@
 #       (it applies from the next start)
 #   35c after a restart: Dash to Dock active, Dash to Panel and ArcMenu not,
 #       the session started on the desktop; window buttons on the left,
-#       natural scrolling, no hot corner, Alt+Tab through the apps, no tiling
-#       popup; the extensions stay locked; the dock's settings; Quick
+#       natural scrolling, no hot corner, Alt+Tab still through the windows, no
+#       tiling popup; the extensions stay locked; the dock's settings; Quick
 #       Settings opens in the top bar, the classroom management's extension
 #       is active; Device setup's page Desktop shows "Anordnung"
 #   35d after another restart (the home of schule is new) the dock is back
@@ -48,8 +48,8 @@ dock_settings="'close,minimize,maximize:'
 true
 true
 false
-@as []
-['<Super>Tab', '<Alt>Tab']
+['<Alt>Tab']
+['<Super>Tab']
 false"
 
 extension_state() { # uuid
@@ -153,10 +153,10 @@ layout_dock_check() {
     layout_settings_check dock
     [ "$(as_schule "gsettings writable org.gnome.shell enabled-extensions; gsettings writable org.gnome.desktop.wm.preferences button-layout")" = "false
 false" ] || fail "schule can change the extensions or the window buttons in the dock layout"
-    settings=$(as_schule "for key in dock-position dock-fixed autohide intellihide extend-height show-apps-at-top running-indicator-style show-trash show-mounts show-mounts-only-mounted show-mounts-network; do
+    settings=$(as_schule "for key in dock-position dock-fixed autohide intellihide extend-height show-apps-at-top running-indicator-style show-trash show-mounts show-mounts-only-mounted show-mounts-network transparency-mode background-opacity; do
         gsettings get org.gnome.shell.extensions.dash-to-dock \$key; done" | tr '\n' ' ')
     echo "Dash to Dock: ${settings}"
-    [ "$settings" = "'BOTTOM' true false false false true 'DOTS' true true true false " ] ||
+    [ "$settings" = "'BOTTOM' true false false false true 'DOTS' true true true false 'FIXED' 0.65 " ] ||
         fail "Dash to Dock does not have the dock's settings (${settings})"
     # Quick Settings sits in GNOME's top bar now; the classroom management's
     # extension puts its indicator and its rows for the blocks there.
@@ -186,7 +186,7 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
         grep -q "$word" "$artifacts/device-setup-desktop-layout.txt" ||
             fail "Device setup's page Desktop does not show \"${word}\" (device-setup-desktop-layout.png)"
     done
-    pass "check 35c: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the apps, no tiling popup; extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
+    pass "check 35c: dock: Dash to Dock active, Dash to Panel and ArcMenu not, started on the desktop; buttons left, natural scrolling, no hot corner, Alt+Tab through the windows as in the taskbar, no tiling popup; extensions locked; Quick Settings opens${classroom:+, classroom extension active}; Device setup shows Anordnung"
 
     log "check 35d: the dock layout survives a restart"
     restart_into dock

@@ -36,8 +36,7 @@ button-layout='appmenu:minimize,maximize,close'
 
 [org/gnome/desktop/wm/keybindings]
 # Alt+Tab goes through the windows with a preview of each, like on Windows;
-# Super+Tab through the apps. (The layout "dock" keeps GNOME's default,
-# Alt+Tab through the apps.)
+# Super+Tab through the apps. The same in both layouts.
 switch-windows=['<Alt>Tab']
 switch-windows-backward=['<Shift><Alt>Tab']
 switch-applications=['<Super>Tab']

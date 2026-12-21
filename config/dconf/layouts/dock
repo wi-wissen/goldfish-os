@@ -1,7 +1,6 @@
 # Layout "dock" (German UI: "Dock"): GNOME's top bar and Dash to Dock at the
-# bottom, window buttons on the left, natural scrolling, Alt+Tab goes through
-# the apps (GNOME's default). See "taskbar" next to this file for how the
-# layouts are used.
+# bottom, window buttons on the left, natural scrolling. See "taskbar" next
+# to this file for how the layouts are used.
 
 [org/gnome/shell]
 # Dash to Dock instead of Dash to Panel and ArcMenu. Tiling Assistant and
@@ -25,13 +24,6 @@ natural-scroll=true
 [org/gnome/desktop/peripherals/touchpad]
 natural-scroll=true
 
-[org/gnome/desktop/wm/keybindings]
-# GNOME's defaults: Alt+Tab goes through the apps.
-switch-windows=@as []
-switch-windows-backward=@as []
-switch-applications=['<Super>Tab', '<Alt>Tab']
-switch-applications-backward=['<Shift><Super>Tab', '<Shift><Alt>Tab']
-
 [org/gnome/shell/extensions/tiling-assistant]
 # No popup that offers a second window after a window was tiled.
 enable-tiling-popup=false
@@ -44,6 +36,10 @@ dock-fixed=true
 autohide=false
 intellihide=false
 extend-height=false
+# Slightly translucent, with the theme's colour: the wallpaper shows
+# through a little, the icons stay readable on every wallpaper.
+transparency-mode='FIXED'
+background-opacity=0.65
 # The button for all apps at the left end.
 show-show-apps-button=true
 show-apps-at-top=true
