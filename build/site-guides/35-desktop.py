@@ -71,8 +71,8 @@ PAGE = {
                 {
                     "id": "own", "title": ("In der Darstellung", "In the appearance"),
                     "text": (
-                        "<p>Wer am <a href=\"{server}accounts/\">Schulserver angemeldet</a> ist, wählt in <em>Darstellung</em> unter <em>Anordnung</em> die eigene. Der Desktop wechselt sofort, offene Fenster bleiben offen.</p>\n<p>Die Wahl gilt an jedem Gerät nach der Anmeldung. Nach <em>Abmelden</em> gilt wieder die Anordnung des Geräts.</p>",
-                        "<p>Anyone <a href=\"{server}accounts/\">signed in to the school server</a> chooses their own in <em>Darstellung</em> (appearance) under <em>Anordnung</em>. The desktop changes at once, open windows stay open.</p>\n<p>The choice applies on every device after signing in. After <em>Abmelden</em> (sign out) the device's layout applies again.</p>"),
+                        "<p>Wer mit einem persönlichen Laufwerk angemeldet ist (am <a href=\"{server}accounts/\">Schulserver</a> der eigene Ordner), wählt in <em>Darstellung</em> unter <em>Anordnung</em> die eigene. Der Desktop wechselt sofort, offene Fenster bleiben offen.</p>\n<p>Die Wahl gilt an jedem Gerät nach der Anmeldung. Nach <em>Abmelden</em> gilt wieder die Anordnung des Geräts.</p>",
+                        "<p>Anyone signed in with a personal drive (on the <a href=\"{server}accounts/\">school server</a> the own folder) chooses their own in <em>Darstellung</em> (appearance) under <em>Anordnung</em>. The desktop changes at once, open windows stay open.</p>\n<p>The choice applies on every device after signing in. After <em>Abmelden</em> (sign out) the device's layout applies again.</p>"),
                     "shots": [{
                         "img": "appearance-layout", "src": "look-window-layout", "crop": [650, 700, 620, 266], "narrow": True,
                         "alt": ("Das Fenster Darstellung, Gruppe Anordnung: zwei Vorschauen mit dem Hintergrundbild, links Taskleiste (gewählt), rechts Dock.",

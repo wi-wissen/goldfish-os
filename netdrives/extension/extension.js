@@ -5,8 +5,8 @@
 // and tells this extension what to show, with the texts in the session's
 // language. While the name has no owner, the extension adds nothing to the
 // panel. Signed in: a green dot and the username; a click opens a menu with
-// the drives, "Open files", "Appearance" and "Change password" (both
-// signed in to the school server only) and "Sign out". Not signed in: a grey dot and
+// the drives, "Open files", "Appearance" (with a personal drive only), "Change password"
+// (signed in to the school server only) and "Sign out". Not signed in: a grey dot and
 // "Guest"; a click opens the sign-in window.
 
 import Gio from 'gi://Gio';

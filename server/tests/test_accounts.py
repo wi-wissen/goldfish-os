@@ -240,72 +240,18 @@ class SignIn(Base):
         self.assertEqual(again["username"], "paula.beispiel2")
 
 
-class Appearance(SignIn):
-    """Darstellung: the four values of an account, its own only."""
+class NoAppearance(SignIn):
+    """Darstellung is kept in a file on the person's own drive
+    (goldfish_appearance.py), not by the server: no endpoint, no value."""
 
-    def setUp(self):
-        super().setUp()
-        index = os.path.join(self.dir, "wallpapers.json")
-        with open(index, "w", encoding="utf-8") as f:
-            json.dump([{"id": "beach", "file": "beach.jpg", "name": {"de": "Strand", "en": "Beach"}}], f)
-        p = mock.patch.object(ga, "WALLPAPERS", index)
-        p.start()
-        self.addCleanup(p.stop)
-
-    def session(self, account, password):
-        self.first_sign_in(account, password)
-        _, answer = self.call("/v1/account/signin", username=account["username"], password=password)
-        return answer
-
-    def test_store_and_read_back(self):
-        answer = self.session(self.pupil, "geheim-123")
-        self.assertEqual(answer["appearance"], {})
-        value = {"style": "dark", "accent": "teal", "wallpaper": "beach", "mouse_speed": 0.25,
-                 "touchpad_speed": -1, "layout": "dock"}
-        status, stored = self.call("/v1/account/appearance", session=answer["session"], appearance=value)
+    def test_not_kept_by_the_server(self):
+        self.first_sign_in(self.pupil, "geheim-123")
+        status, answer = self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")
         self.assertEqual(status, 200)
-        self.assertEqual(stored["appearance"], dict(value, touchpad_speed=-1.0))
-        # Kept with the account in the store (and so in the backup), and given at the next sign-in.
-        with open(self.store.path, encoding="utf-8") as f:
-            saved = json.load(f)
-        self.assertEqual([a.get("appearance") for a in saved["accounts"] if a["id"] == self.pupil["id"]],
-                         [stored["appearance"]])
-        _, again = self.call("/v1/account/signin", device="dev2", username="paula.beispiel", password="geheim-123")
-        self.assertEqual(again["appearance"], stored["appearance"])
-        self.assertEqual(self.call("/v1/account/appearance", device="dev2", session=again["session"])[1],
-                         stored)
-        # A partial one replaces the whole: a missing key is the school's default again.
-        status, stored = self.call("/v1/account/appearance", session=answer["session"],
-                                   appearance={"wallpaper": "school"})
-        self.assertEqual((status, stored["appearance"]), (200, {"wallpaper": "school"}))
-
-    def test_refused_values(self):
-        answer = self.session(self.pupil, "geheim-123")
-        for bad in ({"style": "blue"}, {"accent": "black"}, {"wallpaper": "../etc/passwd"},
-                    {"wallpaper": "own.jpg"}, {"mouse_speed": 1.5}, {"mouse_speed": True},
-                    {"touchpad_speed": "0.2"}, {"touchpad_speed": float("nan")}, {"font": "big"},
-                    {"layout": "Dock"}, {"layout": "menu"}, {"layout": None},
-                    ["style", "dark"], "dark"):
-            status, refused = self.call("/v1/account/appearance", session=answer["session"], appearance=bad)
-            self.assertEqual(status, 400, bad)
+        self.assertNotIn("appearance", answer)
+        status, _ = self.call("/v1/account/appearance", session=answer["session"], appearance={"style": "dark"})
+        self.assertNotEqual(status, 200)
         self.assertNotIn("appearance", self.pupil)
-
-    def test_own_account_only(self):
-        pupil = self.session(self.pupil, "geheim-123")
-        teacher = self.session(self.teacher, "lehrer-pass")
-        self.call("/v1/account/appearance", session=teacher["session"], appearance={"style": "dark"})
-        # The request names no account: whatever else it carries, the session decides.
-        status, answer = self.call("/v1/account/appearance", session=pupil["session"], account=self.teacher["id"],
-                                   username="konrad.beispiel", appearance={"accent": "red"})
-        self.assertEqual((status, answer["appearance"]), (200, {"accent": "red"}))
-        self.assertEqual(self.teacher["appearance"], {"style": "dark"})
-        # No session, a session of another device, a first password not yet changed: nothing.
-        self.assertEqual(self.call("/v1/account/appearance", appearance={"style": "dark"})[0], 401)
-        self.assertEqual(self.call("/v1/account/appearance", device="other", session=pupil["session"])[0], 401)
-        reset = self.service.reset(self.teacher)
-        _, change = self.call("/v1/account/signin", username="konrad.beispiel", password=reset)
-        self.assertEqual(change["state"], "change")
-        self.assertEqual(self.call("/v1/account/appearance", session=change["session"])[0], 403)
 
 
 class Import(Base):

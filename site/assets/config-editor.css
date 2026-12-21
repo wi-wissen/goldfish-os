@@ -67,6 +67,7 @@
 .gf-editor .result code { font-size: .85rem; }
 .gf-editor input[type="text"],
 .gf-editor input[type="password"],
+.gf-editor select,
 .gf-editor textarea { font: inherit; font-size: 1rem; width: 100%; min-width: 0; border: 1px solid #8a96b0; border-radius: 8px; padding: .4rem .55rem; background: #fff; color: var(--ge-navy); }
 .gf-editor textarea { min-height: 6rem; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .9rem; }
 .gf-editor .check { display: flex; gap: .45rem; align-items: flex-start; margin: .2rem 0 .5rem; }

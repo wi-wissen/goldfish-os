@@ -113,6 +113,13 @@ if info is None or info.get_name() != "jpeg":
 print(f"Wallpaper: {width}x{height} JPEG")
 PY
 install -D -m 0644 "/ctx/config/${wallpaper}" /usr/share/goldfish/wallpaper.jpg
+# The wallpaper selection of config/wallpapers/ with thumbnails and names,
+# and their credits and licence next to them: desktop.json "appearance"
+# chooses from it for the device, "Darstellung" for a person signed in to
+# the school server.
+python3 /ctx/build/install-wallpapers.py /ctx/config /usr/share/backgrounds/goldfish
+test -s /usr/share/backgrounds/goldfish/wallpapers.json
+install -m 0644 /ctx/config/WALLPAPER-CREDITS.md /usr/share/backgrounds/goldfish/CREDITS.md
 
 # --- Logo --------------------------------------------------------------------
 

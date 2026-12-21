@@ -22,8 +22,8 @@ PAGE = {
                                      "Den Schulserver einstellen",
                                      "Set up the school server"),
                     "text": (
-                        "<p>Der Schulserver verteilt seine eigenen Einstellungen. Sie lassen sich in seiner <em>Geräte-Einrichtung</em> ändern oder dort auf der Seite <em>USB-Stick</em> von einem Stick übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen, Hintergrundbild, Räume mit Druckern, Netzlaufwerke, der Schulschlüssel und das Admin-Passwort.</p>",
-                        "<p>The school server distributes its own settings. Change them in its <em>Device setup</em>, or apply them there from a stick on the page <em>USB stick</em> (USB-Stick).</p>\n<p>It distributes Wi-Fi, apps, bookmarks, wallpaper, rooms with printers, network drives, the school key and the admin password.</p>"),
+                        "<p>Der Schulserver verteilt seine eigenen Einstellungen. Sie lassen sich in seiner <em>Geräte-Einrichtung</em> ändern oder dort auf der Seite <em>USB-Stick</em> von einem Stick übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen, Hintergrundbild, Stil und Akzentfarbe, Räume mit Druckern, Netzlaufwerke, der Schulschlüssel und das Admin-Passwort.</p>",
+                        "<p>The school server distributes its own settings. Change them in its <em>Device setup</em>, or apply them there from a stick on the page <em>USB stick</em> (USB-Stick).</p>\n<p>It distributes Wi-Fi, apps, bookmarks, wallpaper, style and accent colour, rooms with printers, network drives, the school key and the admin password.</p>"),
                 },
                 {
                     "id": "switch", "title": (

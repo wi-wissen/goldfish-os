@@ -2,7 +2,8 @@
 # Points /run/goldfish/wallpaper.jpg, the wallpaper named in the dconf
 # defaults (config/dconf/local.d/), to this device's picture: the one from the
 # configuration package if there is one (/etc/goldfish/config/wallpaper.jpg,
-# written by goldfish-apply-setup), otherwise the default from the image. A device
+# written by goldfish-apply-setup), otherwise the picture of the selection
+# that desktop.json "appearance" names, otherwise the default from the image. A device
 # picture that is not a JPEG or PNG file (for example a damaged copy) is
 # ignored, so that the desktop never ends up without a wallpaper.
 # Called by goldfish-wallpaper.service at every boot, before any login, and by
@@ -11,6 +12,30 @@ set -euo pipefail
 
 wallpaper=/usr/share/goldfish/wallpaper.jpg
 device=/etc/goldfish/config/wallpaper.jpg
+# A picture of the image's selection as the device's default (desktop.json
+# "appearance": "wallpaper", the id in wallpapers.json); the device's own
+# picture wins over it.
+selection=$(python3 - <<'PY'
+import json, sys
+try:
+    with open("/etc/goldfish/config/desktop.json", encoding="utf-8") as f:
+        look = json.load(f).get("appearance") or {}
+    ident = look.get("wallpaper") if isinstance(look, dict) else None
+    if not ident:
+        sys.exit()
+    with open("/usr/share/backgrounds/goldfish/wallpapers.json", encoding="utf-8") as f:
+        files = {e.get("id"): e.get("file") for e in json.load(f) if isinstance(e, dict)}
+except (OSError, ValueError, AttributeError):
+    sys.exit()
+if files.get(ident):
+    print("/usr/share/backgrounds/goldfish/" + files[ident])
+else:
+    print(f"Warning: the wallpaper \"{ident}\" is not in the selection, using the default.", file=sys.stderr)
+PY
+) || selection=""
+if [ -n "$selection" ] && [ -s "$selection" ]; then
+    wallpaper=$selection
+fi
 if [ -s "$device" ]; then
     case "$(file --brief --mime-type "$device")" in
         image/jpeg | image/png) wallpaper=$device ;;

@@ -17,7 +17,8 @@
     netdrives-tool.py move QMP-SOCKET X Y
         Only moves the pointer there.
     netdrives-tool.py scroll QMP-SOCKET X Y NOTCHES
-        Moves the pointer there and turns the wheel down NOTCHES notches.
+        Moves the pointer there and turns the wheel down NOTCHES notches
+        (up for a negative number).
     netdrives-tool.py hold QMP-SOCKET SECONDS HELD KEY...
         Holds the key HELD (a QEMU qcode, e.g. alt), presses and releases
         each KEY (e.g. tab) and releases HELD after SECONDS, as a person
@@ -139,9 +140,10 @@ def qmp_click(path, x, y, press=True, wheel=0):
         send(conn, "qmp_capabilities")
         events(abs_("x", x, 1920), abs_("y", y, 1080))
         time.sleep(0.5)
-        for _ in range(wheel):
-            events({"type": "btn", "data": {"button": "wheel-down", "down": True}})
-            events({"type": "btn", "data": {"button": "wheel-down", "down": False}})
+        button = "wheel-down" if wheel > 0 else "wheel-up"
+        for _ in range(abs(wheel)):
+            events({"type": "btn", "data": {"button": button, "down": True}})
+            events({"type": "btn", "data": {"button": button, "down": False}})
             time.sleep(0.1)
         if not press:
             return
@@ -190,7 +192,7 @@ def main():
     if sys.argv[1] in ("click", "move"):
         qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=sys.argv[1] == "click")
         return 0
-    if sys.argv[1] == "scroll":   # SOCKET X Y NOTCHES: the wheel down at X Y
+    if sys.argv[1] == "scroll":   # SOCKET X Y NOTCHES: the wheel down (up below 0) at X Y
         qmp_click(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), press=False, wheel=int(sys.argv[5]))
         return 0
     command, path, what = sys.argv[1:4]

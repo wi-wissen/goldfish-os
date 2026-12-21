@@ -4,7 +4,7 @@
 # /usr/share/gnome-background-properties/*.xml), but the shared account
 # cannot set a wallpaper there (locked, config/dconf/schule.d/locks/), and
 # the only choice a person has is the school's selection in "Darstellung"
-# (server/install-wallpapers.py). The packages that own these lists are
+# (build/install-wallpapers.py). The packages that own these lists are
 # removed as a whole; nothing else may depend on them ("rpm -e --test"),
 # and nothing they pulled in is removed with them. The desktop's wallpaper
 # is the school's own (config/wallpaper.jpg), never one of these.

@@ -48,6 +48,11 @@
         Prints one line "LEFT RIGHT" per icon in the left half of the
         taskbar (the bottom 48 pixels): the columns it covers, widened by 8
         pixels. The first is the start button, then the apps in their order.
+    image-tool.py slot-diff A.png LEFT RIGHT B.png LEFT RIGHT
+        Prints how much two taskbar icons differ: the mean difference (0 to
+        255) of the 44 columns around the middle of each slot (as
+        taskbar-icons prints them), above the dot rows. Two windows of the
+        same app in the same state differ by almost 0.
     image-tool.py icon-box SCREENSHOT.png LEFT RIGHT
         Prints "LEFT TOP RIGHT BOTTOM BACKGROUND DOTS" for the app icon
         between the columns LEFT and RIGHT of the taskbar: the box around
@@ -209,6 +214,15 @@ def icon_box(picture, left, right):
     return (left + box[0], height - PANEL + box[1], left + box[2], height - PANEL + box[3], background, dots.histogram()[255])
 
 
+def slot_diff(first, first_left, first_right, second, second_left, second_right):
+    slots = []
+    for picture, left, right in ((first, first_left, first_right), (second, second_left, second_right)):
+        image = Image.open(picture).convert("RGB")
+        middle, height = (left + right) // 2, image.size[1]
+        slots.append(image.crop((middle - 22, height - PANEL, middle + 22, height - DOT_ROWS)))
+    return round(sum(ImageStat.Stat(ImageChops.difference(*slots)).mean) / 3, 1)
+
+
 def name_of(rgb):
     # Close to one of the test colours only; the wallpaper's orange is not red.
     best, distance = "other", 60.0 ** 2 * 3
@@ -273,6 +287,8 @@ def main(args):
     elif len(args) == 2 and args[0] == "taskbar-icons":
         for left, right in taskbar_icons(args[1]):
             print(left, right)
+    elif len(args) == 7 and args[0] == "slot-diff":
+        print(slot_diff(args[1], int(args[2]), int(args[3]), args[4], int(args[5]), int(args[6])))
     elif len(args) == 4 and args[0] == "icon-box":
         box = icon_box(args[1], int(args[2]), int(args[3]))
         if box is None:

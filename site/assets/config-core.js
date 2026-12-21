@@ -16,6 +16,9 @@ var GoldfishCore = (function () {
   var UPDATE_CHANNELS = ["stable", "testing"];
   var UPDATE_VERSION = /^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$/;
   var LAYOUTS = ["taskbar", "dock"];
+  var STYLES = ["light", "dark"];
+  var ACCENTS = ["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"];
+  var WALLPAPER_ID = /^[a-z0-9][a-z0-9-]*$/;
 
   // Python's str.isspace() and the \s of its re module.
   var SPACE = "\\t\\n\\x0b\\x0c\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
@@ -741,7 +744,7 @@ var GoldfishCore = (function () {
   }
 
   function checkDesktop(c, obj) {
-    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout"]);
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"]);
     if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
       obj.get("bookmarks").forEach(function (mark, index) {
         var path = ["bookmarks", index];
@@ -776,6 +779,26 @@ var GoldfishCore = (function () {
     if (layout !== null && LAYOUTS.indexOf(layout) < 0) {
       c.add(["layout"], '"layout" is "taskbar" or "dock", not "' + layout + '".',
         '"layout" ist "taskbar" oder "dock", nicht "' + layout + '".');
+    }
+    if (obj.has("appearance") && c.isType(["appearance"], obj.get("appearance"), "dict")) {
+      var look = obj.get("appearance");
+      c.keys(["appearance"], look, ["style", "accent", "wallpaper"]);
+      var style = c.text(["appearance"], look, "style");
+      if (style !== null && STYLES.indexOf(style) < 0) {
+        c.add(["appearance", "style"], '"style" is "light" or "dark", not "' + style + '".',
+          '"style" ist "light" oder "dark", nicht "' + style + '".');
+      }
+      var accent = c.text(["appearance"], look, "accent");
+      if (accent !== null && ACCENTS.indexOf(accent) < 0) {
+        c.add(["appearance", "accent"], '"accent" is one of ' + ACCENTS.join(", ") + ', not "' + accent + '".',
+          '"accent" ist eine von ' + ACCENTS.join(", ") + ', nicht "' + accent + '".');
+      }
+      var picture = c.text(["appearance"], look, "wallpaper");
+      if (picture !== null && !matches(WALLPAPER_ID, picture)) {
+        c.add(["appearance", "wallpaper"],
+          '"wallpaper" is the name of a picture of the selection (for example "beach"), not "' + picture + '".',
+          '"wallpaper" ist der Name eines Bildes der Auswahl (zum Beispiel "beach"), nicht "' + picture + '".');
+      }
     }
   }
 
@@ -883,7 +906,7 @@ var GoldfishCore = (function () {
       c.add(root, (root.length ? '"services"' : "the list") + " is empty (leave the file out for no network drives).",
         (root.length ? '"services"' : "die Liste") + " ist leer (ohne Netzlaufwerke die Datei weglassen).");
     }
-    var names = [];
+    var names = [], personal = [];
     data.forEach(function (service, index) {
       var path = root.concat([index]);
       if (!c.isType(path, service, "dict")) return;
@@ -907,11 +930,17 @@ var GoldfishCore = (function () {
       drives.forEach(function (drive, number) {
         var dpath = path.concat(["drives", number]);
         if (!c.isType(dpath, drive, "dict")) return;
-        c.keys(dpath, drive, ["name", "url"], ["name", "url"]);
+        c.keys(dpath, drive, ["name", "url", "personal"], ["name", "url"]);
         c.text(dpath, drive, "name");
         var url = c.text(dpath, drive, "url");
         if (url !== null) checkNetdriveUrl(c, dpath.concat(["url"]), url);
+        if (drive.has("personal") && c.isType(dpath.concat(["personal"]), drive.get("personal"), "bool") &&
+            drive.get("personal") === true) personal.push(dpath);
       });
+    });
+    personal.slice(1).forEach(function (dpath) {
+      c.add(dpath.concat(["personal"]), 'only one drive can be the personal one ("personal": true).',
+        'nur ein Laufwerk kann das persönliche sein ("personal": true).');
     });
   }
 

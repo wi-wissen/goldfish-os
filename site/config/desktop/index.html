@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>desktop.json – Bookmarks, wallpaper, pointer speeds, layout – Goldfish OS</title>
-  <meta name="description" content="Firefox bookmarks, the desktop background, the speed of mouse and touchpad and the layout of the desktop.">
+  <title>desktop.json – Bookmarks, wallpaper, pointer speeds, layout, appearance – Goldfish OS</title>
+  <meta name="description" content="Firefox bookmarks, the desktop background, the speed of mouse and touchpad, the layout of the desktop and the appearance of the shared account.">
   <link rel="canonical" href="https://goldfish-os.wi7.net/config/desktop/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/config/desktop/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/config/desktop/">
@@ -43,8 +43,8 @@
     </header>
 
     <div class="wrap page-hero">
-      <h1><code>desktop.json</code> Bookmarks, wallpaper, pointer speeds, layout</h1>
-      <p class="lead">Firefox bookmarks, the desktop background, the speed of mouse and touchpad and the layout of the desktop.</p>
+      <h1><code>desktop.json</code> Bookmarks, wallpaper, pointer speeds, layout, appearance</h1>
+      <p class="lead">Firefox bookmarks, the desktop background, the speed of mouse and touchpad, the layout of the desktop and the appearance of the shared account.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -109,7 +109,8 @@
         <div class="card prose">
           <p>The bookmarks are in the bookmarks toolbar of Firefox in the shared account. The wallpaper is a JPEG or PNG picture. It is on the stick next to <code>desktop.json</code>. The pointer speeds apply from the next login.</p>
           <p>The layout is the taskbar (taskbar with start menu at the bottom, window buttons on the right) or the dock (bar at the top, dock at the bottom, window buttons on the left). It applies from the next start.</p>
-          <p class="without"><b>Without the file:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>, the taskbar.</p>
+          <p><code>appearance</code> is the device's default for style, accent colour and wallpaper, the same choices as the window <em>Darstellung</em>. A person with a personal drive can choose their own there; after <em>Abmelden</em> the device's default applies again. The wallpaper is one of the selection in the image (<code>config/wallpapers/</code>); a picture of its own (<code>wallpaper</code>) wins over it.</p>
+          <p class="without"><b>Without the file:</b> No bookmarks (the bookmarks toolbar stays hidden), the system's wallpaper, the pointer speeds of the school's <code>school.env</code>, the taskbar, the light style with the accent colour blue.</p>
         </div>
       </div>
     </section>
@@ -139,6 +140,9 @@
           <div><dt><code>pointer.touchpad_speed</code> <span class="type">number</span></dt><dd>-1.0 (slow) to 1.0 (fast). <span class="default">Default: <code>TOUCHPAD_SPEED</code> of <code>school.env</code></span></dd></div>
           <div><dt><code>pointer.mouse_speed</code> <span class="type">number</span></dt><dd>-1.0 to 1.0. <span class="default">Default: <code>MOUSE_SPEED</code> of <code>school.env</code></span></dd></div>
           <div><dt><code>layout</code> <span class="type">text</span></dt><dd><code>"taskbar"</code> or <code>"dock"</code>. <span class="default">Default: <code>"taskbar"</code></span></dd></div>
+          <div><dt><code>appearance.style</code> <span class="type">text</span></dt><dd><code>"light"</code> or <code>"dark"</code>. <span class="default">Default: <code>"light"</code></span></dd></div>
+          <div><dt><code>appearance.accent</code> <span class="type">text</span></dt><dd><code>"blue"</code>, <code>"teal"</code>, <code>"green"</code>, <code>"yellow"</code>, <code>"orange"</code>, <code>"red"</code>, <code>"pink"</code>, <code>"purple"</code> or <code>"slate"</code>. <span class="default">Default: <code>"blue"</code></span></dd></div>
+          <div><dt><code>appearance.wallpaper</code> <span class="type">text</span></dt><dd>Name of a picture of the selection: its file name in <code>config/wallpapers/</code> without <code>.jpg</code>, for example <code>"beach"</code>. <span class="default">Default: the system's wallpaper</span></dd></div>
         </dl>
       </div>
     </section>
@@ -160,7 +164,12 @@
     &quot;touchpad_speed&quot;: 0.3,
     &quot;mouse_speed&quot;: 0.0
   },
-  &quot;layout&quot;: &quot;taskbar&quot;
+  &quot;layout&quot;: &quot;taskbar&quot;,
+  &quot;appearance&quot;: {
+    &quot;style&quot;: &quot;light&quot;,
+    &quot;accent&quot;: &quot;blue&quot;,
+    &quot;wallpaper&quot;: &quot;beach&quot;
+  }
 }</pre>
         <h3 id="editor">Change it in the editor</h3>
         <p>Change the example above in the form, or open your own file. The editor checks the file with the installer's rules while you type. When it is fine, you can download it. Nothing leaves your browser.</p>

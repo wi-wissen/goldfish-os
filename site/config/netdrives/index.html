@@ -124,6 +124,7 @@
           <p><strong>The <code>$</code> at the end</strong> belongs to the share's name. On a Windows file server a share whose name ends with <code>$</code> is hidden. It does not show in the server's list but opens by its exact name. Home folders are often shared this way under the username. When anna.muster signs in, <code>smb://server.school.example/{user}$</code> becomes <code>smb://server.school.example/anna.muster$</code>. If all home folders are in one hidden share, for example <code>home$</code>, the address is <code>smb://server.school.example/home$/{user}</code>.</p>
           <p><strong>LernSax.</strong> <code>davs://www.lernsax.de/webdav.php</code>. The username is the LernSax e-mail address. Deleting over WebDAV is off in LernSax by default. It can be allowed in the settings of each file storage.</p>
           <p><strong>Nextcloud.</strong> <code>davs://cloud.example.org/remote.php/dav/files/{user}/</code>. Accounts with two-factor authentication need an app password (Nextcloud: <em>Settings, Security, Devices &amp; sessions</em>).</p>
+          <p><strong>Personal drive.</strong> Mark the home drive with <code>"personal": true</code>. Then the menu next to the clock offers <em>Darstellung</em> after the sign-in. The person's style, accent colour, wallpaper and pointer speeds are saved in the file <code>.goldfish.json</code> on that drive and follow them to every device.</p>
           <p><code>davs://</code> is encrypted. <code>dav://</code> is not and belongs only inside the school's network.</p>
         </div>
       </div>
@@ -158,6 +159,7 @@
           <div><dt><code>services[].domain</code> <span class="type">text</span></dt><dd>Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>). <span class="default">Default: none</span></dd></div>
           <div><dt><code>services[].drives[].name</code> <span class="type">text</span></dt><dd>The drive's name. <span class="default">Default: required</span></dd></div>
           <div><dt><code>services[].drives[].url</code> <span class="type">text</span></dt><dd><code>smb://</code>, <code>dav://</code> or <code>davs://</code> address. <code>{user}</code> is replaced by the username given at sign-in. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>services[].drives[].personal</code> <span class="type"><code>true</code> or <code>false</code></span></dt><dd><code>true</code> marks the person's own drive. It keeps their <em>Darstellung</em> in the file <code>.goldfish.json</code>. At most one drive. The school server's own folder is marked by itself. <span class="default">Default: <code>false</code></span></dd></div>
         </dl>
       </div>
     </section>
@@ -175,7 +177,7 @@
       &quot;name&quot;: &quot;School server&quot;,
       &quot;domain&quot;: &quot;SCHOOL&quot;,
       &quot;drives&quot;: [
-        { &quot;name&quot;: &quot;My files&quot;, &quot;url&quot;: &quot;smb://server.school.example/{user}$&quot; },
+        { &quot;name&quot;: &quot;My files&quot;, &quot;url&quot;: &quot;smb://server.school.example/{user}$&quot;, &quot;personal&quot;: true },
         { &quot;name&quot;: &quot;Shared&quot;, &quot;url&quot;: &quot;smb://server.school.example/shared&quot; }
       ]
     },

@@ -32,13 +32,20 @@ asks the server; the server names the drives (own folder, groups, school),
 which are then mounted as smb:// drives like any other. Signed in with a
 first password, the window asks for an own password at once, as part of
 the sign-in ("Neues Passwort"); signed in to the school server, the
-panel's menu also offers "Darstellung" (the person's style, accent colour,
-wallpaper and pointer speeds, stored with the account on the server; see
-server/goldfish_appearance.py, which an image without server/ lacks) and
-"Passwort ändern". A Lehrer:in also gets the app
+panel's menu also offers "Passwort ändern". A Lehrer:in also gets the app
 Schulserver in teacher mode and, with the classroom permission the server
 issues, the app Klassenraum in the menu while signed in (a menu entry in
 the account's own applications folder, removed at sign-out).
+
+Darstellung: while the person's own drive is mounted (the school server's
+drive "Eigene", or the drive with "personal": true in the configuration),
+the panel's menu offers "Darstellung" (style, accent colour, wallpaper and
+pointer speeds, and the desktop layout). They are kept in the file .goldfish.json in the root of
+that drive, read and written here through the mount, as schule
+(/usr/lib/goldfish/goldfish_appearance.py checks it as hostile input); the
+wallpaper and the layout go through the root helper goldfish-account-db. A file
+that cannot be read or written changes nothing: the device's defaults hold,
+and a change is then only kept until the sign-out.
 
 The classroom management (classroom/, optional) can lock the drives: while
 goldfish-classroomd's property DrivesLocked is true, the drives are
@@ -49,13 +56,14 @@ teacher unlocks them or the device restarts.
 The configuration, an object with "version": 1 and a list of services:
     {"version": 1,
      "services": [{"name": "Schulserver", "domain": "SCHULE",
-                   "drives": [{"name": "Eigene Dateien", "url": "smb://srv/{user}$"},
+                   "drives": [{"name": "Eigene Dateien", "url": "smb://srv/{user}$", "personal": true},
                               {"name": "Tauschlaufwerk", "url": "smb://srv/tausch"}]},
                   {"name": "LernSax",
                    "drives": [{"name": "LernSax", "url": "davs://www.lernsax.de/webdav.php"}]}]}
 The list of services alone, without "version" (the format before version
 1 of the file), is read the same way. "domain" is optional and used for smb only; {user} is replaced by the typed
-username. Schemes: smb, dav, davs.
+username. Schemes: smb, dav, davs. "personal": true marks the person's own
+drive (at most one), which keeps their Darstellung.
 """
 
 import json
@@ -74,6 +82,9 @@ CONFIG = "/etc/goldfish/config/netdrives.json"
 # secrets) and the device's sign-in helper.
 SERVER_STATUS = "/var/lib/goldfish/server-status.json"
 SERVER_SOCKET = "/run/goldfish-server-session.sock"
+# The root helper that applies the wallpaper and layout of Darstellung
+# (system/usr/libexec/goldfish/goldfish-account-db).
+ACCOUNT_DB_SOCKET = "/run/goldfish-account-db.sock"
 SERVER_SERVICE = "Schulserver"
 TEACHER_DESKTOP = "io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop"
 CLASSROOM_DESKTOP = "io.github.wi_wissen.GoldfishOS.Classroom.desktop"
@@ -183,6 +194,7 @@ def check_services(services, path):
     if not isinstance(services, list) or not services:
         fail("\"services\" must be an array with at least one service")
     names = set()
+    personal = 0
     for number, service in enumerate(services, 1):
         where = f"service {number}"
         if not isinstance(service, dict):
@@ -205,12 +217,17 @@ def check_services(services, path):
             drive_where = f"{where}, drive {drive_number}"
             if not isinstance(drive, dict):
                 fail(f"{drive_where} is not an object")
-            unknown = set(drive) - {"name", "url"}
+            unknown = set(drive) - {"name", "url", "personal"}
             if unknown:
-                fail(f"{drive_where}: unknown key(s) {', '.join(sorted(unknown))} (allowed: name, url)")
+                fail(f"{drive_where}: unknown key(s) {', '.join(sorted(unknown))} (allowed: name, url, personal)")
             text_field(drive, "name", drive_where)
             text_field(drive, "url", drive_where)
             check_url(drive["url"], fail, f"{where}, drive \"{drive['name']}\" (url {drive['url']})")
+            if "personal" in drive and not isinstance(drive["personal"], bool):
+                fail(f"{drive_where}: \"personal\" must be true or false")
+            personal += drive.get("personal") is True
+            if personal > 1:
+                fail(f"{drive_where}: only one drive can be the personal one (\"personal\": true)")
 
 
 def check_url(url, fail, where):
@@ -419,8 +436,8 @@ def setup_gi():
 
 
 def appearance_module():
-    """Darstellung of the school server (server/goldfish_appearance.py), or
-    None in an image without it."""
+    """Darstellung (system/usr/lib/goldfish/goldfish_appearance.py), or None
+    in an image without it."""
     sys.path.insert(0, "/usr/lib/goldfish")
     try:
         import goldfish_appearance
@@ -429,6 +446,95 @@ def appearance_module():
     finally:
         sys.path.remove("/usr/lib/goldfish")
     return goldfish_appearance
+
+
+def account_db_call(request):
+    """One REQUEST to the root helper goldfish-account-db (the wallpaper or
+    a step of the layout switch); its answer, {"result": "error"} if it
+    does not answer. Runs in a thread."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(30)
+            connection.connect(ACCOUNT_DB_SOCKET)
+            stream = connection.makefile("rw", encoding="utf-8")
+            stream.write(json.dumps(request) + "\n")
+            stream.flush()
+            answer = json.loads(stream.readline() or "{}")
+            return answer if isinstance(answer, dict) else {"result": "error"}
+    except (OSError, ValueError) as error:
+        log(f"goldfish-account-db not reached: {error}")
+        return {"result": "error"}
+
+
+def wallpaper_call(wallpaper, looks):
+    """The wallpaper of Darstellung (an id of the selection, or None for the
+    device's) through the root helper, shown at once. True if applied.
+    Runs in a thread."""
+    from gi.repository import Gio, GLib
+    answer = account_db_call({"wallpaper": wallpaper})
+    try:
+        looks.notify_account_db(Gio, GLib, answer)
+    except GLib.Error as error:
+        log(f"wallpaper not shown at once: {error.message}")
+    return answer.get("result") == "ok"
+
+
+def look_file(Gio, uri, looks):
+    """The Gio.File .goldfish.json in the root of the drive URI, and its
+    info without following a link; info None if there is no such file."""
+    from gi.repository import GLib
+    file = Gio.File.new_for_uri(uri).get_child(looks.FILE_NAME)
+    try:
+        info = file.query_info("standard::type,standard::size,standard::is-symlink",
+                               Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None)
+    except GLib.Error:
+        info = None
+    return file, info
+
+
+def read_look(Gio, uri, looks):
+    """The person's Darstellung from the file on their drive: only a plain
+    file (no link) of at most looks.FILE_LIMIT bytes, checked by
+    looks.parse(); {} for anything else. Runs in a thread."""
+    from gi.repository import GLib
+    file, info = look_file(Gio, uri, looks)
+    if info is None:
+        return {}
+    if info.get_is_symlink() or info.get_file_type() != Gio.FileType.REGULAR or info.get_size() > looks.FILE_LIMIT:
+        log(f"{looks.FILE_NAME} ignored: not a plain file of at most {looks.FILE_LIMIT} bytes")
+        return {}
+    try:
+        stream = file.read(None)
+        try:
+            data = stream.read_bytes(looks.FILE_LIMIT + 1, None).get_data()
+        finally:
+            stream.close(None)
+    except GLib.Error as error:
+        log(f"{looks.FILE_NAME} not read: {error.message}")
+        return {}
+    values = looks.parse(data)
+    if len(data) > looks.FILE_LIMIT or (data.strip() and not values):
+        log(f"{looks.FILE_NAME} ignored: not valid")
+    return values
+
+
+def write_look(Gio, uri, values, looks):
+    """VALUES (clean) into the file on the drive, replacing it as a whole
+    (gvfs writes a new file and renames it where the protocol allows). Not
+    over a link or anything but a plain file. True if written. Runs in a
+    thread."""
+    from gi.repository import GLib
+    file, info = look_file(Gio, uri, looks)
+    if info is not None and (info.get_is_symlink() or info.get_file_type() != Gio.FileType.REGULAR):
+        log(f"{looks.FILE_NAME} not written: not a plain file")
+        return False
+    try:
+        file.replace_contents(looks.dump(looks.clean(values)), None, False,
+                              Gio.FileCreateFlags.REPLACE_DESTINATION, None)
+        return True
+    except GLib.Error as error:
+        log(f"{looks.FILE_NAME} not written: {error.message}")
+        return False
 
 
 class Result:
@@ -560,8 +666,10 @@ def run(services):
             self.server_session = False   # signed in to the school server
             self.server_role = ""         # the person's role there
             self.password_window = None
-            self.look = None              # Darstellung while signed in to the school server
+            self.look = None              # Darstellung while the own drive is mounted
             self.look_window = None
+            self.personal_uri = ""        # the own drive (keeps .goldfish.json)
+            self.wallpaper_lock = threading.Lock()
 
         # D-Bus: the panel extension reads the state and calls the actions.
         def do_dbus_register(self, connection, object_path):
@@ -587,9 +695,9 @@ def run(services):
                 # offers "Passwort ändern".
                 "change-password-label": GLib.Variant("s", tr("Change password", "Passwort ändern")
                                                       if self.server_session else ""),
-                # Empty unless signed in to the school server: "Darstellung".
+                # Empty unless the own drive is mounted: "Darstellung".
                 "appearance-label": GLib.Variant("s", tr("Appearance", "Darstellung")
-                                                 if self.server_session and self.look else ""),
+                                                 if self.look_available() else ""),
                 "guest-tooltip": GLib.Variant("s", tr("Sign in to get your files",
                                                       "Anmelden, um deine Dateien zu holen")),
             }
@@ -868,6 +976,7 @@ def run(services):
                     return
                 self.signed_in_as = split_username(typed, service, "smb")[0]
                 self.mounted = [(r.drive["name"], r.uri) for r in ok]
+                self.start_look(next((r.uri for r in ok if r.drive.get("personal") is True), ""))
                 self.add_bookmarks()
                 set_localsend_alias_later(f"{self.signed_in_as} ({device_name()})")
                 log(f"signed in to {service['name']}: {len(ok)} of {len(results) + len(drives)} drive(s)")
@@ -885,15 +994,9 @@ def run(services):
         # --- Sign in at the school server --------------------------------------
 
         def ask_server(self, request, done):
-            """REQUEST to the sign-in helper in a thread, DONE(answer) here. A
-            wallpaper the helper changed is shown at once."""
+            """REQUEST to the sign-in helper in a thread, DONE(answer) here."""
             def work():
                 answer = session_call(request)
-                if looks is not None:
-                    try:
-                        looks.notify_account_db(Gio, GLib, answer)
-                    except GLib.Error as error:
-                        log(f"wallpaper not shown at once: {error.message}")
                 GLib.idle_add(lambda: (done(answer), GLib.SOURCE_REMOVE)[1])
             threading.Thread(target=work, daemon=True).start()
 
@@ -986,7 +1089,8 @@ def run(services):
 
         def mount_server(self, answer, password):
             """Mounts the drives the school server named, with the password."""
-            drives = [{"name": d["name"], "url": d["url"]} for d in answer.get("drives", [])]
+            drives = [{"name": d["name"], "url": d["url"], "personal": d.get("personal") is True}
+                      for d in answer.get("drives", [])]
             user = answer.get("username", "")
             role = answer.get("role", "")
             classroom = bool(answer.get("classroom"))
@@ -1020,8 +1124,8 @@ def run(services):
                 self.signed_in_as = user
                 self.server_session = True
                 self.server_role = role
-                self.start_look(answer.get("appearance"))
                 self.mounted = [(r.drive["name"], r.uri) for r in ok]
+                self.start_look(next((r.uri for r in ok if r.drive.get("personal") is True), ""))
                 self.add_bookmarks()
                 if role == "teacher":
                     teacher_entry(True)
@@ -1116,46 +1220,72 @@ def run(services):
 
         # --- Darstellung -----------------------------------------------------------
 
-        def start_look(self, values):
-            """The person's appearance at the sign-in (style, accent colour
-            and pointer speeds here, the layout through the sign-in helper,
-            which applied the wallpaper)."""
-            if looks is None:
+        def start_look(self, uri):
+            """At the sign-in: the person's Darstellung from the file on their
+            own drive URI (style, accent colour and pointer speeds here, the
+            wallpaper through the root helper). Nothing without one."""
+            if looks is None or not uri:
                 return
-            if self.look is None:
-                self.look = looks.AccountAppearance(Gio, GLib, self.save_look, self.look_failed,
-                                                    self.look_changed,
-                                                    looks.LayoutSwitch(Gio, GLib, session_call, log))
-            self.look.start(values if isinstance(values, dict) else {})
-            log("appearance of the account applied: " + (", ".join(sorted(values)) if values else "defaults"))
+            self.personal_uri = uri
+
+            def work():
+                values = read_look(Gio, uri, looks)
+                if values.get("wallpaper"):
+                    self.apply_wallpaper(uri, values["wallpaper"])
+                GLib.idle_add(lambda: (started(values), GLib.SOURCE_REMOVE)[1])
+
+            def started(values):
+                if self.personal_uri != uri:
+                    return   # signed out meanwhile
+                if self.look is None:
+                    self.look = looks.AccountAppearance(Gio, GLib, self.save_look, None, self.look_changed,
+                                                        looks.LayoutSwitch(Gio, GLib, account_db_call, log))
+                self.look.start(values)
+                log("appearance applied: " + (", ".join(sorted(values)) if values else "defaults"))
+                self.emit_state()
+            threading.Thread(target=work, daemon=True).start()
 
         def stop_look(self):
-            """At the sign-out: the school's defaults and the device's layout
-            again (the helper's sign-out removes the wallpaper)."""
+            """At the sign-out: the device's defaults and layout again (a
+            pending change is still written), and the device's wallpaper."""
             if self.look_window is not None:
                 self.look_window.close()
             if self.look is not None:
                 self.look.stop()
+            if self.personal_uri:
+                self.personal_uri = ""
+                threading.Thread(target=self.apply_wallpaper, args=("", None), daemon=True).start()
+
+        def apply_wallpaper(self, uri, wallpaper):
+            """WALLPAPER while the own drive URI is still the signed-in
+            person's, else the device's: one call at a time, so that the
+            sign-out's comes last. Runs in a thread."""
+            with self.wallpaper_lock:
+                wallpaper_call(wallpaper if uri and uri == self.personal_uri else None, looks)
+
+        def look_available(self):
+            return bool(self.look is not None and self.look.active and self.personal_uri
+                        and any(uri == self.personal_uri for _name, uri in self.mounted))
 
         def save_look(self, values, done):
-            def answered(answer):
-                if answer.get("result") == "ok":
-                    log("appearance stored: " + (", ".join(sorted(values)) if values else "defaults"))
-                else:
-                    log(f"appearance not stored: {answer.get('result')}")
-                done(answer)
-            self.ask_server({"command": "appearance", "appearance": values}, answered)
+            """A change: the wallpaper at once, then the file. A file that
+            cannot be written (read-only drive) only goes to the journal."""
+            uri = self.personal_uri
 
-        def look_failed(self, answer):
-            if self.look_window is not None:
-                self.look_window.failed(tr("Not saved", "Nicht gespeichert") + ": " + self.server_text(answer))
+            def work():
+                self.apply_wallpaper(uri, values.get("wallpaper"))
+                written = bool(uri) and write_look(Gio, uri, values, looks)
+                if written:
+                    log("appearance stored: " + (", ".join(sorted(values)) if values else "defaults"))
+                GLib.idle_add(lambda: (done({"result": "ok" if written else "error"}), GLib.SOURCE_REMOVE)[1])
+            threading.Thread(target=work, daemon=True).start()
 
         def look_changed(self):
             if self.look_window is not None:
                 self.look_window.refresh()
 
         def show_look_window(self):
-            if not self.server_session or self.look is None:
+            if not self.look_available():
                 return
             if self.look_window is not None:
                 self.look_window.present()
@@ -1360,13 +1490,13 @@ def run(services):
 
         def finish_sign_out(self):
             self.mounted = []
+            self.stop_look()
             self.remove_bookmarks()
             if self.server_session:
                 self.server_session = False
                 self.server_role = ""
                 teacher_entry(False)
                 classroom_entry(False)
-                self.stop_look()
                 self.ask_server({"command": "signout"}, lambda _a: None)
                 if self.password_window is not None:
                     self.password_window.close()

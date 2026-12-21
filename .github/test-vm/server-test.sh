@@ -46,10 +46,13 @@
 #      server-accounts-test.sh
 #   S5 1.-8. teacher permission and power (stage S5, a third VM as pupil
 #      device), see server-s5-test.sh
-#   Look 1.-7. Darstellung: style, accent colour, wallpaper and pointer
-#      speeds of a signed-in person, on both devices, after Abmelden and a
-#      restart, only for the own account, kept by backup and restore, see
-#      server-appearance-test.sh
+#   Look 1.-8. Darstellung: style, accent colour, wallpaper and pointer
+#      speeds of a signed-in person in .goldfish.json on the own drive, on
+#      both devices, after Abmelden and a restart, hostile files, a
+#      read-only share, a drive of netdrives.json marked personal, kept by
+#      backup and restore with the files; the window's own icon; the
+#      device's default from desktop.json; Device setup's page Desktop with
+#      its pickers, see server-appearance-test.sh
 #   S7 1.-6. backup and restore with accounts, groups, settings and files
 #      on the new server r14-01, the device follows the change, see
 #      server-s7-test.sh
@@ -150,6 +153,19 @@ gui_stop() { vm_root "$1" "systemctl --user --machine=root@.host stop $2" > /dev
 # The paired server's data on the device ("" if not paired).
 pairing() { vm_root device "test -f /var/lib/goldfish/server/pairing.json && jq -c '{name, by, kind, fingerprint, address}' /var/lib/goldfish/server/pairing.json || true"; }
 device_status() { vm_ssh device "cat /var/lib/goldfish/server-status.json 2> /dev/null || echo '{}'"; }
+# Waits until the device sees r12-01 announced again by mDNS. A restart of
+# goldfish-server withdraws the announcement (avahi's goodbye) and publishes
+# it again about a second later; the client's search (avahi-browse
+# --terminate) only reads what is known at that moment, so a device that
+# searches in between finds nothing and tries again only at its next start
+# or update check (runs 50783660854 check 4, 50790922841 check 5).
+wait_announced() { # WHAT
+    for _ in $(seq 30); do
+        vm_ssh device "/usr/libexec/goldfish-server/goldfish-server-client discover 3" | jq -e 'any(.[]; .name == "r12-01")' > /dev/null 2>&1 && return 0
+        sleep 2
+    done
+    fail "$1: the device does not see r12-01 announced by mDNS"
+}
 # The server's devices, as the app gets them (its root helper).
 server_devices() {
     vm_root server "printf '%s\n' '{\"command\": \"devices\"}' | /usr/libexec/goldfish-server/goldfish-server-admin | tail -n 1"
@@ -434,6 +450,7 @@ printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "n
     vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/4-server-without-key.txt" 2>&1 ||
     fail "Device setup could not keep the server role without server.json (4-server-without-key.txt)"
 for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
+wait_announced "r12-01 without the key"
 # The other devices' entries (the server's own entry is refreshed when it starts).
 others() { vm_root server "jq -c 'map_values(select(.self != true))' /var/lib/goldfish-server/devices.json"; }
 devices_before=$(others)
@@ -456,6 +473,8 @@ for vm in server device; do
         install -m 0600 /tmp/goldfish-test-server.json /root/stick/server.json && rm /tmp/goldfish-test-server.json &&
         /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; rm -rf /root/stick" > "$artifacts/5-read-stick-$vm.txt" 2>&1 ||
         fail "reading the stick failed on the $vm VM (5-read-stick-$vm.txt)"
+    # The server restarts with its key; the device pairs as soon as it has read the stick.
+    if [ "$vm" = server ]; then wait_announced "reading the stick with server.json"; fi
 done
 for _ in $(seq 30); do [ -n "$(pairing)" ] && break; sleep 2; done
 paired=$(pairing)

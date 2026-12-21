@@ -14,21 +14,14 @@ cannot read it.
 
     POST /v1/account/signin   {"username", "password"}
          -> {"session", "state": "active"|"change", "username", "display_name",
-             "role", "drives": [{"name", "share"}], "appearance" (both state
-             "active" only)}
+             "role", "drives": [{"name", "share"}] (state "active" only)}
             403 wrong username or password (also an expired first password),
             423 {"seconds"} blocked after 5 wrong attempts (for 5 minutes)
     POST /v1/account/password {"session", "new_password", "old_password"}
          state "change" (signed in with a first password): sets the own
-         password without the old one -> {"state": "active", "drives", "appearance"};
+         password without the old one -> {"state": "active", "drives"};
          state "active": needs the old password -> {"ok": true}
     POST /v1/account/signout  {"session"}
-    POST /v1/account/appearance {"session"[, "appearance"]}
-         -> {"appearance"}: the account's own appearance ("Darstellung":
-         style, accent colour, wallpaper, pointer speeds; see
-         goldfish_accounts.check_appearance), with "appearance" replaced
-         by the given one first (400 if it is not valid). Always the
-         account of the session: no account reads or changes another's.
     POST /v1/classroom/certificate {"session", "public_key"}  role Lehrer:in only:
                               the classroom permission (stage S5, signed in
                               goldfish-server, see goldfish_server_classroom.py)
@@ -398,8 +391,6 @@ class AccountService:
                 return 403, {"error": "not allowed"}
             if path == "/v1/account/drives":
                 return 200, {"drives": self.store.drives(account)}
-            if path == "/v1/account/appearance":
-                return self.appearance(account, data, device_name)
             if path.startswith("/v1/teacher/") and account["role"] == "teacher":
                 if path == "/v1/teacher/pupils":
                     pupils = [{k: info[k] for k in ("id", "display_name", "username", "groups")}
@@ -460,8 +451,7 @@ class AccountService:
         token = self._new_session(account, device, "active")
         log(f"{account['username']} signed in on {device_name}.")
         return 200, self._person(account, {"session": token, "state": "active",
-                                           "drives": self.store.drives(account),
-                                           "appearance": account.get("appearance") or {}})
+                                           "drives": self.store.drives(account)})
 
     def change_password(self, entry, account, data, device_name):
         new = data.get("new_password")
@@ -483,21 +473,7 @@ class AccountService:
         self._save_sessions()
         self.save()
         log(f"{account['username']} set a new password on {device_name}.")
-        return 200, {"ok": True, "state": "active", "drives": self.store.drives(account),
-                     "appearance": account.get("appearance") or {}}
-
-    def appearance(self, account, data, device_name):
-        """The account's own appearance; replaced first if DATA has one."""
-        if "appearance" in data:
-            try:
-                value = ga.check_appearance(data["appearance"])
-            except ga.AccountError as error:
-                log(f"Appearance of {account['username']} from {device_name} refused: {error}")
-                return 400, {"error": "invalid", "message": str(error)}
-            if value != (account.get("appearance") or {}):
-                account["appearance"] = value
-                self.store.save()
-        return 200, {"appearance": account.get("appearance") or {}}
+        return 200, {"ok": True, "state": "active", "drives": self.store.drives(account)}
 
     def teacher_reset(self, teacher, data, device_name):
         try:

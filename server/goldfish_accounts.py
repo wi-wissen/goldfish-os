@@ -16,8 +16,7 @@ Samba needs (sambacc "nt_hash").
      "accounts": [{"id", "external_id", "source", "username", "first_name",
                    "last_name", "role", "groups": [group ids], "uid",
                    "password_hash", "nt_hash", "first_password",
-                   "first_expires", "created", "deleted",
-                   "appearance": {...}}],           optional, see check_appearance()
+                   "first_expires", "created", "deleted"}],
      "groups": [{"id", "external_id", "source", "name", "kind", "share",
                  "folder", "write", "gid"}]}
 
@@ -66,12 +65,6 @@ FREE_LIMIT = 5 * 1024 ** 3                      # below this, all shares are rea
 SCHOOL_SHARE = "schule"
 # Names the username of an account and the share of a group may not take.
 RESERVED = {SCHOOL_SHARE, "homes", "global", "printers", "ipc$", "admin", "root", "schule"}
-# The appearance a person chose in "Darstellung" (check_appearance()): the
-# wallpapers of config/wallpapers/ as the image holds them (server/install.sh).
-WALLPAPERS = "/usr/share/backgrounds/goldfish/wallpapers.json"
-ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
-# The desktop layouts of a device (goldfish_config.LAYOUTS): Taskleiste, Dock.
-LAYOUTS = ("taskbar", "dock")
 
 
 class AccountError(Exception):
@@ -230,48 +223,6 @@ def check_new_password(password):
         raise AccountError("Mindestens 8 Zeichen.")
     if len(password) > 256 or any(not c.isprintable() for c in password):
         raise AccountError("Das Passwort enthält ungültige Zeichen.")
-
-
-def wallpaper_ids(index=None):
-    """The ids of the wallpaper selection in the image ("school", the
-    school's own wallpaper, is always allowed)."""
-    try:
-        with open(index or WALLPAPERS, encoding="utf-8") as f:
-            items = json.load(f)
-        return {str(item["id"]) for item in items if isinstance(item, dict) and "id" in item}
-    except (OSError, ValueError, TypeError):
-        return set()
-
-
-def check_appearance(value, wallpapers=None):
-    """The appearance of an account, as "Darstellung" on a device stores it:
-    at most these keys, each optional (a missing key is the school's
-    default):
-        "style": "light" | "dark"
-        "accent": one of ACCENTS (GNOME's accent colours)
-        "wallpaper": "school" | an id of the image's selection
-        "mouse_speed", "touchpad_speed": a number from -1.0 to 1.0
-        "layout": one of LAYOUTS (the device's own layout without it)
-    Returns a clean copy; anything else is refused."""
-    if not isinstance(value, dict):
-        raise AccountError("Ungültige Darstellung.")
-    ids = wallpaper_ids(wallpapers) | {"school"}
-    clean = {}
-    for key, item in value.items():
-        if key == "style" and item in ("light", "dark"):
-            clean[key] = item
-        elif key == "accent" and item in ACCENTS:
-            clean[key] = item
-        elif key == "wallpaper" and isinstance(item, str) and item in ids:
-            clean[key] = item
-        elif key == "layout" and item in LAYOUTS:
-            clean[key] = item
-        elif key in ("mouse_speed", "touchpad_speed") and isinstance(item, (int, float)) \
-                and not isinstance(item, bool) and -1.0 <= item <= 1.0:
-            clean[key] = round(float(item), 2)
-        else:
-            raise AccountError(f"Ungültige Darstellung: {str(key)[:40]}")
-    return clean
 
 
 _words = None
