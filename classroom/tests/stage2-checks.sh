@@ -145,7 +145,7 @@ sleep 1
 ls_policies="goldfish-classroom-nolocalsend-in goldfish-classroom-nolocalsend-out"
 ls_runtime() { for p in $ls_policies; do firewall-cmd --policy $p --query-disable 2>&1; done | tr '\n' ' ' | sed 's/ $//'; }
 ls_permanent() { for p in $ls_policies; do firewall-cmd --permanent --policy $p --query-disable 2>&1; done | tr '\n' ' ' | sed 's/ $//'; }
-ls_reach() { echo "in $(ip netns exec net python3 "$net" reach 10.77.0.1 53317) / out $(reach 10.77.0.2 53317) / other $(reach 10.77.0.2 8080)"; }
+ls_reach() { echo "in $(ip netns exec net python3 "$net" reach 10.77.0.1 53317) / out $(python3 "$net" reach 10.77.0.2 53317) / other $(python3 "$net" reach 10.77.0.2 8080)"; }
 ls_before=$(ls_reach)
 peer s2-drives 'send:{"cmd":"drives","on":true}' wait:3
 locked=$(prop DrivesLocked)
