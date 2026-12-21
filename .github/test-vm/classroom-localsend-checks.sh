@@ -16,7 +16,7 @@
 #       devices, the app shows it; the running LocalSend was ended; started
 #       again, it neither answers nor reaches the other device; the teacher
 #       PC has no LocalSend block; Quick Settings name the block
-#   13c after a reload of firewalld the block is back
+#   13c after a reload and after a restart of firewalld the block is back
 #   13d switched off: everything as in 13a with LocalSend started again
 
 ls_app=org.localsend.localsend_app
@@ -157,8 +157,13 @@ sleep 6
 [ "$(ls_policies_on pupil1)" = "no no" ] || note "after a reload the LocalSend policies are $(ls_policies_on pupil1)"
 [ "$(prop pupil1 LocalSendBlocked)" = "b true" ] || note "LocalSendBlocked is $(prop pupil1 LocalSendBlocked) after the reload"
 ls_info > "$artifacts/13c-info.txt" 2>&1 && note "LocalSend's API answers after the reload (13c-info.txt)"
+vm_root pupil1 "systemctl restart firewalld.service" || note "firewalld did not restart on r12-02"
+sleep 8
+[ "$(ls_policies_on pupil1)" = "no no" ] || note "after a restart of firewalld the LocalSend policies are $(ls_policies_on pupil1)"
+[ "$(prop pupil1 LocalSendBlocked)" = "b true" ] || note "LocalSendBlocked is $(prop pupil1 LocalSendBlocked) after the restart of firewalld"
+ls_info > "$artifacts/13c-info-restart.txt" 2>&1 && note "LocalSend's API answers after the restart of firewalld (13c-info-restart.txt)"
 if [ "$ok" = yes ]; then
-    pass "check 13c: after a reload of firewalld on r12-02 the LocalSend block is back"
+    pass "check 13c: after a reload and after a restart of firewalld on r12-02 the LocalSend block is back"
 else
     fail "check 13c: ${ok}"
 fi
