@@ -520,7 +520,14 @@ echo "$mounts"
 grep -q -F "dav://${nd_user}@schulserver:8088/" <<< "$mounts" || fail "the WebDAV drive is not mounted"
 dav_path=$(nd_fuse_path "dav://${nd_user}@schulserver:8088/dav/${nd_user}/")
 as_schule "echo 'Von Goldfish OS' > '${dav_path}/von-goldfish.txt'"
-[ "$(sudo cat "$nd_srv/dav/$nd_user/von-goldfish.txt")" = "Von Goldfish OS" ] || fail "the file written through the WebDAV mount is not on the server"
+# gvfsd-fuse uploads a written file (dav: one PUT) when it closes the stream,
+# in FUSE's release, which the kernel sends after close() has returned: the
+# file reaches the server a moment after echo is done.
+for _ in $(seq 15); do
+    [ "$(sudo cat "$nd_srv/dav/$nd_user/von-goldfish.txt" 2> /dev/null)" = "Von Goldfish OS" ] && break
+    sleep 1
+done
+[ "$(sudo cat "$nd_srv/dav/$nd_user/von-goldfish.txt")" = "Von Goldfish OS" ] || fail "the file written through the WebDAV mount is not on the server within 15 s"
 nd_lo_start
 nd_lo_save "dav://${nd_user}@schulserver:8088/dav/${nd_user}/Brief%20in%20der%20Cloud.odt" "Gespeichert in der Schulcloud" \
     | tee "$artifacts/netdrives-lo-dav.txt" || true
