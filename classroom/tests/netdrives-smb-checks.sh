@@ -53,12 +53,12 @@ ncheck() { # step condition text
         fail "Meine Dateien (SMB): $3: $(nstep "$1" | cut -c 1-600) ($out/nd-smb.txt, $out/nd-smb.log)"
     fi
 }
-ncheck signedin "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and len(s['bookmarks']) == 2" \
-    "signed in: both shares of the server mounted, bookmarks in Files"
-ncheck double "not s['signed_in'] and not s['alert'] and not s['mounts'] and not s['bookmarks'] and s['windows'] == []" \
+ncheck signedin "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and s['files'] == ['Home', 'LOPS'] and s['named'] == [['Home', 'smb://anna@127.0.0.1/anna\$'], ['LOPS', 'smb://anna@127.0.0.1/tausch']] and not s['bookmarks']" \
+    "signed in: both shares of the server mounted, Files shows each once under its name (volume monitor), no bookmarks"
+ncheck double "not s['signed_in'] and not s['alert'] and not s['mounts'] and not s['named'] and not s['files'] and not s['bookmarks'] and s['windows'] == []" \
     "signing out while a share is unmounted elsewhere (gone already) asks nothing and leaves nothing behind"
 ncheck open "s['signed_in'] == 'anna' and len(s['mounts']) >= 2" "signed in again, a file on \"LOPS\" kept open"
-ncheck locked "not s['alert'] and s['windows'] == [] and not s['mounts'] and not s['bookmarks'] and not s['signed_in'] and 'locked' in s['notifications']" \
+ncheck locked "not s['alert'] and s['windows'] == [] and not s['mounts'] and not s['named'] and not s['files'] and not s['bookmarks'] and not s['signed_in'] and 'locked' in s['notifications']" \
     "locked with a file open: disconnected without any question, nothing left in Files, the notification \"Netzlaufwerke wurden getrennt\""
-ncheck again "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and sorted(s['bookmarks']) == ['smb://anna@127.0.0.1/anna\$ Home', 'smb://anna@127.0.0.1/tausch LOPS'] and s['windows'] == []" \
-    "after the unlock signing in works again: exactly the two shares and their two bookmarks, nothing left over"
+ncheck again "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and s['files'] == ['Home', 'LOPS'] and s['named'] == [['Home', 'smb://anna@127.0.0.1/anna\$'], ['LOPS', 'smb://anna@127.0.0.1/tausch']] and not s['bookmarks'] and s['windows'] == []" \
+    "after the unlock signing in works again: exactly the two shares, each once under its name in Files, nothing left over"

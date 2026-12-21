@@ -5,7 +5,8 @@ against a real Samba server with two shares on one host (anna's home
 "anna$" and "tausch", as a school's Windows server has them). Prints
 "STEP <name> <JSON>" after each step:
 
-    signedin   signed in as anna: both shares mounted, bookmarks added
+    signedin   signed in as anna: both shares mounted and named in Files
+               (the volume monitor goldfish-netdrives-volumes)
     double     signed out while the home share is unmounted at the same
                time from elsewhere (the double unmount: gvfs answers "object
                does not exist at /org/gtk/vfs/mount/N"): signed out, no
@@ -14,13 +15,16 @@ against a real Samba server with two shares on one host (anna's home
                for the caller to lock the drives (DrivesLocked); right after
                the program reacts, the mounts are unmounted once more
     locked     after the lock: no window asks anything, nothing mounted,
-               no bookmark left, the notification "Netzlaufwerke wurden
+               no name left in Files, the notification "Netzlaufwerke wurden
                getrennt"; then waits for the unlock
     again      signed in again after the unlock
 
 The JSON has "windows" (the titles or headings of the program's visible
-windows and dialogs), "mounts" (gio mount -l, smb lines), "bookmarks"
-(smb lines), "signed_in", "alert" (a "Nicht abgemeldet" is open),
+windows and dialogs), "mounts" (the smb mounts of gvfs, by address),
+"named" (the drives the volume monitor names: [name, address]), "files"
+(the names of the smb entries Files shows: mounts that no volume shadows,
+as its sidebar takes them), "bookmarks" (smb lines of GTK's bookmarks,
+which are no longer written), "signed_in", "alert" (a "Nicht abgemeldet" is open),
 "notifications" (their titles).
 
     netdrives-smb.py PROGRAM
@@ -57,8 +61,25 @@ def visible_windows():
 
 
 def smb_mounts():
-    out = subprocess.run(["gio", "mount", "-l"], capture_output=True, text=True).stdout
-    return [line.strip() for line in out.splitlines() if "smb://" in line or "smb-share" in line]
+    # The real mounts of gvfs; the volume monitor's named entries are
+    # shadow mounts, which have a volume.
+    return sorted(m.get_root().get_uri() for m in Gio.VolumeMonitor.get().get_mounts()
+                  if m.get_volume() is None and m.get_root().get_uri_scheme() == "smb")
+
+
+def files_names():
+    return sorted(m.get_name() for m in Gio.VolumeMonitor.get().get_mounts()
+                  if not m.is_shadowed() and m.get_root().get_uri_scheme() == "smb")
+
+
+def named():
+    try:
+        reply = Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            netdrives.VOLUMES_BUS, netdrives.VOLUMES_PATH, netdrives.VOLUMES_INTERFACE, "GetDrives",
+            None, GLib.VariantType("(a(ss))"), Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+    except GLib.Error as error:
+        return [["error", error.message]]
+    return sorted([n, u] for n, u in reply.unpack()[0])
 
 
 def bookmarks():
@@ -72,7 +93,8 @@ def bookmarks():
 
 def report(name, **extra):
     app = Gio.Application.get_default()
-    state = {"windows": visible_windows(), "mounts": smb_mounts(), "bookmarks": bookmarks(),
+    state = {"windows": visible_windows(), "mounts": smb_mounts(), "named": named(),
+             "files": files_names(), "bookmarks": bookmarks(),
              "signed_in": app.signed_in_as, "alert": app.alert is not None,
              "notifications": list(notifications), "drives": [n for n, _u in app.mounted], **extra}
     print(f"STEP {name} {json.dumps(state)}", flush=True)
@@ -100,6 +122,7 @@ def steps():
     sign_in()
     yield from wait(lambda: app.signed_in_as and not app.busy, 40)
     yield from wait(lambda: len(smb_mounts()) >= 2, 5)
+    yield from wait(lambda: files_names() == ["Home", "LOPS"], 5)
     report("signedin")
 
     # The double unmount: the home share goes from elsewhere while signing out.
@@ -139,6 +162,7 @@ def steps():
     sign_in()
     yield from wait(lambda: app.signed_in_as and not app.busy, 40)
     yield from wait(lambda: len(smb_mounts()) >= 2, 5)
+    yield from wait(lambda: files_names() == ["Home", "LOPS"], 5)
     report("again")
     app.sign_out(force=True)
     yield from wait(lambda: not app.signed_in_as, 15)
