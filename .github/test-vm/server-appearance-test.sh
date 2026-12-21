@@ -474,7 +474,7 @@ vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server distribute o
 since=$(vm_ssh device "date '+%Y-%m-%d %H:%M:%S'")
 vm_root device "timeout 900 systemctl start goldfish-update-check.service" > "$artifacts/look-7-update-check.txt" 2>&1 || true
 vm_root device "journalctl --no-pager -o cat -u goldfish-update-check.service -u goldfish-server-client.service --since '$since'; cat /etc/goldfish/config/desktop.json" >> "$artifacts/look-7-update-check.txt" 2>&1 || true
-vm_root device "jq -c .appearance /etc/goldfish/config/desktop.json" | grep -qxF "$(jq -c .appearance <<< "$look_desktop")" ||
+[ "$(vm_root device "jq -S -c .appearance /etc/goldfish/config/desktop.json")" = "$(jq -S -c .appearance <<< "$look_desktop")" ] ||
     fail "the device did not take desktop.json's \"appearance\" from the school server (look-7-update-check.txt)"
 look_reboot device
 now=$(look_now device)
