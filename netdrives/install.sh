@@ -7,7 +7,8 @@
 # without it, delete netdrives/, build/85-netdrives.sh and the line
 # "COPY netdrives /netdrives" in the Containerfile. With it in the image but
 # without /etc/goldfish/config/netdrives.json on the device, nothing of it
-# starts or shows.
+# shows; only the volume monitor that names the drives in Files
+# (goldfish-netdrives-volumes) answers the programs, with an empty list.
 #
 #   install.sh [SOURCE-DIR]    (default: the directory of this script)
 set -euo pipefail
@@ -35,6 +36,20 @@ install -D -m 0644 "$src/io.github.wi_wissen.GoldfishOS.NetDrives.desktop" \
     /usr/share/applications/io.github.wi_wissen.GoldfishOS.NetDrives.desktop
 install -D -m 0644 "$src/goldfish-netdrives.service" /usr/lib/systemd/user/goldfish-netdrives.service
 systemctl --global enable goldfish-netdrives.service
+
+# The drives' names in Files and the file dialogs: a gvfs remote volume
+# monitor (goldfish-netdrives-volumes), registered with gvfs by its
+# .monitor file and started by D-Bus activation in every session (the
+# name lies under org.gtk.vfs., which Flatpak apps with access to gvfs may
+# reach). The proxy of gvfs takes at most 10 monitors.
+install -D -m 0755 "$src/goldfish-netdrives-volumes" /usr/libexec/goldfish-netdrives/goldfish-netdrives-volumes
+python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' /usr/libexec/goldfish-netdrives/goldfish-netdrives-volumes
+install -D -m 0644 "$src/goldfish-netdrives.monitor" /usr/share/gvfs/remote-volume-monitors/goldfish-netdrives.monitor
+install -D -m 0644 "$src/org.gtk.vfs.GoldfishNetDrivesVolumeMonitor.service" \
+    /usr/share/dbus-1/services/org.gtk.vfs.GoldfishNetDrivesVolumeMonitor.service
+install -D -m 0644 "$src/goldfish-netdrives-volumes.service" /usr/lib/systemd/user/goldfish-netdrives-volumes.service
+monitors=$(find /usr/share/gvfs/remote-volume-monitors -name '*.monitor' | wc -l)
+[ "$monitors" -le 10 ] || { echo "gvfs takes at most 10 volume monitors, the image has ${monitors}" >&2; exit 1; }
 
 # The panel indicator: a GNOME Shell extension that shows something only
 # while goldfish-netdrives runs (see extension/extension.js).

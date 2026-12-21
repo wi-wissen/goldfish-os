@@ -1,0 +1,4 @@
+[RemoteVolumeMonitor]
+Name=GProxyVolumeMonitorGoldfishNetDrives
+DBusName=org.gtk.vfs.GoldfishNetDrivesVolumeMonitor
+IsNative=false
