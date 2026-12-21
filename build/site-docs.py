@@ -472,7 +472,7 @@ T["netdrives"] = {
         "keys": [
             ("services[].name", "text", "The service's name in the window.", "required"),
             ("services[].domain", "text", "Windows domain for the sign-in (letters, digits, <code>.</code>, <code>-</code>).", "none"),
-            ("services[].drives[].name", "text", "The drive's name, also in <em>Files</em>.", "required"),
+            ("services[].drives[].name", "text", "The drive's name, also in <em>Files</em>. <code>{user}</code> is replaced by the username given at sign-in, for example <code>{ \"name\": \"{user}\", \"url\": \"smb://server.school.example/{user}$\" }</code>.", "required"),
             ("services[].drives[].url", "text", "<code>smb://</code>, <code>dav://</code> or <code>davs://</code> address. <code>{user}</code> is replaced by the username given at sign-in. The server's name is read in lower case.", "required"),
         ],
     },
@@ -496,7 +496,7 @@ T["netdrives"] = {
         "keys": [
             ("services[].name", "Text", "Name des Dienstes im Fenster.", "Pflicht"),
             ("services[].domain", "Text", "Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>).", "keine"),
-            ("services[].drives[].name", "Text", "Name des Laufwerks, auch in <em>Dateien</em>.", "Pflicht"),
+            ("services[].drives[].name", "Text", "Name des Laufwerks, auch in <em>Dateien</em>. <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt, zum Beispiel <code>{ \"name\": \"{user}\", \"url\": \"smb://server.schule.example/{user}$\" }</code>.", "Pflicht"),
             ("services[].drives[].url", "Text", "<code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse. <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt. Der Servername wird klein geschrieben gelesen.", "Pflicht"),
         ],
     },

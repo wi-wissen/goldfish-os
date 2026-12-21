@@ -30,7 +30,7 @@ printf 'secret\nsecret\n' | smbpasswd -c /etc/samba/smb-test.conf -s -a anna > /
 smbd -D -s /etc/samba/smb-test.conf
 sleep 2
 nd_smb_conf=$(mktemp)
-echo '{"version": 1, "services": [{"name": "Schule", "drives": [{"name": "Home", "url": "smb://127.0.0.1/{user}$"},
+echo '{"version": 1, "services": [{"name": "Schule", "drives": [{"name": "{user}", "url": "smb://127.0.0.1/{user}$"},
     {"name": "LOPS", "url": "smb://127.0.0.1/tausch"}]}]}' > "$nd_smb_conf"
 chmod 0644 "$nd_smb_conf"
 sed "s#^CONFIG = .*#CONFIG = \"$nd_smb_conf\"#" "$src/netdrives/goldfish-netdrives" > /tmp/goldfish-netdrives-smb
@@ -53,12 +53,31 @@ ncheck() { # step condition text
         fail "Meine Dateien (SMB): $3: $(nstep "$1" | cut -c 1-600) ($out/nd-smb.txt, $out/nd-smb.log)"
     fi
 }
-ncheck signedin "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and s['files'] == ['Home', 'LOPS'] and s['named'] == [['Home', 'smb://anna@127.0.0.1/anna\$'], ['LOPS', 'smb://anna@127.0.0.1/tausch']] and not s['bookmarks']" \
-    "signed in: both shares of the server mounted, Files shows each once under its name (volume monitor), no bookmarks"
+ncheck signedin "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and s['files'] == ['LOPS', 'anna'] and s['named'] == [['LOPS', 'smb://anna@127.0.0.1/tausch'], ['anna', 'smb://anna@127.0.0.1/anna\$']] and not s['bookmarks']" \
+    "signed in: both shares of the server mounted, Files shows each once under its name (volume monitor; the home share named \"{user}\" shows as anna), no bookmarks"
 ncheck double "not s['signed_in'] and not s['alert'] and not s['mounts'] and not s['named'] and not s['files'] and not s['bookmarks'] and s['windows'] == []" \
     "signing out while a share is unmounted elsewhere (gone already) asks nothing and leaves nothing behind"
 ncheck open "s['signed_in'] == 'anna' and len(s['mounts']) >= 2" "signed in again, a file on \"LOPS\" kept open"
 ncheck locked "not s['alert'] and s['windows'] == [] and not s['mounts'] and not s['named'] and not s['files'] and not s['bookmarks'] and not s['signed_in'] and 'locked' in s['notifications']" \
     "locked with a file open: disconnected without any question, nothing left in Files, the notification \"Netzlaufwerke wurden getrennt\""
-ncheck again "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and s['files'] == ['Home', 'LOPS'] and s['named'] == [['Home', 'smb://anna@127.0.0.1/anna\$'], ['LOPS', 'smb://anna@127.0.0.1/tausch']] and not s['bookmarks'] and s['windows'] == []" \
+ncheck again "s['signed_in'] == 'anna' and len(s['mounts']) == 2 and s['files'] == ['LOPS', 'anna'] and s['named'] == [['LOPS', 'smb://anna@127.0.0.1/tausch'], ['anna', 'smb://anna@127.0.0.1/anna\$']] and not s['bookmarks'] and s['windows'] == []" \
     "after the unlock signing in works again: exactly the two shares, each once under its name in Files, nothing left over"
+# A drive named "{user}" with an awkward account name: the name is cleaned,
+# never refused (the drive mounts all the same).
+if LANG=de_DE.UTF-8 python3 - "$src/netdrives/goldfish-netdrives" << 'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("netdrives", sys.argv[1])
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader("netdrives", loader))
+loader.exec_module(module)
+cases = {("{user}", "anna"): "anna", ("Home {user}", "SCHULE/a\\b\tc\x07"): "Home SCHULE a b c",
+         ("{user}", "/\\\x00 "): "Netzlaufwerk", ("Ordner {user}", "\x01/"): "Ordner",
+         ("{user}", "x" * 100): "x" * 64, ("Klasse 7/8", "anna"): "Klasse 7/8"}
+bad = {k: module.drive_name(*k) for k, v in cases.items() if module.drive_name(*k) != v}
+print(bad or "ok")
+sys.exit(1 if bad else 0)
+PY
+then
+    pass "Meine Dateien: a drive name with {user} and an awkward account name (/, \\, control characters, 100 characters) is cleaned, not refused"
+else
+    fail "Meine Dateien: drive names with {user} are not cleaned as expected"
+fi

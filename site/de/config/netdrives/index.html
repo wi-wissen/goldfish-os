@@ -156,7 +156,7 @@
         <dl class="keys" data-file="netdrives.json">
           <div><dt><code>services[].name</code> <span class="type">Text</span></dt><dd>Name des Dienstes im Fenster. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>services[].domain</code> <span class="type">Text</span></dt><dd>Windows-Domäne für die Anmeldung (Buchstaben, Ziffern, <code>.</code>, <code>-</code>). <span class="default">Voreinstellung: keine</span></dd></div>
-          <div><dt><code>services[].drives[].name</code> <span class="type">Text</span></dt><dd>Name des Laufwerks, auch in <em>Dateien</em>. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>services[].drives[].name</code> <span class="type">Text</span></dt><dd>Name des Laufwerks, auch in <em>Dateien</em>. <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt, zum Beispiel <code>{ "name": "{user}", "url": "smb://server.schule.example/{user}$" }</code>. <span class="default">Voreinstellung: Pflicht</span></dd></div>
           <div><dt><code>services[].drives[].url</code> <span class="type">Text</span></dt><dd><code>smb://</code>-, <code>dav://</code>- oder <code>davs://</code>-Adresse. <code>{user}</code> wird durch den Benutzernamen der Anmeldung ersetzt. Der Servername wird klein geschrieben gelesen. <span class="default">Voreinstellung: Pflicht</span></dd></div>
         </dl>
       </div>

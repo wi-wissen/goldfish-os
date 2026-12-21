@@ -1234,7 +1234,7 @@ drives. Without it: no network drives, and nothing of *Meine Dateien* starts or 
 | --- | --- | --- | --- |
 | `services[].name` | text | the server's name in the window | required |
 | `services[].domain` | text | the Windows domain for the sign-in (letters, digits, `.`, `-`) | none |
-| `services[].drives[].name` | text | the drive's name | required |
+| `services[].drives[].name` | text | the drive's name, also in Files; `{user}` is replaced by the user name given at sign-in, e.g. `{ "name": "{user}", "url": "smb://server.school.example/{user}$" }` (cleaned of control characters, `/` and `\`, at most 64 characters) | required |
 | `services[].drives[].url` | text | `smb://`, `dav://` or `davs://` address; `{user}` is replaced by the user name given at sign-in | required |
 
 A `url` has no spaces (write `%20`), no user name before the server and no `?` or `#`;

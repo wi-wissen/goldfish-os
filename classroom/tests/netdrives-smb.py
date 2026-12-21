@@ -122,7 +122,7 @@ def steps():
     sign_in()
     yield from wait(lambda: app.signed_in_as and not app.busy, 40)
     yield from wait(lambda: len(smb_mounts()) >= 2, 5)
-    yield from wait(lambda: files_names() == ["Home", "LOPS"], 5)
+    yield from wait(lambda: files_names() == ["LOPS", "anna"], 5)
     report("signedin")
 
     # The double unmount: the home share goes from elsewhere while signing out.
@@ -162,7 +162,7 @@ def steps():
     sign_in()
     yield from wait(lambda: app.signed_in_as and not app.busy, 40)
     yield from wait(lambda: len(smb_mounts()) >= 2, 5)
-    yield from wait(lambda: files_names() == ["Home", "LOPS"], 5)
+    yield from wait(lambda: files_names() == ["LOPS", "anna"], 5)
     report("again")
     app.sign_out(force=True)
     yield from wait(lambda: not app.signed_in_as, 15)
