@@ -332,6 +332,14 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
     # Also the window alone, enlarged: tesseract drops short words such as "Dock".
     image_tool enlarge-box "$artifacts/device-setup-desktop-layout.png" "$work/ocr.png" 400 80 1520 950
     tesseract "$work/ocr.png" - -l deu+eng 2> /dev/null >> "$artifacts/device-setup-desktop-layout.txt" || true
+    # And the row of the two cards' labels as one line: next to the chosen
+    # radio button even the enlarged window lost "Dock" (run 50862470844,
+    # where the page showed it).
+    local label_x label_y
+    if read -r label_x label_y < <(python3 "$here/netdrives-tool.py" text "$artifacts/device-setup-desktop-layout.png" Taskleiste 400 80 1520 950); then
+        image_tool enlarge-box "$artifacts/device-setup-desktop-layout.png" "$work/ocr.png" $((label_x - 200)) $((label_y - 15)) $((label_x + 400)) $((label_y + 15))
+        tesseract "$work/ocr.png" - --psm 7 -l deu+eng 2> /dev/null >> "$artifacts/device-setup-desktop-layout.txt" || true
+    fi
     for word in Anordnung Taskleiste Dock; do
         grep -q "$word" "$artifacts/device-setup-desktop-layout.txt" ||
             fail "Device setup's page Desktop does not show \"${word}\" (device-setup-desktop-layout.png)"
@@ -353,5 +361,11 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
 }
 
 run_check layout-taskbar layout_taskbar_check
-run_check layout-dock layout_dock_check
+# A failed dock check would leave the device in the dock layout for the
+# checks after it (run 50862470844: desktop-start-5 found Dash to Panel off).
+layout_back_to_taskbar() {
+    set_layout taskbar
+    restart_into taskbar
+}
+run_check layout-dock layout_dock_check layout_back_to_taskbar
 desktop_start_extensions=$taskbar_extensions
