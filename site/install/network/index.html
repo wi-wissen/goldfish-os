@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en" data-page-lang="en" data-de-href="../../de/install/network/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Network requirements – Goldfish OS</title>
+  <meta name="description" content="Ports, protocols, internet hosts and conditions for firewall, VLAN and Wi-Fi for Goldfish OS, per level of use: devices, classroom, network drives, school server, caches.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/install/network/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/install/network/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/install/network/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/install/network/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/lang.js"></script>
+  <script src="../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../" aria-label="Goldfish OS home">
+        <picture><source media="(max-width: 40rem)" srcset="../../img/mark.svg" width="44" height="44"><img src="../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Main">
+          <a href="../../install/" aria-current="true">Documentation</a>
+          <a href="../../#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="../../de/install/network/" hreflang="de" lang="de" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Network <em>requirements</em></h1>
+      <p class="lead">For the network technician: what firewall, VLAN and Wi-Fi must allow, per level of use. Each level adds to the ones before.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../install/">Step by step</a></li>
+          <li><a href="../../install/network/" aria-current="page">Network requirements</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Configuration</span>
+        <ul>
+          <li><a href="../../config/">Overview</a></li>
+          <li><a href="../../config/device/"><code>device.json</code></a></li>
+          <li><a href="../../config/network/"><code>network.json</code></a></li>
+          <li><a href="../../config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../config/server/"><code>server.json</code></a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">In the classroom</span>
+        <ul>
+          <li><a href="../../classroom/">Classroom management</a></li>
+          <li><a href="../../classroom/show/">Showing the screen</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">School server</span>
+        <ul>
+          <li><a href="../../server/">Overview</a></li>
+          <li><a href="../../server/connect/">Set up, connect devices</a></li>
+          <li><a href="../../server/settings/">Distribute settings, change server</a></li>
+          <li><a href="../../server/desktop/">Desktop: taskbar or dock</a></li>
+          <li><a href="../../server/cache/">Cache updates</a></li>
+          <li><a href="../../server/updates/">Update channels</a></li>
+          <li><a href="../../server/accounts/">Accounts and passwords</a></li>
+          <li><a href="../../server/folders/">Folders and files</a></li>
+          <li><a href="../../server/classroom/">Classroom by sign-in, switching devices</a></li>
+          <li><a href="../../server/beste-schule/">Import from beste.schule</a></li>
+          <li><a href="../../server/backup/">Backup</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="devices" aria-labelledby="devices-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Level 1</span>
+          <h2 id="devices-title">Devices alone</h2>
+        </div>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Direction</th><th scope="col">Protocol, port</th><th scope="col">Purpose</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Direction">DHCP server → device</td><td data-label="Protocol, port">DHCP; DHCPv6 in IPv6 networks</td><td data-label="Purpose">Address</td></tr>
+              <tr><td data-label="Direction">Device → internet</td><td data-label="Protocol, port">HTTPS, TCP <code>443</code></td><td data-label="Purpose">Installation, system and app updates: <a href="#hosts">hosts</a></td></tr>
+              <tr><td data-label="Direction">Installer → internet</td><td data-label="Protocol, port">NTP, UDP <code>123</code></td><td data-label="Purpose">Clock for <em>Install over the network</em></td></tr>
+              <tr><td data-label="Direction">Device → printer</td><td data-label="Protocol, port">IPP, IPPS (driverless)</td><td data-label="Purpose">Printing</td></tr>
+              <tr><td data-label="Direction">Device ↔ network segment</td><td data-label="Protocol, port">mDNS</td><td data-label="Purpose">Finding printers, <code>.local</code> names</td></tr>
+              <tr><td data-label="Direction">Miracast projector → device</td><td data-label="Protocol, port">TCP <code>7236</code>, <code>7250</code></td><td data-label="Purpose">Sending the screen over the school network</td></tr>
+              <tr><td data-label="Direction">Chromecast → device</td><td data-label="Protocol, port">TCP <code>32768–60999</code>, from private networks only</td><td data-label="Purpose">Screen to a Chromecast</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Network cable, or Wi-Fi with WPA2/WPA3 personal or open. Wi-Fi with user names (802.1X, enterprise) does not work. A hidden SSID works.</li>
+          <li>No TLS inspection for the <a href="#hosts">hosts</a>: the devices reject foreign certificates. This cannot be switched off.</li>
+          <li>Without NTP the firmware clock must be right. With a wrong clock a device downloads no updates.</li>
+          <li>First start: about 2.5 GB of apps per device. Each device downloads updates after a random delay of up to 30 minutes.</li>
+          <li>Printers by mDNS only within one network segment. With fixed addresses in <a href="../../config/rooms/"><code>rooms.json</code></a> also across routers.</li>
+          <li>Incoming, the devices' firewall allows only what is on this page.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="classroom" aria-labelledby="classroom-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Level 2</span>
+          <h2 id="classroom-title">Classroom</h2>
+        </div>
+        <p>The app <a href="../../classroom/">Classroom</a>: view, control, lock, show the screen, switch on and off.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Direction</th><th scope="col">Protocol, port</th><th scope="col">Purpose</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Direction">Teacher PC → pupil device</td><td data-label="Protocol, port">SSH, TCP <code>47100</code></td><td data-label="Purpose">Everything but switching on, showing the screen too</td></tr>
+              <tr><td data-label="Direction">Pupil device ↔ network segment</td><td data-label="Protocol, port">mDNS, <code>_goldfish-classroom._tcp</code></td><td data-label="Purpose">Finding the devices</td></tr>
+              <tr><td data-label="Direction">Teacher PC → network segment</td><td data-label="Protocol, port">Wake-on-LAN, UDP broadcast to port <code>9</code></td><td data-label="Purpose">Switching on</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Teacher PC and pupil devices in the same network segment, with no router or VLAN between them (mDNS, broadcast).</li>
+          <li>Port <code>47100</code> accepts connections from private networks only: <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>fc00::/7</code>, <code>fe80::/10</code>.</li>
+          <li>On Wi-Fi the devices must reach each other directly: client isolation off.</li>
+          <li>Switching on by cable only, with Wake-on-LAN in the firmware of every pupil device.</li>
+          <li>Load: at most 1 Mbit/s per open large view, at most 2 Mbit/s per device while showing the screen.</li>
+          <li><em>Internet blocked</em> leaves private networks open. A proxy or DNS server inside the school network gets around the block.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="drives" aria-labelledby="drives-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Level 3</span>
+          <h2 id="drives-title">Network drives of other servers and LocalSend</h2>
+        </div>
+        <p>Drives from <a href="../../config/netdrives/"><code>netdrives.json</code></a>, exchanging files with LocalSend.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Direction</th><th scope="col">Protocol, port</th><th scope="col">Purpose</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Direction">Device → SMB server</td><td data-label="Protocol, port">SMB (<code>smb://</code>)</td><td data-label="Purpose">Drives of Windows or Samba servers</td></tr>
+              <tr><td data-label="Direction">Device → WebDAV server</td><td data-label="Protocol, port">WebDAV over HTTPS (<code>davs://</code>) or HTTP (<code>dav://</code>)</td><td data-label="Purpose">Cloud drives, for example LernSax, Nextcloud</td></tr>
+              <tr><td data-label="Direction">Device ↔ device</td><td data-label="Protocol, port">LocalSend, TCP and UDP <code>53317</code>, announcements by multicast</td><td data-label="Purpose">Files between devices in the same network, phones too</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li><code>davs://</code>: the certificate is always checked and must be valid.</li>
+          <li><code>dav://</code> is unencrypted, only inside the school network.</li>
+          <li>LocalSend on Wi-Fi: client isolation off. The app Classroom can block LocalSend per device.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="server" aria-labelledby="server-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Level 4</span>
+          <h2 id="server-title">Goldfish school server</h2>
+        </div>
+        <p>The <a href="../../server/">school server</a>: pairing, accounts, folders, settings, switching devices.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Direction</th><th scope="col">Protocol, port</th><th scope="col">Purpose</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Direction">Device → school server</td><td data-label="Protocol, port">HTTPS, TCP <code>47110</code></td><td data-label="Purpose">Pairing, inventory, settings, sign-in, update channel</td></tr>
+              <tr><td data-label="Direction">Device → school server</td><td data-label="Protocol, port">SMB, TCP <code>445</code></td><td data-label="Purpose">Own folder, groups, school</td></tr>
+              <tr><td data-label="Direction">School server ↔ network segment</td><td data-label="Protocol, port">mDNS, <code>_goldfish-server._tcp</code></td><td data-label="Purpose">Finding the server</td></tr>
+              <tr><td data-label="Direction">School server → device</td><td data-label="Protocol, port">SSH, TCP <code>47100</code></td><td data-label="Purpose">Restart, switch off, load update</td></tr>
+              <tr><td data-label="Direction">School server → network segment</td><td data-label="Protocol, port">Wake-on-LAN, UDP broadcast to port <code>9</code></td><td data-label="Purpose">Switching on</td></tr>
+              <tr><td data-label="Direction">School server → internet</td><td data-label="Protocol, port">HTTPS</td><td data-label="Purpose">Container, beste.schule: <a href="#hosts">hosts</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Ports <code>47110</code> and <code>445</code> from private networks only.</li>
+          <li>Automatic pairing (with <code>server.json</code>) only within one network segment. Across routers: type the server's name or address in Device setup.</li>
+          <li>Switching on and off, restart and loading updates only for devices with an IPv4 address in one of the server's networks.</li>
+          <li>If the server is off, the devices keep working on their own.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="cache" aria-labelledby="cache-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Level 5</span>
+          <h2 id="cache-title">Caches</h2>
+        </div>
+        <p>Devices with <a href="../../server/cache/">Cache updates</a> keep the system and the apps for the others.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Direction</th><th scope="col">Protocol, port</th><th scope="col">Purpose</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Direction">Device → cache</td><td data-label="Protocol, port">HTTPS, TCP <code>47110</code></td><td data-label="Purpose">The cache's certificate, key proof</td></tr>
+              <tr><td data-label="Direction">Device → cache</td><td data-label="Protocol, port">HTTPS, TCP <code>47111</code></td><td data-label="Purpose">System image and apps</td></tr>
+              <tr><td data-label="Direction">Cache → school server</td><td data-label="Protocol, port">HTTPS, TCP <code>47110</code></td><td data-label="Purpose">Announcing itself for the server's list</td></tr>
+              <tr><td data-label="Direction">Cache ↔ network segment</td><td data-label="Protocol, port">mDNS, <code>_goldfish-server._tcp</code></td><td data-label="Purpose">Finding caches</td></tr>
+              <tr><td data-label="Direction">Cache → internet</td><td data-label="Protocol, port">HTTPS</td><td data-label="Purpose">System image, apps, containers: <a href="#hosts">hosts</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Ports <code>47110</code> and <code>47111</code> from private networks only.</li>
+          <li>Across routers: with a school server the devices get the list from the server. Without a server a device finds caches only by mDNS or by an address in Device setup.</li>
+          <li>If no cache answers, the devices go to the internet directly and need the hosts themselves.</li>
+          <li>Only the system image and the apps go through the cache. Browsers and other programs go to the internet directly.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="hosts" aria-labelledby="hosts-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Internet</span>
+          <h2 id="hosts-title">Hosts</h2>
+        </div>
+        <p>HTTPS, port 443, without TLS inspection. The list is that of this project's image.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Hosts</th><th scope="col">From</th><th scope="col">Purpose</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Hosts"><code>ghcr.io</code>, <code>pkg-containers.githubusercontent.com</code></td><td data-label="From">every device, installer, cache</td><td data-label="Purpose">installation over the network, system updates</td></tr>
+              <tr><td data-label="Hosts"><code>dl.flathub.org</code></td><td data-label="From">every device, installer, cache</td><td data-label="Purpose">apps from Flathub, runtimes of all apps</td></tr>
+              <tr><td data-label="Hosts"><code>dl.flatpark.org</code>, <code>github.com</code>, <code>release-assets.githubusercontent.com</code></td><td data-label="From">every device, installer, cache</td><td data-label="Purpose">app Concat</td></tr>
+              <tr><td data-label="Hosts"><code>2.fedora.pool.ntp.org</code> (NTP, UDP <code>123</code>)</td><td data-label="From">installer</td><td data-label="Purpose">clock for <em>Install over the network</em></td></tr>
+              <tr><td data-label="Hosts"><code>quay.io</code></td><td data-label="From">school server</td><td data-label="Purpose">container Samba, when the role is switched on</td></tr>
+              <tr><td data-label="Hosts"><code>ghcr.io</code>, <code>docker.io</code></td><td data-label="From">cache</td><td data-label="Purpose">containers zot and nginx, when the role is switched on</td></tr>
+              <tr><td data-label="Hosts"><code>beste.schule</code></td><td data-label="From">school server</td><td data-label="Purpose">import from beste.schule, only while importing</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>With a cache the devices need these hosts only when no cache answers.</li>
+          <li>For the containers the registry is named. Their data can come from further hosts, for <code>ghcr.io</code> from <code>pkg-containers.githubusercontent.com</code>.</li>
+          <li>Every device has the list in <code>/usr/share/goldfish/required-hosts.json</code>. If it cannot reach a source, <em>Device Info</em> names it with its hosts.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../" aria-label="Goldfish OS home">
+          <picture>
+            <source srcset="../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS is open source under the GPL-3.0-or-later licence and built on Fedora Silverblue with GNOME.</p>
+        <p>Wallpaper: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
+        <p>This website uses no cookies, no tracking and no external services.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md">Specification</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../de/install/network/" hreflang="de" lang="de" data-set-lang="de">Deutsche Version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

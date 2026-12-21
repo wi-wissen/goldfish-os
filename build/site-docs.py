@@ -69,7 +69,7 @@ GUIDE_IMAGES = "img/server/"
 
 def guide_group(guide):
     """The group of the navigation a guide belongs to: "server" (the
-    default) or "classroom" (its key "group")."""
+    default), "classroom" or "install" (its key "group")."""
     return guide.get("group", "server")
 
 
@@ -133,7 +133,7 @@ UI = {
 # The documentation navigation: groups of (key, label key or text). A later
 # part of the documentation is one more group here.
 NAV = [
-    ("group_install", [("install", None)]),
+    ("group_install", [("install", None)] + [(g["path"], None) for g in GUIDES if guide_group(g) == "install"]),
     ("group_config", [("overview", None)] + [(t, t + ".json") for t in TOPICS]),
     ("group_classroom", [(g["path"], None) for g in GUIDES if guide_group(g) == "classroom"]),
     ("group_server", [(g["path"], None) for g in GUIDES if guide_group(g) == "server"]),
@@ -1191,6 +1191,20 @@ def guide_page(lang, guide):
                               + E(other["nav"][en]) + "</a></h3>",
                               "    <p>" + other["summary"][en] + "</p>", "  </div>"]
             inner.append("</div>")
+        if "table" in part:
+            # A table; below 40rem each row becomes a block, each cell with
+            # its column's name (data-label).
+            head = [text(h) for h in part["table"]["head"]]
+            inner += ['<div class="card guide-table">', '  <table>',
+                      "    <thead><tr>" + "".join('<th scope="col">' + h + "</th>" for h in head) + "</tr></thead>",
+                      "    <tbody>"]
+            for row in part["table"]["rows"]:
+                cells = [text(c) if isinstance(c, tuple) else c for c in row]
+                inner.append("      <tr>" + "".join('<td data-label="' + E(re.sub(r"<[^>]+>", "", h)) + '">' + c + "</td>"
+                                                    for h, c in zip(head, cells)) + "</tr>")
+            inner += ["    </tbody>", "  </table>", "</div>"]
+        if "facts" in part:
+            inner += ['<ul class="guide-facts">'] + ["  <li>" + text(f) + "</li>" for f in part["facts"]] + ["</ul>"]
         if "callout" in part:
             inner += ['<div class="callout">', indent(text(part["callout"]), 2), "</div>"]
         if "note" in part:

@@ -1465,6 +1465,91 @@ pre.code {
   overflow-wrap: anywhere;
 }
 
+/* Guides: a table (build/site-guides/, key "table") and one-line facts
+   (key "facts"). Below 40rem each row becomes a block, each cell with the
+   name of its column (data-label), so that nothing overflows. */
+
+.guide-table {
+  padding: 0.5rem 1.25rem;
+}
+
+.guide-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+
+.guide-table th,
+.guide-table td {
+  text-align: left;
+  padding: 0.55rem 1rem 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.guide-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.guide-table th {
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.guide-table td:first-child {
+  font-weight: 600;
+}
+
+.guide-table code {
+  overflow-wrap: anywhere;
+}
+
+.guide-facts {
+  margin: 1rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.guide-facts li + li {
+  margin-top: 0.35rem;
+}
+
+@media (max-width: 40rem) {
+  .guide-table {
+    padding: 0.25rem 1rem;
+  }
+
+  .guide-table thead {
+    display: none;
+  }
+
+  .guide-table tr,
+  .guide-table td {
+    display: block;
+  }
+
+  .guide-table tr {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .guide-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .guide-table td {
+    padding: 0.1rem 0;
+    border: 0;
+  }
+
+  .guide-table td:not(:first-child)::before {
+    content: attr(data-label) ": ";
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+}
+
 @media (max-width: 48rem) {
   .keys > div {
     grid-template-columns: minmax(0, 1fr);

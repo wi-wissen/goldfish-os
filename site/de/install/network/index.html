@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="de" data-page-lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Netzwerk-Voraussetzungen – Goldfish OS</title>
+  <meta name="description" content="Ports, Protokolle, Internet-Hosts und Bedingungen an Firewall, VLAN und WLAN für Goldfish OS, je Ausbaustufe: Geräte, Klassenraum, Netzlaufwerke, Schulserver, Zwischenspeicher.">
+  <link rel="canonical" href="https://goldfish-os.wi7.net/de/install/network/">
+  <link rel="alternate" hreflang="en" href="https://goldfish-os.wi7.net/install/network/">
+  <link rel="alternate" hreflang="de" href="https://goldfish-os.wi7.net/de/install/network/">
+  <link rel="alternate" hreflang="x-default" href="https://goldfish-os.wi7.net/install/network/">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../../apple-touch-icon.png">
+  <meta name="theme-color" content="#1B2B4B">
+  <link rel="stylesheet" href="../../../assets/style.css">
+  <script src="../../../assets/lang.js"></script>
+  <script src="../../../assets/lightbox.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <div class="top">
+    <header class="wrap site-header">
+      <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+        <picture><source media="(max-width: 40rem)" srcset="../../../img/mark.svg" width="44" height="44"><img src="../../../img/logo-dark.svg" alt="Goldfish OS" width="160" height="44"></picture>
+      </a>
+      <div class="header-links">
+        <nav class="site-nav" aria-label="Hauptmenü">
+          <a href="../../../de/install/" aria-current="true">Dokumentation</a>
+          <a href="../../../de/#download">Download</a>
+        </nav>
+        <nav class="lang-switch" aria-label="Sprache">
+          <a href="../../../install/network/" hreflang="en" lang="en" data-set-lang="en"><span class="lang-long">English</span><span class="lang-short" aria-hidden="true">EN</span></a>
+          <a href="./" hreflang="de" lang="de" aria-current="page" data-set-lang="de"><span class="lang-long">Deutsch</span><span class="lang-short" aria-hidden="true">DE</span></a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap page-hero">
+      <h1>Netzwerk-<em>Voraussetzungen</em></h1>
+      <p class="lead">Für die Netzwerktechnik: was Firewall, VLAN und WLAN je Ausbaustufe zulassen müssen. Die Stufen bauen aufeinander auf.</p>
+    </div>
+
+    <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
+  </div>
+
+  <nav class="docs-nav" aria-label="Dokumentation">
+    <div class="wrap">
+      <div class="docs-group">
+        <span class="docs-group-title">Installation</span>
+        <ul>
+          <li><a href="../../../de/install/">Schritt für Schritt</a></li>
+          <li><a href="../../../de/install/network/" aria-current="page">Netzwerk-Voraussetzungen</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Konfiguration</span>
+        <ul>
+          <li><a href="../../../de/config/">Überblick</a></li>
+          <li><a href="../../../de/config/device/"><code>device.json</code></a></li>
+          <li><a href="../../../de/config/network/"><code>network.json</code></a></li>
+          <li><a href="../../../de/config/admin/"><code>admin.json</code></a></li>
+          <li><a href="../../../de/config/apps/"><code>apps.json</code></a></li>
+          <li><a href="../../../de/config/desktop/"><code>desktop.json</code></a></li>
+          <li><a href="../../../de/config/rooms/"><code>rooms.json</code></a></li>
+          <li><a href="../../../de/config/netdrives/"><code>netdrives.json</code></a></li>
+          <li><a href="../../../de/config/classroom/"><code>classroom.json</code></a></li>
+          <li><a href="../../../de/config/server/"><code>server.json</code></a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Im Unterricht</span>
+        <ul>
+          <li><a href="../../../de/classroom/">Klassenraum</a></li>
+          <li><a href="../../../de/classroom/show/">Bildschirm zeigen</a></li>
+        </ul>
+      </div>
+      <div class="docs-group">
+        <span class="docs-group-title">Schulserver</span>
+        <ul>
+          <li><a href="../../../de/server/">Überblick</a></li>
+          <li><a href="../../../de/server/connect/">Einrichten, Geräte verbinden</a></li>
+          <li><a href="../../../de/server/settings/">Einstellungen verteilen, Server wechseln</a></li>
+          <li><a href="../../../de/server/desktop/">Desktop: Taskleiste oder Dock</a></li>
+          <li><a href="../../../de/server/cache/">Updates zwischenspeichern</a></li>
+          <li><a href="../../../de/server/updates/">Update-Kanäle</a></li>
+          <li><a href="../../../de/server/accounts/">Konten und Passwörter</a></li>
+          <li><a href="../../../de/server/folders/">Ordner und Dateien</a></li>
+          <li><a href="../../../de/server/classroom/">Klassenraum mit Anmeldung, Geräte schalten</a></li>
+          <li><a href="../../../de/server/beste-schule/">Import aus beste.schule</a></li>
+          <li><a href="../../../de/server/backup/">Sicherung</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="page-section" id="devices" aria-labelledby="devices-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Stufe 1</span>
+          <h2 id="devices-title">Geräte allein</h2>
+        </div>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Richtung</th><th scope="col">Protokoll, Port</th><th scope="col">Wofür</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Richtung">DHCP-Server → Gerät</td><td data-label="Protokoll, Port">DHCP; DHCPv6 in IPv6-Netzen</td><td data-label="Wofür">Adresse</td></tr>
+              <tr><td data-label="Richtung">Gerät → Internet</td><td data-label="Protokoll, Port">HTTPS, TCP <code>443</code></td><td data-label="Wofür">Installation, System- und App-Updates: <a href="#hosts">Hosts</a></td></tr>
+              <tr><td data-label="Richtung">Installer → Internet</td><td data-label="Protokoll, Port">NTP, UDP <code>123</code></td><td data-label="Wofür">Uhrzeit bei <em>Aus dem Netzwerk installieren</em></td></tr>
+              <tr><td data-label="Richtung">Gerät → Drucker</td><td data-label="Protokoll, Port">IPP, IPPS (driverless)</td><td data-label="Wofür">Drucken</td></tr>
+              <tr><td data-label="Richtung">Gerät ↔ Netzsegment</td><td data-label="Protokoll, Port">mDNS</td><td data-label="Wofür">Drucker finden, <code>.local</code>-Namen</td></tr>
+              <tr><td data-label="Richtung">Miracast-Beamer → Gerät</td><td data-label="Protokoll, Port">TCP <code>7236</code>, <code>7250</code></td><td data-label="Wofür">Bildschirm über das Schulnetz senden</td></tr>
+              <tr><td data-label="Richtung">Chromecast → Gerät</td><td data-label="Protokoll, Port">TCP <code>32768–60999</code>, nur aus privaten Netzen</td><td data-label="Wofür">Bildschirm an Chromecast</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Netzwerkkabel, oder WLAN mit WPA2/WPA3-Personal oder offen. WLAN mit Benutzernamen (802.1X, Enterprise) geht nicht. Verborgene SSID geht.</li>
+          <li>Keine TLS-Inspektion für die <a href="#hosts">Hosts</a>: Die Geräte lehnen fremde Zertifikate ab. Abschalten lässt sich das nicht.</li>
+          <li>Ohne NTP muss die Uhr in der Firmware stimmen. Mit falscher Uhr lädt ein Gerät keine Updates.</li>
+          <li>Erster Start: etwa 2,5 GB Apps je Gerät. Updates lädt jedes Gerät mit einer zufälligen Verzögerung bis 30 Minuten.</li>
+          <li>Drucker per mDNS nur im selben Netzsegment. Mit festen Adressen in <a href="../../../de/config/rooms/"><code>rooms.json</code></a> auch über Router.</li>
+          <li>Eingehend lässt die Firewall der Geräte nur zu, was auf dieser Seite steht.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="classroom" aria-labelledby="classroom-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Stufe 2</span>
+          <h2 id="classroom-title">Klassenraum</h2>
+        </div>
+        <p>Die App <a href="../../../de/classroom/">Klassenraum</a>: ansehen, steuern, sperren, Bildschirm zeigen, ein- und ausschalten.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Richtung</th><th scope="col">Protokoll, Port</th><th scope="col">Wofür</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Richtung">Lehrerrechner → Schülergerät</td><td data-label="Protokoll, Port">SSH, TCP <code>47100</code></td><td data-label="Wofür">Alles außer Einschalten, auch Bildschirm zeigen</td></tr>
+              <tr><td data-label="Richtung">Schülergerät ↔ Netzsegment</td><td data-label="Protokoll, Port">mDNS, <code>_goldfish-classroom._tcp</code></td><td data-label="Wofür">Geräte finden</td></tr>
+              <tr><td data-label="Richtung">Lehrerrechner → Netzsegment</td><td data-label="Protokoll, Port">Wake-on-LAN, UDP-Broadcast an Port <code>9</code></td><td data-label="Wofür">Einschalten</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Lehrerrechner und Schülergeräte im selben Netzsegment, ohne Router oder VLAN dazwischen (mDNS, Broadcast).</li>
+          <li>Port <code>47100</code> nimmt nur Verbindungen aus privaten Netzen an: <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>fc00::/7</code>, <code>fe80::/10</code>.</li>
+          <li>Im WLAN müssen sich die Geräte direkt erreichen: Client-Isolation aus.</li>
+          <li>Einschalten nur per Kabel, mit Wake-on-LAN in der Firmware jedes Schülergeräts.</li>
+          <li>Last: höchstens 1 Mbit/s je offener großer Ansicht, höchstens 2 Mbit/s je Gerät beim Bildschirm zeigen.</li>
+          <li><em>Internet gesperrt</em> lässt private Netze offen. Ein Proxy oder DNS-Server im Schulnetz umgeht die Sperre.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="drives" aria-labelledby="drives-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Stufe 3</span>
+          <h2 id="drives-title">Netzlaufwerke anderer Server und LocalSend</h2>
+        </div>
+        <p>Laufwerke aus <a href="../../../de/config/netdrives/"><code>netdrives.json</code></a>, Dateien tauschen mit LocalSend.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Richtung</th><th scope="col">Protokoll, Port</th><th scope="col">Wofür</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Richtung">Gerät → SMB-Server</td><td data-label="Protokoll, Port">SMB (<code>smb://</code>)</td><td data-label="Wofür">Laufwerke von Windows- oder Samba-Servern</td></tr>
+              <tr><td data-label="Richtung">Gerät → WebDAV-Server</td><td data-label="Protokoll, Port">WebDAV über HTTPS (<code>davs://</code>) oder HTTP (<code>dav://</code>)</td><td data-label="Wofür">Cloud-Laufwerke, zum Beispiel LernSax, Nextcloud</td></tr>
+              <tr><td data-label="Richtung">Gerät ↔ Gerät</td><td data-label="Protokoll, Port">LocalSend, TCP und UDP <code>53317</code>, Ankündigung per Multicast</td><td data-label="Wofür">Dateien zwischen Geräten im selben Netz, auch Handys</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li><code>davs://</code>: Das Zertifikat wird immer geprüft und muss gültig sein.</li>
+          <li><code>dav://</code> ist unverschlüsselt, nur innerhalb des Schulnetzes.</li>
+          <li>LocalSend im WLAN: Client-Isolation aus. Die App Klassenraum kann LocalSend je Gerät sperren.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="server" aria-labelledby="server-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Stufe 4</span>
+          <h2 id="server-title">Goldfish-Schulserver</h2>
+        </div>
+        <p>Der <a href="../../../de/server/">Schulserver</a>: Koppeln, Konten, Ordner, Einstellungen, Geräte schalten.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Richtung</th><th scope="col">Protokoll, Port</th><th scope="col">Wofür</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Richtung">Gerät → Schulserver</td><td data-label="Protokoll, Port">HTTPS, TCP <code>47110</code></td><td data-label="Wofür">Koppeln, Inventar, Einstellungen, Anmeldung, Update-Kanal</td></tr>
+              <tr><td data-label="Richtung">Gerät → Schulserver</td><td data-label="Protokoll, Port">SMB, TCP <code>445</code></td><td data-label="Wofür">Eigener Ordner, Gruppen, Schule</td></tr>
+              <tr><td data-label="Richtung">Schulserver ↔ Netzsegment</td><td data-label="Protokoll, Port">mDNS, <code>_goldfish-server._tcp</code></td><td data-label="Wofür">Server finden</td></tr>
+              <tr><td data-label="Richtung">Schulserver → Gerät</td><td data-label="Protokoll, Port">SSH, TCP <code>47100</code></td><td data-label="Wofür">Neu starten, ausschalten, Update laden</td></tr>
+              <tr><td data-label="Richtung">Schulserver → Netzsegment</td><td data-label="Protokoll, Port">Wake-on-LAN, UDP-Broadcast an Port <code>9</code></td><td data-label="Wofür">Einschalten</td></tr>
+              <tr><td data-label="Richtung">Schulserver → Internet</td><td data-label="Protokoll, Port">HTTPS</td><td data-label="Wofür">Container, beste.schule: <a href="#hosts">Hosts</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Ports <code>47110</code> und <code>445</code> nur aus privaten Netzen.</li>
+          <li>Automatisch koppeln (mit <code>server.json</code>) nur im selben Netzsegment. Über Router: Name oder Adresse des Servers in der Geräte-Einrichtung eingeben.</li>
+          <li>Ein- und ausschalten, neu starten, Update laden nur für Geräte mit einer IPv4-Adresse in einem Netz des Servers.</li>
+          <li>Ist der Server aus, arbeiten die Geräte allein weiter.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="cache" aria-labelledby="cache-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Stufe 5</span>
+          <h2 id="cache-title">Zwischenspeicher</h2>
+        </div>
+        <p>Geräte mit <a href="../../../de/server/cache/">Updates zwischenspeichern</a> halten System und Apps für die anderen bereit.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Richtung</th><th scope="col">Protokoll, Port</th><th scope="col">Wofür</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Richtung">Gerät → Zwischenspeicher</td><td data-label="Protokoll, Port">HTTPS, TCP <code>47110</code></td><td data-label="Wofür">Zertifikat des Zwischenspeichers, Schlüsselprobe</td></tr>
+              <tr><td data-label="Richtung">Gerät → Zwischenspeicher</td><td data-label="Protokoll, Port">HTTPS, TCP <code>47111</code></td><td data-label="Wofür">Systemabbild und Apps</td></tr>
+              <tr><td data-label="Richtung">Zwischenspeicher → Schulserver</td><td data-label="Protokoll, Port">HTTPS, TCP <code>47110</code></td><td data-label="Wofür">Anmelden für die Liste des Servers</td></tr>
+              <tr><td data-label="Richtung">Zwischenspeicher ↔ Netzsegment</td><td data-label="Protokoll, Port">mDNS, <code>_goldfish-server._tcp</code></td><td data-label="Wofür">Zwischenspeicher finden</td></tr>
+              <tr><td data-label="Richtung">Zwischenspeicher → Internet</td><td data-label="Protokoll, Port">HTTPS</td><td data-label="Wofür">Systemabbild, Apps, Container: <a href="#hosts">Hosts</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Ports <code>47110</code> und <code>47111</code> nur aus privaten Netzen.</li>
+          <li>Über Router: mit Schulserver bekommen die Geräte die Liste vom Server. Ohne Server findet ein Gerät Zwischenspeicher nur per mDNS oder per Adresse in der Geräte-Einrichtung.</li>
+          <li>Antwortet kein Zwischenspeicher, gehen die Geräte direkt ins Internet und brauchen die Hosts selbst.</li>
+          <li>Nur Systemabbild und Apps gehen über den Zwischenspeicher. Browser und andere Programme gehen direkt ins Internet.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="page-section" id="hosts" aria-labelledby="hosts-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Internet</span>
+          <h2 id="hosts-title">Hosts</h2>
+        </div>
+        <p>HTTPS, Port 443, ohne TLS-Inspektion. Die Liste gilt für das Abbild dieses Projekts.</p>
+        <div class="card guide-table">
+          <table>
+            <thead><tr><th scope="col">Hosts</th><th scope="col">Von</th><th scope="col">Wofür</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Hosts"><code>ghcr.io</code>, <code>pkg-containers.githubusercontent.com</code></td><td data-label="Von">Jedes Gerät, Installer, Zwischenspeicher</td><td data-label="Wofür">Installation über das Netz, Systemupdates</td></tr>
+              <tr><td data-label="Hosts"><code>dl.flathub.org</code></td><td data-label="Von">Jedes Gerät, Installer, Zwischenspeicher</td><td data-label="Wofür">Apps von Flathub, Laufzeiten aller Apps</td></tr>
+              <tr><td data-label="Hosts"><code>dl.flatpark.org</code>, <code>github.com</code>, <code>release-assets.githubusercontent.com</code></td><td data-label="Von">Jedes Gerät, Installer, Zwischenspeicher</td><td data-label="Wofür">App Concat</td></tr>
+              <tr><td data-label="Hosts"><code>2.fedora.pool.ntp.org</code> (NTP, UDP <code>123</code>)</td><td data-label="Von">Installer</td><td data-label="Wofür">Uhrzeit bei <em>Aus dem Netzwerk installieren</em></td></tr>
+              <tr><td data-label="Hosts"><code>quay.io</code></td><td data-label="Von">Schulserver</td><td data-label="Wofür">Container Samba, beim Einschalten der Rolle</td></tr>
+              <tr><td data-label="Hosts"><code>ghcr.io</code>, <code>docker.io</code></td><td data-label="Von">Zwischenspeicher</td><td data-label="Wofür">Container zot und nginx, beim Einschalten der Rolle</td></tr>
+              <tr><td data-label="Hosts"><code>beste.schule</code></td><td data-label="Von">Schulserver</td><td data-label="Wofür">Import aus beste.schule, nur während des Imports</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="guide-facts">
+          <li>Mit Zwischenspeicher brauchen die Geräte diese Hosts nur, wenn kein Zwischenspeicher antwortet.</li>
+          <li>Bei den Containern steht die Registry. Ihre Daten können von weiteren Hosts kommen, bei <code>ghcr.io</code> von <code>pkg-containers.githubusercontent.com</code>.</li>
+          <li>Jedes Gerät hat die Liste in <code>/usr/share/goldfish/required-hosts.json</code>. Erreicht es eine Quelle nicht, nennt die <em>Geräteinfo</em> sie mit ihren Hosts.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../../../de/" aria-label="Goldfish OS – Startseite">
+          <picture>
+            <source srcset="../../../img/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../../../img/logo.svg" alt="Goldfish OS" width="117" height="32">
+          </picture>
+        </a>
+        <p>Goldfish OS ist Open Source unter der Lizenz GPL-3.0-or-later und basiert auf Fedora Silverblue mit GNOME.</p>
+        <p>Hintergrundbild: <a href="https://www.pexels.com/de-de/foto/lebendiger-eisvogel-thront-auf-einem-moosigen-ast-28400414/">Siegfried Poepperl</a>.</p>
+        <p>Diese Website verwendet keine Cookies, kein Tracking und keine externen Dienste.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/wi-wissen/goldfish-os">Repository</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/blob/main/docs/SPEC.md" hreflang="en">Spezifikation (Englisch)</a></li>
+        <li><a href="https://github.com/wi-wissen/goldfish-os/releases">Releases</a></li>
+        <li><a href="../../../install/network/" hreflang="en" lang="en" data-set-lang="en">English version</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
