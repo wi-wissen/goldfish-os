@@ -1,8 +1,8 @@
 {
   "uuid": "goldfish-desktop-start@wi-wissen.github.io",
   "name": "Goldfish OS: start on the desktop",
-  "description": "Closes GNOME's overview once after login, also when ArcMenu was enabled too late to do it.",
+  "description": "Closes GNOME's overview once after login, also when ArcMenu was enabled too late to do it; covers the screen while the desktop layout changes.",
   "shell-version": ["51"],
   "url": "https://github.com/wi-wissen/goldfish-os",
-  "version": 1
+  "version": 2
 }
