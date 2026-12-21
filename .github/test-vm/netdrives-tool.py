@@ -11,6 +11,8 @@
         English). Exit status 1 if it is not found.
     netdrives-tool.py exact SCREENSHOT WORD [LEFT TOP RIGHT BOTTOM]
         The same for a word that is exactly WORD.
+    netdrives-tool.py contains SCREENSHOT TEXT [LEFT TOP RIGHT BOTTOM]
+        The same for a word that contains TEXT (not an address).
     netdrives-tool.py count SCREENSHOT WORD [LEFT TOP RIGHT BOTTOM]
         Prints how often a word that starts with WORD is on the screenshot
         (the most any one size or contrast of the text recognition reads).
@@ -79,10 +81,14 @@ def find_dot(path, colour):
     return None
 
 
-def find_text(path, word, box=None, exact=False):
+def find_text(path, word, box=None, exact=False, inside=False):
     for _attempt, tokens in read_words(path, box):
         for text, x, y in tokens:
-            if text == word if exact else text.startswith(word):
+            # "contains" skips addresses (smb://user@server/...), which
+            # the Network view shows below each name.
+            if inside and ("/" in text or "@" in text):
+                continue
+            if text == word if exact else word in text if inside else text.startswith(word):
                 return x, y
     return None
 
@@ -222,7 +228,8 @@ def main():
     if command in ("count", "count-exact"):
         print(count_text(path, what, box, exact=command == "count-exact"))
         return 0
-    found = find_dot(path, what) if command == "dot" else find_text(path, what, box, exact=command == "exact")
+    found = find_dot(path, what) if command == "dot" else find_text(path, what, box, exact=command == "exact",
+                                                                         inside=command == "contains")
     if found is None:
         return 1
     print(*found)

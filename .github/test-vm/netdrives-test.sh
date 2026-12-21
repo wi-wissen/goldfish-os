@@ -151,17 +151,17 @@ nd_expect_places() { # file name...
 }
 # Fails if a screenshot shows a mount as gvfs names it ("max.muster$ auf
 # schulserver", "max.muster auf schulserver:8088"): neither the word "auf"
-# nor a word that starts with "schulse" (the end of a long name may be
-# cut off).
+# nor a word with "schulse" or "ulserv" in it (a long name is cut in the
+# middle, "max.mus… hulserver").
 nd_no_gvfs_names() { # screenshot [left top right bottom]
-    if python3 "$here/netdrives-tool.py" exact "$artifacts/$1" auf "${@:2}" > /dev/null ||
-        python3 "$here/netdrives-tool.py" text "$artifacts/$1" schulse "${@:2}" > /dev/null; then
+    if nd_gvfs_names_shown "$@"; then
         fail "$1 shows a drive as gvfs names it (… auf schulserver)"
     fi
 }
-nd_gvfs_names_shown() { # screenshot: the control for nd_no_gvfs_names
-    python3 "$here/netdrives-tool.py" exact "$artifacts/$1" auf > /dev/null ||
-        python3 "$here/netdrives-tool.py" text "$artifacts/$1" schulse > /dev/null
+nd_gvfs_names_shown() { # screenshot [left top right bottom]: the control for nd_no_gvfs_names
+    python3 "$here/netdrives-tool.py" exact "$artifacts/$1" auf "${@:2}" > /dev/null ||
+        python3 "$here/netdrives-tool.py" contains "$artifacts/$1" schulse "${@:2}" > /dev/null ||
+        python3 "$here/netdrives-tool.py" contains "$artifacts/$1" ulserv "${@:2}" > /dev/null
 }
 nd_count() { # word screenshot [left top right bottom]
     python3 "$here/netdrives-tool.py" count "$artifacts/$2" "$1" "${@:3}"
