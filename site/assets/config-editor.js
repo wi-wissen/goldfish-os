@@ -49,7 +49,7 @@ var GoldfishEditor = (function () {
       // device
       deviceNote: "For one device only: a stick with device.json installs every device under the same name.",
       room: "Room", roomHint: "Letters a–z and digits, for example r204. The device is named <room>-<number>.",
-      updates: "Update channel", updatesHint: "stable, testing or a fixed version such as 2026.12.20.1. Empty: stable. A device paired with a school server follows the server's channel.",
+      updates: "Update channel", updatesHint: "stable, testing or a fixed version such as 2026.12.20.1. Empty: the stick's channel, stable or, on the stick of a pre-release, testing. A device paired with a school server follows the server's channel.",
       number: "Number", numberHint: "Letters a–z and digits, for example 07.",
       // network
       useWifi: "Connect to a Wi-Fi network", ssid: "Network name (SSID)", ssidHint: "At most 32 bytes.",
@@ -144,7 +144,7 @@ var GoldfishEditor = (function () {
       remove: "Entfernen",
       deviceNote: "Nur für ein einzelnes Gerät: Ein Stick mit device.json installiert jedes Gerät unter demselben Namen.",
       room: "Raum", roomHint: "Buchstaben a–z und Ziffern, zum Beispiel r204. Das Gerät heißt <Raum>-<Nummer>.",
-      updates: "Update-Kanal", updatesHint: "stable (Stabil), testing (Test) oder eine feste Version wie 2026.12.20.1. Leer: stable. Ein mit dem Schulserver verbundenes Gerät folgt dem Kanal des Servers.",
+      updates: "Update-Kanal", updatesHint: "stable (Stabil), testing (Test) oder eine feste Version wie 2026.12.20.1. Leer: der Kanal des Sticks, stable oder beim Stick einer Vorabversion testing. Ein mit dem Schulserver verbundenes Gerät folgt dem Kanal des Servers.",
       number: "Nummer", numberHint: "Buchstaben a–z und Ziffern, zum Beispiel 07.",
       useWifi: "Mit einem WLAN verbinden", ssid: "Netzname (SSID)", ssidHint: "Höchstens 32 Byte.",
       hidden: "Verstecktes Netz (zeigt seinen Namen nicht)",
