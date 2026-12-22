@@ -101,9 +101,9 @@ PAGE = {
                         "<p>Im selben Menü: <em>Darstellung</em>. Dort wählst du Hell oder Dunkel, die Akzentfarbe, den Hintergrund, das Tempo von Maus und Touchpad und die Anordnung: Taskleiste oder Dock.</p>\n<p>Die Wahl gilt sofort und an jedem Gerät, an dem du dich anmeldest. Nach <em>Abmelden</em> oder einem Neustart gilt wieder die Einstellung des Geräts.</p>\n<p>Die Wahl liegt als Datei <code>.goldfish.json</code> in deinem eigenen Ordner. Sie wird mit deinen Dateien gesichert. Ist der Server voll, gilt eine Änderung nur bis zum Abmelden.</p>",
                         "<p>In the same menu: <em>Darstellung</em> (appearance). There you choose light or dark, the accent colour, the background, the speed of mouse and touchpad and the layout: Taskleiste (taskbar) or Dock.</p>\n<p>The choice applies at once and on every device where you sign in. After <em>Abmelden</em> (sign out) or a restart the device's settings apply again.</p>\n<p>The choice is kept as the file <code>.goldfish.json</code> in your own folder. It is backed up with your files. When the server is full, a change only lasts until you sign out.</p>"),
                     "shots": [{
-                        "img": "appearance", "src": "meine-dateien-darstellung", "crop": [642, 58, 636, 916], "narrow": True,
-                        "alt": ("Das Fenster Darstellung: Stil mit den Vorschauen Hell und Dunkel, neun runde Akzentfarben, acht Hintergrundbilder, darunter Mausgeschwindigkeit und Touchpad-Geschwindigkeit als Schieberegler.",
-                                "The window Darstellung: Stil (style) with the previews Hell and Dunkel, nine round accent colours, eight background pictures, below them mouse and touchpad speed as sliders."),
+                        "img": "appearance", "src": "darstellung-fenster", "crop": [642, 18, 636, 996], "narrow": True,
+                        "alt": ("Das Fenster Darstellung im hellen Stil: Stil mit den Vorschauen Hell und Dunkel, Anordnung mit Taskleiste und Dock, neun runde Akzentfarben und acht Hintergrundbilder; darunter, zum Scrollen, die Geschwindigkeit von Maus und Touchpad.",
+                                "The window Darstellung in the light style: Stil (style) with the previews Hell and Dunkel, Anordnung (layout) with Taskleiste and Dock, nine round accent colours and eight background pictures; below them, by scrolling, the speed of mouse and touchpad."),
                         "caption": ("Das Fenster <em>Darstellung</em>.", "The window <em>Darstellung</em>."),
                     }],
                 },
