@@ -1,5 +1,7 @@
 # Publishes the project website in site/ to GitHub Pages.
-# The site is plain HTML and CSS; there is no build step.
+# The site is plain HTML and CSS; the only build step writes the newest
+# releases into the install pages (build/site-releases.py). A release of
+# build-stick.yml therefore starts this workflow at its end.
 # Requires Settings -> Pages -> Source: "GitHub Actions".
 name: Deploy site
 
@@ -17,6 +19,7 @@ on:
       - "build/check-config-editor.py"
       - "build/check-site-editor.js"
       - "build/check-site-links.py"
+      - "build/site-releases.py"
       - "build/config-editor.html.in"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
@@ -48,6 +51,15 @@ jobs:
       # lists; do not publish it when they disagree.
       - name: Check the configuration page
         run: python3 -B build/check-config-docs.py
+
+      # Asks the GitHub API for the releases; without an answer nothing is
+      # published. Before the link check, so that the filled pages are checked.
+      - name: Write the newest releases into the install pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B build/site-releases.py --check
+          python3 -B build/site-releases.py
 
       # Every relative link and anchor of the handwritten and generated pages
       # must point to a file and id that exist.

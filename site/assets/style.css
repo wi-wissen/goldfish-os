@@ -1261,6 +1261,54 @@ section[id] {
   white-space: nowrap;
 }
 
+/* The newest releases (build/site-releases.py): stable large, a pre-release
+   smaller below it. */
+.release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 0.75rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+
+.release h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.release p {
+  color: var(--muted);
+}
+
+.release-pre {
+  padding-block: 0.7rem;
+  background: none;
+  border: 1px solid var(--line);
+}
+
+.release-pre h4 {
+  font-size: 1.05rem;
+}
+
+.release-pre p {
+  font-size: 0.95rem;
+}
+
+.release-pre .button {
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+}
+
+.release + p {
+  margin-top: 1.25rem;
+}
+
 .install-steps p:last-child,
 .install-steps ul:last-child {
   margin-bottom: 0;
