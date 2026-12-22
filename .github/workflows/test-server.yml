@@ -123,7 +123,7 @@ jobs:
 
       - name: Release of the update channels in a local registry
         # .github/promote-image.sh as the build's "Release as testing" and
-        # the workflow "Release as stable" use it, on the overlay image in a
+        # a stable release of build-stick.yml use it, on the overlay image in a
         # local registry; the real registry is never touched.
         if: matrix.test == 'secrets'
         run: |

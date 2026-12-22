@@ -4,9 +4,8 @@
 #
 # Runs on every push to main and when started by hand (Actions tab, "Run
 # workflow"). A push that only changes the website (site/), the documentation
-# (docs/), README.md, the VM test, the installer stick (installer/, its
-# workflow and test) or the workflow "Release as stable" does not build a
-# new image; a manual run
+# (docs/), README.md, the VM test or the installer stick (installer/, its
+# workflow and test) does not build a new image; a manual run
 # always builds. There is no scheduled build.
 #
 # Each build gets the version YYYY.MM.DD.N (UTC date, N counts the builds of
@@ -21,9 +20,9 @@
 # names a tested image; the version list of Device setup offers a version
 # only if its :build-<version> exists too (goldfish_update.py), which leaves
 # out the version tags that untested builds got before this order.
-# The update channel "Stabil" follows :latest. Only the manual workflow
-# "Release as stable" (release-stable.yml) moves :stable and :latest, to the
-# image :testing points to; nothing is rebuilt.
+# The update channel "Stabil" follows :latest. Only a stable release
+# of the installer stick (build-stick.yml, started by hand with the version
+# tested on real hardware) moves :stable and :latest; nothing is rebuilt.
 #
 # A manual run on another branch builds and lints the image but does not
 # push it. Nothing is pushed or released if main has meanwhile received a
@@ -48,7 +47,6 @@ on:
       - "installer/**"
       - ".github/test-stick/**"
       - ".github/workflows/build-stick.yml"
-      - ".github/workflows/release-stable.yml"
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.
@@ -276,5 +274,5 @@ jobs:
             echo "### Released as testing"
             echo
             echo "- \`${IMAGE_BUILD%:*}:${VERSION}\` and \`:testing\` now point to \`${IMAGE_BUILD}\`"
-            echo "- Devices on the channel Stabil (\`:latest\`) get it after \"Release as stable\"."
+            echo "- Devices on the channel Stabil (\`:latest\`) get it with a stable release (Build installer stick)."
           } >> "$GITHUB_STEP_SUMMARY"
