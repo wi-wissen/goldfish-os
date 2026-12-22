@@ -41,6 +41,7 @@ on:
       - "site/**"
       - "docs/**"
       - "README.md"
+      - "CLAUDE.md"
       - ".github/test-vm/**"
       - ".github/workflows/test-vm.yml"
       - ".github/workflows/test-server.yml"

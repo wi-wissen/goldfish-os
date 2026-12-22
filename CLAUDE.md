@@ -22,6 +22,8 @@ before doing anything else; it is the source of truth for scope and behaviour.
 ## What is already here
 
 - `docs/SPEC.md`: the specification.
+- `docs/STATUS.md`: where the project stands, what is open, and how the maintainer wants
+  the work done. Read it first in a new session; all stages are implemented.
 - `branding/`: the logo (colour, dark, single colour, horizontal lockup, favicons).
   Colours: orange #F5821F, amber #FFB000, navy #1B2B4B, light #F2F4F8.
 
