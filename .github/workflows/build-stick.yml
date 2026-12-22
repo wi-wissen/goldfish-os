@@ -37,7 +37,7 @@
 #                image :testing points to at that moment (by digest), and
 #                their devices follow the channel "testing".
 #   Stable       a tag without suffix (v3.1), only as a manual run on main
-#                with the version tested on real hardware as "Image
+#                with the version to release as "Image
 #                version". The sticks hold that version, and their devices
 #                follow the channel "stable". Before the release is
 #                published, the image gets the tags :stable and :latest
@@ -64,7 +64,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Image version, for example 2026.12.22.1. Required for a stable release (the version tested on real hardware); empty for a pre-release (it takes :testing). Without a release, empty means :latest
+        description: Image version, for example 2026.12.22.1. Required for a stable release (the version the maintainer tested); empty for a pre-release (it takes :testing). Without a release, empty means :latest
         type: string
         required: false
       release_tag:
@@ -126,11 +126,11 @@ jobs:
           elif [[ $RELEASE_TAG =~ ^v[0-9]+(\.[0-9]+)*$ ]]; then
             kind=stable
             if [ "$GITHUB_REF" != refs/heads/main ]; then
-              echo "::error::${RELEASE_TAG} is a stable release (no -alpha, -beta or -rc). Start it by hand: Actions, \"Build installer stick\", \"Run workflow\" on main, with this release tag and the image version tested on real hardware."
+              echo "::error::${RELEASE_TAG} is a stable release (no -alpha, -beta or -rc). Start it by hand: Actions, \"Build installer stick\", \"Run workflow\" on main, with this release tag and the image version to release."
               exit 1
             fi
             if ! [[ $INPUT_VERSION =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$ ]]; then
-              echo "::error::The stable release ${RELEASE_TAG} needs the image version tested on real hardware, for example 2026.12.22.1, not '${INPUT_VERSION}'."
+              echo "::error::The stable release ${RELEASE_TAG} needs the image version to release, for example 2026.12.22.1, not '${INPUT_VERSION}'."
               exit 1
             fi
           else
@@ -541,8 +541,8 @@ jobs:
             channel="Devices installed from these sticks follow the channel *Test* (\`${IMAGE}:testing\`): they get every new version that passed the tests in virtual machines."
             tested="This version has been tested in virtual machines only"
           else
-            channel="Devices installed from these sticks follow the channel *Stabil* (\`${IMAGE}:latest\`): they get a new version once it has been tested on real hardware."
-            tested="The image has been tested on real hardware. The automatic tests run in virtual machines"
+            channel="Devices installed from these sticks follow the channel *Stabil* (\`${IMAGE}:latest\`): they get a new version once it has been released as stable."
+            tested="This version has been released as stable. The automatic tests run in virtual machines"
           fi
           {
             if [ "$RELEASE_KIND" = prerelease ]; then

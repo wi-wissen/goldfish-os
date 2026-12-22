@@ -17,8 +17,8 @@ PAGE = {
             "cards": [
                 {
                     "title": ("Stabil", "Stable"),
-                    "text": ("<p>Versionen, die an echten Rechnern getestet sind. Die Voreinstellung beim stabilen Stick.</p>",
-                             "<p>Versions that were tested on real computers. The default of the stable stick.</p>"),
+                    "text": ("<p>Versionen, die als stabil freigegeben sind. Die Voreinstellung beim stabilen Stick.</p>",
+                             "<p>Versions that were released as stable. The default of the stable stick.</p>"),
                 },
                 {
                     "title": ("Test", "Test"),

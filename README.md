@@ -772,7 +772,7 @@ Each device follows one channel:
 | Channel | Device setup | Tag | Gets | Default on devices installed from |
 | --- | --- | --- | --- | --- |
 | `testing` | *Test* | `:testing` | every version that passed the VM test, automatically | the stick of a pre-release: tag with `-alpha`, `-beta` or `-rc`, for example `v3.1-beta1` |
-| `stable` | *Stabil* | `:latest` | a version tested on real hardware, once the maintainer releases it by hand | the stick of a stable release: tag without suffix, for example `v3.1` |
+| `stable` | *Stabil* | `:latest` | a version the maintainer released as stable, by hand, after trying it on real hardware | the stick of a stable release: tag without suffix, for example `v3.1` |
 | a version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | nothing new: it stays on that version | |
 
 The version number does not say the channel: the same version is first on *Test* and

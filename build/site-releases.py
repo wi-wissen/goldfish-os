@@ -39,13 +39,13 @@ STAGES = ("alpha", "beta", "rc", None)
 
 PAGES = {
     "install/index.html": {
-        "stable": ("Stable", "Tested on real computers."),
+        "stable": ("Stable", "Released for use in schools."),
         "pre": ("Pre-release", "New features, tested in virtual machines only."),
         "no_stable": "There is no stable release yet.",
         "download": "Download {tag}",
     },
     "de/install/index.html": {
-        "stable": ("Stabil", "An echten Rechnern getestet."),
+        "stable": ("Stabil", "Für den Einsatz in der Schule freigegeben."),
         "pre": ("Vorabversion", "Neue Funktionen, nur in virtuellen Maschinen getestet."),
         "no_stable": "Eine stabile Version gibt es noch nicht.",
         "download": "{tag} herunterladen",
