@@ -277,6 +277,24 @@ def test_config():
         check(code == 0 and out.splitlines() == ["204", "lab"],
               f"config: rooms lists the rooms of rooms.json in lower case, a room with an unknown key included ({out!r})")
         check(run_config("rooms", tmp)[1] == "", "config: rooms prints nothing without rooms.json")
+
+        # The channel of a pre-release stick (build-stick.sh, image.env).
+        run_config("default", target, "device", "updates", stdin="testing")
+        check(run_config("get", target, "device", "updates")[1] == "testing" and
+              run_config("get", target, "device", "room")[1] == "204" and run_config("check-final", target)[0] == 0,
+              "config: default adds \"updates\": \"testing\" to a device.json without it and keeps the rest")
+        for channel in ("stable", "2026.12.20.1"):
+            run_config("set", target, "device", "updates", stdin=channel)
+            run_config("default", target, "device", "updates", stdin="testing")
+            check(run_config("get", target, "device", "updates")[1] == channel,
+                  f"config: default leaves \"updates\": \"{channel}\" of the stick alone")
+        os.remove(os.path.join(target, "device.json"))
+        run_config("default", target, "device", "updates", stdin="testing")
+        run_config("set", target, "device", "room", stdin="vr1")
+        run_config("set", target, "device", "number", stdin="03")
+        check(run_config("get", target, "device", "updates")[1] == "testing" and
+              run_config("check-final", target)[0] == 0,
+              "config: without device.json on the stick, default and the installer's answers make a valid one")
         os.remove(os.path.join(target, "device.json"))
         code, out = run_config("check-final", target)
         check(code == 1 and "device.json" in out, "config: check-final refuses a package without device.json")
