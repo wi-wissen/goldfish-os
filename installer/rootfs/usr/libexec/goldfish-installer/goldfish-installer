@@ -20,7 +20,8 @@
 #      cancels.
 #   4. Network install only: connects (cable, otherwise the Wi-Fi from
 #      network.json), sets the clock (NTP), asks the registry which
-#      version :latest is and checks the registry's hosts (HTTPS with
+#      version :latest is (:testing for a device on the channel "testing",
+#      see 7) and checks the registry's hosts (HTTPS with
 #      certificate checks); if one fails, it stops before erasing anything.
 #      Both ways, the image must read the configuration files (its label
 #      CONFIG_LABEL, see image_reads_config); an older image is refused
@@ -36,7 +37,9 @@
 #      network stick (goldfish-netinstaller-*.img) holds no image and only
 #      installs from the registry; forced to install from the stick, it stops
 #      with a message before anything is changed.
-#   7. Leaves the package (device.json with the room and number, admin.json
+#   7. Leaves the package (device.json with the room and number and, from the
+#      stick of a pre-release, "updates": "testing" unless the stick's
+#      device.json sets "updates" itself; admin.json
 #      and network.json with the passwords) in /var/lib/goldfish/setup/ on the new system; its
 #      first boot applies it (goldfish-firstboot-setup.service).
 #   8. Restarts: install from the stick as soon as the stick is removed,
@@ -521,7 +524,7 @@ sync_clock() {
 
 # Connects: by cable if one is plugged in, otherwise with the Wi-Fi from
 # network.json (with its password). Then sets the clock and asks the registry for the digest and
-# version of :latest. Sets clock_problem=true if the registry's certificate
+# version of IMAGE:image_tag. Sets clock_problem=true if the registry's certificate
 # was refused because of the date.
 connect_and_resolve() {
     local ssid password hidden i answer
@@ -568,9 +571,9 @@ connect_and_resolve() {
     for i in $(seq 5); do
         if answer=$(skopeo inspect --retry-times 2 \
             --format "{{.Digest}}|{{index .Labels \"org.opencontainers.image.version\"}}|{{index .Labels \"${CONFIG_LABEL}\"}}" \
-            "docker://${image}:latest" 2>> "$logfile"); then
+            "docker://${image}:${image_tag}" 2>> "$logfile"); then
             IFS='|' read -r image_digest image_version image_config_version <<< "$answer"
-            log "registry: ${image}:latest is ${image_version} (${image_digest}), configuration version ${image_config_version:-none}"
+            log "registry: ${image}:${image_tag} is ${image_version} (${image_digest}), configuration version ${image_config_version:-none}"
             return 0
         fi
         if tail -n 20 "$logfile" | grep -q 'certificate has expired or is not yet valid'; then
@@ -732,7 +735,7 @@ payload_dir() {
 }
 
 run_bootc_install() {
-    local args=(install to-disk --wipe --filesystem xfs --target-imgref "${image}:latest") extra
+    local args=(install to-disk --wipe --filesystem xfs --target-imgref "${image}:${image_tag}") extra
     # goldfish.karg=ARG (repeatable): a kernel argument for the installed
     # system, for example for unusual hardware or a serial console.
     for extra in $(karg goldfish.karg); do
@@ -740,7 +743,7 @@ run_bootc_install() {
     done
     if [ "$source_kind" = network ]; then
         # The digest checked before, so that the installed version is the one
-        # in the inventory even if :latest moves meanwhile.
+        # in the inventory even if the tag moves meanwhile.
         args+=(--source-imgref "docker://${image}@${image_digest}")
     else
         # The image on the stick, as an OCI directory. There is no network:
@@ -797,11 +800,14 @@ fi
 if [ -z "$source_kind" ]; then
     if $stick_has_image || ! mountpoint -q "$payload_mnt"; then source_kind=stick; else source_kind=network; fi
 fi
+# The update channel the stick is for (build-stick.sh): "testing" on the stick
+# of a pre-release, otherwise "stable".
+stick_channel=$(env_get "$payload_mnt/image.env" CHANNEL)
 if [ "$source_kind" = network ]; then
     # The stick is pulled during the installation: do not keep it mounted.
     umount "$payload_mnt" 2> /dev/null || true
 fi
-log "STATE start: source=${source_kind}, image=${image}, stick=${stick_disk:-?}, stick has the image: ${stick_has_image}, Secure Boot $(secure_boot_state)"
+log "STATE start: source=${source_kind}, image=${image}, stick=${stick_disk:-?}, stick has the image: ${stick_has_image}, channel ${stick_channel:-?}, Secure Boot $(secure_boot_state)"
 header
 
 [ -n "$stick_disk" ] || fail "$(t "The stick was not found." "Der Stick wurde nicht gefunden.")"
@@ -836,6 +842,16 @@ if ! valid_name_part "$room" || ! valid_name_part "$number"; then
     number=$(cfg get device number)
     [ -n "$room" ] && log "device.json on the stick names the device ${room}-${number}"
 fi
+# A device from the stick of a pre-release follows the channel "testing",
+# unless device.json on the stick sets "updates" itself. The tag of the
+# channel is what a network installation installs, and what bootc follows.
+if [ "$stick_channel" = testing ]; then
+    printf testing | cfg default device updates
+fi
+image_tag=latest
+[ "$(cfg get device updates)" = testing ] && image_tag=testing
+log "update channel: $(cfg get device updates | grep . || echo stable), installs and follows ${image}:${image_tag}"
+
 unattended=false
 if valid_name_part "$room" && valid_name_part "$number"; then
     unattended=true

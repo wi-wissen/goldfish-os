@@ -474,15 +474,15 @@ The previous version stays on the disk and can be chosen in the boot menu. bootc
 
 | Channel | In *Device setup* | Tag | Moved by |
 | --- | --- | --- | --- |
-| `stable` | *Stabil* | `:latest`, the same image as `:stable` | the manual workflow *Release as stable*, which gives the image `:testing` points to (by digest, after checking the version the maintainer tested) the tags `:stable` and `:latest` |
+| `stable` | *Stabil* | `:latest`, the same image as `:stable` | a stable release of the installer stick: started by hand by the maintainer with the version tested on real hardware, it gives that image (by digest) the tags `:stable` and `:latest` |
 | `testing` | *Test* | `:testing` | every build on `main` that passed the VM test |
 | a fixed version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | never |
 
-- **Without a school server** the channel is `"updates"` in `device.json` (default `stable`), set on the stick or by the admin in *Device setup*, page *Gerät*, group *Updates*: combo row *Kanal* and, only for *Feste Version*, combo row *Version* with the 20 newest tested versions of the registry, newest first (version tags that have a `:build-<version>` too; this leaves out version tags that builds got before their test until 20 December 2026).
+- **Without a school server** the channel is `"updates"` in `device.json` (default: the channel of the stick, see below), set on the stick or by the admin in *Device setup*, page *Gerät*, group *Updates*: combo row *Kanal* and, only for *Feste Version*, combo row *Version* with the 20 newest tested versions of the registry, newest first (version tags that have a `:build-<version>` too; this leaves out version tags that builds got before their test until 20 December 2026).
 - **With a school server** the channel is set only on the server: in *Device setup* on the server, page *Server*, group *Updates* (one channel for the school) and *Räume mit anderem Kanal* (rooms, by the room part of the device name, that follow another channel). Kept in `/var/lib/goldfish-server/settings.json` and in its backup. A paired device gets the channel of its room in the answer to its report, which runs before every update check; on the page *Gerät* it shows the group *Updates* read-only, with no override per device. The page *Geräte* of the app *Schulserver* shows version and channel of each device.
 - **On the device** `goldfish-update` follows the channel's tag: when the tag differs from the one bootc follows, with `bootc switch` (also to an older version), otherwise with `bootc upgrade`, which on a version tag finds nothing new.
 - **Caches** serve every tag their devices ask for; zot checks a tag against the registry at each request and keeps tags pulled in the last 30 days.
-- Until the first *Release as stable*, `:latest` stays where the last build before this change put it, so devices following it keep working.
+- **The stick decides the first channel** (*maintainer's decision of 22 December 2026*): a release tag with `-alpha`, `-beta` or `-rc` is a pre-release, its sticks hold the image of `:testing`, and devices installed from them follow `testing`. A release tag without suffix is a stable release, made only by hand with the version tested on real hardware, and its devices follow `stable`. An `updates` in the stick's `device.json` wins over both.
 
 ### Seeing the version
 

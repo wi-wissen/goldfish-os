@@ -575,20 +575,23 @@ Everything a school changes is in `config/`; the rest stays generic.
 3. Change apps, desktop, Firefox and home template in `config/` (details in
    [Changing config/](#changing-config)).
 4. Push to `main`. The workflow *Build image* builds the image, tests it in a VM and
-   only then moves `:testing`; run the workflow *Release as stable* to move `:stable`
-   and `:latest` to it (see [Update channels](#update-channels)). After the first build, make the package public (package
+   only then moves `:testing` (see [Update channels](#update-channels)). After the first build, make the package public (package
    settings on GitHub, "Change visibility"), so that devices can download it without
    logging in.
-5. Make installer sticks with a release: push a tag (`git tag v1.0 && git push origin
-   v1.0`) or run the workflow *Build installer stick* by hand with a release tag. It
-   builds both sticks from the image that `:latest` is at that moment, tests them in
-   VMs and only then publishes a GitHub release with the files and `SHA256SUMS`. A tag
-   containing `-rc`, `-beta` or `-alpha` becomes a pre-release. The release notes link to this project's
-   website; change `installer/release-notes.md` if that does not suit you.
+5. Make installer sticks with a release: in the Actions tab run the workflow *Build
+   installer stick* on `main` with a release tag. It builds both sticks, tests them in
+   VMs and only then publishes a GitHub release with the files and `SHA256SUMS`.
+   - Pre-release: a tag with `-alpha`, `-beta` or `-rc`, for example `v3.1-beta1`
+     (pushing such a tag does the same). Leave the image version empty.
+   - Stable release: a tag without suffix, for example `v3.1`, and the image version you
+     tested on real hardware, for example `2026.12.22.1`. It also moves `:stable` and
+     `:latest` to that version.
 
-Installed devices follow `:latest` of `IMAGE` (the channel *Stabil*), so they get a
-change once you released it as stable; devices on the channel *Test* get every change
-that passed the VM test. A new stick is needed only for new installations.
+   The release notes link to this project's website; change `installer/release-notes.md`
+   if that does not suit you.
+
+Devices on the channel *Test* get every change that passed the VM test; devices on
+*Stabil* get it with your next stable release. A new stick is needed only for new installations.
 
 ## Troubleshooting
 
@@ -766,24 +769,23 @@ and reads that list from the workflow file.
 
 Each device follows one channel:
 
-| Channel | Device setup | Tag | Gets |
-| --- | --- | --- | --- |
-| `stable` | *Stabil* | `:latest` | a version once the maintainer released it as stable |
-| `testing` | *Test* | `:testing` | every version that passed the VM test |
-| a version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | nothing new: it stays on that version |
+| Channel | Device setup | Tag | Gets | Default on devices installed from |
+| --- | --- | --- | --- | --- |
+| `testing` | *Test* | `:testing` | every version that passed the VM test, automatically | the stick of a pre-release: tag with `-alpha`, `-beta` or `-rc`, for example `v3.1-beta1` |
+| `stable` | *Stabil* | `:latest` | a version tested on real hardware, once the maintainer releases it by hand | the stick of a stable release: tag without suffix, for example `v3.1` |
+| a version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | nothing new: it stays on that version | |
 
-*Release as stable* ([`release-stable.yml`](.github/workflows/release-stable.yml)) is
-started by hand in the Actions tab with the version that `:testing` points to (Device
-Info of a device on *Test* shows it). It gives exactly that image, by its digest, the
-tags `:stable` and `:latest` ([`.github/promote-image.sh`](.github/promote-image.sh),
-`skopeo copy --preserve-digests`); nothing is rebuilt. If `:testing` has moved to
-another version meanwhile, it releases nothing. Until the first run, `:latest` stays
-where the last build before the channels put it.
+The version number does not say the channel: the same version is first on *Test* and
+later, unchanged, on *Stabil*. Only a stable release moves `:stable` and `:latest`: the
+workflow [`build-stick`](.github/workflows/build-stick.yml), started by hand with the
+release tag and the tested version (Device Info shows it), gives exactly that image, by
+its digest, both tags ([`.github/promote-image.sh`](.github/promote-image.sh)); nothing is
+rebuilt.
 
 Where the channel is set:
 
-- **Without a school server:** `updates` in [device.json](#devicejson) (default
-  `stable`), or *Device setup* → *Gerät* → *Updates*: *Kanal* (*Stabil*, *Test*,
+- **Without a school server:** `updates` in [device.json](#devicejson) (default: the
+  channel of the stick the device was installed from), or *Device setup* → *Gerät* → *Updates*: *Kanal* (*Stabil*, *Test*,
   *Feste Version*) and, for a fixed version, *Version*, which lists the 20 newest tested
   versions of the registry (version tags with a `:build-<version>` beside them).
 - **With a school server:** only on the server, in *Device setup* → *Server* →
@@ -1044,7 +1046,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
-| `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"` |
+| `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"`; from the stick of a pre-release `"testing"` |
 
 <!-- example: device.json -->
 ```json
@@ -1455,23 +1457,27 @@ and with the same `GOLDFISH` drive and questions:
 virtual machines: the full stick installs from the stick, unattended; the network stick
 installs over the network with the stick pulled after the questions, it refuses a
 forced installation from the stick, and it stops before erasing anything when the
-registry's host answers with an untrusted certificate (mode `blocked`). It runs when started by hand (optionally with an
+registry's host answers with an untrusted certificate (mode `blocked`); a stick marked
+for the channel *Test* installs `:testing` (modes `network-testing` and `tpm`). It runs when started by hand (optionally with an
 image version; empty means the version of `:latest`) and when the installer changes,
 not after every image build: installed devices update themselves.
 
-Releases: a pushed tag `v*` (or a manual run with the input `release_tag`) builds both
-sticks from the image that `:latest` points to at that moment, resolved to its digest,
-so that both sticks carry the same image; the version and digest are in the sticks'
-`image.env` (the digest on the full stick, which holds the image) and in the release
-notes. Only when all stick tests have passed
-does the job `release` (the only job with `contents: write`) check the files (the
+Releases: a tag with `-alpha`, `-beta` or `-rc` (pushed, or the input `release_tag` of a
+manual run) makes a pre-release from the image `:testing` points to at that moment; a tag
+without suffix makes the stable release from the input `version`, only by hand on `main`
+(see [Update channels](#update-channels)). The image is resolved to its digest, so that
+both sticks carry the same one; the version, the digest (on the full stick, which holds
+the image) and the channel are in the sticks' `image.env`, the version and digest also in
+the release notes. Only when all stick tests have passed
+does the job `release` (the only job with write access) check the files (the
 `SHA256SUMS` of both builds, each file below 2 GiB, the checksums), create a draft
 release from [`installer/release-notes.md`](installer/release-notes.md), upload
 `goldfish-netinstaller-<version>.img.xz`, the parts `goldfish-installer-<version>.img.xz.001`,
 `.002` and `SHA256SUMS`, download every uploaded file again and compare it with
-`SHA256SUMS`, and then publish it. A tag containing `-rc`, `-beta` or `-alpha` becomes a pre-release; others
-become the latest release. With `dry_run` the draft is checked and deleted again. A
-release for a tag that already has one fails instead of replacing it.
+`SHA256SUMS`, move `:stable` and `:latest` (stable release only), publish it and deploy
+the website again, whose install page names the newest releases
+([`build/site-releases.py`](build/site-releases.py)). With `dry_run` the draft is checked
+and deleted again, and no tag moves. A release for a tag that already has one fails instead of replacing it.
 
 Both sticks have a GPT partition table and boot on x86-64 UEFI, also with Secure Boot
 (Fedora's signed shim, GRUB and kernel):
@@ -1516,7 +1522,8 @@ installs with `bootc install to-disk`:
 4. *Install over the network* only: it connects by cable, or without a cable with the
    Wi-Fi from `network.json`, sets the clock from the internet (`chronyd -q`, at most
    about 20 seconds; NTP blocked in the network only means the firmware's clock is
-   used), and asks the registry which version `IMAGE:latest` is. If the registry's
+   used), and asks the registry which version the tag of its channel is
+   (`IMAGE:latest`, or `IMAGE:testing` for `"updates": "testing"`). If the registry's
    certificate is refused because the clock is wrong, the screen says so. Then it
    checks the registry's hosts and, also on *Install from this stick* if a cable is
    plugged in, the hosts of the app sources (see [School web filter](#school-web-filter)):
@@ -1536,10 +1543,11 @@ installs with `bootc install to-disk`:
    or the version from step 4 from the registry. The network stick has no image: if
    an installation from the stick is forced with the kernel argument
    `goldfish.source=stick`, it stops at the start with a message and changes nothing. Either way the device follows
-   `IMAGE:latest` from the registry afterwards, and the first update check downloads
+   the same tag from the registry afterwards, and the first update check downloads
    nothing if that is still the installed version.
-7. It leaves the configuration package (with `device.json` from the answers and the
-   passwords typed in) in `/var/lib/goldfish/setup/` for the first boot.
+7. It leaves the configuration package (with `device.json` from the answers, on the stick
+   of a pre-release with `"updates": "testing"` unless the stick's `device.json` sets
+   `updates` itself, and the passwords typed in) in `/var/lib/goldfish/setup/` for the first boot.
 8. *Install from this stick* restarts as soon as the stick is pulled (or on Enter);
    *Install over the network* restarts by itself.
 

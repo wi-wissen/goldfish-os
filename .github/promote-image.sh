@@ -10,7 +10,7 @@
 #   promote-image.sh [--expect-version VERSION] IMAGE:SOURCE TAG...
 #
 # Used by build-image.yml (a tested build becomes :testing) and
-# release-stable.yml ("Release as stable": :testing becomes :stable and
+# build-stick.yml (a stable release: the tested version becomes :stable and
 # :latest). --expect-version refuses to promote if the image's version
 # label is not VERSION (the version the maintainer tested). Prints the
 # version and the digest that were promoted. The registry login comes from

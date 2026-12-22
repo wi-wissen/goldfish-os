@@ -9,12 +9,15 @@
 #                                        system without the image; boot menu
 #                                        "Install over the network" only
 #
-#   installer/build-stick.sh IMAGE_REF OUTDIR
+#   installer/build-stick.sh IMAGE_REF OUTDIR [CHANNEL]
 #
 #   IMAGE_REF  the Goldfish OS image to put on the stick, with its version
 #              tag or digest, for example ghcr.io/wi-wissen/goldfish-os:2026.12.12.10
 #              or ghcr.io/wi-wissen/goldfish-os@sha256:...
 #   OUTDIR     where the .img files end up (and a work directory, OUTDIR/work)
+#   CHANNEL    the update channel of the devices installed from the sticks:
+#              stable (default) or testing (the sticks of a pre-release). An
+#              "updates" in device.json on the stick wins.
 #
 # Needs podman, skopeo, mksquashfs (squashfs-tools 4.6 or newer), mkfs.vfat
 # and mcopy (dosfstools, mtools), mkfs.ext4 (e2fsprogs) and sfdisk. Runs
@@ -37,8 +40,9 @@
 #                    partition type.
 set -euo pipefail
 
-if [ $# -ne 2 ]; then
-    echo "usage: $0 IMAGE_REF OUTDIR" >&2
+channel=${3:-stable}
+if [ $# -lt 2 ] || [ $# -gt 3 ] || { [ "$channel" != stable ] && [ "$channel" != testing ]; }; then
+    echo "usage: $0 IMAGE_REF OUTDIR [stable|testing]" >&2
     exit 2
 fi
 image_ref=$1
@@ -61,7 +65,7 @@ inspect=$(skopeo inspect "docker://${image_ref}")
 version=$(jq -r '.Labels["org.opencontainers.image.version"] // empty' <<< "$inspect")
 digest=$(jq -r '.Digest' <<< "$inspect")
 [ -n "$version" ] || { echo "${image_ref} has no version label" >&2; exit 1; }
-log "version ${version}, digest ${digest}"
+log "version ${version}, digest ${digest}, channel ${channel}"
 
 # --- The live system --------------------------------------------------------
 
@@ -149,7 +153,8 @@ mkdir -p "$work/payload-network/LiveOS"
 ln "$work/payload/LiveOS/squashfs.img" "$work/payload-network/LiveOS/squashfs.img"
 
 # image.env on each stick. The installer reads VARIANT: only the full stick
-# holds the image (oci/), whose digest DIGEST records.
+# holds the image (oci/), whose digest DIGEST records. CHANNEL is the update
+# channel its devices follow (see goldfish-installer).
 cat > "$work/payload/image.env" <<EOF
 # The installer stick (written by installer/build-stick.sh): full, with the
 # Goldfish OS image in oci/.
@@ -157,6 +162,7 @@ VARIANT=full
 IMAGE=${image_name,,}
 VERSION=${version}
 DIGEST=${digest}
+CHANNEL=${channel}
 EOF
 cat > "$work/payload-network/image.env" <<EOF
 # The installer stick (written by installer/build-stick.sh): network only,
@@ -164,6 +170,7 @@ cat > "$work/payload-network/image.env" <<EOF
 VARIANT=network
 IMAGE=${image_name,,}
 VERSION=${version}
+CHANNEL=${channel}
 EOF
 
 # --- Boot menu ------------------------------------------------------------------
@@ -281,6 +288,7 @@ assemble network "$work/payload-network" "$netimg"
 {
     echo "version=${version}"
     echo "digest=${digest}"
+    echo "channel=${channel}"
     echo "image=${img}"
     echo "netimage=${netimg}"
 } > "$out/stick.env"

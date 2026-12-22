@@ -28,6 +28,10 @@
 #               disk). The stick is pulled as soon as the installer says so;
 #               the image then comes from the registry (QEMU user network, by
 #               "cable").
+# MODE network-testing: MODE network with the stick marked for the update
+#               channel "testing" (CHANNEL in its image.env), as
+#               build-stick.sh marks the sticks of a pre-release: the image
+#               comes from IMAGE:testing. MODE tpm marks its stick the same way.
 # MODE refuse:  (network stick) its network entry changed to
 #               goldfish.source=stick, as if someone forced an installation
 #               from the stick: the installer must stop with its message
@@ -72,7 +76,9 @@
 # installer finished and the VM restarted from its disk without the stick;
 # hostname; schule logged in graphically; admin exists in wheel; first-boot
 # setup applied and removed its directory; the bootc image reference is
-# registry IMAGE:latest; goldfish-update did not have to switch. Stick mode:
+# registry IMAGE:latest, or IMAGE:testing with "updates": "testing" in
+# device.json from a stick for the channel "testing"; goldfish-update did not
+# have to switch. Stick mode:
 # the summary lists the stick's files; the installed wallpaper is the
 # stick's file (checksum) and the desktop shows it (colour in the
 # screenshot); the Wi-Fi connection is hidden and has the password; the files are in
@@ -125,11 +131,19 @@ fail() {
     exit 1
 }
 
+# The update channel the stick was built for, and the tag it stands for.
+stick_channel=$(sed -n 's/^channel=//p' "$(dirname "$stick_src")/stick.env")
+[ -n "$stick_channel" ] || fail "stick.env does not name the stick's channel"
+mark_testing=false
 # MODE tpm is MODE stick in a VM with a TPM 2.0 (swtpm).
 tpm=false
 if [ "$mode" = tpm ]; then
     tpm=true
     mode=stick
+    mark_testing=true
+elif [ "$mode" = network-testing ]; then
+    mode=network
+    mark_testing=true
 fi
 case "$mode" in
     stick) expected_name=r204-07 room=r204 number=07 ;;
@@ -209,9 +223,23 @@ offset() { # partition name -> byte offset
 goldfish_at="${stick}@@$(offset GOLDFISH)"
 esp_at="${stick}@@$(offset 'EFI system partition')"
 
+system_at="${stick}?offset=$(offset 'Goldfish installer')"
+debugfs -R "cat /image.env" "$system_at" > "$work/image.env"
+grep -q -x "CHANNEL=${stick_channel}" "$work/image.env" ||
+    fail "image.env on the stick does not name the channel ${stick_channel} of stick.env"
+if $mark_testing; then
+    log "marking the stick for the channel testing"
+    stick_channel=testing
+    sed -i 's/^CHANNEL=.*/CHANNEL=testing/' "$work/image.env"
+    printf 'rm image.env\nwrite %s image.env\n' "$work/image.env" | debugfs -w -f - "$system_at"
+    debugfs -R "cat /image.env" "$system_at" | grep -q -x 'CHANNEL=testing' || fail "the stick could not be marked for the channel testing"
+fi
+image_tag=latest
+[ "$stick_channel" = testing ] && image_tag=testing
+
 # The console font of the live system (FONT= in its /etc/vconsole.conf),
 # from the squashfs on the stick's installer partition, for screen-check.py.
-debugfs -R "dump -p /LiveOS/squashfs.img ${work}/live.squashfs" "${stick}?offset=$(offset 'Goldfish installer')"
+debugfs -R "dump -p /LiveOS/squashfs.img ${work}/live.squashfs" "$system_at"
 unsquashfs -no-progress -d "$work/live" "$work/live.squashfs" etc/vconsole.conf usr/lib/kbd/consolefonts \
     usr/share/goldfish > /dev/null
 rm "$work/live.squashfs"
@@ -652,7 +680,7 @@ if [ "$mode" = stick ] && [ -n "$untrusted_host" ]; then
 fi
 
 if [ "$mode" = network ]; then
-    # The network stick installs whatever :latest is. An image older than
+    # The network stick installs whatever the tag of its channel is. An image older than
     # version 2 cannot read the configuration files (it has no config-version
     # label): the installer must refuse it before erasing anything. Which
     # case applies is decided by the digest the installer logged, checked
@@ -662,13 +690,13 @@ if [ "$mode" = network ]; then
     # Any other stop: wait_for reports it.
     grep -a -q -E 'STATE (remove-stick-now|image-too-old)' "$artifacts/installer.log" ||
         wait_for 'STATE remove-stick-now' 1 "the message to remove the stick"
-    latest_digest=$(grep -a -o -E 'registry: [^ ]+:latest is [^ ]* \(sha256:[0-9a-f]{64}\)' "$artifacts/installer.log" |
-        tail -n 1 | grep -o -E 'sha256:[0-9a-f]{64}') || fail "the installer did not log the digest of :latest"
+    latest_digest=$(grep -a -o -E 'registry: [^ ]+:'"${image_tag}"' is [^ ]* \(sha256:[0-9a-f]{64}\)' "$artifacts/installer.log" |
+        tail -n 1 | grep -o -E 'sha256:[0-9a-f]{64}') || fail "the installer did not log the digest of :${image_tag}"
     latest_config=$(skopeo inspect --format '{{index .Labels "io.github.wi-wissen.goldfish-os.config-version"}}' \
         "docker://${image}@${latest_digest}")
-    echo ":latest (${latest_digest}) has config-version '${latest_config}'"
+    echo ":${image_tag} (${latest_digest}) has config-version '${latest_config}'"
     if grep -a -q 'STATE image-too-old' "$artifacts/installer.log"; then
-        [ -z "$latest_config" ] || fail "the installer refused :latest although it has config-version ${latest_config}"
+        [ -z "$latest_config" ] || fail "the installer refused :${image_tag} although it has config-version ${latest_config}"
         sleep 3
         screenshot 05-image-too-old.png
         if $german; then
@@ -685,12 +713,12 @@ if [ "$mode" = network ]; then
         grep -a -E 'STATE (remove-stick-now|installing)' "$artifacts/installer.log" &&
             fail "the installer went on with an image that cannot read the configuration files"
         [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
-        pass "network installation: :latest predates version 2 (no config-version label); the installer stopped after the summary with its message (05-image-too-old.png); the disk is untouched"
-        echo "::warning:::latest is an image before version 2: the network installation, the first boot and the checks of the installed system were not tested in this run"
+        pass "network installation: :${image_tag} predates version 2 (no config-version label); the installer stopped after the summary with its message (05-image-too-old.png); the disk is untouched"
+        echo "::warning:::${image_tag} is an image before version 2: the network installation, the first boot and the checks of the installed system were not tested in this run"
         echo "All checks passed (${mode}, image too old: refused)."
         exit 0
     fi
-    [ -n "$latest_config" ] || fail "the installer went on with :latest, which has no config-version label"
+    [ -n "$latest_config" ] || fail "the installer went on with :${image_tag}, which has no config-version label"
     sleep 1
     screenshot 05-remove-stick-now.png
     log "pulling the stick"
@@ -805,7 +833,7 @@ pass "schule's GNOME Shell did not crash (no core dump of gnome-shell for uid ${
 grep -q -E "Finished goldfish-firstboot-setup.service" "$clean" || fail "the first-boot setup did not finish"
 pass "the first-boot setup ran"
 if grep -E "goldfish-update\[[0-9]+\]:.*switching to registry" "$clean"; then
-    fail "goldfish-update had to switch: the installed system does not follow registry ${image}:latest"
+    fail "goldfish-update had to switch: the installed system does not follow registry ${image}:${image_tag}"
 fi
 grep -E "goldfish-update\[[0-9]+\]:" "$clean" | tail -n 5 || true
 
@@ -838,9 +866,16 @@ pass "the first-boot setup removed /var/lib/goldfish/setup"
 
 origin=$(sudo cat "$deploy".origin)
 echo "$origin"
-grep -q "^container-image-reference=ostree-unverified-registry:${image}:latest$" <<< "$origin" ||
-    fail "the bootc image reference is not registry ${image}:latest"
-pass "bootc image reference: registry ${image}:latest"
+grep -q "^container-image-reference=ostree-unverified-registry:${image}:${image_tag}$" <<< "$origin" ||
+    fail "the bootc image reference is not registry ${image}:${image_tag}"
+pass "bootc image reference: registry ${image}:${image_tag}"
+updates=$(sudo jq -r '.updates // "not set"' "$deploy/etc/goldfish/config/device.json")
+if [ "$stick_channel" = testing ]; then
+    [ "$updates" = testing ] || fail "device.json from a stick for the channel testing has \"updates\": ${updates}"
+else
+    [ "$updates" = "not set" ] || fail "device.json from a stick for the channel stable has \"updates\": ${updates}"
+fi
+pass "a stick for the channel ${stick_channel}: \"updates\" in the installed device.json is ${updates}"
 
 if [ "$mode" = stick ]; then
     config_dir=$deploy/etc/goldfish/config
@@ -929,8 +964,8 @@ if [ "$mode" = stick ]; then
     # The version of the image on the stick (written by build-stick.sh).
     expected_version=$(sed -n 's/^version=//p' "$(dirname "$stick_src")/stick.env")
 else
-    # The version :latest pointed to (the installer pins its digest).
-    expected_version=$(skopeo inspect "docker://${image}:latest" | jq -r '.Labels["org.opencontainers.image.version"]')
+    # The version the channel's tag pointed to (the installer pins its digest).
+    expected_version=$(skopeo inspect "docker://${image}:${image_tag}" | jq -r '.Labels["org.opencontainers.image.version"]')
 fi
 expected="${expected_name}${sep}${room}${sep}${number}${sep}${mac}${sep}${sep}${serial_number}${sep}$(TZ=$timezone date +%Y-%m-%d)${sep}${expected_version}"
 head -n 1 "$artifacts/inventory.csv" | grep -q "^name${sep}room${sep}number${sep}mac_wired${sep}mac_wireless${sep}serial${sep}date${sep}image_version"$'\r'"$" ||

@@ -29,14 +29,22 @@
 # one compressed file), each with the same SHA256SUMS covering all files
 # (see "Compress, split and report sizes").
 #
-# Releases: pushing a tag v* (git tag v1.0 && git push origin v1.0), or a
-# manual run on main with "Release tag" filled in, builds both sticks from
-# the image :latest points to at that moment (by digest), runs all the
-# tests above and only then publishes a GitHub release (job "release") with
-# the files of both artifacts and release notes from
-# installer/release-notes.md. A tag containing "-rc", "-beta" or "-alpha"
-# (v1.0-rc1, v1.1-beta2) becomes a pre-release and is not marked as latest. A manual run can be a dry run: the release is made as a
-# draft, checked and deleted again, and no tag is created.
+# Releases: all the tests above run first; only then the job "release"
+# publishes a GitHub release with the files of both artifacts and release
+# notes from installer/release-notes.md. Two kinds:
+#   Pre-release  a tag with -alpha, -beta or -rc (v3.1-beta1), pushed or as
+#                "Release tag" of a manual run on main. The sticks hold the
+#                image :testing points to at that moment (by digest), and
+#                their devices follow the channel "testing".
+#   Stable       a tag without suffix (v3.1), only as a manual run on main
+#                with the version tested on real hardware as "Image
+#                version". The sticks hold that version, and their devices
+#                follow the channel "stable". Before the release is
+#                published, the image gets the tags :stable and :latest
+#                (.github/promote-image.sh); nothing else moves these tags.
+# At the end the website is deployed again, so that it names the release. A
+# manual run can be a dry run: the release is made as a draft, checked and
+# deleted again; no tag is created and no image tag is moved.
 name: Build installer stick
 
 on:
@@ -56,15 +64,15 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Image version to put on the stick (empty for the version of :latest; must be empty for a release)
+        description: Image version, for example 2026.12.22.1. Required for a stable release (the version tested on real hardware); empty for a pre-release (it takes :testing). Without a release, empty means :latest
         type: string
         required: false
       release_tag:
-        description: Release tag, for example v1.0 (empty for no release; the tag is created on publishing if it does not exist)
+        description: Release tag, v3.1 for a stable release or v3.1-beta1 for a pre-release (empty for no release; the tag is created on publishing if it does not exist)
         type: string
         required: false
       dry_run:
-        description: With a release tag, make the release as a draft, check it and delete it again
+        description: With a release tag, make the release as a draft, check it and delete it again; no image tag is moved
         type: boolean
         default: false
 
@@ -86,31 +94,51 @@ jobs:
     permissions:
       contents: read
 
+    outputs:
+      release: ${{ steps.release.outputs.kind }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # The kind of release, "none", "prerelease" or "stable", decided by the
+      # tag's suffix alone; the other jobs use it.
       - name: Check the release tag
-        if: env.RELEASE_TAG != ''
+        id: release
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if ! [[ $RELEASE_TAG =~ ^v[0-9][0-9A-Za-z.-]*$ ]]; then
-            echo "::error::Release tag '${RELEASE_TAG}' does not have the form v1.0, v1.0.1 or v1.0-rc1."
+          if [ -z "$RELEASE_TAG" ]; then
+            kind=none
+          elif [[ $RELEASE_TAG =~ ^v[0-9]+(\.[0-9]+)*-(alpha|beta|rc)[0-9]*$ ]]; then
+            kind=prerelease
+            if [ -n "$INPUT_VERSION" ]; then
+              echo "::error::The pre-release ${RELEASE_TAG} is built from the image :testing points to; leave the image version empty."
+              exit 1
+            fi
+            if [ "$GITHUB_REF_TYPE" != tag ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+              echo "::error::Start a release from main (or push the tag)."
+              exit 1
+            fi
+          elif [[ $RELEASE_TAG =~ ^v[0-9]+(\.[0-9]+)*$ ]]; then
+            kind=stable
+            if [ "$GITHUB_REF" != refs/heads/main ]; then
+              echo "::error::${RELEASE_TAG} is a stable release (no -alpha, -beta or -rc). Start it by hand: Actions, \"Build installer stick\", \"Run workflow\" on main, with this release tag and the image version tested on real hardware."
+              exit 1
+            fi
+            if ! [[ $INPUT_VERSION =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$ ]]; then
+              echo "::error::The stable release ${RELEASE_TAG} needs the image version tested on real hardware, for example 2026.12.22.1, not '${INPUT_VERSION}'."
+              exit 1
+            fi
+          else
+            echo "::error::Release tag '${RELEASE_TAG}' does not have the form v3.1, v3.1.1 (stable) or v3.1-alpha1, v3.1-beta1, v3.1-rc1 (pre-release)."
             exit 1
           fi
-          if [ -n "$INPUT_VERSION" ]; then
-            echo "::error::A release is built from the image :latest points to; leave the image version empty."
-            exit 1
-          fi
-          if [ "$GITHUB_REF_TYPE" != tag ] && [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error::Start a release from main (or push the tag)."
-            exit 1
-          fi
-          echo "Release ${RELEASE_TAG}"
+          echo "kind=${kind}" >> "$GITHUB_OUTPUT"
+          echo "Release: ${RELEASE_TAG:-none} (${kind})"
 
       - name: Syntax and shellcheck
         run: |
@@ -157,6 +185,8 @@ jobs:
   build:
     name: Build stick image
     needs: checks
+    env:
+      RELEASE_KIND: ${{ needs.checks.outputs.release }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -193,24 +223,36 @@ jobs:
           set -euo pipefail
           image=$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE)
           image=${image,,}
-          if [ -n "$INPUT_VERSION" ]; then
-            ref="${image}:${INPUT_VERSION}"
-          else
-            # The image :latest points to now, by digest, so that the stick
-            # holds exactly that image even if :latest moves during the build.
-            inspect=$(skopeo inspect "docker://${image}:latest")
-            ref="${image}@$(jq -r '.Digest' <<< "$inspect")"
-            echo ":latest is $(jq -r '.Labels["org.opencontainers.image.version"]' <<< "$inspect"), ${ref}"
+          # A pre-release takes :testing, a stable release the tested version
+          # (checked above); without a release the version, or :latest.
+          channel=stable
+          tag=${INPUT_VERSION:-latest}
+          if [ "$RELEASE_KIND" = prerelease ]; then
+            channel=testing
+            tag=testing
           fi
-          echo "IMAGE=${image}" >> "$GITHUB_ENV"
-          echo "IMAGE_REF=${ref}" >> "$GITHUB_ENV"
-          echo "Stick with ${ref}"
+          # By digest, so that the stick holds exactly the image the tag
+          # points to now, even if the tag moves during the build.
+          inspect=$(skopeo inspect "docker://${image}:${tag}")
+          ref="${image}@$(jq -r '.Digest' <<< "$inspect")"
+          version=$(jq -r '.Labels["org.opencontainers.image.version"]' <<< "$inspect")
+          echo ":${tag} is ${version}, ${ref}"
+          if [ "$RELEASE_KIND" = stable ] && [ "$version" != "$INPUT_VERSION" ]; then
+            echo "::error::${image}:${tag} is version ${version}, not ${INPUT_VERSION}."
+            exit 1
+          fi
+          {
+            echo "IMAGE=${image}"
+            echo "IMAGE_REF=${ref}"
+            echo "CHANNEL=${channel}"
+          } >> "$GITHUB_ENV"
+          echo "Stick with ${ref} for the channel ${channel}"
 
       - name: Build stick image
         id: build
         run: |
           set -euo pipefail
-          installer/build-stick.sh "$IMAGE_REF" "$RUNNER_TEMP/stick"
+          installer/build-stick.sh "$IMAGE_REF" "$RUNNER_TEMP/stick" "$CHANNEL"
           # shellcheck disable=SC1091
           . "$RUNNER_TEMP/stick/stick.env"
           {
@@ -222,6 +264,7 @@ jobs:
             echo "### Image on the sticks"
             echo
             echo "- \`${IMAGE}:${version}\`, digest \`${digest}\`"
+            echo "- Devices follow the channel \`${CHANNEL}\`"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -335,6 +378,8 @@ jobs:
             artifact: goldfish-installer
           - mode: network
             artifact: goldfish-netinstaller
+          - mode: network-testing
+            artifact: goldfish-netinstaller
           - mode: refuse
             artifact: goldfish-netinstaller
           - mode: bad-config
@@ -406,13 +451,20 @@ jobs:
   release:
     name: Publish release ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
     # Only for a release tag, and only after every stick test has passed.
-    needs: [build, test]
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [checks, build, test]
+    if: needs.checks.outputs.release != 'none'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
+    # Never two stable releases moving :stable and :latest at once.
+    concurrency:
+      group: ${{ github.workflow }}-publish-${{ needs.checks.outputs.release == 'stable' && 'stable' || github.run_id }}
+      cancel-in-progress: false
+
     permissions:
       contents: write
+      packages: write # :stable and :latest of a stable release
+      actions: write # deploys the website again
 
     env:
       GH_TOKEN: ${{ github.token }}
@@ -420,6 +472,7 @@ jobs:
       DIGEST: ${{ needs.build.outputs.digest }}
       IMAGE: ${{ needs.build.outputs.image }}
       DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+      RELEASE_KIND: ${{ needs.checks.outputs.release }}
 
     steps:
       - name: Checkout
@@ -484,13 +537,20 @@ jobs:
               echo "| \`${file#files/}\` | $((bytes / 1024 / 1024)) MiB (${bytes} bytes) |"
             done
           } > files.md
+          if [ "$RELEASE_KIND" = prerelease ]; then
+            channel="Devices installed from these sticks follow the channel *Test* (\`${IMAGE}:testing\`): they get every new version that passed the tests in virtual machines."
+            tested="This version has been tested in virtual machines only"
+          else
+            channel="Devices installed from these sticks follow the channel *Stabil* (\`${IMAGE}:latest\`): they get a new version once it has been tested on real hardware."
+            tested="The image has been tested on real hardware. The automatic tests run in virtual machines"
+          fi
           {
-            if [[ $RELEASE_TAG == *-rc* || $RELEASE_TAG == *-beta* || $RELEASE_TAG == *-alpha* ]]; then
-              echo "> **Pre-release.** This version has been tested in virtual machines only."
-              echo "> The final release follows after the checks on real hardware listed below."
+            if [ "$RELEASE_KIND" = prerelease ]; then
+              echo "> **Pre-release.** New features, tested in virtual machines only. Its devices follow the channel *Test*."
               echo
             fi
-            sed -e "s|@IMAGE@|${IMAGE}|g" -e "s|@VERSION@|${VERSION}|g" -e "s|@DIGEST@|${DIGEST}|g" \
+            sed -e "s|@CHANNEL@|${channel}|" -e "s|@TESTED@|${tested}|" \
+              -e "s|@IMAGE@|${IMAGE}|g" -e "s|@VERSION@|${VERSION}|g" -e "s|@DIGEST@|${DIGEST}|g" \
               -e "s|@REPO_URL@|${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}|g" \
               "$GITHUB_WORKSPACE/installer/release-notes.md" |
               awk -v table=files.md '$0 == "@FILES@" { while ((getline line < table) > 0) print line; next } { print }'
@@ -581,6 +641,28 @@ jobs:
             echo "OK ${name}: ${sum} (digest ${digest})"
           done
 
+      - name: Login to GitHub Container Registry
+        if: env.RELEASE_KIND == 'stable' && env.DRY_RUN != 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the image as :stable and :latest
+        # Only for a stable release: the image on the sticks, by its digest.
+        # Devices on the channel "Stabil" get it at their next update check.
+        if: env.RELEASE_KIND == 'stable' && env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          found=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:${VERSION}")
+          if [ "$found" != "$DIGEST" ]; then
+            echo "::error::${IMAGE}:${VERSION} is ${found}, the sticks hold ${DIGEST}; nothing was released."
+            exit 1
+          fi
+          .github/promote-image.sh --expect-version "$VERSION" "${IMAGE}:${VERSION}" stable latest
+          echo "- \`${IMAGE}:stable\` and \`:latest\` now point to ${VERSION} (\`${DIGEST}\`)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Publish the release
         if: env.DRY_RUN != 'true'
         env:
@@ -588,7 +670,7 @@ jobs:
         run: |
           set -euo pipefail
           api="repos/${GITHUB_REPOSITORY}/releases"
-          if [[ $RELEASE_TAG == *-rc* || $RELEASE_TAG == *-beta* || $RELEASE_TAG == *-alpha* ]]; then
+          if [ "$RELEASE_KIND" = prerelease ]; then
             prerelease=true latest=false
           else
             prerelease=false latest=true
@@ -619,3 +701,9 @@ jobs:
             gh api -X DELETE "${api}/${RELEASE_ID}"
             echo "Draft ${RELEASE_ID} deleted."
           fi
+
+      - name: Deploy the website again
+        # Its install page names the newest releases (build/site-releases.py).
+        # Releases made with this token start no workflow by themselves.
+        if: env.DRY_RUN != 'true'
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy-site.yml/dispatches" -f ref=main

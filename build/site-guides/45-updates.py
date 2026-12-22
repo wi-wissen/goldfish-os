@@ -17,13 +17,13 @@ PAGE = {
             "cards": [
                 {
                     "title": ("Stabil", "Stable"),
-                    "text": ("<p>Versionen, die im Test waren und freigegeben sind. Die Voreinstellung.</p>",
-                             "<p>Versions that were in testing and are released. The default.</p>"),
+                    "text": ("<p>Versionen, die an echten Rechnern getestet sind. Die Voreinstellung beim stabilen Stick.</p>",
+                             "<p>Versions that were tested on real computers. The default of the stable stick.</p>"),
                 },
                 {
                     "title": ("Test", "Test"),
-                    "text": ("<p>Jede neue Version, sobald sie die automatischen Tests bestanden hat. Für ein paar Geräte, die vorangehen.</p>",
-                             "<p>Every new version as soon as it passed the automatic tests. For a few devices that go first.</p>"),
+                    "text": ("<p>Jede neue Version, sobald sie die automatischen Tests in virtuellen Maschinen bestanden hat. Die Voreinstellung beim Stick einer Vorabversion.</p>",
+                             "<p>Every new version as soon as it passed the automatic tests in virtual machines. The default of the stick of a pre-release.</p>"),
                 },
                 {
                     "title": ("Feste Version", "Fixed version"),

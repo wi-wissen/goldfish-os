@@ -7,7 +7,7 @@ Goldfish OS is a Linux system for shared school computers: one shared account lo
 | Image | `@IMAGE@:@VERSION@` |
 | Digest | `@DIGEST@` |
 
-The sticks were built from the image that `@IMAGE@:latest` pointed to when this release was made. An installed device follows `@IMAGE@:latest` and downloads newer versions by itself, so the version on the stick only decides what is installed first.
+@CHANNEL@ They download newer versions by themselves, so the version on the stick only decides what is installed first. `updates` in `device.json` or *Device setup* chooses another channel; a device paired with a school server follows the server's channel.
 
 ## Files
 
@@ -35,7 +35,7 @@ From version 2 on, Goldfish OS is licensed under the GNU General Public License,
 
 ## Tested and not tested
 
-Everything has been tested in virtual machines only (QEMU with UEFI firmware, in GitHub Actions): the build of both sticks, an unattended installation from the full stick, an installation over the network with the stick pulled after the questions, the refusal of a forced installation from the network stick and of configuration files that cannot be used, and the installed system itself (reset at boot, updates, apps, desktop).
+@TESTED@ (QEMU with UEFI firmware, in GitHub Actions): the build of both sticks, an unattended installation from the full stick, an installation over the network with the stick pulled after the questions, the refusal of a forced installation from the network stick and of configuration files that cannot be used, and the installed system itself (reset at boot, updates, apps, desktop).
 
 Not tested yet, on real hardware:
 
