@@ -53,8 +53,10 @@ versions"). In short:
   branches; the maintainer does it.
 - Marmota Office 0.1.3 under Wayland: after maximising (Super+Up) the document keeps the
   size of the smaller window, still after 25 seconds (VM, software graphics; not
-  reproduced under X11). To be fixed in the app; check 21 measures it and only warns
-  (`office-maximised.txt`).
+  reproduced under X11). Check 21 measures it and only warns (`office-maximised.txt`).
+  Fixed in the preview 0.1.4-rc.25 (`office-preview-test.sh`, 23 Dec 2026). When FlatPark
+  has 0.1.4: make the warning a failure, take the website's office pictures again
+  (`office-fast-test.sh`, `classroom-picture-test.sh`).
 
 ## How the maintainer wants the work done
 
