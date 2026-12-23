@@ -338,7 +338,7 @@ stage; this list is what only real hardware, a real network and a real day show.
 - [ ] Make the two accounts in *Konten* (or by CSV import) and print the first
       passwords. The Schüler:in and the Lehrer:in sign in through *Meine Dateien* on a
       laptop, must set their own password and get their own, group and school folders.
-- [ ] Both save a LibreOffice file into their folders; *Ordner* shows them with the
+- [ ] Both save a file of Marmota Office into their folders; *Ordner* shows them with the
       space they use.
 
 ### Teachers and power
@@ -361,7 +361,7 @@ stage; this list is what only real hardware, a real network and a real day show.
       next start or update check the devices show the new server on their page
       *Server*.
 - [ ] The Schüler:in and the Lehrer:in sign in through *Meine Dateien* with their own
-      passwords and open the LibreOffice files they saved before.
+      passwords and open the files they saved before.
 
 ## Report back
 

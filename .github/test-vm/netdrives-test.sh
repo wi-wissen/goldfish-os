@@ -10,13 +10,13 @@
 #             a wrong password is refused with a message and mounts nothing
 #   check 30c the right password mounts both drives of the Samba service
 #             (domain GOLDTEST), the panel shows the username; a file
-#             written through the mount and a document saved from the
-#             LibreOffice Flatpak arrive on the server; the drives are in
+#             written through the mount and a document saved in
+#             Marmota Office arrive on the server; the drives are in
 #             Files and in the file dialog; no keyring entry, the password
 #             is in no file, journal or command line; LocalSend announces
 #             "<username> (<device name>)" while signed in; Files' sidebar,
-#             its Network view and the file dialog of the LibreOffice
-#             Flatpak (the portal's, which is Files) show each drive once,
+#             its Network view and the file dialog of Marmota Office
+#             (the portal's, which is Files) show each drive once,
 #             under its name, and no "<share> auf schulserver"
 #   check 30g the names come from goldfish-netdrives-volumes: stopped, Files
 #             shows the names of gvfs; started again, or restarted after
@@ -49,7 +49,7 @@ mkdir -p "$artifacts/site-shots"
 
 # The apps this check uses (installed by check 16; netdrives-fast-test.sh
 # leaves that check out, and the installation of the first boot goes on).
-for nd_app in org.libreoffice.LibreOffice org.localsend.localsend_app; do
+for nd_app in https://dl.flatpark.org/net.wi7.MarmotaOffice.flatpakref org.localsend.localsend_app; do
     deadline=$((SECONDS + 2400))
     until vm_root "jq -e --arg a ${nd_app} '.installed | index(\$a)' /var/lib/goldfish/apps-state.json" > /dev/null 2>&1; do
         [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install ${nd_app} within 40 minutes"
@@ -128,7 +128,7 @@ nd_volumes() {
     as_schule "gdbus call --session --dest org.gtk.vfs.GoldfishNetDrivesVolumeMonitor --object-path /io/github/wi_wissen/GoldfishOS/NetDrives/Volumes --method io.github.wi_wissen.GoldfishOS.NetDrives.Volumes1.GetDrives" 2>&1 || true
 }
 nd_put_probes() { # after a restart, which resets the home
-    put_schule "$here/lo-netdrive-probe.py" "Documents/nd-test/lo-netdrive-probe.py"
+    put_schule "$here/marmota-probe.py" "Documents/nd-test/marmota-probe.py"
     put_schule "$here/netdrives-places.py" "Documents/nd-test/netdrives-places.py"
 }
 # The network places of the test servers as Files lists them in its
@@ -256,19 +256,28 @@ nd_click_text() { # word screenshot [left top right bottom]
     nd_click $xy
 }
 
-# The LibreOffice Flatpak saves a document to URI (lo-netdrive-probe.py).
-nd_lo_save() { # uri text
-    as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'URE_BOOTSTRAP=vnd.sun.star.pathname:/app/libreoffice/program/fundamentalrc PYTHONPATH=/app/libreoffice/program timeout 180 python3 /var/home/schule/Documents/nd-test/lo-netdrive-probe.py save \"\$1\" \"\$2\"' sh '$1' '$2'"
+nd_office_probe() { # command [argument]
+    as_schule "python3 -I /var/home/schule/Documents/nd-test/marmota-probe.py $1 '${2:-}'"
 }
-nd_lo_start() {
-    in_session goldfish-test-nd-writer flatpak run org.libreoffice.LibreOffice --norestore --writer \
-        "'--accept=socket,host=127.0.0.1,port=2002;urp;'"
+# Marmota Office opens the document PATH on a drive, as a double click in
+# Files does, gets TEXT and saves it with Ctrl+S. SERVER_FILE is the same
+# document on the server. The app stays open.
+nd_office_save() { # path text server-file screenshot
+    wake_screen
+    in_session goldfish-test-nd-office flatpak run --file-forwarding net.wi7.MarmotaOffice --remote-debugging-port=9222 @@ "'$1'" @@
+    nd_office_probe type "$2" || { screenshot "$4"; fail "Marmota Office could not open $1 ($4)"; }
+    sudo ls -la "$(dirname "$3")"
+    press ctrl-s
+    nd_office_probe saved || { screenshot "$4"; fail "Marmota Office could not save $1 ($4)"; }
+    screenshot "$4"
+    # gvfsd-fuse uploads after close() has returned (see check 30e).
+    for _ in $(seq 15); do
+        sudo unzip -p "$3" word/document.xml 2> /dev/null | grep -q "$2" && return 0
+        sleep 1
+    done
+    fail "the change made in Marmota Office is not in $3 on the server"
 }
-nd_lo_stop() {
-    vm_root "pkill -TERM -u schule -x soffice.bin" || true
-    for _ in $(seq 20); do vm_root "pgrep -u schule -x soffice.bin > /dev/null" || break; sleep 1; done
-    close_app org.libreoffice.LibreOffice
-}
+nd_office_stop() { close_app net.wi7.MarmotaOffice; }
 
 # The password must not be in any file of schule, the journal or a command
 # line. The search pattern is put together in the VM and read from a file,
@@ -498,32 +507,32 @@ as_schule "cp '${home_path}/von-goldfish.txt' '${tausch_path}/'"
 sudo test -f "$nd_srv/tausch/von-goldfish.txt" || fail "the file copied to Tausch is not on the server"
 pass "check 30c: files written in ${home_path} and copied to Tausch are on the server"
 
-log "check 30c: the LibreOffice Flatpak saves a document to the drive"
-nd_lo_start
-nd_lo_save "smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$/Brief%20aus%20LibreOffice.odt" "Gespeichert auf dem Schulserver" \
-    | tee "$artifacts/netdrives-lo-smb.txt" || true
-grep -q "read back: Gespeichert auf dem Schulserver" "$artifacts/netdrives-lo-smb.txt" ||
-    fail "LibreOffice could not save to and read from the Samba drive (netdrives-lo-smb.txt)"
-[ "$(sudo unzip -p "$nd_srv/home/Brief aus LibreOffice.odt" mimetype)" = application/vnd.oasis.opendocument.text ] ||
-    fail "the document saved by LibreOffice is not an OpenDocument text on the server"
-# The drives in LibreOffice's Save As dialog (the Flatpak's own GTK 3
-# dialog, whose sidebar the shadowed mounts reach through gvfs), each drive
-# once under its name.
-sleep 3
-press ctrl-shift-s
+log "check 30c: Marmota Office saves a document on the drive"
+sudo install -o "$nd_user" -m 0644 "$here/office-samples/Wasserkreislauf.docx" "$nd_srv/home/Wasserkreislauf.docx"
+nd_office_save "${home_path%/}/Wasserkreislauf.docx" "Gespeichert auf dem Schulserver" \
+    "$nd_srv/home/Wasserkreislauf.docx" netdrives-office.png
+# Its lock file beside the document tells a second device that it is open.
+nd_lock="$nd_srv/home/.~lock.Wasserkreislauf.docx#"
+sudo test -s "$nd_lock" || fail "Marmota Office wrote no lock file beside the document on the drive"
+# The drives in the Save As dialog (F12, the choice of the format, then the
+# portal's dialog, which is Files), each drive once under its name.
+press f12
+sleep 4
+press ret
 sleep 6
-screenshot netdrives-lo-save-dialog.png
-cp "$artifacts/netdrives-lo-save-dialog.png" "$artifacts/site-shots/save-dialog-drives.png"
-as_schule "ps -eo args= | grep -E 'xdg-desktop-portal-gnome|nautilus' | grep -v grep" > "$artifacts/netdrives-lo-save-dialog-ps.txt" 2>&1 || true
-nd_shows Eigene netdrives-lo-save-dialog.png || fail "the Save As dialog does not show Eigene Dateien (netdrives-lo-save-dialog.png)"
-count=$(nd_count Tausch netdrives-lo-save-dialog.png)
-[ "$count" = 1 ] || fail "the Save As dialog shows Tausch ${count} times, not once (netdrives-lo-save-dialog.png)"
-nd_no_gvfs_names netdrives-lo-save-dialog.png
+screenshot netdrives-office-save-dialog.png
+cp "$artifacts/netdrives-office-save-dialog.png" "$artifacts/site-shots/save-dialog-drives.png"
+as_schule "ps -eo args= | grep -E 'xdg-desktop-portal-gnome|nautilus' | grep -v grep" > "$artifacts/netdrives-office-save-dialog-ps.txt" 2>&1 || true
+nd_shows Eigene netdrives-office-save-dialog.png || fail "the Save As dialog does not show Eigene Dateien (netdrives-office-save-dialog.png)"
+count=$(nd_count Tausch netdrives-office-save-dialog.png)
+[ "$count" = 1 ] || fail "the Save As dialog shows Tausch ${count} times, not once (netdrives-office-save-dialog.png)"
+nd_no_gvfs_names netdrives-office-save-dialog.png
 press esc
-sleep 1
-nd_lo_stop
-pass "check 30c: the LibreOffice Flatpak saved 'Brief aus LibreOffice.odt' to Eigene Dateien (smb:// through GIO/gvfs, as from its file dialog) and read it back; the file on the server is an OpenDocument text (netdrives-lo-smb.txt)"
-pass "check 30c: its Save As dialog shows Eigene Dateien and Tausch once each and no drive as gvfs names it (netdrives-lo-save-dialog.png)"
+sleep 2
+nd_office_stop
+sudo rm -f "$nd_lock"
+pass "check 30c: Marmota Office opened Wasserkreislauf.docx on Eigene Dateien and saved the change there with Ctrl+S; while it is open a lock file lies beside it (netdrives-office.png)"
+pass "check 30c: its Save As dialog shows Eigene Dateien and Tausch once each and no drive as gvfs names it (netdrives-office-save-dialog.png)"
 
 log "check 30c: no keyring entry, the password nowhere"
 as_schule "secret-tool search --all --unlock server schulserver 2>&1; secret-tool search --all --unlock protocol smb 2>&1" \
@@ -792,14 +801,10 @@ for _ in $(seq 15); do
     sleep 1
 done
 [ "$(sudo cat "$nd_srv/dav/$nd_user/von-goldfish.txt")" = "Von Goldfish OS" ] || fail "the file written through the WebDAV mount is not on the server within 15 s"
-nd_lo_start
-nd_lo_save "dav://${nd_user}@schulserver:8088/dav/${nd_user}/Brief%20in%20der%20Cloud.odt" "Gespeichert in der Schulcloud" \
-    | tee "$artifacts/netdrives-lo-dav.txt" || true
-nd_lo_stop
-grep -q "read back: Gespeichert in der Schulcloud" "$artifacts/netdrives-lo-dav.txt" ||
-    fail "LibreOffice could not save to and read from the WebDAV drive (netdrives-lo-dav.txt)"
-[ "$(sudo unzip -p "$nd_srv/dav/$nd_user/Brief in der Cloud.odt" mimetype)" = application/vnd.oasis.opendocument.text ] ||
-    fail "the document saved by LibreOffice is not on the WebDAV server"
+sudo install -o www-data -m 0644 "$here/office-samples/Wasserkreislauf.docx" "$nd_srv/dav/$nd_user/Wasserkreislauf.docx"
+nd_office_save "${dav_path%/}/Wasserkreislauf.docx" "Gespeichert in der Schulcloud" \
+    "$nd_srv/dav/$nd_user/Wasserkreislauf.docx" netdrives-office-dav.png
+nd_office_stop
 nd_files_downloads netdrives-dav.png
 count=$(nd_count Cloud netdrives-dav.png 0 0 1920 1030)
 [ "$count" = 1 ] || fail "Files on Downloads shows 'Cloud ${nd_user}' ${count} times, not once (netdrives-dav.png)"
@@ -807,7 +812,7 @@ nd_no_gvfs_names netdrives-dav.png
 as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
 nd_password_nowhere "WebDAV"
 as_schule "secret-tool search --all --unlock server schulserver 2>&1" | grep -q -E "^(secret|attribute\.)" && fail "the keyring has an entry for the WebDAV server"
-pass "check 30e: a click on 'Gast' opened the window; signed in to Schulcloud (WebDAV): mounted, a file and a LibreOffice document arrived on the server, no keyring entry, the password nowhere (netdrives-lo-dav.txt)"
+pass "check 30e: a click on 'Gast' opened the window; signed in to Schulcloud (WebDAV): mounted, a file and a change made in Marmota Office arrived on the server, no keyring entry, the password nowhere (netdrives-office-dav.png)"
 pass "check 30e: Files shows the WebDAV drive once as 'Cloud ${nd_user}' (its name 'Cloud {user}'), also though gvfs mounted the address above it (netdrives-dav.png, netdrives-places-dav.json)"
 put_schule "$here/netdrives-names-check.py" "Documents/nd-test/netdrives-names-check.py"
 as_schule "LANG=de_DE.UTF-8 python3 -I /var/home/schule/Documents/nd-test/netdrives-names-check.py" > "$artifacts/netdrives-names-check.txt" 2>&1 ||

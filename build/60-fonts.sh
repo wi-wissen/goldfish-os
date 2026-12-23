@@ -11,7 +11,7 @@
 #
 # Fedora's 30-metric-aliases.conf maps all but Aptos; Goldfish's own rule
 # (system/usr/share/fontconfig/conf.avail/30-goldfish-aptos-intos.conf) maps
-# Aptos. LibreOffice, a Flatpak, gets the same table in its profile.
+# Aptos. Marmota Office, a Flatpak, brings the same replacements itself.
 set -euo pipefail
 
 dnf5 install -y \

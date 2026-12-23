@@ -5,7 +5,7 @@
 # (build/87-server.sh, build/85-netdrives.sh for the sign-in of Meine
 # Dateien at the school server), the classroom management
 # (build/86-classroom.sh, with the teacher permission and power of stage S5),
-# the desktop defaults of config/dconf/
+# the desktop defaults of config/dconf/ and the apps of config/flatpaks.list
 # (as build/50-desktop.sh copies them) and the desktop layouts with their
 # packages (build/88-layouts.sh: Dash to Dock, Tiling Assistant and Sushi
 # from Fedora's repositories, installed in this layer). Files deleted on the branch stay in
@@ -34,6 +34,11 @@ for dir in /ctx/config/dconf/*.d; do
     [ ! -d "$dir/locks" ] || find "$dir/locks" -maxdepth 1 -type f -exec install -m 0644 -t "$db/locks" {} +
 done
 dconf update
+# The app list, its .flatpakref files, overrides and default apps
+# (build/70-apps.sh); LibreOffice's profile of older published images goes.
+rm -rf /usr/share/goldfish/flatpakrefs /usr/share/goldfish/flatpak-overrides \
+    /usr/share/goldfish/home-template/.var/app/org.libreoffice.LibreOffice
+bash /ctx/build/70-apps.sh
 # The wallpapers of GNOME and Fedora (build/20-remove-packages.sh), which
 # Settings must not offer next to "Darstellung".
 bash /ctx/build/remove-wallpapers.sh

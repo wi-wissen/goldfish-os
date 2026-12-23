@@ -59,9 +59,10 @@
 #        check 19 Concat cuts and exports a video (through its MCP interface)
 #        check 20 Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, the Unhook
 #                 switches are set, the policies are active
-#        check 21 LibreOffice keeps the page breaks of a Word file with Aptos,
-#                 Calibri and Arial; tabbed interface in German; Impress shows
-#                 no classic toolbar below it, a shape goes in through it
+#        check 21 Marmota Office: its three apps on the taskbar and in the
+#                 start menu, in German; it keeps the page breaks of a Word
+#                 file with Aptos, Calibri and Arial, opens the Microsoft
+#                 formats by double click and saves a file in its place
 #        check 22 the update timers have the random delays of school.env, the
 #                 check after boot runs within minutes; a changed key changes
 #                 the timers, an invalid one fails the build
@@ -1469,8 +1470,8 @@ coredump_since=$(vm_ssh date +%s)
 wake_screen
 screenshot apps-baseline.png
 for app in "${app_ids[@]}"; do
-    # The theme is no app; LibreOffice has its own check (21).
-    [[ "$app" == org.gtk.Gtk3theme.* || "$app" == org.libreoffice.LibreOffice ]] && continue
+    # The theme is no app; Marmota Office has its own check (21).
+    [[ "$app" == org.gtk.Gtk3theme.* || "$app" == net.wi7.MarmotaOffice ]] && continue
     desktop=/var/lib/flatpak/exports/share/applications/${app}.desktop
     vm_ssh "test -f ${desktop}" || fail "${app} has no menu entry (${desktop})"
     in_session "goldfish-test-app-${app//./-}" flatpak run "$app"
@@ -1564,7 +1565,7 @@ mime=$(vm_root "cat /var/tmp/goldfish-test-mime")
 echo "$mime"
 grep -q "Default application for .*video/mp4.*: org.gnome.Showtime.desktop" <<< "$mime" || fail "Video Player is not the default app for MP4"
 grep -q "Default application for .*application/pdf.*: org.gnome.Papers.desktop" <<< "$mime" || fail "Papers is not the default app for PDF"
-grep -q "wordprocessingml.document.*: org.libreoffice.LibreOffice.writer.desktop" <<< "$mime" || fail "Writer is not the default app for DOCX"
+grep -q "wordprocessingml.document.*: net.wi7.MarmotaOffice.Documents.desktop" <<< "$mime" || fail "Marmota Office is not the default app for DOCX"
 mkdir -p "$artifacts/video"
 # The codecs Video Player uses come from the Flatpak runtime and its codecs
 # extension (H.264 and AAC through FFmpeg in org.freedesktop.Platform.codecs-extra).
@@ -1996,38 +1997,25 @@ pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't c
 source "$here/check-firefox-flatpak.sh"
 fi # section firefox
 if section office; then
-log "check 21: LibreOffice keeps the page breaks of Word files with Aptos, Calibri and Arial"
-python3 "$here/make-test-docx.py" "$work/docx"
-for file in test.docx reference.docx control.docx; do
-    put_schule "$work/docx/$file" "Documents/lo-test/$file"
+office_app=net.wi7.MarmotaOffice
+# Without check 16 (office-fast-test.sh) the installation of the first boot
+# may still go on.
+deadline=$((SECONDS + 2400))
+until vm_ssh "flatpak info --system ${office_app} > /dev/null 2>&1"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install ${office_app} within 40 minutes"
+    sleep 10
 done
-# The Goldfish profile; then a plain profile for comparison (LibreOffice's own
-# defaults, no replacement table).
-as_schule "cd ~/Documents/lo-test && timeout 300 flatpak run org.libreoffice.LibreOffice --headless --convert-to pdf --outdir pdf test.docx reference.docx control.docx" ||
-    fail "LibreOffice could not convert the test documents"
-as_schule "cd ~/Documents/lo-test && timeout 300 flatpak run org.libreoffice.LibreOffice -env:UserInstallation=file:///var/home/schule/Documents/lo-test/plain-profile --headless --convert-to pdf --outdir pdf-plain test.docx" ||
-    fail "LibreOffice could not convert with a plain profile"
-mkdir -p "$artifacts/lo-pdf"
-vm_root "tar -C /var/home/schule/Documents/lo-test -cf - pdf pdf-plain" | tar -C "$artifacts/lo-pdf" -xf -
-pdfs=$artifacts/lo-pdf
-pdffonts "$pdfs/pdf/test.pdf" | tee "$artifacts/lo-test-fonts.txt"
-for font in Intos Carlito LiberationSans; do
-    grep -q "$font" "$artifacts/lo-test-fonts.txt" || fail "test.pdf does not use ${font}"
-done
-python3 "$here/compare-pdfs.py" same "$pdfs/pdf/test.pdf" "$pdfs/pdf/reference.pdf" ||
-    fail "test.docx does not keep the page breaks of the reference"
-python3 "$here/compare-pdfs.py" different "$pdfs/pdf/control.pdf" "$pdfs/pdf/reference.pdf" ||
-    fail "the control document has the same page breaks; the comparison proves nothing"
-python3 "$here/compare-pdfs.py" different "$pdfs/pdf-plain/test.pdf" "$pdfs/pdf/reference.pdf" ||
-    echo "::warning::a plain LibreOffice profile gives the same page breaks as the reference"
-pass "check 21: LibreOffice lays out test.docx (Aptos, Calibri, Arial) with the same page breaks as the same text set in Intos, Carlito, Liberation Sans, so the substitute fonts are used; a control font changes the breaks, so the comparison can fail. This does not show that the layout matches Word: that is checked at the school"
-
-sandbox=$(as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'fc-match Calibri; fc-list : family | grep -c Intos; find /usr/share/hunspell /app/share/hunspell /app/share/runtime -name \"de_DE*.dic\" 2> /dev/null; true'")
-echo "$sandbox"
-grep -q "Carlito" <<< "$sandbox" || fail "LibreOffice does not see Carlito"
-grep -q "de_DE.*\.dic" <<< "$sandbox" || fail "LibreOffice has no German dictionary"
-pass "check 21: inside LibreOffice's sandbox the host fonts (Intos, Carlito) and the German dictionary are visible"
-
+put_schule "$here/marmota-probe.py" Documents/office-test/marmota-probe.py
+office_probe() { # command [argument]
+    as_schule "python3 -I /var/home/schule/Documents/office-test/marmota-probe.py $1 '${2:-}'"
+}
+# Starts Marmota Office as its menu entry does, with Chromium's DevTools for
+# marmota-probe.py. ARGUMENT: a file or --app=KIND.
+office_start() { # unit argument [option of flatpak run...]
+    wake_screen
+    in_session "goldfish-test-office-$1" flatpak run "${@:3}" "$office_app" --remote-debugging-port=9222 "$2"
+}
+office_stop() { close_app "$office_app"; }
 # Succeeds if the text has all the words (patterns of whole words).
 shows_words() { # text word...
     local text=$1 word
@@ -2036,117 +2024,116 @@ shows_words() { # text word...
         grep -qw "$word" <<< "$text" || return 1
     done
 }
-close_writer() {
-    # Ctrl+Q, as a person quits; a killed LibreOffice would offer document
-    # recovery at its next start.
-    press ctrl-q
-    for _ in $(seq 20); do vm_root "pgrep -u schule -x soffice.bin > /dev/null" || break; sleep 1; done
-    vm_root "pkill -TERM -u schule -x soffice.bin" || true
-    for _ in $(seq 20); do vm_root "pgrep -u schule -x soffice.bin > /dev/null" || break; sleep 1; done
-    close_app org.libreoffice.LibreOffice
-}
-lo_profile=/var/home/schule/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu
-set_icon_theme() { # theme
-    vm_root "sed -i -E 's|(oor:name=\"SymbolStyle\"[^>]*><value>)[^<]*|\\1$1|' ${lo_profile} && grep -o 'SymbolStyle[^/]*' ${lo_profile}"
-}
-open_writer() { # screenshot
-    wake_screen
-    in_session "goldfish-test-writer-${1%.png}" flatpak run org.libreoffice.LibreOffice --norestore --writer \
-        /var/home/schule/Documents/lo-test/test.docx
-    sleep 20
-    screenshot "$1"
-    # Maximised (Super+Up) for the pictures on the website.
-    press meta_l-up
-    sleep 3
-    screenshot "${1%.png}-max.png"
-}
-open_writer lo-writer.png
-cp "$artifacts/lo-writer-max.png" "$artifacts/screenshot-office.png"
-writer_text=$(ocr lo-writer.png)
-shows_words "$writer_text" "Einf.gen" Start Layout ||
-    fail "Writer does not show the tabbed interface in German (lo-writer.png)"
-! grep -q -i -E "Tipp des Tages|Neuigkeiten" <<< "$writer_text" || fail "Writer shows a first-start dialog (lo-writer.png)"
-# The tabbed interface has a neutral background (NotebookbarColorTransparency
-# 255), not the module colour (about 16,000 to 35,000 pixels at the default).
-tinted() { # app screenshot
-    local count
-    count=$(image_tool module-tint "$1" "$artifacts/$2")
-    echo "Pixels in the module colour of $1 in $2: $count"
-    [ "$count" -lt 1000 ] || fail "the tabbed interface of $1 has its module colour ($count pixels, $2)"
-}
-tinted writer lo-writer.png
-tinted writer lo-writer-max.png
-close_writer
-# Impress listens for lo-impress-probe.py (UNO), which reads the visible
-# toolbars and inserts a shape.
-put_schule "$here/lo-impress-probe.py" "Documents/lo-test/lo-impress-probe.py"
-lo_accept="'--accept=socket,host=127.0.0.1,port=2002;urp;'"
-impress_probe() { # command
-    as_schule "flatpak run --command=sh org.libreoffice.LibreOffice -c 'URE_BOOTSTRAP=vnd.sun.star.pathname:/app/libreoffice/program/fundamentalrc PYTHONPATH=/app/libreoffice/program timeout 120 python3 /var/home/schule/Documents/lo-test/lo-impress-probe.py $1'"
-}
-# Fails unless every open Impress window shows no classic toolbar.
-impress_no_toolbars() { # situation
-    local state
-    state=$(impress_probe state) || fail "lo-impress-probe.py could not read Impress ($1)"
-    echo "$state"
-    grep -q "toolbars=" <<< "$state" || fail "lo-impress-probe.py found no Impress window ($1)"
-    ! grep -v "toolbars=none" <<< "$state" || fail "Impress shows a classic toolbar below the tabbed interface ($1)"
-}
-for app in calc impress; do
-    wake_screen
-    in_session "goldfish-test-${app}" flatpak run org.libreoffice.LibreOffice --norestore "--${app}" \
-        "$([ "$app" = impress ] && echo "$lo_accept")"
-    sleep 20
-    screenshot "lo-${app}.png"
-    press meta_l-up
-    sleep 3
-    screenshot "lo-${app}-max.png"
-    app_text=$(ocr "lo-${app}.png")
-    # Tesseract reads the "ü" of "Einfügen" as one or two letters.
-    shows_words "$app_text" 'Einf.\{1,2\}gen' Start ||
-        fail "LibreOffice ${app} does not show the tabbed interface in German (lo-${app}.png)"
-    tinted "$app" "lo-${app}.png"
-    tinted "$app" "lo-${app}-max.png"
-    if [ "$app" = impress ]; then
-        # No classic toolbar (the profile hides the Drawing toolbar): at the
-        # first start, with a shape selected, in a new presentation.
-        impress_no_toolbars "first start"
-        impress_probe insert-rectangle || fail "no rectangle could be inserted with the button of the tab Einfügen"
-        sleep 3
-        screenshot lo-impress-shape.png
-        impress_no_toolbars "rectangle selected"
-        shows_words "$(ocr lo-impress-shape.png)" Zeichnen Position ||
-            fail "Impress does not show the tab Zeichnen for the selected rectangle (lo-impress-shape.png)"
-        impress_probe new || fail "Impress could not open a new presentation"
-        impress_no_toolbars "new presentation"
-        # Quit without the question whether to save the rectangle.
-        impress_probe discard || fail "lo-impress-probe.py could not mark the presentations as unchanged"
-    fi
-    close_writer
-done
-vm_root "grep -q 'toolbar/toolbar.].><prop oor:name=.Visible. oor:op=.fuse.><value>false<' ${lo_profile}" ||
-    fail "LibreOffice did not keep the hidden Drawing toolbar of Impress in schule's profile"
-wake_screen
-in_session goldfish-test-impress-again flatpak run org.libreoffice.LibreOffice --norestore --impress "$lo_accept"
-sleep 20
-press meta_l-up
-sleep 3
-screenshot lo-impress-reopen.png
-impress_no_toolbars "reopened"
-close_writer
-pass "check 21: Impress shows no classic toolbar below the tabbed interface, at the first start, with a selected shape, in a new presentation and after closing and reopening; a rectangle is inserted with the command of the button in the tab Einfügen and shows the tab Zeichnen (lo-impress-max.png, lo-impress-shape.png, lo-impress-reopen.png)"
-pass "check 21: Writer, Calc and Impress start with the tabbed interface in German, without first-start dialogs (lo-writer.png, lo-calc.png, lo-impress.png)"
-pass "check 21: the tabbed interface of Writer, Calc and Impress has a neutral background, without the blue, green or orange module colour (lo-writer.png, lo-calc.png, lo-impress.png)"
 
-log "LibreOffice icon themes for the maintainer to choose from"
-cp "$artifacts/lo-writer.png" "$artifacts/lo-icons-colibre.png"
-cp "$artifacts/lo-writer-max.png" "$artifacts/lo-icons-colibre-max.png"
-for theme in elementary sukapura; do
-    set_icon_theme "$theme"
-    open_writer "lo-icons-${theme}.png"
-    close_writer
+log "check 21: the taskbar and the start menu show the three office apps"
+wake_screen
+press esc esc
+sleep 2
+mkdir -p "$artifacts/site-shots"
+screenshot site-shots/desktop.png
+press meta_l
+sleep 3
+screenshot site-shots/startmenu.png
+startmenu_text=$(ocr site-shots/startmenu.png)
+press esc
+sleep 2
+shows_words "$startmenu_text" Texte Tabellen "Pr.\{1,2\}sentationen" ||
+    fail "the start menu does not show Texte, Tabellen and Präsentationen (site-shots/startmenu.png)"
+for kind in Documents Spreadsheets Presentations; do
+    vm_ssh "test -f /var/lib/flatpak/exports/share/applications/${office_app}.${kind}.desktop" ||
+        fail "Marmota Office has no menu entry ${kind}"
+    grep -q "'${office_app}.${kind}.desktop'" <<< "$(as_schule "gsettings get org.gnome.shell favorite-apps")" ||
+        fail "${kind} is not on the taskbar"
 done
-set_icon_theme colibre
+! vm_ssh "flatpak info --system org.libreoffice.LibreOffice > /dev/null 2>&1" || fail "LibreOffice is still installed"
+office_override=$(vm_ssh "flatpak override --system --show ${office_app}")
+grep -q "^filesystems=.*home" <<< "$office_override" || fail "Marmota Office has no home folder override"
+pass "check 21: Texte, Tabellen and Präsentationen are on the taskbar and in the start menu (site-shots/desktop.png, site-shots/startmenu.png); no LibreOffice; override ${office_override//$'\n'/ }"
+
+log "check 21: Marmota Office keeps the page breaks of Word files with Aptos, Calibri and Arial"
+python3 "$here/make-test-docx.py" "$work/docx"
+for name in test reference control; do
+    put_schule "$work/docx/${name}.docx" "Documents/office-test/${name}.docx"
+    office_start "$name" "/var/home/schule/Documents/office-test/${name}.docx"
+    office_probe pages > "$artifacts/office-pages-${name}.txt" ||
+        { screenshot "office-pages-${name}.png"; fail "Marmota Office did not open ${name}.docx (office-pages-${name}.png)"; }
+    screenshot "office-pages-${name}.png"
+    echo "${name}.docx: $(head -n 1 "$artifacts/office-pages-${name}.txt") pages"
+    office_stop
+done
+[ "$(head -n 1 "$artifacts/office-pages-reference.txt")" -gt 3 ] || fail "reference.docx has too few pages for a comparison"
+cmp "$artifacts/office-pages-test.txt" "$artifacts/office-pages-reference.txt" ||
+    fail "test.docx does not keep the page breaks of the reference (office-pages-*.txt)"
+! cmp -s "$artifacts/office-pages-control.txt" "$artifacts/office-pages-reference.txt" ||
+    fail "the control document has the same page breaks; the comparison proves nothing"
+pass "check 21: Marmota Office lays out test.docx (Aptos, Calibri, Arial) with the same page breaks as the same text set in Intos, Carlito, Liberation Sans, so the substitute fonts are used; a control font changes the breaks, so the comparison can fail (office-pages-*.txt). This does not show that the layout matches Word: that is checked at the school"
+
+log "check 21: the three office apps start in German with an empty file, without a first-start dialog"
+# The profile as after a restart of the device.
+vm_root "rm -rf /var/home/schule/.var/app/${office_app}"
+for kind in documents spreadsheets presentations; do
+    office_start "new-${kind}" "--app=${kind}"
+    office_probe saved > /dev/null || { screenshot "office-new-${kind}.png"; fail "${kind} did not start (office-new-${kind}.png)"; }
+    sleep 3
+    screenshot "office-new-${kind}.png"
+    # Tesseract reads the "ü" of "Einfügen" as one or two letters.
+    shows_words "$(ocr "office-new-${kind}.png")" Datei Start 'Einf.\{1,2\}gen' ||
+        fail "${kind} does not show its ribbon in German (office-new-${kind}.png)"
+    office_stop
+done
+pass "check 21: Texte, Tabellen and Präsentationen start with their ribbon in German and an empty file (office-new-*.png)"
+
+log "check 21: Word, Excel and PowerPoint files, opened as by a double click"
+for file in "$here"/office-samples/*; do
+    put_schule "$file" "Downloads/${file##*/}"
+done
+for shot in documents:Wasserkreislauf.docx spreadsheets:Klassenfahrt.xlsx presentations:Wasserkreislauf.pptx; do
+    kind=${shot%%:*}
+    wake_screen
+    # The default app of the file type (config/mimeapps.list).
+    in_session "goldfish-test-office-open-${kind}" gio open "/var/home/schule/Downloads/${shot#*:}"
+    for _ in 1 2 3 4 5 6; do
+        sleep 5
+        screenshot "office-${kind}.png"
+        shows_words "$(ocr "office-${kind}.png")" "${shot#*:}" 'Einf.\{1,2\}gen' && break
+    done
+    shows_words "$(cat "$artifacts/office-${kind}.txt")" "${shot#*:}" 'Einf.\{1,2\}gen' ||
+        fail "a double click does not open ${shot#*:} in Marmota Office (office-${kind}.png)"
+    office_stop
+done
+# For the website: maximised (Super+Up), without a message bar.
+office_site_shot() { # name file [option of flatpak run...]
+    office_start "site-$1" "/var/home/schule/Downloads/$2" "${@:3}"
+    office_probe dismiss || { screenshot "site-shots/office-$1.png"; fail "$2 did not open, or its message bar stays (site-shots/office-$1.png)"; }
+    sleep 2
+    press meta_l-up
+    sleep 4
+    screenshot "site-shots/office-$1.png"
+    office_stop
+}
+office_site_shot documents Wasserkreislauf.docx
+office_site_shot spreadsheets Klassenfahrt.xlsx
+office_site_shot presentations Wasserkreislauf.pptx
+# The English pages show the app in English.
+office_site_shot documents-en Water-cycle.docx --env=LANG=en_GB.UTF-8 --env=LANGUAGE=en
+office_site_shot spreadsheets-en Class-trip.xlsx --env=LANG=en_GB.UTF-8 --env=LANGUAGE=en
+office_site_shot presentations-en Water-cycle.pptx --env=LANG=en_GB.UTF-8 --env=LANGUAGE=en
+shows_words "$(ocr site-shots/office-documents-en.png)" File Home Insert ||
+    fail "Marmota Office is not in English with an English system language (site-shots/office-documents-en.png)"
+cp "$artifacts/site-shots/office-documents.png" "$artifacts/screenshot-office.png"
+pass "check 21: DOCX, XLSX and PPTX files open in Marmota Office; with LANG=en_GB.UTF-8 it is in English (office-*.png, site-shots/office-*.png)"
+
+log "check 21: a changed Word file is saved in its place"
+office_start save /var/home/schule/Downloads/Wasserkreislauf.docx
+office_probe type "Von Goldfish OS. " || fail "marmota-probe.py could not write into the document"
+press ctrl-s
+office_probe saved || { screenshot office-save.png; fail "Ctrl+S did not save the document (office-save.png)"; }
+screenshot office-save.png
+office_stop
+vm_root "cat /var/home/schule/Downloads/Wasserkreislauf.docx" > "$work/saved.docx"
+unzip -p "$work/saved.docx" word/document.xml | grep -q "Von Goldfish OS" || fail "the saved file does not have the new text"
+pass "check 21: Ctrl+S writes the change into the DOCX file (office-save.png)"
+vm_root "cd /var/home/schule/Downloads && rm -f Wasserkreislauf.* Klassenfahrt.xlsx Water-cycle.* Class-trip.xlsx && rm -rf /var/home/schule/Documents/office-test"
 
 fi # section office
 if section netdrives; then

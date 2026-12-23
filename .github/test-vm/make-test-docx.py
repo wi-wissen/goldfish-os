@@ -5,7 +5,7 @@
 
 The document has three parts, each starting on a new page and set in one
 Microsoft font: Aptos, Calibri and Arial (11 pt, A4). Each part is long running
-text that LibreOffice breaks into lines and pages by itself, so where a page
+text that Marmota Office breaks into lines and pages by itself, so where a page
 ends depends on the width and height of every character.
 
 Three files are written, identical except for the font names:
@@ -13,13 +13,13 @@ Three files are written, identical except for the font names:
   test.docx       Aptos, Calibri, Arial: the document under test.
   reference.docx  Intos, Carlito, Liberation Sans named directly: the layout
                   the metric-compatible replacement fonts give, without any
-                  font replacement by LibreOffice or fontconfig.
+                  font replacement by Marmota Office.
   control.docx    DejaVu Sans for all three parts: a font with other widths.
                   Its layout must differ from the reference, which shows that
                   the comparison notices a wrong font.
 
-The test converts the files to PDF with LibreOffice and compares the page
-count and the first words of each page: test.docx keeps its page breaks if
+The test opens the files in Marmota Office and compares the number of pages
+and the first line of each page (marmota-probe.py): test.docx keeps its page breaks if
 they are those of reference.docx. The text is generated from a fixed seed,
 so the files are the same in every run. Needs python-docx.
 """

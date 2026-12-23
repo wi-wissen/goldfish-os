@@ -35,22 +35,22 @@ video/mpeg=org.gnome.Showtime.desktop
 video/ogg=org.gnome.Showtime.desktop
 video/x-ogm+ogg=org.gnome.Showtime.desktop
 
-# Texts: LibreOffice Writer
-application/vnd.openxmlformats-officedocument.wordprocessingml.document=org.libreoffice.LibreOffice.writer.desktop
-application/msword=org.libreoffice.LibreOffice.writer.desktop
-application/vnd.oasis.opendocument.text=org.libreoffice.LibreOffice.writer.desktop
-application/rtf=org.libreoffice.LibreOffice.writer.desktop
+# Texts: Marmota Office, Documents
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=net.wi7.MarmotaOffice.Documents.desktop
+application/msword=net.wi7.MarmotaOffice.Documents.desktop
+application/vnd.oasis.opendocument.text=net.wi7.MarmotaOffice.Documents.desktop
+application/rtf=net.wi7.MarmotaOffice.Documents.desktop
 
-# Spreadsheets: LibreOffice Calc
-application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=org.libreoffice.LibreOffice.calc.desktop
-application/vnd.ms-excel=org.libreoffice.LibreOffice.calc.desktop
-application/vnd.oasis.opendocument.spreadsheet=org.libreoffice.LibreOffice.calc.desktop
-text/csv=org.libreoffice.LibreOffice.calc.desktop
+# Spreadsheets: Marmota Office, Spreadsheets
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=net.wi7.MarmotaOffice.Spreadsheets.desktop
+application/vnd.ms-excel=net.wi7.MarmotaOffice.Spreadsheets.desktop
+application/vnd.oasis.opendocument.spreadsheet=net.wi7.MarmotaOffice.Spreadsheets.desktop
+text/csv=net.wi7.MarmotaOffice.Spreadsheets.desktop
 
-# Presentations: LibreOffice Impress
-application/vnd.openxmlformats-officedocument.presentationml.presentation=org.libreoffice.LibreOffice.impress.desktop
-application/vnd.ms-powerpoint=org.libreoffice.LibreOffice.impress.desktop
-application/vnd.oasis.opendocument.presentation=org.libreoffice.LibreOffice.impress.desktop
+# Presentations: Marmota Office, Presentations
+application/vnd.openxmlformats-officedocument.presentationml.presentation=net.wi7.MarmotaOffice.Presentations.desktop
+application/vnd.ms-powerpoint=net.wi7.MarmotaOffice.Presentations.desktop
+application/vnd.oasis.opendocument.presentation=net.wi7.MarmotaOffice.Presentations.desktop
 
 # Plain text: Text Editor
 text/plain=org.gnome.TextEditor.desktop

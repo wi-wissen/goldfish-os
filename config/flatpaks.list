@@ -16,7 +16,7 @@
 org.mozilla.firefox
 
 # Office
-org.libreoffice.LibreOffice
+https://dl.flatpark.org/net.wi7.MarmotaOffice.flatpakref
 org.gnome.Papers
 com.github.jeromerobert.pdfarranger
 org.gnome.TextEditor

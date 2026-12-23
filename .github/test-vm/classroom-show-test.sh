@@ -146,7 +146,7 @@ ocr_has() {
     grep -q -E "$2" "$artifacts/${1%.png}.txt"
 }
 # Words of the start menu (the Super key opens it), as check 8 reads them.
-start_menu="Firefox|LibreOffice|Dateien|Einstellungen|Suche|Abmelden|Ausschalten"
+start_menu="Firefox|Tabellen|Dateien|Einstellungen|Suche|Abmelden|Ausschalten"
 # Takes screenshots of VM until its text has PATTERN (grep -E), up to SECONDS.
 screen_has() { # VM FILE PATTERN SECONDS
     local deadline=$((SECONDS + $4))

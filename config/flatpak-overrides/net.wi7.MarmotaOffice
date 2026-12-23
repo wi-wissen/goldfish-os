@@ -1,0 +1,10 @@
+# Flatpak override for Marmota Office: access to the whole home folder (the
+# app itself only asks for Documents and Downloads, and Documents is switched
+# off for the shared account) and to the network drives of Meine Dateien,
+# which gvfs mounts below $XDG_RUNTIME_DIR/gvfs. With the real folder instead
+# of the single file from the file dialog, the app sees and writes the lock
+# file beside a document, so a second device that opens it gets a message.
+# One file per app, named after its ID, in the format of flatpak-override(1);
+# goldfish-apps applies them system-wide.
+[Context]
+filesystems=home;xdg-run/gvfs;
