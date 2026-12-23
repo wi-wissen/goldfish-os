@@ -185,6 +185,18 @@ PAGE = {
                         "<p>For every block there is a white icon at the right of the taskbar, beside network and volume. The quick settings name every block in a row at the top. A click on a row does not lift the block. A block lasts until the device restarts.</p>"),
                 },
                 {
+                    "title": ("Vom Webfilter gesperrt", "Blocked by the web filter"),
+                    "shots": [{
+                        "img": "blocked-page", "src": "classroom-blocked-page", "crop": [590, 240, 710, 230], "narrow": True,
+                        "alt": ("Die Seite Blockierte Seite in Firefox. Darunter steht: chatgpt.com gehört zur Kategorie KI.",
+                                "The page Blockierte Seite (blocked page) in Firefox. Below it says that chatgpt.com is in the category KI (AI)."),
+                        "caption": ("ChatGPT bei eingeschaltetem Webfilter.", "ChatGPT with the web filter on."),
+                    }],
+                    "text": (
+                        "<p>Statt der gesperrten Seite erscheint dieser Hinweis, auch wenn sie schon offen war.</p>",
+                        "<p>This notice appears instead of the blocked website, even if it was already open.</p>"),
+                },
+                {
                     "title": ("Gesperrter Stick", "A blocked stick"),
                     "shots": [{
                         "img": "storage-refused",
