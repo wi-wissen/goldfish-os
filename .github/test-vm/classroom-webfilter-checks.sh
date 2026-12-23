@@ -17,8 +17,7 @@
 wf_app=org.mozilla.firefox
 wf_page=https://chatgpt.com/
 wf_running() { as_schule pupil1 "flatpak ps --columns=application" 2> /dev/null | grep -qx "$wf_app"; }
-# Asks the device's service as the extension does, but says nothing about
-# whether the extension asks, too.
+# Whether a program of schule's own runs from the home.
 wf_foreign() { as_schule pupil1 "cp -f /usr/bin/true ~/goldfish-test-program && ~/goldfish-test-program && echo runs" 2>&1 | tail -n 1; }
 wf_shows() { # SECONDS PATTERN ARTIFACT
     local deadline=$((SECONDS + $1))
@@ -36,9 +35,11 @@ vm_root pupil1 "flatpak install --system --noninteractive -y flathub ${wf_app}" 
     fail "check 14: Firefox could not be installed on r12-02 (14-install.txt)"
 # The fast tests lay the branch's classroom/ and system/ over a published
 # image, whose Firefox policies may not have the extension yet.
-vm_root pupil1 "cat > /tmp/policies.json" < "$here/../../config/firefox/policies.json"
+# (vm_ssh, not vm_root: that one uses stdin for the password.)
+vm_ssh pupil1 "cat > /tmp/policies.json" < "$here/../../config/firefox/policies.json"
 vm_root pupil1 'f=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
-    grep -q classroom-webfilter $f || { install -D -m 0644 /tmp/policies.json $f && restorecon -R /var/lib/flatpak/extension; }' ||
+    grep -q classroom-webfilter $f || { install -D -m 0644 /tmp/policies.json $f && restorecon -R /var/lib/flatpak/extension; }
+    grep -q classroom-webfilter $f' ||
     fail "check 14: the Firefox policies could not be written"
 
 # --- 14a: the filter off
@@ -48,6 +49,7 @@ note() { [ "$ok" != yes ] || ok=$1; }
 in_session pupil1 goldfish-test-webfilter flatpak run "$wf_app" "$wf_page"
 sleep 45   # the first start installs the extensions
 screenshot pupil1 14a-off.png
+ocr_has 14a-off.png "Willkommen bei Firefox" && note "Firefox does not read its policies (14a-off.png)"
 ocr_has 14a-off.png "Blockierte Seite" && note "the page is blocked with the filter off (14a-off.png)"
 wf_running || note "Firefox does not run"
 [ "$(wf_foreign)" = runs ] || note "an own program does not run from the home with the filter off"
