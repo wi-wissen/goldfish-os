@@ -17,9 +17,10 @@ document of the editor is open.
         Waits until the document has no unsaved changes; fails if it still
         has some after the 90 seconds.
     marmota-probe.py fills
-        Prints the sizes of the window, of the editor's place in it and of
-        the drawn text (CSS pixels); fails if the text does not fill its
-        place, for example after the window was maximised.
+        Prints the sizes of the window and of the editor, and the right and
+        lower edge of the editor's place, of its vertical scroll bar and of
+        all that is drawn (CSS pixels); fails if the document does not reach
+        the edges, for example after the window was maximised.
 """
 
 import base64
@@ -171,10 +172,12 @@ return bar.hidden ? words : null;
 
 
 FILLS = """
-const size = e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
-const doc = w.document;
-return {window: [window.innerWidth, window.innerHeight], editor: [w.innerWidth, w.innerHeight],
-        place: size(doc.getElementById('editor_sdk')), text: size(doc.getElementById('id_viewer'))};
+const box = e => { const r = e.getBoundingClientRect(); return [r.right, r.bottom].map(Math.round); };
+const doc = w.document, place = doc.getElementById('editor_sdk');
+const drawn = [...place.querySelectorAll('canvas')].map(box);
+return {window: [window.innerWidth, window.innerHeight], editor: [w.innerWidth, w.innerHeight], place: box(place),
+        scrollbar: box(doc.getElementById('id_vertical_scroll') || doc.getElementById('ws-v-scrollbar')),
+        drawn: [0, 1].map(i => Math.max(...drawn.map(b => b[i])))};
 """
 
 
@@ -204,9 +207,10 @@ def main(args):
     elif args == ["fills"]:
         sizes = connect().js(FILLS)
         print(json.dumps(sizes))
-        # Rulers and scroll bars take less than 60 pixels.
-        if any(place - text > 60 for place, text in zip(sizes["place"], sizes["text"])):
-            sys.exit("the text does not fill the window")
+        # A table's horizontal scroll bar lies inside its place.
+        if any(abs(place - drawn) > 3 for place, drawn in zip(sizes["place"], sizes["drawn"])) or \
+                abs(sizes["place"][0] - sizes["scrollbar"][0]) > 3:
+            sys.exit("the document does not fill the window")
     else:
         sys.exit(__doc__)
 

@@ -2164,6 +2164,11 @@ if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",pictures,"* ]]; then
     # shellcheck source=site-pictures.sh
     source "$here/site-pictures.sh"
 fi # section pictures
+if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",preview,"* ]]; then
+    # Only on request: a preview of Marmota Office, see office-preview-test.sh.
+    # shellcheck source=office-preview-checks.sh
+    source "$here/office-preview-checks.sh"
+fi # section preview
 if section netdrives; then
     # check 30: the optional part "My files" (netdrives/): see netdrives-test.sh.
     # shellcheck source=netdrives-test.sh
