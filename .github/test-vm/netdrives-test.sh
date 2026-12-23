@@ -49,7 +49,7 @@ mkdir -p "$artifacts/site-shots"
 
 # The apps this check uses (installed by check 16; netdrives-fast-test.sh
 # leaves that check out, and the installation of the first boot goes on).
-for nd_app in https://dl.flatpark.org/net.wi7.MarmotaOffice.flatpakref org.localsend.localsend_app; do
+for nd_app in net.wi7.MarmotaOffice org.localsend.localsend_app; do
     deadline=$((SECONDS + 2400))
     until vm_root "jq -e --arg a ${nd_app} '.installed | index(\$a)' /var/lib/goldfish/apps-state.json" > /dev/null 2>&1; do
         [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install ${nd_app} within 40 minutes"
