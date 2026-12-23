@@ -33,7 +33,7 @@ import time
 import urllib.request
 
 PORT = 9222
-TIMEOUT = 90
+TIMEOUT = int(os.environ.get("MARMOTA_PROBE_TIMEOUT", 90))
 
 # The editor is a frame of the window's page; its programming interface
 # ("Asc.editor", the one of ONLYOFFICE) is in that frame.
