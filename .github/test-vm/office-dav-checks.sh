@@ -8,7 +8,11 @@
 #   - Save As with a new name, then saved again and opened again
 #   - the server is gone, or (Nextcloud) the quota is used up: the app says
 #     so, the file on the server stays whole, and the next save works
-#   - Nextcloud: the file keeps its ID, its shares and its older versions
+#   - the file is renamed in the app, then changed and saved
+#   - the file was changed on the server meanwhile: the app does not
+#     overwrite it
+#   - Nextcloud: the file keeps its ID, its shares and its older versions,
+#     also when it is renamed
 #
 # All results go to office-dav.txt; the test fails at the end. The servers
 # run on the runner, which the VM reaches as 10.0.2.2 ("schulserver"); the
@@ -72,9 +76,19 @@ od_get() { # apache|nextcloud name output-file
     if [ "$1" = apache ]; then od_curl -f -o "$3" "http://127.0.0.1:8088/dav/$2"
     else od_curl -f -o "$3" "$od_nc/remote.php/dav/files/$od_user/$2"; fi
 }
-od_put() { # apache|nextcloud
-    if [ "$1" = apache ]; then od_curl -f -T "$here/office-samples/Wasserkreislauf.docx" "http://127.0.0.1:8088/dav/Wasserkreislauf.docx"
-    else od_curl -f -T "$here/office-samples/Wasserkreislauf.docx" "$od_nc/remote.php/dav/files/$od_user/Wasserkreislauf.docx"; fi
+od_put() { # apache|nextcloud name: the sample under that name
+    if [ "$1" = apache ]; then od_curl -f -T "$here/office-samples/Wasserkreislauf.docx" "http://127.0.0.1:8088/dav/$2"
+    else od_curl -f -T "$here/office-samples/Wasserkreislauf.docx" "$od_nc/remote.php/dav/files/$od_user/$2"; fi
+}
+od_server() { # apache|nextcloud stop|start
+    if [ "$1" = apache ]; then sudo systemctl "$2" apache2
+    else
+        sudo podman "$2" nextcloud > /dev/null
+        [ "$2" = stop ] || for _ in $(seq 30); do
+            curl -s "$od_nc/status.php" | grep -q '"installed":true' && break
+            sleep 2
+        done
+    fi
 }
 od_names() { # apache|nextcloud: the names on the server
     if [ "$1" = apache ]; then sudo ls -A "$od_srv/dav"
@@ -107,10 +121,10 @@ od_save() { # screenshot
     sleep 2
     return 1
 }
-od_fileid() {
+od_fileid() { # [name]
     od_curl -X PROPFIND -H "Depth: 0" -H "Content-Type: text/xml" \
         --data '<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:fileid/></d:prop></d:propfind>' \
-        "$od_nc/remote.php/dav/files/$od_user/Wasserkreislauf.docx" | grep -oP '(?<=<oc:fileid>)[0-9]+' || true
+        "$od_nc/remote.php/dav/files/$od_user/${1:-Wasserkreislauf.docx}" | grep -oP '(?<=<oc:fileid>)[0-9]+' || true
 }
 od_shares() { od_curl "$od_nc/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json" | jq -c '[.ocs.data[] | {id, share_type, path, file_source}] | sort'; }
 od_versions() { od_curl -X PROPFIND -H "Depth: 1" "$od_nc/remote.php/dav/versions/$od_user/versions/$1" | grep -oP '(?<=<d:href>)[^<]+/versions/[0-9]+/[0-9]+' || true; }
@@ -120,7 +134,7 @@ for od_kind in apache nextcloud; do
     log "Marmota Office on WebDAV: ${od_kind}"
     if [ "$od_kind" = apache ]; then od_uri="dav://${od_user}@schulserver:8088/dav/"
     else od_uri="dav://${od_user}@schulserver:8089/remote.php/dav/files/${od_user}/"; fi
-    od_put "$od_kind" > /dev/null || fail "the document could not be put on the ${od_kind} server"
+    od_put "$od_kind" Wasserkreislauf.docx > /dev/null || fail "the document could not be put on the ${od_kind} server"
     as_schule "printf '%s\\n' '${od_password}' | gio mount '${od_uri}'" > /dev/null || fail "${od_uri} could not be mounted"
     od_path=$(as_schule "python3 -I -c 'import sys; from gi.repository import Gio; print(Gio.File.new_for_uri(sys.argv[1]).get_path())' '${od_uri}'")
     od_result INFO "${od_kind}: ${od_path}"
@@ -183,26 +197,62 @@ for od_kind in apache nextcloud; do
             od_result OK "nextcloud: quota used up: the file on the server is unchanged"
         else od_result WRONG "nextcloud: quota used up: the file on the server changed ($(stat -c %s "$work/before.docx") -> $(stat -c %s "$work/after.docx" 2> /dev/null || echo none) bytes)"; fi
         od_occ nextcloud php occ user:setting "$od_user" files quota none
-    else
-        log "Marmota Office on WebDAV: the server is gone"
-        od_get apache Wasserkreislauf.docx "$work/before.docx"
-        # The app recognises its file by content and inode number.
-        od_inode=$(as_schule "stat -c 'inode %i size %s mtime %Y' '${od_path%/}/Wasserkreislauf.docx'")
-        sudo systemctl stop apache2
-        od_probe type "Ohneserver. " > /dev/null
-        if od_save office-dav-gone.png; then od_result WRONG "apache: server gone, but the app says saved"
-        else od_result OK "apache: server gone: the app does not say saved (office-dav-gone.png)"; fi
-        sudo systemctl start apache2
-        if sudo cmp -s "$od_srv/dav/Wasserkreislauf.docx" "$work/before.docx"; then od_result OK "apache: server gone: the file on the server is unchanged"
-        else od_result WRONG "apache: server gone: the file on the server changed"; fi
+        sleep 5
+        od_probe type "Mitplatz. " > /dev/null
+        if od_save office-dav-quota-again.png && od_has nextcloud Wasserkreislauf.docx 'Mitplatz\.' > /dev/null; then
+            od_result OK "nextcloud: with a free quota Ctrl+S saves again"
+        else od_result WRONG "nextcloud: with a free quota Ctrl+S does not save (office-dav-quota-again.png)"; fi
     fi
+
+    log "Marmota Office on WebDAV: the server is gone (${od_kind})"
+    rm -f "$work/before.docx" "$work/after.docx"
+    od_get "$od_kind" Wasserkreislauf.docx "$work/before.docx"
+    od_stat() { as_schule "stat -c 'inode %i size %s mtime %Y' '${od_path%/}/Wasserkreislauf.docx'" 2>&1; }
+    od_inode=$(od_stat)
+    od_server "$od_kind" stop
+    od_probe type "Ohneserver. " > /dev/null
+    if od_save "office-dav-${od_kind}-gone.png"; then od_result WRONG "${od_kind}: server gone, but the app says saved"
+    else od_result OK "${od_kind}: server gone: the app does not say saved (office-dav-${od_kind}-gone.png)"; fi
+    od_server "$od_kind" start
+    if od_get "$od_kind" Wasserkreislauf.docx "$work/after.docx" && cmp -s "$work/before.docx" "$work/after.docx"; then
+        od_result OK "${od_kind}: server gone: the file on the server is unchanged"
+    else od_result WRONG "${od_kind}: server gone: the file on the server changed"; fi
     sleep 5
-    [ "$od_kind" = nextcloud ] ||
-        od_result INFO "apache: the file in the mount before the server was gone: ${od_inode}; now: $(as_schule "stat -c 'inode %i size %s mtime %Y' '${od_path%/}/Wasserkreislauf.docx'" 2>&1)"
-    od_probe type "Danach. " > /dev/null
-    if od_save "office-dav-${od_kind}-again.png" && od_has "$od_kind" Wasserkreislauf.docx 'Danach\.' > /dev/null; then
-        od_result OK "${od_kind}: afterwards Ctrl+S saves again"
-    else od_result WRONG "${od_kind}: afterwards Ctrl+S does not save (office-dav-${od_kind}-again.png)"; fi
+    od_result INFO "${od_kind}: the file in the mount before: ${od_inode}; now: $(od_stat || true)"
+    # Without a further change: the one made while the server was gone.
+    if od_save "office-dav-${od_kind}-again.png" && od_has "$od_kind" Wasserkreislauf.docx 'Ohneserver\.' > /dev/null; then
+        od_result OK "${od_kind}: server back: Ctrl+S brings the change to the server"
+    else od_result WRONG "${od_kind}: server back: Ctrl+S does not save (office-dav-${od_kind}-again.png)"; fi
+
+    log "Marmota Office on WebDAV: renaming the file (${od_kind})"
+    if od_renamed=$(od_probe rename Umbenannt 2>&1); then od_result OK "${od_kind}: renamed to ${od_renamed}"
+    else od_result WRONG "${od_kind}: ${od_renamed}"; fi
+    sleep 2
+    screenshot "office-dav-${od_kind}-renamed.png"
+    if od_names "$od_kind" | grep -q '^Umbenannt\.docx$' && ! od_names "$od_kind" | grep -q '^Wasserkreislauf\.docx$'; then
+        od_result OK "${od_kind}: the file has only its new name on the server"
+    else od_result WRONG "${od_kind}: renamed, on the server: $(od_names "$od_kind" | grep docx | tr '\n' ' ')"; fi
+    od_probe type "Nachname. " > /dev/null
+    if od_save "office-dav-${od_kind}-renamed-save.png" && od_has "$od_kind" Umbenannt.docx 'Nachname\.' > /dev/null; then
+        od_result OK "${od_kind}: Ctrl+S saves into the renamed file"
+    else od_result WRONG "${od_kind}: Ctrl+S does not save into the renamed file (office-dav-${od_kind}-renamed-save.png)"; fi
+    if [ "$od_kind" = nextcloud ]; then
+        if [ "$(od_fileid Umbenannt.docx)" = "$od_id" ]; then od_result OK "nextcloud: renamed and saved: the file ID is the same"
+        else od_result WRONG "nextcloud: renamed and saved: the file ID was ${od_id}, is now $(od_fileid Umbenannt.docx)"; fi
+        if [ "$(od_shares)" = "${od_shared//Wasserkreislauf/Umbenannt}" ]; then od_result OK "nextcloud: renamed and saved: both shares are there"
+        else od_result WRONG "nextcloud: renamed and saved: shares now: $(od_shares)"; fi
+        od_result INFO "nextcloud: renamed and saved: $(od_versions "$od_id" | wc -l) versions"
+    fi
+
+    log "Marmota Office on WebDAV: the file is changed by someone else (${od_kind})"
+    od_put "$od_kind" Umbenannt.docx > /dev/null || fail "the document could not be replaced on the ${od_kind} server"
+    sleep 5
+    od_probe type "Eigenes. " > /dev/null
+    if od_save "office-dav-${od_kind}-foreign.png"; then od_result WRONG "${od_kind}: changed by someone else, but the app says saved"
+    else od_result OK "${od_kind}: changed by someone else: the app does not say saved (office-dav-${od_kind}-foreign.png)"; fi
+    if od_get "$od_kind" Umbenannt.docx "$work/after.docx" && cmp -s "$work/after.docx" "$here/office-samples/Wasserkreislauf.docx"; then
+        od_result OK "${od_kind}: changed by someone else: that version is still on the server"
+    else od_result WRONG "${od_kind}: changed by someone else: that version is gone"; fi
 
     log "Marmota Office on WebDAV: Save As on ${od_kind}"
     press f12
@@ -213,7 +263,7 @@ for od_kind in apache nextcloud; do
     sleep 1
     screenshot "office-dav-${od_kind}-saveas.png"
     press ret
-    if od_has "$od_kind" Neu.docx 'Danach\.' > /dev/null; then od_result OK "${od_kind}: Save As made Neu.docx"
+    if od_has "$od_kind" Neu.docx 'Eigenes\.' > /dev/null; then od_result OK "${od_kind}: Save As made Neu.docx"
     else od_result WRONG "${od_kind}: Save As did not make a whole Neu.docx (office-dav-${od_kind}-saveas.png)"; fi
     sleep 3
     screenshot "office-dav-${od_kind}-saveas-after.png"

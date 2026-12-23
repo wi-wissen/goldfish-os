@@ -6,8 +6,8 @@
 #
 # For another preview, change the address and the checksum (from SHA256SUMS
 # of the same release).
-preview_url=https://github.com/wi-wissen/marmota-office/releases/download/v0.1.5-rc.27/Marmota-Office-0.1.5-rc.27-linux-x64.tar.gz
-preview_sha256=7859c1291b205cf98eb7cd55c6ae606a32194afa617abc1fee6d0b537232cba7
+preview_url=https://github.com/wi-wissen/marmota-office/releases/download/v0.1.5-rc.28/Marmota-Office-0.1.5-rc.28-linux-x64.tar.gz
+preview_sha256=c8452fb8cba36697a368fe308909127d657723f9bbd0043431ac320456adfed8
 preview_command="set -e
 cd /var/lib/flatpak/app/net.wi7.MarmotaOffice/current/active/files/extra
 curl -sSfL -o /var/tmp/preview.tar.gz '${preview_url}'
