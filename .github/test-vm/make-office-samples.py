@@ -9,12 +9,14 @@ only to change them (python-pptx is no package of the test's Ubuntu).
   Klassenfahrt.xlsx, Class-trip.xlsx       a table with sums and a chart
   Wasserkreislauf.pptx, Water-cycle.pptx   three slides with a diagram
 
-German for the German pages, English for the English ones. The content is made up and names no persons. Needs python-docx, openpyxl and
-python-pptx.
+German for the German pages, English for the English ones. The content is made up
+and names no persons. Needs python-docx, openpyxl and python-pptx.
 """
 
 import os
+import re
 import sys
+import zipfile
 
 from docx import Document
 from docx.shared import Cm, Pt, RGBColor
@@ -103,6 +105,20 @@ TEXTS = {
 }
 
 
+def drop_thumbnail(path):
+    """Removes the preview picture of python-docx's and python-pptx's empty
+    template: Files would show a blank page instead of the file type's icon."""
+    with zipfile.ZipFile(path) as source:
+        parts = [(item, source.read(item)) for item in source.infolist()]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as target:
+        for item, data in parts:
+            if item.filename == "docProps/thumbnail.jpeg":
+                continue
+            if item.filename == "_rels/.rels":
+                data = re.sub(rb"<Relationship [^>]*thumbnail[^>]*/>", b"", data)
+            target.writestr(item, data)
+
+
 def write_text(path, words):
     document = Document()
     section = document.sections[0]
@@ -137,6 +153,7 @@ def write_text(path, words):
     heading(words["end"][0], 16, BLUE)
     document.add_paragraph(words["end"][1])
     document.save(path)
+    drop_thumbnail(path)
 
 
 def write_table(path, words):
@@ -223,6 +240,7 @@ def write_slides(path, words):
     text(third, (2.2, 1.2, 29, 3), words["end"][0], 44, NAVY, True)
     text(third, (2.2, 5.5, 29, 10), words["points"], 28, NAVY)
     slides.save(path)
+    drop_thumbnail(path)
 
 
 def main():

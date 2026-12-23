@@ -89,6 +89,8 @@ layout_shot() { # name
     for file in Wasserkreislauf.docx Klassenfahrt.xlsx Wasserkreislauf.pptx; do
         put_schule "$here/office-samples/$file" "Downloads/$file"
     done
+    # Without the dot beside the clock: closes the messages of goldfish-apps.
+    as_schule 'for id in $(seq 60); do gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "$id"; done' > /dev/null 2>&1 || true
     in_session "goldfish-test-files-$1" nautilus --new-window /var/home/schule/Downloads
     sleep 6
     mkdir -p "$artifacts/site-shots"
