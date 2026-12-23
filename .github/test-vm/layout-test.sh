@@ -77,14 +77,24 @@ layout_settings_check() { # taskbar|dock
     echo "$settings"
     [ "$settings" = "$expected" ] || fail "the settings of the layout $1 are not set in schule's session (${settings//$'\n'/ | })"
 }
-# The same Files window in both layouts, for the comparison picture.
+# The same Files window in both layouts, for the comparison picture: with some
+# school files, and with the office apps' icons (without check 16 the
+# installation of the apps may still go on).
 layout_shot() { # name
+    local file deadline=$((SECONDS + 1800))
+    until vm_ssh "flatpak info --system net.wi7.MarmotaOffice > /dev/null 2>&1"; do
+        [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install Marmota Office within 30 minutes"
+        sleep 10
+    done
+    for file in Wasserkreislauf.docx Klassenfahrt.xlsx Wasserkreislauf.pptx; do
+        put_schule "$here/office-samples/$file" "Downloads/$file"
+    done
     in_session "goldfish-test-files-$1" nautilus --new-window /var/home/schule/Downloads
     sleep 6
     mkdir -p "$artifacts/site-shots"
     wake_screen
     screenshot "site-shots/layout-$1.png"
-    as_schule "nautilus --quit" || true
+    as_schule "nautilus --quit; cd ~/Downloads && rm -f Wasserkreislauf.docx Klassenfahrt.xlsx Wasserkreislauf.pptx" || true
     sleep 2
 }
 # Writes "layout" into the device's desktop.json the way Device setup does
