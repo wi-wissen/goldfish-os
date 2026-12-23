@@ -465,7 +465,7 @@ T["netdrives"] = {
         "title": "Network drives for \u201cMy files\u201d",
         "lead": "The drives of a file server or a school cloud, after a sign-in at the start of the session.",
         "purpose": [
-            "With this file the window <strong>My files</strong> opens at the start of the session. Pupils and teachers type their username and password and click <em>Sign in</em>. After that the drives are in <em>Files</em> and in the file dialogs of the apps, each once under its name, with an eject button that disconnects it. LibreOffice saves to them directly. The drives stay until a click on <em>Sign out</em> next to the clock or until the device restarts. <em>Continue without signing in</em> closes the window. The password is never saved.",
+            "With this file the window <strong>My files</strong> opens at the start of the session. Pupils and teachers type their username and password and click <em>Sign in</em>. After that the drives are in <em>Files</em> and in the file dialogs of the apps, each once under its name, with an eject button that disconnects it. Marmota Office saves to them directly. The drives stay until a click on <em>Sign out</em> next to the clock or until the device restarts. <em>Continue without signing in</em> closes the window. The password is never saved.",
             "The file lists the services under <code>services</code>, for example a file server or a cloud. Each service has a name and its drives.",
         ],
         "sections": [
@@ -491,7 +491,7 @@ T["netdrives"] = {
         "title": "Netzlaufwerke für \u201eMeine Dateien\u201c",
         "lead": "Die Laufwerke eines Dateiservers oder einer Schul-Cloud, nach einer Anmeldung zu Beginn der Sitzung.",
         "purpose": [
-            "Mit dieser Datei öffnet sich zu Beginn der Sitzung das Fenster <strong>Meine Dateien</strong>. Schüler:innen und Lehrer:innen geben Benutzername und Passwort ein und klicken auf <em>Anmelden</em>. Danach stehen die Laufwerke in <em>Dateien</em> und in den Dateidialogen der Apps, jedes einmal unter seinem Namen, mit einem Auswerfen-Knopf, der es trennt. LibreOffice speichert direkt darauf. Die Laufwerke bleiben bis zum Klick auf <em>Abmelden</em> neben der Uhr oder bis zum Neustart des Geräts. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.",
+            "Mit dieser Datei öffnet sich zu Beginn der Sitzung das Fenster <strong>Meine Dateien</strong>. Schüler:innen und Lehrer:innen geben Benutzername und Passwort ein und klicken auf <em>Anmelden</em>. Danach stehen die Laufwerke in <em>Dateien</em> und in den Dateidialogen der Apps, jedes einmal unter seinem Namen, mit einem Auswerfen-Knopf, der es trennt. Marmota Office speichert direkt darauf. Die Laufwerke bleiben bis zum Klick auf <em>Abmelden</em> neben der Uhr oder bis zum Neustart des Geräts. <em>Ohne Anmeldung weiter</em> schließt das Fenster. Das Passwort wird nie gespeichert.",
             "Die Datei nennt unter <code>services</code> die Dienste, zum Beispiel einen Dateiserver oder eine Cloud. Jeder Dienst hat einen Namen und seine Laufwerke.",
         ],
         "sections": [
@@ -664,7 +664,7 @@ T["server"] = {
 # from config/flatpaks.list; an entry without a name here stops this script.
 APP_NAMES = {
     "org.mozilla.firefox": ("Firefox", "Firefox"),
-    "org.libreoffice.LibreOffice": ("LibreOffice", "LibreOffice"),
+    "https://dl.flatpark.org/net.wi7.MarmotaOffice.flatpakref": ("Marmota Office", "Marmota Office"),
     "org.gnome.Papers": ("Document Viewer (Papers)", "Dokumentenbetrachter (Papers)"),
     "com.github.jeromerobert.pdfarranger": ("PDF Arranger", "PDF Arranger"),
     "org.gnome.TextEditor": ("Text Editor", "Texteditor"),
@@ -688,6 +688,7 @@ APP_NAMES = {
 # config/flatpaks.list). Flathub apps link to https://flathub.org/apps/<ID>;
 # a .flatpakref without a page here is shown without a link.
 APP_PAGES = {
+    "https://dl.flatpark.org/net.wi7.MarmotaOffice.flatpakref": "https://flatpark.org/apps/net.wi7.MarmotaOffice/",
     "https://dl.flatpark.org/app.concat.editor.flatpakref": "https://flatpark.org/apps/app.concat.editor/",
 }
 

@@ -27,7 +27,7 @@ Version 1 delivers:
 - An installer USB stick that asks for room and device number and then installs unattended.
 - A shared account that logs in automatically and is reset at every boot, plus a password-protected admin account.
 - A Windows-like desktop: taskbar, start menu on the Super key, minimise and maximise buttons, own wallpaper.
-- Firefox with uBlock Origin and Unhook preconfigured, LibreOffice with the tabbed interface, Microsoft-compatible replacement fonts.
+- Firefox with uBlock Origin and Unhook preconfigured, Marmota Office with a ribbon as in Microsoft Office, Microsoft-compatible replacement fonts.
 - A fixed set of everyday apps (listed under Image contents).
 - Updates that download in the background after boot and become active at the next restart, with the running version visible on the device.
 - A logo and a public project website in English and German.
@@ -85,7 +85,7 @@ goldfish-os/
 | `config/flatpaks.list` | One app per line: a Flathub app ID, or the URL of a .flatpakref file for an app from another source |
 | `config/firefox/policies.json` | Extensions, start page |
 | `config/dconf/` | Taskbar layout, start menu, locked settings |
-| `config/home-template/` | Firefox profile with the Unhook switches, LibreOffice profile |
+| `config/home-template/` | Firefox profile with the Unhook switches, settings of single apps |
 | `config/downloads-note/` | The note in *Downloads* of `schule`, per language: its file name and two texts (with and without network drives) |
 | the file named in `WALLPAPER` | The default background picture shipped in the image |
 
@@ -102,7 +102,7 @@ The image is Fedora Silverblue 45 (GNOME, Wayland) plus the items below. Desktop
 | Firefox | Flathub `org.mozilla.firefox` (maintainer's decision of 13 Dec: updates itself with the other apps; the base image's RPM is removed) | Web, school cloud, LernSax |
 | Files (Nautilus) | in the base image (RPM) | File manager, USB sticks, BitLocker sticks |
 | Terminal (Ptyxis) | in the base image (RPM) | Command line |
-| LibreOffice | Flathub `org.libreoffice.LibreOffice` | Text, spreadsheets, slides; opens and saves Microsoft formats |
+| Marmota Office | FlatPark `net.wi7.MarmotaOffice` (maintainer's decision of 23 Dec 2026, replaces LibreOffice) | Texts, spreadsheets, presentations, as three apps; opens and saves Microsoft and OpenDocument formats; a Flatpak override gives it access to the home folder and the network drives |
 | Document Viewer (Papers) | Flathub `org.gnome.Papers` | Reading PDFs |
 | PDF Arranger | Flathub `com.github.jeromerobert.pdfarranger` | Merging, splitting and reordering PDF pages |
 | Image Viewer (Loupe) | Flathub `org.gnome.Loupe` | Viewing pictures, simple cropping and rotating |
@@ -130,7 +130,7 @@ The build fails if an ID in `flatpaks.list` cannot be resolved at its source. GN
 Language, keyboard and time zone are settings in `config/school.env`. The build reads `LANGUAGES` and installs the matching language packs and dictionaries, so a fork in another country changes one line.
 
 - The first entry of `LANGUAGES` is the system language; every further entry is installed and selectable in Settings.
-- For each listed language the image carries the language packs for GNOME, Firefox and LibreOffice and a spell-checking dictionary; Flatpak apps are configured for the same list.
+- For each listed language the image carries the language packs for GNOME and Firefox and a spell-checking dictionary; Flatpak apps are configured for the same list.
 - Goldfish's own texts (installer questions, update notification, Device Info) exist in English and German and follow the system language.
 - The reference configuration is `LANGUAGES=de,en`, `KEYMAP=de`, `TIMEZONE=Europe/Berlin`.
 
@@ -165,7 +165,7 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 | Cambria | Caladea | `google-crosextra-caladea-fonts` |
 | Aptos | Intos | release files from [github.com/muglug/intos](https://github.com/muglug/intos) (OFL 1.1), installed to `/usr/share/fonts/intos` |
 
-A fontconfig rule maps Aptos to Intos system-wide. The same mapping is set in LibreOffice's replacement table, because Flatpak apps do not read the host's fontconfig rules. No Microsoft font files are part of the image.
+A fontconfig rule maps Aptos to Intos system-wide. Marmota Office, a Flatpak that does not read the host's fontconfig rules, brings the same replacements itself. No Microsoft font files are part of the image.
 
 ### Firefox
 
@@ -189,15 +189,16 @@ Unhook's switches come from the Firefox profile in `home-template`:
 | --- | --- |
 | Hide Home Feed, Hide Video Sidebar, Hide End Screen Feed, Hide End Screen Cards, Hide Shorts, Hide Comments, Hide Mixes, Hide Merch/Tickets/Offers, Hide Notifications, Hide Inapt Search Results, Hide More from YouTube, Hide Subscriptions, Disable Autoplay, Disable Annotations | Hide Video Info (with Buttons Bar, Channel, Description), Hide Top Header, Hide Explore/Trending |
 
-### LibreOffice
+### Marmota Office
 
-- Interface **Tabbed** in Writer, Calc and Impress.
-  - *Maintainer's instruction of 13 Dec:* the tabbed bar has the neutral dialog colour, not LibreOffice's module colour (blue Writer, green Calc, orange Impress): `NotebookbarColorTransparency` 255 in the profile. Icon theme (Colibre) and the tabbed interface stay as they are.
-  - *Maintainer's request of 14 Dec:* Impress shows no classic toolbar below the tabbed bar (the Drawing toolbar, and the Text Formatting toolbar while text is edited), after checking that their tools are in the tabbed bar.
-- New documents are saved in OpenDocument format; a Word, Excel or PowerPoint file keeps its format when saved.
-- German interface and spell-checking, English available.
-- Aptos is replaced by Intos; Calibri and Cambria by Carlito and Caladea.
-- These settings are part of the LibreOffice profile in `home-template`.
+*Maintainer's decision of 23 Dec 2026:* Marmota Office (the maintainer's own project, https://github.com/wi-wissen/marmota-office, a distant fork of ONLYOFFICE) replaces LibreOffice.
+
+- Three apps, *Texte*, *Tabellen* and *Präsentationen* (English *Documents*, *Spreadsheets*, *Presentations*), are on the taskbar, pinned in the start menu, and the default apps for the Microsoft and OpenDocument formats, RTF and CSV. PDFs open in Document Viewer.
+- New documents are saved in the Microsoft formats (DOCX, XLSX, PPTX), the app's default; an opened file keeps its format when saved.
+- Interface, menu names and spell-checking follow the system language: German, English available.
+- Aptos is replaced by Intos; Calibri and Cambria by Carlito and Caladea (built into the app).
+- It needs no profile in `home-template`: no first-start dialogs, updates come through Flatpak only, AI functions stay hidden until somebody enters a service.
+- Its Flatpak override gives it the home folder and `xdg-run/gvfs`, so that it can write its lock file beside a document on a network drive.
 
 ## Accounts and reset at boot
 
@@ -213,7 +214,7 @@ The root account is locked.
 - *Security fix of 13 Dec (decision during implementation, recorded for the maintainer's confirmation):* `schule` cannot give itself a password or change accounts (polkit denies AccountsService's password, user administration and login option actions), and the reset at boot restores its account: a password hash is locked again, extra groups are removed, home directory and shell are reset. SSH is not enabled.
 - *Changed on 18 Dec 2026 (maintainer's decision):* the login screen. After logging out it lists *Schule*, and a click signs the shared account in without a password (Fedora's GDM PAM stack lets users listed in `/etc/security/sepermit.conf` in without a password while SELinux is enforcing; su, the text console and SSH still refuse `schule`, whose password field is `*`). No countdown that signs `schule` in by itself. Per device (`device.json` `"login"`, Device setup): at the start `schule` logs in automatically (default) or the login screen is shown. The login screen has a round power button left of the accessibility button whose menu opens upwards with *Ausschalten* and *Neu starten* (a small GNOME Shell extension that runs only there; changed on 18 Dec 2026 from two text buttons, maintainer's feedback), and the power key powers off there instead of suspending. A school may add further local accounts as admin (Settings → Users); they appear on the login screen and need their password; they are neither reset nor locked down like `schule`.
 
-**Reset.** A systemd service runs before the login screen starts. It deletes `/var/home/schule` and copies `/usr/share/goldfish/home-template` in its place. The home directory lives on the disk, so large downloads do not fill the memory. The template is part of the image, so a changed Firefox or LibreOffice setting reaches every device with the next update.
+**Reset.** A systemd service runs before the login screen starts. It deletes `/var/home/schule` and copies `/usr/share/goldfish/home-template` in its place. The home directory lives on the disk, so large downloads do not fill the memory. The template is part of the image, so a changed Firefox setting reaches every device with the next update.
 
 *Added on 17 Dec 2026 (maintainer's request):* only *Downloads* remains among the standard folders of `schule`. Documents, Music, Desktop, Templates, Public (and Projects) point to the home directory itself, which xdg-user-dirs treats as switched off, so no such folder is created and Files shows only *Downloads*; Pictures and Videos point to *Downloads*, so that screenshots and screen recordings land in *Downloads* (in GNOME Shell's fixed subfolders *Bildschirmfotos* and *Bildschirmaufzeichnungen*; *maintainer's request of 17 Dec 2026*); `admin` keeps all of them. *Downloads* holds a short note for pupils that sorts before ordinary file names (a name starting with punctuation and a digit still comes first), in the system language: the folder is emptied at every restart; work to keep belongs on the network drive (*Meine Dateien*, mentioned only if the device has `netdrives.json`) or on a USB stick or in a cloud. The texts are in `config/downloads-note/`. *Added on 17 Dec 2026 (maintainer's request):* for `schule` the home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner*, everywhere a pupil sees it (Files, the file dialogs), to tell it apart from the network drives of *Meine Dateien*; done with gettext's language fallback (a variant `de@goldfish` holding only this label, first in `LANGUAGE`), without changing GNOME's catalogs.
 
@@ -234,7 +235,7 @@ In the shared account a pupil or teacher signs in once to get their network driv
 
 - **Configuration:** `netdrives.json` of the configuration package (stick, page *USB stick* of *Device setup*), kept as `/etc/goldfish/config/netdrives.json`, an object with `"version": 1` and `services`, a list of services (*technical note, 17 Dec 2026:* the bare list of services of the files before 2.0-rc2 is still read, without being documented for users): `name`, optional `domain` (SMB only; without it a user may type `DOMAIN\name`), `drives` with `name` and `url` (`smb://`, `dav://`, `davs://`; `{user}` is replaced by the typed username, in `name` too, *added on 21 Dec 2026*: a name made so is cleaned of control characters and `/` `\`, cut to 64 characters, and never refuses the drive). If the file is missing, empty or invalid, nothing starts or shows: no window, no indicator, no menu entry; an invalid file gives one line in the journal.
 - **Sign-in window** at the start of the session of `schule` (not `admin`): username, password, the service (buttons for two or three, a list from four), *Anmelden* and *Ohne Anmeldung weiter*. A failure keeps the window open and says why (wrong username or password, server not reachable, untrusted certificate). All drives of the service are mounted with the one username and password; if one of several fails, the others stay and a notification names it.
-- **Mounting** with GIO/gvfs, as in Files: the drives appear in Files and in the file dialogs (also of the LibreOffice Flatpak), each exactly once under its configured name (a gvfs remote volume monitor of `netdrives/` names the mounts of the signed-in person and gives each an eject button; no bookmarks; *changed on 21 Dec 2026*); server names in the addresses are read in lower case. The password is never saved (no keyring entry), logged or passed on a command line. Certificate checks are never skipped.
+- **Mounting** with GIO/gvfs, as in Files: the drives appear in Files and in the file dialogs (also of Marmota Office, a Flatpak), each exactly once under its configured name (a gvfs remote volume monitor of `netdrives/` names the mounts of the signed-in person and gives each an eject button; no bookmarks; *changed on 21 Dec 2026*); server names in the addresses are read in lower case. The password is never saved (no keyring entry), logged or passed on a command line. Certificate checks are never skipped.
 - **Indicator** next to the clock: green dot and username when signed in, a click shows the drives, *Dateien öffnen* and *Abmelden* (unmounts all drives of the tool; with a file still open it says so and offers to disconnect anyway); grey dot and *Gast* otherwise, a click opens the window again. A small GNOME Shell extension shipped in the image draws it from what the tool reports over D-Bus, so it shows nothing while the tool does not run.
 - **Self-contained** in `netdrives/`, installed by `build/85-netdrives.sh`; an image without it drops that directory, the step and one `COPY` line.
 - **LocalSend** announces itself as "username (device name)" while someone is signed in, and as the device name again after *Abmelden*; a running LocalSend is restarted for it (it reads its name only at start).
@@ -309,7 +310,7 @@ There are two independent roles. A **cache** (*Updates zwischenspeichern*) keeps
 - **System image:** zot as a pull-through cache of the registry (sync extension with `onDemand`). A device gets a `registries.conf.d` file naming its caches as mirrors of the image's registry in that order, and each cache's certificate in `/etc/containers/certs.d/`; bootc tries the mirrors in order and falls back to the registry when none answers. The file is rewritten when the list changes.
 - **Apps:** nginx `proxy_cache` in front of Flathub (`https://dl.flathub.org/repo/`) and, as a second entry, FlatPark (`https://dl.flatpark.org/`). Summary files (`summary`, `summary.sig`, `summary.idx`, `summary.idx.sig`) are not cached or only for minutes; objects and deltas are cached long. nginx follows upstream redirects itself and never passes them on to the device. GPG verification is unchanged.
 - **Switching:** before each app installation and update, `goldfish-apps` takes the first cache in that order that answers and sets the remote URL of `flathub` and `flatpark` to it, or back to the origin when none answers (`flatpak remote-modify --url`); the cache's certificate is trusted through the system trust anchors above. Only the app sources and the image point to a cache, never general traffic: browsers and other programs go to the internet directly as before.
-- **Extra data through the cache:** an app whose files are Flatpak *extra-data* downloads them from the absolute URL in its signed metadata, not through a remote's URL; FlatPark's *Concat* is such an app (its program, a `.deb` from `github.com/jub0t/Concat/releases`, and its fonts from `github.com/flatpark/prebuilt/releases`). So the cache offers extra data too: before installing or updating an app from a remote that points to a cache, `goldfish-apps` reads the app's extra data from the remote's metadata (`[Extra Data]` of `flatpak remote-info --show-metadata`), fetches each file from that cache (by SHA-256 and name; the cache fetches it once from the publisher's URL, keeps it only if size and SHA-256 match, within its storage limit) into Flatpak's local lookaside (`$FLATPAK_USER_DIR/extra-data/SHA256/NAME` of the pulling process, root for the system installation), lets Flatpak install and removes the files. Flatpak checks size and SHA-256 against the signed commit, so the cache needs no trust for this. Without a cache, or when the cache cannot give a file or Flatpak rejects it, Flatpak downloads it from the publisher as before (no error for the user). The hosts of the extra data (`github.com`, `release-assets.githubusercontent.com` for Concat) must then be let through by a school's web filter for the cache device (or for every device without a cache).
+- **Extra data through the cache:** an app whose files are Flatpak *extra-data* downloads them from the absolute URL in its signed metadata, not through a remote's URL; FlatPark's *Concat* and *Marmota Office* are such apps (Marmota Office's program is a `.tar.gz` of about 436 MB from `github.com/wi-wissen/marmota-office/releases`; Concat's program, a `.deb` from `github.com/jub0t/Concat/releases`, and its fonts from `github.com/flatpark/prebuilt/releases`). So the cache offers extra data too: before installing or updating an app from a remote that points to a cache, `goldfish-apps` reads the app's extra data from the remote's metadata (`[Extra Data]` of `flatpak remote-info --show-metadata`), fetches each file from that cache (by SHA-256 and name; the cache fetches it once from the publisher's URL, keeps it only if size and SHA-256 match, within its storage limit) into Flatpak's local lookaside (`$FLATPAK_USER_DIR/extra-data/SHA256/NAME` of the pulling process, root for the system installation), lets Flatpak install and removes the files. Flatpak checks size and SHA-256 against the signed commit, so the cache needs no trust for this. Without a cache, or when the cache cannot give a file or Flatpak rejects it, Flatpak downloads it from the publisher as before (no error for the user). The hosts of the extra data (`github.com`, `release-assets.githubusercontent.com` for Concat) must then be let through by a school's web filter for the cache device (or for every device without a cache).
 - **Answered in stage S3** (the VM test log repeats them): flatpak reads the summary again at once after the URL switch (the next request is `summary.idx` at the new URL); the image has no Flatpak front end (GNOME Software is removed), and `goldfish-apps` switches the remotes under its own lock; FlatPark (`dl.flatpark.org`, Cloudflare) is an OSTree repository with a summary index like Flathub, no redirects were seen, its large files are extra-data on GitHub (above); no HTTP 421 occurs when nginx sends the origin's name by SNI and as `Host` (`proxy_ssl_server_name on`); ostree's `tls-ca-path` is **not** enough: flatpak fetches `summary.idx` and the sub-summaries with its own HTTP code, which trusts only the system trust store (tested: error 60 with `tls-ca-path` alone), hence the system trust anchor with a certificate that is no CA.
 
 ### Accounts, groups and folders
@@ -330,7 +331,7 @@ There are two independent roles. A **cache** (*Updates zwischenspeichern*) keeps
 - **Deleted group:** its folder leaves the shares at once and gives up its folder name (it is moved to `/var/srv/goldfish/geloescht/`); it is kept 30 days, then removed, like a deleted account's files.
 - **Deleted account:** signing in ends at once; the files are kept 30 days, then removed. The school admin may open pupils' folders from the app; each opening is logged. The app never offers teachers' folders. Whoever has the server's admin password can technically read the disk; the documentation says so.
 - **On the device:** a paired device shows the server as a service *Schulserver* in the sign-in window of *Meine Dateien*, without a `netdrives.json` entry. After the sign-in the device asks the server for the person's drives (own folder, groups, school) and mounts them as `smb://` drives, as with a Windows server. SMB itself is not pinned, as with any SMB server.
-- **Accepted compromise:** all devices use the shared account `schule`, so LibreOffice may show another person's lock as one's own. Not solved. Windows clients are not supported.
+- **Accepted compromise:** all devices use the shared account `schule`, so the message that a document is open on another device cannot name the person. Not solved. Windows clients are not supported.
 
 ### Appearance of a signed-in person
 
@@ -512,7 +513,7 @@ The work runs in eight stages; each ends with a check that must pass before the 
 | 1. Build | Repository from the template, Containerfile on Fedora Silverblue 45, workflow that pushes to ghcr.io | A push to `main` produces a public image with version tag; `bootc container lint` passes |
 | 2. System behaviour | Accounts, reset service, update timer, Device Info, Update now, Device setup | In a VM booted from the image: a file created as `schule` is gone after a restart; a newer image is staged and active after the next restart; Device Info shows the right version |
 | 3. Desktop and language | Dash to Panel, ArcMenu on Super, window buttons, theme, wallpaper, German with English, fonts | Screenshots from the VM show the German desktop; `fc-match Aptos` returns Intos, `fc-match Calibri` returns Carlito |
-| 4. Apps | First-boot app installation, Firefox policies and profile, LibreOffice profile | All apps from the list start; Video Player plays an MP4 (H.264), an MKV (H.265) and a WebM test file; Concat opens a test video and exports it; Firefox shows both extensions with the Unhook switches set; a test document with Aptos, Calibri and Arial keeps its page breaks in LibreOffice; two or three LibreOffice icon-theme screenshots are ready for the maintainer to choose from |
+| 4. Apps | First-boot app installation, Firefox policies and profile, office apps | All apps from the list start; Video Player plays an MP4 (H.264), an MKV (H.265) and a WebM test file; Concat opens a test video and exports it; Firefox shows both extensions with the Unhook switches set; a test document with Aptos, Calibri and Arial keeps its page breaks in Marmota Office |
 | 5. Installer stick, offline | Stick image with GOLDFISH partition, questions, inventory, install from the stick | The automated VM test installs unattended and boots into the desktop; on Windows 11 the GOLDFISH drive appears after flashing and the configuration files are editable |
 | 6. Installer stick, network | Second boot entry, installer in memory, Wi-Fi from `network.json` | The VM installs from the registry with the stick image detached after the questions; a real laptop installs over Wi-Fi |
 | 7. Website and logo | `site/` in English and German, logo files in `branding/` | The page is live on GitHub Pages; a German browser lands on `/de/`; the logo shows in Settings → About |
@@ -537,7 +538,7 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 - [ ] Install in a virtual machine or on a spare PC from the stick; the two questions appear; the device name is correct.
 - [ ] `inventory.csv` on the stick has a line for the device.
 - [ ] Desktop is German; taskbar, start menu on the Super key and wallpaper are right.
-- [ ] Firefox, LibreOffice and every app from the list start.
+- [ ] Firefox, Marmota Office and every app from the list start.
 - [ ] Create a file, restart, the file is gone.
 - [ ] Push a small change, wait for the build, restart twice; Device Info shows the new version.
 
@@ -552,14 +553,14 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 - [ ] Sound Recorder records from the laptop microphone; Concat cuts and exports a short video on a laptop.
 - [ ] A BitLocker USB stick opens after the password prompt.
 - [ ] A laptop on the charger stays on with the lid closed (the panel goes dark) and suspends with the lid closed on battery.
-- [ ] A Word file from a Windows machine opens in LibreOffice with the same page breaks.
+- [ ] A Word file from a Windows machine opens in Marmota Office with the same page breaks.
 - [ ] Roll out to the remaining devices and file `inventory.csv`.
 
 ### School server, on real hardware (additional test)
 
 - [ ] One PC with the school server role on cable; a laptop pairs over Wi-Fi by mDNS and the codes match.
 - [ ] A cache PC in a room: an app update and an image update on a device of that room come from it; with the cache switched off they come from the internet.
-- [ ] A pupil and a teacher sign in through *Meine Dateien*, change their first password, save a LibreOffice file in their folders, and appear in the space overview.
+- [ ] A pupil and a teacher sign in through *Meine Dateien*, change their first password, save a file of Marmota Office in their folders, and appear in the space overview.
 - [ ] A teacher signed in on a laptop locks the pupil laptops in *Klassenraum*; after sign-out it asks for the admin password again.
 - [ ] Wake-on-LAN from *Geräte* switches on a PC that was off.
 
@@ -578,5 +579,5 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 - [Flatpak desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html): how Flatpak apps see host fonts
 - [Mozilla policy templates](https://mozilla.github.io/policy-templates): Firefox `policies.json` reference
 - [Flathub](https://flathub.org): source of the desktop apps
-- [FlatPark](https://flatpark.org/apps/app.concat.editor/): source of the Concat package
+- [FlatPark](https://flatpark.org/apps/app.concat.editor/), [FlatPark](https://flatpark.org/apps/net.wi7.MarmotaOffice/): sources of Concat and Marmota Office
 - [Pexels licence](https://www.pexels.com/license/): terms for the wallpaper photo

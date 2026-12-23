@@ -10,7 +10,7 @@
 # As classroom-blocks-fast-test.sh: IMAGE goes into a second local registry
 # (port 5001), then run-test.sh runs with the section "netdrives" only,
 # without check 16 (netdrives-test.sh waits for the two apps it uses,
-# LibreOffice and LocalSend). The full image build with all checks stays
+# Marmota Office and LocalSend). The full image build with all checks stays
 # the final proof.
 set -euo pipefail
 

@@ -6,11 +6,12 @@
 # apps are under "All apps" in the start menu.
 
 [org/gnome/shell]
-# Taskbar: browser, files and the three office apps, as on a Windows PC with
-# Microsoft Office.
-favorite-apps=['org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.libreoffice.LibreOffice.writer.desktop', 'org.libreoffice.LibreOffice.calc.desktop', 'org.libreoffice.LibreOffice.impress.desktop']
+# Taskbar: browser, files and the three office apps (Marmota Office:
+# Documents, Spreadsheets, Presentations), as on a Windows PC with Microsoft
+# Office.
+favorite-apps=['org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'net.wi7.MarmotaOffice.Documents.desktop', 'net.wi7.MarmotaOffice.Spreadsheets.desktop', 'net.wi7.MarmotaOffice.Presentations.desktop']
 
 [org/gnome/shell/extensions/arcmenu]
 # Start menu, section "Pinned": the everyday apps first, then Device Info and
 # Settings.
-pinned-apps=[{'id': 'org.mozilla.firefox.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'org.libreoffice.LibreOffice.writer.desktop'}, {'id': 'org.libreoffice.LibreOffice.calc.desktop'}, {'id': 'org.libreoffice.LibreOffice.impress.desktop'}, {'id': 'org.gnome.Papers.desktop'}, {'id': 'org.gnome.Loupe.desktop'}, {'id': 'org.gnome.Showtime.desktop'}, {'id': 'app.concat.editor.desktop'}, {'id': 'org.gnome.SoundRecorder.desktop'}, {'id': 'org.gnome.TextEditor.desktop'}, {'id': 'org.gnome.Calculator.desktop'}, {'id': 'org.gnome.SimpleScan.desktop'}, {'id': 'org.localsend.localsend_app.desktop'}, {'id': 'io.github.wi_wissen.GoldfishOS.DeviceInfo.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
+pinned-apps=[{'id': 'org.mozilla.firefox.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'net.wi7.MarmotaOffice.Documents.desktop'}, {'id': 'net.wi7.MarmotaOffice.Spreadsheets.desktop'}, {'id': 'net.wi7.MarmotaOffice.Presentations.desktop'}, {'id': 'org.gnome.Papers.desktop'}, {'id': 'org.gnome.Loupe.desktop'}, {'id': 'org.gnome.Showtime.desktop'}, {'id': 'app.concat.editor.desktop'}, {'id': 'org.gnome.SoundRecorder.desktop'}, {'id': 'org.gnome.TextEditor.desktop'}, {'id': 'org.gnome.Calculator.desktop'}, {'id': 'org.gnome.SimpleScan.desktop'}, {'id': 'org.localsend.localsend_app.desktop'}, {'id': 'io.github.wi_wissen.GoldfishOS.DeviceInfo.desktop'}, {'id': 'org.gnome.Settings.desktop'}]

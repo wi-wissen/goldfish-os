@@ -45,8 +45,9 @@
 #  14. the switch Webfilter with the real Firefox on a pupil device
 #      (classroom-webfilter-checks.sh; run after check 13)
 #
-# GOLDFISH_SHOW_ONLY=localsend or webfilter: after the VMs are up, only check 13
-# (classroom-localsend-test.sh) or 14 (classroom-webfilter-test.sh).
+# GOLDFISH_SHOW_ONLY=localsend, webfilter or picture: after the VMs are up, only check 13
+# (classroom-localsend-test.sh), 14 (classroom-webfilter-test.sh) or a picture for
+# the website (classroom-picture-test.sh).
 #
 # Test-only changes as in server-test.sh: serial console, SSH, the apps are
 # not installed. Screenshots and logs end up in WORKDIR/artifacts, the
@@ -146,7 +147,7 @@ ocr_has() {
     grep -q -E "$2" "$artifacts/${1%.png}.txt"
 }
 # Words of the start menu (the Super key opens it), as check 8 reads them.
-start_menu="Firefox|LibreOffice|Dateien|Einstellungen|Suche|Abmelden|Ausschalten"
+start_menu="Firefox|Tabellen|Dateien|Einstellungen|Suche|Abmelden|Ausschalten"
 # Takes screenshots of VM until its text has PATTERN (grep -E), up to SECONDS.
 screen_has() { # VM FILE PATTERN SECONDS
     local deadline=$((SECONDS + $4))
@@ -413,6 +414,7 @@ if [ -n "${GOLDFISH_SHOW_ONLY:-}" ]; then
         die "the app does not show both devices connected (13-app.json)"
     # shellcheck source=classroom-localsend-checks.sh
     # shellcheck source=classroom-webfilter-checks.sh
+    # shellcheck source=classroom-picture-checks.sh
     . "$here/classroom-${GOLDFISH_SHOW_ONLY}-checks.sh"
     echo "${passes} checks passed, ${failures} failed"
     [ "$failures" = 0 ]

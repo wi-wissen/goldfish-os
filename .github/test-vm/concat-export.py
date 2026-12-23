@@ -11,7 +11,8 @@ at 2 seconds, delete the second part, save, export. The exported file is
 checked on the runner (length about 2 seconds, first colour of the input).
 
 CONCAT_PROJECT names the project (default Concat-Test; the website
-screenshot uses another name).
+pictures use another name), CONCAT_SPLIT the time of the split in seconds
+(default 2).
 
 Concat is started without extra permissions on the command line, so the
 project in the home folder only works if the image's Flatpak override
@@ -24,7 +25,7 @@ import shutil
 import subprocess
 import sys
 
-SPLIT_AT = 2.0
+SPLIT_AT = float(os.environ.get("CONCAT_SPLIT", "2"))
 
 
 class Concat:

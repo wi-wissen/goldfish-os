@@ -95,8 +95,8 @@ PAGE = {
                         "<p>Click a tile. The large view shows the whole screen of the device, sharp enough to read.</p>\n<p>At the top are <em>View</em> and <em>Control</em>, the arrows to the previous and next seat, the button <em>Lock</em> (Sperren) for this device and the menu with the other actions. The back arrow returns to the overview.</p>\n<p>With <em>Control</em> the teacher PC works the device's mouse and keyboard. This works only while the device is not locked.</p>"),
                     "shots": [{
                         "img": "view", "src": "classroom-view", "crop": [322, 88, 1276, 856],
-                        "alt": ("Die große Ansicht des Geräts r12-02: oben Ansehen und Steuern, Pfeile und der Knopf Sperren, darunter der Bildschirm des Geräts mit dem Referat Der Klimawandel in LibreOffice Writer.",
-                                "The large view of the device r12-02: at the top Ansehen and Steuern, arrows and the button Sperren, below it the device's screen with the presentation paper Der Klimawandel (climate change) in LibreOffice Writer."),
+                        "alt": ("Die große Ansicht des Geräts r12-02: oben Ansehen und Steuern, Pfeile und der Knopf Sperren, darunter der Bildschirm des Geräts mit dem Text Der Wasserkreislauf in Marmota Office.",
+                                "The large view of the device r12-02: at the top Ansehen and Steuern, arrows and the button Sperren, below it the device's screen with the text Der Wasserkreislauf (the water cycle) in Marmota Office."),
                         "caption": ("Die große Ansicht.", "The large view."),
                     }],
                 },

@@ -194,7 +194,7 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   the taskbar shows a green dot and the username, or a grey dot and *Gast*. A click on
   the name opens a menu with the drives, *Dateien öffnen* and *Abmelden*; a click on
   *Gast* opens the window again. The drives appear in Files and in the file dialogs of
-  the apps (LibreOffice saves to them directly), each once under its configured name
+  the apps (Marmota Office saves to them directly), each once under its configured name
   with an eject button, instead of gvfs's "share on server": a gvfs remote volume
   monitor (`goldfish-netdrives-volumes`, D-Bus activated in every session, empty while
   nobody is signed in) gives each mounted drive a volume that shadows its mount. No
@@ -647,7 +647,7 @@ Devices on the channel *Test* get every change that passed the VM test; devices 
   the reason, the affected apps and the hosts the school's web filter must let
   through, for example: "The source dl.flatpark.org cannot be reached: the
   certificate of dl.flatpark.org was rejected (probably a web filter inspects the
-  encrypted connections). Affected apps: Concat. The school's web filter must let
+  encrypted connections). Affected apps: Marmota Office, Concat. The school's web filter must let
   dl.flatpark.org, github.com, release-assets.githubusercontent.com through." The
   details, with Flatpak's own error, are in `journalctl -u goldfish-apps` (as
   `admin`). See [School web filter](#school-web-filter).
@@ -673,7 +673,7 @@ it in the image as `/usr/share/goldfish/required-hosts.json`. For this repositor
 | --- | --- | --- |
 | ghcr.io (`IMAGE`) | `ghcr.io`, `pkg-containers.githubusercontent.com` | installation over the network, system updates |
 | Flathub | `dl.flathub.org` | most apps, and the runtimes of all apps |
-| dl.flatpark.org (`config/flatpakrefs/app.concat.editor.flatpakref`) | `dl.flatpark.org`, `github.com`, `release-assets.githubusercontent.com` | Concat (the app, its fonts and the Concat package it downloads from GitHub) |
+| dl.flatpark.org (the files in `config/flatpakrefs/`) | `dl.flatpark.org`, `github.com`, `release-assets.githubusercontent.com` | Marmota Office and Concat (the apps, and their program packages and fonts from GitHub) |
 
 The [import from beste.schule](docs/BESTE-SCHULE.md) of the school server needs
 `beste.schule` (HTTPS) on the school server, and only while the admin imports.
@@ -708,7 +708,7 @@ and installs; the apps follow as soon as the device reaches their source:
     Warnung: Nicht alle Quellen der Apps sind erreichbar.
       Die Quelle dl.flatpark.org ist nicht erreichbar: das Zertifikat von
       dl.flatpark.org wurde abgelehnt (vermutlich prüft ein Webfilter die
-      verschlüsselten Verbindungen). Betroffene Apps: Concat. Der Webfilter der
+      verschlüsselten Verbindungen). Betroffene Apps: Marmota Office, Concat. Der Webfilter der
       Schule muss dl.flatpark.org, github.com, release-assets.githubusercontent.com
       durchlassen.
 
@@ -721,7 +721,7 @@ result is in the notice, in *Device Info* and in `journalctl -u goldfish-apps`.
 Tested, in virtual machines only (QEMU with UEFI firmware, in GitHub Actions): every
 image is installed and checked by the VM test (reset at boot, accounts and polkit,
 updates and their catch-up, *Check for updates now*, apps, desktop, Firefox,
-LibreOffice, the boot menu password, a failed reset); every stick release builds both
+Marmota Office, the boot menu password, a failed reset); every stick release builds both
 sticks and tests an unattended installation from the full stick, an installation over
 the network with the stick pulled after the questions, the refusal of a forced
 installation from the network stick, the refusal of configuration files that cannot
@@ -899,7 +899,7 @@ The version, the build date and the Git commit are recorded
 | Connections (RDP/VNC client) starts without its welcome assistant (GSettings key `first-run` of `org.gnome.Connections`, in the keyfile the Flatpak uses without dconf access) and may take the keyboard shortcuts during a connection without asking (permission store table `gnome`, id `shortcuts-inhibitor`, set at every login, as for Klassenraum's "Steuern") | `config/home-template/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile`, `system/etc/xdg/autostart/io.github.wi_wissen.GoldfishOS.KeyboardShortcuts.desktop`, `system/usr/libexec/goldfish/goldfish-allow-shortcuts` |
 | Parabolic (Video Downloader) starts without its copyright notice: Parabolic imports this `config.json` into its own database at the first start and deletes it | `config/home-template/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic/config.json` |
 | LocalSend shows other devices the device name (for example `r310-01`) instead of a random alias: at every boot the reset writes the current host name into LocalSend's settings in `schule`'s home (`shared_preferences.json` in its Flatpak data directory, key `flutter.ls_alias`, plus the installed version as `flutter.ls_whats_new` so that no "What's new" page appears). A new name from *Device setup* applies from the next start on. `admin`'s LocalSend keeps its own alias | `goldfish-reset-home` (step 10) |
-| LibreOffice: tabbed interface (neutral background instead of the blue/green/orange module colour; in Impress without the classic Drawing and Text Formatting toolbars below it), German UI, ODF by default and Microsoft formats kept without questions, Aptos/Calibri/Cambria replacement table, no first-start dialogs | `config/home-template/.var/app/org.libreoffice.LibreOffice/…/registrymodifications.xcu` |
+| Marmota Office (*Texte*, *Tabellen*, *Präsentationen*): replaces LibreOffice; language, replacement fonts for Aptos/Calibri/Cambria and the start without dialogs are the app's own defaults, new files are DOCX, XLSX and PPTX. Access to the home folder and to the network drives, where it writes its lock file beside an open document | `config/flatpak-overrides/net.wi7.MarmotaOffice`, `config/mimeapps.list` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
 (`system/usr/bin/x` becomes `/usr/bin/x`). Device state lives in `/etc` and `/var` and
@@ -1413,13 +1413,13 @@ first cache that answers. Port 47111 has a certificate of its own that is no CA 
 valid only for the cache's names and addresses; the device puts exactly that certificate
 into its trust anchors and removes it again when it stops using the cache. Only the app
 sources and the image go through a cache. Apps with Flatpak *extra-data* (files an app
-downloads at installation from its publisher, such as FlatPark's Concat from GitHub) get
+downloads at installation from its publisher, such as FlatPark's Marmota Office and Concat from GitHub) get
 them through the cache too: the cache fetches each file once from its publisher and keeps
 it only if its size and SHA-256 match; `goldfish-apps` puts it into Flatpak's local
 extra-data lookaside before the installation, and Flatpak checks it against the app's
 signed commit. Without a cache, or when the cache cannot give a file, the device
 downloads it from the publisher as before. So with a cache, the hosts of the extra data
-(`github.com`, `release-assets.githubusercontent.com` for Concat) must be let through
+(`github.com`, `release-assets.githubusercontent.com`) must be let through
 by the web filter for the cache device.
 
 ## Secrets on the disk
@@ -1744,7 +1744,7 @@ Design notes:
   for a device updated from an image with the Firefox RPM: after the reboot into the
   new image, Firefox is back once `goldfish-apps` has installed the Flatpak (the old
   `/etc/firefox/policies/policies.json` stays on such a device but is no longer read).
-- **Word layout.** The VM test checks that LibreOffice uses the replacement fonts for
+- **Word layout.** The VM test checks that Marmota Office uses the replacement fonts for
   Aptos, Calibri and Arial; whether a document keeps exactly the layout it has in Word
   can only be checked at the school, with real documents.
 - **Closed laptops.** A laptop closed on battery sleeps and does not download updates.
@@ -1791,16 +1791,9 @@ See also [For a forking school](#for-a-forking-school).
   `DEU-0`); the build fails and names the missing list otherwise. The list tokens are
   the keys of uBlock Origin's `assets.json`. The Unhook switches are in
   `config/firefox/extension-settings.json`.
-- LibreOffice: its settings are in
-  `config/home-template/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu`
-  (for example the icon theme, `SymbolStyle`, or the background of the tabbed bar,
-  `NotebookbarColorTransparency`: 255 neutral, 150 LibreOffice's coloured default). Its UI and spelling language follow the
-  system language. The tabbed interface is preset there rather than chosen under
-  View > User Interface, which would also hide the classic toolbars; so the profile
-  hides Impress's Drawing (`toolbar`) and Text Formatting (`textobjectbar`) toolbars
-  itself (`ImpressWindowState`, `Visible` false). Their tools are in the tabs Einfügen,
-  Start, Layout and the tabs that appear for a selected object (Zeichnen, Bild, 3D),
-  the rest in the sidebar; a person can show them again under ☰ > Symbolleisten.
+- Marmota Office needs no settings here: it follows the system language and brings its
+  replacement fonts. What it may access is in `config/flatpak-overrides/net.wi7.MarmotaOffice`;
+  the file types it opens are in `config/mimeapps.list`.
 - The wallpaper selection (in every image; the device's default in `desktop.json`
   `appearance.wallpaper`, and *Darstellung*): the pictures in
   `config/wallpapers/` (JPEG or PNG, at most 3840x2160 is enough; larger ones are scaled

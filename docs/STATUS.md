@@ -17,6 +17,8 @@ Keep it short and current: update it when a milestone lands or an agreement chan
 - After v3.0: the switch *Webfilter* in *Klassenraum* (see `docs/SPEC.md`, "Version 3
   feature"), with the Firefox extension from the repository `wi-wissen/classroom-webfilter`.
   The lists of its categories and its releases live there. Not in a stable release yet.
+- Also after v3.0: Marmota Office (the maintainer's own project, from FlatPark) replaces
+  LibreOffice. Not in a stable release yet.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels
