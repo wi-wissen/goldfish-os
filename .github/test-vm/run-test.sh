@@ -2008,12 +2008,6 @@ until vm_ssh "flatpak info --system ${office_app} > /dev/null 2>&1" &&
     sleep 10
 done
 sleep 5
-if [ -n "${GOLDFISH_PREVIEW:-}" ]; then
-    # shellcheck source=office-preview.sh
-    source "$here/office-preview.sh"
-    vm_root "$preview_command" || fail "the preview of Marmota Office could not be installed"
-    log "with the preview ${preview_url##*/}"
-fi
 put_schule "$here/marmota-probe.py" Documents/office-test/marmota-probe.py
 office_probe() { # command [argument]
     as_schule "python3 -I /var/home/schule/Documents/office-test/marmota-probe.py $1 '${2:-}'"
@@ -2144,12 +2138,9 @@ screenshot office-maximised-5s.png
 office_probe fills | tee "$artifacts/office-maximised.txt" || true
 sleep 20
 screenshot office-maximised-25s.png
-if office_probe fills | tee -a "$artifacts/office-maximised.txt"; then
-    pass "check 21: after maximising the text fills the window (office-maximised-25s.png, office-maximised.txt)"
-else
-    # Marmota Office 0.1.3 under Wayland, not something the image can change.
-    warn "check 21: the text does not fill the maximised window of Marmota Office (office-maximised-25s.png, office-maximised.txt)"
-fi
+office_probe fills | tee -a "$artifacts/office-maximised.txt" ||
+    fail "the text does not fill the maximised window of Marmota Office (office-maximised-25s.png, office-maximised.txt)"
+pass "check 21: after maximising the text fills the window (office-maximised-25s.png, office-maximised.txt)"
 office_stop
 
 log "check 21: a changed Word file is saved in its place"
