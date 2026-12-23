@@ -5,7 +5,7 @@
 #
 #   - an existing DOCX saved several times: the change is on the server
 #     each time, and no .bak or .tmp file is left there
-#   - Save As with a new name, then saved again
+#   - Save As with a new name, then saved again and opened again
 #   - the server is gone, or (Nextcloud) the quota is used up: the app says
 #     so, the file on the server stays whole, and the next save works
 #   - Nextcloud: the file keeps its ID, its shares and its older versions
@@ -216,6 +216,11 @@ for od_kind in apache nextcloud; do
     if od_save "office-dav-${od_kind}-saveas-save.png" && od_has "$od_kind" Neu.docx 'Neuerstand\.' > /dev/null; then
         od_result OK "${od_kind}: Ctrl+S saves into Neu.docx"
     else od_result WRONG "${od_kind}: Ctrl+S does not save into Neu.docx (office-dav-${od_kind}-saveas-save.png)"; fi
+    close_app "$od_app"
+    in_session "goldfish-test-dav-${od_kind}-2" flatpak run --file-forwarding "$od_app" --remote-debugging-port=9222 @@ "'${od_path%/}/Neu.docx'" @@
+    if od_probe pages > "$work/pages.txt" 2>&1 && grep -q 'Neuerstand' "$work/pages.txt"; then od_result OK "${od_kind}: Neu.docx opens again with the last change"
+    else od_result WRONG "${od_kind}: Neu.docx opened again: $(tail -n 2 "$work/pages.txt" | tr '\n' ' ')"; fi
+    screenshot "office-dav-${od_kind}-reopened.png"
     close_app "$od_app"
     od_result INFO "${od_kind}: at the end on the server: $(od_names "$od_kind" | tr '\n' ' ')"
     od_requests "$od_kind" > "$artifacts/office-dav-${od_kind}-requests.txt"
