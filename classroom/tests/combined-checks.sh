@@ -63,19 +63,19 @@ menus=$(python3 - "$out/app-state.json" "$out/app-control.txt" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
 view = json.loads(open(sys.argv[2]).read().strip().splitlines()[-1]).get("view") or {}
-en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Network drives locked", "LocalSend blocked", "USB sticks blocked", "Media devices blocked", "|",
+en = {"tile": ["View", "Control", "|", "Lock", "Unlock", "|", "Internet blocked", "Web filter", "Network drives locked", "LocalSend blocked", "USB sticks blocked", "Media devices blocked", "|",
                "Show screen", "Show in a window", "Stop showing", "|", "Remove sign", "|", "Switch on", "Restart", "Switch off"],
-      "devices": ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[localsend-switch]", "[storage-switch]", "[media-switch]", "|", "Show screen", "Show in a window",
+      "devices": ["[locked-switch]", "[internet-switch]", "[webfilter-switch]", "[drives-switch]", "[localsend-switch]", "[storage-switch]", "[media-switch]", "|", "Show screen", "Show in a window",
                   "Stop showing", "|", "Remove all signs", "|", "Switch on all devices", "Restart all devices", "Switch off all devices"],
-      "switches": ["Screens locked", "Internet blocked", "Network drives locked", "LocalSend blocked", "USB sticks blocked", "Media devices blocked"],
-      "view": ["Internet blocked", "Network drives locked", "LocalSend blocked", "USB sticks blocked", "Media devices blocked", "|", "Show screen", "Show in a window", "Stop showing", "|",
+      "switches": ["Screens locked", "Internet blocked", "Web filter", "Network drives locked", "LocalSend blocked", "USB sticks blocked", "Media devices blocked"],
+      "view": ["Internet blocked", "Web filter", "Network drives locked", "LocalSend blocked", "USB sticks blocked", "Media devices blocked", "|", "Show screen", "Show in a window", "Stop showing", "|",
                "Remove sign", "|", "Switch on", "Restart", "Switch off"]}
-de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
+de = {"tile": ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Webfilter", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
                "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"],
-      "devices": ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[localsend-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen",
+      "devices": ["[locked-switch]", "[internet-switch]", "[webfilter-switch]", "[drives-switch]", "[localsend-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen", "Im Fenster zeigen",
                   "Zeigen beenden", "|", "Alle Meldungen entfernen", "|", "Alle Geräte einschalten", "Alle Geräte neu starten", "Alle Geräte ausschalten"],
-      "switches": ["Bildschirme gesperrt", "Internet gesperrt", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt"],
-      "view": ["Internet gesperrt", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|",
+      "switches": ["Bildschirme gesperrt", "Internet gesperrt", "Webfilter", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt"],
+      "view": ["Internet gesperrt", "Webfilter", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt", "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|",
                "Meldung entfernen", "|", "Einschalten",
                "Neu starten", "Ausschalten"]}
 got = {"tile": state["menus"]["tile"], "devices": state["menus"]["devices"], "switches": state["menus"]["switches"],

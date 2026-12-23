@@ -306,13 +306,13 @@ cr_32q() {
     # QEMU's network, which that block cuts (a controlling device of the
     # runner adds it below).
     # Two through the menu "Geräte", one through the pane "Alle Geräte".
-    for key in drives localsend storage; do cr_app_cmd "switch ${key} on"; done
+    for key in webfilter drives localsend storage; do cr_app_cmd "switch ${key} on"; done
     cr_app_cmd "sidebar-switch media on"
-    cr_app_state "$cr_state" 30 "all(s['devices']['test-01'].get(k) for k in ('drives', 'localsend', 'storage', 'media'))" classroom-blocks-app-on.json ||
+    cr_app_state "$cr_state" 30 "all(s['devices']['test-01'].get(k) for k in ('webfilter', 'drives', 'localsend', 'storage', 'media'))" classroom-blocks-app-on.json ||
         fail "the app's switches did not block test-01 (classroom-blocks-app-on.json)"
     [ "$(cr_prop StorageBlocked)" = "b true" ] && [ "$(cr_prop MediaBlocked)" = "b true" ] || fail "the device does not report the blocks of the app's switches"
-    cr_app_state "$cr_state" 10 "all(s['sidebar']['switches'][k] for k in ('drives', 'localsend', 'storage', 'media'))" classroom-blocks-app-pane.json ||
-        fail "the pane Alle Geräte does not show the three switches on (classroom-blocks-app-pane.json)"
+    cr_app_state "$cr_state" 10 "all(s['sidebar']['switches'][k] for k in ('webfilter', 'drives', 'localsend', 'storage', 'media'))" classroom-blocks-app-pane.json ||
+        fail "the pane Alle Geräte does not show the switches on (classroom-blocks-app-pane.json)"
     screenshot classroom-blocks-devices-menu.png
     cr_app_cmd "popup tile test-01"
     screenshot classroom-blocks-tile-menu.png
@@ -334,15 +334,15 @@ cr_32q() {
     # the taskbar and their names at the top of Quick Settings.
     screenshot classroom-blocks-taskbar.png
     shown=$(cr_quick_settings classroom-blocks-quick-settings.png)
-    cr_peer classroom-blocks-off wait:2 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"drives","on":false}' 'send:{"cmd":"localsend","on":false}' \
+    cr_peer classroom-blocks-off wait:2 'send:{"cmd":"internet","on":false}' 'send:{"cmd":"webfilter","on":false}' 'send:{"cmd":"drives","on":false}' 'send:{"cmd":"localsend","on":false}' \
         'send:{"cmd":"storage","on":false}' 'send:{"cmd":"media","on":false}' wait:8
-    for property in InternetBlocked DrivesLocked StorageBlocked MediaBlocked; do
+    for property in InternetBlocked WebfilterOn DrivesLocked StorageBlocked MediaBlocked; do
         [ "$(cr_prop "$property")" = "b false" ] || fail "${property} is still true after unblocking"
     done
-    for word in "Internet gesperrt" "Netzlaufwerke gesperrt" "LocalSend gesperrt" "Sticks gesperrt" "Medienger.te gesperrt"; do
-        grep -q "$word" <<< "$shown" || fail "Quick Settings do not name \"${word}\" with all five blocks on (classroom-blocks-quick-settings.png)"
+    for word in "Internet gesperrt" "Webfilter an" "Netzlaufwerke gesperrt" "LocalSend gesperrt" "Sticks gesperrt" "Medienger.te gesperrt"; do
+        grep -q "$word" <<< "$shown" || fail "Quick Settings do not name \"${word}\" with all blocks on (classroom-blocks-quick-settings.png)"
     done
-    pass "check 32q: the switches of the menu \"Geräte\" and of the pane \"Alle Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device Quick Settings name all four blocks in their rows (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png, classroom-blocks-quick-settings.png)"
+    pass "check 32q: the switches of the menu \"Geräte\" and of the pane \"Alle Geräte\" blocked test-01; after the device lost the blocks as by a restart, the app put them back (${again}); without a controlling device Quick Settings name all blocks in their rows (classroom-blocks-devices-menu.png, classroom-blocks-tile-menu.png, classroom-blocks-taskbar.png, classroom-blocks-quick-settings.png)"
 }
 
 # After a failed check of this file.

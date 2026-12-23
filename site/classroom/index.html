@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Classroom management – Goldfish OS</title>
-  <meta name="description" content="The app Classroom of Goldfish OS: teachers see the screens of a room, lock screens, internet, network drives, LocalSend, USB sticks and media devices, show their own screen, see signs and switch devices on and off.">
+  <meta name="description" content="The app Classroom of Goldfish OS: teachers see the screens of a room, lock screens, internet, network drives, LocalSend, USB sticks and media devices, turn on a web filter, show their own screen, see signs and switch devices on and off.">
   <link rel="canonical" href="https://goldfish-os.de/classroom/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.de/classroom/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.de/de/classroom/">
@@ -15,7 +15,7 @@
   <meta property="og:site_name" content="Goldfish OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Classroom management – Goldfish OS">
-  <meta property="og:description" content="The app Classroom of Goldfish OS: teachers see the screens of a room, lock screens, internet, network drives, LocalSend, USB sticks and media devices, show their own screen, see signs and switch devices on and off.">
+  <meta property="og:description" content="The app Classroom of Goldfish OS: teachers see the screens of a room, lock screens, internet, network drives, LocalSend, USB sticks and media devices, turn on a web filter, show their own screen, see signs and switch devices on and off.">
   <meta property="og:url" content="https://goldfish-os.de/classroom/">
   <meta property="og:image" content="https://goldfish-os.de/img/og-en.jpg">
   <meta property="og:image:width" content="1200">
@@ -179,7 +179,7 @@
             </div>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/tile-menu-1276.webp" data-zoom="server">
-                <img src="../img/classroom/tile-menu-800.webp" srcset="../img/classroom/tile-menu-480.webp 480w, ../img/classroom/tile-menu-800.webp 800w, ../img/classroom/tile-menu-1276.webp 1276w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="537" loading="lazy" alt="The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.">
+                <img src="../img/classroom/tile-menu-800.webp" srcset="../img/classroom/tile-menu-480.webp 480w, ../img/classroom/tile-menu-800.webp 800w, ../img/classroom/tile-menu-1276.webp 1276w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="564" loading="lazy" alt="The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Webfilter, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.">
               </a>
               <figcaption>A tile's menu.</figcaption>
             </figure>
@@ -220,10 +220,11 @@
           <li class="card" id="lock">
             <div>
               <h3>Lock</h3>
-              <p>Each of the six switches blocks something on all devices:</p>
+              <p>Every switch acts on all devices:</p>
               <ul>
               <li><strong>Screens</strong> (Bildschirme): the screen goes dark, keyboard and mouse do not respond. The programs keep running.</li>
               <li><strong>Internet</strong>: the devices reach only the school's network. Printing, network drives and the classroom management keep working.</li>
+              <li><strong>Web filter</strong> (Webfilter): Firefox blocks AI services, games and your own list of websites. More under <a href="#webfilter">Web filter</a>.</li>
               <li><strong>Network drives</strong> (Netzlaufwerke): the drives of <em>My files</em> are disconnected. A sign-in is refused.</li>
               <li><strong>LocalSend</strong>: LocalSend is closed and transfers no more files, neither between the devices nor from phones in the same Wi-Fi.</li>
               <li><strong>USB sticks</strong> (USB-Sticks): USB sticks, external disks and SD cards are closed and cannot be opened.</li>
@@ -236,6 +237,26 @@
                 <img src="../img/classroom/pane-lock-800.webp" srcset="../img/classroom/pane-lock-480.webp 480w, ../img/classroom/pane-lock-800.webp 800w, ../img/classroom/pane-lock-1276.webp 1276w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="537" loading="lazy" alt="The pane Alle Geräte: the switch USB-Sticks is on, beside it 1 von 2. One of the two tiles carries the symbol for blocked USB sticks.">
               </a>
               <figcaption><em>USB sticks</em> blocked, for one device of two.</figcaption>
+            </figure>
+          </li>
+          <li class="card" id="webfilter">
+            <div>
+              <h3>Web filter</h3>
+              <p>The gear beside the switch opens the settings:</p>
+              <ul>
+              <li><strong>Block websites</strong> (Seiten sperren): AI, games and further websites are blocked, everything else stays open. With <em>AI</em> (KI) the web search shows no AI answers either.</li>
+              <li><strong>Allow only certain websites</strong> (Nur bestimmte Seiten erlauben): only the websites of the list open, for example <code>wikipedia.org</code>.</li>
+              </ul>
+              <p>The app remembers the settings. The filter itself is off until someone turns it on, and off again after the device restarts.</p>
+              <p>While it is on, only the school's programs run on the devices. Browsers that pupils bring along do not start. If Firefox is started without the filter, the device closes it and Classroom says so.</p>
+              <p>Which websites count as AI and games is on the <a href="https://classroom-webfilter.wi7.net/">page of the extension</a>.</p>
+              <p>Firefox's developer tools stay usable for lessons. Someone who knows them well can stop the filter for a while. For exams, better use the switch <em>Internet</em>.</p>
+            </div>
+            <figure class="shot narrow">
+              <a class="zoom" href="../img/classroom/webfilter-488.webp" data-zoom="server">
+                <img src="../img/classroom/webfilter-488.webp" srcset="../img/classroom/webfilter-480.webp 480w, ../img/classroom/webfilter-488.webp 488w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="488" height="728" loading="lazy" alt="The settings of the web filter: Seiten sperren (block websites) is chosen, KI (AI) and Spiele (games) are on, below them further blocked websites with example.org.">
+              </a>
+              <figcaption>The settings of the web filter.</figcaption>
             </figure>
           </li>
           <li class="card" id="signs">
@@ -280,14 +301,24 @@
             <p>Keyboard and mouse do not respond. The programs keep running, nothing is lost.</p>
           </div>
           <div class="card">
-            <h3>Internet, drives, LocalSend, sticks and devices</h3>
+            <h3>Internet, web filter, drives, LocalSend, sticks and devices</h3>
             <figure class="shot">
               <a class="zoom" href="../img/classroom/blocks-quick-settings-430.webp" data-zoom="server">
-                <img src="../img/classroom/blocks-quick-settings-430.webp" width="430" height="510" loading="lazy" alt="Pupil device: at the right of the taskbar a white icon each for internet, network drives, LocalSend, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt.">
+                <img src="../img/classroom/blocks-quick-settings-430.webp" width="430" height="550" loading="lazy" alt="Pupil device: at the right of the taskbar a white icon each for internet, web filter, network drives, LocalSend, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Webfilter an, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt.">
               </a>
               <figcaption>Icons in the taskbar, rows in the quick settings.</figcaption>
             </figure>
             <p>For every block there is a white icon at the right of the taskbar, beside network and volume. The quick settings name every block in a row at the top. A click on a row does not lift the block. A block lasts until the device restarts.</p>
+          </div>
+          <div class="card">
+            <h3>Blocked by the web filter</h3>
+            <figure class="shot narrow">
+              <a class="zoom" href="../img/classroom/blocked-page-710.webp" data-zoom="server">
+                <img src="../img/classroom/blocked-page-710.webp" srcset="../img/classroom/blocked-page-480.webp 480w, ../img/classroom/blocked-page-710.webp 710w" sizes="(max-width: 48rem) calc(100vw - 5rem), 20rem" width="710" height="230" loading="lazy" alt="The page Blockierte Seite (blocked page) in Firefox. Below it says that chatgpt.com is in the category KI (AI).">
+              </a>
+              <figcaption>ChatGPT with the web filter on.</figcaption>
+            </figure>
+            <p>This notice appears instead of the blocked website, even if it was already open.</p>
           </div>
           <div class="card">
             <h3>A blocked stick</h3>

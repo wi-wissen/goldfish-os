@@ -1952,7 +1952,7 @@ vm_root "ls -d ${profile_dir}/storage/default/moz-extension* | wc -l" | tee "$wo
 [ "$(cat "$work/extension-storage-count")" -ge 1 ] || fail "the extensions' storage is gone after closing Firefox"
 vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version, active, userDisabled}' ${profile_dir}/extensions.json" |
     tee "$artifacts/firefox-extensions.txt"
-for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io idcac-pub@guus.ninja; do
+for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io idcac-pub@guus.ninja classroom-webfilter@wi-wissen.github.io; do
     grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in schule's Firefox"
 done
 # I still don't care about cookies is pinned to one reviewed version

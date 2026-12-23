@@ -6,8 +6,8 @@ PAGE = {
         "The app Classroom: tiles, viewing, locking, showing, signs and device control."),
     "title": ("Klassenraum – Goldfish OS", "Classroom management – Goldfish OS"),
     "description": (
-        "Die App Klassenraum von Goldfish OS: Lehrer:innen sehen die Bildschirme eines Raums, sperren Bildschirme, Internet, Netzlaufwerke, LocalSend, USB-Sticks und Mediengeräte, zeigen den eigenen Bildschirm, sehen Meldungen und schalten Geräte ein und aus.",
-        "The app Classroom of Goldfish OS: teachers see the screens of a room, lock screens, internet, network drives, LocalSend, USB sticks and media devices, show their own screen, see signs and switch devices on and off."),
+        "Die App Klassenraum von Goldfish OS: Lehrer:innen sehen die Bildschirme eines Raums, sperren Bildschirme, Internet, Netzlaufwerke, LocalSend, USB-Sticks und Mediengeräte, schalten einen Webfilter ein, zeigen den eigenen Bildschirm, sehen Meldungen und schalten Geräte ein und aus.",
+        "The app Classroom of Goldfish OS: teachers see the screens of a room, lock screens, internet, network drives, LocalSend, USB sticks and media devices, turn on a web filter, show their own screen, see signs and switch devices on and off."),
     "h1": ("Der <em>Klassenraum</em>.", "The <em>classroom</em> app."),
     "lead": (
         "Die App zeigt jedes Gerät des Raums als Kachel. Die Leiste daneben gilt für alle Geräte. Schüler:innen sehen auf ihrem Gerät, was gerade gilt.",
@@ -76,9 +76,9 @@ PAGE = {
                         "<p>Auf die drei Punkte klicken oder mit der rechten Maustaste auf die Kachel. Das Menü gilt nur für dieses Gerät. Es hat dieselben Aktionen wie die Leiste <em>Alle Geräte</em>, dazu <em>Ansehen</em>, <em>Steuern</em> und <em>Meldung entfernen</em>.</p>",
                         "<p>Click the three dots, or right-click the tile. The menu is for this device only. It has the same actions as the pane <em>All devices</em> (Alle Geräte), plus <em>View</em> (Ansehen), <em>Control</em> (Steuern) and <em>Remove sign</em> (Meldung entfernen).</p>"),
                     "shots": [{
-                        "img": "tile-menu", "src": "classroom-tile-menu", "crop": [322, 128, 1276, 856],
-                        "alt": ("Das Menü der Kachel r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.",
-                                "The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten."),
+                        "img": "tile-menu", "src": "classroom-tile-menu", "crop": [322, 128, 1276, 900],
+                        "alt": ("Das Menü der Kachel r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Webfilter, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.",
+                                "The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Webfilter, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten."),
                         "caption": ("Das Menü einer Kachel.", "A tile's menu."),
                     }],
                 },
@@ -112,13 +112,25 @@ PAGE = {
                 {
                     "id": "lock", "title": ("Sperren", "Lock"),
                     "text": (
-                        "<p>Jeder der sechs Schalter sperrt etwas auf allen Geräten:</p>\n<ul>\n<li><strong>Bildschirme</strong>: Der Bildschirm wird dunkel, Tastatur und Maus reagieren nicht. Die Programme laufen weiter.</li>\n<li><strong>Internet</strong>: Die Geräte erreichen nur noch das Netzwerk der Schule. Drucken, Netzlaufwerke und Klassenraum funktionieren weiter.</li>\n<li><strong>Netzlaufwerke</strong>: Die Laufwerke aus <em>Meine Dateien</em> werden getrennt. Eine Anmeldung wird abgelehnt.</li>\n<li><strong>LocalSend</strong>: LocalSend wird beendet und überträgt keine Dateien mehr, weder zwischen den Geräten noch von Handys im selben WLAN.</li>\n<li><strong>USB-Sticks</strong>: USB-Sticks, externe Festplatten und SD-Karten werden geschlossen und lassen sich nicht öffnen.</li>\n<li><strong>Mediengeräte</strong>: Handys, Kameras und Player werden getrennt. Webcam, Mikrofon, Headset, Tastatur und Maus funktionieren weiter.</li>\n</ul>\n<p>Eine Sperre gilt, bis der Schalter ausgeschaltet wird oder das Gerät neu startet. Sie gilt auch für Geräte, die wieder ins Netzwerk kommen. Sind nicht alle Geräte gesperrt, steht neben dem Schalter die Zahl, zum Beispiel <em>1 von 2</em>.</p>",
-                        "<p>Each of the six switches blocks something on all devices:</p>\n<ul>\n<li><strong>Screens</strong> (Bildschirme): the screen goes dark, keyboard and mouse do not respond. The programs keep running.</li>\n<li><strong>Internet</strong>: the devices reach only the school's network. Printing, network drives and the classroom management keep working.</li>\n<li><strong>Network drives</strong> (Netzlaufwerke): the drives of <em>My files</em> are disconnected. A sign-in is refused.</li>\n<li><strong>LocalSend</strong>: LocalSend is closed and transfers no more files, neither between the devices nor from phones in the same Wi-Fi.</li>\n<li><strong>USB sticks</strong> (USB-Sticks): USB sticks, external disks and SD cards are closed and cannot be opened.</li>\n<li><strong>Media devices</strong> (Mediengeräte): phones, cameras and players are disconnected. Webcam, microphone, headset, keyboard and mouse keep working.</li>\n</ul>\n<p>A block lasts until the switch is turned off or the device restarts. It also applies to devices that come back into the network. If not all devices are blocked, the number is next to the switch, for example <em>1 of 2</em> (1 von 2).</p>"),
+                        "<p>Jeder Schalter wirkt auf allen Geräten:</p>\n<ul>\n<li><strong>Bildschirme</strong>: Der Bildschirm wird dunkel, Tastatur und Maus reagieren nicht. Die Programme laufen weiter.</li>\n<li><strong>Internet</strong>: Die Geräte erreichen nur noch das Netzwerk der Schule. Drucken, Netzlaufwerke und Klassenraum funktionieren weiter.</li>\n<li><strong>Webfilter</strong>: Firefox sperrt KI-Dienste, Spiele und eigene Seiten. Mehr unter <a href=\"#webfilter\">Webfilter</a>.</li>\n<li><strong>Netzlaufwerke</strong>: Die Laufwerke aus <em>Meine Dateien</em> werden getrennt. Eine Anmeldung wird abgelehnt.</li>\n<li><strong>LocalSend</strong>: LocalSend wird beendet und überträgt keine Dateien mehr, weder zwischen den Geräten noch von Handys im selben WLAN.</li>\n<li><strong>USB-Sticks</strong>: USB-Sticks, externe Festplatten und SD-Karten werden geschlossen und lassen sich nicht öffnen.</li>\n<li><strong>Mediengeräte</strong>: Handys, Kameras und Player werden getrennt. Webcam, Mikrofon, Headset, Tastatur und Maus funktionieren weiter.</li>\n</ul>\n<p>Eine Sperre gilt, bis der Schalter ausgeschaltet wird oder das Gerät neu startet. Sie gilt auch für Geräte, die wieder ins Netzwerk kommen. Sind nicht alle Geräte gesperrt, steht neben dem Schalter die Zahl, zum Beispiel <em>1 von 2</em>.</p>",
+                        "<p>Every switch acts on all devices:</p>\n<ul>\n<li><strong>Screens</strong> (Bildschirme): the screen goes dark, keyboard and mouse do not respond. The programs keep running.</li>\n<li><strong>Internet</strong>: the devices reach only the school's network. Printing, network drives and the classroom management keep working.</li>\n<li><strong>Web filter</strong> (Webfilter): Firefox blocks AI services, games and your own list of websites. More under <a href=\"#webfilter\">Web filter</a>.</li>\n<li><strong>Network drives</strong> (Netzlaufwerke): the drives of <em>My files</em> are disconnected. A sign-in is refused.</li>\n<li><strong>LocalSend</strong>: LocalSend is closed and transfers no more files, neither between the devices nor from phones in the same Wi-Fi.</li>\n<li><strong>USB sticks</strong> (USB-Sticks): USB sticks, external disks and SD cards are closed and cannot be opened.</li>\n<li><strong>Media devices</strong> (Mediengeräte): phones, cameras and players are disconnected. Webcam, microphone, headset, keyboard and mouse keep working.</li>\n</ul>\n<p>A block lasts until the switch is turned off or the device restarts. It also applies to devices that come back into the network. If not all devices are blocked, the number is next to the switch, for example <em>1 of 2</em> (1 von 2).</p>"),
                     "shots": [{
                         "img": "pane-lock", "src": "classroom-mixed", "crop": "window",
                         "alt": ("Die Leiste Alle Geräte: Der Schalter USB-Sticks ist an, daneben 1 von 2. Eine der beiden Kacheln trägt das Symbol für gesperrte USB-Sticks.",
                                 "The pane Alle Geräte: the switch USB-Sticks is on, beside it 1 von 2. One of the two tiles carries the symbol for blocked USB sticks."),
                         "caption": ("<em>USB-Sticks</em> gesperrt, für ein Gerät von zwei.", "<em>USB sticks</em> blocked, for one device of two."),
+                    }],
+                },
+                {
+                    "id": "webfilter", "title": ("Webfilter", "Web filter"),
+                    "text": (
+                        "<p>Das Zahnrad neben dem Schalter öffnet die Einstellungen:</p>\n<ul>\n<li><strong>Seiten sperren</strong>: KI, Spiele und weitere Seiten sind gesperrt, alles andere bleibt offen. Bei <em>KI</em> zeigt auch die Suche keine KI-Antworten.</li>\n<li><strong>Nur bestimmte Seiten erlauben</strong>: Nur die Seiten der Liste öffnen sich, zum Beispiel <code>wikipedia.org</code>.</li>\n</ul>\n<p>Die App merkt sich die Einstellungen. Der Filter selbst ist aus, bis ihn jemand einschaltet, und nach einem Neustart des Geräts wieder aus.</p>\n<p>Solange er an ist, laufen auf den Geräten nur die Programme der Schule. Mitgebrachte Browser starten nicht. Wird Firefox ohne Filter gestartet, schließt ihn das Gerät und Klassenraum meldet es.</p>\n<p>Welche Seiten zu KI und Spielen gehören, steht auf der <a href=\"https://classroom-webfilter.wi7.net/\">Seite der Erweiterung</a>.</p>\n<p>Die Entwicklerwerkzeuge von Firefox bleiben für den Unterricht nutzbar. Wer sich damit gut auskennt, kann den Filter für eine Weile anhalten. Für Prüfungen besser den Schalter <em>Internet</em> nutzen.</p>",
+                        "<p>The gear beside the switch opens the settings:</p>\n<ul>\n<li><strong>Block websites</strong> (Seiten sperren): AI, games and further websites are blocked, everything else stays open. With <em>AI</em> (KI) the web search shows no AI answers either.</li>\n<li><strong>Allow only certain websites</strong> (Nur bestimmte Seiten erlauben): only the websites of the list open, for example <code>wikipedia.org</code>.</li>\n</ul>\n<p>The app remembers the settings. The filter itself is off until someone turns it on, and off again after the device restarts.</p>\n<p>While it is on, only the school's programs run on the devices. Browsers that pupils bring along do not start. If Firefox is started without the filter, the device closes it and Classroom says so.</p>\n<p>Which websites count as AI and games is on the <a href=\"https://classroom-webfilter.wi7.net/\">page of the extension</a>.</p>\n<p>Firefox's developer tools stay usable for lessons. Someone who knows them well can stop the filter for a while. For exams, better use the switch <em>Internet</em>.</p>"),
+                    "shots": [{
+                        "img": "webfilter", "src": "classroom-webfilter", "crop": [716, 152, 488, 728], "narrow": True,
+                        "alt": ("Die Einstellungen des Webfilters: Seiten sperren ist gewählt, KI und Spiele sind an, darunter weitere gesperrte Seiten mit example.org.",
+                                "The settings of the web filter: Seiten sperren (block websites) is chosen, KI (AI) and Spiele (games) are on, below them further blocked websites with example.org."),
+                        "caption": ("Die Einstellungen des Webfilters.", "The settings of the web filter."),
                     }],
                 },
                 {
@@ -159,11 +171,11 @@ PAGE = {
                         "<p>Keyboard and mouse do not respond. The programs keep running, nothing is lost.</p>"),
                 },
                 {
-                    "title": ("Internet, Laufwerke, LocalSend, Sticks und Geräte", "Internet, drives, LocalSend, sticks and devices"),
+                    "title": ("Internet, Webfilter, Laufwerke, LocalSend, Sticks und Geräte", "Internet, web filter, drives, LocalSend, sticks and devices"),
                     "shots": [{
-                        "img": "blocks-quick-settings", "src": "classroom-blocks-quick-settings", "crop": [1490, 570, 430, 510],
-                        "alt": ("Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, LocalSend, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
-                                "Pupil device: at the right of the taskbar a white icon each for internet, network drives, LocalSend, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
+                        "img": "blocks-quick-settings", "src": "classroom-blocks-quick-settings", "crop": [1490, 530, 430, 550],
+                        "alt": ("Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Webfilter, Netzlaufwerke, LocalSend, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Webfilter an, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
+                                "Pupil device: at the right of the taskbar a white icon each for internet, web filter, network drives, LocalSend, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Webfilter an, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
                         "caption": (
                             "Symbole in der Taskleiste, Zeilen in den Schnelleinstellungen.",
                             "Icons in the taskbar, rows in the quick settings."),
@@ -171,6 +183,18 @@ PAGE = {
                     "text": (
                         "<p>Für jede Sperre steht ein weißes Symbol rechts in der Taskleiste, neben Netzwerk und Lautstärke. Die Schnelleinstellungen nennen oben jede Sperre in einer Zeile. Ein Klick auf eine Zeile hebt die Sperre nicht auf. Eine Sperre gilt bis zum Neustart des Geräts.</p>",
                         "<p>For every block there is a white icon at the right of the taskbar, beside network and volume. The quick settings name every block in a row at the top. A click on a row does not lift the block. A block lasts until the device restarts.</p>"),
+                },
+                {
+                    "title": ("Vom Webfilter gesperrt", "Blocked by the web filter"),
+                    "shots": [{
+                        "img": "blocked-page", "src": "classroom-blocked-page", "crop": [590, 240, 710, 230], "narrow": True,
+                        "alt": ("Die Seite Blockierte Seite in Firefox. Darunter steht: chatgpt.com gehört zur Kategorie KI.",
+                                "The page Blockierte Seite (blocked page) in Firefox. Below it says that chatgpt.com is in the category KI (AI)."),
+                        "caption": ("ChatGPT bei eingeschaltetem Webfilter.", "ChatGPT with the web filter on."),
+                    }],
+                    "text": (
+                        "<p>Statt der gesperrten Seite erscheint dieser Hinweis, auch wenn sie schon offen war.</p>",
+                        "<p>This notice appears instead of the blocked website, even if it was already open.</p>"),
                 },
                 {
                     "title": ("Gesperrter Stick", "A blocked stick"),

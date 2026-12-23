@@ -1,7 +1,7 @@
 """What a controlling device can do on a pupil device besides looking and
 locking (goldfish-classroomd, root): switch it off or restart it, block its
 internet, lock its network drives, block LocalSend, removable storage
-and media devices; and the sign ("Melden") its pupil
+and media devices, switch its web filter on; and the sign ("Melden") its pupil
 raises. All of it arrives over the same authenticated connection as the
 lock (SSH with the school's key, see goldfish-classroomd); nothing of it can
 be changed by the pupil, except raising and taking back the sign.
@@ -19,9 +19,14 @@ Messages from a controlling device:
     {"cmd": "localsend", "on": bool}    on: LocalSend is blocked
     {"cmd": "storage", "on": bool}      on: removable storage is blocked
     {"cmd": "media", "on": bool}        on: media devices are blocked
+    {"cmd": "webfilter", "on": bool, "settings": {...}}   the web filter and
+                                        what it blocks or allows
+                                        (goldfish_classroom_webfilter.py)
     {"cmd": "clear-sign"}
 Added to the device's "state" message:
-    "internet", "drives", "localsend", "storage", "media": bool; "sign": a
+    "internet", "drives", "localsend", "storage", "media", "webfilter":
+    bool; "webfilter_closed": how often a Firefox without the web filter was
+    closed; "sign": a
     name of goldfish_classroom_signs or ""; "sign_age": seconds since the sign was raised; "room", "seat";
     "macs": the wired MAC addresses (for switching it on, see
     goldfish_classroom_wol.py).
@@ -66,9 +71,13 @@ Removable storage (USB sticks, external disks, SD cards) and media devices
 a polkit rule and a udev rule below /run; properties StorageBlocked and
 MediaBlocked. A restarted daemon finds them by their files.
 
+Web filter (22 Dec 2026): goldfish_classroom_webfilter_pupil.py, the service
+that the extension in Firefox asks; while it is on, only the school's
+programs run. Property WebfilterOn. A restarted daemon goes on with it.
+
 D-Bus (read by the extension, see io.github.wi_wissen.GoldfishOS.Classroom.conf):
     properties InternetBlocked (b), DrivesLocked (b), LocalSendBlocked (b),
-    StorageBlocked (b), MediaBlocked (b), Sign (s)
+    StorageBlocked (b), MediaBlocked (b), WebfilterOn (b), Sign (s)
     method SetSign(s): only the shared account schule, only while a
     controlling device is connected; "" takes the sign back.
     property User (s), method SetUser(s): who is signed in to "Meine
@@ -90,6 +99,7 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_classroom_devices as devices  # noqa: E402
 import goldfish_classroom_signs as signs  # noqa: E402
+import goldfish_classroom_webfilter_pupil as webfilter  # noqa: E402
 import goldfish_classroom_wol as wol  # noqa: E402
 
 POLICY = "goldfish-classroom-nointernet"
@@ -117,14 +127,16 @@ PROPERTIES_XML = """
     <property name="LocalSendBlocked" type="b" access="read"/>
     <property name="StorageBlocked" type="b" access="read"/>
     <property name="MediaBlocked" type="b" access="read"/>
+    <property name="WebfilterOn" type="b" access="read"/>
     <property name="Sign" type="s" access="read"/>
     <method name="SetSign"><arg type="s" name="sign" direction="in"/></method>
     <property name="User" type="s" access="read"/>
     <method name="SetUser"><arg type="s" name="user" direction="in"/></method>"""
 PROPERTY_TYPES = {"InternetBlocked": "b", "DrivesLocked": "b", "LocalSendBlocked": "b", "StorageBlocked": "b",
-                  "MediaBlocked": "b", "Sign": "s", "User": "s"}
-# The blocks of goldfish_classroom_devices.py: command and state key -> property.
-DEVICE_BLOCKS = {"storage": "StorageBlocked", "media": "MediaBlocked"}
+                  "MediaBlocked": "b", "WebfilterOn": "b", "Sign": "s", "User": "s"}
+# The blocks of goldfish_classroom_devices.py and the web filter: command and
+# state key -> property.
+DEVICE_BLOCKS = {"storage": "StorageBlocked", "media": "MediaBlocked", "webfilter": "WebfilterOn"}
 MAX_USER = 64
 
 
@@ -150,6 +162,8 @@ class Controls:
         # whether they are blocked (a restarted daemon keeps them).
         self.storage = devices.storage_blocked()
         self.media = devices.media_blocked()
+        self.filter = webfilter.Webfilter(gc.SHARED_USER, lambda: GLib.idle_add(self.filter_closed))
+        self.webfilter = self.filter.on
         self.device_busy = {}        # key -> a thread works on it
         self.device_next = {}        # key -> what was asked for meanwhile
         self.sign = ""
@@ -183,8 +197,8 @@ class Controls:
 
     def get_property(self, name):
         value = {"InternetBlocked": self.internet, "DrivesLocked": self.drives, "LocalSendBlocked": self.localsend,
-                 "StorageBlocked": self.storage, "MediaBlocked": self.media, "Sign": self.sign,
-                 "User": self.user}[name]
+                 "StorageBlocked": self.storage, "MediaBlocked": self.media,
+                 "WebfilterOn": self.webfilter, "Sign": self.sign, "User": self.user}[name]
         return GLib.Variant(PROPERTY_TYPES[name], value)
 
     def changed(self, *names):
@@ -233,9 +247,15 @@ class Controls:
 
     def state(self):
         return {"internet": self.internet, "drives": self.drives, "localsend": self.localsend,
-                "storage": self.storage, "media": self.media, "sign": self.sign, "user": self.user,
+                "storage": self.storage, "media": self.media, "webfilter": self.webfilter,
+                "webfilter_closed": self.filter.closed, "sign": self.sign, "user": self.user,
                 "sign_age": round(time.monotonic() - self.sign_since, 1) if self.sign else 0,
                 "room": self.daemon.room, "seat": self.daemon.seat, "macs": self.macs}
+
+    def filter_closed(self):
+        """A Firefox without the web filter was closed."""
+        self.daemon.broadcast_state()
+        return False
 
     def set_sign(self, sign):
         if sign == self.sign:
@@ -280,7 +300,7 @@ class Controls:
             self.want_localsend = bool(header.get("on"))
             self.run_localsend(self.want_localsend)
         elif cmd in DEVICE_BLOCKS:
-            self.run_device_block(cmd, bool(header.get("on")))
+            self.run_device_block(cmd, bool(header.get("on")), header.get("settings"))
         elif cmd == "clear-sign":
             self.set_sign("")
         else:
@@ -336,14 +356,14 @@ class Controls:
             return False
         GLib.timeout_add(POWER_DELAY_MS, run)
 
-    # --- Removable storage, media devices -------------------------------------------
+    # --- Removable storage, media devices, web filter --------------------------------
 
-    def run_device_block(self, key, on):
-        """Blocks or unblocks removable storage or media devices in a thread
-        (unmounting and udev take a moment); the result comes back in the
+    def run_device_block(self, key, on, settings=None):
+        """Switches removable storage, media devices or the web filter in a
+        thread (unmounting and udev take a moment); the result comes back in the
         main loop. One at a time per block; the last wish wins."""
         if self.device_busy.get(key):
-            self.device_next[key] = on
+            self.device_next[key] = (on, settings)
             return
         self.device_busy[key] = True
         self.device_next.pop(key, None)
@@ -351,8 +371,10 @@ class Controls:
         def work():
             if key == "storage":
                 blocked = devices.block_storage(getattr(self, "connection", None), gc.SHARED_USER, on)
-            else:
+            elif key == "media":
                 blocked = devices.block_media(self.shared_uid, on)
+            else:
+                blocked = self.filter.set(on, settings)
             GLib.idle_add(done, blocked)
 
         def done(blocked):
@@ -363,7 +385,7 @@ class Controls:
             else:
                 self.daemon.broadcast_state()
             if key in self.device_next:
-                self.run_device_block(key, self.device_next[key])
+                self.run_device_block(key, *self.device_next[key])
             return False
 
         threading.Thread(target=work, daemon=True).start()

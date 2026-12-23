@@ -21,6 +21,8 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
                   {"cmd": "wake", "name": ...}  Wake-on-LAN, see below
                   {"cmd": "layout", "room": ..., "layout": {...}|null}  the
                                 seating plan of a room (goldfish_classroom_layout.py)
+                  {"cmd": "webfilter", "settings": {...}}  what the web filter
+                                blocks or allows (goldfish_classroom_webfilter.py)
     to the app    {"type": "ready"}
                   {"type": "connected"|"closed", "name": ..., "reason": ...}
                   a message of the device with "name" added (state, frame)
@@ -31,6 +33,7 @@ to and passes messages (goldfish_classroom.py) on stdin and stdout:
                   {"type": "woken", "name": ..., "sent": n}
                   {"type": "layouts", "layouts": {room: plan}}  at the start
                                 and after a change
+                  {"type": "webfilter", "settings": {...}}  at the start
 
 A large view is an SSH connection of its own to the device (command
 "view <mode>"), so that its pictures never wait behind the overview's; its
@@ -68,6 +71,7 @@ import threading
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_classroom_layout as layout  # noqa: E402
+import goldfish_classroom_webfilter as webfilter  # noqa: E402
 import goldfish_classroom_wol as wol  # noqa: E402
 
 NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
@@ -76,7 +80,8 @@ IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 output_lock = threading.Lock()
 # What a device may be told besides lock and unlock
 # (goldfish_classroom_controls.py), and the keys its message may have.
-CONTROL_COMMANDS = ("power", "internet", "drives", "localsend", "storage", "media", "clear-sign", "pictures", "show")
+CONTROL_COMMANDS = ("power", "internet", "drives", "localsend", "storage", "media", "webfilter", "clear-sign",
+                    "pictures", "show")
 known = None   # wol.Known, in main()
 layouts = None  # layout.Store, in main()
 
@@ -268,6 +273,11 @@ def handle(header, payload):
         if layouts is not None and layouts.set(header.get("room"), header.get("layout")):
             emit({"type": "layouts", "layouts": layouts.rooms})
         return
+    if header.get("cmd") == "webfilter":
+        settings = webfilter.clean(header.get("settings"))
+        if settings:
+            webfilter.save(settings)
+        return
     name = header.get("name")
     if not isinstance(name, str) or not NAME.match(name):
         return
@@ -288,7 +298,10 @@ def handle_locked(name, header, payload):
     elif cmd == "send" and name in connections:
         message = header.get("message")
         if isinstance(message, dict) and message.get("cmd") in ("lock", "unlock") + CONTROL_COMMANDS:
-            connections[name].send({k: v for k, v in message.items() if k in ("cmd", "on", "action", "mode")})
+            checked = {k: v for k, v in message.items() if k in ("cmd", "on", "action", "mode")}
+            if message["cmd"] == "webfilter" and "settings" in message:
+                checked["settings"] = webfilter.clean(message["settings"])
+            connections[name].send(checked)
     elif cmd == "view" and name in connections and header.get("mode") in gc.VIEW_MODES \
             and isinstance(header.get("id"), int):
         connection = connections[name]
@@ -325,6 +338,7 @@ def main():
     emit({"type": "ready"})
     emit({"type": "known", "devices": known.listing()})
     emit({"type": "layouts", "layouts": layouts.rooms})
+    emit({"type": "webfilter", "settings": webfilter.load()})
     def terminate(*_):
         # The teacher permission ended (sign-out): end every connection.
         with connections_lock:

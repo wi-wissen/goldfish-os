@@ -10,7 +10,7 @@
 // accepts it only from the shared account and only while a controlling
 // device is connected (goldfish_classroom_controls.py).
 //
-// The blocks (Internet, Netzlaufwerke, LocalSend, USB-Sticks, Mediengeräte) are shown
+// The blocks (Internet, Webfilter, Netzlaufwerke, LocalSend, USB-Sticks, Mediengeräte) are shown
 // apart from that, as GNOME shows its own states: one white symbolic icon
 // per block that is on among the system indicators of the panel (network,
 // volume, power), with GNOME Shell's Quick Settings API (SystemIndicator,
@@ -54,6 +54,7 @@ const signIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-sign-${name}-
 const blockIcon = name => `io.github.wi_wissen.GoldfishOS.Classroom-${name}-symbolic`;
 const BLOCKS = [
     ['internet', 'InternetBlocked', 'network-offline-symbolic', tr('Internet blocked', 'Internet gesperrt')],
+    ['webfilter', 'WebfilterOn', blockIcon('webfilter'), tr('Web filter on', 'Webfilter an')],
     ['drives', 'DrivesLocked', blockIcon('drives-locked'), tr('Network drives locked', 'Netzlaufwerke gesperrt')],
     ['localsend', 'LocalSendBlocked', blockIcon('localsend-locked'), tr('LocalSend blocked', 'LocalSend gesperrt')],
     ['storage', 'StorageBlocked', blockIcon('storage-locked'), tr('USB sticks blocked', 'USB-Sticks gesperrt')],

@@ -42,9 +42,11 @@
 #  13. the switch LocalSend blocks LocalSend on the pupil
 #      devices, the teacher PC plays the other device
 #      (classroom-localsend-checks.sh; run after check 6b)
+#  14. the switch Webfilter with the real Firefox on a pupil device
+#      (classroom-webfilter-checks.sh; run after check 13)
 #
-# GOLDFISH_SHOW_ONLY=localsend: after the VMs are up, only check 13
-# (classroom-localsend-test.sh).
+# GOLDFISH_SHOW_ONLY=localsend or webfilter: after the VMs are up, only check 13
+# (classroom-localsend-test.sh) or 14 (classroom-webfilter-test.sh).
 #
 # Test-only changes as in server-test.sh: serial console, SSH, the apps are
 # not installed. Screenshots and logs end up in WORKDIR/artifacts, the
@@ -405,12 +407,13 @@ done
 
 # --- 1. The app finds the devices ---------------------------------------------------------
 
-if [ "${GOLDFISH_SHOW_ONLY:-}" = localsend ]; then
+if [ -n "${GOLDFISH_SHOW_ONLY:-}" ]; then
     app_start
     app_state 60 "s['ready'] and all(s['devices'].get(n, {}).get('connection') == 'connected' for n in ('r12-02', 'r12-03'))" 13-app.json ||
         die "the app does not show both devices connected (13-app.json)"
     # shellcheck source=classroom-localsend-checks.sh
-    . "$here/classroom-localsend-checks.sh"
+    # shellcheck source=classroom-webfilter-checks.sh
+    . "$here/classroom-${GOLDFISH_SHOW_ONLY}-checks.sh"
     echo "${passes} checks passed, ${failures} failed"
     [ "$failures" = 0 ]
     exit
@@ -425,7 +428,7 @@ ports_before="$(ports teacher) | $(ports pupil1)"
 app_start
 connected="all(s['devices'].get(n, {}).get('connection') == 'connected' for n in ('r12-02', 'r12-03'))"
 if app_state 60 "s['ready'] and ${connected} and len(s['devices']) == 2" 1-app.json; then
-    menus=$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["menus"]; print(m["devices"][7:10], m["tile"][12:15])' "$artifacts/1-app.json")
+    menus=$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["menus"]; print(m["devices"][8:11], m["tile"][13:16])' "$artifacts/1-app.json")
     if [ "$menus" = "['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden'] ['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden']" ]; then
         pass "check 1: the app on the teacher PC (schule, no password) shows r12-02 and r12-03; the menu Geräte and the tile's menu have Bildschirm zeigen, Im Fenster zeigen, Zeigen beenden"
     else
@@ -441,7 +444,7 @@ log "check 1b: the pane Alle Geräte"
 ok=yes
 note() { [ "$ok" != yes ] || ok=$1; }
 pane="s['sidebar']"
-app_state 10 "${pane}['shown'] and not ${pane}['devices_button'] and ${pane}['show'] == ['Zeigen als', 'Bildschirm zeigen'] and ${pane}['show_start_sensitive'] and ${pane}['counts'] == dict.fromkeys(('locked', 'internet', 'drives', 'localsend', 'storage', 'media'), '')" 1b-wide.json ||
+app_state 10 "${pane}['shown'] and not ${pane}['devices_button'] and ${pane}['show'] == ['Zeigen als', 'Bildschirm zeigen'] and ${pane}['show_start_sensitive'] and ${pane}['counts'] == dict.fromkeys(('locked', 'internet', 'webfilter', 'drives', 'localsend', 'storage', 'media'), '')" 1b-wide.json ||
     note "the pane is not beside the tiles as expected at the default size (1b-wide.json)"
 site_shot teacher classroom-sidebar
 cp "$artifacts/site-shots/classroom-sidebar.png" "$artifacts/seite-breit.png"
@@ -736,6 +739,11 @@ fi
 
 # shellcheck source=classroom-localsend-checks.sh
 . "$here/classroom-localsend-checks.sh"
+
+# --- 14. Webfilter -------------------------------------------------------------------------
+
+# shellcheck source=classroom-webfilter-checks.sh
+. "$here/classroom-webfilter-checks.sh"
 
 # --- 7. Beenden ---------------------------------------------------------------------------
 

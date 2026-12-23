@@ -2,7 +2,7 @@
 """TEST ONLY (sidebar-checks.sh): the pane "Alle Geräte" of the app
 Klassenraum, with eight made-up devices (--simulate 8: room r204, seven
 connected, 07 off; seat 03 locked, internet blocked on all, network drives
-on 01-04, LocalSend on 01, 02, USB sticks on 02, 03, media devices on 03,
+on 01-04, LocalSend on 01, 02, the web filter on 05, 08, USB sticks on 02, 03, media devices on 03,
 08). Prints "STEP <name> <JSON>" after each
 step (the app's test state) and writes pictures of the window to /out.
 
@@ -16,6 +16,10 @@ step (the app's test state) and writes pictures of the window to /out.
     storageoff USB-Sticks off: none, also the seven
     menu       the switch "USB-Sticks gesperrt" of the menu "Geräte" on:
                the pane follows (all eight)
+    webfilter  the web filter on, its settings opened with the gear and
+               changed (webfilter-block.png)
+    webfilterallow   only certain pages allowed (webfilter-allow.png)
+    webfilterclosed  a device says that it closed a Firefox without the filter
     hidden     the pane's toggle off: the menu "Geräte" is back, the tiles
                take the width
     app-sidebar.py narrow   (the window opened 700 px wide)
@@ -104,6 +108,27 @@ def activate(application):
         command("switch storage on")
         yield from settle()
         report("menu")
+        command("sidebar-switch webfilter on", "webfilter-settings")
+        yield from settle()
+        dialog = window.controls.webfilter_dialog
+        for text in ("no website", "https://www.example.org/"):
+            dialog.entries["block"].set_text(text)
+            dialog.entries["block"].emit("apply")
+        dialog.switches["games"].set_active(False)
+        yield from settle()
+        report("webfilter")
+        shot("webfilter-block")
+        dialog.modes["allow"].set_active(True)
+        dialog.on_remove("allow", "schulki.de")
+        yield from settle()
+        report("webfilterallow")
+        shot("webfilter-allow")
+        dialog.close()
+        device = window.devices["r204-02"]
+        window.controls.on_state(device, {"webfilter": True, "webfilter_closed": 1})
+        yield from settle()
+        report("webfilterclosed")
+        shot("webfilter-room")
         command("sidebar off")
         yield from settle()
         report("hidden")

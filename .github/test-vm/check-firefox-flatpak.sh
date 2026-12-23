@@ -89,7 +89,7 @@ ff_state=$(probe state) || fail "the probe could not read Firefox's state"
 echo "$ff_state" | tee "$artifacts/firefox-state.json"
 jq -e '.appLocales[0] == "de" and .sysconfd == "/app/etc/firefox" and .policiesStatus == 1
     and ([.addons[] | select(.active) | .id] | contains(["langpack-de@firefox.mozilla.org", "uBlock0@raymondhill.net",
-        "myallychou@gmail.com", "qrbeam@wi-wissen.github.io", "idcac-pub@guus.ninja"]))' <<< "$ff_state" > /dev/null ||
+        "myallychou@gmail.com", "qrbeam@wi-wissen.github.io", "idcac-pub@guus.ninja", "classroom-webfilter@wi-wissen.github.io"]))' <<< "$ff_state" > /dev/null ||
     fail "Firefox does not run in German with its policies and all add-ons (firefox-state.json)"
 lp_version=$(jq -r '.addons[] | select(.id == "langpack-de@firefox.mozilla.org") | .version' <<< "$ff_state")
 # A language pack is versioned <major>.<minor>.<build date>; a point release

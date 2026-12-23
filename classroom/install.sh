@@ -47,7 +47,8 @@ assert p.save_to_bufferv("jpeg", ["quality"], ["70"])[1][:2] == b"\xff\xd8"'
 # "Bildschirm zeigen": goldfish_classroom_show*.py; the pane "Alle Geräte": goldfish_classroom_sidebar.py.
 for module in goldfish_classroom_controls goldfish_classroom_devices goldfish_classroom_layout goldfish_classroom_room goldfish_classroom_signs \
     goldfish_classroom_wol goldfish_classroom_show goldfish_classroom_show_app goldfish_classroom_show_pupil \
-    goldfish_classroom_sidebar; do
+    goldfish_classroom_sidebar goldfish_classroom_webfilter goldfish_classroom_webfilter_app \
+    goldfish_classroom_webfilter_pupil; do
     install -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "/usr/lib/goldfish/$module.py"
 done
@@ -122,7 +123,7 @@ install -D -m 0644 "$src/icons/io.github.wi_wissen.GoldfishOS.Classroom-symbolic
     /usr/share/icons/hicolor/symbolic/apps/io.github.wi_wissen.GoldfishOS.Classroom-symbolic.svg
 # The signs ("Melden"), for the app and the extension.
 install -m 0644 "$src"/icons/signs/*.svg /usr/share/icons/hicolor/symbolic/apps/
-# The blocks' own icons (drives, USB stick, phone, struck through), for the app and the extension.
+# The blocks' own icons (drives, USB stick, phone, struck through; the web filter), for the app and the extension.
 install -m 0644 "$src"/icons/blocks/*.svg /usr/share/icons/hicolor/symbolic/apps/
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
