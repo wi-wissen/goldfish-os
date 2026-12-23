@@ -2008,6 +2008,12 @@ until vm_ssh "flatpak info --system ${office_app} > /dev/null 2>&1" &&
     sleep 10
 done
 sleep 5
+if [ -n "${GOLDFISH_PREVIEW:-}" ]; then
+    # shellcheck source=office-preview.sh
+    source "$here/office-preview.sh"
+    vm_root "$preview_command" || fail "the preview of Marmota Office could not be installed"
+    log "with the preview ${preview_url##*/}"
+fi
 put_schule "$here/marmota-probe.py" Documents/office-test/marmota-probe.py
 office_probe() { # command [argument]
     as_schule "python3 -I /var/home/schule/Documents/office-test/marmota-probe.py $1 '${2:-}'"
@@ -2164,11 +2170,6 @@ if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",pictures,"* ]]; then
     # shellcheck source=site-pictures.sh
     source "$here/site-pictures.sh"
 fi # section pictures
-if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",preview,"* ]]; then
-    # Only on request: a preview of Marmota Office, see office-preview-test.sh.
-    # shellcheck source=office-preview-checks.sh
-    source "$here/office-preview-checks.sh"
-fi # section preview
 if section netdrives; then
     # check 30: the optional part "My files" (netdrives/): see netdrives-test.sh.
     # shellcheck source=netdrives-test.sh
