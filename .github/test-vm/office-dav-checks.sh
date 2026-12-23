@@ -174,6 +174,7 @@ for od_kind in apache nextcloud; do
 
         log "Marmota Office on WebDAV: the quota is used up"
         od_occ nextcloud php occ user:setting "$od_user" files quota "1 KB"
+        rm -f "$work/before.docx" "$work/after.docx"
         od_get nextcloud Wasserkreislauf.docx "$work/before.docx"
         od_probe type "Ohneplatz. " > /dev/null
         if od_save office-dav-quota.png; then od_result WRONG "nextcloud: quota used up, but the app says saved"
@@ -184,7 +185,9 @@ for od_kind in apache nextcloud; do
         od_occ nextcloud php occ user:setting "$od_user" files quota none
     else
         log "Marmota Office on WebDAV: the server is gone"
-        sudo cp "$od_srv/dav/Wasserkreislauf.docx" "$work/before.docx"
+        od_get apache Wasserkreislauf.docx "$work/before.docx"
+        # The app recognises its file by content and inode number.
+        od_inode=$(as_schule "stat -c 'inode %i size %s mtime %Y' '${od_path%/}/Wasserkreislauf.docx'")
         sudo systemctl stop apache2
         od_probe type "Ohneserver. " > /dev/null
         if od_save office-dav-gone.png; then od_result WRONG "apache: server gone, but the app says saved"
@@ -194,6 +197,8 @@ for od_kind in apache nextcloud; do
         else od_result WRONG "apache: server gone: the file on the server changed"; fi
     fi
     sleep 5
+    [ "$od_kind" = nextcloud ] ||
+        od_result INFO "apache: the file in the mount before the server was gone: ${od_inode}; now: $(as_schule "stat -c 'inode %i size %s mtime %Y' '${od_path%/}/Wasserkreislauf.docx'" 2>&1)"
     od_probe type "Danach. " > /dev/null
     if od_save "office-dav-${od_kind}-again.png" && od_has "$od_kind" Wasserkreislauf.docx 'Danach\.' > /dev/null; then
         od_result OK "${od_kind}: afterwards Ctrl+S saves again"
