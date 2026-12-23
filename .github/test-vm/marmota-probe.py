@@ -16,6 +16,10 @@ document of the editor is open.
     marmota-probe.py saved
         Waits until the document has no unsaved changes; fails if it still
         has some after the 90 seconds.
+    marmota-probe.py fills
+        Prints the sizes of the window, of the editor's place in it and of
+        the drawn text (CSS pixels); fails if the text does not fill its
+        place, for example after the window was maximised.
 """
 
 import base64
@@ -166,6 +170,14 @@ return bar.hidden ? words : null;
 """
 
 
+FILLS = """
+const size = e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
+const doc = w.document;
+return {window: [window.innerWidth, window.innerHeight], editor: [w.innerWidth, w.innerHeight],
+        place: size(doc.getElementById('editor_sdk')), text: size(doc.getElementById('id_viewer'))};
+"""
+
+
 def main(args):
     if args == ["pages"]:
         pages = connect().js(PAGES)
@@ -189,6 +201,12 @@ def main(args):
         if words is None:
             sys.exit("the message bar could not be closed")
         print(f"closed: {words}" if words else "no message bar")
+    elif args == ["fills"]:
+        sizes = connect().js(FILLS)
+        print(json.dumps(sizes))
+        # Rulers and scroll bars take less than 60 pixels.
+        if any(place - text > 60 for place, text in zip(sizes["place"], sizes["text"])):
+            sys.exit("the text does not fill the window")
     else:
         sys.exit(__doc__)
 

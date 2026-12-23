@@ -2108,12 +2108,10 @@ for shot in documents:Wasserkreislauf.docx spreadsheets:Klassenfahrt.xlsx presen
         fail "a double click does not open ${shot#*:} in Marmota Office (office-${kind}.png)"
     office_stop
 done
-# For the website: maximised (Super+Up), without a message bar.
+# For the website: the window as it opens, without a message bar.
 office_site_shot() { # name file [option of flatpak run...]
     office_start "site-$1" "/var/home/schule/Downloads/$2" "${@:3}"
     office_probe dismiss || { screenshot "site-shots/office-$1.png"; fail "$2 did not open, or its message bar stays (site-shots/office-$1.png)"; }
-    sleep 2
-    press meta_l-up
     sleep 4
     screenshot "site-shots/office-$1.png"
     office_stop
@@ -2129,6 +2127,24 @@ shows_words "$(ocr site-shots/office-documents-en.png)" File Home Insert ||
     fail "Marmota Office is not in English with an English system language (site-shots/office-documents-en.png)"
 cp "$artifacts/site-shots/office-documents.png" "$artifacts/screenshot-office.png"
 pass "check 21: DOCX, XLSX and PPTX files open in Marmota Office; with LANG=en_GB.UTF-8 it is in English (office-*.png, site-shots/office-*.png)"
+
+log "check 21: the text fills the window after maximising"
+office_start maximised /var/home/schule/Downloads/Wasserkreislauf.docx
+office_probe dismiss || fail "Wasserkreislauf.docx did not open"
+sleep 5
+press meta_l-up
+sleep 5
+screenshot office-maximised-5s.png
+office_probe fills | tee "$artifacts/office-maximised.txt" || true
+sleep 20
+screenshot office-maximised-25s.png
+if office_probe fills | tee -a "$artifacts/office-maximised.txt"; then
+    pass "check 21: after maximising the text fills the window (office-maximised-25s.png, office-maximised.txt)"
+else
+    # Marmota Office 0.1.3 under Wayland, not something the image can change.
+    warn "check 21: the text does not fill the maximised window of Marmota Office (office-maximised-25s.png, office-maximised.txt)"
+fi
+office_stop
 
 log "check 21: a changed Word file is saved in its place"
 office_start save /var/home/schule/Downloads/Wasserkreislauf.docx

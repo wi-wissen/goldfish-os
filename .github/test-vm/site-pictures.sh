@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Pictures of further apps with the taskbar, for the start page of the
-# website: Firefox, Concat, LocalSend, Device Info and Device setup. Sourced
+# website: desktop and start menu, Firefox, Concat, LocalSend, Device Info and Device setup. Sourced
 # by run-test.sh, section "pictures", with its helpers; only on request
 # (GOLDFISH_TEST_ONLY=...,pictures), because it checks nothing that the other
 # sections do not check. Result: artifacts/site-shots/start-*.png.
@@ -8,6 +8,19 @@
 # A picture that cannot be taken is a warning, not a failure.
 
 mkdir -p "$artifacts/site-shots"
+
+# After a restart, as on every day after the first: the start menu has all
+# apps, no message is open and LocalSend does not show what is new.
+reboot_vm
+wait_for_desktop
+sleep 15
+wake_screen
+screenshot site-shots/desktop.png
+press meta_l
+sleep 3
+screenshot site-shots/startmenu.png
+press esc
+sleep 2
 
 sp_wait_app() { # app-id
     local deadline=$((SECONDS + 1800))
