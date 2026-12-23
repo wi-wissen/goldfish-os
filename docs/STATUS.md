@@ -51,6 +51,10 @@ versions"). In short:
   `claude/power-notice-retry` was left unmerged on purpose).
 - Old `claude/*` branches can all be deleted. The assistant's environment cannot delete
   branches; the maintainer does it.
+- Marmota Office 0.1.3 under Wayland: after maximising (Super+Up) the document keeps the
+  size of the smaller window, still after 25 seconds (VM, software graphics; not
+  reproduced under X11). To be fixed in the app; check 21 measures it and only warns
+  (`office-maximised.txt`).
 
 ## How the maintainer wants the work done
 
