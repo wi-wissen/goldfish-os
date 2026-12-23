@@ -2136,6 +2136,11 @@ pass "check 21: Ctrl+S writes the change into the DOCX file (office-save.png)"
 vm_root "cd /var/home/schule/Downloads && rm -f Wasserkreislauf.* Klassenfahrt.xlsx Water-cycle.* Class-trip.xlsx && rm -rf /var/home/schule/Documents/office-test"
 
 fi # section office
+if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",pictures,"* ]]; then
+    # Only on request: pictures for the website, see site-pictures.sh.
+    # shellcheck source=site-pictures.sh
+    source "$here/site-pictures.sh"
+fi # section pictures
 if section netdrives; then
     # check 30: the optional part "My files" (netdrives/): see netdrives-test.sh.
     # shellcheck source=netdrives-test.sh
