@@ -160,12 +160,12 @@ cr_32m() {
     python3 -c '
 import json, sys
 m = json.loads(sys.argv[1])["menus"]
-sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
+sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", "|", "Internet gesperrt", "Webfilter", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt",
                              "|", "Bildschirm zeigen", "Im Fenster zeigen", "Zeigen beenden", "|", "Meldung entfernen", "|", "Einschalten", "Neu starten", "Ausschalten"]
-         and m["devices"] == ["[locked-switch]", "[internet-switch]", "[drives-switch]", "[localsend-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen",
+         and m["devices"] == ["[locked-switch]", "[internet-switch]", "[webfilter-switch]", "[drives-switch]", "[localsend-switch]", "[storage-switch]", "[media-switch]", "|", "Bildschirm zeigen",
                               "Im Fenster zeigen", "Zeigen beenden", "|", "Alle Meldungen entfernen", "|",
                               "Alle Geräte einschalten", "Alle Geräte neu starten", "Alle Geräte ausschalten"]
-         and m["switches"] == ["Bildschirme gesperrt", "Internet gesperrt", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt"] else 1)' "$menus" ||
+         and m["switches"] == ["Bildschirme gesperrt", "Internet gesperrt", "Webfilter", "Netzlaufwerke gesperrt", "LocalSend gesperrt", "USB-Sticks gesperrt", "Mediengeräte gesperrt"] else 1)' "$menus" ||
         fail "the tile's menu or \"Geräte\" is not as decided: ${menus}"
     # The large view, "Ansehen".
     cr_app_cmd "open test-01 watch"
@@ -177,7 +177,7 @@ sys.exit(0 if m["tile"] == ["Ansehen", "Steuern", "|", "Sperren", "Entsperren", 
     cr_app_cmd "popup view"
     screenshot classroom-app-view-menu.png
     cr_app_cmd "popdown"
-    cr_app_state "$cr_state" 5 "s['view']['menu'] == ['Internet gesperrt', 'Netzlaufwerke gesperrt', 'LocalSend gesperrt', 'USB-Sticks gesperrt', 'Mediengeräte gesperrt', '|', 'Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden', '|', 'Meldung entfernen', '|', 'Einschalten', 'Neu starten', 'Ausschalten'] and s['view']['control_enabled']" classroom-app-view-menu.json ||
+    cr_app_state "$cr_state" 5 "s['view']['menu'] == ['Internet gesperrt', 'Webfilter', 'Netzlaufwerke gesperrt', 'LocalSend gesperrt', 'USB-Sticks gesperrt', 'Mediengeräte gesperrt', '|', 'Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden', '|', 'Meldung entfernen', '|', 'Einschalten', 'Neu starten', 'Ausschalten'] and s['view']['control_enabled']" classroom-app-view-menu.json ||
         fail "the large view's menu is not as decided (classroom-app-view-menu.json)"
     # "Steuern": the device reports Controlled. (Nothing is typed: the app
     # is on the screen it controls.)
