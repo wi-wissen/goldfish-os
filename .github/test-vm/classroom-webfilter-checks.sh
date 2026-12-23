@@ -16,9 +16,7 @@
 
 wf_app=org.mozilla.firefox
 wf_page=https://chatgpt.com/
-# In the fast tests Firefox has the policies of config/ without the language
-# packs that the image build adds, and speaks English.
-wf_blocked="Blockierte Seite|Blocked Page"
+wf_blocked="Blockierte Seite"
 wf_running() { as_schule pupil1 "flatpak ps --columns=application" 2> /dev/null | grep -qx "$wf_app"; }
 # Whether a program of schule's own runs from the home.
 wf_foreign() { as_schule pupil1 "cp -f /usr/bin/true ~/goldfish-test-program && ~/goldfish-test-program && echo runs" 2>&1 | tail -n 1; }
@@ -39,7 +37,14 @@ vm_root pupil1 "flatpak install --system --noninteractive -y flathub ${wf_app}" 
 # The fast tests lay the branch's classroom/ and system/ over a published
 # image, whose Firefox policies may not have the extension yet.
 # (vm_ssh, not vm_root: that one uses stdin for the password.)
-vm_ssh pupil1 "cat > /tmp/policies.json" < "$here/../../config/firefox/policies.json"
+# The image build allows the language packs of LANGUAGES by name
+# (build/firefox-profile.sh); here German, which the installed Locale part has.
+python3 -c 'import json, sys
+data = json.load(open(sys.argv[1]))
+data["policies"]["ExtensionSettings"]["langpack-de@firefox.mozilla.org"] = {"installation_mode": "allowed"}
+data["policies"]["RequestedLocales"] = ["de"]
+json.dump(data, sys.stdout)' "$here/../../config/firefox/policies.json" > "$work/webfilter-policies.json"
+vm_ssh pupil1 "cat > /tmp/policies.json" < "$work/webfilter-policies.json"
 vm_root pupil1 'f=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
     grep -q classroom-webfilter $f || { install -D -m 0644 /tmp/policies.json $f && restorecon -R /var/lib/flatpak/extension; }
     grep -q classroom-webfilter $f' ||
@@ -77,6 +82,7 @@ done
 app_state 20 "all(s['devices'][n]['webfilter'] for n in ('r12-02', 'r12-03')) and s['sidebar']['webfilter'] == 'KI, Spiele, 1 Seite'" 14b-app.json ||
     note "the app does not show the filter on both devices (14b-app.json)"
 wf_shows 30 "$wf_blocked" 14b-blocked.png || note "the open AI chat does not show the page of the filter (14b-blocked.png)"
+site_shot pupil1 classroom-blocked-page
 in_session pupil1 goldfish-test-webfilter-page flatpak run "$wf_app" https://de.wikipedia.org/wiki/Goldfisch
 wf_shows 40 "Wikipedia|Goldfisch" 14b-open.png || note "a website that is not blocked does not open (14b-open.png)"
 [ "$(wf_foreign)" != runs ] || note "an own program runs from the home with the filter on"
