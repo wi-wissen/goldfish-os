@@ -83,10 +83,10 @@ On the teacher's device only:
       **Neu gestartet**, with a notification; a click on the tile removes the mark. A
       device switched on later is marked **Neu**.
 - [ ] The tile's menu (right click or the three dots) reads, in this order: *Ansehen,
-      Steuern | Sperren, Entsperren | Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt,
+      Steuern | Sperren, Entsperren | Internet gesperrt, Webfilter, Netzlaufwerke gesperrt, LocalSend gesperrt,
       USB-Sticks gesperrt, Mediengeräte gesperrt | Bildschirm zeigen, Im Fenster zeigen | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten*. **Geräte** in the header bar:
-      the switches *Internet gesperrt*, *Netzlaufwerke gesperrt*, *LocalSend gesperrt*, *USB-Sticks gesperrt*
+      the switches *Internet gesperrt*, *Webfilter*, *Netzlaufwerke gesperrt*, *LocalSend gesperrt*, *USB-Sticks gesperrt*
       and *Mediengeräte gesperrt*, *Bildschirm zeigen, Im Fenster zeigen*, *Alle Meldungen
       entfernen*, *Alle einschalten, Alle neu starten, Alle ausschalten*.
 - [ ] Note how long the app takes from opening until all tiles have pictures: ______
@@ -123,7 +123,7 @@ On the teacher's device only:
       Delay of a movement on the pupil device: ______
 - [ ] The arrows in the header bar go to the previous and next seat; the back arrow
       returns to the overview. The button there locks and unlocks just this device.
-- [ ] Its menu (three dots) has *Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks
+- [ ] Its menu (three dots) has *Internet gesperrt, Webfilter, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks
       gesperrt, Mediengeräte gesperrt | Meldung
       entfernen | Einschalten, Neu starten, Ausschalten* for this device.
 - [ ] Play a video on the pupil device: the large view follows, coarser but smooth
@@ -204,6 +204,14 @@ knows it.
 - [ ] Close the app with the switch on: the pupil device keeps the icon and *Internet
       gesperrt* in Quick Settings; after a restart it has internet again.
 - [ ] Switch **Internet gesperrt** off: websites load again.
+- [ ] Open an AI chat and a news site in Firefox on a pupil device and switch **Webfilter**
+      on: within a few seconds the chat shows the page of the web filter, the news site
+      stays. A web search shows no AI answers. Quick Settings say *Webfilter an*.
+- [ ] Gear beside **Webfilter**, *Nur bestimmte Seiten erlauben*: only the listed
+      websites open. Note websites that look broken because they load from elsewhere: ______
+- [ ] With the filter on, start Firefox in troubleshoot mode (menu *Hilfe*): it closes
+      after about a minute and the app names the device. An app started from the home
+      does not start. Switched off, both work again.
 - [ ] With a pupil signed in to **Meine Dateien**, switch **Netzlaufwerke gesperrt** on:
       the drives disappear from Files; signing in says *Die Laufwerke sind gerade
       gesperrt.* Switched off, signing in works again. USB sticks and LocalSend are not

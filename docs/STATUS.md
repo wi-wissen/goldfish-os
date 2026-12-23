@@ -4,7 +4,7 @@ Read this after `CLAUDE.md` and before `docs/SPEC.md` when you pick the project 
 new session. It says where the project stands and how the maintainer wants the work done.
 Keep it short and current: update it when a milestone lands or an agreement changes.
 
-## Where the project stands (22 December 2026)
+## Where the project stands (23 December 2026)
 
 - All stages of the specification are implemented, including the later scope additions:
   network drives, Classroom (version 3), the school server with caches, teacher
@@ -14,6 +14,9 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   feature complete. It has passed every VM test; it has **not** been tested on real
   hardware as a whole. The maintainer last tested images on real computers on
   18 December 2026 and has not started an installer stick since about 15 December.
+- After v3.0: the switch *Webfilter* in *Klassenraum* (see `docs/SPEC.md`, "Version 3
+  feature"), with the Firefox extension from the repository `wi-wissen/classroom-webfilter`.
+  The lists of its categories and its releases live there. Not in a stable release yet.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels
@@ -40,6 +43,8 @@ versions"). In short:
   zeigen* (to be judged after the hardware test).
 - Known and small: the wallpaper crop with two monitors; the app *Schulserver* clears a
   wallpaper without telling the device at once.
+- Decided not to do: DNS servers in `network.json` and a list for the protection of
+  minors (23 Dec 2026): schools filter in their own network.
 - Decided not to do: retrying the power notice right after the desktop starts (branch
   `claude/power-notice-retry` was left unmerged on purpose).
 - Old `claude/*` branches can all be deleted. The assistant's environment cannot delete
