@@ -27,6 +27,12 @@
         "updates_disabled": true,
         "default_area": "navbar"
       },
+      "classroom-webfilter@wi-wissen.github.io": {
+        "installation_mode": "force_installed",
+        "install_url": "https://github.com/wi-wissen/classroom-webfilter/releases/latest/download/classroom-webfilter-firefox.xpi",
+        "updates_disabled": false,
+        "private_browsing": true
+      },
       "newtab@mozilla.org": {
         "installation_mode": "allowed"
       }
@@ -49,6 +55,9 @@
               "DEU-0"
             ]
           }
+        },
+        "classroom-webfilter@wi-wissen.github.io": {
+          "service": "http://127.0.0.1:910/state"
         }
       }
     },
