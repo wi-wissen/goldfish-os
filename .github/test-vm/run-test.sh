@@ -1999,12 +1999,15 @@ fi # section firefox
 if section office; then
 office_app=net.wi7.MarmotaOffice
 # Without check 16 (office-fast-test.sh) the installation of the first boot
-# may still go on.
-deadline=$((SECONDS + 2400))
-until vm_ssh "flatpak info --system ${office_app} > /dev/null 2>&1"; do
-    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install ${office_app} within 40 minutes"
+# may still go on. The start menu shows the new apps only when goldfish-apps
+# has installed the whole list.
+deadline=$((SECONDS + 2700))
+until vm_ssh "flatpak info --system ${office_app} > /dev/null 2>&1" &&
+    vm_root "journalctl --no-pager -o cat -u goldfish-apps.service | grep -q 'apps of the list are installed'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install ${office_app} and the other apps within 45 minutes"
     sleep 10
 done
+sleep 5
 put_schule "$here/marmota-probe.py" Documents/office-test/marmota-probe.py
 office_probe() { # command [argument]
     as_schule "python3 -I /var/home/schule/Documents/office-test/marmota-probe.py $1 '${2:-}'"
