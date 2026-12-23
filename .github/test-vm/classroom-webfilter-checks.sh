@@ -16,6 +16,9 @@
 
 wf_app=org.mozilla.firefox
 wf_page=https://chatgpt.com/
+# In the fast tests Firefox has the policies of config/ without the language
+# packs that the image build adds, and speaks English.
+wf_blocked="Blockierte Seite|Blocked Page"
 wf_running() { as_schule pupil1 "flatpak ps --columns=application" 2> /dev/null | grep -qx "$wf_app"; }
 # Whether a program of schule's own runs from the home.
 wf_foreign() { as_schule pupil1 "cp -f /usr/bin/true ~/goldfish-test-program && ~/goldfish-test-program && echo runs" 2>&1 | tail -n 1; }
@@ -50,7 +53,7 @@ in_session pupil1 goldfish-test-webfilter flatpak run "$wf_app" "$wf_page"
 sleep 45   # the first start installs the extensions
 screenshot pupil1 14a-off.png
 ocr_has 14a-off.png "Willkommen bei Firefox" && note "Firefox does not read its policies (14a-off.png)"
-ocr_has 14a-off.png "Blockierte Seite" && note "the page is blocked with the filter off (14a-off.png)"
+ocr_has 14a-off.png "$wf_blocked" && note "the page is blocked with the filter off (14a-off.png)"
 wf_running || note "Firefox does not run"
 [ "$(wf_foreign)" = runs ] || note "an own program does not run from the home with the filter off"
 if [ "$ok" = yes ]; then
@@ -62,6 +65,7 @@ fi
 # --- 14b: on
 ok=yes
 app_cmd 'webfilter-settings {"mode":"block","categories":["ai","games"],"block":["example.org"],"allow":["wikipedia.org","klexikon.zum.de","schulki.de"]}'
+app_cmd "present"   # above the windows of earlier checks
 app_cmd "webfilter-settings"
 sleep 3
 site_shot teacher classroom-webfilter
@@ -72,7 +76,7 @@ for vm in pupil1 pupil2; do
 done
 app_state 20 "all(s['devices'][n]['webfilter'] for n in ('r12-02', 'r12-03')) and s['sidebar']['webfilter'] == 'KI, Spiele, 1 Seite'" 14b-app.json ||
     note "the app does not show the filter on both devices (14b-app.json)"
-wf_shows 30 "Blockierte Seite" 14b-blocked.png || note "the open AI chat does not show the page of the filter (14b-blocked.png)"
+wf_shows 30 "$wf_blocked" 14b-blocked.png || note "the open AI chat does not show the page of the filter (14b-blocked.png)"
 in_session pupil1 goldfish-test-webfilter-page flatpak run "$wf_app" https://de.wikipedia.org/wiki/Goldfisch
 wf_shows 40 "Wikipedia|Goldfisch" 14b-open.png || note "a website that is not blocked does not open (14b-open.png)"
 [ "$(wf_foreign)" != runs ] || note "an own program runs from the home with the filter on"
@@ -124,7 +128,7 @@ stop_unit pupil1 goldfish-test-webfilter
 in_session pupil1 goldfish-test-webfilter flatpak run "$wf_app" "$wf_page"
 sleep 25
 screenshot pupil1 14d-off.png
-ocr_has 14d-off.png "Blockierte Seite" && note "the page is still blocked (14d-off.png)"
+ocr_has 14d-off.png "$wf_blocked" && note "the page is still blocked (14d-off.png)"
 wf_running || note "Firefox does not run"
 [ "$(wf_foreign)" = runs ] || note "an own program still does not run from the home"
 vm_root pupil1 "journalctl -b --no-pager -o cat -u goldfish-classroomd.service | grep webfilter" > "$artifacts/14-journal.txt" 2>&1 || true

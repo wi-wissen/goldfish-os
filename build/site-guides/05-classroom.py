@@ -76,9 +76,9 @@ PAGE = {
                         "<p>Auf die drei Punkte klicken oder mit der rechten Maustaste auf die Kachel. Das Menü gilt nur für dieses Gerät. Es hat dieselben Aktionen wie die Leiste <em>Alle Geräte</em>, dazu <em>Ansehen</em>, <em>Steuern</em> und <em>Meldung entfernen</em>.</p>",
                         "<p>Click the three dots, or right-click the tile. The menu is for this device only. It has the same actions as the pane <em>All devices</em> (Alle Geräte), plus <em>View</em> (Ansehen), <em>Control</em> (Steuern) and <em>Remove sign</em> (Meldung entfernen).</p>"),
                     "shots": [{
-                        "img": "tile-menu", "src": "classroom-tile-menu", "crop": [322, 128, 1276, 856],
-                        "alt": ("Das Menü der Kachel r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.",
-                                "The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten."),
+                        "img": "tile-menu", "src": "classroom-tile-menu", "crop": [322, 128, 1276, 900],
+                        "alt": ("Das Menü der Kachel r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Webfilter, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten.",
+                                "The menu of the tile r12-02: Ansehen, Steuern, Sperren, Entsperren, Internet gesperrt, Webfilter, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt, Bildschirm zeigen, Im Fenster zeigen, Meldung entfernen, Einschalten, Neu starten, Ausschalten."),
                         "caption": ("Das Menü einer Kachel.", "A tile's menu."),
                     }],
                 },
@@ -173,9 +173,9 @@ PAGE = {
                 {
                     "title": ("Internet, Webfilter, Laufwerke, LocalSend, Sticks und Geräte", "Internet, web filter, drives, LocalSend, sticks and devices"),
                     "shots": [{
-                        "img": "blocks-quick-settings", "src": "classroom-blocks-quick-settings", "crop": [1490, 570, 430, 510],
-                        "alt": ("Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Netzlaufwerke, LocalSend, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
-                                "Pupil device: at the right of the taskbar a white icon each for internet, network drives, LocalSend, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
+                        "img": "blocks-quick-settings", "src": "classroom-blocks-quick-settings", "crop": [1490, 530, 430, 550],
+                        "alt": ("Gerät der Klasse: rechts in der Taskleiste je ein weißes Symbol für Internet, Webfilter, Netzlaufwerke, LocalSend, USB-Sticks und Mediengeräte. Das offene Schnelleinstellungsmenü nennt oben Internet gesperrt, Webfilter an, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt und Mediengeräte gesperrt.",
+                                "Pupil device: at the right of the taskbar a white icon each for internet, web filter, network drives, LocalSend, USB sticks and media devices. The open quick settings menu names at the top Internet gesperrt, Webfilter an, Netzlaufwerke gesperrt, LocalSend gesperrt, USB-Sticks gesperrt and Mediengeräte gesperrt."),
                         "caption": (
                             "Symbole in der Taskleiste, Zeilen in den Schnelleinstellungen.",
                             "Icons in the taskbar, rows in the quick settings."),
