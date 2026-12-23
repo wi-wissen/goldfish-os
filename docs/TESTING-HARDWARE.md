@@ -208,7 +208,9 @@ knows it.
       on: within a few seconds the chat shows the page of the web filter, the news site
       stays. A web search shows no AI answers. Quick Settings say *Webfilter an*.
 - [ ] Gear beside **Webfilter**, *Nur bestimmte Seiten erlauben*: only the listed
-      websites open. Note websites that look broken because they load from elsewhere: ______
+      websites open, with their pictures and embedded videos from other addresses. A
+      link to another website is blocked. Note websites whose sign-in leads through
+      another address and needs an entry of its own: ______
 - [ ] With the filter on, start Firefox in troubleshoot mode (menu *Hilfe*): it closes
       after about a minute and the app names the device. An app started from the home
       does not start. Switched off, both work again.
