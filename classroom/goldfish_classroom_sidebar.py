@@ -5,8 +5,8 @@ Adw.OverlaySplitView with its sidebar at the end). Used by the window
 maintainer's decision): it shows for the whole room at all times what is
 switched on.
 
-    Sperren          switch rows Bildschirme, Internet, Netzlaufwerke,
-                     LocalSend, USB-Sticks, Mediengeräte (goldfish_classroom_room.py
+    Sperren          switch rows Bildschirme, Internet, Webfilter (what it does as
+                     subtitle, a gear for its settings), Netzlaufwerke, LocalSend, USB-Sticks, Mediengeräte (goldfish_classroom_room.py
                      sets the room; "N von M" beside the switch while devices
                      differ from it, see RoomControls.count)
     Zeigen           Zeigen als (Vollbild, Fenster), Bildschirm zeigen; while
@@ -21,6 +21,7 @@ header has the menu button "Geräte" with the same entries instead
 never "collapsed", only hidden.
 """
 
+import json
 import os
 import sys
 
@@ -28,11 +29,13 @@ from gi.repository import Adw, GLib, Gtk
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_webfilter_app as webfilter_app  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 # The rows of "Sperren": key of goldfish_classroom_room.REAPPLY, label.
 LOCK_ROWS = (("locked", ("Screens", "Bildschirme")),
              ("internet", ("Internet", "Internet")),
+             ("webfilter", ("Web filter", "Webfilter")),
              ("drives", ("Network drives", "Netzlaufwerke")),
              ("localsend", ("LocalSend", "LocalSend")),
              ("storage", ("USB sticks", "USB-Sticks")),
@@ -78,6 +81,9 @@ class Sidebar:
             switch = Gtk.Switch(valign=Gtk.Align.CENTER)
             switch.connect("notify::active", self.on_switch, key)
             row.add_suffix(count)
+            if key == "webfilter":
+                self.webfilter = row
+                row.add_suffix(webfilter_app.gear(lambda: self.window.controls.open_webfilter()))
             row.add_suffix(switch)
             row.set_activatable_widget(switch)
             locks.add(row)
@@ -186,6 +192,7 @@ class Sidebar:
             if count is not None:
                 self.counts[key].set_label(tr("{} of {}", "{} von {}").format(*count))
         self.updating = False
+        self.webfilter.set_subtitle(webfilter_app.summary(controls.webfilter))
         shows = self.window.shows
         active = shows.active()
         self.show_as.set_visible(not active)
@@ -207,15 +214,24 @@ class Sidebar:
                 "switches": {key: switch.get_active() for key, switch in self.switches.items()},
                 "counts": {key: count.get_label() if count.get_visible() else ""
                            for key, count in self.counts.items()},
+                "webfilter": self.webfilter.get_subtitle(),
                 "show_as": self.mode(),
                 "show": [t for t in (title(self.show_as), title(self.show_start), title(self.show_end)) if t],
                 "show_start_sensitive": self.show_start.get_sensitive(),
                 "clear_signs_sensitive": self.clear_signs.get_sensitive()}
 
     def test_command(self, words):
-        """TEST ONLY: "sidebar on|off", "sidebar-switch KEY on|off",
+        """TEST ONLY: "webfilter-settings" (the gear) or with JSON (without
+        spaces) as if set there, "webfilter-close" (its settings), "sidebar on|off", "sidebar-switch KEY on|off",
         "sidebar-show-as fullscreen|window", "sidebar-show" (the button)."""
-        if words[:1] == ["sidebar"] and len(words) == 2:
+        if words[:1] == ["webfilter-settings"]:
+            if len(words) == 1:
+                self.window.controls.open_webfilter()
+            else:
+                self.window.controls.on_webfilter(json.loads(words[1]))
+        elif words == ["webfilter-close"]:
+            self.window.controls.webfilter_dialog.close()
+        elif words[:1] == ["sidebar"] and len(words) == 2:
             self.toggle.set_active(words[1] == "on")
         elif words[:1] == ["sidebar-switch"] and len(words) == 3 and words[1] in self.switches:
             self.switches[words[1]].set_active(words[2] == "on")

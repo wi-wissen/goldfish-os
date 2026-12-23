@@ -141,7 +141,8 @@ class Device:
         self.retry_id = 0
         # goldfish_classroom_room.py: blocks as the device reports them,
         # what this app wants (None: the room's switch), the sign.
-        self.internet = self.drives = self.localsend = self.storage = self.media = False
+        self.internet = self.webfilter = self.drives = self.localsend = self.storage = self.media = False
+        self.webfilter_closed = 0
         self.want = {}
         self.fresh = False
         self.sign = ""
@@ -1526,9 +1527,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
             key NAME left|right|up|down Alt + arrow key on NAME's tile
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
-            switch KEY on|off           a switch of the menu "Geräte" (locked, internet, drives, localsend, storage, media)
+            switch KEY on|off           a switch of the menu "Geräte" (locked, internet, webfilter, drives, localsend, storage, media)
             sidebar on|off              the toggle of the pane "Alle Geräte"
-            tile NAME KEY on|off        a block in NAME's tile menu (internet, drives, localsend, storage, media)
+            tile NAME KEY on|off        a block in NAME's tile menu (internet, webfilter, drives, localsend, storage, media)
             sidebar-switch KEY on|off   a switch of the pane
             sidebar-show-as fullscreen|window, sidebar-show   "Zeigen als", "Bildschirm zeigen"
             show fullscreen|window|end [NAME]   "Bildschirm zeigen", all or NAME

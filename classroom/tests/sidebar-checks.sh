@@ -25,7 +25,7 @@ sys.exit(0 if ($2) else 1)" "$(sstep "$1")" 2> /dev/null; then
         fail "pane Alle Geräte: $3: $(sstep "$1" | python3 -c 'import json, sys; s = json.load(sys.stdin); print(s["sidebar"], s["tiles"])' 2>&1 | cut -c 1-700) ($out/sidebar-app.txt, $out/sidebar-app.log)"
     fi
 }
-scheck wide "b['shown'] and b['toggle'] and not b['devices_button'] and b['counts'] == {'locked': '1 von 7', 'internet': '', 'drives': '4 von 7', 'localsend': '2 von 7', 'storage': '2 von 7', 'media': '2 von 7'} and b['switches'] == {'locked': False, 'internet': True, 'drives': False, 'localsend': False, 'storage': False, 'media': False} and b['show'] == ['Zeigen als', 'Bildschirm zeigen'] and b['clear_signs_sensitive'] and s['tiles']['per_line'] >= 3 and s['tiles']['width'] >= s['tiles']['natural']" \
+scheck wide "b['shown'] and b['toggle'] and not b['devices_button'] and b['counts'] == {'locked': '1 von 7', 'internet': '', 'webfilter': '2 von 7', 'drives': '4 von 7', 'localsend': '2 von 7', 'storage': '2 von 7', 'media': '2 von 7'} and b['switches'] == {'locked': False, 'internet': True, 'webfilter': False, 'drives': False, 'localsend': False, 'storage': False, 'media': False} and b['webfilter'] == 'KI, Spiele' and b['show'] == ['Zeigen als', 'Bildschirm zeigen'] and b['clear_signs_sensitive'] and s['tiles']['per_line'] >= 3 and s['tiles']['width'] >= s['tiles']['natural']" \
     "beside the tiles at the default size (no menu Geräte); a switch on when every device has it; \"N von M\" where devices differ (connected devices with the block in force, of all connected devices of the room); no tile narrower than it needs ($out/sidebar-wide.png)"
 scheck storage "b['switches']['storage'] and b['counts']['storage'] == '' and every('storage')" \
     "USB-Sticks on: all seven connected devices, no count"
@@ -39,6 +39,12 @@ scheck storageoff "not b['switches']['storage'] and b['counts']['storage'] == ''
     "USB-Sticks off: no device, also the six"
 scheck menu "b['switches']['storage'] and every('storage') and s['menus']['switches'][0] == 'Bildschirme gesperrt'" \
     "the switch USB-Sticks gesperrt of the menu Geräte: the pane follows"
+scheck webfilter "b['switches']['webfilter'] and b['counts']['webfilter'] == '' and every('webfilter') and b['webfilter'] == 'KI, 1 Seite' and s['webfilter_settings'] == {'mode': 'block', 'categories': ['ai'], 'block': ['example.org'], 'allow': ['wikipedia.org', 'klexikon.zum.de', 'schulki.de']}" \
+    "Webfilter on, a page added and games switched off in its settings: the row says so; an entry that is no website is refused ($out/webfilter-block.png)"
+scheck webfilterallow "b['webfilter'] == 'Nur 2 Seiten erlaubt' and s['webfilter_settings']['mode'] == 'allow' and s['webfilter_settings']['allow'] == ['wikipedia.org', 'klexikon.zum.de']" \
+    "only certain pages allowed, one of them removed ($out/webfilter-allow.png)"
+scheck webfilterclosed "any('r204-02' in t and 'ohne Webfilter' in t for t in s['toasts'])" \
+    "a Firefox closed because it ran without the web filter: a message"
 scheck hidden "not b['shown'] and b['devices_button'] and not b['toggle'] and b['content_width'] >= s['header']['width'] - 2" \
     "the pane hidden by its toggle: the menu Geräte is back, the tiles take the whole width"
 scheck narrow "b['narrow'] and not b['shown'] and b['devices_button'] and not b['toggle'] and s['header']['width'] <= 720 and s['tiles']['width'] >= s['tiles']['natural']" \

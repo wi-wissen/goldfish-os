@@ -5,7 +5,8 @@ attribute "controls").
 For all devices of the room: the pane "Alle Geräte" (goldfish_classroom_sidebar.py)
 or, while it is hidden or the window is narrow, the header's menu "Geräte"
 ("Devices") with the same entries:
-    six switches: Bildschirme gesperrt, Internet gesperrt, Netzlaufwerke
+    seven switches: Bildschirme gesperrt, Internet gesperrt, Webfilter (with a
+    gear for its settings, goldfish_classroom_webfilter_app.py), Netzlaufwerke
     gesperrt, LocalSend gesperrt, USB-Sticks gesperrt, Mediengeräte gesperrt
     Bildschirm zeigen · Im Fenster zeigen, or Zeigen beenden
     Alle Meldungen entfernen
@@ -13,7 +14,7 @@ or, while it is hidden or the window is narrow, the header's menu "Geräte"
 A switch always sets every device of the room: on, also devices that come
 (back) later; off, also devices that were set one by one.
 Tile (right click or its menu), for one device, after Ansehen, Steuern,
-Sperren and Entsperren (goldfish-classroom): the four blocks (check items),
+Sperren and Entsperren (goldfish-classroom): the blocks (check items),
 Bildschirm zeigen, Im Fenster zeigen or Zeigen beenden
 (goldfish_classroom_show_app.py), Meldung entfernen, Einschalten, Neu starten,
 Ausschalten. The large view's menu has the same for its device
@@ -42,6 +43,8 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_classroom_show_app as show_app  # noqa: E402
 import goldfish_classroom_signs as signs  # noqa: E402
+import goldfish_classroom_webfilter as webfilter  # noqa: E402
+import goldfish_classroom_webfilter_app as webfilter_app  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 CSS = """
@@ -58,6 +61,11 @@ BLOCKS = (
     ("internet", "network-offline-symbolic", ("Internet blocked", "Internet gesperrt"),
      ("Internet is blocked", "Internet ist gesperrt"),
      ("{}: internet blocked again", "{}: Internet wieder gesperrt")),
+    # The web filter, added on 22 Dec 2026.
+    ("webfilter", "io.github.wi_wissen.GoldfishOS.Classroom-webfilter-symbolic",
+     ("Web filter", "Webfilter"),
+     ("Web filter is on", "Webfilter ist an"),
+     ("{}: web filter on again", "{}: Webfilter wieder an")),
     ("drives", "io.github.wi_wissen.GoldfishOS.Classroom-drives-locked-symbolic",
      ("Network drives locked", "Netzlaufwerke gesperrt"),
      ("Network drives are locked", "Netzlaufwerke sind gesperrt"),
@@ -84,6 +92,7 @@ BLOCK_KEYS = tuple(block[0] for block in BLOCKS)
 # switch or "Alle sperren", or the tile's menu): key, words for the message.
 REAPPLY = (("locked", ("locked again", "wieder gesperrt")),
            ("internet", ("internet blocked again", "Internet wieder gesperrt")),
+           ("webfilter", ("web filter on again", "Webfilter wieder an")),
            ("drives", ("network drives locked again", "Netzlaufwerke wieder gesperrt")),
            ("localsend", ("LocalSend blocked again", "LocalSend wieder gesperrt")),
            ("storage", ("USB sticks blocked again", "USB-Sticks wieder gesperrt")),
@@ -94,13 +103,6 @@ def t(pair):
     return tr(*pair)
 
 
-def command(key, on):
-    """The message to a device that switches KEY (locked or one of BLOCK_KEYS)."""
-    if key == "locked":
-        return {"cmd": "lock" if on else "unlock"}
-    return {"cmd": key, "on": on}
-
-
 class RoomControls:
     def __init__(self, window):
         self.window = window
@@ -108,6 +110,7 @@ class RoomControls:
         self.touched = set()     # rooms whose switches were used (no adopting any more)
         self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
         self.updating = False
+        self.webfilter = webfilter.clean(webfilter.DEFAULT)   # its settings, from the helper
         self.toasts = []         # the messages shown (for the test hook)
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
@@ -132,6 +135,14 @@ class RoomControls:
     def effective(self, device, key):
         want = device.want.get(key)
         return self.room_flags()[key] if want is None else want
+
+    def command(self, key, on):
+        """The message to a device that switches KEY (locked or one of BLOCK_KEYS)."""
+        if key == "locked":
+            return {"cmd": "lock" if on else "unlock"}
+        if key == "webfilter" and on:
+            return {"cmd": key, "on": on, "settings": self.webfilter}
+        return {"cmd": key, "on": on}
 
     def send(self, device, message):
         link = self.window.link
@@ -176,6 +187,8 @@ class RoomControls:
             row = Gtk.Box(spacing=12, css_classes=["classroom-switch-row"])
             row.append(Gtk.Label(label=t(label), hexpand=True, xalign=0))
             self.switch_labels.append(t(label))
+            if key == "webfilter":
+                row.append(webfilter_app.gear(self.open_webfilter))
             switch = Gtk.Switch(valign=Gtk.Align.CENTER)
             switch.update_property([Gtk.AccessibleProperty.LABEL], [t(label)])
             switch.connect("notify::active", self.on_switch, key)
@@ -218,8 +231,25 @@ class RoomControls:
         self.room_flags()[key] = on
         for device in self.room_devices():
             device.want[key] = None
-            self.send(device, command(key, on))
+            self.send(device, self.command(key, on))
         self.sync_switches()
+
+    def open_webfilter(self):
+        """The gear beside the switch of the web filter."""
+        self.popover.popdown()
+        self.webfilter_dialog = webfilter_app.Dialog(self.webfilter, self.on_webfilter)
+        self.webfilter_dialog.present(self.window)
+
+    def on_webfilter(self, settings):
+        """New settings: kept by the helper, and sent to the devices where
+        the filter is on."""
+        self.webfilter = webfilter.clean(settings)
+        if self.window.link:
+            self.window.link.send({"cmd": "webfilter", "settings": self.webfilter})
+        for device in self.room_devices():
+            if device.webfilter:
+                self.send(device, self.command("webfilter", True))
+        self.window.sidebar.refresh_soon()
 
     def lock(self, devices, locked, everyone=False):
         """Locks or unlocks DEVICES; EVERYONE: the whole room ("Alle
@@ -231,7 +261,7 @@ class RoomControls:
             return
         for device in devices:
             device.want["locked"] = locked
-            self.send(device, command("locked", locked))
+            self.send(device, self.command("locked", locked))
 
     # --- Tiles --------------------------------------------------------------------------
 
@@ -305,7 +335,7 @@ class RoomControls:
         on = value.get_boolean()
         action.set_state(value)
         device.want[key] = on
-        self.send(device, command(key, on))
+        self.send(device, self.command(key, on))
 
     def update_tile(self, tile):
         device = tile.device
@@ -370,13 +400,19 @@ class RoomControls:
             age = header.get("sign_age", 0)
             device.sign_at = time.monotonic() - (age if isinstance(age, (int, float)) and age >= 0 else 0)
         device.sign = sign
+        closed = header.get("webfilter_closed", 0)
+        if isinstance(closed, int) and closed > device.webfilter_closed and not first:
+            self.toast(tr("{}: Firefox ran without the web filter and was closed",
+                          "{}: Firefox lief ohne Webfilter und wurde geschlossen").format(device.name),
+                       notify=True, tag=f"webfilter-{device.name}")
+        device.webfilter_closed = closed if isinstance(closed, int) else 0
         if device.fresh:
             device.fresh = False
             again = []
             for key, words in REAPPLY:
                 has = bool(getattr(device, key))
                 if self.effective(device, key) and not has:
-                    self.send(device, command(key, True))
+                    self.send(device, self.command(key, True))
                     again.append(t(words))
                 elif has and device.want.get(key) is None and not self.room_flags()[key]:
                     # Locked or blocked before this app saw it (the app was
@@ -413,6 +449,10 @@ class RoomControls:
         if kind == "known":
             self.known = {d["name"]: d for d in header.get("devices", []) if isinstance(d, dict) and "name" in d}
             self.add_absent()
+            return True
+        if kind == "webfilter":
+            self.webfilter = webfilter.clean(header.get("settings")) or self.webfilter
+            self.window.sidebar.refresh_soon()
             return True
         if kind == "woken":
             return True
@@ -502,7 +542,7 @@ class RoomControls:
     def test_room(self):
         flags = self.room_flags()
         return {**{f"switch_{key}": flags[key] for key in BLOCK_KEYS},
-                "switch_locked": flags["locked"], "known": sorted(self.known), "toasts": self.toasts[-10:],
+                "switch_locked": flags["locked"], "webfilter_settings": self.webfilter, "known": sorted(self.known), "toasts": self.toasts[-10:],
                 "notifications": self.window.notifications[-10:]}
 
 
@@ -511,7 +551,7 @@ def simulated_state(device):
     raised = {"02": ("question", 50), "04": ("done", 30), "09": ("thumbs-up", 12), "11": ("slower", 4)}
     sign, age = raised.get(device.seat, ("", 0))
     return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"),
-            "localsend": device.seat in ("01", "02"),
+            "localsend": device.seat in ("01", "02"), "webfilter": device.seat in ("05", "08", "10"),
             "storage": device.seat in ("02", "03", "07"), "media": device.seat in ("03", "08"),
             "sign": sign, "sign_age": age, "user": {"01": "anna.k", "04": "ben.m", "10": "lea.s"}.get(device.seat, "")}
 

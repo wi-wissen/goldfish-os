@@ -95,6 +95,27 @@ sleep 5
     pass "block: after a reload of firewalld the service puts the block back" ||
     fail "block after a reload: runtime $(runtime_disabled) (daemon.log)"
 
+echo "== web filter"
+id webfiltertest > /dev/null 2>&1 || useradd -m webfiltertest
+if unshare --mount python3 "$src/classroom/tests/webfilter-test.py" webfiltertest > "$out/webfilter-test.txt" 2>&1; then
+    pass "web filter: the settings, the service, only the school's programs, Firefox without the extension ($out/webfilter-test.txt)"
+else
+    fail "web filter: $(grep -v '^ok' "$out/webfilter-test.txt" | tail -n 5) ($out/webfilter-test.txt)"
+fi
+webfilter() { curl -s --noproxy '*' --max-time 5 "http://127.0.0.1:910/state?applied=0&categories=ai,games"; }
+off=$(webfilter)
+peer s2-webfilter 'send:{"cmd":"webfilter","on":true,"settings":{"mode":"block","categories":["ai"],"block":["example.org","no website"]}}' wait:3
+on=$(webfilter)
+[[ "$off" = *'"mode": "off"'* ]] && [[ "$on" = *'"mode": "block", "categories": ["ai"], "block": ["example.org"], "allow": []'* ]] &&
+    [ "$(prop WebfilterOn)" = "b true" ] && [ "$(last_state s2-webfilter webfilter)" = true ] &&
+    pass "web filter: switched on by the teacher; the extension gets what is blocked; WebfilterOn and the state say so" ||
+    fail "web filter: before $off, after $on, WebfilterOn $(prop WebfilterOn) ($out/s2-webfilter.txt)"
+shell_shows 6 "[b['text'] for b in p['blocks']] == ['Internet gesperrt', 'Webfilter an']" &&
+    pass "web filter: the pupil sees \"Webfilter an\" in Quick Settings" || fail "web filter in Quick Settings: $(cat $shell_probe)"
+peer s2-webfilter-off 'send:{"cmd":"webfilter","on":false}' wait:3
+[[ "$(webfilter)" = *'"mode": "off"'* ]] && [ "$(prop WebfilterOn)" = "b false" ] && [ "$(last_state s2-webfilter-off webfilter)" = false ] &&
+    pass "web filter: off again" || fail "web filter off: $(webfilter), WebfilterOn $(prop WebfilterOn)"
+
 echo "== the pupil's menu (classroom indicator)"
 peer s2-menu wait:3 &
 viewer=$!
