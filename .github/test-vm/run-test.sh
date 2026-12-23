@@ -2033,6 +2033,9 @@ wake_screen
 press esc esc
 sleep 2
 mkdir -p "$artifacts/site-shots"
+# Without the dot beside the clock: closes the messages of goldfish-apps.
+as_schule 'for id in $(seq 60); do gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "$id"; done' > /dev/null 2>&1 || true
+sleep 2
 screenshot site-shots/desktop.png
 press meta_l
 sleep 3
@@ -2040,7 +2043,8 @@ screenshot site-shots/startmenu.png
 startmenu_text=$(ocr site-shots/startmenu.png)
 press esc
 sleep 2
-shows_words "$startmenu_text" Texte Tabellen "Pr.\{1,2\}sentationen" ||
+# The menu breaks the long name: "Präsentation-en".
+shows_words "$startmenu_text" Texte Tabellen 'Pr.\{1,2\}sentation\(en\)\?' ||
     fail "the start menu does not show Texte, Tabellen and Präsentationen (site-shots/startmenu.png)"
 for kind in Documents Spreadsheets Presentations; do
     vm_ssh "test -f /var/lib/flatpak/exports/share/applications/${office_app}.${kind}.desktop" ||
