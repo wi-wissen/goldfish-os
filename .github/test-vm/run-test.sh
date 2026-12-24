@@ -2161,6 +2161,11 @@ if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",pictures,"* ]]; then
     # shellcheck source=site-pictures.sh
     source "$here/site-pictures.sh"
 fi # section pictures
+if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",officedav,"* ]]; then
+    # Only on request: Marmota Office on WebDAV drives, see office-dav-checks.sh.
+    # shellcheck source=office-dav-checks.sh
+    source "$here/office-dav-checks.sh"
+fi # section officedav
 if section netdrives; then
     # check 30: the optional part "My files" (netdrives/): see netdrives-test.sh.
     # shellcheck source=netdrives-test.sh

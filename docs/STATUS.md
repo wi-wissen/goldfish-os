@@ -4,7 +4,7 @@ Read this after `CLAUDE.md` and before `docs/SPEC.md` when you pick the project 
 new session. It says where the project stands and how the maintainer wants the work done.
 Keep it short and current: update it when a milestone lands or an agreement changes.
 
-## Where the project stands (23 December 2026)
+## Where the project stands (24 December 2026)
 
 - All stages of the specification are implemented, including the later scope additions:
   network drives, Classroom (version 3), the school server with caches, teacher
@@ -45,6 +45,13 @@ versions"). In short:
   zeigen* (to be judged after the hardware test).
 - Known and small: the wallpaper crop with two monitors; the app *Schulserver* clears a
   wallpaper without telling the device at once.
+- Known and rare: GNOME Shell can crash (signal 11) while the session ends at a restart,
+  about 0.3 s after "Shutting down GNOME Shell". Seen once, on 24 December 2026, in
+  attempt 2 of run 51418154215; attempt 3 with the same image passed. The desktop was
+  already closing and the device started normally. Just before it, ArcMenu
+  (`theming.js`) and Dash to Panel (`panel.js`) access objects that are already gone;
+  that they cause the crash is not proven (no core dump). `check_shell_crash` stays
+  strict. If it happens again, look there first.
 - Decided not to do: DNS servers in `network.json` and a list for the protection of
   minors (23 Dec 2026): schools filter in their own network.
 - Decided not to do: retrying the power notice right after the desktop starts (branch

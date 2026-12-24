@@ -16,6 +16,9 @@ document of the editor is open.
     marmota-probe.py saved
         Waits until the document has no unsaved changes; fails if it still
         has some after the 90 seconds.
+    marmota-probe.py rename NAME
+        Renames the open file in the app's own dialog (NAME without the
+        extension) and prints the new name.
     marmota-probe.py fills
         Prints the sizes of the window and of the editor, and the right and
         lower edge of the editor's place, of its vertical scroll bar and of
@@ -33,7 +36,7 @@ import time
 import urllib.request
 
 PORT = 9222
-TIMEOUT = 90
+TIMEOUT = int(os.environ.get("MARMOTA_PROBE_TIMEOUT", 90))
 
 # The editor is a frame of the window's page; its programming interface
 # ("Asc.editor", the one of ONLYOFFICE) is in that frame.
@@ -181,6 +184,23 @@ return {window: [window.innerWidth, window.innerHeight], editor: [w.innerWidth, 
 """
 
 
+RENAME = """
+window.EOLastRename = null;
+// As the item "Umbenennen" of the menu Datei does.
+const menu = w.DE.getController('LeftMenu').getView('LeftMenu').getMenu('file');
+menu.fireEvent('item:click', [menu, 'rename']);
+let input = null;
+for (let i = 0; i < 40 && !(input = document.getElementById('desktop-rename-name')); i++)
+  await new Promise(done => setTimeout(done, 250));
+if (!input) return {name: null, failure: 'no dialog for the name'};
+input.value = %s;
+input.form.requestSubmit();
+for (let i = 0; i < 120 && !window.EOLastRename && !window.EOLocalFailure; i++)
+  await new Promise(done => setTimeout(done, 250));
+return {name: window.EOLastRename && window.EOLastRename.name, failure: window.EOLocalFailure || null};
+"""
+
+
 def main(args):
     if args == ["pages"]:
         pages = connect().js(PAGES)
@@ -204,6 +224,11 @@ def main(args):
         if words is None:
             sys.exit("the message bar could not be closed")
         print(f"closed: {words}" if words else "no message bar")
+    elif len(args) == 2 and args[0] == "rename":
+        result = connect().js(RENAME % json.dumps(args[1]))
+        if not result["name"]:
+            sys.exit(f"not renamed: {result['failure']}")
+        print(result["name"])
     elif args == ["fills"]:
         sizes = connect().js(FILLS)
         print(json.dumps(sizes))
