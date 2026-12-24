@@ -57,13 +57,6 @@ for nd_app in net.wi7.MarmotaOffice org.localsend.localsend_app; do
     done
 done
 
-if [ -n "${GOLDFISH_PREVIEW:-}" ]; then
-    # shellcheck source=office-preview.sh
-    source "$here/office-preview.sh"
-    vm_root "$preview_command" || fail "the preview of Marmota Office could not be installed"
-    log "with the preview ${preview_url##*/}"
-fi
-
 log "check 30: test servers for My files (Samba, WebDAV) on the runner"
 # shellcheck disable=SC2024 # the log belongs to the runner user
 sudo apt-get install -y -q samba smbclient apache2 apache2-utils > "$artifacts/netdrives-apt.log" 2>&1 ||

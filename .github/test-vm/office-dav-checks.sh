@@ -29,12 +29,6 @@ until vm_root "jq -e --arg a ${od_app} '.installed | index(\$a)' /var/lib/goldfi
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not install ${od_app} within 40 minutes"
     sleep 10
 done
-if [ -n "${GOLDFISH_PREVIEW:-}" ]; then
-    # shellcheck source=office-preview.sh
-    source "$here/office-preview.sh"
-    vm_root "$preview_command" || fail "the preview of Marmota Office could not be installed"
-    od_result INFO "with the preview ${preview_url##*/}"
-fi
 
 log "Marmota Office on WebDAV: the test servers"
 sudo apt-get install -y -q apache2 apache2-utils > "$artifacts/office-dav-apt.log" 2>&1 || fail "apache2 could not be installed on the runner"
