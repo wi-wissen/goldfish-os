@@ -62,14 +62,19 @@ def ask_session(name, path, interface, method, *arguments):
 
 
 def sessions():
-    """The sessions of people (not the login screen) that are not ending."""
+    """The sessions of people (not the login screen) that are not ending, or
+    None if logind does not say it."""
     found = []
-    for line in run("loginctl", "list-sessions", "--no-legend").splitlines():
-        shown = run("loginctl", "show-session", line.split()[0], "--property=Class,Name,State,TimestampMonotonic")
+    # There is always one: of schule, or of the login screen.
+    lines = run("loginctl", "list-sessions", "--no-legend").splitlines()
+    for line in lines:
+        shown = run("loginctl", "show-session", line.split()[0], "-p", "Class", "-p", "Name", "-p", "State", "-p", "TimestampMonotonic")
         session = dict(entry.split("=", 1) for entry in shown.splitlines() if "=" in entry)
-        if session.get("Class") == "user" and session.get("State") != "closing":
+        if "Class" not in session:
+            continue    # it has just ended
+        if session["Class"] == "user" and session.get("State") != "closing":
             found.append(session)
-    return found
+    return found if lines else None
 
 
 def clock_confirmed():
@@ -86,6 +91,7 @@ def look(woke):
     except (OSError, ValueError):
         state = {}
     people = sessions()
+    unknown, people = people is None, people or []
     own = [session for session in people if session.get("Name") == USER]
     idle, kept = None, False
     if own and not woke:
@@ -110,7 +116,7 @@ def look(woke):
         spread = uuid.UUID(file.read().strip()).int % 1000 / 1000
     device = rules.Device(
         now=time.time(), uptime=time.clock_gettime(time.CLOCK_BOOTTIME), clock=state["clock"], used=state.get("used") is True,
-        woke=woke, busy=busy, other=any(session.get("Name") != USER for session in people), idle=idle, kept=kept,
+        woke=woke, busy=busy, other=unknown or any(session.get("Name") != USER for session in people), idle=idle, kept=kept,
         closed=logind("LidClosed") == "b true" and logind("Docked") == "b false", spread=spread)
     return device, state
 

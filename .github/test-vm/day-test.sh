@@ -18,7 +18,8 @@
 # the lighter sleep s2idle that many laptops use (the VM does not wake up).
 #
 # Test-only changes: serial console, SSH, no updates, no time service, and
-# for check 4 one minute instead of 30 until nobody counts as being there.
+# for check 4 one minute instead of 30 until nobody counts as being there, and
+# no spread after midnight.
 set -euo pipefail
 
 image=$1
@@ -44,7 +45,7 @@ screenshot() {
     sleep "${2:-1}"
 }
 finish() {
-    vm_root "journalctl --no-pager -b -o short-monotonic | grep -iE 'PM: suspend|will suspend|goldfish-day|goldfish.day|JS ERROR' | tail -n 200" > "$artifacts/journal.log" 2>&1 || true
+    vm_root "journalctl --no-pager -b -o short-monotonic | grep -iE 'PM: suspend|will suspend|goldfish-day|goldfish.day|JS ERROR|bochs|virtio_gpu|drm|KMS|blank' | tail -n 200" > "$artifacts/journal.log" 2>&1 || true
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
     cat "$artifacts/journal.log" || true
 }
@@ -98,7 +99,7 @@ sudo qemu-system-x86_64 \
     -drive if=pflash,format=raw,file="$work/vars.fd" \
     -drive file="$work/disk.raw",format=raw,if=virtio,cache=unsafe \
     -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=net0 \
-    -device virtio-vga,xres=1920,yres=1080 -display none -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0 \
+    -vga none -device VGA,xres=1920,yres=1080,vgamem_mb=64 -display none -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0 \
     -serial file:"$artifacts/serial.log" -monitor unix:"$work/monitor.sock",server,nowait \
     -pidfile "$work/qemu.pid" -daemonize
 
@@ -120,7 +121,7 @@ pass() { passes=$((passes + 1)); echo "PASS: $*"; }
 fail() { failures=$((failures + 1)); echo "::error::FAIL: $*"; }
 boot_id() { vm_ssh cat /proc/sys/kernel/random/boot_id; }
 # The device counts its clock as confirmed: there is no time service here.
-confirm() { vm_root "echo '{\"used\": false, \"clock\": true}' > /run/goldfish/day.json"; }
+confirm() { vm_root "echo '{\"used\": ${1:-false}, \"clock\": true}' > /run/goldfish/day.json"; }
 set_clock() { vm_root "date -s '$1' > /dev/null; hwclock --systohc --utc"; }
 use() { monitor "sendkey shift" > /dev/null; }
 show() { vm_root "/usr/libexec/goldfish/goldfish-day --show" | tail -n 1; }
@@ -137,6 +138,7 @@ sleep_for() { # NAME SECONDS
     sleep "$2"
     start=$(date +%s%3N)
     monitor "system_wakeup" > /dev/null
+    (sleep 3; use) &
     while [ $(($(date +%s%3N) - start)) -lt "${3:-8000}" ]; do
         n=$(printf %05d $(($(date +%s%3N) - start)))
         monitor "screendump ${artifacts}/$1-$n.png -f png" > /dev/null
@@ -161,6 +163,7 @@ for name in sorted(glob.glob(f"{sys.argv[1]}/{sys.argv[2]}-*.png")):
     what = "dark" if share((0, 0, 0)) > .9 else "cover" if share((0x1b, 0x2b, 0x4b)) > .9 else "session"
     if what != last:
         print(what, int(name[-9:-4]))
+        print(name.split("/")[-1], points[len(points) // 2 + 32], picture.size, file=sys.stderr)
     last = what
 P
 }
@@ -173,7 +176,8 @@ sleep 45
 
 log "check 5: nobody has touched the device"
 confirm
-set_clock "2027-01-12 03:00:00"
+set_clock "2027-01-11 23:59:50"
+sleep 15
 said=$(show)
 [ "$said" = "no restart: not used since the start" ] && pass "check 5: an unused device is not restarted" || fail "check 5: $said"
 
@@ -206,15 +210,18 @@ vm_root "rm -r /run/systemd/system/goldfish-day-sleep.service.d; systemctl daemo
 
 log "check 4: awake at midnight"
 confirm
-set_clock "2027-01-13 23:50:00"
+set_clock "2027-01-13 23:59:30"
+vm_root "systemctl stop goldfish-day.timer; sed -i 's/^IDLE_SECONDS = .*/IDLE_SECONDS = 60/; s/^SPREAD_SECONDS = .*/SPREAD_SECONDS = 0/' /usr/lib/goldfish/goldfish_day.py; grep -E '^(IDLE|SPREAD)_SECONDS' /usr/lib/goldfish/goldfish_day.py"
+confirm true
+sleep 35
 use
-vm_root "sed -i 's/^IDLE_SECONDS = .*/IDLE_SECONDS = 60/' /usr/lib/goldfish/goldfish_day.py; grep ^IDLE_SECONDS /usr/lib/goldfish/goldfish_day.py"
-vm_root "/usr/libexec/goldfish/goldfish-day"
-set_clock "2027-01-14 00:31:00"
-use
+# Asked without this SSH session of admin, which would be a reason by itself.
+vm_root "systemd-run --quiet --on-active=15 --unit=day-show --property=StandardOutput=file:/run/day-show /usr/libexec/goldfish/goldfish-day --show"
+sleep 20
+said=$(vm_root "cat /run/day-show")
+[ "$(tail -n 1 <<< "$said")" = "no restart: in use" ] && pass "check 4: not under somebody's hands" || fail "check 4: $said"
 said=$(show)
-[ "$said" = "no restart: in use" ] || [ "$said" = "no restart: somebody else is signed in" ] && pass "check 4: not under somebody's hands ($said)" || fail "check 4: $said"
-vm_root "/usr/libexec/goldfish/goldfish-day --show" | head -n 1
+[ "$said" = "no restart: somebody else is signed in" ] && pass "check 4: not while admin is signed in" || fail "check 4: with admin: $said"
 vm_root "systemd-run --quiet --on-active=75 systemctl start goldfish-day.service"
 sleep 110
 wait_for_ssh 300 || die "check 4: the VM did not come back"
