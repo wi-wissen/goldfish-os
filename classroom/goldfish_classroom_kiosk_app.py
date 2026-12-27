@@ -42,7 +42,8 @@ def in_force(device):
 
 def gaps(device):
     """What of its blocks DEVICE cannot enforce, as words for the teacher; "" for nothing."""
-    known = {"files": tr("Android's app for files stays open to pupils", "Androids App für Dateien bleibt für Schüler:innen offen")}
+    known = {"files": tr("apps may reach files, because the file app cannot be stopped",
+                         "Apps kommen vielleicht an Dateien, weil sich die Datei-App nicht anhalten lässt")}
     words = dict.fromkeys(known.get(reason, tr("the tablet gives no reason we know", "der Grund steht auf dem Tablet"))
                           for reason in device.incomplete)
     return ", ".join(words)
