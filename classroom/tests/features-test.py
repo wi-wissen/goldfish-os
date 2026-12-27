@@ -52,11 +52,12 @@ check(gc.kiosk_offers({"home": True, "sets": ["Klassenarbeit", " Klassenarbeit "
       "what a tablet can be restricted to")
 nothing = {"home": False, "sets": [], "pages": {}}
 check(all(gc.kiosk_offers(v) == nothing for v in (None, [], "x", {"home": 1, "sets": "abc", "pages": {}})), "a tablet that does not say it offers none of it")
-check(len(gc.kiosk_offers({"sets": [f"s{i}" for i in range(999)]})["sets"]) == 20, "at most 20 sets")
+check(len(gc.kiosk_offers({"sets": [f"s{i}" for i in range(999)]})["sets"]) == 100, "at most 100 sets")
 full = {"type": "state", "kiosk": [f"{'a' * 40}.b{i}" for i in range(60)], "kiosk_addresses": [f"https://{i}/{'x' * 280}" for i in range(40)],
         "kiosk_apps": [{"package": f"{'a' * 40}.b{i}", "name": "\u00e4" * 40} for i in range(60)],
-        "kiosk_offers": {"home": True, "sets": ["\u00e4" * 40] * 20, "pages": [{"address": f"https://{i}/{'x' * 280}", "name": "\u00e4" * 40} for i in range(40)]}}
-check(len(json.dumps(full)) < gc.MAX_HEADER, f"all of it fits into one message ({len(json.dumps(full))} bytes)")
+        "kiosk_offers": {"home": True, "sets": ["\u00e4" * 40] * 100, "pages": [{"address": f"https://{i}/{'x' * 280}", "name": "\u00e4" * 40} for i in range(40)]}}
+size = len(json.dumps(full, ensure_ascii=False).encode())   # as the tablets write it
+check(size < gc.MAX_HEADER, f"all of it fits into one message ({size} bytes)")
 
 # --- The root helper --------------------------------------------------------------------
 
