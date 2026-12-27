@@ -129,7 +129,7 @@ show() { vm_root "/usr/libexec/goldfish/goldfish-day --show" | tail -n 1; }
 # pictures NAME-*.png for a while, each with the milliseconds since waking up.
 sleep_for() { # NAME SECONDS
     local start n
-    vm_root "systemd-run --quiet --on-active=3 systemctl suspend"
+    vm_root "systemd-run --quiet --timer-property=AccuracySec=100ms --on-active=3 systemctl suspend"
     n=0
     until monitor "info status" | grep -q suspended; do
         n=$((n + 1)); [ $n -lt 40 ] || { fail "the VM does not sleep"; return 1; }
@@ -216,14 +216,14 @@ confirm true
 sleep 35
 use
 # Asked without this SSH session of admin, which would be a reason by itself.
-vm_root "systemd-run --quiet --on-active=15 --unit=day-show --property=StandardOutput=file:/run/day-show /usr/libexec/goldfish/goldfish-day --show"
+vm_root "systemd-run --quiet --timer-property=AccuracySec=100ms --on-active=15 --unit=day-show --property=StandardOutput=file:/run/day-show /usr/libexec/goldfish/goldfish-day --show"
 sleep 20
 said=$(vm_root "cat /run/day-show")
 [ "$(tail -n 1 <<< "$said")" = "no restart: in use" ] && pass "check 4: not under somebody's hands" || fail "check 4: $said"
 said=$(show)
 [ "$said" = "no restart: somebody else is signed in" ] && pass "check 4: not while admin is signed in" || fail "check 4: with admin: $said"
-vm_root "systemd-run --quiet --on-active=75 systemctl start goldfish-day.service"
-sleep 110
+vm_root "systemd-run --quiet --timer-property=AccuracySec=100ms --on-active=75 systemctl start goldfish-day.service"
+sleep 100
 wait_for_ssh 300 || die "check 4: the VM did not come back"
 if [ "$(boot_id)" != "$boot" ]; then
     pass "check 4: once nobody has touched it, the device restarts"
