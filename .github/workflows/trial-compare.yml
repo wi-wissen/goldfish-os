@@ -1,0 +1,36 @@
+# Throwaway: compares the pictures of two runs of the school server test, see .github/trial/compare.py.
+name: Trial compare pictures
+on:
+  push:
+    branches: [claude/trial-compare-pictures]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q || true
+          sudo apt-get install -y -q tesseract-ocr tesseract-ocr-deu python3-pil
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          load() { # RUN FOLDER: the newest artifact of that name
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts?per_page=100" --jq '[.artifacts[]|select(.name=="vm-server-test-fast")]|sort_by(.created_at)|last|.id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$2.zip"
+            unzip -q "$RUNNER_TEMP/$2.zip" -d "$RUNNER_TEMP/$2"
+          }
+          load 52124548541 old1
+          load 52124013356 old2
+          load 52139811964 new
+          export OMP_THREAD_LIMIT=1
+          echo "===== the new run against an old one"
+          python3 .github/trial/compare.py "$RUNNER_TEMP/old1" "$RUNNER_TEMP/new"
+          echo "===== for comparison: two old runs, both with the pause"
+          python3 .github/trial/compare.py "$RUNNER_TEMP/old1" "$RUNNER_TEMP/old2"
