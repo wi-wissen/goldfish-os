@@ -144,7 +144,7 @@ class Base(unittest.TestCase):
             raise ValueError(f"not a public host: {url}")
 
     def start(self):
-        self.store = gac.Store(sources=lambda: self.lists, guppy=[self.web.base + "/first", self.web.base + "/g"], log=self.log.append)
+        self.store = gac.Store(sources=lambda: self.lists, guppy=self.web.base + "/g", log=self.log.append)
         self.server = gac.start(self.log.append, self.store)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -292,43 +292,6 @@ class Checks(Base):
         self.assertEqual(self.get(self.web.base + "/g/stable.json")[0], 200)
         self.assertEqual(self.get(url)[2], data)                  # the redirect is followed here
         self.assertEqual(self.get(self.web.base + "/g/testing.json")[0], 404)
-
-    def test_guppy_at_several_addresses(self):
-        data = apk()
-        self.web.guppy(data)
-        self.assertEqual(self.get(self.web.base + "/first/stable.json")[0], 404)     # the first one is away
-        self.assertEqual(self.get(self.web.base + "/g/stable.json")[0], 200)
-        self.web.files["/first/stable.json"] = self.web.files["/g/stable.json"]
-        self.store.gone.clear()
-        self.assertEqual(self.get(self.web.base + "/first/stable.json")[0], 200)
-        self.assertEqual(self.get(self.web.base + "/g/v2/guppy.apk")[2], data)       # named by both, kept once
-        self.assertEqual(self.get(self.web.base + "/third/stable.json")[0], 404)
-
-    def test_guppy_when_the_first_address_belongs_to_somebody_else(self):
-        """Guppy moves: until the update of this server names the new address, the tablets, which ask one address after
-        the other, get the new version by way of the second one, and still only once from the internet."""
-        data = apk()
-        self.web.guppy(data)
-        self.web.files["/first/stable.json"] = b"<html>This domain is for sale</html>"
-        self.assertEqual(self.get(self.web.base + "/first/stable.json")[0], 502)
-        for _tablet in range(3):
-            status, _headers, listed = self.get(self.web.base + "/g/stable.json")
-            self.assertEqual(status, 200)
-            self.assertEqual(self.get(json.loads(listed)["url"])[2], data)
-        self.assertEqual(self.web.count("/g/v2/guppy.apk"), 1)
-
-    def test_the_addresses_of_school_env(self):
-        def read(text):
-            with mock.patch("builtins.open", mock.mock_open(read_data=text)):
-                return gac.guppy_updates()
-        both = ["https://guppy.wi7.net/app", "https://wi-wissen.github.io/Guppy/app"]
-        self.assertEqual(read("A=1\n"), both)
-        self.assertEqual(read("GUPPY_UPDATES=\n"), both)
-        self.assertEqual(read('GUPPY_UPDATES="https://a.example/app/  https://b.example/x"\n'), ["https://a.example/app", "https://b.example/x"])
-        self.assertEqual(read("GUPPY_UPDATES=https://a.example/app\n"), ["https://a.example/app"])
-        self.assertEqual(read("GUPPY_UPDATES=http://a.example/app https://b.example/x\n"), ["https://b.example/x"])
-        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "config", "school.env"), encoding="utf-8") as f:
-            self.assertEqual(read(f.read()), both)
 
     def test_guppy_wrong_sum(self):
         self.web.guppy(apk(), digest="0" * 64)

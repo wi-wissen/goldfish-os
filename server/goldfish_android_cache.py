@@ -13,8 +13,7 @@ the allowed addresses itself:
     https://f-droid.org/repo/PACKAGE_CODE.apk        for the versions that
                                                      answer suggests
     the fixed addresses of android.json
-    GUPPY/stable.json, GUPPY/testing.json and the APKs they name, for
-    every address in GUPPY_UPDATES
+    GUPPY/stable.json, GUPPY/testing.json and the APKs they name
 
 The lists come from the school server (GET /v1/android/sources; a cache that
 is the school server reads its own). Answers: 200 and 206 with the
@@ -49,7 +48,7 @@ import goldfish_server as gs
 
 PORT = 47114                            # behind nginx, 127.0.0.1 only
 FDROID = "https://f-droid.org"
-GUPPY = "https://guppy.wi7.net/app https://wi-wissen.github.io/Guppy/app"
+GUPPY = "https://guppy.wi7.net/app"
 CHANNELS = ("stable", "testing")
 SOURCES = gc.CACHE_STATE + "/android-sources.json"
 
@@ -73,18 +72,16 @@ def id_of(url):
 
 
 def guppy_updates():
-    """Where Guppy's updates lie, the addresses the app asks one after the
-    other: GUPPY_UPDATES of school.env, for a school with a Guppy of its
-    own."""
-    bases = GUPPY
+    """Where Guppy's updates lie: GUPPY_UPDATES of school.env, for a school
+    with a Guppy of its own."""
     try:
         with open("/usr/share/goldfish/school.env", encoding="utf-8") as f:
             for line in f:
                 if line.startswith("GUPPY_UPDATES="):
-                    bases = line.split("=", 1)[1].strip().strip('"') or GUPPY
+                    return line.split("=", 1)[1].strip().strip('"').rstrip("/") or GUPPY
     except OSError:
         pass
-    return [base.rstrip("/") for base in bases.split() if base.startswith("https://")]
+    return GUPPY
 
 
 def suggested(raw):
@@ -151,7 +148,7 @@ class Store:
     def __init__(self, directory=None, sources=None, guppy=None, log=print, news=None):
         self.directory = directory or gc.ANDROID_DATA
         self.sources = sources or read_sources
-        self.guppy = guppy or guppy_updates()   # a list
+        self.guppy = guppy or guppy_updates()
         self.log = log
         self.lock = threading.Lock()
         self.jobs, self.failed, self.gone = {}, {}, {}
@@ -176,12 +173,11 @@ class Store:
             add(answer)
             for code in self.named(answer, suggested):
                 add(Entry("build", f"{FDROID}/repo/{package}_{code}.apk", f"{package} {code}"))
-        for base in self.guppy:
-            for channel in CHANNELS:
-                answer = Entry("channel", f"{base}/{channel}.json", f"Guppy {channel}")
-                add(answer)
-                for url, digest in self.named(answer, lambda raw: [release(raw)]):
-                    add(Entry("build", url, "Guppy", digest))
+        for channel in CHANNELS:
+            answer = Entry("channel", f"{self.guppy}/{channel}.json", f"Guppy {channel}")
+            add(answer)
+            for url, digest in self.named(answer, lambda raw: [release(raw)]):
+                add(Entry("build", url, "Guppy", digest))
         for url in sources["addresses"]:
             add(Entry("fixed", url, "an app from " + (urllib.parse.urlsplit(url).hostname or "?")))
         with self.lock:
