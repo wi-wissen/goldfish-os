@@ -554,6 +554,8 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 - [ ] Sound Recorder records from the laptop microphone; Concat cuts and exports a short video on a laptop.
 - [ ] A BitLocker USB stick opens after the password prompt.
 - [ ] A laptop on the charger stays on with the lid closed (the panel goes dark) and suspends with the lid closed on battery.
+- [ ] Two laptop models, one of them with the lighter sleep (`s2idle` in brackets in `/sys/power/mem_sleep`): used, closed on battery, opened the next morning. Only the cover is seen, then the laptop restarts. The same within one day: the session is back at once, without the cover.
+- [ ] A laptop on the charger, used and closed with a projector connected, goes on over midnight; without the projector it restarts after midnight.
 - [ ] A Word file from a Windows machine opens in Marmota Office with the same page breaks.
 - [ ] Roll out to the remaining devices and file `inventory.csv`.
 
