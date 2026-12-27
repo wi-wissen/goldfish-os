@@ -7,7 +7,7 @@
 # Dash to Dock and Blur my Shell instead of Dash to Panel and ArcMenu. Tiling Assistant and
 # goldfish-desktop-start (the session starts on the desktop) stay; the build
 # appends the extensions of the optional parts, as in "taskbar".
-enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'blur-my-shell@aunetx', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
+enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'blur-my-shell@aunetx', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io', 'goldfish-day@wi-wissen.github.io']
 
 [org/gnome/desktop/wm/preferences]
 # Close, minimise, maximise on the left.

@@ -144,6 +144,7 @@ Language, keyboard and time zone are settings in `config/school.env`. The build 
 - No lock screen, no password prompt after screen blanking, hot corner off.
 - Laptops: tap-to-click on, natural defaults for lid and battery.
 - *Maintainer's instruction of 13 Dec:* closing the lid on external power does not suspend the laptop (`HandleLidSwitchExternalPower=ignore`, in `config/lid-switch.conf`), so that laptops put away closed on the charger overnight still download updates; on battery a closed lid suspends as before.
+- *Maintainer's instruction of 27 Dec 2026:* a device never goes on with the session of an earlier day. The reset stays the one at boot: a device that was used restarts after midnight once nobody is at it, a laptop that slept over midnight when it wakes up, behind a cover. The account `admin` is never affected. The rules: README, "The day of the session".
 - *Maintainer's instruction of 15 Dec:* restart and power off (system menu, start menu) act at once, without GNOME's confirmation dialog that counts down 60 seconds (`logout-prompt=false`, for every account); log out too. Ctrl+Alt+Del, which would then log out at once, does nothing.
 - Printers are found automatically in the network (CUPS with DNS-SD); a printer added by the admin stays.
 - BitLocker USB sticks open in Files after the password prompt.
@@ -554,6 +555,8 @@ Testing happens in three places: automatically on GitHub, at home on one machine
 - [ ] Sound Recorder records from the laptop microphone; Concat cuts and exports a short video on a laptop.
 - [ ] A BitLocker USB stick opens after the password prompt.
 - [ ] A laptop on the charger stays on with the lid closed (the panel goes dark) and suspends with the lid closed on battery.
+- [ ] Two laptop models, one of them with the lighter sleep (`s2idle` in brackets in `/sys/power/mem_sleep`): used, closed on battery, opened the next morning. Only the cover is seen, then the laptop restarts. The same within one day: the session is back at once, without the cover.
+- [ ] A laptop on the charger, used and closed with a projector connected, goes on over midnight; without the projector it restarts after midnight.
 - [ ] A Word file from a Windows machine opens in Marmota Office with the same page breaks.
 - [ ] Roll out to the remaining devices and file `inventory.csv`.
 
