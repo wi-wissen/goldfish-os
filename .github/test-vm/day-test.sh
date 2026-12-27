@@ -238,12 +238,15 @@ vm_root "test ! -e /var/home/schule/file.txt" && pass "check 4: the home is new"
 
 for round in 1 2 3; do
     log "check 2: slept over midnight, round $round of 3"
-    sleep 40
+    # Also used only shortly after the sign-in: 20 to 40 seconds.
+    for _ in $(seq 60); do vm_ssh pgrep -u schule -x gnome-shell > /dev/null && break; sleep 1; done
+    sleep $((10 + round * 10))
     confirm
     set_clock "2027-01-1$((3 + round)) 23:59:30"
     use
     as_schule "echo mine > ~/file.txt"
     boot=$(boot_id)
+    echo "the shell has run for $(vm_ssh "ps -o etimes= -p \$(pgrep -o -u schule -x gnome-shell)") s when the device is used"
     sleep_for "2-midnight$round" 40 25000
     echo "falling asleep: $(look "2-midnight$round-asleep" 2> /dev/null | tr '\n' ',')"
     look "2-midnight$round" | tee "$artifacts/2-midnight$round.txt"

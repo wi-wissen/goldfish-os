@@ -33,8 +33,9 @@ BUSY_UNITS = {
     "goldfish-apps-update.service": "an update of the apps",
     "goldfish-firstboot-setup.service": "the first set-up",
 }
-# Between the sign-in and the first idle time that the shell reports.
-START_SECONDS = 60
+# GNOME Shell counts the time without input from its own start on, give or
+# take these seconds. Whoever touched the device later has used it.
+START_SECONDS = 15
 
 
 def run(*command):
@@ -68,13 +69,22 @@ def sessions():
     # There is always one: of schule, or of the login screen.
     lines = run("loginctl", "list-sessions", "--no-legend").splitlines()
     for line in lines:
-        shown = run("loginctl", "show-session", line.split()[0], "-p", "Class", "-p", "Name", "-p", "State", "-p", "TimestampMonotonic")
+        shown = run("loginctl", "show-session", line.split()[0], "-p", "Class", "-p", "Name", "-p", "State")
         session = dict(entry.split("=", 1) for entry in shown.splitlines() if "=" in entry)
         if "Class" not in session:
             continue    # it has just ended
         if session["Class"] == "user" and session.get("State") != "closing":
             found.append(session)
     return found if lines else None
+
+
+def shell_seconds():
+    """How long GNOME Shell of USER has been running. A sleep before its
+    start would be counted too little, never one after it."""
+    pid = run("pgrep", "--oldest", "--uid", USER, "--exact", "gnome-shell")
+    with open(f"/proc/{pid}/stat", encoding="utf-8") as file:
+        started = int(file.read().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
+    return time.monotonic() - started
 
 
 def clock_confirmed():
@@ -103,9 +113,8 @@ def look(woke):
                                 "org.gnome.SessionManager", "IsInhibited", "u", "13")
         kept = inhibited is not False
         try:
-            signed_in = time.monotonic() - int(own[0]["TimestampMonotonic"]) / 1e6
-            state["used"] = state.get("used") is True or (milliseconds is not None and signed_in - idle > START_SECONDS)
-        except (KeyError, ValueError):
+            state["used"] = state.get("used") is True or (milliseconds is not None and shell_seconds() - idle > START_SECONDS)
+        except (OSError, ValueError, IndexError):
             pass
     blocked = logind("BlockInhibited")
     kept = kept or any(what in blocked for what in ("shutdown", "sleep", "idle"))
