@@ -31,11 +31,14 @@ existing answers changes its meaning, so old devices and old servers go on as be
 
 ## Configuration
 
-`android.json` keeps the format Guppy has (`apps`, `kiosk`, `web_apps`, `home`, `app_sets`, ...). The app *Schulserver*
+`android.json` keeps the format Guppy has (`apps`, `kiosk`, `web_apps`, `home`, `app_sets`, `basic_apps`, ...). The app *Schulserver*
 gets a page **Tablets**: the file, one for the whole school as with every other setting, and
 the own APKs. The server checks the file like Guppy does before it keeps it
 (`/var/lib/goldfish-server/android.json`, root only, part of the backup). The admin password,
 keys and Wi-Fi are distributed exactly as today.
+
+`"basic_apps": true` lets Guppy install a fixed list of free apps from F-Droid, without an entry for each. The server
+knows the same list (`BASIC_APPS` in `goldfish_android.py`), so the cache loads them like the apps in `apps`.
 
 ## What is kept, and how long
 

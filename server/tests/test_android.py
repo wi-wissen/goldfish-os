@@ -144,6 +144,21 @@ class CheckTest(unittest.TestCase):
                 ([{"name": f"x{number}", "items": ["org.a.b"]} for number in range(101)], "at most 100")):
             self.assertIn(text, self.problems(file(app_sets=bad)), bad)
 
+    def test_notifications(self):
+        app = {"package": "org.a.b", "source": "fdroid"}
+        self.assertEqual(self.problems(file({**app, "notifications": True})), "")
+        self.assertIn("\"notifications\" must be true or false", self.problems(file({**app, "notifications": 1})))
+
+    def test_basic_apps(self):
+        for good in (True, False, {"without": []}, {"without": ["camera", "music"]}):
+            self.assertEqual(self.problems(file(basic_apps=good)), "")
+        for bad, text in (
+                (["music"], "must be true, false or"), (None, "must be true, false or"), (1, "must be true, false or"),
+                ({}, "\"without\" is missing"), ({"without": "music"}, "must be a list"), ({"without": [3]}, "text in quotation"),
+                ({"without": ["recorder"]}, "\"recorder\" is no basic app (there are: gallery, documents, music, "),
+                ({"without": ["music", "music"]}, "\"music\" is listed twice"), ({"without": [], "only": []}, "unknown key \"only\"")):
+            self.assertIn(text, self.problems(file(basic_apps=bad)), bad)
+
     def test_settings(self):
         def app(settings, package="org.a.b"):
             return file({"package": package, "source": "fdroid", "settings": settings})
@@ -252,6 +267,16 @@ class StoreTest(unittest.TestCase):
             with open(ga.STORE, "wb") as f:
                 f.write(damaged)
             self.assertIsNone(ga.load())
+
+    def test_basic_apps_are_loaded_too(self):
+        math = {"package": "org.fossify.math", "source": SECRET, "signer": MAKER}
+        ga.put(file(math, {"package": "org.a.b", "source": "fdroid"}, basic_apps={"without": ["camera", "music"]}))
+        self.assertEqual(ga.sources(), {"addresses": [SECRET], "fdroid": [
+            "org.a.b", "org.fossify.calendar", "org.fossify.clock", "org.fossify.documents", "org.fossify.gallery", "org.fossify.notes"]})
+        ga.put(file(basic_apps=True))
+        self.assertEqual(ga.sources()["fdroid"], sorted(ga.BASIC_APPS.values()))
+        ga.put(file(basic_apps=False))
+        self.assertEqual(ga.sources()["fdroid"], [])
 
     def test_sources_of_another_server(self):
         sent = {"fdroid": ["org.a.b", "../x", 5], "addresses": ["http://example.org/", "file:///etc/passwd", SECRET]}

@@ -48,6 +48,10 @@ CACHE_STATE = gs.STATE_DIR + "/cache"
 OWN_PACKAGE = "io.github.wi_wissen.goldfish"
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
 PACKAGE_MAX = 223
+# "basic_apps": what Guppy installs from F-Droid without an entry in "apps" (apps/BasicApps.kt there).
+BASIC_APPS = {"gallery": "org.fossify.gallery", "documents": "org.fossify.documents", "music": "org.akanework.gramophone",
+              "camera": "org.fossify.camera", "clock": "org.fossify.clock", "calendar": "org.fossify.calendar",
+              "calculator": "org.fossify.math", "notes": "org.fossify.notes"}
 FINGERPRINT = re.compile(r"[0-9A-Fa-f]{64}|([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
 HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
@@ -123,7 +127,7 @@ def _settings(c, path, settings, package):
 def _app(c, path, app, seen):
     if not c.is_type(path, app, dict):
         return
-    c.keys(path, app, ("package", "source", "signer", "settings"), ("package", "source"))
+    c.keys(path, app, ("package", "source", "signer", "settings", "notifications"), ("package", "source"))
     name = c.text(path, app, "package")
     if name is not None and _package(c, path + ("package",), name, seen) and name == OWN_PACKAGE:
         c.add(path + ("package",), "Guppy updates itself; leave it out of \"apps\".",
@@ -148,6 +152,8 @@ def _app(c, path, app, seen):
               "\"signer\" fehlt (nur Apps von \"fdroid\" brauchen es nicht).")
     if "settings" in app and c.is_type(path + ("settings",), app["settings"], dict):
         _settings(c, path + ("settings",), app["settings"], name or "")
+    if "notifications" in app:
+        c.is_type(path + ("notifications",), app["notifications"], bool)
 
 
 def _website_key(url):
@@ -316,6 +322,28 @@ def _app_sets(c, path, sets):
             _named_items(c, where, entry, "name", names, "the app set", "die App-Auswahl", set())
 
 
+def _basic_apps(c, path, basic):
+    """true, false, or all without some."""
+    if isinstance(basic, bool):
+        return
+    if not isinstance(basic, dict):
+        c.add(path, "\"basic_apps\" must be true, false or { \"without\": [ ... ] }.",
+              "\"basic_apps\" muss true, false oder { \"without\": [ ... ] } sein.")
+        return
+    c.keys(path, basic, ("without",), ("without",))
+    path, seen, known = path + ("without",), set(), ", ".join(BASIC_APPS)
+    without = basic.get("without", [])
+    for index, name in enumerate(without if c.is_type(path, without, list) else []):
+        if not c.is_type(path + (index,), name, str):
+            continue
+        if name not in BASIC_APPS:
+            c.add(path + (index,), f"\"{shown(name)}\" is no basic app (there are: {known}).",
+                  f"\"{shown(name)}\" ist keine Basis-App (es gibt: {known}).")
+        elif name in seen:
+            c.add(path + (index,), f"\"{name}\" is listed twice.", f"\"{name}\" steht doppelt in der Liste.")
+        seen.add(name)
+
+
 def check(doc):
     """The problems of a parsed android.json (goldfish_config.Document)."""
     c = config.Checker(doc)
@@ -323,7 +351,7 @@ def check(doc):
         return c.problems
     c.version(doc.data)
     c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode", "web_apps",
-                           "home", "app_sets"))
+                           "home", "app_sets", "basic_apps"))
     seen = set()
     if "apps" in doc.data and c.is_type(("apps",), doc.data["apps"], list):
         for index, app in enumerate(doc.data["apps"]):
@@ -345,6 +373,8 @@ def check(doc):
         _home(c, ("home",), doc.data["home"])
     if "app_sets" in doc.data and c.is_type(("app_sets",), doc.data["app_sets"], list):
         _app_sets(c, ("app_sets",), doc.data["app_sets"])
+    if "basic_apps" in doc.data:
+        _basic_apps(c, ("basic_apps",), doc.data["basic_apps"])
     return c.problems
 
 
@@ -399,10 +429,17 @@ def listed():
     return (load() or {}).get("apps", [])
 
 
+def basic_apps(data):
+    """The packages behind "basic_apps". An entry of the school's own for one of them wins."""
+    basic = data.get("basic_apps", False)
+    without = basic["without"] if isinstance(basic, dict) else [] if basic else BASIC_APPS
+    return {package for name, package in BASIC_APPS.items() if name not in without} - {a["package"] for a in data.get("apps", [])}
+
+
 def sources():
     """What a cache may load for this school."""
     entries = listed()
-    return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"}),
+    return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"} | basic_apps(load() or {})),
             "addresses": sorted({a["source"] for a in entries if a["source"] not in ("fdroid", "server")})}
 
 
