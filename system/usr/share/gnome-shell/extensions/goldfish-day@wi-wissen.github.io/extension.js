@@ -26,8 +26,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const STATE = '/run/goldfish/day.json';
 const UNSURE_SECONDS = 12 * 3600;   // as in goldfish_day.py
 const RESTART_SECONDS = 40;         // then the session is shown after all
-const PAINT_MS = 700;               // the longest wait for the cover to be drawn
-const OTHERS_MS = 100;
+const PAINT_MS = 1500;              // the longest wait for the cover to be drawn (logind waits 5 s)
+const PAINTS = 5;                   // the screen has two or three buffers; the old picture must be in none of them
+const SHOWN_MS = 200;               // until the last of them, and other screens, really show it
 
 const german = GLib.get_language_names().some(name => name.startsWith('de'));
 const TEXT = german ? 'Neuer Tag: Das Gerät startet neu …' : 'A new day: the device is restarting …';
@@ -118,9 +119,19 @@ export default class GoldfishDayExtension extends Extension {
     _sleep() {
         try {
             this._show();
-            // The first screen is drawn, then the others have a moment too.
             this._releaseAfter(PAINT_MS);
-            this._paintId = global.stage.connect('after-paint', () => this._releaseAfter(OTHERS_MS));
+            let paints = 0;
+            this._paintId = global.stage.connect('after-paint', () => {
+                if (++paints >= PAINTS * Main.layoutManager.monitors.length) {
+                    this._releaseAfter(SHOWN_MS);
+                    return;
+                }
+                // Not from within the painting.
+                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    this._cover?.actor.queue_redraw();
+                    return GLib.SOURCE_REMOVE;
+                });
+            });
             global.stage.queue_redraw();
         } catch (e) {
             console.warn(`goldfish-day: no cover: ${e.message}`);

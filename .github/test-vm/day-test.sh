@@ -130,10 +130,11 @@ show() { vm_root "/usr/libexec/goldfish/goldfish-day --show" | tail -n 1; }
 sleep_for() { # NAME SECONDS
     local start n
     vm_root "systemd-run --quiet --timer-property=AccuracySec=100ms --on-active=3 systemctl suspend"
-    n=0
+    start=$(date +%s%3N)
     until monitor "info status" | grep -q suspended; do
-        n=$((n + 1)); [ $n -lt 40 ] || { fail "the VM does not sleep"; return 1; }
-        sleep 1
+        n=$(($(date +%s%3N) - start)); [ $n -lt 40000 ] || { fail "the VM does not sleep"; return 1; }
+        monitor "screendump ${artifacts}/$1-asleep-$(printf %05d $n).png -f png" > /dev/null
+        sleep 0.05
     done
     sleep "$2"
     start=$(date +%s%3N)
@@ -153,7 +154,7 @@ look() { # NAME
 import glob, sys
 from PIL import Image
 last = None
-for name in sorted(glob.glob(f"{sys.argv[1]}/{sys.argv[2]}-*.png")):
+for name in sorted(glob.glob(f"{sys.argv[1]}/{sys.argv[2]}-[0-9]*.png")):
     try:
         picture = Image.open(name).convert("RGB").resize((64, 36), Image.NEAREST)
     except OSError:
@@ -187,6 +188,7 @@ use
 as_schule "echo mine > ~/file.txt"
 boot=$(boot_id)
 sleep_for 1-today 5
+echo "falling asleep: $(look 1-today-asleep 2> /dev/null | tr '\n' ',')"
 look 1-today | tee "$artifacts/1-today.txt"
 wait_for_ssh 30 || fail "check 1: the VM did not come back"
 sleep 10
@@ -242,6 +244,7 @@ use
 as_schule "echo mine > ~/file.txt"
 boot=$(boot_id)
 sleep_for 2-midnight 40 25000
+echo "falling asleep: $(look 2-midnight-asleep 2> /dev/null | tr '\n' ',')"
 look 2-midnight | tee "$artifacts/2-midnight.txt"
 if grep -q "^session" "$artifacts/2-midnight.txt"; then
     fail "check 2: the old session was seen: $(tr '\n' ',' < "$artifacts/2-midnight.txt")"
