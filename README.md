@@ -1422,6 +1422,25 @@ downloads it from the publisher as before. So with a cache, the hosts of the ext
 (`github.com`, `release-assets.githubusercontent.com`) must be let through
 by the web filter for the cache device.
 
+#### Apps for Android tablets
+
+Schools with tablets run [Guppy](https://github.com/wi-wissen/guppy), "Goldfish for Android
+tablets", on them. The school server and the caches serve them too; the design is in
+[docs/ANDROID-APPS.md](docs/ANDROID-APPS.md).
+
+- **Cache:** the tablets' apps from F-Droid, from the fixed addresses of `android.json` and
+  Guppy's own updates are loaded from the internet once. Nothing has to be set up. Only
+  addresses the school's lists name are loaded, and a tablet checks package name and signer
+  as if it had loaded the app itself. The web filter must let the cache through to
+  `f-droid.org`, `guppy.wi7.net`, `github.com`, `release-assets.githubusercontent.com`
+  and the fixed addresses.
+- **Apps and kiosk:** with *Einstellungen verteilen* switched on, the tablets get
+  `android.json` from the page *Tablets* of the app *Schulserver*, one file for the whole
+  school.
+- **Own apps:** an APK the school may distribute itself is uploaded on the same page. The
+  page offers to take it into the list with its signer; a later version must have the same.
+  The backup holds the lists, not these APKs.
+
 ## Secrets on the disk
 
 A disk taken out of a device gives nothing, if the device has a TPM 2.0: the secrets it

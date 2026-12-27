@@ -51,6 +51,11 @@ channel of the reporting device's room. Server change ("Server wechseln",
 /var/lib/goldfish-server/change.json): every answer to a report carries the
 announced new server.
 
+The Android tablets (Guppy): the settings hold android.json, GET /v1/android/... hands out the uploaded APKs and tells
+the caches what they may load (goldfish_android.py); on a cache the
+tablets' apps are answered on 127.0.0.1:47114, behind nginx's /android/
+(goldfish_android_cache.py).
+
 The protocol is described in goldfish_server.py and goldfish_cache.py; the
 accounts, folders and Samba (requests under /v1/account/ and /v1/teacher/,
 the admin's local socket) in goldfish_server_accounts.py.
@@ -83,6 +88,8 @@ try:
     import goldfish_server_classroom as gsc  # noqa: E402
 except ImportError:
     gsc = None
+import goldfish_android as ga  # noqa: E402
+import goldfish_android_cache as gac  # noqa: E402
 import goldfish_cache as gc  # noqa: E402
 import goldfish_update as gu  # noqa: E402
 
@@ -389,6 +396,10 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(404, {"error": "settings are not distributed"})
             return
         files, wallpaper = gs.school_settings(config)
+        # The tablets' apps and kiosk. A laptop ignores the topic.
+        android = ga.load()
+        if android is not None:
+            files["android"] = android
         if self.path == "/v1/settings":
             body, etag = gs.settings_index(files, wallpaper)
             content_type = "application/json"
@@ -404,6 +415,67 @@ class Handler(BaseHTTPRequestHandler):
             self.answer_raw(304, b"", content_type, etag)
         else:
             self.answer_raw(200, body, content_type, etag)
+
+    def android(self):
+        """GET /v1/android/...: the uploaded APKs for paired devices, and
+        what may be loaded for the caches (goldfish_android.py)."""
+        device = self.paired_device()
+        if device is None:
+            return
+        name = self.path[len("/v1/android/"):]
+        if name == "apps":
+            self.answer(200, ga.apps_answer())
+        elif name == "sources":
+            # The addresses may hold a secret: only for a device that has
+            # proved that it is a cache.
+            if device not in gc.announced_caches():
+                self.answer(403, {"error": "not an announced cache"})
+            else:
+                self.answer(200, ga.sources())
+        elif name.startswith("apps/") and name.endswith(".apk"):
+            package = name[len("apps/"):-len(".apk")]
+            facts = ga.uploaded().get(package)
+            if facts is None:
+                self.answer(404, {"error": "no such app"})
+            else:
+                self.answer_file(ga.apk_path(package), '"' + facts["sha256"] + '"')
+        else:
+            self.answer(404, {"error": "not found"})
+
+    def answer_file(self, path, etag):
+        """A large file in pieces, or the part a Range header asks for."""
+        if self.unchanged(etag):
+            self.answer_raw(304, b"", "", etag)
+            return
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            try:
+                part = ga.byte_range(self.headers.get("Range"), size)
+            except ValueError:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                return
+            first, last = part or (0, size - 1)
+            self.send_response(206 if part else 200)
+            if part:
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+            self.send_header("Content-Type", "application/vnd.android.package-archive")
+            self.send_header("Content-Length", str(last - first + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("ETag", etag)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            f.seek(first)
+            left = last - first + 1
+            while left > 0:
+                data = f.read(min(256 * 1024, left))
+                if not data:
+                    return
+                self.wfile.write(data)
+                left -= len(data)
 
     def body(self):
         try:
@@ -431,6 +503,8 @@ class Handler(BaseHTTPRequestHandler):
             self.caches_list()
         elif self.path in ("/v1/settings", "/v1/settings/wallpaper"):
             self.settings()
+        elif self.path.startswith("/v1/android/"):
+            self.android()
         else:
             self.answer(404, {"error": "not found"})
 
@@ -737,11 +811,24 @@ def serve():
         threading.Thread(target=goldfish_server_accounts.samba_port, args=(True,), daemon=True).start()
         menu_entry(True)
 
+    apps = None
+
+    def refresh_apps():
+        """The lists for the tablets, and what they no longer name."""
+        if apps is not None:
+            gac.refresh_sources(log)
+            apps.store.cleanup()
+
     def refresh_cache():
+        try:
+            refresh_apps()
+        except OSError as error:
+            log(f"Could not check the tablets' apps: {error}")
         while True:
             time.sleep(CACHE_REFRESH)
             try:
                 gc.refresh(log)
+                refresh_apps()
                 gc.write_status()
             except (OSError, subprocess.CalledProcessError) as error:
                 log(f"Could not check the cache: {error}")
@@ -755,6 +842,10 @@ def serve():
             gc.start_extra_data_fetcher(log)
         except OSError as error:
             log(f"Could not start the extra data fetcher: {error}")
+        try:
+            apps = gac.start(log)
+        except OSError as error:
+            log(f"Could not start the tablets' apps: {error}")
         threading.Thread(target=refresh_cache, daemon=True).start()
     else:
         gc.stop(log)
