@@ -323,7 +323,7 @@ def check(doc):
         return c.problems
     c.version(doc.data)
     c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode", "web_apps",
-                           "quick_settings", "home", "app_sets"))
+                           "home", "app_sets"))
     seen = set()
     if "apps" in doc.data and c.is_type(("apps",), doc.data["apps"], list):
         for index, app in enumerate(doc.data["apps"]):
@@ -341,7 +341,6 @@ def check(doc):
                 _account(c, ("factory_reset_accounts", index), account, found)
     if "desktop_mode" in doc.data:
         c.is_type(("desktop_mode",), doc.data["desktop_mode"], bool)
-    _one_of_two(c, (), doc.data, "quick_settings", "closed", "open")
     if "home" in doc.data and c.is_type(("home",), doc.data["home"], dict):
         _home(c, ("home",), doc.data["home"])
     if "app_sets" in doc.data and c.is_type(("app_sets",), doc.data["app_sets"], list):
