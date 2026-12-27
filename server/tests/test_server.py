@@ -377,7 +377,8 @@ class SchoolServerTest(unittest.TestCase):
                 return real_run(command, *args, **kwargs)
             calls.append(command)
             return subprocess.CompletedProcess(command, 0, "", "")
-        patches = [mock.patch.object(admin.ga, "STORE", state + "/accounts.json"),
+        patches = [mock.patch.object(admin.gan, "STORE", state + "/android.json"),
+                   mock.patch.object(admin.ga, "STORE", state + "/accounts.json"),
                    mock.patch.object(admin.ga, "AUDIT_LOG", state + "/audit.log"),
                    mock.patch.object(admin.ga, "USAGE", state + "/usage.json"),
                    mock.patch.object(admin.ga, "DATA", data),
@@ -413,6 +414,8 @@ class SchoolServerTest(unittest.TestCase):
         with open(os.path.join(gs.STATE_DIR, "accounts.json"), "w") as f:
             json.dump(store, f)
         admin, _calls = self.admin_helper(data)
+        lists = {"version": 1, "all": {"version": 1}, "rooms": {"r12": {"version": 1, "apps": []}}}
+        admin.gan.save_store(lists)
 
         path, listing = self.make_archive(admin, files=False)
         self.assertEqual(listing[0], admin.MANIFEST)
@@ -433,6 +436,7 @@ class SchoolServerTest(unittest.TestCase):
         new = os.path.join(self.tmp, "srv-new", "goldfish")
         os.makedirs(os.path.join(new, "eigene", "alt"))
         os.remove(os.path.join(gs.STATE_DIR, "accounts.json"))
+        os.remove(os.path.join(gs.STATE_DIR, "android.json"))
         admin, calls = self.admin_helper(new)
         with open(os.path.join(self.tmp, "not-a-backup"), "wb") as f:
             f.write(b"not an archive")
@@ -451,6 +455,7 @@ class SchoolServerTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(new)), ["eigene", "gruppen"])
         with open(os.path.join(gs.STATE_DIR, "accounts.json")) as f:
             self.assertEqual(json.load(f)["accounts"][0]["username"], "anna.schmidt")
+        self.assertEqual(admin.gan.load_store(), lists)   # the tablets' apps and kiosk
         self.assertIn(["systemctl", "stop", "goldfish-server.service"], calls)
         self.assertEqual(calls[-1], ["systemctl", "start", "goldfish-server.service"])
 
@@ -462,6 +467,7 @@ class SchoolServerTest(unittest.TestCase):
             admin.restore(source)
         self.assertTrue(os.path.exists(os.path.join(new, "gruppen", "7a", "neu.txt")))
         os.remove(os.path.join(gs.STATE_DIR, "accounts.json"))
+        os.remove(os.path.join(gs.STATE_DIR, "android.json"))
 
 if __name__ == "__main__":
     unittest.main()
