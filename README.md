@@ -934,7 +934,7 @@ virtual machine and checks this behaviour; its screenshots are attached to the r
 The school server has a fast test without an image build,
 [`test-server`](.github/workflows/test-server.yml): it lays the branch's `system/` and
 `server/` over the published image in one derived layer and runs a test script of
-`.github/test-vm/` (default `server-test.sh`, the same as the `server` job of `test-vm`).
+`.github/test-vm/` (empty for all jobs, the same as the school server jobs of `test-vm`; `server-test.sh` runs the server test in one piece).
 
 **Settings from the school server** (optional, [`server/`](server/)). With *Einstellungen
 verteilen* switched on (*Device setup* → *Server* on the school server), the school

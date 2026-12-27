@@ -137,10 +137,7 @@ wait_for_desktop() {
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
-    echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
-    sleep 3
-    echo "screendump ${artifacts}/$2 -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
-    sleep 1
+    sudo python3 "$(dirname "$0")/vm-shot.py" "$work/monitor-$1.sock" "$artifacts/$2"
     sudo chown "$(id -u):$(id -g)" "$artifacts/$2"
     log "screenshot $2"
 }
@@ -220,13 +217,16 @@ log "installing ${image} into a disk image"
 # A local image (the fast test, test-server.yml) is not pulled.
 sudo podman image exists "$image" || sudo podman pull "$image"
 version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' "$image")
-truncate -s 30G "$work/disk.raw"
+# shellcheck source=.github/test-vm/thin-disks.sh
+. "$(dirname "$0")/thin-disks.sh"
+disks=$work/disks
+thin_disks "$disks"
+truncate -s 30G "$disks/disk.raw"
 sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
-    -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$work:/output" \
+    -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$disks:/output" \
     "$image" \
     bootc install to-disk --via-loopback --generic-image --wipe --filesystem xfs \
     --target-imgref "$image" --karg console=ttyS0,115200 /output/disk.raw
-sudo podman rmi "$image" > /dev/null || true
 
 put_file() { # path mode label content
     sudo install -d "$(dirname "$1")"
@@ -238,10 +238,10 @@ put_file() { # path mode label content
 server_json="{\"version\": 1, \"key\": \"${pairing_key}\", \"server\": \"r12-01\"}
 "
 for vm in server device second fresh; do
-    mv -f "$work/disk.raw" "$work/disk-$vm.raw" 2> /dev/null || cp --sparse=always "$work/disk-server.raw" "$work/disk-$vm.raw"
+    mv -f "$disks/disk.raw" "$disks/disk-$vm.raw" 2> /dev/null || copy_disk "$disks/disk-server.raw" "$disks/disk-$vm.raw"
 done
 for vm in server device second fresh; do
-    loop=$(sudo losetup --find --partscan --show "$work/disk-$vm.raw")
+    loop=$(sudo losetup --find --partscan --show "$disks/disk-$vm.raw")
     sudo udevadm settle
     root_part=$(sudo blkid --match-token TYPE=xfs --output device "${loop}"p* | head -n 1)
     sudo mkdir -p /mnt/goldfish
@@ -293,7 +293,7 @@ start_vm() {
         -name "goldfish-$1" -machine q35,accel=kvm -cpu host -smp 2 -m 3584 \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file="$work/vars-$1.fd" \
-        -drive file="$work/disk-$1.raw",format=raw,if=virtio,cache=unsafe \
+        -drive file="$disks/disk-$1.raw",format=raw,if=virtio,cache=unsafe \
         -netdev tap,id=net0,ifname="gftap-$1",script=no,downscript=no \
         -device virtio-net-pci,netdev=net0,mac="${mac[$1]}" \
         -device virtio-vga,xres=1920,yres=1080 -display none \
@@ -350,6 +350,17 @@ pass "r12-01 took the server role by itself (name in server.json): service, port
 
 wait_for_desktop server
 
+# SERVER_STAGES: "all" (one after the other), or one of the parts that run
+# side by side as jobs of their own:
+#   accounts  stage S1, update channels, S2, S4 and S6 (server-accounts-only.sh).
+#             Together, because S4 goes on with what S2 left behind.
+#   s5        teacher permission and power (server-s5-only.sh)
+#   look      Darstellung, then S7 for its backup (server-look-only.sh)
+# or, to try them faster, channel (S1 and the update channels) or s7.
+# s5, look and s7 bring their VMs into the state they need, so they begin after
+# checks 1 and 2 of S1, without the rest of S1.
+stages=${SERVER_STAGES:-all}
+s1_checks() {
 # The taskbar draws an app's icon at the same size and place whether the app
 # is not running, focused, or running behind another window. Files, pinned
 # to the taskbar, in all three states: the box around the icon's coloured
@@ -610,18 +621,20 @@ site_shot device two-servers
 gui_stop device goldfish-test-setup
 pass "two switched-on school servers with the key (r12-01, r13-01): the device pairs with neither and Device setup says \"$(device_status | jq -r .last_error)\" (device-setup-two-servers.png)"
 
+}
+case "$stages" in
+    all | accounts | channel) s1_checks ;;
+    s5 | look | s7) log "checks 1 and 2 of S1 only: the rest is in the part \"accounts\"" ;;
+    *) fail "SERVER_STAGES=${stages} is not a part of this test" ;;
+esac
+
 # --- Later stages -------------------------------------------------------------------------
 
-# SERVER_STAGES=s5 (server-s5-only.sh), s7 (server-s7-only.sh), channel
-# (server-channel-only.sh) or look (server-look-only.sh: Darstellung, then
-# stage S7 for its backup): only the checks of that part after those of
-# stage S1, to try them faster.
-stages=${SERVER_STAGES:-all}
-if [ "$stages" = all ] || [ "$stages" = channel ]; then
+if [ "$stages" = all ] || [ "$stages" = accounts ] || [ "$stages" = channel ]; then
     # shellcheck source=server-channel-test.sh
     source "$(dirname "$0")/server-channel-test.sh"
 fi
-if [ "$stages" = all ]; then
+if [ "$stages" = all ] || [ "$stages" = accounts ]; then
     # shellcheck source=.github/test-vm/server-s2-test.sh
     . "$(dirname "$0")/server-s2-test.sh"
 
@@ -645,4 +658,9 @@ if [ "$stages" = all ] || [ "$stages" = s7 ] || [ "$stages" = look ]; then
     fi
 fi
 
+# A check that is skipped without a word must not look like success: some
+# stages do more or less depending on what ran before them. Whoever adds or
+# removes a check changes the number here.
+declare -A checks=([all]=71 [accounts]=44 [channel]=15 [s5]=12 [look]=19 [s7]=8)
+[ "$passes" = "${checks[$stages]}" ] || fail "${passes} checks passed in the part \"${stages}\", expected ${checks[$stages]}"
 echo "All school server checks passed (${passes} PASS)."

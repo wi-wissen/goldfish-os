@@ -1059,35 +1059,37 @@ pass "Anordnung in Darstellung (look-window-layout.png); ${switches} switches in
 # the window reads that picture when it opens, so the image's goes behind
 # the desktop first. (1) the window alone, light, taskbar, the school's
 # wallpaper chosen; (2) her own values with two Files windows behind it.
-log "Look: pictures of the window Darstellung for the website"
-site_look_saved=$(look_stored server lena.look)
-site_look_window() { # FILE TAG [files]: signed in with the file's values, the window opened
-    look_sign_in device lena.look "${look_pw[lena]}" "$2"
-    if [ "${3:-}" = files ]; then
-        for n in 1 2; do
-            vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-site-files-$n nautilus --new-window /var/home/schule" || true
-            sleep 3
-        done
-    fi
-    look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
-    sleep 6
-    look_press device shift
-    sleep 2
-    mkdir -p "$artifacts/site-shots"
-    screenshot device "site-shots/$1.png"
-    python3 "$here/netdrives-tool.py" text "$artifacts/site-shots/$1.png" Akzentfarbe > /dev/null ||
-        echo "note: the window Darstellung is not on site-shots/$1.png"
-}
-site_wallpaper device image
-look_put lena.look <<< '{"style": "light", "accent": "blue", "wallpaper": "school", "layout": "taskbar"}'
-site_look_window darstellung-fenster site-window
-look_sign_out device
-jq -c '. + {layout: "taskbar"}' <<< "$site_look_saved" | look_put lena.look
-site_look_window darstellung-dateien site-files files
-for n in 1 2; do vm_root device "systemctl --user --machine=schule@.host stop look-site-files-$n" > /dev/null 2>&1 || true; done
-look_sign_out device
-site_wallpaper device device
-look_put lena.look <<< "$site_look_saved"
+if site_pictures_wanted; then
+    log "Look: pictures of the window Darstellung for the website"
+    site_look_saved=$(look_stored server lena.look)
+    site_look_window() { # FILE TAG [files]: signed in with the file's values, the window opened
+        look_sign_in device lena.look "${look_pw[lena]}" "$2"
+        if [ "${3:-}" = files ]; then
+            for n in 1 2; do
+                vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-site-files-$n nautilus --new-window /var/home/schule" || true
+                sleep 3
+            done
+        fi
+        look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+        sleep 6
+        look_press device shift
+        sleep 2
+        mkdir -p "$artifacts/site-shots"
+        screenshot device "site-shots/$1.png"
+        python3 "$here/netdrives-tool.py" text "$artifacts/site-shots/$1.png" Akzentfarbe > /dev/null ||
+            echo "note: the window Darstellung is not on site-shots/$1.png"
+    }
+    site_wallpaper device image
+    look_put lena.look <<< '{"style": "light", "accent": "blue", "wallpaper": "school", "layout": "taskbar"}'
+    site_look_window darstellung-fenster site-window
+    look_sign_out device
+    jq -c '. + {layout: "taskbar"}' <<< "$site_look_saved" | look_put lena.look
+    site_look_window darstellung-dateien site-files files
+    for n in 1 2; do vm_root device "systemctl --user --machine=schule@.host stop look-site-files-$n" > /dev/null 2>&1 || true; done
+    look_sign_out device
+    site_wallpaper device device
+    look_put lena.look <<< "$site_look_saved"
+fi
 
 # Before stage S7: the file as the backup will find it.
 look_backed_up=$(look_stored server lena.look)

@@ -127,10 +127,8 @@ wait_for_desktop() {
     fail "schule did not reach a graphical session on the $1 VM within 5 minutes"
 }
 screenshot() { # VM FILE
-    echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
-    sleep 3
-    echo "screendump ${artifacts}/$2 -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
-    sleep 1
+    # Wakes the display first: after a long check the screen is blanked.
+    sudo python3 "$(dirname "$0")/vm-shot.py" "$work/monitor-$1.sock" "$artifacts/$2"
     sudo chown "$(id -u):$(id -g)" "$artifacts/$2"
     log "screenshot $2"
 }
@@ -157,7 +155,7 @@ start_vm() {
         -name "goldfish-$1" -machine q35,accel=kvm -cpu host -smp 2 -m 3584 \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file="$work/vars-$1.fd" \
-        -drive file="$work/disk-$1.raw",format=raw,if=virtio,cache=unsafe \
+        -drive file="$disks/disk-$1.raw",format=raw,if=virtio,cache=unsafe \
         -netdev tap,id=net0,ifname="gfsec-$1",script=no,downscript=no \
         -device virtio-net-pci,netdev=net0,mac="${mac[$1]}" \
         "${tpm[@]}" \
@@ -341,17 +339,21 @@ for which in new old; do
 done
 note "systemd in the image under test: $(sed -n 's/^new: //p' "$artifacts/systemd-versions.txt"); in the previous image: $(sed -n 's/^old: //p' "$artifacts/systemd-versions.txt")"
 
+# shellcheck source=.github/test-vm/thin-disks.sh
+. "$(dirname "$0")/thin-disks.sh"
+disks=$work/disks
+thin_disks "$disks"
 install_disk() { # IMAGE TARGET_IMGREF FILE
-    truncate -s 30G "$work/$3"
+    truncate -s 30G "$disks/$3"
     sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
-        -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$work:/output" \
+        -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$disks:/output" \
         "$1" \
         bootc install to-disk --via-loopback --generic-image --wipe --filesystem xfs \
         --target-imgref "$2" --karg console=ttyS0,115200 "/output/$3"
 }
 log "installing ${image} (r12-01, r12-02) and ${old_image} (r12-03)"
 install_disk "$image" "$image" disk-server.raw
-cp --sparse=always "$work/disk-server.raw" "$work/disk-device.raw"
+copy_disk "$disks/disk-server.raw" "$disks/disk-device.raw"
 sudo skopeo copy --dest-tls-verify=false "containers-storage:${old_image}" "docker://${registry_host}/${repo}:latest"
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
 install_disk "${registry_host}/${repo}:latest" "${registry_guest}/${repo}:latest" disk-old.raw
@@ -369,7 +371,7 @@ network_json="{\"version\": 1, \"wifi\": {\"ssid\": \"${wifi_ssid}\", \"password
 "
 classroom_json=$(jq -n --rawfile key "$work/school_key" '{version: 1, private_key: $key}')
 for vm in server device old; do
-    loop=$(sudo losetup --find --partscan --show "$work/disk-$vm.raw")
+    loop=$(sudo losetup --find --partscan --show "$disks/disk-$vm.raw")
     sudo udevadm settle
     root_part=$(sudo blkid --match-token TYPE=xfs --output device "${loop}"p* | head -n 1)
     sudo mkdir -p /mnt/goldfish
@@ -491,10 +493,10 @@ stop_vm device
 vm_root server "sync"
 {
     for secret in wifi_password school_line pairing_key token; do
-        echo "$secret: $(hits "$work/disk-device.raw" "${!secret}") lines on the disk of r12-02 (TPM)"
+        echo "$secret: $(hits "$disks/disk-device.raw" "${!secret}") lines on the disk of r12-02 (TPM)"
     done
-    echo "pairing_key: $(hits "$work/disk-server.raw" "$pairing_key") lines on the disk of r12-01 (no TPM)"
-    echo "device name r12-02: $(hits "$work/disk-device.raw" r12-02) lines on the disk of r12-02"
+    echo "pairing_key: $(hits "$disks/disk-server.raw" "$pairing_key") lines on the disk of r12-01 (no TPM)"
+    echo "device name r12-02: $(hits "$disks/disk-device.raw" r12-02) lines on the disk of r12-02"
 } | tee "$artifacts/4-raw-disk.txt"
 for secret in wifi_password school_line pairing_key token; do
     grep -q "^$secret: 0 lines" "$artifacts/4-raw-disk.txt" || fail "the raw disk of r12-02 holds the secret ${secret} (4-raw-disk.txt)"
@@ -578,7 +580,7 @@ echo "::add-mask::${old_token}"
 stop_vm old
 {
     for secret in wifi_password school_line pairing_key old_token; do
-        echo "$secret: $(hits "$work/disk-old.raw" "${!secret}") lines on the disk of r12-03 after the update"
+        echo "$secret: $(hits "$disks/disk-old.raw" "${!secret}") lines on the disk of r12-03 after the update"
     done
 } | tee "$artifacts/6-raw-disk.txt"
 note "raw disk of the updated r12-03 (plain before; old blocks may remain): $(tr '\n' ';' < "$artifacts/6-raw-disk.txt")"
