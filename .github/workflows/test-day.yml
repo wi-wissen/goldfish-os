@@ -12,6 +12,7 @@ on:
       - "system/**/*day*/**"
       - ".github/test-vm/test-day-logic.py"
       - ".github/test-vm/day-test.sh"
+      - ".github/test-vm/overlay*"
       - ".github/workflows/test-day.yml"
   workflow_dispatch:
 
