@@ -53,6 +53,7 @@ PACKAGE_MAX = 223
 FINGERPRINT = re.compile(r"[0-9A-Fa-f]{64}|([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
 HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
+SETTINGS_MAX, NAME_MAX, TEXT_MAX, LIST_MAX = 100, 200, 10000, 1000
 ACCOUNT = re.compile(r"[0-9]{10,30}")
 ROOM = re.compile(r"[a-z0-9]{1,32}")
 
@@ -90,10 +91,41 @@ def _package(c, path, name, seen):
     return True
 
 
+def _length(text):
+    """As Java counts: a character outside of the first plane is two."""
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def _settings(c, path, settings, package):
+    """What Android hands to an app as its managed settings. The names are
+    the app's own. A value may be private to the school: no message holds one."""
+    if package.startswith("com.android.") and package != "com.android.chrome":
+        c.add(path, "\"settings\" are for apps of the school, not for parts of Android.",
+              "\"settings\" sind für Apps der Schule, nicht für Teile von Android.")
+    if len(settings) > SETTINGS_MAX:
+        c.add(path, f"an app can have at most {SETTINGS_MAX} settings.",
+              f"eine App kann höchstens {SETTINGS_MAX} Einstellungen haben.")
+    for key, value in settings.items():
+        where, name = path + (key,), key if len(key) <= 100 else key[:100] + "…"
+        texts = []
+        if isinstance(value, list):
+            texts = [item for index, item in enumerate(value) if c.is_type(where + (index,), item, str)]
+        elif isinstance(value, str):
+            texts = [value]
+        elif not isinstance(value, bool) and not (isinstance(value, int) and -2 ** 31 <= value < 2 ** 31):
+            c.add(where, f"\"{name}\" must be true, false, a whole number, a text or a list of texts.",
+                  f"\"{name}\" muss true, false, eine ganze Zahl, ein Text oder eine Liste von Texten sein.")
+        if not 1 <= _length(key) <= NAME_MAX or len(texts) > LIST_MAX or any(_length(t) > TEXT_MAX for t in texts):
+            c.add(where, f"\"{name}\" is too long: at most {NAME_MAX} characters for the name, {TEXT_MAX} for a text "
+                         f"and {LIST_MAX} entries in a list.",
+                  f"\"{name}\" ist zu lang: höchstens {NAME_MAX} Zeichen für den Namen, {TEXT_MAX} für einen Text "
+                  f"und {LIST_MAX} Einträge in einer Liste.")
+
+
 def _app(c, path, app, seen):
     if not c.is_type(path, app, dict):
         return
-    c.keys(path, app, ("package", "source", "signer"), ("package", "source"))
+    c.keys(path, app, ("package", "source", "signer", "settings"), ("package", "source"))
     name = c.text(path, app, "package")
     if name is not None and _package(c, path + ("package",), name, seen) and name == OWN_PACKAGE:
         c.add(path + ("package",), "Guppy updates itself; leave it out of \"apps\".",
@@ -116,6 +148,8 @@ def _app(c, path, app, seen):
     if "signer" not in app and known and source != "fdroid":
         c.add(path, "\"signer\" is missing (only apps from \"fdroid\" do without it).",
               "\"signer\" fehlt (nur Apps von \"fdroid\" brauchen es nicht).")
+    if "settings" in app and c.is_type(path + ("settings",), app["settings"], dict):
+        _settings(c, path + ("settings",), app["settings"], name or "")
 
 
 def _website_key(url):
@@ -635,8 +669,9 @@ def add_entry(facts, room=""):
     """Puts an uploaded app into the list of ROOM ("": for all)."""
     room, store = room_name(room), load_store()
     data = (store["rooms"].get(room) if room else store["all"]) or {"version": 1}
+    before = [a for a in data.get("apps", []) if a["package"] == facts["package"]]
     apps = [a for a in data.get("apps", []) if a["package"] != facts["package"]]
-    entry = {"package": facts["package"], "source": "server", "signer": facts["signers"][0]}
+    entry = {**(before[0] if before else {}), "package": facts["package"], "source": "server", "signer": facts["signers"][0]}
     put(room, {**data, "apps": apps + [entry]})
 
 

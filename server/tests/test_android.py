@@ -111,6 +111,22 @@ class CheckTest(unittest.TestCase):
             self.assertNotIn("geheim", found)
         self.assertIn("names no app", self.problems({"version": 1, "kiosk": {"enabled": True, "web_apps": []}}))
 
+    def test_settings(self):
+        def app(settings, package="org.a.b"):
+            return file({"package": package, "source": "fdroid", "settings": settings})
+        for good in ({}, {"A": True, "B": -2 ** 31, "C": "", "D": ["geheim", ""], "E": []}, {"n" * 200: "t" * 10000}):
+            self.assertEqual(self.problems(app(good)), "")
+        self.assertEqual(self.problems(app({"A": 1}, "com.android.chrome")), "")
+        for bad, text in (({"A": 1.5}, "whole number"), ({"A": 2 ** 31}, "whole number"), ({"A": None}, "whole number"),
+                          ({"A": {"geheim": 1}}, "whole number"), ({"A": ["geheim", 1]}, "text in quotation marks"),
+                          (["geheim"], "must be an object"), ({f"K{i}": 1 for i in range(101)}, "at most 100"),
+                          ({"n" * 201: 1}, "too long"), ({"": 1}, "too long"), ({"A": "geheim" * 1700}, "too long"),
+                          ({"A": "\U0001f600" * 5001}, "too long"), ({"A": ["a"] * 1001}, "too long")):
+            found = self.problems(app(bad))
+            self.assertIn(text, found)
+            self.assertNotIn("geheim", found)
+        self.assertIn("parts of Android", self.problems(app({"A": 1}, "com.android.systemui")))
+
     def test_messages_hold_no_secret(self):
         text = self.problems(file({"package": "org.a.b", "source": "http://me:pass@example.org/a?key=geheim"}))
         self.assertNotIn("geheim", text)
@@ -226,6 +242,9 @@ class StoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ga.ApkError, "newer version"):
             self.upload("app-1.apk")
         self.assertEqual([(a["package"], a["version_code"]) for a in ga.apps_answer()["apps"]], [(SCHOOL, 2)])
+        ga.put("", file({**own("ab" * 32), "source": "fdroid", "settings": {"A": 1}}))
+        ga.add_entry(ga.uploaded()[SCHOOL])
+        self.assertEqual(ga.for_room(""), file({**own(), "settings": {"A": 1}}))   # its settings stay
         ga.put("", None)
         self.assertEqual(ga.apps_answer(), {"apps": []})   # no list names it any more
         ga.drop_apk(SCHOOL)
