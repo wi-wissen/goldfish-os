@@ -29,18 +29,26 @@ Ausschalten. The large view's menu has the same for its device
   until the device restarts. A small mark in the tile's caption shows them.
   While the room's switch is on, a device that comes (back) into the room
   gets the block again, with a message.
+- A tablet with Android offers other things (goldfish_classroom.FEATURES,
+  ANDROID_FEATURES): its menus have no "Ausschalten" and "Einschalten", but
+  "Zurücksetzen" (without a restart) and "Apps einschränken …" (for some
+  time, goldfish_classroom_kiosk_app.py). The entries for all tablets are
+  there while the room has one. The counts leave a device out that does not
+  offer the block.
 - Signs ("Melden"): a badge at the top right of the picture with the place
   in the order ("1.", "2." …) and the sign's icon; a click on it takes it
   away.
 """
 
+import os
 import sys
 import time
 
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_kiosk_app as kiosk_app  # noqa: E402
 import goldfish_classroom_show_app as show_app  # noqa: E402
 import goldfish_classroom_signs as signs  # noqa: E402
 import goldfish_classroom_webfilter as webfilter  # noqa: E402
@@ -98,6 +106,31 @@ REAPPLY = (("locked", ("locked again", "wieder gesperrt")),
            ("storage", ("USB sticks blocked again", "USB-Sticks wieder gesperrt")),
            ("media", ("media devices blocked again", "Mediengeräte wieder gesperrt")))
 
+# For all devices, only while the room has a tablet.
+TABLET_ENTRIES = ((("Restrict apps …", "Apps einschränken …"), "kiosk-all"),
+                  (("End restriction", "Einschränkung beenden"), "kiosk-end-all"),
+                  (("Reset all tablets", "Alle Tablets zurücksetzen"), "reset-all"))
+
+
+KIOSK_SECONDS = 4        # after that a tablet has said what it is restricted to
+
+
+def now():
+    """Seconds that go on while this computer sleeps."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+class KioskWish:
+    """A restriction this app has asked for: WHAT (kiosk_app.Dialog; None:
+    its end), until then (now()). confirmed: the device has said that it is
+    in force."""
+
+    def __init__(self, what, until):
+        self.what, self.until, self.confirmed = what, until, False
+
+
+MAX_ICONS = 500   # 16 KiB each
+
 
 def t(pair):
     return tr(*pair)
@@ -107,11 +140,15 @@ class RoomControls:
     def __init__(self, window):
         self.window = window
         self.flags = {}          # room -> {"locked": bool, block key: bool}: the switches
+        self.room_kiosk = {}     # room -> KioskWish, also for a device that comes later
         self.touched = set()     # rooms whose switches were used (no adopting any more)
         self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
         self.updating = False
         self.webfilter = webfilter.clean(webfilter.DEFAULT)   # its settings, from the helper
+        self.android = None      # whether the room has a device that offers reset or kiosk
         self.toasts = []         # the messages shown (for the test hook)
+        self.kiosk_dialog = None
+        self.kiosk_icons = {}    # package or address -> texture, as long as the app runs
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(window.get_display(), provider,
@@ -119,7 +156,11 @@ class RoomControls:
         for name, callback in (("wake-all", lambda *_: self.wake(self.room_devices())),
                                ("reboot-all", lambda *_: self.power(self.room_devices(), "reboot", True)),
                                ("poweroff-all", lambda *_: self.power(self.room_devices(), "poweroff", True)),
-                               ("clear-signs", lambda *_: self.clear_signs(self.room_devices()))):
+                               ("clear-signs", lambda *_: self.clear_signs(self.room_devices())),
+                               # Only for tablets (goldfish_classroom.ANDROID_FEATURES).
+                               ("reset-all", lambda *_: self.reset(self.room_devices(), True)),
+                               ("kiosk-all", lambda *_: self.open_kiosk(self.room_devices(), True)),
+                               ("kiosk-end-all", lambda *_: self.kiosk(self.room_devices(), None, 0, True))):
             action = Gio.SimpleAction(name=name)
             action.connect("activate", callback)
             window.add_action(action)
@@ -144,15 +185,21 @@ class RoomControls:
             return {"cmd": key, "on": on, "settings": self.webfilter}
         return {"cmd": key, "on": on}
 
+    # The feature a command belongs to where it is not the command itself.
+    FEATURE = {"unlock": "lock", "clear-sign": "sign", "kiosk-icons": "kiosk"}
+
     def send(self, device, message):
+        """Sends MESSAGE if the device is connected and offers what it is for."""
         link = self.window.link
-        if link and device.connection == "connected":
+        cmd = message["cmd"]
+        if link and device.connection == "connected" and \
+                device.offers(message["action"] if cmd == "power" else self.FEATURE.get(cmd, cmd)):
             link.command(device, message)
             return True
         return False
 
     def can_wake(self, device):
-        return device.name in self.known and device.connection != "connected"
+        return device.offers("wake") and device.name in self.known and device.connection != "connected"
 
     def toast(self, text, notify=False, tag=None):
         self.toasts.append(text)
@@ -172,6 +219,8 @@ class RoomControls:
         rest = Gio.Menu()
         rest.append(tr("Remove all signs", "Alle Meldungen entfernen"), "win.clear-signs")
         menu.append_section(None, rest)
+        self.tablets_menu = Gio.Menu()      # filled by sync_android()
+        menu.append_section(None, self.tablets_menu)
         power = Gio.Menu()
         power.append(tr("Switch on all devices", "Alle Geräte einschalten"), "win.wake-all")
         power.append(tr("Restart all devices", "Alle Geräte neu starten"), "win.reboot-all")
@@ -205,7 +254,13 @@ class RoomControls:
         for key, switch in self.switches.items():
             switch.set_active(self.room_flags()[key])
         self.updating = False
+        self.sync_android()
         self.window.sidebar.refresh_soon()
+
+    @staticmethod
+    def offers(device, key):
+        """Whether DEVICE offers the switch KEY (locked or one of BLOCK_KEYS)."""
+        return device.offers("lock" if key == "locked" else key)
 
     def count(self, key):
         """For the pane "Alle Geräte": (devices with KEY in force, devices)
@@ -213,7 +268,7 @@ class RoomControls:
         agree with the room's switch (or none is connected). A device's own
         state counts, as it last said it (a switch just used shows the count
         until the devices have answered)."""
-        connected = [d for d in self.room_devices() if d.connection == "connected"]
+        connected = [d for d in self.room_devices() if d.connection == "connected" and self.offers(d, key)]
         on = sum(1 for d in connected if getattr(d, key))
         if not connected or on == (len(connected) if self.room_flags()[key] else 0):
             return None
@@ -266,41 +321,46 @@ class RoomControls:
     # --- Tiles --------------------------------------------------------------------------
 
     @staticmethod
-    def add_device_sections(menu):
-        """The sections for one device (actions "tile.*"): blocks, showing
-        the screen, sign, power."""
-        blocks = Gio.Menu()
-        for key, _icon, label, *_rest in BLOCKS:
-            blocks.append(t(label), f"tile.{key}")
-        menu.append_section(None, blocks)
-        menu.append_section(None, show_app.section("tile"))
-        rest = Gio.Menu()
-        rest.append(tr("Remove sign", "Meldung entfernen"), "tile.clear-sign")
-        menu.append_section(None, rest)
-        power = Gio.Menu()
-        power.append(tr("Switch on", "Einschalten"), "tile.wake")
-        power.append(tr("Restart", "Neu starten"), "tile.reboot")
-        power.append(tr("Switch off", "Ausschalten"), "tile.poweroff")
-        menu.append_section(None, power)
+    def add_device_sections(menu, device):
+        """The sections for one device (actions "tile.*"), only what it
+        offers: blocks, showing the screen, sign, kiosk, power."""
+        def section(*entries):
+            part = Gio.Menu()
+            for feature, label, action in entries:
+                if device.offers(feature):
+                    part.append(label, f"tile.{action}")
+            if part.get_n_items():
+                menu.append_section(None, part)
+        section(*((key, t(label), key) for key, _icon, label, *_rest in BLOCKS))
+        if device.offers("show"):
+            menu.append_section(None, show_app.section("tile"))
+        section(("sign", tr("Remove sign", "Meldung entfernen"), "clear-sign"))
+        section(("kiosk", tr("Restrict apps …", "Apps einschränken …"), "kiosk"),
+                ("kiosk", tr("End restriction", "Einschränkung beenden"), "kiosk-end"))
+        section(("wake", tr("Switch on", "Einschalten"), "wake"), ("reset", tr("Reset", "Zurücksetzen"), "reset"),
+                ("reboot", tr("Restart", "Neu starten"), "reboot"),
+                ("poweroff", tr("Switch off", "Ausschalten"), "poweroff"))
         return menu
 
-    def device_menu(self):
+    def device_menu(self, device):
         """The menu of the large view: the device's actions besides looking
         and locking (the page has the tile's action group)."""
-        return self.add_device_sections(Gio.Menu())
+        return self.add_device_sections(Gio.Menu(), device)
 
-    def extend_tile(self, tile, menu, overlay, caption):
+    def extend_tile(self, tile, overlay, caption):
         device = tile.device
         for key, *_rest in BLOCKS:
             action = Gio.SimpleAction.new_stateful(key, None, GLib.Variant("b", False))
             action.connect("change-state", self.on_tile_block, device, key)
             tile.actions.add_action(action)
-        self.add_device_sections(menu)
         self.window.shows.extend_tile(tile, caption)
         for name, callback in (("wake", lambda *_: self.wake([device])),
                                ("reboot", lambda *_: self.power([device], "reboot", False)),
                                ("poweroff", lambda *_: self.power([device], "poweroff", False)),
-                               ("clear-sign", lambda *_: self.clear_signs([device]))):
+                               ("clear-sign", lambda *_: self.clear_signs([device])),
+                               ("reset", lambda *_: self.reset([device], False)),
+                               ("kiosk", lambda *_: self.open_kiosk([device])),
+                               ("kiosk-end", lambda *_: self.kiosk([device], None, 0))):
             action = Gio.SimpleAction(name=name)
             action.connect("activate", callback)
             tile.actions.add_action(action)
@@ -330,6 +390,15 @@ class RoomControls:
                              visible=False)
             caption.insert_child_after(mark, after)
             tile.block_marks[key] = mark
+        tile.kiosk_mark = Gtk.Image(icon_name="view-app-grid-symbolic", css_classes=["classroom-blocked"],
+                                    visible=False)
+        caption.insert_child_after(tile.kiosk_mark, after)
+        tile.gap_mark = Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"], visible=False)
+        caption.insert_child_after(tile.gap_mark, tile.kiosk_mark)
+        # What it is restricted to, beside the mark: the start page or the name of a list.
+        tile.kiosk_label = Gtk.Label(css_classes=["caption"], ellipsize=Pango.EllipsizeMode.END, max_width_chars=16,
+                                     visible=False)
+        caption.insert_child_after(tile.kiosk_label, tile.kiosk_mark)
 
     def on_tile_block(self, action, value, device, key):
         on = value.get_boolean()
@@ -343,10 +412,19 @@ class RoomControls:
         for key, *_rest in BLOCKS:
             action = tile.actions.lookup_action(key)
             action.set_state(GLib.Variant("b", bool(getattr(device, key)) and connected))
-            action.set_enabled(connected)
+            action.set_enabled(connected and device.offers(key))
             tile.block_marks[key].set_visible(bool(getattr(device, key)) and connected)
-        for name in ("reboot", "poweroff"):
-            tile.actions.lookup_action(name).set_enabled(connected)
+        for name in ("reboot", "poweroff", "reset", "kiosk"):
+            tile.actions.lookup_action(name).set_enabled(connected and device.offers(name))
+        restricted = kiosk_app.in_force(device) if connected else ""
+        tile.actions.lookup_action("kiosk-end").set_enabled(bool(restricted))
+        tile.kiosk_mark.set_visible(bool(restricted))
+        tile.kiosk_mark.set_tooltip_text(tr("Restricted to: {}", "Eingeschränkt auf: {}").format(restricted))
+        gaps = kiosk_app.gaps(device) if connected else ""
+        tile.gap_mark.set_visible(bool(gaps))
+        tile.gap_mark.set_tooltip_text(tr("Not completely blocked: {}", "Nicht vollständig gesperrt: {}").format(gaps))
+        tile.kiosk_label.set_label(restricted)
+        tile.kiosk_label.set_visible(bool(restricted) and (device.kiosk_home or bool(device.kiosk_set)))
         tile.actions.lookup_action("wake").set_enabled(self.can_wake(device))
         tile.actions.lookup_action("clear-sign").set_enabled(bool(device.sign) and connected)
         tile.wake_button.set_visible(self.can_wake(device) and device.connection in ("gone", "asleep"))
@@ -392,9 +470,23 @@ class RoomControls:
         room's switch wants but the device has not (it was restarted, or
         joined the room)."""
         old_sign = device.sign
+        restricted = bool(kiosk_app.in_force(device))
         first = device.fresh   # the first state after connecting
         for key in BLOCK_KEYS:
             setattr(device, key, bool(header.get(key)))
+        device.kiosk = gc.kiosk_packages(header.get("kiosk"))
+        device.kiosk_apps = gc.kiosk_apps(header.get("kiosk_apps"))
+        device.kiosk_addresses = gc.kiosk_addresses(header.get("kiosk_addresses"))
+        device.kiosk_set, device.kiosk_home = gc.kiosk_name(header.get("kiosk_set")), header.get("kiosk_home") is True
+        device.kiosk_offers = gc.kiosk_offers(header.get("kiosk_offers"))
+        self.note_kiosk(device, restricted, first)
+        before, device.incomplete = device.incomplete, gc.incomplete(header.get("incomplete"))
+        if set(device.incomplete) - set(before):
+            # During an exam the teacher does not look at every tile.
+            self.toast(tr("{}: not completely blocked, {}", "{}: nicht vollständig gesperrt, {}").format(device.name, kiosk_app.gaps(device)),
+                       notify=True, tag=f"gap-{device.name}")
+        elif before and not device.incomplete:
+            self.window.withdraw(f"gap-{device.name}")
         sign = header.get("sign") if header.get("sign") in signs.NAMES else ""
         if sign and not old_sign:
             age = header.get("sign_age", 0)
@@ -411,6 +503,8 @@ class RoomControls:
             again = []
             for key, words in REAPPLY:
                 has = bool(getattr(device, key))
+                if not self.offers(device, key):
+                    continue
                 if self.effective(device, key) and not has:
                     self.send(device, self.command(key, True))
                     again.append(t(words))
@@ -418,6 +512,8 @@ class RoomControls:
                     # Locked or blocked before this app saw it (the app was
                     # started again): it stays so after a restart, too.
                     device.want[key] = True
+            if self.restore_kiosk(device):
+                again.append(tr("apps restricted again", "Apps wieder eingeschränkt"))
             if again:
                 # A device back after an outage, locked and blocked again:
                 # always a desktop notification, also with the window in front.
@@ -440,7 +536,8 @@ class RoomControls:
         connected = [d for d in self.room_devices() if d.connection == "connected"]
         flags = self.room_flags()
         for key, _toast in REAPPLY:
-            flags[key] = bool(connected) and all(getattr(d, key) for d in connected)
+            able = [d for d in connected if self.offers(d, key)]
+            flags[key] = bool(able) and all(getattr(d, key) for d in able)
         self.sync_switches()
 
     def on_message(self, header):
@@ -491,7 +588,7 @@ class RoomControls:
             self.toast(tr("Switching on {} devices", "{} Geräte werden eingeschaltet").format(len(names)))
 
     def power(self, devices, action, everyone):
-        targets = [d for d in devices if d.connection == "connected"]
+        targets = [d for d in devices if d.connection == "connected" and d.offers(action)]
         if not targets:
             return
         off = action == "poweroff"
@@ -533,11 +630,153 @@ class RoomControls:
         self.dialog = dialog
         dialog.present(self.window)
 
+    # --- Only tablets: reset without a restart, restrict the apps ------------------------------------------
+
+    def sync_android(self):
+        """The entries for all devices that only tablets have are there
+        while the room has one."""
+        android = any(d.offers(name) for d in self.room_devices() for name in gc.ANDROID_FEATURES)
+        if android == self.android:
+            return
+        self.android = android
+        self.tablets_menu.remove_all()
+        if android:
+            for label, action in TABLET_ENTRIES:
+                self.tablets_menu.append(t(label), f"win.{action}")
+        self.window.sidebar.refresh_soon()
+
+    def reset(self, devices, everyone):
+        """Resets tablets as at their start, after a question."""
+        targets = [d for d in devices if d.connection == "connected" and d.offers("reset")]
+        if not targets:
+            return
+        body = tr("Files, the browser's data and the apps' data on it are deleted.",
+                  "Dateien, Browser- und App-Daten darauf werden gelöscht.")
+        if everyone:
+            heading = tr("Reset all tablets?", "Alle Tablets zurücksetzen?")
+            body = tr("{} tablets of room {}: files, the browser's data and the apps' data are deleted.",
+                      "{} Tablets in Raum {}: Dateien, Browser- und App-Daten werden gelöscht.").format(
+                          len(targets), self.window.room)
+        else:
+            heading = tr("Reset {}?", "{} zurücksetzen?").format(targets[0].name)
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("reset", tr("Reset", "Zurücksetzen"))
+        dialog.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+
+        def on_response(_dialog, response):
+            sent = [d for d in targets if response == "reset" and self.send(d, {"cmd": "reset"})]
+            if len(sent) == 1:
+                self.toast(tr("Resetting {}", "{} wird zurückgesetzt").format(sent[0].name))
+            elif sent:
+                self.toast(tr("Resetting {} tablets", "{} Tablets werden zurückgesetzt").format(len(sent)))
+
+        dialog.connect("response", on_response)
+        self.dialog = dialog
+        dialog.present(self.window)
+
+    def open_kiosk(self, devices, everyone=False):
+        """What stays, and for how long."""
+        targets = [d for d in devices if d.connection == "connected" and d.offers("kiosk")]
+        if targets:
+            self.kiosk_dialog = kiosk_app.Dialog(targets, lambda *chosen: self.kiosk(*chosen, everyone), self.kiosk_icons)
+            self.kiosk_dialog.present(self.window)
+            self.ask_icons(targets)
+
+    def ask_icons(self, devices):
+        """The icons this app does not know yet, each from one tablet that has it."""
+        asked = set(self.kiosk_icons)
+        for device in devices:
+            if not device.kiosk_offers["icons"]:
+                continue
+            wanted = {"packages": [key for key in device.kiosk_apps if key not in asked],
+                      "addresses": [key for key in device.kiosk_offers["pages"] if key not in asked]}
+            asked.update(*wanted.values())
+            if any(wanted.values()):
+                self.send(device, {"cmd": "kiosk-icons", **wanted})
+
+    def on_icon(self, header, payload):
+        icon = gc.kiosk_icon(header, payload)
+        # Only what the tablets offer; a tablet cannot fill the memory with others.
+        if icon and len(self.kiosk_icons) < MAX_ICONS and any(icon[0] in d.kiosk_apps or icon[0] in d.kiosk_offers["pages"] for d in self.window.devices.values()):
+            texture = self.kiosk_icons[icon[0]] = kiosk_app.icon_texture(icon[1])
+            if self.kiosk_dialog:
+                self.kiosk_dialog.add_icon(icon[0], texture)
+
+    @staticmethod
+    def kiosk_for(device, what):
+        """What of WHAT the device offers, as keys of the command; None: nothing."""
+        if what.get("home"):
+            return what if device.kiosk_offers["home"] else None
+        if "set" in what:
+            return what if what["set"] in device.kiosk_offers["sets"] else None
+        own = {"packages": [package for package in what["packages"] if package in device.kiosk_apps]}
+        addresses = [address for address in what["addresses"] if address in device.kiosk_offers["pages"]]
+        if addresses:
+            own["addresses"] = addresses
+        return own if own["packages"] or addresses else None
+
+    def note_kiosk(self, device, before, first):
+        """Lifted on the device, or by a colleague: then this app must not
+        put it back after a restart."""
+        if kiosk_app.in_force(device):
+            wish = self.room_kiosk.get(self.window.room)
+            if device.want_kiosk is None and wish:
+                device.want_kiosk = KioskWish(wish.what, wish.until)
+            elif device.want_kiosk is None:
+                # From before this app saw it. How long it still lasts, the device does not say.
+                what = {"home": True} if device.kiosk_home else {"set": device.kiosk_set} if device.kiosk_set else \
+                    {"packages": device.kiosk, "addresses": device.kiosk_addresses}
+                device.want_kiosk = KioskWish(what, now() + kiosk_app.DEFAULT * 60)
+            device.want_kiosk.confirmed = True
+        elif before and not first and device.want_kiosk and device.want_kiosk.confirmed:
+            device.want_kiosk = KioskWish(None, 0)
+
+    def restore_kiosk(self, device):
+        """After a restart, or for a device that comes later: the restriction
+        for the time that is left. True if it was sent."""
+        wish = device.want_kiosk or self.room_kiosk.get(self.window.room)
+        minutes = int((wish.until - now()) // 60) if wish else 0
+        if minutes < 1 or not wish.what or kiosk_app.in_force(device):
+            return False
+        own = self.kiosk_for(device, wish.what)
+        return bool(own) and self.send(device, {"cmd": "kiosk", **own, "minutes": minutes})
+
+    def kiosk(self, devices, what, minutes, everyone=False):
+        """Leaves only WHAT (kiosk_app.Dialog) on DEVICES for MINUTES; None
+        ends it. EVERYONE: the whole room, also a device that comes later."""
+        until = now() + minutes * 60
+        if everyone:
+            self.room_kiosk[self.window.room] = KioskWish(what, until)
+        for device in devices:
+            device.want_kiosk = KioskWish(what, until)
+        if what is None:
+            for device in devices:
+                if kiosk_app.in_force(device):
+                    self.send(device, {"cmd": "kiosk", "packages": []})
+            return
+        for device in devices:
+            own = self.kiosk_for(device, what)
+            if own:
+                self.send(device, {"cmd": "kiosk", **own, "minutes": minutes})
+        # Nobody may believe that a tablet is restricted which is not.
+        GLib.timeout_add_seconds(KIOSK_SECONDS, self.check_kiosk, devices)
+
+    def check_kiosk(self, devices):
+        free = [d.name for d in devices if d.connection == "connected" and not kiosk_app.in_force(d)]
+        if free:
+            self.toast(tr("Not restricted, none of these apps there: {}", "Nicht eingeschränkt, keine dieser Apps vorhanden: {}")
+                       .format(", ".join(free)))
+        return GLib.SOURCE_REMOVE
+
     # --- TEST ONLY -----------------------------------------------------------------------
 
     def test_state(self, device):
         return {**{key: getattr(device, key) for key in BLOCK_KEYS}, "sign": device.sign,
-                "sign_order": self.rank(device), "can_wake": self.can_wake(device)}
+                "platform": device.platform, "features": sorted(device.features), "kiosk": device.kiosk,
+                "restricted": kiosk_app.in_force(device), "sign_order": self.rank(device), "can_wake": self.can_wake(device)}
 
     def test_room(self):
         flags = self.room_flags()
@@ -550,7 +789,16 @@ def simulated_state(device):
     """TEST ONLY (--simulate): blocks and signs of the made-up devices."""
     raised = {"02": ("question", 50), "04": ("done", 30), "09": ("thumbs-up", 12), "11": ("slower", 4)}
     sign, age = raised.get(device.seat, ("", 0))
-    return {"internet": True, "drives": device.seat in ("01", "02", "03", "04"),
+    tablet = {}
+    if os.environ.get("GOLDFISH_CLASSROOM_TEST_TABLET") == device.seat:
+        # One of them is a tablet with Android.
+        tablet = {"platform": "android", "features": [f for f in gc.FEATURES if f not in ("poweroff", "wake")]
+                  + list(gc.ANDROID_FEATURES),
+                  "kiosk_apps": [{"package": "org.example.maths", "name": "Mathe"},
+                                 {"package": "org.example.text", "name": "Textverarbeitung"}],
+                  "kiosk_offers": {"home": True, "sets": ["Klassenarbeit", "Leer"],
+                                   "icons": True, "pages": [{"address": "https://anton.example", "name": "ANTON"}]}}
+    return {**tablet, "internet": True, "drives": device.seat in ("01", "02", "03", "04"),
             "localsend": device.seat in ("01", "02"), "webfilter": device.seat in ("05", "08", "10"),
             "storage": device.seat in ("02", "03", "07"), "media": device.seat in ("03", "08"),
             "sign": sign, "sign_age": age, "user": {"01": "anna.k", "04": "ben.m", "10": "lea.s"}.get(device.seat, "")}
@@ -560,7 +808,12 @@ def simulated_command(link, device, message):
     """TEST ONLY (--simulate): what a made-up device answers."""
     state = {"type": "state", "name": device.name, "locked": device.locked, "picture": device.picture,
              **{key: getattr(device, key) for key in BLOCK_KEYS}, "sign": device.sign, "user": device.user,
-             "sign_age": round(time.monotonic() - device.sign_at, 1) if device.sign else 0}
+             "sign_age": round(time.monotonic() - device.sign_at, 1) if device.sign else 0,
+             "platform": device.platform, "features": sorted(device.features), "kiosk": device.kiosk,
+             "kiosk_apps": [{"package": package, "name": name} for package, name in device.kiosk_apps.items()],
+             "kiosk_addresses": device.kiosk_addresses, "kiosk_set": device.kiosk_set, "kiosk_home": device.kiosk_home,
+             "kiosk_offers": {**device.kiosk_offers, "pages": [
+                 {"address": address, "name": name} for address, name in device.kiosk_offers["pages"].items()]}}
     cmd = message.get("cmd")
     if cmd in ("lock", "unlock"):
         state["locked"] = cmd == "lock"
@@ -568,6 +821,17 @@ def simulated_command(link, device, message):
         state[cmd] = bool(message.get("on"))
     elif cmd == "clear-sign":
         state["sign"] = ""
+    elif cmd == "kiosk-icons":
+        # The first app has none.
+        for kind, key in [("package", p) for p in message["packages"][1:]] + [("address", a) for a in message["addresses"]]:
+            link.on_message({"type": "icon", "name": device.name, kind: key}, bytes((245, 130, 31, 255)) * gc.ICON_SIZE ** 2)
+        return
+    elif cmd == "kiosk":
+        apps = message.get("packages", ["org.example.maths"])
+        if message.get("set") == "Leer":   # a list of which nothing is installed
+            apps = []
+        state.update(kiosk=apps, kiosk_addresses=message.get("addresses", []), kiosk_home=message.get("home", False),
+                     kiosk_set=message.get("set", "") if apps else "")
     elif cmd == "power":
         link.on_message({"type": "closed", "name": device.name, "reason": ""}, None)
         return
