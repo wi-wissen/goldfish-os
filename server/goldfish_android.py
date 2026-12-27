@@ -61,7 +61,7 @@ HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
 SETTINGS_MAX, NAME_MAX, TEXT_MAX, LIST_MAX = 100, 200, 10000, 1000
 ACCOUNT = re.compile(r"[0-9]{10,30}")
-DOCK_MAX, GRID_MAX, ITEMS_MAX, SETS_MAX, ITEM_NAME_MAX = 4, 200, 200, 100, 40     # the start screen
+DOCK_MAX, PAGES_MAX, ENTRIES_MAX, ITEMS_MAX, SETS_MAX, ITEM_NAME_MAX = 4, 20, 200, 200, 100, 40  # the start screen
 
 
 # --- The check of android.json: the rules and texts of Guppy (android/config) --------------
@@ -179,7 +179,6 @@ def _website_key(url):
 
 
 def _website(c, path, url, seen):
-    """The key of the address, or None after a problem."""
     key = _website_key(url)
     if key is None:
         c.add(path, f"\"{shown(url)}\" is not an http:// or https:// address without a user name.",
@@ -187,7 +186,6 @@ def _website(c, path, url, seen):
     elif key in seen:
         c.add(path, f"\"{shown(url)}\" is listed twice.", f"\"{shown(url)}\" steht doppelt in der Liste.")
     seen.add(key)
-    return key
 
 
 def _one_of_two(c, path, obj, key, first, second):
@@ -199,12 +197,12 @@ def _one_of_two(c, path, obj, key, first, second):
 
 
 def _web_app(c, path, app, seen):
-    """The key of the address if it opens in the browser, else None."""
     if not c.is_type(path, app, dict):
-        return None
+        return
     c.keys(path, app, ("url", "name", "hosts", "open"), ("url",))
     url = c.text(path, app, "url")
-    key = _website(c, path + ("url",), url, seen) if url is not None else None
+    if url is not None:
+        _website(c, path + ("url",), url, seen)
     c.text(path, app, "name")
     hosts = app.get("hosts", [])
     if c.is_type(path + ("hosts",), hosts, list):
@@ -215,10 +213,10 @@ def _web_app(c, path, app, seen):
                              "without https:// and without a path).",
                       f"\"{shown(host)}\" ist kein Name einer Website (zum Beispiel login.example.org, ohne "
                       "https:// und ohne Pfad).")
-    return key if _one_of_two(c, path, app, "open", "window", "browser") == "browser" else None
+    _one_of_two(c, path, app, "open", "window", "browser")
 
 
-def _kiosk(c, path, kiosk, in_browser):
+def _kiosk(c, path, kiosk):
     c.keys(path, kiosk, ("enabled", "packages", "web_apps"), ("enabled",))
     enabled = "enabled" in kiosk and c.is_type(path + ("enabled",), kiosk["enabled"], bool) and kiosk["enabled"]
     lists = {}
@@ -233,9 +231,8 @@ def _kiosk(c, path, kiosk, in_browser):
     seen = set()
     for index, url in enumerate(lists["web_apps"] or []):
         where = path + ("web_apps", index)
-        if c.is_type(where, url, str) and _website(c, where, url, seen) in in_browser:
-            c.add(where, f"\"{shown(url)}\" opens in the browser: name the browser in \"packages\" instead.",
-                  f"\"{shown(url)}\" öffnet sich im Browser: Nennen Sie stattdessen den Browser in \"packages\".")
+        if c.is_type(where, url, str):
+            _website(c, where, url, seen)
     if enabled and lists["packages"] == [] and not lists["web_apps"]:
         c.add(path + ("packages",), "the kiosk is enabled, but \"packages\" names no app.",
               "der Kiosk ist eingeschaltet, aber \"packages\" nennt keine App.")
@@ -293,26 +290,45 @@ def _named_items(c, path, obj, key, names, english, german, seen):
             _item(c, path + ("items", index), item, seen)
 
 
-def _home(c, path, home):
-    """What stands where on the start screen."""
-    c.keys(path, home, ("dock", "grid", "all_apps"))
-    seen, names, lists = set(), set(), {}
-    for key, most in (("dock", DOCK_MAX), ("grid", GRID_MAX)):
-        entries = home.get(key, [])
-        lists[key] = entries if c.is_type(path + (key,), entries, list) else []
-        for index, entry in enumerate(lists[key]):
-            where = path + (key, index)
-            if key == "grid" and isinstance(entry, dict):
+def _pages(c, path, pages, seen):
+    """The pages beside the dock: each a list of apps, bookmarks and folders."""
+    names, entries = set(), 0
+    for number, page in enumerate(pages):
+        if not c.is_type(path + (number,), page, list):
+            continue
+        entries += len(page)
+        if not page:
+            c.add(path + (number,), "a page is empty.", "eine Seite ist leer.")
+        for index, entry in enumerate(page):
+            where = path + (number, index)
+            if isinstance(entry, dict):
                 c.keys(where, entry, ("folder", "items"), ("folder", "items"))
                 _named_items(c, where, entry, "folder", names, "the folder", "der Ordner", seen)
             else:
                 _item(c, where, entry, seen)
-        _at_most(c, path + (key,), lists[key], most)
+    _at_most(c, path, pages, PAGES_MAX)
+    if entries > ENTRIES_MAX:
+        c.add(path, f"\"pages\" can have at most {ENTRIES_MAX} entries together.",
+              f"\"pages\" kann zusammen höchstens {ENTRIES_MAX} Einträge haben.")
+
+
+def _home(c, path, home):
+    """What stands where on the start screen."""
+    c.keys(path, home, ("dock", "pages", "all_apps"))
+    lists = {}
+    for key in ("dock", "pages"):
+        entries = home.get(key, [])
+        lists[key] = entries if c.is_type(path + (key,), entries, list) else []
+    seen = set()
+    for index, entry in enumerate(lists["dock"]):
+        _item(c, path + ("dock", index), entry, seen)
+    _at_most(c, path + ("dock",), lists["dock"], DOCK_MAX)
+    _pages(c, path + ("pages",), lists["pages"], seen)
     if "all_apps" in home and c.is_type(path + ("all_apps",), home["all_apps"], bool) and not home["all_apps"] \
-            and not lists["dock"] and not lists["grid"]:
+            and not lists["dock"] and not lists["pages"]:
         c.add(path + ("all_apps",),
-              "without \"all_apps\", \"dock\" or \"grid\" must name something, or no app could be opened.",
-              "ohne \"all_apps\" muss in \"dock\" oder \"grid\" etwas stehen, sonst ließe sich keine App öffnen.")
+              "without \"all_apps\", \"dock\" or \"pages\" must name something, or no app could be opened.",
+              "ohne \"all_apps\" muss in \"dock\" oder \"pages\" etwas stehen, sonst ließe sich keine App öffnen.")
 
 
 def _app_sets(c, path, sets):
@@ -359,11 +375,12 @@ def check(doc):
         if key in doc.data and "apps" in doc.data:
             c.add((key,), f"\"{key}\" changes the standard list, \"apps\" replaces it: use one or the other.",
                   f"\"{key}\" ändert die Standardliste, \"apps\" ersetzt sie: Nur eines von beiden geht.")
-    websites, in_browser, seen = doc.data.get("web_apps", []), set(), set()
+    websites, seen = doc.data.get("web_apps", []), set()
     if c.is_type(("web_apps",), websites, list):
-        in_browser = {_web_app(c, ("web_apps", index), app, seen) for index, app in enumerate(websites)} - {None}
+        for index, app in enumerate(websites):
+            _web_app(c, ("web_apps", index), app, seen)
     if "kiosk" in doc.data and c.is_type(("kiosk",), doc.data["kiosk"], dict):
-        _kiosk(c, ("kiosk",), doc.data["kiosk"], in_browser)
+        _kiosk(c, ("kiosk",), doc.data["kiosk"])
     accounts = doc.data.get("factory_reset_accounts", [])
     if c.is_type(("factory_reset_accounts",), accounts, list):
         found = set()

@@ -270,6 +270,8 @@ class Store:
     def load(self, key, entry):
         """Fetches the whole file, or hears that it has not changed."""
         meta, headers = self.meta(key), {}
+        if meta and self.fresh(entry, meta):
+            return                          # another request loaded it since this one looked
         if meta and not entry.sha256:
             if meta.get("etag"):
                 headers["If-None-Match"] = meta["etag"]
@@ -392,6 +394,8 @@ class Store:
         name = f"{key}.part.{hashlib.sha256(part.encode()).hexdigest()[:16]}"
 
         def load():
+            if os.path.isfile(self.path(name)):
+                return                      # as in load()
             try:
                 self.load_part(key, entry, part, name)
             except Exception as error:

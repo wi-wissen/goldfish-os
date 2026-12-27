@@ -96,7 +96,7 @@ class CheckTest(unittest.TestCase):
         good = {"version": 1, "web_apps": [{"url": "https://anton.app/", "name": "ANTON", "hosts": ["login.example.org"]},
                                            {"url": "http://plan.example.org:8080/a?b=c", "open": "window"},
                                            {"url": "https://meet.example.org", "open": "browser"}],
-                "kiosk": {"enabled": True, "web_apps": ["https://ANTON.app:443"]}}
+                "kiosk": {"enabled": True, "web_apps": ["https://ANTON.app:443", "https://meet.example.org/"]}}
         self.assertEqual(self.problems(good), "")
         for apps, kiosk, text in (
                 ([{"url": "https://a.org"}, {"url": "https://A.org:443/"}], [], "listed twice"),
@@ -104,7 +104,6 @@ class CheckTest(unittest.TestCase):
                 ([{"name": "x"}], [], "\"url\" is missing"), ([{"url": "https://a.org", "open": "tab"}], [], "not \"tab\""),
                 ([{"url": "https://a.org", "hosts": ["*.b.org"]}], [], "name of a website"),
                 ([{"url": "https://a.org", "x": 1}], [], "unknown key"), (["https://a.org"], [], "must be an object"),
-                ([{"url": "https://a.org", "open": "browser"}], ["https://a.org/"], "opens in the browser"),
                 ([], ["a.org"], "is not an http://")):
             found = self.problems({"version": 1, "web_apps": apps, "kiosk": {"enabled": False, "web_apps": kiosk}})
             self.assertIn(text, found)
@@ -113,24 +112,27 @@ class CheckTest(unittest.TestCase):
 
     def test_start_screen(self):
         home = {"dock": ["com.android.chrome", "https://anton.app/"],
-                "grid": ["http://plan.example.org:8080/a?b=c", {"folder": "Mathe 📚", "items": ["org.a.b"]}], "all_apps": False}
+                "pages": [["http://plan.example.org:8080/a?b=c"], [{"folder": "Mathe 📚", "items": ["org.a.b"]}]], "all_apps": False}
         sets = [{"name": name, "items": ["org.a.b", "https://anton.app"]} for name in ("Klassenarbeit", "Lesezeit")]
         self.assertEqual(self.problems(file(home=home, app_sets=sets)), "")
         self.assertEqual(self.problems(file(home={}, app_sets=[])), "")
         many = [f"org.a.b{number}" for number in range(201)]
         folder = {"folder": "Mathe", "items": ["org.a.b"]}
         for bad, text in (
-                ([], "must be an object"), ({"pages": 1}, "unknown key"), ({"all_apps": "no"}, "true or false"),
-                ({"all_apps": False}, "no app could be opened"), ({"dock": [], "grid": [], "all_apps": False}, "no app could"),
-                ({"dock": many[:5]}, "at most 4"), ({"grid": many}, "at most 200"),
-                ({"grid": [{"folder": "x", "items": many}]}, "at most 200"), ({"dock": [folder]}, "text in quotation"),
-                ({"dock": ["org.a.b"], "grid": [folder]}, "listed twice"),
-                ({"dock": ["https://Anton.app:443"], "grid": ["https://anton.app/"]}, "listed twice"),
-                ({"grid": [folder, {"folder": " MATHE", "items": ["org.a.c"]}]}, "the folder \"MATHE\" is listed twice"),
-                ({"grid": [{"folder": "x", "items": [folder]}]}, "text in quotation"),
-                ({"grid": [{"folder": "x" * 41, "items": ["org.a.b"]}]}, "at most 40 characters"),
-                ({"grid": [{"folder": "a\nb", "items": ["org.a.b"]}]}, "in one line"),
-                ({"grid": [{"folder": "x", "items": []}]}, "\"items\" is empty"), ({"grid": [{}]}, "\"folder\" is missing"),
+                ([], "must be an object"), ({"grid": []}, "unknown key"), ({"pages": 1}, "must be a list"),
+                ({"pages": [3]}, "must be a list"), ({"pages": [["org.a.b"], []]}, "a page is empty"),
+                ({"all_apps": "no"}, "true or false"),
+                ({"all_apps": False}, "no app could be opened"), ({"dock": [], "pages": [], "all_apps": False}, "no app could"),
+                ({"dock": many[:5]}, "at most 4"), ({"pages": [many[:100], many[100:]]}, "at most 200 entries together"),
+                ({"pages": [[name] for name in many[:21]]}, "at most 20 entries"),
+                ({"pages": [[{"folder": "x", "items": many}]]}, "at most 200"), ({"dock": [folder]}, "text in quotation"),
+                ({"dock": ["org.a.b"], "pages": [[folder]]}, "listed twice"),
+                ({"dock": ["https://Anton.app:443"], "pages": [["https://anton.app/"]]}, "listed twice"),
+                ({"pages": [[folder], [{"folder": " MATHE", "items": ["org.a.c"]}]]}, "the folder \"MATHE\" is listed twice"),
+                ({"pages": [[{"folder": "x", "items": [folder]}]]}, "text in quotation"),
+                ({"pages": [[{"folder": "x" * 41, "items": ["org.a.b"]}]]}, "at most 40 characters"),
+                ({"pages": [[{"folder": "a\nb", "items": ["org.a.b"]}]]}, "in one line"),
+                ({"pages": [[{"folder": "x", "items": []}]]}, "\"items\" is empty"), ({"pages": [[{}]]}, "\"folder\" is missing"),
                 ({"dock": ["anton.app/"]}, "not the package name"), ({"dock": ["ftp://a.org/"]}, "is not an http://"),
                 ({"dock": ["https://me:geheim@a.org/?key=geheim"]}, "without a user name")):
             found = self.problems(file(home=bad))
