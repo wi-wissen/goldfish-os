@@ -26,8 +26,8 @@ The protocol (JSON in both directions, version 1):
                       -> {"version": 1, "files": {topic: data}, "wallpaper":
                       SHA-256 or null} with an ETag; 304 unchanged, 404 the
                       server does not distribute settings, 401 unknown token
-                      "files" also holds "android" for the device's room
-                      (goldfish_android.py; only Android tablets use it)
+                      "files" also holds "android" (goldfish_android.py;
+                      only Android tablets use it)
     GET  /v1/settings/wallpaper
                       the wallpaper of desktop.json (bytes) with an ETag
 

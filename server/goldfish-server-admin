@@ -33,7 +33,7 @@ so that the tokens stay in a root process and never reach the app:
             import_apply with the rows of the last download, which are then
             forgotten
 
-The page "Tablets" (android.json per room, uploaded APKs) is answered here
+The page "Tablets" (android.json, uploaded APKs) is answered here
 too: {"command": "tablets_..."}, see goldfish_android.Admin.
 
 Each device: the inventory fields of goldfish_server.CSV_COLUMNS ("date":
@@ -380,8 +380,8 @@ def backup(out, files=False):
                   json.dumps(devices, indent=1, ensure_ascii=False).encode())
         write_new(os.path.join(directory, "server/settings.json"),
                   json.dumps(gs.read_world_json(gs.SERVER_SETTINGS)).encode())
-        tablets = gan.load_store()
-        if tablets["all"] is not None or tablets["rooms"]:
+        tablets = gan.load()
+        if tablets is not None:
             write_new(os.path.join(directory, "server/android.json"), config.dumps(tablets).encode())
         if store is not None:
             write_new(os.path.join(directory, "accounts/accounts.json"), store)
@@ -482,8 +482,8 @@ def restore(source):
         except ValueError as error:
             raise Failure(f"The device list of the backup is damaged ({error}).") from error
         try:
-            tablets = json.loads(members["server/android.json"]) if "server/android.json" in members else None
-        except ValueError as error:
+            tablets = gan.read(members["server/android.json"]) if "server/android.json" in members else None
+        except config.ConfigError as error:
             raise Failure(f"The tablets' apps of the backup are damaged ({error}).") from error
         if not isinstance(devices, dict) or not isinstance(distribution, dict):
             raise Failure("The device list of the backup is damaged.")
@@ -530,7 +530,7 @@ def restore(source):
             restored["updates"] = distribution["updates"]
         write_world_json(gs.SERVER_SETTINGS, restored)
         if tablets is not None:  # an older backup has none: keep what is here
-            gan.save_store(tablets)
+            gan.put(tablets)
         if os.path.exists(gs.CHANGE):
             os.remove(gs.CHANGE)
         if accounts is not None:

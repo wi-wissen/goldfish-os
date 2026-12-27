@@ -1,20 +1,18 @@
 """The apps of the Android tablets (Guppy) on the school server: android.json
-for the whole school or per room, and the APKs the school uploads itself.
+for the whole school, and the APKs the school uploads itself.
 Design: docs/ANDROID-APPS.md. The cached downloads are in
 goldfish_android_cache.py.
 
-    android.json (the store)  /var/lib/goldfish-server/android.json, root only
-        {"version": 1, "all": {...} or null, "rooms": {ROOM: {...}}}; each
-        {...} is a whole android.json as Guppy reads it. A room with a file
-        of its own does not get the one for all.
+    android.json              /var/lib/goldfish-server/android.json, root only,
+        as Guppy reads it
     uploaded APKs             /var/lib/goldfish-server/android/PACKAGE.apk
         and index.json: {PACKAGE: {"version_code", "version_name",
         "signers", "size", "sha256"}}
 
 The protocol (port 47110, paired devices with their token):
 
-    GET /v1/settings                  "files" holds "android" for the room
-                                      the device reported (goldfish-server)
+    GET /v1/settings                  "files" holds "android"
+                                      (goldfish-server)
     GET /v1/android/apps              {"apps": [{"package", "version_code",
                                       "version_name", "size", "sha256"}]}
     GET /v1/android/apps/PACKAGE.apk  the file; ETag and Range
@@ -55,7 +53,6 @@ HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
 SETTINGS_MAX, NAME_MAX, TEXT_MAX, LIST_MAX = 100, 200, 10000, 1000
 ACCOUNT = re.compile(r"[0-9]{10,30}")
-ROOM = re.compile(r"[a-z0-9]{1,32}")
 
 
 # --- The check of android.json: the rules and texts of Guppy (android/config) --------------
@@ -304,74 +301,36 @@ def read(raw):
     return doc.data
 
 
-# --- The store: for all rooms and per room ------------------------------------------------
+# --- android.json of the school -------------------------------------------------------------
 
-def valid(data):
-    """True if DATA, parsed already, is a correct android.json."""
+def load():
+    """The school's android.json, or None."""
     try:
-        read(json.dumps(data).encode())
-        return True
-    except (config.ConfigError, ValueError, TypeError):
-        return False
+        with open(STORE, "rb") as f:
+            return read(f.read())
+    except (OSError, config.ConfigError):
+        return None
 
 
-def clean_store(data):
-    """A store as this module writes it; whatever is wrong in DATA is left out."""
-    data = data if isinstance(data, dict) else {}
-    rooms = data.get("rooms") if isinstance(data.get("rooms"), dict) else {}
-    return {"version": 1, "all": data["all"] if data.get("all") is not None and valid(data["all"]) else None,
-            "rooms": {room: file for room, file in sorted(rooms.items()) if ROOM.fullmatch(room) and valid(file)}}
-
-
-def load_store():
-    try:
-        with open(STORE, encoding="utf-8") as f:
-            return clean_store(json.load(f))
-    except (OSError, ValueError):
-        return clean_store({})
-
-
-def save_store(store):
-    config.write_file(STORE, clean_store(store), 0o600)
-
-
-def room_name(room):
-    """The room as goldfish_config keeps it (lower case); "" for all rooms.
-    Raises ValueError."""
-    room = (room or "").strip().lower()
-    if room and not ROOM.fullmatch(room):
-        raise ValueError("not a room")
-    return room
-
-
-def put(room, data):
-    """Keep DATA (checked with read) for ROOM ("": for all); None takes it away."""
-    room, store = room_name(room), load_store()
-    if not room:
-        store["all"] = data
-    elif data is None:
-        store["rooms"].pop(room, None)
+def put(data):
+    """Keep DATA (checked with read); None takes it away."""
+    if data is None:
+        try:
+            os.remove(STORE)
+        except FileNotFoundError:
+            pass
     else:
-        store["rooms"][room] = data
-    save_store(store)
+        config.write_file(STORE, data, 0o600)
 
 
-def for_room(room, store=None):
-    """The android.json for a device in ROOM, or None."""
-    store = load_store() if store is None else store
-    return store["rooms"].get((room or "").strip().lower(), store["all"])
+def listed():
+    """The app entries."""
+    return (load() or {}).get("apps", [])
 
 
-def listed(store=None):
-    """Every app entry of every file."""
-    store = load_store() if store is None else store
-    for data in [store["all"], *store["rooms"].values()]:
-        yield from (data or {}).get("apps", [])
-
-
-def sources(store=None):
+def sources():
     """What a cache may load for this school."""
-    entries = list(listed(store))
+    entries = listed()
     return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"}),
             "addresses": sorted({a["source"] for a in entries if a["source"] not in ("fdroid", "server")})}
 
@@ -640,11 +599,12 @@ def apk_path(package):
     return os.path.join(APPS, package + ".apk")
 
 
-def wanted_signers(package, store=None):
-    """The signers android.json names for PACKAGE from this server; empty if
-    no file lists it."""
-    return {a["signer"].replace(":", "").lower() for a in listed(store)
-            if a["package"] == package and a["source"] == "server"}
+def wanted_signer(package):
+    """The signer android.json names for PACKAGE from this server, or None."""
+    for app in listed():
+        if app["package"] == package and app["source"] == "server":
+            return app["signer"].replace(":", "").lower()
+    return None
 
 
 def take_apk(path):
@@ -652,13 +612,13 @@ def take_apk(path):
     name, in place of the version before. Raises ApkError; then PATH stays."""
     facts = read_apk(path)
     package = facts["package"]
-    wanted = wanted_signers(package)
+    wanted = wanted_signer(package)
     if package == OWN_PACKAGE:
         raise ApkError("Guppy updates itself.", "Guppy aktualisiert sich selbst.")
-    if not wanted:
+    if wanted is None:
         raise ApkError(f"{package} is not in the list with the source \"server\".",
                        f"{package} steht nicht mit der Quelle \"server\" in der Liste.", facts)
-    if not wanted <= set(facts["signers"]):
+    if wanted not in facts["signers"]:
         raise ApkError(f"{package} is signed by somebody else than the list names.",
                        f"{package} ist von jemand anderem signiert als in der Liste angegeben.")
     index = uploaded()
@@ -671,14 +631,13 @@ def take_apk(path):
     return facts
 
 
-def add_entry(facts, room=""):
-    """Puts an uploaded app into the list of ROOM ("": for all)."""
-    room, store = room_name(room), load_store()
-    data = (store["rooms"].get(room) if room else store["all"]) or {"version": 1}
+def add_entry(facts):
+    """Puts an uploaded app into the list."""
+    data = load() or {"version": 1}
     before = [a for a in data.get("apps", []) if a["package"] == facts["package"]]
     apps = [a for a in data.get("apps", []) if a["package"] != facts["package"]]
     entry = {**(before[0] if before else {}), "package": facts["package"], "source": "server", "signer": facts["signers"][0]}
-    put(room, {**data, "apps": apps + [entry]})
+    put({**data, "apps": apps + [entry]})
 
 
 def drop_apk(package):
@@ -689,7 +648,7 @@ def drop_apk(package):
 
 
 def apps_answer():
-    """The answer of /v1/android/apps: only what a list names."""
+    """The answer of /v1/android/apps: only what the list names."""
     wanted = {a["package"] for a in listed() if a["source"] == "server"}
     return {"apps": [{"package": package, **{key: facts[key] for key in
                                              ("version_code", "version_name", "size", "sha256")}}
@@ -721,15 +680,16 @@ class Admin:
     (goldfish-server-admin):
 
         {"command": "tablets_status"}
-            -> {"files": [{"room", "apps": [PACKAGE], "kiosk": [PACKAGE],
-                "unsigned": [PACKAGE] (F-Droid, without "signer")}],
-                "apps": [facts with "listed"], "distribute"}
-        {"command": "tablets_put", "room", "text" | null}
-        {"command": "tablets_get", "room"}      -> {"text"}
+            -> {"file": {"apps": [PACKAGE], "kiosk": [PACKAGE or address],
+                "unsigned": [PACKAGE] (F-Droid, without "signer")} or null,
+                "apps": [facts with "listed"], "missing": [PACKAGE],
+                "distribute"}
+        {"command": "tablets_put", "text" | null}
+        {"command": "tablets_get"}              -> {"text"}
         {"command": "tablets_upload", "data": base64, "first", "last"}
             -> after the last piece {"app": facts}, with "unlisted": true if
-               no list names it yet; the file then waits for
-        {"command": "tablets_add", "room"}      -> {"app": facts}
+               the list does not name it yet; the file then waits for
+        {"command": "tablets_add"}              -> {"app": facts}
         {"command": "tablets_drop", "package"}
 
     A failure is {"error": German text}."""
@@ -757,28 +717,23 @@ class Admin:
             return {"error": f"Nicht gespeichert ({os.strerror(error.errno) if error.errno else 'Fehler'})."}
 
     def do_status(self, _request):
-        store = load_store()
-
-        def row(room, data):
+        data, file = load(), None
+        if data is not None:
             kiosk = data.get("kiosk") or {}
-            return {"room": room, "apps": [a["package"] for a in data.get("apps", [])],
-                    "unsigned": [a["package"] for a in data.get("apps", []) if "signer" not in a],
+            apps = data.get("apps", [])
+            file = {"apps": [a["package"] for a in apps], "unsigned": [a["package"] for a in apps if "signer" not in a],
                     "kiosk": kiosk.get("packages", []) + kiosk.get("web_apps", []) if kiosk.get("enabled") else []}
-        names = {a["package"] for a in listed(store) if a["source"] == "server"}
-        files = ([row("", store["all"])] if store["all"] is not None else []) + \
-            [row(room, data) for room, data in store["rooms"].items()]
-        kept = uploaded()
-        return {"files": files, "distribute": gs.distributing(), "missing": sorted(names - set(kept)),
+        names, kept = {a["package"] for a in listed() if a["source"] == "server"}, uploaded()
+        return {"file": file, "distribute": gs.distributing(), "missing": sorted(names - set(kept)),
                 "apps": [{**facts, "listed": package in names} for package, facts in sorted(kept.items())]}
 
     def do_put(self, request):
         text = request.get("text")
-        put(request.get("room"), None if text is None else read(str(text).encode()))
+        put(None if text is None else read(str(text).encode()))
         return {"ok": True}
 
-    def do_get(self, request):
-        room, store = room_name(request.get("room")), load_store()
-        data = store["rooms"].get(room) if room else store["all"]
+    def do_get(self, _request):
+        data = load()
         return {"error": "Keine Datei vorhanden."} if data is None else {"text": config.dumps(data)}
 
     def do_upload(self, request):
@@ -807,10 +762,10 @@ class Admin:
             self.drop_upload()
             raise
 
-    def do_add(self, request):
+    def do_add(self, _request):
         if self.waiting is None:
             raise ValueError("nothing waits")
-        add_entry(self.waiting, request.get("room"))
+        add_entry(self.waiting)
         self.waiting = None
         return {"app": take_apk(self.path)}
 

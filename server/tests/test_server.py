@@ -414,8 +414,8 @@ class SchoolServerTest(unittest.TestCase):
         with open(os.path.join(gs.STATE_DIR, "accounts.json"), "w") as f:
             json.dump(store, f)
         admin, _calls = self.admin_helper(data)
-        lists = {"version": 1, "all": {"version": 1}, "rooms": {"r12": {"version": 1, "apps": []}}}
-        admin.gan.save_store(lists)
+        lists = {"version": 1, "apps": [{"package": "org.example.app", "source": "fdroid"}]}
+        admin.gan.put(lists)
 
         path, listing = self.make_archive(admin, files=False)
         self.assertEqual(listing[0], admin.MANIFEST)
@@ -455,7 +455,7 @@ class SchoolServerTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(new)), ["eigene", "gruppen"])
         with open(os.path.join(gs.STATE_DIR, "accounts.json")) as f:
             self.assertEqual(json.load(f)["accounts"][0]["username"], "anna.schmidt")
-        self.assertEqual(admin.gan.load_store(), lists)   # the tablets' apps and kiosk
+        self.assertEqual(admin.gan.load(), lists)   # the tablets' apps and kiosk
         self.assertIn(["systemctl", "stop", "goldfish-server.service"], calls)
         self.assertEqual(calls[-1], ["systemctl", "start", "goldfish-server.service"])
 

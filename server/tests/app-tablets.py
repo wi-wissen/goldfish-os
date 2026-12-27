@@ -4,8 +4,8 @@
 
     xvfb-run -s "-screen 0 1200x900x24" python3 server/tests/app-tablets.py OUT
 
-Uploads an APK, takes it into the list, gives a room a file of its own and
-one with a mistake, and writes OUT/*.png (with ImageMagick's import).
+Takes the school's android.json and one with a mistake, uploads an APK and
+takes it into the list, and writes OUT/*.png (with ImageMagick's import).
 Needs GTK 4 and libadwaita 1.5 or later, dbus-run-session around it if there is no session bus.
 """
 
@@ -77,14 +77,11 @@ def picture(name):
     subprocess.run(["import", "-window", "root", f"{out}/{name}.png"], check=True)
 
 
-def answer_dialog(window, response, text=None):
+def answer_dialog(window, response, name):
     until(lambda: window.get_visible_dialog() is not None, "no dialog")
     dialog = main_loop(window.get_visible_dialog)
-    if text is not None:
-        entry = dialog.get_extra_child().get_row_at_index(0)
-        main_loop(lambda: entry.set_text(text))
     body = main_loop(dialog.get_body)
-    picture("dialog-" + (response if text is None else text or "all"))
+    picture("dialog-" + name)
     main_loop(lambda: (dialog.emit("response", response), dialog.force_close()))
     until(lambda: window.get_visible_dialog() is not dialog, "the dialog stays")
     return body
@@ -95,38 +92,37 @@ def checks(window):
     page = window.pages["tablets"]
     until(lambda: "distribute" in page.data, "no status")
     picture("empty")
+    files = {"good": {"version": 1, "apps": [{"package": "org.localsend.localsend_app", "source": "fdroid"},
+                                             {"package": "org.example.missing", "source": "server", "signer": "a" * 64}],
+                      "kiosk": {"enabled": True, "packages": ["org.localsend.localsend_app"]}},
+             "wrong": {"version": 1, "apps": [{"package": "x", "source": "fdroid"}]}}
+    for name, data in files.items():
+        path = f"{work}/{name}.json"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        main_loop(lambda p=path: page.take_file(p))
+        until(lambda: page.data["file"] is not None, "the file is not taken")
+    assert "Zeile 5" in answer_dialog(window, "ok", "wrong-file"), "no reason for the wrong file"
     apk = os.path.join(HERE, "apks/app-1.apk")
     page.PIECE = 3000
     main_loop(lambda: page.take_apk(apk))
-    body = answer_dialog(window, "ok", "")
+    body = answer_dialog(window, "ok", "add-app")
     assert "org.example.school, Version 1.0" in body and "04e06a10" in body, body
     until(lambda: [a["version_code"] for a in page.data["apps"]] == [1], "not taken")
     main_loop(lambda: page.take_apk(apk.replace("app-1", "app-2")))
     until(lambda: [a["version_code"] for a in page.data["apps"]] == [2], "version 2 not taken")
-    files = {"r12": {"version": 1, "apps": [{"package": "org.localsend.localsend_app", "source": "fdroid"},
-                                            {"package": "org.example.missing", "source": "server", "signer": "a" * 64}],
-                     "kiosk": {"enabled": True, "packages": ["org.localsend.localsend_app"]}},
-             "wrong": {"version": 1, "apps": [{"package": "x", "source": "fdroid"}]}}
-    for room, data in files.items():
-        path = f"{work}/{room}.json"
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        main_loop(lambda p=path: page.take_file(p))
-        answer_dialog(window, "ok", room)
-    assert "Zeile 5" in answer_dialog(window, "close"), "no reason for the wrong file"
-    until(lambda: [f["room"] for f in page.data["files"]] == ["", "r12"], "no file for the room")
     with open(ga.gs.SERVER_SETTINGS, "w", encoding="utf-8") as f:
         f.write('{"distribute": true}')
     main_loop(page.refresh)
     until(lambda: page.data["distribute"], "not distributed")
     time.sleep(6)                   # the notes at the bottom are gone
     picture("page")
-    main_loop(lambda: page.remove_file("r12"))
-    answer_dialog(window, "ok")
-    until(lambda: [f["room"] for f in page.data["files"]] == [""], "the file stays")
     main_loop(lambda: page.remove_app("org.example.school"))
-    answer_dialog(window, "ok")
-    until(lambda: page.data["missing"] == ["org.example.school"], "the APK stays")
+    answer_dialog(window, "ok", "remove-app")
+    until(lambda: page.data["missing"] == ["org.example.missing", "org.example.school"], "the APK stays")
+    main_loop(page.remove_file)
+    answer_dialog(window, "ok", "remove-file")
+    until(lambda: page.data["file"] is None, "the file stays")
 
 
 def activate(app):

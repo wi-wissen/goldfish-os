@@ -8,7 +8,7 @@ Nothing here runs or shows at a school without a cache or without tablets.*
 A room full of tablets should not load every app from the internet. The school server
 feature already has a role for that, **Updates zwischenspeichern** (cache). It gets the
 tablets' apps too. Two things are added to the **Schulserver** role: it hands out
-`android.json` (apps and kiosk), for the whole school or per room, and APKs the school
+`android.json` (apps and kiosk) for the whole school, and APKs the school
 uploads itself. Another store (Aptoide, an own F-Droid repository) would add a client,
 accounts and a second list of apps, and solve none of this.
 
@@ -17,7 +17,7 @@ accounts and a second list of apps, and solve none of this.
 | Port | Request | Answer |
 | --- | --- | --- |
 | 47111, cache | `GET /android/ID` | the file or answer of one allowed address; ID is the SHA-256 of that address. Range, ETag and If-None-Match work; a small part of a file that is not kept is loaded alone, because a tablet reads the table of contents of builds for other processors. 404: not allowed or not known. 503 with `Retry-After`: the cache is loading it, ask again. 502: the publisher did not answer |
-| 47110, server | `GET /v1/settings` | as before; `files` also holds `android` for the room of the asking device. Laptops ignore the topic, as they ignore every topic they do not know |
+| 47110, server | `GET /v1/settings` | as before; `files` also holds `android`. Laptops ignore the topic, as they ignore every topic they do not know |
 | 47110, server | `GET /v1/android/apps` | the uploaded apps: package, version, size, SHA-256 (paired devices) |
 | 47110, server | `GET /v1/android/apps/PACKAGE.apk` | the uploaded file, with Range and ETag (paired devices) |
 | 47110, server | `GET /v1/android/sources` | what a cache may load: package names of F-Droid and fixed addresses (announced caches only) |
@@ -32,8 +32,8 @@ existing answers changes its meaning, so old devices and old servers go on as be
 ## Configuration
 
 `android.json` keeps the format Guppy has (`apps`, `kiosk`, `web_apps`, ...). The app *Schulserver*
-gets a page **Tablets**: one file for all rooms, a different one for a room, and the own
-APKs. The server checks the file like Guppy does before it keeps it
+gets a page **Tablets**: the file, one for the whole school as with every other setting, and
+the own APKs. The server checks the file like Guppy does before it keeps it
 (`/var/lib/goldfish-server/android.json`, root only, part of the backup). The admin password,
 keys and Wi-Fi are distributed exactly as today.
 

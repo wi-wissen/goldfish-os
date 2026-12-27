@@ -206,24 +206,20 @@ class StoreTest(unittest.TestCase):
         shutil.copy(os.path.join(APKS, name), path)
         return ga.take_apk(path)
 
-    def test_rooms(self):
-        self.assertIsNone(ga.for_room("r12"))
-        general, special = file({"package": "org.a.b", "source": "fdroid"}), file({"package": "org.a.c", "source": SECRET,
-                                                                                  "signer": MAKER})
-        ga.put("", general)
-        ga.put("R12", special)
-        self.assertEqual((ga.for_room("r12"), ga.for_room("R12"), ga.for_room("r13"), ga.for_room("")),
-                         (special, special, general, general))
+    def test_store(self):
+        self.assertIsNone(ga.load())
+        data = file({"package": "org.a.b", "source": "fdroid"}, {"package": "org.a.c", "source": SECRET, "signer": MAKER})
+        ga.put(data)
+        self.assertEqual(ga.load(), data)
         self.assertEqual(ga.sources(), {"fdroid": ["org.a.b"], "addresses": [SECRET]})
         self.assertEqual(os.stat(ga.STORE).st_mode & 0o777, 0o600)
-        ga.put("r12", None)
-        self.assertEqual(ga.for_room("r12"), general)
-        with self.assertRaises(ValueError):
-            ga.put("../x", general)
-
-    def test_damaged_store(self):
-        config.write_file(ga.STORE, {"all": {"version": 9}, "rooms": {"r1": file(), "../r": file(), "r2": 5}})
-        self.assertEqual(ga.load_store(), {"version": 1, "all": None, "rooms": {"r1": file()}})
+        ga.put(None)
+        ga.put(None)
+        self.assertEqual((ga.load(), ga.sources()), (None, {"fdroid": [], "addresses": []}))
+        for damaged in (b"{", b'{"version": 9}', b"\xff\xfe\x00"):
+            with open(ga.STORE, "wb") as f:
+                f.write(damaged)
+            self.assertIsNone(ga.load())
 
     def test_sources_of_another_server(self):
         sent = {"fdroid": ["org.a.b", "../x", 5], "addresses": ["http://example.org/", "file:///etc/passwd", SECRET]}
@@ -235,7 +231,7 @@ class StoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ga.ApkError, "not in the list") as caught:
             self.upload("app-1.apk")
         ga.add_entry(caught.exception.entry)
-        self.assertEqual(ga.for_room(""), file(own()))
+        self.assertEqual(ga.load(), file(own()))
         self.assertEqual(self.upload("app-1.apk")["version_code"], 1)
         with self.assertRaisesRegex(ga.ApkError, "somebody else"):
             self.upload("app-2-other.apk")
@@ -243,10 +239,10 @@ class StoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ga.ApkError, "newer version"):
             self.upload("app-1.apk")
         self.assertEqual([(a["package"], a["version_code"]) for a in ga.apps_answer()["apps"]], [(SCHOOL, 2)])
-        ga.put("", file({**own("ab" * 32), "source": "fdroid", "settings": {"A": 1}}))
+        ga.put(file({**own("ab" * 32), "source": "fdroid", "settings": {"A": 1}}))
         ga.add_entry(ga.uploaded()[SCHOOL])
-        self.assertEqual(ga.for_room(""), file({**own(), "settings": {"A": 1}}))   # its settings stay
-        ga.put("", None)
+        self.assertEqual(ga.load(), file({**own(), "settings": {"A": 1}}))   # its settings stay
+        ga.put(None)
         self.assertEqual(ga.apps_answer(), {"apps": []})   # no list names it any more
         ga.drop_apk(SCHOOL)
         self.assertEqual(ga.uploaded(), {})
@@ -268,25 +264,22 @@ class StoreTest(unittest.TestCase):
             return answer
         shutil.rmtree(ga.APPS)
         with mock.patch.object(ga.gs, "SERVER_SETTINGS", self.dir + "/none"):
-            self.assertEqual(ask("status"), {"files": [], "apps": [], "missing": [], "distribute": False})
-            self.assertIn("Zeile 1", ask("put", room="", text='{"version": 2}')["error"])
-            self.assertEqual(ask("get", room=""), {"error": "Keine Datei vorhanden."})
-            self.assertIn("nicht gültig", ask("put", room="../x", text='{"version": 1}')["error"])
-            self.assertEqual(ask("put", room="R12", text=json.dumps(file(
+            self.assertEqual(ask("status"), {"file": None, "apps": [], "missing": [], "distribute": False})
+            self.assertIn("Zeile 1", ask("put", text='{"version": 2}')["error"])
+            self.assertEqual(ask("get"), {"error": "Keine Datei vorhanden."})
+            self.assertEqual(ask("put", text=json.dumps(file(
                 {"package": "org.a.b", "source": "fdroid"}, kiosk={"enabled": True, "packages": ["org.a.b"]}))),
                              {"ok": True})
             answer = send("app-1.apk")
             self.assertTrue(answer["unlisted"])
-            self.assertEqual(ask("add", room="")["app"]["version_code"], 1)
+            self.assertEqual(ask("add")["app"]["version_code"], 1)
             self.assertNotIn("unlisted", send("app-2.apk"))
             self.assertIn("jemand anderem", send("app-2-other.apk")["error"])
             self.assertIn("alte Signatur", send("app-v1.apk")["error"])
             status = ask("status")
-            self.assertEqual(status["files"], [{"room": "", "apps": [SCHOOL], "kiosk": [], "unsigned": []},
-                                               {"room": "r12", "apps": ["org.a.b"], "kiosk": ["org.a.b"],
-                                                "unsigned": ["org.a.b"]}])
+            self.assertEqual(status["file"], {"apps": ["org.a.b", SCHOOL], "kiosk": ["org.a.b"], "unsigned": ["org.a.b"]})
             self.assertEqual([(a["version_code"], a["listed"]) for a in status["apps"]], [(2, True)])
-            self.assertEqual(json.loads(ask("get", room="")["text"]), file(own()))
+            self.assertEqual(json.loads(ask("get")["text"])["apps"], [{"package": "org.a.b", "source": "fdroid"}, own()])
             self.assertEqual(ask("drop", package=SCHOOL), {"ok": True})
             self.assertEqual(ask("status")["missing"], [SCHOOL])
             self.assertEqual(sorted(os.listdir(ga.APPS)), ["index.json"])
@@ -331,18 +324,17 @@ class RequestTest(StoreTest):
         connection.close()
         return response.status, response.headers, body
 
-    def test_settings_per_room(self):
+    def test_android_in_the_settings(self):
         self.assertNotIn("android", json.loads(self.get("/v1/settings")[2])["files"])
-        ga.put("", file())
-        ga.put("r12", file(own()))
-        twelve, thirteen = self.get("/v1/settings"), self.get("/v1/settings", "r13-01")
-        self.assertEqual(json.loads(twelve[2])["files"], {"desktop": {"version": 1}, "android": file(own())})
-        self.assertEqual(json.loads(thirteen[2])["files"]["android"], file())
-        self.assertEqual(self.get("/v1/settings", If_None_Match=twelve[1]["ETag"])[0], 304)
-        self.assertEqual(self.get("/v1/settings", If_None_Match=thirteen[1]["ETag"])[0], 200)
+        ga.put(file(own()))
+        _status, headers, body = self.get("/v1/settings")
+        self.assertEqual(json.loads(body)["files"], {"desktop": {"version": 1}, "android": file(own())})
+        self.assertEqual(self.get("/v1/settings", If_None_Match=headers["ETag"])[0], 304)
+        ga.put(file())
+        self.assertEqual(self.get("/v1/settings", If_None_Match=headers["ETag"])[0], 200)
 
     def test_uploaded_file(self):
-        ga.put("", file(own()))
+        ga.put(file(own()))
         self.upload("app-2.apk")
         with open(APKS + "/app-2.apk", "rb") as f:
             data = f.read()
@@ -357,7 +349,7 @@ class RequestTest(StoreTest):
         self.assertEqual(self.get(path, Range=f"bytes={len(data)}-")[0], 416)
 
     def test_only_for_those_who_may(self):
-        ga.put("", file({"package": "org.a.b", "source": SECRET, "signer": MAKER}))
+        ga.put(file({"package": "org.a.b", "source": SECRET, "signer": MAKER}))
         for path in ("/v1/android/apps", f"/v1/android/apps/{SCHOOL}.apk", "/v1/android/sources"):
             self.assertEqual(self.get(path, None)[0], 401, path)
         self.assertEqual(self.get("/v1/android/sources")[0], 403)

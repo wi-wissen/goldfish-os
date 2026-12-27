@@ -1435,8 +1435,8 @@ tablets", on them. The school server and the caches serve them too; the design i
   `f-droid.org`, `wi-wissen.github.io`, `github.com`, `release-assets.githubusercontent.com`
   and the fixed addresses.
 - **Apps and kiosk:** with *Einstellungen verteilen* switched on, the tablets get
-  `android.json` from the page *Tablets* of the app *Schulserver*, one file for all rooms
-  or one of its own for a room.
+  `android.json` from the page *Tablets* of the app *Schulserver*, one file for the whole
+  school.
 - **Own apps:** an APK the school may distribute itself is uploaded on the same page. The
   page offers to take it into the list with its signer; a later version must have the same.
   The backup holds the lists, not these APKs.
