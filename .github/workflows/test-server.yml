@@ -1,18 +1,20 @@
 # Fast VM test of the school server, without an image build: the published
 # image with the branch's system/ and server/ laid over it in one derived
 # layer (.github/test-vm/overlay.Containerfile), then the same test script
-# as the job "server" of test-vm.yml. A green run here predicts that job;
+# as the jobs "School server" of test-vm.yml. A green run here predicts that job;
 # the full image build (build-image.yml) stays the final proof. The overlay
 # has the classroom management too (build/86-classroom.sh), and the input
-# script runs its fast tests on it in the job "server":
+# script runs its fast tests on it in a job of its own:
 # classroom-show-test.sh ("Bildschirm zeigen", teacher VM and two pupil
 # VMs) and classroom-blocks-fast-test.sh (the blocks, run-test.sh's section
 # "classroom" with the checks GOLDFISH_CLASSROOM_CHECKS).
 #
 # Runs on pushes to branches other than main that change the school server,
 # and by hand (Actions tab, "Run workflow") on any branch, optionally with
-# the base image and the test script (in .github/test-vm/). Two jobs in
-# parallel: "server" (server-test.sh: roles, pairing, inventory), "cache"
+# the base image and only one test script (in .github/test-vm/). The jobs, in
+# parallel: the school server test (server-test.sh) in three parts, "accounts"
+# (roles, pairing, inventory, settings, accounts, import), "teacher"
+# (permission and power) and "look" (Darstellung, backup); "cache"
 # (server-cache-test.sh: the caches for the image and the apps) and
 # "secrets" (secrets-test.sh: the secrets encrypted with the TPM).
 name: Test school server (fast)
@@ -44,10 +46,9 @@ on:
         type: string
         required: false
       script:
-        description: Test script in .github/test-vm/
+        description: Only this test script in .github/test-vm/ (empty for all jobs; server-test.sh runs the server test in one piece)
         type: string
         required: false
-        default: server-test.sh
       site_pictures:
         description: Also take the pictures for the website (about 10 minutes more, no checks)
         type: boolean
@@ -55,7 +56,7 @@ on:
 
 concurrency:
   # One run per branch and test script: the classroom tests run beside the server test.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.script || 'server-test.sh' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.script || 'all' }}
   cancel-in-progress: true
 
 jobs:
@@ -64,7 +65,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [server, cache, secrets]
+        # The server test in three parts side by side (SERVER_STAGES in server-test.sh).
+        test: ${{ fromJSON(inputs.script && '["script"]' || '["accounts", "teacher", "look", "cache", "secrets"]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -102,13 +104,14 @@ jobs:
           if [ -z "$base" ]; then
             base="$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE):latest"
           fi
-          if [ "$TEST" = cache ]; then
-            script=server-cache-test.sh
-          elif [ "$TEST" = secrets ]; then
-            script=secrets-test.sh
-          else
-            script="${INPUT_SCRIPT:-server-test.sh}"
-          fi
+          case "$TEST" in
+            accounts) script=server-accounts-only.sh ;;
+            teacher) script=server-s5-only.sh ;;
+            look) script=server-look-only.sh ;;
+            cache) script=server-cache-test.sh ;;
+            secrets) script=secrets-test.sh ;;
+            *) script="$INPUT_SCRIPT" ;;
+          esac
           case "$script" in
             */* | .*) echo "::error::the script must be a file name in .github/test-vm/"; exit 1 ;;
           esac

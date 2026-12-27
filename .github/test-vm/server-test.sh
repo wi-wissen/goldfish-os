@@ -350,6 +350,17 @@ pass "r12-01 took the server role by itself (name in server.json): service, port
 
 wait_for_desktop server
 
+# SERVER_STAGES: "all" (one after the other), or one of the parts that run
+# side by side as jobs of their own:
+#   accounts  stage S1, update channels, S2, S4 and S6 (server-accounts-only.sh).
+#             Together, because S4 goes on with what S2 left behind.
+#   s5        teacher permission and power (server-s5-only.sh)
+#   look      Darstellung, then S7 for its backup (server-look-only.sh)
+# or, to try them faster, channel (S1 and the update channels) or s7.
+# s5, look and s7 bring their VMs into the state they need, so they begin after
+# checks 1 and 2 of S1, without the rest of S1.
+stages=${SERVER_STAGES:-all}
+s1_checks() {
 # The taskbar draws an app's icon at the same size and place whether the app
 # is not running, focused, or running behind another window. Files, pinned
 # to the taskbar, in all three states: the box around the icon's coloured
@@ -608,18 +619,20 @@ site_shot device two-servers
 gui_stop device goldfish-test-setup
 pass "two switched-on school servers with the key (r12-01, r13-01): the device pairs with neither and Device setup says \"$(device_status | jq -r .last_error)\" (device-setup-two-servers.png)"
 
+}
+case "$stages" in
+    all | accounts | channel) s1_checks ;;
+    s5 | look | s7) log "checks 1 and 2 of S1 only: the rest is in the part \"accounts\"" ;;
+    *) fail "SERVER_STAGES=${stages} is not a part of this test" ;;
+esac
+
 # --- Later stages -------------------------------------------------------------------------
 
-# SERVER_STAGES=s5 (server-s5-only.sh), s7 (server-s7-only.sh), channel
-# (server-channel-only.sh) or look (server-look-only.sh: Darstellung, then
-# stage S7 for its backup): only the checks of that part after those of
-# stage S1, to try them faster.
-stages=${SERVER_STAGES:-all}
-if [ "$stages" = all ] || [ "$stages" = channel ]; then
+if [ "$stages" = all ] || [ "$stages" = accounts ] || [ "$stages" = channel ]; then
     # shellcheck source=server-channel-test.sh
     source "$(dirname "$0")/server-channel-test.sh"
 fi
-if [ "$stages" = all ]; then
+if [ "$stages" = all ] || [ "$stages" = accounts ]; then
     # shellcheck source=.github/test-vm/server-s2-test.sh
     . "$(dirname "$0")/server-s2-test.sh"
 
@@ -643,4 +656,9 @@ if [ "$stages" = all ] || [ "$stages" = s7 ] || [ "$stages" = look ]; then
     fi
 fi
 
+# A check that is skipped without a word must not look like success: some
+# stages do more or less depending on what ran before them. Whoever adds or
+# removes a check changes the number here.
+declare -A checks=([all]=71 [accounts]=44 [channel]=15 [s5]=12 [look]=19 [s7]=8)
+[ "$passes" = "${checks[$stages]}" ] || fail "${passes} checks passed in the part \"${stages}\", expected ${checks[$stages]}"
 echo "All school server checks passed (${passes} PASS)."

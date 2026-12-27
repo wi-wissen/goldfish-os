@@ -5,7 +5,8 @@
 # images of earlier releases (v1.0-rc6 and the current one) and updates them
 # to the image under test (.github/test-vm/migration-test.sh). A third job
 # runs a server VM and a device VM of the image on one virtual network and
-# checks the school server (.github/test-vm/server-test.sh); a fourth job
+# checks the school server (.github/test-vm/server-test.sh), in three parts
+# that run as jobs of their own; a fourth job
 # its caches with four VMs (.github/test-vm/server-cache-test.sh); a fifth
 # job the secrets encrypted with the TPM, in VMs with and without a TPM 2.0
 # (.github/test-vm/secrets-test.sh); a sixth job "Bildschirm zeigen" of the
@@ -156,12 +157,24 @@ jobs:
           if-no-files-found: warn
 
   server:
-    name: School server (server VM and device VM)
+    name: School server, ${{ matrix.part }} (server VM and device VMs)
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
     permissions:
       contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # One test in three parts side by side, see SERVER_STAGES in server-test.sh.
+        include:
+          - part: accounts
+            script: server-accounts-only.sh
+          - part: teacher
+            script: server-s5-only.sh
+          - part: look
+            script: server-look-only.sh
 
     steps:
       - name: Checkout
@@ -195,6 +208,7 @@ jobs:
           ls -l /dev/kvm
 
       - name: Screenshots of the editor of server.json
+        if: matrix.part == 'accounts'
         # The page of server.json with its key generator (build/check-site-editor.js).
         run: |
           set -euo pipefail
@@ -206,13 +220,13 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHROME_PATH="$chrome" node build/check-site-editor.js "$RUNNER_TEMP/vm/artifacts/editor"
 
       - name: Run school server test
-        run: .github/test-vm/server-test.sh "$IMAGE" "$RUNNER_TEMP/vm"
+        run: .github/test-vm/${{ matrix.script }} "$IMAGE" "$RUNNER_TEMP/vm"
 
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vm-server-test
+          name: vm-server-test-${{ matrix.part }}
           path: ${{ runner.temp }}/vm/artifacts/
           if-no-files-found: warn
 
