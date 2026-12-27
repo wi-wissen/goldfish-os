@@ -304,6 +304,19 @@ class Checks(Base):
         self.assertEqual(self.get(self.web.base + "/g/v2/guppy.apk")[2], data)       # named by both, kept once
         self.assertEqual(self.get(self.web.base + "/third/stable.json")[0], 404)
 
+    def test_guppy_when_the_first_address_belongs_to_somebody_else(self):
+        """Guppy moves: until the update of this server names the new address, the tablets, which ask one address after
+        the other, get the new version by way of the second one, and still only once from the internet."""
+        data = apk()
+        self.web.guppy(data)
+        self.web.files["/first/stable.json"] = b"<html>This domain is for sale</html>"
+        self.assertEqual(self.get(self.web.base + "/first/stable.json")[0], 502)
+        for _tablet in range(3):
+            status, _headers, listed = self.get(self.web.base + "/g/stable.json")
+            self.assertEqual(status, 200)
+            self.assertEqual(self.get(json.loads(listed)["url"])[2], data)
+        self.assertEqual(self.web.count("/g/v2/guppy.apk"), 1)
+
     def test_the_addresses_of_school_env(self):
         def read(text):
             with mock.patch("builtins.open", mock.mock_open(read_data=text)):
