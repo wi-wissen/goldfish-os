@@ -1,7 +1,8 @@
 # Boots a Goldfish OS image in a virtual machine and checks the system
 # behaviour: automatic login, reset at boot, updates, Device Info, accounts,
 # desktop, and the apps installed at the first boot.
-# The checks are in .github/test-vm/run-test.sh. A second job installs the
+# The checks are in .github/test-vm/run-test.sh, in three parts side by side
+# (apps, drives and classroom, system). A second job installs the
 # images of earlier releases (v1.0-rc6 and the current one) and updates them
 # to the image under test (.github/test-vm/migration-test.sh). A third job
 # runs a server VM and a device VM of the image on one virtual network and
@@ -32,16 +33,29 @@ on:
         description: Image to test, with tag (empty for IMAGE:latest from config/school.env)
         type: string
         required: false
+      part:
+        description: Only this part of "Test image in VM" and no other job (empty for everything)
+        type: choice
+        options: ["", apps, drives, system]
 
 jobs:
   test_vm:
-    name: Test image in VM
+    name: Test image in VM, ${{ matrix.part }}
     runs-on: ubuntu-26.04
     # The first boot downloads and installs all apps (several GB).
-    timeout-minutes: 120
+    timeout-minutes: 90
 
     permissions:
       contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # run-test.sh in three parts side by side: the groups of checks of
+        # GOLDFISH_TEST_ONLY. Each part installs the image, starts it for the
+        # first time and installs the apps (check 16). test-vm-parts.py
+        # checks that every group is in one part.
+        part: ${{ fromJSON(inputs.part && format('["{0}"]', inputs.part) || '["apps", "drives", "system"]') }}
 
     steps:
       - name: Checkout
@@ -79,19 +93,30 @@ jobs:
           command -v ippeveprinter
           ls -l /dev/kvm
 
+      - name: Checks without a device
+        run: python3 .github/test-vm/test-vm-parts.py
+
       - name: Run VM test
+        env:
+          GOLDFISH_TEST_ONLY: >-
+            ${{ fromJSON('{
+            "apps": "desktop,apps,firefox,office,login",
+            "drives": "netdrives,classroom",
+            "system": "timers,stick,layout,system"
+            }')[matrix.part] }}
         run: .github/test-vm/run-test.sh "$IMAGE" "$RUNNER_TEMP/vm"
 
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vm-test
+          name: vm-test-${{ matrix.part }}
           path: ${{ runner.temp }}/vm/artifacts/
           if-no-files-found: warn
 
   migration:
     name: Update from ${{ matrix.release }}
+    if: ${{ !inputs.part }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -158,6 +183,7 @@ jobs:
 
   server:
     name: School server, ${{ matrix.part }} (server VM and device VMs)
+    if: ${{ !inputs.part }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -232,6 +258,7 @@ jobs:
 
   secrets:
     name: Secrets encrypted with the TPM (VMs with and without a TPM 2.0)
+    if: ${{ !inputs.part }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -287,6 +314,7 @@ jobs:
 
   cache:
     name: School server caches (server VM, two cache VMs, device VM)
+    if: ${{ !inputs.part }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -336,6 +364,7 @@ jobs:
 
   classroom-show:
     name: Classroom, Bildschirm zeigen (teacher VM, two pupil VMs)
+    if: ${{ !inputs.part }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
