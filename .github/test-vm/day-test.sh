@@ -264,5 +264,24 @@ vm_root "systemctl start goldfish-day.service"
 sleep 5
 [ "$(boot_id)" = "$boot" ] && [ "$(show)" = "no restart: started today" ] && pass "check 2: no further restart" || fail "check 2: $(show)"
 
+log "check 6: eight times asleep with an old session, without the restart"
+vm_root "mkdir -p /run/systemd/system/goldfish-day-sleep.service.d; printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/true\\nExecStop=\\n' > /run/systemd/system/goldfish-day-sleep.service.d/test.conf; systemctl daemon-reload; systemctl stop goldfish-day.timer"
+set_clock "2027-01-15 23:59:50"
+sleep 15
+seen=0 covered=0
+for round in 1 2 3 4 5 6 7 8; do
+    confirm true
+    sleep_for "6-round$round" 3 6000 || break
+    look "6-round$round" 2> /dev/null > "$artifacts/6-round$round.txt"
+    echo "round $round: falling asleep: $(look "6-round$round-asleep" 2> /dev/null | tr '\n' ',') awake: $(tr '\n' ',' < "$artifacts/6-round$round.txt")"
+    ! grep -q "^session" "$artifacts/6-round$round.txt" || seen=$((seen + 1))
+    ! grep -q "^cover" "$artifacts/6-round$round.txt" || covered=$((covered + 1))
+    wait_for_ssh 30
+    sleep 40    # then the extension gives up waiting for the restart
+    screenshot "6-after$round.png"
+done
+[ "$seen" = 0 ] && [ "$covered" = 8 ] && pass "check 6: only the cover was seen, 8 of 8 times" || fail "check 6: the old session was seen $seen times, the cover $covered times"
+vm_root "journalctl -b --no-pager -o short-monotonic | grep -E 'goldfish-day: |will suspend|suspend entry|KMS|[Pp]ower.?[Ss]ave' | tail -n 60"
+
 echo "${passes} checks passed, ${failures} failed"
 [ "$failures" = 0 ]

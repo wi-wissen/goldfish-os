@@ -97,6 +97,7 @@ export default class GoldfishDayExtension extends Extension {
         this._stopWaiting();
         this._releaseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, milliseconds, () => {
             this._releaseId = 0;
+            console.log(`goldfish-day: covered, ${this._paints} pictures in ${Math.round((GLib.get_monotonic_time() - this._begin) / 1000)} ms`);
             this._release();
             return GLib.SOURCE_REMOVE;
         });
@@ -119,10 +120,13 @@ export default class GoldfishDayExtension extends Extension {
     _sleep() {
         try {
             this._show();
+            this._paints = 0;
             this._releaseAfter(PAINT_MS);
+            this._begin = GLib.get_monotonic_time();
             let paints = 0;
             this._paintId = global.stage.connect('after-paint', () => {
-                if (++paints >= PAINTS * Main.layoutManager.monitors.length) {
+                this._paints = ++paints;
+                if (paints >= PAINTS * Main.layoutManager.monitors.length) {
                     this._releaseAfter(SHOWN_MS);
                     return;
                 }
