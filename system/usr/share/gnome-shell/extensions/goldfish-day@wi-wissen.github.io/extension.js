@@ -26,9 +26,13 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const STATE = '/run/goldfish/day.json';
 const UNSURE_SECONDS = 12 * 3600;   // as in goldfish_day.py
 const RESTART_SECONDS = 40;         // then the session is shown after all
-const PAINT_MS = 1500;              // the longest wait for the cover to be drawn (logind waits 5 s)
-const PAINTS = 5;                   // the screen has two or three buffers; the old picture must be in none of them
-const SHOWN_MS = 200;               // until the last of them, and other screens, really show it
+// GNOME 51 draws nothing any more once the device is about to sleep (seen in
+// the VM test); it switches the screen off instead, and the first picture
+// after waking up has the cover. So the sleep waits until the screen is off.
+const OFF_MS = 1500;
+// The screen has two or three buffers. After waking up the cover is drawn into
+// all of them, or the old picture could come back when the session ends.
+const PAINTS = 5;
 
 const german = GLib.get_language_names().some(name => name.startsWith('de'));
 const TEXT = german ? 'Neuer Tag: Das Gerät startet neu …' : 'A new day: the device is restarting …';
@@ -53,9 +57,9 @@ function isOld() {
 
 export default class GoldfishDayExtension extends Extension {
     enable() {
-        this._cover = null;
+        this._cover ??= null;       // still there if it waits for the restart, see disable()
+        this._timeoutId ??= 0;
         this._inhibitor = null;
-        this._timeoutId = 0;
         this._paintId = this._releaseId = 0;
         if (GLib.get_user_name() !== 'schule')
             return;
@@ -75,11 +79,15 @@ export default class GoldfishDayExtension extends Extension {
         this._cancellable = null;
         this._login?.disconnectObject(this);
         this._login = null;
-        this._uncover();
+        // GNOME Shell disables its extensions when the session ends, too: while
+        // the device restarts, the old session must not be seen behind.
+        if (!this._timeoutId)
+            this._uncover();
+        this._stopPainting();
         this._release();
     }
 
-    // Holds the sleep back for a moment, so that the cover is drawn before it.
+    // Holds the sleep back for a moment, until the screen is off.
     async _inhibit() {
         try {
             const inhibitor = await this._login.inhibit('Goldfish OS covers the screen', this._cancellable);
@@ -93,54 +101,54 @@ export default class GoldfishDayExtension extends Extension {
         }
     }
 
-    _releaseAfter(milliseconds) {
-        this._stopWaiting();
-        this._releaseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, milliseconds, () => {
-            this._releaseId = 0;
-            console.log(`goldfish-day: covered, ${this._paints} pictures in ${Math.round((GLib.get_monotonic_time() - this._begin) / 1000)} ms`);
-            this._release();
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    _stopWaiting() {
-        if (this._paintId)
-            global.stage.disconnect(this._paintId);
+    _release() {
         if (this._releaseId)
             GLib.source_remove(this._releaseId);
-        this._paintId = this._releaseId = 0;
-    }
-
-    _release() {
-        this._stopWaiting();
+        this._releaseId = 0;
         this._inhibitor?.close(null);
         this._inhibitor = null;
     }
 
     _sleep() {
+        this._stopPainting();
+        if (this._timeoutId)
+            GLib.source_remove(this._timeoutId);
+        this._timeoutId = 0;
         try {
             this._show();
-            this._paints = 0;
-            this._releaseAfter(PAINT_MS);
-            this._begin = GLib.get_monotonic_time();
-            let paints = 0;
-            this._paintId = global.stage.connect('after-paint', () => {
-                this._paints = ++paints;
-                if (paints >= PAINTS * Main.layoutManager.monitors.length) {
-                    this._releaseAfter(SHOWN_MS);
-                    return;
-                }
-                // Not from within the painting.
-                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-                    this._cover?.actor.queue_redraw();
-                    return GLib.SOURCE_REMOVE;
-                });
-            });
-            global.stage.queue_redraw();
         } catch (e) {
             console.warn(`goldfish-day: no cover: ${e.message}`);
             this._release();
+            return;
         }
+        this._releaseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, OFF_MS, () => {
+            this._releaseId = 0;
+            this._release();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _stopPainting() {
+        if (this._paintId)
+            global.stage.disconnect(this._paintId);
+        this._paintId = 0;
+    }
+
+    _fillBuffers() {
+        this._stopPainting();
+        let left = PAINTS * Main.layoutManager.monitors.length;
+        this._paintId = global.stage.connect('after-paint', () => {
+            if (--left <= 0) {
+                this._stopPainting();
+                return;
+            }
+            // Not from within the painting.
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this._cover?.actor.queue_redraw();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        this._cover.actor.queue_redraw();
     }
 
     _wake() {
@@ -156,6 +164,7 @@ export default class GoldfishDayExtension extends Extension {
             return;
         }
         this._cover.label.visible = true;
+        this._fillBuffers();
         this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, RESTART_SECONDS, () => {
             this._timeoutId = 0;
             console.warn('goldfish-day: the session is of an earlier day, but the restart did not come');

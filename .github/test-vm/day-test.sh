@@ -236,26 +236,29 @@ fi
 sleep 60
 vm_root "test ! -e /var/home/schule/file.txt" && pass "check 4: the home is new" || fail "check 4: the file of yesterday is still there"
 
-log "check 2: slept over midnight"
-sleep 40
-confirm
-set_clock "2027-01-14 23:59:30"
-use
-as_schule "echo mine > ~/file.txt"
-boot=$(boot_id)
-sleep_for 2-midnight 40 25000
-echo "falling asleep: $(look 2-midnight-asleep 2> /dev/null | tr '\n' ',')"
-look 2-midnight | tee "$artifacts/2-midnight.txt"
-if grep -q "^session" "$artifacts/2-midnight.txt"; then
-    fail "check 2: the old session was seen: $(tr '\n' ',' < "$artifacts/2-midnight.txt")"
-elif grep -q "^cover" "$artifacts/2-midnight.txt"; then
-    pass "check 2: only the cover was seen: $(tr '\n' ',' < "$artifacts/2-midnight.txt")"
-else
-    fail "check 2: no picture of the cover: $(tr '\n' ',' < "$artifacts/2-midnight.txt")"
-fi
-wait_for_ssh 300 || die "check 2: the VM did not come back"
-[ "$(boot_id)" != "$boot" ] && pass "check 2: the device has restarted" || fail "check 2: no restart"
-vm_root "test ! -e /var/home/schule/file.txt" && pass "check 2: the home is new" || fail "check 2: the file of yesterday is still there"
+for round in 1 2 3; do
+    log "check 2: slept over midnight, round $round of 3"
+    sleep 40
+    confirm
+    set_clock "2027-01-1$((3 + round)) 23:59:30"
+    use
+    as_schule "echo mine > ~/file.txt"
+    boot=$(boot_id)
+    sleep_for "2-midnight$round" 40 25000
+    echo "falling asleep: $(look "2-midnight$round-asleep" 2> /dev/null | tr '\n' ',')"
+    look "2-midnight$round" | tee "$artifacts/2-midnight$round.txt"
+    seen=$(tr '\n' ',' < "$artifacts/2-midnight$round.txt")
+    if grep -q "^session" "$artifacts/2-midnight$round.txt"; then
+        fail "check 2: the old session was seen: $seen"
+    elif grep -q "^cover" "$artifacts/2-midnight$round.txt"; then
+        pass "check 2: only the cover was seen, until the restart: $seen"
+    else
+        fail "check 2: no picture of the cover: $seen"
+    fi
+    wait_for_ssh 300 || die "check 2: the VM did not come back"
+    [ "$(boot_id)" != "$boot" ] && pass "check 2: the device has restarted" || fail "check 2: no restart"
+    vm_root "test ! -e /var/home/schule/file.txt" && pass "check 2: the home is new" || fail "check 2: the file of yesterday is still there"
+done
 boot=$(boot_id)
 sleep 90
 use
@@ -266,7 +269,7 @@ sleep 5
 
 log "check 6: eight times asleep with an old session, without the restart"
 vm_root "mkdir -p /run/systemd/system/goldfish-day-sleep.service.d; printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/true\\nExecStop=\\n' > /run/systemd/system/goldfish-day-sleep.service.d/test.conf; systemctl daemon-reload; systemctl stop goldfish-day.timer"
-set_clock "2027-01-15 23:59:50"
+set_clock "2027-01-20 23:59:50"
 sleep 15
 seen=0 covered=0
 for round in 1 2 3 4 5 6 7 8; do
