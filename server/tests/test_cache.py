@@ -169,6 +169,8 @@ class ConfigurationTest(unittest.TestCase):
                 mock.patch.object(gc, "CACHE_DATA", state + "/data"), \
                 mock.patch.object(gc, "APPS_DATA", state + "/data/apps"), \
                 mock.patch.object(gc, "IMAGE_DATA", state + "/data/image"), \
+                mock.patch.object(gc, "EXTRA_DATA", state + "/data/extra-data"), \
+                mock.patch.object(gc, "ANDROID_DATA", state + "/data/android"), \
                 mock.patch.object(gc.os, "chown"):
             self.assertTrue(gc.write_configs(os.path.join(REPO, "server", "cache")))
             self.assertFalse(gc.write_configs(os.path.join(REPO, "server", "cache")))
@@ -210,6 +212,7 @@ class ExtraDataTest(unittest.TestCase):
         patches = [mock.patch.object(gc, "CACHE_DATA", self.dir),
                    mock.patch.object(gc, "APPS_DATA", self.dir + "/apps"),
                    mock.patch.object(gc, "EXTRA_DATA", self.dir + "/extra-data"),
+                   mock.patch.object(gc, "ANDROID_DATA", self.dir + "/android"),
                    mock.patch.object(gc, "FETCH_PORT", 0),
                    mock.patch.object(gc, "check_source_url", lambda url: None)]
         for patch in patches:

@@ -71,7 +71,8 @@ class CheckTest(unittest.TestCase):
     def test_bad(self):
         for data, text in (
                 ([], "must be an object"), ({"version": 2}, "version 2"), (b"{", "not valid"), (b"", "empty"),
-                (b"[" * 100000, "nested"), (b" " * (ga.JSON_LIMIT + 1), "256 KiB"),
+                (b"[" * 100000, "nested"), (b"[" * 65 + b"]" * 65, "nested"),
+                (b"[" * 64 + b"]" * 64, "must be an object"), (json.dumps("[" * 90).encode(), "must be an object"), (b" " * (ga.JSON_LIMIT + 1), "256 KiB"),
                 (file(extra=1), "unknown key"), (file({"package": "x", "source": "fdroid"}), "not the package name"),
                 (file({"package": "org.a.b"}), "\"source\" is missing"),
                 (file({"package": "org.a.b", "source": "fdroid"}, {"package": "org.a.b", "source": "fdroid"}), "twice"),

@@ -172,14 +172,24 @@ def check(doc):
     return c.problems
 
 
+def _too_deep(text):
+    """More than 64 levels, as Guppy counts them, before anything recursive
+    looks at the text."""
+    depth = 0
+    for mark in re.finditer(r'"(?:[^"\\]|\\.)*"|[\[{\]}]', text, re.S):
+        depth += {"[": 1, "{": 1, "]": -1, "}": -1}.get(mark.group(0), 0)
+        if depth > 64:
+            return True
+    return False
+
+
 def read(raw):
     """android.json from its bytes, checked. Raises goldfish_config.ConfigError."""
     if len(raw) > JSON_LIMIT:
         raise config.problem(FILE, "the file is larger than 256 KiB.", "die Datei ist größer als 256 KiB.")
-    try:
-        doc = config.parse(FILE, raw)
-    except RecursionError:
-        raise config.problem(FILE, "the file is nested too deeply.", "die Datei ist zu tief verschachtelt.") from None
+    if _too_deep(config.decode(FILE, raw)):
+        raise config.problem(FILE, "the file is nested too deeply.", "die Datei ist zu tief verschachtelt.")
+    doc = config.parse(FILE, raw)
     problems = check(doc)
     if problems:
         raise config.ConfigError(problems)

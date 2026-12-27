@@ -54,6 +54,7 @@ SOURCES = gc.CACHE_STATE + "/android-sources.json"
 
 FRESH = 600                             # seconds until a changeable address is asked again
 FRESH_UNMARKED = 86400                  # the same for an APK without ETag and date
+NEWS = 20                               # seconds between two looks at the lists for an unknown ID
 GONE = 600                              # seconds a 404 of the publisher counts
 PAUSE = 60                              # seconds after a failure until the publisher is asked again
 KEEP = 86400                            # seconds an address nobody names any more is kept
@@ -140,7 +141,11 @@ class Answer:
 
 
 class Store:
-    def __init__(self, directory=None, sources=None, guppy=None, log=print):
+    """What is kept. SOURCES() reads the lists, NEWS() asks the school server for
+    them: an ID nobody knows may belong to an app that was added just now, and
+    then a room full of tablets asks for it."""
+
+    def __init__(self, directory=None, sources=None, guppy=None, log=print, news=None):
         self.directory = directory or gc.ANDROID_DATA
         self.sources = sources or read_sources
         self.guppy = guppy or guppy_updates()
@@ -149,6 +154,7 @@ class Store:
         self.jobs, self.failed, self.gone = {}, {}, {}
         self.slots = threading.BoundedSemaphore(DOWNLOADS)
         self.known, self.known_at = None, 0
+        self.news, self.news_at, self.news_lock = news or (lambda: None), -NEWS, threading.Lock()
         os.makedirs(self.directory, mode=0o755, exist_ok=True)
 
     # --- What is allowed
@@ -177,6 +183,19 @@ class Store:
         with self.lock:
             self.known, self.known_at = entries, time.monotonic()
         return entries
+
+    def entry(self, key):
+        """The Entry of an ID, or None. Everybody who asks meanwhile waits
+        for the same look at the lists."""
+        entry = self.allowed().get(key)
+        if entry is None:
+            with self.news_lock:
+                if time.monotonic() - self.news_at >= NEWS:
+                    self.news()
+                    self.forget()
+                    self.news_at = time.monotonic()
+            entry = self.allowed().get(key)
+        return entry
 
     def named(self, entry, read):
         meta = self.meta(id_of(entry.url))
@@ -337,7 +356,7 @@ class Store:
     # --- Answering
 
     def answer(self, key, asked_range="", asked_etag=""):
-        entry = self.allowed().get(key)
+        entry = self.entry(key)
         if entry is None or self.recent(self.gone, key, GONE):
             return Answer(404)
         meta = self.meta(key)
@@ -507,7 +526,7 @@ def write_private(path, data):
 def start(log=print, store=None):
     """The answers behind nginx's /android/, in a thread of goldfish-server."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-    store = store or Store(log=log)
+    store = store or Store(log=log, news=lambda: refresh_sources(log))
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"

@@ -22,6 +22,9 @@ accounts and a second list of apps, and solve none of this.
 | 47110, server | `GET /v1/android/apps/PACKAGE.apk` | the uploaded file, with Range and ETag (paired devices) |
 | 47110, server | `GET /v1/android/sources` | what a cache may load: package names of F-Droid and fixed addresses (announced caches only) |
 
+A cache asks for the sources every 10 minutes, and at once when a tablet asks for an ID it
+does not know, so that an app added just now is not loaded thirty times.
+
 A tablet finds the caches as a laptop does: `/v1/caches` from its school server, then
 `/v1/cache` for the certificate of port 47111. Its own room comes first. Nothing in the
 existing answers changes its meaning, so old devices and old servers go on as before.

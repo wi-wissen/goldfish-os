@@ -324,6 +324,22 @@ class Checks(Base):
 
 
 class CacheTest(Checks):
+    def test_an_app_added_just_now(self):
+        self.web.files["/p/new.apk"] = apk()
+        url = self.web.base + "/p/new.apk"
+        looks = []
+
+        def news():
+            looks.append(1)
+            time.sleep(0.2)
+            self.lists = {"fdroid": [], "addresses": [url]}
+        self.assertEqual(self.get(url)[0], 404)
+        self.store.news = news
+        self.assertEqual(self.get(url)[0], 404)                   # not at every request
+        self.store.news_at -= gac.NEWS
+        self.assertEqual({a[0] for a in self.many(url)}, {200})
+        self.assertEqual((len(looks), self.web.count("/p/")), (1, 1))
+
     def test_asks_a_silent_publisher_once_a_minute(self):
         self.web.off = True
         for _ in range(5):
