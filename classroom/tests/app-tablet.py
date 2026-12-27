@@ -4,7 +4,9 @@ which one (r204-04) is a tablet with Android: what its menus offer, the
 entries for all tablets, reset and kiosk. After each step "STEP <name> <test
 state as JSON>" (GOLDFISH_CLASSROOM_TEST_STATE), pictures in OUT (/out).
 
-    app-tablet.py tablet|none       none: without the tablet, as before
+    app-tablet.py tablet|none|keeps    none: without the tablet, as before;
+                                       keeps: a tablet that keeps its blocks
+                                       over a restart comes back
 
 Run with a Wayland display.
 """
@@ -24,7 +26,7 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 MODE = sys.argv[1]
 SEAT = "04"
-if MODE == "tablet":
+if MODE != "none":
     os.environ["GOLDFISH_CLASSROOM_TEST_TABLET"] = SEAT
 loader = importlib.machinery.SourceFileLoader("app", "/usr/libexec/goldfish-classroom/goldfish-classroom")
 app = importlib.util.module_from_spec(importlib.util.spec_from_loader("app", loader))
@@ -162,7 +164,38 @@ def activate(application):
         yield from settle(0.5)
         report("off")
 
-    runner = steps()
+    def back(name, changed, keeps=True, **state):
+        """The tablet was away and says what it has: the first state of a new connection."""
+        sent.clear()
+        window.devices[TABLET].fresh = True
+        window.on_message({"type": "state", "name": TABLET, "picture": "ok", "platform": "android", "changed": changed,
+                           "features": ["lock", "internet", "media", "kiosk"] + ["keeps"] * keeps, **state}, None)
+        yield from settle(0.5)
+        report(name)
+
+    def keeps_steps():
+        yield from settle(4)
+        controls = window.controls
+        # Before anything was switched here: it keeps what it has, and that is no wish of this app.
+        yield from back("adopted", {"internet": 30}, internet=True)
+        yield from back("lifted-elsewhere", {"internet": 1})
+        controls.set_room("internet", True)
+        controls.set_room("internet", False)
+        yield from back("missed-off", {"internet": 500}, internet=True)
+        yield from settle(1.5)
+        yield from back("newer-on", {"internet": 0}, internet=True)
+        controls.set_room("media", True)
+        yield from settle(1.5)
+        yield from back("latecomer", {})
+        yield from back("lifted-later", {"media": 0})
+        controls.kiosk(controls.room_devices(), None, 0)
+        yield from back("kiosk-missed", {"kiosk": 500, "media": 0}, kiosk=["org.example.maths"], media=True)
+        yield from settle(1.5)
+        yield from back("kiosk-newer", {"kiosk": 0, "media": 0}, kiosk=["org.example.maths"], media=True)
+        # One that forgets its blocks gets them back, as before.
+        yield from back("forgets", {"media": 0}, keeps=False)
+
+    runner = keeps_steps() if MODE == "keeps" else steps()
 
     def tick():
         try:

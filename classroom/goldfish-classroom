@@ -153,6 +153,7 @@ class Device:
         self.internet = self.webfilter = self.drives = self.localsend = self.storage = self.media = False
         self.webfilter_closed = 0
         self.want = {}
+        self.wished = {}                 # key -> (on, when): the last wish for this device alone
         self.fresh = False
         self.sign = ""
         self.sign_at = 0.0

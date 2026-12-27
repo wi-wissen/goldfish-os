@@ -144,6 +144,14 @@ FEATURES = ("lock", "internet", "webfilter", "drives", "localsend", "storage", "
 # them, and the state says "kiosk_home", "kiosk_set" and "kiosk_addresses". A
 # tablet without "kiosk_offers" would take home or set for the end of it.
 ANDROID_FEATURES = ("reset", "kiosk")
+# A device that "keeps" its blocks, the lock and the kiosk over a restart. It
+# says in its state how many seconds ago each of them last changed, on or off,
+# by whomever: "changed": {"internet": 312, "kiosk": 40} (missing: never). So
+# a wish that did not reach it, because it was off, can be told from an old
+# one: the later change wins (missed_wish()). A device without the word forgets
+# them at a restart, and the app puts them back.
+KEEPS = "keeps"
+CHANGED_KEYS = ("locked", "internet", "webfilter", "drives", "localsend", "storage", "media", "kiosk")
 PLATFORM = "goldfish"
 MAX_KIOSK_APPS = 60
 MAX_KIOSK_SETS = 100
@@ -159,7 +167,26 @@ def features(state):
     listed = state.get("features")
     if not isinstance(listed, list):
         return frozenset(FEATURES)
-    return frozenset(name for name in FEATURES + ANDROID_FEATURES if name in listed)
+    return frozenset(name for name in FEATURES + ANDROID_FEATURES + (KEEPS,) if name in listed)
+
+
+def changed(value):
+    """"changed" of a state as {key: seconds}, only what is a number of seconds."""
+    value = value if isinstance(value, dict) else {}
+    return {key: value[key] for key in CHANGED_KEYS
+            if isinstance(value.get(key), (int, float)) and not isinstance(value[key], bool) and 0 <= value[key] < 1e9}
+
+
+def missed_wish(wishes, has, seconds):
+    """What a device that keeps its blocks has to be told when it is seen
+    (again): True, False or None (nothing). WISHES: (on, seconds ago) of this
+    teacher's device, or None; HAS: whether the device has it; SECONDS: how
+    long ago that changed there, None: never."""
+    wishes = [wish for wish in wishes if wish]
+    if not wishes:
+        return None
+    on, ago = min(wishes, key=lambda wish: wish[1])
+    return on if on != has and (seconds is None or ago < seconds) else None
 
 
 def kiosk_packages(value):

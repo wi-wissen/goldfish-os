@@ -14,7 +14,7 @@ echo "== a tablet with Android in the room (app-tablet.py, about 20 seconds)"
 printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
     "exec env LANG=de_DE.UTF-8 OUT=$out GOLDFISH_CLASSROOM_TEST_STATE=/tmp/app-state8.json python3 $src/classroom/tests/app-tablet.py \"\$1\"" \
     > /tmp/app8.sh
-for run in tablet none; do
+for run in tablet none keeps; do
     XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/1000} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0} timeout 60 unshare --uts sh /tmp/app8.sh "$run" \
         > "$out/tablet-app-$run.txt" 2>> "$out/tablet-app.log" || true
 done
@@ -63,3 +63,21 @@ tcheck tablet off "len(s['sent']) == 6 and 'r204-04' not in [x[0] for x in s['se
     "Alle Geräte ausschalten reaches the others only"
 tcheck none start "s['tablet_menu'] == s['laptop_menu'] and 'Ausschalten' in t and not s['sidebar']['tablets'] and 'Alle Tablets zurücksetzen' not in s['devices_menu']" \
     "a room without tablets is as before"
+tcheck keeps adopted "s['sent'] == [] and d['r204-04']['internet']" \
+    "a tablet that keeps its blocks comes with one: it stays"
+tcheck keeps lifted-elsewhere "s['sent'] == []" \
+    "somebody else has lifted it: it is not put back"
+tcheck keeps missed-off "s['sent'] == [['r204-04', {'cmd': 'internet', 'on': False}]] and any('Internetsperre aufgehoben' in x for x in s['toasts'])" \
+    "it was off while the room's switch was switched off: it is told"
+tcheck keeps newer-on "s['sent'] == []" \
+    "switched on by somebody else after that: it stays"
+tcheck keeps latecomer "s['sent'] == [['r204-04', {'cmd': 'media', 'on': True}]]" \
+    "it comes while the room's switch is on, and nobody has changed it there: it is blocked"
+tcheck keeps lifted-later "s['sent'] == []" \
+    "lifted by somebody else after that: it is not blocked again"
+tcheck keeps kiosk-missed "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': []}]]" \
+    "it missed the end of the restriction: it is told"
+tcheck keeps kiosk-newer "s['sent'] == []" \
+    "restricted by somebody else after that: it stays"
+tcheck keeps forgets "s['sent'] == [['r204-04', {'cmd': 'media', 'on': True}]]" \
+    "a tablet that forgets its blocks gets them back, as before"

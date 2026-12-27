@@ -106,6 +106,12 @@ REAPPLY = (("locked", ("locked again", "wieder gesperrt")),
            ("storage", ("USB sticks blocked again", "USB-Sticks wieder gesperrt")),
            ("media", ("media devices blocked again", "Mediengeräte wieder gesperrt")))
 
+# A block that a device missed the end of.
+LIFTED = {"locked": ("lock", "Sperre"), "internet": ("internet block", "Internetsperre"),
+          "webfilter": ("web filter", "Webfilter"), "drives": ("network drive block", "Sperre der Netzlaufwerke"),
+          "localsend": ("LocalSend block", "Sperre von LocalSend"), "storage": ("USB stick block", "Sperre der USB-Sticks"),
+          "media": ("media device block", "Sperre der Mediengeräte")}
+
 # For all devices, only while the room has a tablet.
 TABLET_ENTRIES = ((("Restrict apps …", "Apps einschränken …"), "kiosk-all"),
                   (("End restriction", "Einschränkung beenden"), "kiosk-end-all"),
@@ -113,6 +119,11 @@ TABLET_ENTRIES = ((("Restrict apps …", "Apps einschränken …"), "kiosk-all")
 
 
 KIOSK_SECONDS = 4        # after that a tablet has said what it is restricted to
+
+
+def now():
+    """Seconds that go on while this computer sleeps."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
 
 
 def t(pair):
@@ -123,6 +134,7 @@ class RoomControls:
     def __init__(self, window):
         self.window = window
         self.flags = {}          # room -> {"locked": bool, block key: bool}: the switches
+        self.wished = {}         # (room, key) -> (on, when): the last use of a switch of the room; "kiosk": its end
         self.touched = set()     # rooms whose switches were used (no adopting any more)
         self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
         self.updating = False
@@ -264,6 +276,7 @@ class RoomControls:
         (back) while the switch is on."""
         self.touched.add(self.window.room)
         self.room_flags()[key] = on
+        self.wished[self.window.room, key] = (on, now())
         for device in self.room_devices():
             device.want[key] = None
             self.send(device, self.command(key, on))
@@ -296,6 +309,7 @@ class RoomControls:
             return
         for device in devices:
             device.want["locked"] = locked
+            device.wished["locked"] = (locked, now())
             self.send(device, self.command("locked", locked))
 
     # --- Tiles --------------------------------------------------------------------------
@@ -382,6 +396,7 @@ class RoomControls:
         on = value.get_boolean()
         action.set_state(value)
         device.want[key] = on
+        device.wished[key] = (on, now())
         self.send(device, self.command(key, on))
 
     def update_tile(self, tile):
@@ -467,7 +482,9 @@ class RoomControls:
         if device.fresh:
             device.fresh = False
             again = []
-            for key, words in REAPPLY:
+            if device.offers(gc.KEEPS):
+                again = self.tell_missed(device, gc.changed(header.get("changed")))
+            for key, words in REAPPLY if not device.offers(gc.KEEPS) else ():
                 has = bool(getattr(device, key))
                 if not self.offers(device, key):
                     continue
@@ -490,6 +507,26 @@ class RoomControls:
             self.window.withdraw(f"sign-{device.name}")
         if sign != old_sign:
             self.update_all()
+
+    def tell_missed(self, device, changed):
+        """A device that keeps its blocks over a restart (gc.KEEPS): tells it
+        only what was switched here after its own last change. Returns what
+        to say about it."""
+        said = []
+        for key, words in REAPPLY + (("kiosk", None),):
+            offered = device.offers("kiosk") if key == "kiosk" else self.offers(device, key)
+            wishes = [(wish[0], now() - wish[1]) for wish in (device.wished.get(key), self.wished.get((self.window.room, key))) if wish]
+            has = bool(kiosk_app.in_force(device)) if key == "kiosk" else bool(getattr(device, key))
+            on = gc.missed_wish(wishes, has, changed.get(key)) if offered else None
+            if on is None or key == "kiosk" and on:    # of a restriction only the end can be missed
+                continue
+            if key == "kiosk":
+                self.send(device, {"cmd": "kiosk", "packages": []})
+                said.append(tr("restriction ended", "Einschränkung beendet"))
+                continue
+            self.send(device, self.command(key, on))
+            said.append(t(words) if on else tr("{} lifted", "{} aufgehoben").format(t(LIFTED[key])))
+        return said
 
     def adopt(self):
         """When the app starts (or the room is changed), the switches show
@@ -664,13 +701,19 @@ class RoomControls:
     def kiosk(self, devices, what, minutes):
         """Leaves only WHAT (kiosk_app.Dialog) on DEVICES for MINUTES; None ends it."""
         if what is None:
+            # For those that do not hear it now, too.
+            everyone = len(devices) == len(self.room_devices())
+            if everyone:
+                self.wished[self.window.room, "kiosk"] = (False, now())
             for device in devices:
+                device.wished["kiosk"] = (False, now())
                 if kiosk_app.in_force(device):
                     self.send(device, {"cmd": "kiosk", "packages": []})
             return
         for device in devices:
             own = self.kiosk_for(device, what)
             if own:
+                device.wished["kiosk"] = (True, now())
                 self.send(device, {"cmd": "kiosk", **own, "minutes": minutes})
         # Nobody may believe that a tablet is restricted which is not.
         GLib.timeout_add_seconds(KIOSK_SECONDS, self.check_kiosk, devices)

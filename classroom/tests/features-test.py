@@ -59,6 +59,21 @@ full = {"type": "state", "kiosk": [f"{'a' * 40}.b{i}" for i in range(60)], "kios
 size = len(json.dumps(full, ensure_ascii=False).encode())   # as the tablets write it
 check(size < gc.MAX_HEADER, f"all of it fits into one message ({size} bytes)")
 
+# --- A device that keeps its blocks over a restart -------------------------------------
+
+check(gc.KEEPS in gc.features({"features": ["lock", "keeps"]}) and gc.KEEPS not in gc.features({}), "only a device that says so keeps its blocks")
+check(gc.changed({"internet": 312, "kiosk": 0.5, "locked": True, "media": -1, "drives": "5", "x": 1, "storage": 1e99}) == {"internet": 312, "kiosk": 0.5}
+      and gc.changed(None) == gc.changed([1]) == {}, "only seconds count")
+check(gc.missed_wish([(False, 100)], True, 500) is False, "switched off here while the device was off: it is told")
+check(gc.missed_wish([(False, 100)], True, 30) is None, "switched on by somebody else after that: it stays")
+check(gc.missed_wish([(True, 100)], False, 30) is None, "lifted by somebody else after that: it is not put back")
+check(gc.missed_wish([(True, 100)], False, 500) is True and gc.missed_wish([(True, 100)], False, None) is True,
+      "switched on here for a device that comes later")
+check(gc.missed_wish([], True, None) is None and gc.missed_wish([None], True, 5) is None, "without a wish the device keeps what it has")
+check(gc.missed_wish([(True, 200), (False, 100)], True, 500) is False and gc.missed_wish([(False, 200), (True, 100)], True, 500) is None,
+      "of the room's switch and the tile's the later one counts")
+check(gc.missed_wish([(False, 100)], False, 500) is None and gc.missed_wish([(False, 100)], True, 100) is None, "nothing is sent without need")
+
 # --- The root helper --------------------------------------------------------------------
 
 loader = importlib.machinery.SourceFileLoader("link", os.path.join(here, "..", "goldfish-classroom-link"))
