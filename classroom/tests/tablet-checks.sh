@@ -43,6 +43,12 @@ tcheck tablet reset "s['sent'] == [['r204-04', {'cmd': 'reset'}]] and any('zurü
     "Zurücksetzen after a question ($out/tablet-reset.png)"
 tcheck tablet all "s['sent'] == [['r204-04', {'cmd': 'reset'}]]" \
     "Alle Tablets zurücksetzen reaches the tablet only"
+tcheck tablet control "s['view']['control_enabled'] and s['view']['mode'] == 'control' and s['tile_control']" \
+    "Steuern in its large view"
+tcheck tablet private "not s['view']['control_enabled'] and s['view']['mode'] == 'watch' and not s['tile_control'] and 'Geräte-Einrichtung ist offen' in s['live_text']" \
+    "its device setup is open: the large view says so, Steuern ends ($out/tablet-private.png)"
+tcheck tablet public "s['view']['control_enabled'] and s['tile_control'] and 'Einrichtung' not in s['live_text']" \
+    "the device setup is closed: Steuern is offered again"
 tcheck tablet less "s['sent'] and 'r204-04' not in [x[0] for x in s['sent']] and s['sidebar']['switches']['storage'] and not d['r204-04']['storage'] and t == ['Ansehen', '|', 'Sperren', 'Entsperren'] and not s['sidebar']['tablets']" \
     "a device that offers only the lock: the rest is hidden and not sent"
 tcheck tablet view "s['view']['menu'] == [] and not s['view']['control_enabled']" \

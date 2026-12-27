@@ -46,7 +46,8 @@ Messages (goldfish_classroom.py) from a controlling device:
                                       shows a large view); on by default
 to it:
     {"type": "state", "locked": bool,
-     "picture": "ok"|"off"|"starting"|"none"|"paused"}
+     "picture": "ok"|"off"|"starting"|"none"|"paused"}   (a tablet also: "private",
+                                      its device setup is open)
     {"type": "frame", "kind": "thumb", "size": n} + WebP
 The state also says what the device offers ("platform", "features", see
 goldfish_classroom.py); a command it does not know changes nothing.

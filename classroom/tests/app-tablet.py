@@ -56,6 +56,8 @@ def activate(application):
         state["laptop_menu"] = app.menu_labels(window.devices[LAPTOP].tile.menu)
         state["devices_menu"] = app.menu_labels(window.controls.devices_menu)
         state["kiosk_mark"] = window.devices[TABLET].tile.kiosk_mark.get_visible()
+        state["live_text"] = window.live_state.get_label() if window.open else None
+        state["tile_control"] = window.devices[TABLET].tile.actions.lookup_action("control").get_enabled()
         state["sent"] = list(sent)
         sent.clear()
         print(f"STEP {name} {json.dumps(state)}", flush=True)
@@ -69,7 +71,11 @@ def activate(application):
         paintable = Gtk.WidgetPaintable.new(window)
         snapshot = Gtk.Snapshot()
         paintable.snapshot(snapshot, window.get_width(), window.get_height())
-        texture = window.get_native().get_renderer().render_texture(snapshot.to_node(), None)
+        node = snapshot.to_node()
+        if node is None:    # nothing drawn; the pictures are for people, not checked
+            print(f"no picture {name}: the window is not drawn", file=sys.stderr)
+            return
+        texture = window.get_native().get_renderer().render_texture(node, None)
         texture.save_to_png(f"{OUT}/{name}.png")
 
     def settle(seconds=1.2):
@@ -106,6 +112,22 @@ def activate(application):
         window.controls.dialog.force_close()
         yield from settle(0.5)
         report("all")
+        # Its device setup is open: said in the large view, and no Steuern.
+        tablet = window.devices[TABLET]
+        window.open_device(tablet, "control")
+        yield from settle()
+        report("control")
+        window.on_message({"type": "state", "name": TABLET, "picture": "private", "platform": "android",
+                           "features": ["lock", "control"]}, None)
+        yield from settle(0.5)
+        report("private")
+        shot("tablet-private")
+        window.on_message({"type": "state", "name": TABLET, "picture": "ok", "platform": "android",
+                           "features": ["lock", "control"]}, None)
+        yield from settle(0.5)
+        report("public")
+        window.navigation.pop()
+        yield from settle()
         # A tablet that offers less: the count leaves it out, the switch does not reach it.
         device = window.devices[TABLET]
         window.on_message({"type": "state", "name": TABLET, "picture": "ok", "platform": "android",

@@ -115,6 +115,9 @@ def state_text(device):
         return tr("Not reachable", "Nicht erreichbar")
     if device.connection == "connecting":
         return tr("Connecting …", "Verbindung wird aufgebaut …")
+    if device.picture == "private":     # a tablet; its picture is neutral then
+        return tr("Device setup is open: not shown and not controlled",
+                  "Geräte-Einrichtung ist offen: keine Ansicht, keine Steuerung")
     if device.picture == "off":
         return tr("Screen is off", "Bildschirm ist aus")
     if device.picture == "paused" and device.texture is not None:
@@ -124,6 +127,12 @@ def state_text(device):
     if device.picture == "starting" or device.texture is None:
         return tr("Getting the picture …", "Bild wird geholt …")
     return None
+
+
+def controllable(device):
+    """Not while the device is locked (the lock comes first) or its setup is open."""
+    return (device.connection == "connected" and device.offers("control") and not device.locked
+            and device.picture != "private")
 
 
 class Device:
@@ -624,9 +633,7 @@ class Tile(Gtk.FlowBoxChild):
         self.actions.lookup_action("lock").set_enabled(connected and device.offers("lock") and not device.locked)
         self.actions.lookup_action("unlock").set_enabled(connected and device.offers("lock") and device.locked)
         self.actions.lookup_action("view").set_enabled(True)
-        # No control while the device is locked: the lock comes first.
-        self.actions.lookup_action("control").set_enabled(connected and device.offers("control")
-                                                          and not device.locked)
+        self.actions.lookup_action("control").set_enabled(controllable(device))
         self.window.controls.update_tile(self)
 
 
@@ -1088,7 +1095,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         else:
             paintable = view.texture if view else device.texture
         self.live_picture.set_paintable(paintable)
-        text = state_text(device) if not view else None
+        text = state_text(device) if not view or device.picture == "private" else None
         if not text and not view and device.connection == "connected":
             text = tr("Opening the large view …", "Große Ansicht wird geöffnet …")
         self.live_state.set_label(text or "")
@@ -1097,10 +1104,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.live_lock.set_css_classes([] if device.locked else ["destructive-action"])
         self.live_lock.set_sensitive(device.connection == "connected")
         self.live_lock.set_visible(device.offers("lock"))
-        # No control while the device is locked.
         control = self.mode_toggle.get_toggle_by_name("control")
-        control.set_enabled(device.connection == "connected" and device.offers("control") and not device.locked)
-        if device.locked and self.mode_toggle.get_active_name() == "control":
+        control.set_enabled(controllable(device))
+        if (device.locked or device.picture == "private") and self.mode_toggle.get_active_name() == "control":
             self.mode_toggle.set_active_name("watch")
         if self.view and self.view.mode == "control":
             self.live_picture.set_cursor_from_name("default")
@@ -1109,7 +1115,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             self.live_picture.set_cursor_from_name(None)
 
     def open_device(self, device, mode="watch"):
-        if mode == "control" and (device.locked or device.connection != "connected" or not device.offers("control")):
+        if mode == "control" and not controllable(device):
             mode = "watch"
         if device.mark:
             device.mark = None
