@@ -129,7 +129,10 @@ class KioskWish:
         self.what, self.until, self.confirmed = what, until, False
 
 
-INSIST_SECONDS = 30   # within this time every app that runs has found a device that came back
+# Every running app finds a device about a second after it wakes, and hardly
+# anybody unlocks one by hand this soon: later the last thing that reached
+# the device counts.
+INSIST_SECONDS = 5
 MAX_ICONS = 500   # 16 KiB each
 
 

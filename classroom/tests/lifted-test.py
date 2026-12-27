@@ -96,6 +96,15 @@ class Lifted(unittest.TestCase):
         self.says(locked=False)   # and now somebody means it
         self.assertEqual(self.device.told, [{"cmd": "lock"}])
 
+    def test_unlocked_by_hand_a_little_later_stays_unlocked(self):
+        self.says(locked=True)
+        self.goes()
+        self.controls.set_room("locked", True)
+        self.comes(locked=True)
+        self.device.connected_at -= room.INSIST_SECONDS + 1
+        self.says(locked=False)
+        self.assertEqual(self.device.told, [])
+
     def test_restriction_ended_while_asleep(self):
         self.says(**self.MATHS)
         self.goes()
