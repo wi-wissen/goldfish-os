@@ -115,6 +115,20 @@ TABLET_ENTRIES = ((("Restrict apps …", "Apps einschränken …"), "kiosk-all")
 KIOSK_SECONDS = 4        # after that a tablet has said what it is restricted to
 
 
+def now():
+    """Seconds that go on while this computer sleeps."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+class KioskWish:
+    """A restriction this app has asked for: WHAT (kiosk_app.Dialog; None:
+    its end), until then (now()). confirmed: the device has said that it is
+    in force."""
+
+    def __init__(self, what, until):
+        self.what, self.until, self.confirmed = what, until, False
+
+
 def t(pair):
     return tr(*pair)
 
@@ -123,6 +137,7 @@ class RoomControls:
     def __init__(self, window):
         self.window = window
         self.flags = {}          # room -> {"locked": bool, block key: bool}: the switches
+        self.room_kiosk = {}     # room -> KioskWish, also for a device that comes later
         self.touched = set()     # rooms whose switches were used (no adopting any more)
         self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
         self.updating = False
@@ -139,8 +154,8 @@ class RoomControls:
                                ("clear-signs", lambda *_: self.clear_signs(self.room_devices())),
                                # Only for tablets (goldfish_classroom.ANDROID_FEATURES).
                                ("reset-all", lambda *_: self.reset(self.room_devices(), True)),
-                               ("kiosk-all", lambda *_: self.open_kiosk(self.room_devices())),
-                               ("kiosk-end-all", lambda *_: self.kiosk(self.room_devices(), None, 0))):
+                               ("kiosk-all", lambda *_: self.open_kiosk(self.room_devices(), True)),
+                               ("kiosk-end-all", lambda *_: self.kiosk(self.room_devices(), None, 0, True))):
             action = Gio.SimpleAction(name=name)
             action.connect("activate", callback)
             window.add_action(action)
@@ -445,6 +460,7 @@ class RoomControls:
         room's switch wants but the device has not (it was restarted, or
         joined the room)."""
         old_sign = device.sign
+        restricted = bool(kiosk_app.in_force(device))
         first = device.fresh   # the first state after connecting
         for key in BLOCK_KEYS:
             setattr(device, key, bool(header.get(key)))
@@ -453,6 +469,7 @@ class RoomControls:
         device.kiosk_addresses = gc.kiosk_addresses(header.get("kiosk_addresses"))
         device.kiosk_set, device.kiosk_home = gc.kiosk_name(header.get("kiosk_set")), header.get("kiosk_home") is True
         device.kiosk_offers = gc.kiosk_offers(header.get("kiosk_offers"))
+        self.note_kiosk(device, restricted, first)
         sign = header.get("sign") if header.get("sign") in signs.NAMES else ""
         if sign and not old_sign:
             age = header.get("sign_age", 0)
@@ -478,6 +495,8 @@ class RoomControls:
                     # Locked or blocked before this app saw it (the app was
                     # started again): it stays so after a restart, too.
                     device.want[key] = True
+            if self.restore_kiosk(device):
+                again.append(tr("apps restricted again", "Apps wieder eingeschränkt"))
             if again:
                 # A device back after an outage, locked and blocked again:
                 # always a desktop notification, also with the window in front.
@@ -641,11 +660,11 @@ class RoomControls:
         self.dialog = dialog
         dialog.present(self.window)
 
-    def open_kiosk(self, devices):
+    def open_kiosk(self, devices, everyone=False):
         """What stays, and for how long."""
         targets = [d for d in devices if d.connection == "connected" and d.offers("kiosk")]
         if targets:
-            self.kiosk_dialog = kiosk_app.Dialog(targets, self.kiosk)
+            self.kiosk_dialog = kiosk_app.Dialog(targets, lambda *chosen: self.kiosk(*chosen, everyone))
             self.kiosk_dialog.present(self.window)
 
     @staticmethod
@@ -661,8 +680,40 @@ class RoomControls:
             own["addresses"] = addresses
         return own if own["packages"] or addresses else None
 
-    def kiosk(self, devices, what, minutes):
-        """Leaves only WHAT (kiosk_app.Dialog) on DEVICES for MINUTES; None ends it."""
+    def note_kiosk(self, device, before, first):
+        """Lifted on the device, or by a colleague: then this app must not
+        put it back after a restart."""
+        if kiosk_app.in_force(device):
+            wish = self.room_kiosk.get(self.window.room)
+            if device.want_kiosk is None and wish:
+                device.want_kiosk = KioskWish(wish.what, wish.until)
+            elif device.want_kiosk is None:
+                # From before this app saw it. How long it still lasts, the device does not say.
+                what = {"home": True} if device.kiosk_home else {"set": device.kiosk_set} if device.kiosk_set else \
+                    {"packages": device.kiosk, "addresses": device.kiosk_addresses}
+                device.want_kiosk = KioskWish(what, now() + kiosk_app.DEFAULT * 60)
+            device.want_kiosk.confirmed = True
+        elif before and not first and device.want_kiosk and device.want_kiosk.confirmed:
+            device.want_kiosk = KioskWish(None, 0)
+
+    def restore_kiosk(self, device):
+        """After a restart, or for a device that comes later: the restriction
+        for the time that is left. True if it was sent."""
+        wish = device.want_kiosk or self.room_kiosk.get(self.window.room)
+        minutes = int((wish.until - now()) // 60) if wish else 0
+        if minutes < 1 or not wish.what or kiosk_app.in_force(device):
+            return False
+        own = self.kiosk_for(device, wish.what)
+        return bool(own) and self.send(device, {"cmd": "kiosk", **own, "minutes": minutes})
+
+    def kiosk(self, devices, what, minutes, everyone=False):
+        """Leaves only WHAT (kiosk_app.Dialog) on DEVICES for MINUTES; None
+        ends it. EVERYONE: the whole room, also a device that comes later."""
+        until = now() + minutes * 60
+        if everyone:
+            self.room_kiosk[self.window.room] = KioskWish(what, until)
+        for device in devices:
+            device.want_kiosk = KioskWish(what, until)
         if what is None:
             for device in devices:
                 if kiosk_app.in_force(device):

@@ -153,6 +153,7 @@ class Device:
         self.internet = self.webfilter = self.drives = self.localsend = self.storage = self.media = False
         self.webfilter_closed = 0
         self.want = {}
+        self.want_kiosk = None           # KioskWish (goldfish_classroom_room.py): the restriction to apps
         self.fresh = False
         self.sign = ""
         self.sign_at = 0.0
@@ -1632,7 +1633,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             elif words[:1] == ["switch"] and len(words) == 3 and words[1] in self.controls.switches:
                 self.controls.switches[words[1]].set_active(words[2] == "on")
             elif words[:1] == ["kiosk"] and len(words) == 2 and (words[1] == "all" or words[1] in self.devices):
-                self.controls.open_kiosk(self.controls.room_devices() if words[1] == "all" else [self.devices[words[1]]])
+                self.controls.open_kiosk(self.controls.room_devices() if words[1] == "all" else [self.devices[words[1]]], words[1] == "all")
             elif words[:1] == ["kiosk-start"]:
                 self.controls.kiosk_dialog.test_start(" ".join(words[1:]))
             elif words[:1] == ["tile-action"] and len(words) == 3 and words[1] in self.devices:

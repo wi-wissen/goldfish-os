@@ -43,6 +43,10 @@ tcheck tablet empty "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'set': 'Leer', '
     "a list of which the tablet has nothing: the teacher hears that it is not restricted"
 tcheck tablet kiosk "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'set': 'Klassenarbeit', 'minutes': 60}]] and s['kiosk_mark'] and s['kiosk_label'] == 'Klassenarbeit'" \
     "a list of the school, for all tablets, with its name on the tile ($out/tablet-in-kiosk.png)"
+tcheck tablet restarted "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'set': 'Klassenarbeit', 'minutes': 59}]] and any('Apps wieder eingeschränkt' in x for x in s['toasts'])" \
+    "after a restart it is restricted again, for the time that is left"
+tcheck tablet lifted "s['sent'] == []" \
+    "lifted by somebody else before the restart: it is not put back"
 tcheck tablet kioskend "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': []}]] and not d['r204-04']['restricted'] and not s['kiosk_mark'] and not s['kiosk_label']" \
     "Einschränkung beenden"
 tcheck tablet reset "s['sent'] == [['r204-04', {'cmd': 'reset'}]] and any('zurückgesetzt' in x for x in s['toasts'])" \

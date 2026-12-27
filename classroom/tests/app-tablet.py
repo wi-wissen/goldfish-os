@@ -85,6 +85,16 @@ def activate(application):
         while time.monotonic() - start < seconds:
             yield
 
+    def back(name):
+        """The tablet was restarted: the first state of a new connection, with nothing in force."""
+        sent.clear()
+        window.devices[TABLET].fresh = True
+        window.on_message({"type": "state", "name": TABLET, "picture": "ok", "platform": "android",
+                           "features": ["lock", "reset", "kiosk", "control"], "kiosk_apps": [{"package": "org.example.maths", "name": "Mathe"}],
+                           "kiosk_offers": {"home": True, "sets": ["Klassenarbeit", "Leer"]}}, None)
+        yield from settle(0.5)
+        report(name)
+
     def steps():
         yield from settle(4)
         report("start")
@@ -113,6 +123,19 @@ def activate(application):
         yield from settle()
         report("kiosk")
         shot("tablet-in-kiosk")
+        yield from back("restarted")
+        yield from settle(1.5)
+        # Lifted at the tablet or by a colleague while this app sees it, then a restart.
+        state = {"type": "state", "name": TABLET, "picture": "ok", "platform": "android", "features": ["lock", "reset", "kiosk", "control"],
+                 "kiosk_apps": [{"package": "org.example.maths", "name": "Mathe"}], "kiosk_offers": {"sets": ["Klassenarbeit"]}}
+        window.on_message(state, None)
+        yield from settle(0.5)
+        yield from back("lifted")
+        commands("kiosk all")
+        yield from settle()
+        commands("kiosk-start Klassenarbeit")
+        yield from settle()
+        sent.clear()
         commands(f"tile-action {TABLET} kiosk-end")
         yield from settle()
         report("kioskend")
