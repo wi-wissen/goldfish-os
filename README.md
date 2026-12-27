@@ -1432,8 +1432,8 @@ tablets", on them. The school server and the caches serve them too; the design i
   Guppy's own updates are loaded from the internet once. Nothing has to be set up. Only
   addresses the school's lists name are loaded, and a tablet checks package name and signer
   as if it had loaded the app itself. The web filter must let the cache through to
-  `f-droid.org`, `wi-wissen.github.io`, `github.com`, `release-assets.githubusercontent.com`
-  and the fixed addresses.
+  `f-droid.org`, `guppy.wi7.net`, `wi-wissen.github.io`, `github.com`,
+  `release-assets.githubusercontent.com` and the fixed addresses.
 - **Apps and kiosk:** with *Einstellungen verteilen* switched on, the tablets get
   `android.json` from the page *Tablets* of the app *Schulserver*, one file for the whole
   school.
