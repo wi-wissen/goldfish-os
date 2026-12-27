@@ -48,10 +48,16 @@ check(gc.kiosk_addresses(["https://anton.app/a?b=1", "https://anton.app/a?b=1", 
       "only addresses of websites, without a user name, each once")
 check(gc.kiosk_offers({"home": True, "sets": ["Klassenarbeit", " Klassenarbeit ", "", 5, "Rechnen"],
                        "pages": [{"address": "https://anton.app", "name": "ANTON"}, {"address": "https://b.example"}, {"name": "x"}, 7]})
-      == {"home": True, "sets": ["Klassenarbeit", "Rechnen"], "pages": {"https://anton.app": "ANTON", "https://b.example": "https://b.example"}},
+      == {"home": True, "sets": ["Klassenarbeit", "Rechnen"], "pages": {"https://anton.app": "ANTON", "https://b.example": "https://b.example"}, "icons": False},
       "what a tablet can be restricted to")
-nothing = {"home": False, "sets": [], "pages": {}}
+nothing = {"home": False, "sets": [], "pages": {}, "icons": False}
 check(all(gc.kiosk_offers(v) == nothing for v in (None, [], "x", {"home": 1, "sets": "abc", "pages": {}})), "a tablet that does not say it offers none of it")
+pixels = bytes(64 * 64 * 4)
+check(gc.kiosk_icon({"address": "https://anton.app"}, pixels) == ("https://anton.app", pixels) and gc.kiosk_icon({"package": "a.b"}, pixels) == ("a.b", pixels),
+      "the icon of a website and of an app")
+check(all(gc.kiosk_icon(*v) is None for v in (({"package": "a.b"}, None), ({"package": "a.b"}, pixels[1:]), ({"package": "a.b"}, pixels + b"x"),
+                                              ({"package": "../a"}, pixels), ({"address": "file:///x"}, pixels), ({}, pixels))),
+      "an icon of another size, or of nothing that can be chosen, does not count")
 check(len(gc.kiosk_offers({"sets": [f"s{i}" for i in range(999)]})["sets"]) == 100, "at most 100 sets")
 full = {"type": "state", "kiosk": [f"{'a' * 40}.b{i}" for i in range(60)], "kiosk_addresses": [f"https://{i}/{'x' * 280}" for i in range(40)],
         "kiosk_apps": [{"package": f"{'a' * 40}.b{i}", "name": "\u00e4" * 40} for i in range(60)],
@@ -95,6 +101,11 @@ check(passed_on({"cmd": "kiosk", "set": "Klassenarbeit", "minutes": 45}) == [{"c
 check(passed_on({"cmd": "kiosk", "set": "\n"}) == [] and passed_on({"cmd": "kiosk", "set": 5}) == [], "a broken name is not sent: it would end the kiosk")
 check(passed_on({"cmd": "kiosk", "packages": ["a.b"], "addresses": ["https://anton.app", "file:///x"], "minutes": 5})
       == [{"cmd": "kiosk", "packages": ["a.b"], "minutes": 5, "addresses": ["https://anton.app"]}], "websites beside the apps")
+check(passed_on({"cmd": "kiosk", "addresses": ["https://anton.app"], "minutes": 5})
+      == [{"cmd": "kiosk", "packages": [], "minutes": 5, "addresses": ["https://anton.app"]}], "a single website, without any app")
+check(passed_on({"cmd": "kiosk-icons", "packages": ["a.b", "../x"], "addresses": ["https://anton.app", "file:///x"], "evil": 1})
+      == [{"cmd": "kiosk-icons", "packages": ["a.b"], "addresses": ["https://anton.app"]}], "the question for icons, checked")
+check(passed_on({"cmd": "kiosk-icons", "packages": ["../x"]}) == [], "a question for no icon is not sent")
 check(passed_on({"cmd": "update"}) == [] and passed_on({"cmd": "format"}) == [], "other commands stay refused")
 check(passed_on({"cmd": "lock"}) == [{"cmd": "lock"}]
       and passed_on({"cmd": "internet", "on": True}) == [{"cmd": "internet", "on": True}]

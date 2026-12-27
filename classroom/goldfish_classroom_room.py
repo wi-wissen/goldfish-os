@@ -129,6 +129,9 @@ class KioskWish:
         self.what, self.until, self.confirmed = what, until, False
 
 
+MAX_ICONS = 500   # 16 KiB each
+
+
 def t(pair):
     return tr(*pair)
 
@@ -144,6 +147,8 @@ class RoomControls:
         self.webfilter = webfilter.clean(webfilter.DEFAULT)   # its settings, from the helper
         self.android = None      # whether the room has a device that offers reset or kiosk
         self.toasts = []         # the messages shown (for the test hook)
+        self.kiosk_dialog = None
+        self.kiosk_icons = {}    # package or address -> texture, as long as the app runs
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(window.get_display(), provider,
@@ -181,7 +186,7 @@ class RoomControls:
         return {"cmd": key, "on": on}
 
     # The feature a command belongs to where it is not the command itself.
-    FEATURE = {"unlock": "lock", "clear-sign": "sign"}
+    FEATURE = {"unlock": "lock", "clear-sign": "sign", "kiosk-icons": "kiosk"}
 
     def send(self, device, message):
         """Sends MESSAGE if the device is connected and offers what it is for."""
@@ -664,8 +669,29 @@ class RoomControls:
         """What stays, and for how long."""
         targets = [d for d in devices if d.connection == "connected" and d.offers("kiosk")]
         if targets:
-            self.kiosk_dialog = kiosk_app.Dialog(targets, lambda *chosen: self.kiosk(*chosen, everyone))
+            self.kiosk_dialog = kiosk_app.Dialog(targets, lambda *chosen: self.kiosk(*chosen, everyone), self.kiosk_icons)
             self.kiosk_dialog.present(self.window)
+            self.ask_icons(targets)
+
+    def ask_icons(self, devices):
+        """The icons this app does not know yet, each from one tablet that has it."""
+        asked = set(self.kiosk_icons)
+        for device in devices:
+            if not device.kiosk_offers["icons"]:
+                continue
+            wanted = {"packages": [key for key in device.kiosk_apps if key not in asked],
+                      "addresses": [key for key in device.kiosk_offers["pages"] if key not in asked]}
+            asked.update(*wanted.values())
+            if any(wanted.values()):
+                self.send(device, {"cmd": "kiosk-icons", **wanted})
+
+    def on_icon(self, header, payload):
+        icon = gc.kiosk_icon(header, payload)
+        # Only what the tablets offer; a tablet cannot fill the memory with others.
+        if icon and len(self.kiosk_icons) < MAX_ICONS and any(icon[0] in d.kiosk_apps or icon[0] in d.kiosk_offers["pages"] for d in self.window.devices.values()):
+            texture = self.kiosk_icons[icon[0]] = kiosk_app.icon_texture(icon[1])
+            if self.kiosk_dialog:
+                self.kiosk_dialog.add_icon(icon[0], texture)
 
     @staticmethod
     def kiosk_for(device, what):
@@ -759,7 +785,7 @@ def simulated_state(device):
                   "kiosk_apps": [{"package": "org.example.maths", "name": "Mathe"},
                                  {"package": "org.example.text", "name": "Textverarbeitung"}],
                   "kiosk_offers": {"home": True, "sets": ["Klassenarbeit", "Leer"],
-                                   "pages": [{"address": "https://anton.example", "name": "ANTON"}]}}
+                                   "icons": True, "pages": [{"address": "https://anton.example", "name": "ANTON"}]}}
     return {**tablet, "internet": True, "drives": device.seat in ("01", "02", "03", "04"),
             "localsend": device.seat in ("01", "02"), "webfilter": device.seat in ("05", "08", "10"),
             "storage": device.seat in ("02", "03", "07"), "media": device.seat in ("03", "08"),
@@ -783,6 +809,11 @@ def simulated_command(link, device, message):
         state[cmd] = bool(message.get("on"))
     elif cmd == "clear-sign":
         state["sign"] = ""
+    elif cmd == "kiosk-icons":
+        # The first app has none.
+        for kind, key in [("package", p) for p in message["packages"][1:]] + [("address", a) for a in message["addresses"]]:
+            link.on_message({"type": "icon", "name": device.name, kind: key}, bytes((245, 130, 31, 255)) * gc.ICON_SIZE ** 2)
+        return
     elif cmd == "kiosk":
         apps = message.get("packages", ["org.example.maths"])
         if message.get("set") == "Leer":   # a list of which nothing is installed

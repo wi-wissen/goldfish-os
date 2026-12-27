@@ -1383,6 +1383,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.features_changed(device)
             self.controls.on_state(device, header)
             self.shows.on_state(device, header)
+        elif kind == "icon":
+            self.controls.on_icon(header, payload)
+            return False
         elif kind == "frame" and payload:
             try:
                 texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload))
@@ -1571,7 +1574,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
             kiosk NAME|all              the dialog "Apps einschränken"
-            kiosk-start [home|LIST]     its button, with the start page, a list, or the first app and website
+            kiosk-start [home|LIST|ADDRESS]  its button, with the start page, a list, one website, or the first app and website
             tile-action NAME ACTION     an entry of NAME's tile menu without a state (reset, kiosk-end)
             switch KEY on|off           a switch of the menu "Geräte" (locked, internet, webfilter, drives, localsend, storage, media)
             sidebar on|off              the toggle of the pane "Alle Geräte"

@@ -37,6 +37,12 @@ tcheck tablet start "s['sidebar']['tablets'] and 'Alle Tablets zurücksetzen' in
     "the pane and the menu Geräte have entries for all tablets ($out/tablet-room.png)"
 tcheck tablet own "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': ['org.example.maths'], 'addresses': ['https://anton.example'], 'minutes': 60}]] and d['r204-04']['restricted'] == 'Mathe, ANTON' and s['kiosk_mark'] and not s['kiosk_label']" \
     "an own choice of an app and a website for 60 minutes, with a mark on its tile ($out/tablet-kiosk.png)"
+tcheck tablet own "s['kiosk_list'] == [['ANTON', True], ['Mathe', False], ['Textverarbeitung', True]] and s['asked'] == [['r204-04', {'cmd': 'kiosk-icons', 'packages': ['org.example.maths', 'org.example.text'], 'addresses': ['https://anton.example']}]]" \
+    "apps and websites in one list by name, with the icons the tablet has"
+tcheck tablet website "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': [], 'addresses': ['https://anton.example'], 'minutes': 60}]] and d['r204-04']['restricted'] == 'ANTON' and s['kiosk_mark']" \
+    "a single website and no app ($out/tablet-website.png)"
+tcheck tablet website "s['asked'] and all(x[1]['packages'] == ['org.example.maths'] and not x[1]['addresses'] for x in s['asked']) and s['kiosk_list'][0] == ['ANTON', True]" \
+    "an icon it knows is not asked for again"
 tcheck tablet home "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'home': True, 'minutes': 60}]] and s['kiosk_label'] == 'Nur Startseite'" \
     "only the start page"
 tcheck tablet empty "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'set': 'Leer', 'minutes': 60}]] and not s['kiosk_mark'] and any('Nicht eingeschränkt' in x and 'r204-04' in x for x in s['toasts'])" \

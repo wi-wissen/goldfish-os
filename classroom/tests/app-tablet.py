@@ -37,11 +37,13 @@ TABLET, LAPTOP = f"r204-{SEAT}", "r204-02"
 def activate(application):
     window = app.ClassroomWindow(application, 8)
     window.present()
-    sent = []
+    sent, asked = [], []
     command = window.link.command
 
     def recorded(device, message):
-        if message["cmd"] != "pictures":
+        if message["cmd"] == "kiosk-icons":
+            asked.append([device.name, message])
+        elif message["cmd"] != "pictures":
             sent.append([device.name, message])
         command(device, message)
 
@@ -60,7 +62,10 @@ def activate(application):
         state["kiosk_label"] = label.get_label() if label.get_visible() else ""
         state["live_text"] = window.live_state.get_label() if window.open else None
         state["tile_control"] = window.devices[TABLET].tile.actions.lookup_action("control").get_enabled()
-        state["sent"] = list(sent)
+        state["sent"], state["asked"] = list(sent), list(asked)
+        dialog = window.controls.kiosk_dialog
+        # In the order of the list: the name, and whether it has an icon.
+        state["kiosk_list"] = [[icon.get_text(), icon.get_custom_image() is not None] for icon in dialog.icons.values()] if dialog else []
         sent.clear()
         print(f"STEP {name} {json.dumps(state)}", flush=True)
 
@@ -107,11 +112,20 @@ def activate(application):
         commands("kiosk-start")
         yield from settle()
         report("own")
+        asked.clear()
         commands(f"kiosk {TABLET}")
         yield from settle()
         commands("kiosk-start home")
         yield from settle()
         report("home")
+        commands(f"kiosk {TABLET}")
+        yield from settle()
+        window.controls.kiosk_dialog.choices[-1][1].set_active(True)
+        yield from settle()
+        shot("tablet-website")
+        commands("kiosk-start https://anton.example")
+        yield from settle()
+        report("website")
         commands(f"kiosk {TABLET}")
         yield from settle()
         commands("kiosk-start Leer")

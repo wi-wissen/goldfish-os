@@ -5,17 +5,25 @@ the school's lists by its name, or single apps and websites. What can be
 chosen is what the tablets say ("kiosk_offers" and "kiosk_apps" of their
 state, goldfish_classroom.py); a tablet that does not have a chosen app gets
 the others. Goldfish OS cannot do this; its devices are not offered it.
+Apps and websites are in one list: for the teacher they are the same. Their
+icons come from the tablets (goldfish_classroom_room.py asks for them).
 """
 
 import sys
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 MINUTES = (15, 30, 45, 60, 90, 120)
 DEFAULT = 60
+
+
+def icon_texture(pixels):
+    """An icon of a tablet (gc.kiosk_icon())."""
+    return Gdk.MemoryTexture.new(gc.ICON_SIZE, gc.ICON_SIZE, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(pixels), gc.ICON_SIZE * 4)
 
 
 def home_name():
@@ -34,9 +42,10 @@ def in_force(device):
 
 class Dialog(Adw.Dialog):
     """START is called with the devices, what stays (the keys of the command
-    "kiosk") and the minutes."""
+    "kiosk") and the minutes. ICONS: what is known already, {package or
+    address: texture}; add_icon() adds one that comes later."""
 
-    def __init__(self, devices, start):
+    def __init__(self, devices, start, icons=None):
         super().__init__(title=tr("Restrict apps", "Apps einschränken"), content_width=440, content_height=560)
         self.devices, self.start = devices, start
         header = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
@@ -62,7 +71,7 @@ class Dialog(Adw.Dialog):
             self.add_choice(group, None, tr("Own choice", "Eigene Auswahl"), "")
             page.add(group)
 
-        # The own choice: the apps in the order of the tablets, then the websites.
+        # The own choice: apps and websites in one list, by name.
         names, pages = {}, {}
         for device in devices:
             for package, name in device.kiosk_apps.items():
@@ -72,16 +81,20 @@ class Dialog(Adw.Dialog):
         # In force already on all of them: chosen.
         active = set.intersection(*({*d.kiosk, *d.kiosk_addresses} for d in devices)) if devices else set()
         self.own = Adw.PreferencesGroup(title=tr("Own choice", "Eigene Auswahl") if self.choices
-                                        else tr("Only these apps", "Nur diese Apps"))
+                                        else tr("Only these apps and websites", "Nur diese Apps und Websites"))
         self.checks = {"packages": {}, "addresses": {}}
-        for kind, entries in (("packages", names), ("addresses", pages)):
-            for key, name in entries.items():
-                check = Gtk.CheckButton(valign=Gtk.Align.CENTER, active=key in active)
-                check.connect("toggled", lambda _c: self.update())
-                row = Adw.ActionRow(title=name, activatable_widget=check, use_markup=False)
-                row.add_prefix(check)
-                self.own.add(row)
-                self.checks[kind][key] = check
+        self.icons = {}
+        entries = [("packages", key, name) for key, name in names.items()] + [("addresses", key, name) for key, name in pages.items()]
+        for kind, key, name in sorted(entries, key=lambda entry: entry[2].casefold()):
+            check = Gtk.CheckButton(valign=Gtk.Align.CENTER, active=key in active)
+            check.connect("toggled", lambda _c: self.update())
+            row = Adw.ActionRow(title=name, activatable_widget=check, use_markup=False)
+            # Without an icon the first letter of the name.
+            self.icons[key] = Adw.Avatar(size=32, text=name, show_initials=True, custom_image=(icons or {}).get(key))
+            row.add_prefix(self.icons[key])
+            row.add_prefix(check)
+            self.own.add(row)
+            self.checks[kind][key] = check
         if not names and not pages:
             self.own.set_description(tr("The tablets offer no apps for this.", "Die Tablets bieten dafür keine Apps an."))
         page.add(self.own)
@@ -107,6 +120,10 @@ class Dialog(Adw.Dialog):
         group.add(row)
         self.choices.append((what, check))
 
+    def add_icon(self, key, texture):
+        if key in self.icons:
+            self.icons[key].set_custom_image(texture)
+
     def chosen(self):
         """The keys of the command, or None while nothing is chosen."""
         for what, check in self.choices:
@@ -125,12 +142,19 @@ class Dialog(Adw.Dialog):
         self.close()
 
     def test_start(self, title=""):
-        """TEST ONLY: chooses the start page ("home"), a list by its name, or
-        the first app and website ("") and starts."""
+        """TEST ONLY: chooses the start page ("home"), a list by its name, a
+        single website by its address, or the first app and website ("") and
+        starts."""
+        website = self.checks["addresses"].get(title)
+        if website:
+            for checks in self.checks.values():
+                for check in checks.values():
+                    check.set_active(check is website)
+            title = None
         for what, check in self.choices:
             if what == ({"home": True} if title == "home" else {"set": title} if title else None):
                 check.set_active(True)
-        if not title:
+        if title == "":
             for checks in self.checks.values():
                 for check in list(checks.values())[:1]:
                     check.set_active(True)
