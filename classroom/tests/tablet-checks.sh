@@ -1,0 +1,53 @@
+# shellcheck shell=bash disable=SC2015,SC2154 # sourced by in-container.sh: pass, fail, out, src
+# Tablets with Android in the app Klassenraum (app-tablet.py: made-up
+# devices, one of them a tablet) and what a device offers
+# (features-test.py). Sourced by in-container.sh after the other checks.
+
+echo "== what a device offers, reset and kiosk (features-test.py)"
+if python3 "$src/classroom/tests/features-test.py" > "$out/features-test.txt" 2>&1; then
+    grep "^PASS" "$out/features-test.txt"
+else
+    cat "$out/features-test.txt"; fail "features-test.py ($out/features-test.txt)"
+fi
+
+echo "== a tablet with Android in the room (app-tablet.py, about 20 seconds)"
+printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
+    "exec env LANG=de_DE.UTF-8 OUT=$out GOLDFISH_CLASSROOM_TEST_STATE=/tmp/app-state8.json python3 $src/classroom/tests/app-tablet.py \"\$1\"" \
+    > /tmp/app8.sh
+for run in tablet none; do
+    XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/1000} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0} timeout 60 unshare --uts sh /tmp/app8.sh "$run" \
+        > "$out/tablet-app-$run.txt" 2>> "$out/tablet-app.log" || true
+done
+tcheck() { # run step condition text (Python: s the state, d the devices, t the tablet's menu, l a laptop's)
+    if python3 -c "
+import json, sys
+line = next(line for line in open(sys.argv[1]) if line.startswith('STEP ' + sys.argv[2] + ' '))
+s = json.loads(line.split(' ', 2)[2]); d = s['devices']; t = s['tablet_menu']; l = s['laptop_menu']
+sys.exit(0 if ($3) else 1)" "$out/tablet-app-$1.txt" "$2" 2>> "$out/tablet-app.log"; then
+        pass "tablet: $4"
+    else
+        fail "tablet: $4 ($out/tablet-app-$1.txt, $out/tablet-app.log)"
+    fi
+}
+tcheck tablet start "'Ausschalten' not in t and 'Einschalten' not in t and {'Ansehen', 'Steuern', 'Sperren', 'Webfilter', 'Neu starten', 'Zurücksetzen', 'Kiosk …', 'Kiosk beenden'} <= set(t)" \
+    "its menu has Zurücksetzen and Kiosk, but no Ausschalten and Einschalten"
+tcheck tablet start "{'Ausschalten', 'Einschalten', 'Neu starten'} <= set(l) and not {'Zurücksetzen', 'Kiosk …'} & set(l)" \
+    "a laptop's menu is as before"
+tcheck tablet start "s['sidebar']['tablets'] and 'Alle Tablets zurücksetzen' in s['devices_menu']" \
+    "the pane and the menu Geräte have entries for all tablets ($out/tablet-room.png)"
+tcheck tablet kiosk "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': ['org.example.maths'], 'minutes': 60}]] and d['r204-04']['kiosk'] == ['org.example.maths'] and s['kiosk_mark']" \
+    "a kiosk with one app for 60 minutes, with a mark on its tile ($out/tablet-kiosk.png, $out/tablet-in-kiosk.png)"
+tcheck tablet kioskend "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': []}]] and not d['r204-04']['kiosk'] and not s['kiosk_mark']" \
+    "Kiosk beenden"
+tcheck tablet reset "s['sent'] == [['r204-04', {'cmd': 'reset'}]] and any('zurückgesetzt' in x for x in s['toasts'])" \
+    "Zurücksetzen after a question ($out/tablet-reset.png)"
+tcheck tablet all "s['sent'] == [['r204-04', {'cmd': 'reset'}]]" \
+    "Alle Tablets zurücksetzen reaches the tablet only"
+tcheck tablet less "s['sent'] and 'r204-04' not in [x[0] for x in s['sent']] and s['sidebar']['switches']['storage'] and not d['r204-04']['storage'] and t == ['Ansehen', '|', 'Sperren', 'Entsperren'] and not s['sidebar']['tablets']" \
+    "a device that offers only the lock: the rest is hidden and not sent"
+tcheck tablet view "s['view']['menu'] == [] and not s['view']['control_enabled']" \
+    "its large view offers neither Steuern nor more"
+tcheck tablet off "len(s['sent']) == 6 and 'r204-04' not in [x[0] for x in s['sent']]" \
+    "Alle Geräte ausschalten reaches the others only"
+tcheck none start "s['tablet_menu'] == s['laptop_menu'] and 'Ausschalten' in t and not s['sidebar']['tablets'] and 'Alle Tablets zurücksetzen' not in s['devices_menu']" \
+    "a room without tablets is as before"

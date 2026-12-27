@@ -48,6 +48,8 @@ to it:
     {"type": "state", "locked": bool,
      "picture": "ok"|"off"|"starting"|"none"|"paused"}
     {"type": "frame", "kind": "thumb", "size": n} + WebP
+The state also says what the device offers ("platform", "features", see
+goldfish_classroom.py); a command it does not know changes nothing.
 Switching off and restarting, the internet block, the drive lock and the
 signs ("Melden"): goldfish_classroom_controls.py.
 The capture agent sends an overview picture only when the screen changed;
@@ -507,7 +509,7 @@ class Daemon:
 
     def state(self):
         return {"type": "state", "locked": self.locked, "picture": self.picture, **self.controls.state(),
-                **self.shown.state()}
+                **self.shown.state(), "platform": gc.PLATFORM, "features": list(gc.FEATURES)}
 
     def broadcast_state(self):
         for viewer in list(self.viewers):

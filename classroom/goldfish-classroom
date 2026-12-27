@@ -153,6 +153,16 @@ class Device:
         # in on the device (None: not), what the device was told, what it reports.
         self.show = self.show_sent = None
         self.shown = ""
+        # What the device is and offers (goldfish_classroom.features()): the
+        # app hides the rest. The apps of its kiosk mode (Android): in
+        # force, and what can be chosen ({package: name}).
+        self.platform = gc.PLATFORM
+        self.features = gc.features({})
+        self.kiosk = []
+        self.kiosk_apps = {}
+
+    def offers(self, feature):
+        return feature in self.features
 
 
 # --- Finding the devices (Avahi over D-Bus) ---------------------------------------------
@@ -520,15 +530,8 @@ class Tile(Gtk.FlowBoxChild):
         caption.append(self.lock_icon)
         # The tile's menu, for this one device: looking, locking, then what
         # goldfish_classroom_room.py adds (blocks, sign, power).
+        # Filled again when the device says that it offers something else.
         menu = Gio.Menu()
-        looking = Gio.Menu()
-        looking.append(tr("View", "Ansehen"), "tile.view")
-        looking.append(tr("Control", "Steuern"), "tile.control")
-        menu.append_section(None, looking)
-        locking = Gio.Menu()
-        locking.append(tr("Lock", "Sperren"), "tile.lock")
-        locking.append(tr("Unlock", "Entsperren"), "tile.unlock")
-        menu.append_section(None, locking)
         self.menu = menu
         caption.append(Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu, css_classes=["flat"],
                                       tooltip_text=tr("More", "Mehr"), valign=Gtk.Align.CENTER))
@@ -544,7 +547,8 @@ class Tile(Gtk.FlowBoxChild):
             action.connect("activate", callback)
             self.actions.add_action(action)
         self.insert_action_group("tile", self.actions)
-        window.controls.extend_tile(self, menu, overlay, caption)
+        window.controls.extend_tile(self, overlay, caption)
+        self.fill_menu()
 
         self.popover = Gtk.PopoverMenu(menu_model=menu, has_arrow=False, halign=Gtk.Align.START)
         self.popover.set_parent(self)
@@ -563,6 +567,22 @@ class Tile(Gtk.FlowBoxChild):
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
         self.update()
+
+    def fill_menu(self):
+        """The entries of the menu that this device offers."""
+        device, menu = self.device, self.menu
+        menu.remove_all()
+        looking = Gio.Menu()
+        looking.append(tr("View", "Ansehen"), "tile.view")
+        if device.offers("control"):
+            looking.append(tr("Control", "Steuern"), "tile.control")
+        menu.append_section(None, looking)
+        if device.offers("lock"):
+            locking = Gio.Menu()
+            locking.append(tr("Lock", "Sperren"), "tile.lock")
+            locking.append(tr("Unlock", "Entsperren"), "tile.unlock")
+            menu.append_section(None, locking)
+        self.window.controls.add_device_sections(menu, device)
 
     def on_drag_prepare(self, _source, _x, _y):
         if not self.window.arranging:
@@ -601,11 +621,12 @@ class Tile(Gtk.FlowBoxChild):
         self.set_tooltip_text(tr("Seat {} · {}", "Platz {} · {}").format(device.seat or "?", device.name)
                               + (f" · {user}" if user else ""))
         connected = device.connection == "connected"
-        self.actions.lookup_action("lock").set_enabled(connected and not device.locked)
-        self.actions.lookup_action("unlock").set_enabled(connected and device.locked)
+        self.actions.lookup_action("lock").set_enabled(connected and device.offers("lock") and not device.locked)
+        self.actions.lookup_action("unlock").set_enabled(connected and device.offers("lock") and device.locked)
         self.actions.lookup_action("view").set_enabled(True)
         # No control while the device is locked: the lock comes first.
-        self.actions.lookup_action("control").set_enabled(connected and not device.locked)
+        self.actions.lookup_action("control").set_enabled(connected and device.offers("control")
+                                                          and not device.locked)
         self.window.controls.update_tile(self)
 
 
@@ -860,6 +881,14 @@ class ClassroomWindow(Adw.ApplicationWindow):
         if self.positions is None:
             self.flow.set_min_children_per_line(1 if compact else 2)
 
+    def features_changed(self, device):
+        """DEVICE said what it is and offers (its first state, as a rule)."""
+        device.tile.fill_menu()
+        if device is self.open:
+            self.view_menu.remove_all()
+            self.controls.add_device_sections(self.view_menu, device)
+        self.controls.sync_android()
+
     def update_header(self):
         """Words on the header's buttons, or icons with the words as
         tooltips while the window is narrow."""
@@ -1029,7 +1058,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.mode_toggle.connect("notify::active-name", self.on_mode)
         header.pack_start(self.mode_toggle)
         # This device's other actions, the same as in its tile's menu.
-        self.view_menu = self.controls.device_menu()
+        self.view_menu = self.controls.device_menu(device)
         self.view_menu_button = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=self.view_menu,
                                                tooltip_text=tr("More", "Mehr"))
         header.pack_end(self.view_menu_button)
@@ -1067,9 +1096,10 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.live_lock.set_label(tr("Unlock", "Entsperren") if device.locked else tr("Lock", "Sperren"))
         self.live_lock.set_css_classes([] if device.locked else ["destructive-action"])
         self.live_lock.set_sensitive(device.connection == "connected")
+        self.live_lock.set_visible(device.offers("lock"))
         # No control while the device is locked.
         control = self.mode_toggle.get_toggle_by_name("control")
-        control.set_enabled(device.connection == "connected" and not device.locked)
+        control.set_enabled(device.connection == "connected" and device.offers("control") and not device.locked)
         if device.locked and self.mode_toggle.get_active_name() == "control":
             self.mode_toggle.set_active_name("watch")
         if self.view and self.view.mode == "control":
@@ -1079,7 +1109,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
             self.live_picture.set_cursor_from_name(None)
 
     def open_device(self, device, mode="watch"):
-        if mode == "control" and (device.locked or device.connection != "connected"):
+        if mode == "control" and (device.locked or device.connection != "connected" or not device.offers("control")):
             mode = "watch"
         if device.mark:
             device.mark = None
@@ -1338,6 +1368,10 @@ class ClassroomWindow(Adw.ApplicationWindow):
             device.locked = bool(header.get("locked"))
             device.user = header.get("user") if isinstance(header.get("user"), str) else ""
             device.picture = header.get("picture", "none")
+            offered = (gc.features(header), "android" if header.get("platform") == "android" else gc.PLATFORM)
+            if offered != (device.features, device.platform):
+                device.features, device.platform = offered
+                self.features_changed(device)
             self.controls.on_state(device, header)
             self.shows.on_state(device, header)
         elif kind == "frame" and payload:
@@ -1527,6 +1561,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
             key NAME left|right|up|down Alt + arrow key on NAME's tile
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
+            kiosk NAME|all              the dialog "Kiosk"
+            kiosk-start                 its button, with the first app chosen
+            tile-action NAME ACTION     an entry of NAME's tile menu without a state (reset, kiosk-end)
             switch KEY on|off           a switch of the menu "Geräte" (locked, internet, webfilter, drives, localsend, storage, media)
             sidebar on|off              the toggle of the pane "Alle Geräte"
             tile NAME KEY on|off        a block in NAME's tile menu (internet, webfilter, drives, localsend, storage, media)
@@ -1586,6 +1623,12 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.reset_layout()
             elif words[:1] == ["switch"] and len(words) == 3 and words[1] in self.controls.switches:
                 self.controls.switches[words[1]].set_active(words[2] == "on")
+            elif words[:1] == ["kiosk"] and len(words) == 2 and (words[1] == "all" or words[1] in self.devices):
+                self.controls.open_kiosk(self.controls.room_devices() if words[1] == "all" else [self.devices[words[1]]])
+            elif words == ["kiosk-start"]:
+                self.controls.kiosk_dialog.test_start()
+            elif words[:1] == ["tile-action"] and len(words) == 3 and words[1] in self.devices:
+                self.devices[words[1]].tile.actions.activate_action(words[2], None)
             elif words == ["popdown"]:
                 for device in self.devices.values():
                     device.tile.popover.popdown()

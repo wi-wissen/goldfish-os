@@ -45,7 +45,7 @@ assert p.save_to_bufferv("jpeg", ["quality"], ["70"])[1][:2] == b"\xff\xd8"'
 
 # Power, internet block, drive lock, signs, Wake-on-LAN (stage 2).
 # "Bildschirm zeigen": goldfish_classroom_show*.py; the pane "Alle Geräte": goldfish_classroom_sidebar.py.
-for module in goldfish_classroom_controls goldfish_classroom_devices goldfish_classroom_layout goldfish_classroom_room goldfish_classroom_signs \
+for module in goldfish_classroom_controls goldfish_classroom_devices goldfish_classroom_kiosk_app goldfish_classroom_layout goldfish_classroom_room goldfish_classroom_signs \
     goldfish_classroom_wol goldfish_classroom_show goldfish_classroom_show_app goldfish_classroom_show_pupil \
     goldfish_classroom_sidebar goldfish_classroom_webfilter goldfish_classroom_webfilter_app \
     goldfish_classroom_webfilter_pupil; do

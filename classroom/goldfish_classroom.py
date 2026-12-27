@@ -20,6 +20,7 @@ the large view's own SSH connection: after its first line it carries RFB.
 
 import json
 import os
+import re
 
 # --- Paths -----------------------------------------------------------------------
 
@@ -119,6 +120,58 @@ def identity():
     if not os.path.exists(TEACHER_MARK) and os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
         return TEACHER_KEY, TEACHER_CERT
     return KEY, None
+
+
+# --- What a device offers -----------------------------------------------------------
+
+# Tablets with Android (https://github.com/wi-wissen/guppy) speak the same
+# protocol. A device says in its state what it is and what it offers:
+#     "platform": "goldfish"|"android", "features": ["lock", ...]
+# and the app hides what a device does not offer. A device that sends no
+# list (Goldfish OS before 27 Dec 2026) offers what Goldfish OS offers.
+FEATURES = ("lock", "internet", "webfilter", "drives", "localsend", "storage", "media", "reboot", "poweroff",
+            "wake", "sign", "show", "control")
+# What only the other platform has: {"cmd": "reset"} resets the device
+# without a restart; {"cmd": "kiosk", "packages": [...], "minutes": n} leaves
+# only these apps for n minutes (no packages: the end of it). Such a device
+# adds to its state "kiosk", the apps in force, and "kiosk_apps", what can be
+# chosen: [{"package": "org.example.app", "name": "Example"}].
+ANDROID_FEATURES = ("reset", "kiosk")
+PLATFORM = "goldfish"
+MAX_KIOSK_APPS = 60
+KIOSK_MINUTES = (1, 480)
+PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
+
+
+def features(state):
+    """What the device offers that sent STATE, as a frozenset."""
+    listed = state.get("features")
+    if not isinstance(listed, list):
+        return frozenset(FEATURES)
+    return frozenset(name for name in FEATURES + ANDROID_FEATURES if name in listed)
+
+
+def kiosk_packages(value):
+    """The valid Android app IDs of a list, each once."""
+    names = value[:MAX_KIOSK_APPS] if isinstance(value, list) else []
+    return list(dict.fromkeys(name for name in names
+                              if isinstance(name, str) and len(name) <= 223 and PACKAGE.fullmatch(name)))
+
+
+def kiosk_apps(value):
+    """The list "kiosk_apps" of a state as {package: name}."""
+    result = {}
+    for entry in value[:MAX_KIOSK_APPS] if isinstance(value, list) else []:
+        package = kiosk_packages([entry.get("package")]) if isinstance(entry, dict) else []
+        if package:
+            name = entry.get("name") if isinstance(entry.get("name"), str) else ""
+            result[package[0]] = "".join(ch for ch in name if ch.isprintable()).strip()[:40] or package[0]
+    return result
+
+
+def kiosk_minutes(value):
+    low, high = KIOSK_MINUTES
+    return max(low, min(high, value)) if isinstance(value, int) and not isinstance(value, bool) else 60
 
 
 # --- Messages --------------------------------------------------------------------
