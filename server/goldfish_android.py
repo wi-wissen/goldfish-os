@@ -182,6 +182,14 @@ def _website(c, path, url, seen):
     return key
 
 
+def _one_of_two(c, path, obj, key, first, second):
+    value = c.text(path, obj, key)
+    if value is not None and value not in (first, second):
+        c.add(path + (key,), f"\"{key}\" is \"{first}\" or \"{second}\", not \"{shown(value)}\".",
+              f"\"{key}\" ist \"{first}\" oder \"{second}\", nicht \"{shown(value)}\".")
+    return value
+
+
 def _web_app(c, path, app, seen):
     """The key of the address if it opens in the browser, else None."""
     if not c.is_type(path, app, dict):
@@ -199,11 +207,7 @@ def _web_app(c, path, app, seen):
                              "without https:// and without a path).",
                       f"\"{shown(host)}\" ist kein Name einer Website (zum Beispiel login.example.org, ohne "
                       "https:// und ohne Pfad).")
-    opens = c.text(path, app, "open")
-    if opens is not None and opens not in ("window", "browser"):
-        c.add(path + ("open",), f"\"open\" is \"window\" or \"browser\", not \"{shown(opens)}\".",
-              f"\"open\" ist \"window\" oder \"browser\", nicht \"{shown(opens)}\".")
-    return key if opens == "browser" else None
+    return key if _one_of_two(c, path, app, "open", "window", "browser") == "browser" else None
 
 
 def _kiosk(c, path, kiosk, in_browser):
@@ -253,7 +257,8 @@ def check(doc):
     if not c.is_type((), doc.data, dict):
         return c.problems
     c.version(doc.data)
-    c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode", "web_apps"))
+    c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode", "web_apps",
+                           "quick_settings"))
     seen = set()
     if "apps" in doc.data and c.is_type(("apps",), doc.data["apps"], list):
         for index, app in enumerate(doc.data["apps"]):
@@ -271,6 +276,7 @@ def check(doc):
                 _account(c, ("factory_reset_accounts", index), account, found)
     if "desktop_mode" in doc.data:
         c.is_type(("desktop_mode",), doc.data["desktop_mode"], bool)
+    _one_of_two(c, (), doc.data, "quick_settings", "closed", "open")
     return c.problems
 
 
