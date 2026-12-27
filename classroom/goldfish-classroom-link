@@ -302,9 +302,9 @@ def handle_locked(name, header, payload):
             if message["cmd"] == "webfilter" and "settings" in message:
                 checked["settings"] = webfilter.clean(message["settings"])
             if message["cmd"] == "kiosk":
-                checked["packages"] = gc.kiosk_packages(message.get("packages"))
-                checked["minutes"] = gc.kiosk_minutes(message.get("minutes"))
-            connections[name].send(checked)
+                checked = gc.kiosk_command(message)
+            if checked:
+                connections[name].send(checked)
     elif cmd == "view" and name in connections and header.get("mode") in gc.VIEW_MODES \
             and isinstance(header.get("id"), int):
         connection = connections[name]

@@ -7,6 +7,7 @@ failed."""
 
 import importlib.machinery
 import importlib.util
+import json
 import os
 import sys
 
@@ -39,6 +40,23 @@ check(gc.kiosk_apps([{"package": "a.b", "name": " Mathe\n"}, {"package": "a.c", 
       == {"a.b": "Mathe", "a.c": "a.c"}, "the apps to choose from, with clean names")
 check([gc.kiosk_minutes(v) for v in (45, 0, 10 ** 9, "5", None, True)] == [45, 1, 480, 60, 60, 60],
       "the minutes of a kiosk are 1 to 480, else 60")
+check([gc.kiosk_name(v) for v in (" Klassen\u202earbeit\n", "x" * 50, "\u200b", 5, None)] == ["Klassenarbeit", "x" * 40, "", "", ""],
+      "the name of a set has 40 visible characters at most")
+check(gc.kiosk_addresses(["https://anton.app/a?b=1", "https://anton.app/a?b=1", "HTTP://r204.example:8080", "https://a:b@evil.example/",
+                          "file:///sdcard/x", "javascript:alert(1)", "https://a.example/ x", "https://a.example\\@b", "https://", 5,
+                          "https://a.example/" + "x" * 300]) == ["https://anton.app/a?b=1", "HTTP://r204.example:8080"],
+      "only addresses of websites, without a user name, each once")
+check(gc.kiosk_offers({"home": True, "sets": ["Klassenarbeit", " Klassenarbeit ", "", 5, "Rechnen"],
+                       "pages": [{"address": "https://anton.app", "name": "ANTON"}, {"address": "https://b.example"}, {"name": "x"}, 7]})
+      == {"home": True, "sets": ["Klassenarbeit", "Rechnen"], "pages": {"https://anton.app": "ANTON", "https://b.example": "https://b.example"}},
+      "what a tablet can be restricted to")
+nothing = {"home": False, "sets": [], "pages": {}}
+check(all(gc.kiosk_offers(v) == nothing for v in (None, [], "x", {"home": 1, "sets": "abc", "pages": {}})), "a tablet that does not say it offers none of it")
+check(len(gc.kiosk_offers({"sets": [f"s{i}" for i in range(999)]})["sets"]) == 20, "at most 20 sets")
+full = {"type": "state", "kiosk": [f"{'a' * 40}.b{i}" for i in range(60)], "kiosk_addresses": [f"https://{i}/{'x' * 280}" for i in range(40)],
+        "kiosk_apps": [{"package": f"{'a' * 40}.b{i}", "name": "\u00e4" * 40} for i in range(60)],
+        "kiosk_offers": {"home": True, "sets": ["\u00e4" * 40] * 20, "pages": [{"address": f"https://{i}/{'x' * 280}", "name": "\u00e4" * 40} for i in range(40)]}}
+check(len(json.dumps(full)) < gc.MAX_HEADER, f"all of it fits into one message ({len(json.dumps(full))} bytes)")
 
 # --- The root helper --------------------------------------------------------------------
 
@@ -69,6 +87,13 @@ check(passed_on({"cmd": "reset", "evil": 1}) == [{"cmd": "reset"}], "the helper 
 check(passed_on({"cmd": "kiosk", "packages": ["org.example.app", "../x"], "minutes": 45, "evil": 1})
       == [{"cmd": "kiosk", "packages": ["org.example.app"], "minutes": 45}], "the helper passes a kiosk on, checked")
 check(passed_on({"cmd": "kiosk"}) == [{"cmd": "kiosk", "packages": [], "minutes": 60}], "a kiosk without apps ends it")
+check(passed_on({"cmd": "kiosk", "home": True, "packages": ["a.b"], "minutes": 45, "evil": 1}) == [{"cmd": "kiosk", "home": True, "minutes": 45}],
+      "only the start page")
+check(passed_on({"cmd": "kiosk", "set": "Klassenarbeit", "minutes": 45}) == [{"cmd": "kiosk", "set": "Klassenarbeit", "minutes": 45}],
+      "a set of the school, by its name")
+check(passed_on({"cmd": "kiosk", "set": "\n"}) == [] and passed_on({"cmd": "kiosk", "set": 5}) == [], "a broken name is not sent: it would end the kiosk")
+check(passed_on({"cmd": "kiosk", "packages": ["a.b"], "addresses": ["https://anton.app", "file:///x"], "minutes": 5})
+      == [{"cmd": "kiosk", "packages": ["a.b"], "minutes": 5, "addresses": ["https://anton.app"]}], "websites beside the apps")
 check(passed_on({"cmd": "update"}) == [] and passed_on({"cmd": "format"}) == [], "other commands stay refused")
 check(passed_on({"cmd": "lock"}) == [{"cmd": "lock"}]
       and passed_on({"cmd": "internet", "on": True}) == [{"cmd": "internet", "on": True}]

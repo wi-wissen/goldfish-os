@@ -29,16 +29,22 @@ sys.exit(0 if ($3) else 1)" "$out/tablet-app-$1.txt" "$2" 2>> "$out/tablet-app.l
         fail "tablet: $4 ($out/tablet-app-$1.txt, $out/tablet-app.log)"
     fi
 }
-tcheck tablet start "'Ausschalten' not in t and 'Einschalten' not in t and {'Ansehen', 'Steuern', 'Sperren', 'Webfilter', 'Neu starten', 'Zurücksetzen', 'Kiosk …', 'Kiosk beenden'} <= set(t)" \
-    "its menu has Zurücksetzen and Kiosk, but no Ausschalten and Einschalten"
-tcheck tablet start "{'Ausschalten', 'Einschalten', 'Neu starten'} <= set(l) and not {'Zurücksetzen', 'Kiosk …'} & set(l)" \
+tcheck tablet start "'Ausschalten' not in t and 'Einschalten' not in t and {'Ansehen', 'Steuern', 'Sperren', 'Webfilter', 'Neu starten', 'Zurücksetzen', 'Apps einschränken …', 'Einschränkung beenden'} <= set(t)" \
+    "its menu has Zurücksetzen and Apps einschränken, but no Ausschalten and Einschalten"
+tcheck tablet start "{'Ausschalten', 'Einschalten', 'Neu starten'} <= set(l) and not {'Zurücksetzen', 'Apps einschränken …'} & set(l)" \
     "a laptop's menu is as before"
 tcheck tablet start "s['sidebar']['tablets'] and 'Alle Tablets zurücksetzen' in s['devices_menu']" \
     "the pane and the menu Geräte have entries for all tablets ($out/tablet-room.png)"
-tcheck tablet kiosk "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': ['org.example.maths'], 'minutes': 60}]] and d['r204-04']['kiosk'] == ['org.example.maths'] and s['kiosk_mark']" \
-    "a kiosk with one app for 60 minutes, with a mark on its tile ($out/tablet-kiosk.png, $out/tablet-in-kiosk.png)"
-tcheck tablet kioskend "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': []}]] and not d['r204-04']['kiosk'] and not s['kiosk_mark']" \
-    "Kiosk beenden"
+tcheck tablet own "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': ['org.example.maths'], 'addresses': ['https://anton.example'], 'minutes': 60}]] and d['r204-04']['restricted'] == 'Mathe, ANTON' and s['kiosk_mark'] and not s['kiosk_label']" \
+    "an own choice of an app and a website for 60 minutes, with a mark on its tile ($out/tablet-kiosk.png)"
+tcheck tablet home "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'home': True, 'minutes': 60}]] and s['kiosk_label'] == 'Nur Startseite'" \
+    "only the start page"
+tcheck tablet empty "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'set': 'Leer', 'minutes': 60}]] and not s['kiosk_mark'] and any('Nicht eingeschränkt' in x and 'r204-04' in x for x in s['toasts'])" \
+    "a list of which the tablet has nothing: the teacher hears that it is not restricted"
+tcheck tablet kiosk "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'set': 'Klassenarbeit', 'minutes': 60}]] and s['kiosk_mark'] and s['kiosk_label'] == 'Klassenarbeit'" \
+    "a list of the school, for all tablets, with its name on the tile ($out/tablet-in-kiosk.png)"
+tcheck tablet kioskend "s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': []}]] and not d['r204-04']['restricted'] and not s['kiosk_mark'] and not s['kiosk_label']" \
+    "Einschränkung beenden"
 tcheck tablet reset "s['sent'] == [['r204-04', {'cmd': 'reset'}]] and any('zurückgesetzt' in x for x in s['toasts'])" \
     "Zurücksetzen after a question ($out/tablet-reset.png)"
 tcheck tablet all "s['sent'] == [['r204-04', {'cmd': 'reset'}]]" \

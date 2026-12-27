@@ -163,12 +163,14 @@ class Device:
         self.show = self.show_sent = None
         self.shown = ""
         # What the device is and offers (goldfish_classroom.features()): the
-        # app hides the rest. The apps of its kiosk mode (Android): in
-        # force, and what can be chosen ({package: name}).
+        # app hides the rest. What a tablet with Android is restricted to,
+        # and what can be chosen ({package: name}, gc.kiosk_offers()).
         self.platform = gc.PLATFORM
         self.features = gc.features({})
         self.kiosk = []
         self.kiosk_apps = {}
+        self.kiosk_addresses, self.kiosk_set, self.kiosk_home = [], "", False
+        self.kiosk_offers = gc.kiosk_offers(None)
 
     def offers(self, feature):
         return feature in self.features
@@ -1567,8 +1569,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
             key NAME left|right|up|down Alt + arrow key on NAME's tile
             cols N                      the number of columns while arranging
             reset                       the button "By seat number"
-            kiosk NAME|all              the dialog "Kiosk"
-            kiosk-start                 its button, with the first app chosen
+            kiosk NAME|all              the dialog "Apps einschränken"
+            kiosk-start [home|LIST]     its button, with the start page, a list, or the first app and website
             tile-action NAME ACTION     an entry of NAME's tile menu without a state (reset, kiosk-end)
             switch KEY on|off           a switch of the menu "Geräte" (locked, internet, webfilter, drives, localsend, storage, media)
             sidebar on|off              the toggle of the pane "Alle Geräte"
@@ -1631,8 +1633,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.controls.switches[words[1]].set_active(words[2] == "on")
             elif words[:1] == ["kiosk"] and len(words) == 2 and (words[1] == "all" or words[1] in self.devices):
                 self.controls.open_kiosk(self.controls.room_devices() if words[1] == "all" else [self.devices[words[1]]])
-            elif words == ["kiosk-start"]:
-                self.controls.kiosk_dialog.test_start()
+            elif words[:1] == ["kiosk-start"]:
+                self.controls.kiosk_dialog.test_start(" ".join(words[1:]))
             elif words[:1] == ["tile-action"] and len(words) == 3 and words[1] in self.devices:
                 self.devices[words[1]].tile.actions.activate_action(words[2], None)
             elif words == ["popdown"]:

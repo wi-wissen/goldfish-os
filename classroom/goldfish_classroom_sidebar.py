@@ -13,7 +13,7 @@ switched on.
                      the screen is shown only Zeigen beenden
     Meldungen        Alle Meldungen entfernen
     Gerätesteuerung  Alle Geräte einschalten, neu starten, ausschalten
-    Tablets          Kiosk, Kiosk beenden, Alle Tablets zurücksetzen (only
+    Tablets          Apps einschränken, Einschränkung beenden, Alle Tablets zurücksetzen (only
                      while the room has a tablet with Android)
 
 The header's toggle button shows and hides the pane. While it is hidden,

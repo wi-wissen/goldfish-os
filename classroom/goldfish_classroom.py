@@ -136,11 +136,22 @@ FEATURES = ("lock", "internet", "webfilter", "drives", "localsend", "storage", "
 # only these apps for n minutes (no packages: the end of it). Such a device
 # adds to its state "kiosk", the apps in force, and "kiosk_apps", what can be
 # chosen: [{"package": "org.example.app", "name": "Example"}].
+# A tablet may offer more to restrict it to: "kiosk_offers": {"home": true (what
+# the school has put on the start page), "sets": ["Klassenarbeit", ...] (the
+# school's lists, by name; what is in them only the tablet knows), "pages":
+# [{"address": "https://...", "name": "..."}]}. Then the command takes "home":
+# true or "set": "Klassenarbeit" instead of packages, or "addresses" beside
+# them, and the state says "kiosk_home", "kiosk_set" and "kiosk_addresses". A
+# tablet without "kiosk_offers" would take home or set for the end of it.
 ANDROID_FEATURES = ("reset", "kiosk")
 PLATFORM = "goldfish"
 MAX_KIOSK_APPS = 60
+MAX_KIOSK_SETS = 20
+MAX_KIOSK_PAGES = 40    # with their addresses they must fit into MAX_HEADER beside the apps
+MAX_ADDRESS = 300
 KIOSK_MINUTES = (1, 480)
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
+ADDRESS = re.compile(r"https?://[^/?#@\s\\]+([/?#]\S*)?", re.IGNORECASE)
 
 
 def features(state):
@@ -158,14 +169,52 @@ def kiosk_packages(value):
                               if isinstance(name, str) and len(name) <= 223 and PACKAGE.fullmatch(name)))
 
 
+def kiosk_name(value):
+    """A name of at most 40 characters without anything invisible, or ""."""
+    return "".join(ch for ch in value[:200] if ch.isprintable()).strip()[:40].strip() if isinstance(value, str) else ""
+
+
+def kiosk_addresses(value):
+    """The valid addresses of websites of a list, each once."""
+    listed = value[:MAX_KIOSK_PAGES] if isinstance(value, list) else []
+    return list(dict.fromkeys(entry for entry in listed if isinstance(entry, str) and len(entry) <= MAX_ADDRESS
+                              and entry.isprintable() and ADDRESS.fullmatch(entry)))
+
+
+def kiosk_offers(value):
+    """"kiosk_offers" of a state as {"home": bool, "sets": [name], "pages": {address: name}}."""
+    value = value if isinstance(value, dict) else {}
+    sets, pages = value.get("sets"), {}
+    listed = value.get("pages")
+    for entry in listed[:MAX_KIOSK_PAGES] if isinstance(listed, list) else []:
+        address = kiosk_addresses([entry.get("address")]) if isinstance(entry, dict) else []
+        if address:
+            pages[address[0]] = kiosk_name(entry.get("name")) or address[0]
+    names = [kiosk_name(name) for name in sets[:MAX_KIOSK_SETS]] if isinstance(sets, list) else []
+    return {"home": value.get("home") is True, "sets": list(dict.fromkeys(filter(None, names))), "pages": pages}
+
+
+def kiosk_command(message):
+    """The command "kiosk" with valid values only. Whoever asks for the start
+    page or a set gets just that; a broken name must not become the end."""
+    minutes = kiosk_minutes(message.get("minutes"))
+    if message.get("home") is True:
+        return {"cmd": "kiosk", "home": True, "minutes": minutes}
+    if "set" in message:
+        name = kiosk_name(message["set"])
+        return {"cmd": "kiosk", "set": name, "minutes": minutes} if name else None
+    command = {"cmd": "kiosk", "packages": kiosk_packages(message.get("packages")), "minutes": minutes}
+    addresses = kiosk_addresses(message.get("addresses"))
+    return {**command, "addresses": addresses} if addresses else command
+
+
 def kiosk_apps(value):
     """The list "kiosk_apps" of a state as {package: name}."""
     result = {}
     for entry in value[:MAX_KIOSK_APPS] if isinstance(value, list) else []:
         package = kiosk_packages([entry.get("package")]) if isinstance(entry, dict) else []
         if package:
-            name = entry.get("name") if isinstance(entry.get("name"), str) else ""
-            result[package[0]] = "".join(ch for ch in name if ch.isprintable()).strip()[:40] or package[0]
+            result[package[0]] = kiosk_name(entry.get("name")) or package[0]
     return result
 
 
