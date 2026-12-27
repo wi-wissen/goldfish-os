@@ -34,6 +34,7 @@ class Device:
             setattr(self, key, False)
         self.want_kiosk, self.kiosk, self.kiosk_addresses, self.kiosk_set, self.kiosk_home = None, [], [], "", False
         self.kiosk_apps, self.kiosk_offers = {}, gc.kiosk_offers(None)
+        self.incomplete = gc.incomplete(None)
 
     def offers(self, _feature):
         return True
