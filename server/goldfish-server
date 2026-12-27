@@ -131,14 +131,10 @@ def ensure_certificate():
     os.makedirs(gs.TLS_DIR, mode=0o700, exist_ok=True)
     os.chmod(gs.TLS_DIR, 0o700)
     if not (os.path.exists(gs.CERT) and os.path.exists(gs.KEY)):
-        old = os.umask(0o077)
-        try:
-            subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-                            "-nodes", "-days", "36500", "-subj", f"/CN={socket.gethostname()} (Goldfish OS server)",
-                            "-keyout", gs.KEY + ".new", "-out", gs.CERT + ".new"],
-                           check=True, capture_output=True)
-        finally:
-            os.umask(old)
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                        "-nodes", "-days", "36500", "-subj", f"/CN={socket.gethostname()} (Goldfish OS server)",
+                        "-keyout", gs.KEY + ".new", "-out", gs.CERT + ".new"],
+                       check=True, capture_output=True, umask=0o077)
         os.replace(gs.KEY + ".new", gs.KEY)
         os.replace(gs.CERT + ".new", gs.CERT)
         log("Created the server certificate.")

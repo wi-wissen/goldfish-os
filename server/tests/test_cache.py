@@ -55,6 +55,21 @@ class CertificateTest(unittest.TestCase):
         self.assertEqual(os.stat(gc.CACHE_KEY).st_mode & 0o777, 0o600)
         self.assertEqual(os.stat(self.dir).st_mode & 0o777, 0o700)
 
+    def test_other_threads_make_folders_as_usual_meanwhile(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        modes, run = [], subprocess.run
+
+        def openssl(*args, **more):
+            folder = tempfile.mkdtemp(dir=self.dir) + "/of-another-thread"
+            os.mkdir(folder, 0o755)
+            modes.append(os.stat(folder).st_mode & 0o777)
+            return run(*args, **more)
+
+        with mock.patch.object(gc.subprocess, "run", openssl):
+            gc.ensure_cache_certificate()
+        self.assertEqual(modes, [0o755, 0o755])
+        self.assertEqual(os.stat(gc.CACHE_KEY).st_mode & 0o777, 0o600)
+
     def test_new_names_new_certificate_same_key(self):
         gc.ensure_cache_certificate()
         key = open(gc.CACHE_KEY).read()

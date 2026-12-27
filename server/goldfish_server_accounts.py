@@ -64,6 +64,7 @@ import secrets
 import socket
 import struct
 import subprocess
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -501,18 +502,15 @@ class AccountService:
 
     def serve_admin(self):
         os.makedirs(os.path.dirname(ADMIN_SOCKET), mode=0o755, exist_ok=True)
-        try:
-            os.remove(ADMIN_SOCKET)
-        except FileNotFoundError:
-            pass
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        old = os.umask(0o177)
-        try:
-            server.bind(ADMIN_SOCKET)
-        finally:
-            os.umask(old)
-        os.chmod(ADMIN_SOCKET, 0o600)
-        server.listen(8)
+        # Closed to everybody else from the first moment, by the folder it is made in. Not by the umask: that belongs to
+        # the whole process, and the folders the cache makes at the same time would get no right to be entered.
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(ADMIN_SOCKET)) as private:
+            new = os.path.join(private, "s")
+            server.bind(new)
+            os.chmod(new, 0o600)
+            server.listen(8)
+            os.replace(new, ADMIN_SOCKET)
         while True:
             connection, _ = server.accept()
             threading.Thread(target=self.admin_connection, args=(connection,), daemon=True).start()
