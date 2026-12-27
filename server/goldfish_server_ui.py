@@ -1299,8 +1299,11 @@ class TabletsPage(Page):
             texts = ["1 App" if count == 1 else f"{count} Apps"]
             if item["kiosk"]:
                 texts.append("Kiosk: " + ", ".join(item["kiosk"]))
-            row = Adw.ActionRow(title=self.room_title(item["room"]), subtitle=GLib.markup_escape_text(" · ".join(texts)),
-                                subtitle_lines=2)
+            text = " · ".join(texts)
+            if item["unsigned"]:
+                text += ("\nOhne „signer“, die erste Installation braucht Internet: " + ", ".join(item["unsigned"]))
+            row = Adw.ActionRow(title=self.room_title(item["room"]), subtitle=GLib.markup_escape_text(text),
+                                subtitle_lines=4)
             row.add_suffix(self.button("document-save-symbolic", "Speichern unter …", lambda r=item["room"]: self.export(r)))
             row.add_suffix(self.button("user-trash-symbolic", "Entfernen", lambda r=item["room"]: self.remove_file(r)))
             files.add(row)
@@ -1308,7 +1311,8 @@ class TabletsPage(Page):
             files.add(Adw.ActionRow(title="Noch keine Datei", subtitle="Die Tablets behalten die Apps ihrer Einrichtung."))
         self.page.add(files)
         apps = Adw.PreferencesGroup(title="Eigene Apps", description="APKs, die es weder bei F-Droid noch unter einer "
-                                    "festen Adresse gibt. In der Liste steht bei ihnen die Quelle „server“.")
+                                    "festen Adresse gibt. Die Schule braucht die Erlaubnis des Herausgebers, "
+                                    "sie zu verteilen.")
         apps.set_header_suffix(self.button("list-add-symbolic", "APK hinzufügen", self.choose_apk, flat=False))
         for app in self.data["apps"]:
             texts = [f"Version {app['version_name'] or app['version_code']}", size_text(app["size"])]
@@ -1366,9 +1370,10 @@ class TabletsPage(Page):
         dialog.add_response("ok", "OK")
         dialog.present(self.window)
 
-    def pick(self, title, name, pattern, chosen):
+    def pick(self, title, name, patterns, chosen):
         kind = Gtk.FileFilter(name=name)
-        kind.add_pattern(pattern)
+        for pattern in patterns:
+            kind.add_pattern(pattern)
         dialog = Gtk.FileDialog(title=title, default_filter=kind)
 
         def done(dialog, result):
@@ -1381,7 +1386,7 @@ class TabletsPage(Page):
         dialog.open(self.window, None, done)
 
     def choose_file(self):
-        self.pick("android.json wählen", "android.json", "*.json", self.take_file)
+        self.pick("android.json wählen", "android.json", ("*.json",), self.take_file)
 
     def take_file(self, path):
         try:
@@ -1420,7 +1425,8 @@ class TabletsPage(Page):
                      lambda: self.ask({"command": "tablets_put", "room": room, "text": None}, self.finished("Entfernt.")))
 
     def choose_apk(self):
-        self.pick("APK wählen", "Android-Apps", "*.apk", self.take_apk)
+        # The files with several parts are refused, but with a reason.
+        self.pick("APK wählen", "Android-Apps", ("*.apk", "*.apks", "*.xapk", "*.apkm"), self.take_apk)
 
     def take_apk(self, path):
         checking = Adw.Toast(title="Die APK wird geprüft …", timeout=0)

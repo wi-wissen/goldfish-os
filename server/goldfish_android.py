@@ -472,6 +472,19 @@ def _manifest(data):
     raise ValueError("no manifest")
 
 
+def _refuse_bundle(path):
+    """.apks, .xapk and .apkm are ZIP files with the parts of one app. Their
+    parts would have to be chosen for each tablet and checked together:
+    they are not taken."""
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+    if "AndroidManifest.xml" not in names and any(name.lower().endswith(".apk") for name in names):
+        raise ApkError("This file holds an app in several parts (.apks, .xapk). The school server needs one complete "
+                       "APK; ask the publisher for it.",
+                       "Diese Datei enthält eine App in mehreren Teilen (.apks, .xapk). Der Schulserver braucht eine "
+                       "vollständige APK; danach den Herausgeber fragen.")
+
+
 def read_apk(path):
     """{"package", "version_code", "version_name", "signers", "size",
     "sha256"} of an APK. Raises ApkError."""
@@ -479,6 +492,7 @@ def read_apk(path):
         size = os.path.getsize(path)
         if size > APK_MAX:
             raise ApkError("The APK is larger than 1 GiB.", "Die APK ist größer als 1 GiB.")
+        _refuse_bundle(path)
         with open(path, "rb") as f:
             signers = _signers(f, size)
         with zipfile.ZipFile(path) as apk:
@@ -598,7 +612,8 @@ class Admin:
     (goldfish-server-admin):
 
         {"command": "tablets_status"}
-            -> {"files": [{"room", "apps": [PACKAGE], "kiosk": [PACKAGE]}],
+            -> {"files": [{"room", "apps": [PACKAGE], "kiosk": [PACKAGE],
+                "unsigned": [PACKAGE] (F-Droid, without "signer")}],
                 "apps": [facts with "listed"], "distribute"}
         {"command": "tablets_put", "room", "text" | null}
         {"command": "tablets_get", "room"}      -> {"text"}
@@ -638,6 +653,7 @@ class Admin:
         def row(room, data):
             kiosk = data.get("kiosk") or {}
             return {"room": room, "apps": [a["package"] for a in data.get("apps", [])],
+                    "unsigned": [a["package"] for a in data.get("apps", []) if "signer" not in a],
                     "kiosk": kiosk.get("packages", []) if kiosk.get("enabled") else []}
         names = {a["package"] for a in listed(store) if a["source"] == "server"}
         files = ([row("", store["all"])] if store["all"] is not None else []) + \

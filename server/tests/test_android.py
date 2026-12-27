@@ -110,6 +110,18 @@ class ApkTest(unittest.TestCase):
             with self.assertRaisesRegex(ga.ApkError, text):
                 ga.read_apk(os.path.join(APKS, name))
 
+    def test_refuses_an_app_in_parts(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as directory:
+            for name, manifest in (("a.apks", "toc.pb"), ("a.xapk", "manifest.json")):
+                path = os.path.join(directory, name)
+                with zipfile.ZipFile(path, "w") as bundle:
+                    bundle.write(APKS + "/app-1.apk", "base.apk")
+                    bundle.write(APKS + "/app-split.apk", "config.de.apk")
+                    bundle.writestr(manifest, "{}")
+                with self.assertRaisesRegex(ga.ApkError, "several parts"):
+                    ga.read_apk(path)
+
     def test_every_damaged_byte(self):
         with open(APKS + "/app-1.apk", "rb") as f:
             good = f.read()
@@ -221,7 +233,8 @@ class StoreTest(unittest.TestCase):
             self.assertIn("Zeile 1", ask("put", room="", text='{"version": 2}')["error"])
             self.assertEqual(ask("get", room=""), {"error": "Keine Datei vorhanden."})
             self.assertIn("nicht gültig", ask("put", room="../x", text='{"version": 1}')["error"])
-            self.assertEqual(ask("put", room="R12", text='{"version": 1, "kiosk": {"enabled": true, "packages": ["org.a.b"]}}'),
+            self.assertEqual(ask("put", room="R12", text=json.dumps(file(
+                {"package": "org.a.b", "source": "fdroid"}, kiosk={"enabled": True, "packages": ["org.a.b"]}))),
                              {"ok": True})
             answer = send("app-1.apk")
             self.assertTrue(answer["unlisted"])
@@ -230,8 +243,9 @@ class StoreTest(unittest.TestCase):
             self.assertIn("jemand anderem", send("app-2-other.apk")["error"])
             self.assertIn("alte Signatur", send("app-v1.apk")["error"])
             status = ask("status")
-            self.assertEqual(status["files"], [{"room": "", "apps": [SCHOOL], "kiosk": []},
-                                               {"room": "r12", "apps": [], "kiosk": ["org.a.b"]}])
+            self.assertEqual(status["files"], [{"room": "", "apps": [SCHOOL], "kiosk": [], "unsigned": []},
+                                               {"room": "r12", "apps": ["org.a.b"], "kiosk": ["org.a.b"],
+                                                "unsigned": ["org.a.b"]}])
             self.assertEqual([(a["version_code"], a["listed"]) for a in status["apps"]], [(2, True)])
             self.assertEqual(json.loads(ask("get", room="")["text"]), file(own()))
             self.assertEqual(ask("drop", package=SCHOOL), {"ok": True})

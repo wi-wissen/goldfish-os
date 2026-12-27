@@ -61,12 +61,15 @@ data; what was not used for the longest time goes first.
   that the signer is the installed one, as with a direct download. If the cache is silent
   or anything is wrong, it loads from the internet. An F-Droid app without `signer` in
   `android.json` that is not installed yet has nothing to be checked against: there the
-  tablet compares the signature block with the one it reads from f-droid.org itself.
+  tablet compares signer and signature block with those it reads from f-droid.org itself, so
+  the first installation needs the internet. The page *Tablets* names these apps.
 - **What a manipulated cache could still do:** hide a new version for a while. It cannot
   install anything, and it cannot go back to an older version of an installed app.
 - **Uploads** only by an admin of the school server (the page asks for the admin
   password). Package name and signer are read from the APK and must match an entry
-  `"source": "server"`; a damaged file or an older version is refused.
+  `"source": "server"`; a damaged file, an older version or an app in several parts (`.apks`,
+  `.xapk`) is refused. The page says that the school needs the publisher's permission to
+  distribute an APK.
 - **Secrets:** a fixed address may hold one in its query. Addresses are therefore never
   logged and never appear in a request to the cache; logs name the host only.
 
