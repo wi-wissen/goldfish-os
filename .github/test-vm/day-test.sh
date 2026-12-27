@@ -113,25 +113,34 @@ vm_root "cat /sys/power/state /sys/power/mem_sleep; ls /sys/class/rtc; cat /sys/
 session
 screenshot 1-before.png
 
-for mode in s2idle deep; do
-    log "sleep over midnight, $mode"
-    vm_root "echo $mode > /sys/power/mem_sleep" || { echo "note: no $mode"; continue; }
+for try in deep:system_wakeup "s2idle:sendkey shift" s2idle:system_powerdown; do
+    mode=${try%%:*} wake=${try#*:}
+    name=${mode}-${wake##* }
+    log "sleep over midnight: $mode, woken with $wake"
+    if ! wait_for_ssh 20; then
+        monitor "system_reset" > /dev/null
+        sleep 20
+        wait_for_ssh 300 || { echo "RESULT: $name: not up after a reset"; continue; }
+        sleep 40
+    fi
+    vm_root "echo $mode > /sys/power/mem_sleep; echo N > /sys/module/printk/parameters/console_suspend; echo 1 > /sys/power/pm_debug_messages" || true
     boot=$(vm_ssh cat /proc/sys/kernel/random/boot_id)
     vm_root "timedatectl set-ntp false; date -s '23:59:40' > /dev/null; hwclock --systohc" || true
     clocks
-    vm_root "rtcwake -m no -s 40; systemd-run --quiet --on-active=2 systemctl suspend"
-    # What the screen shows, several times a second, through sleeping and waking.
-    for n in $(seq -w 0 159); do screenshot "2-$mode-$n.png" 0.35; done
+    vm_root "systemd-run --quiet --on-active=2 systemctl suspend"
+    for n in $(seq -w 0 29); do screenshot "2-$name-a$n.png" 0.3; done
+    sleep 30
+    monitor "info status" | tr -d '\r' | grep "VM status" || true
+    monitor "$wake" > /dev/null
+    for n in $(seq -w 0 59); do screenshot "2-$name-b$n.png" 0.1; done
     if wait_for_ssh 60; then
-        [ "$(vm_ssh cat /proc/sys/kernel/random/boot_id)" = "$boot" ] && echo "RESULT: $mode: woke up in the same boot" || echo "RESULT: $mode: another boot"
+        [ "$(vm_ssh cat /proc/sys/kernel/random/boot_id)" = "$boot" ] && echo "RESULT: $name: woke up in the same boot" || echo "RESULT: $name: another boot"
         clocks
         session | head -8
-        vm_root "journalctl --no-pager -b -o short-precise | grep -iE 'PM: |suspend|Lid|sleep' | tail -n 25"
+        vm_root "journalctl --no-pager -b -o short-precise | grep -iE 'PM: |suspend|Lid|sleep' | tail -n 30"
     else
-        echo "RESULT: $mode: did not come back"
-        monitor "info status"
-        monitor "system_wakeup" || true
-        wait_for_ssh 30 && echo "RESULT: $mode: back after system_wakeup"
+        echo "RESULT: $name: did not come back"
+        tail -n 15 "$artifacts/serial.log" | tr -d '\r' || true
     fi
 done
 # Which pictures differ, so that nobody has to look through all of them.
@@ -140,13 +149,13 @@ python3 - "$artifacts" <<'P'
 import glob, os, sys
 from PIL import Image
 last = None
-for name in sorted(glob.glob(sys.argv[1] + "/2-*.png")):
+for name in sorted(glob.glob(sys.argv[1] + "/2-*.png"), key=os.path.getmtime):
     try:
         picture = Image.open(name).convert("L")
     except OSError as error:
         print(os.path.basename(name), "no picture:", error); continue
     small = picture.resize((32, 18))
-    data = list(small.getdata())
+    data = list(small.tobytes())
     if last is None or max(abs(a - b) for a, b in zip(data, last)) > 6:
         print(os.path.basename(name), picture.size, "changed, mean", sum(data) // len(data))
     else:
