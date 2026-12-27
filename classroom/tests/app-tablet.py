@@ -60,6 +60,9 @@ def activate(application):
         state["kiosk_mark"] = window.devices[TABLET].tile.kiosk_mark.get_visible()
         label = window.devices[TABLET].tile.kiosk_label
         state["kiosk_label"] = label.get_label() if label.get_visible() else ""
+        mark = window.devices[TABLET].tile.gap_mark
+        state["gap"] = mark.get_tooltip_text() if mark.get_visible() else ""
+        state["files_hint"] = bool(window.controls.kiosk_dialog and window.controls.kiosk_dialog.hint.get_visible())
         state["live_text"] = window.live_state.get_label() if window.open else None
         state["tile_control"] = window.devices[TABLET].tile.actions.lookup_action("control").get_enabled()
         state["sent"], state["asked"] = list(sent), list(asked)
@@ -166,6 +169,26 @@ def activate(application):
         window.controls.dialog.force_close()
         yield from settle(0.5)
         report("all")
+        # "Meine Dateien" among the apps, and a tablet that cannot stop Android's app for files.
+        state = {"type": "state", "name": TABLET, "picture": "ok", "platform": "android", "features": ["lock", "reset", "kiosk", "control"],
+                 "kiosk_apps": [{"package": "org.example.maths", "name": "Mathe"}, {"package": "io.github.wi_wissen.goldfish", "name": "Meine Dateien"}],
+                 "kiosk": ["org.example.maths"], "incomplete": ["files"]}
+        window.on_message(dict(state), None)
+        yield from settle(0.5)
+        shot("tablet-gap")
+        commands(f"kiosk {TABLET}")
+        yield from settle()
+        shot("tablet-files-hint")
+        report("gap")
+        window.controls.kiosk_dialog.checks["packages"]["io.github.wi_wissen.goldfish"].set_active(True)
+        window.on_message({**state, "incomplete": ["something-new"]}, None)
+        yield from settle(0.5)
+        report("gapnew")
+        window.controls.kiosk_dialog.force_close()
+        window.on_message({**{k: v for k, v in state.items() if k != "incomplete"}, "kiosk": []}, None)
+        yield from settle(0.5)
+        report("gapless")
+        sent.clear()
         # A tablet of an older version, which knows only apps: no list, no website, no question for icons.
         window.on_message({"type": "state", "name": TABLET, "picture": "ok", "platform": "android",
                            "features": ["lock", "reset", "kiosk", "control"], "kiosk_apps": [{"package": "org.example.maths", "name": "Mathe"}]}, None)

@@ -172,6 +172,7 @@ class Device:
         self.kiosk_apps = {}
         self.kiosk_addresses, self.kiosk_set, self.kiosk_home = [], "", False
         self.kiosk_offers = gc.kiosk_offers(None)
+        self.incomplete = []             # what of its blocks it cannot enforce (gc.incomplete())
 
     def offers(self, feature):
         return feature in self.features

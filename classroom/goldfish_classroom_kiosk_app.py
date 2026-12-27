@@ -40,6 +40,14 @@ def in_force(device):
     return ", ".join(names + [device.kiosk_offers["pages"].get(address, address) for address in device.kiosk_addresses])
 
 
+def gaps(device):
+    """What of its blocks DEVICE cannot enforce, as words for the teacher; "" for nothing."""
+    known = {"files": tr("Android's app for files stays open to pupils", "Androids App für Dateien bleibt für Schüler:innen offen")}
+    words = dict.fromkeys(known.get(reason, tr("the tablet gives no reason we know", "der Grund steht auf dem Tablet"))
+                          for reason in device.incomplete)
+    return ", ".join(words)
+
+
 class Dialog(Adw.Dialog):
     """START is called with the devices, what stays (the keys of the command
     "kiosk") and the minutes. ICONS: what is known already, {package or
@@ -98,6 +106,10 @@ class Dialog(Adw.Dialog):
         if not names and not pages:
             self.own.set_description(tr("The tablets offer no apps for this.", "Die Tablets bieten dafür keine Apps an."))
         page.add(self.own)
+        # Said where it is decided. A tablet without this app among its offers knows no such rule.
+        self.hint = Adw.PreferencesGroup(description=tr(
+            "Without “My Files” the apps cannot open or save files.", "Ohne „Meine Dateien“ können die Apps keine Dateien öffnen oder speichern."))
+        page.add(self.hint)
 
         time = Adw.PreferencesGroup()
         self.minutes = Adw.ComboRow(title=tr("Ends after", "Endet nach"), model=Gtk.StringList.new(
@@ -135,6 +147,8 @@ class Dialog(Adw.Dialog):
     def update(self):
         own = not self.choices or self.choices[-1][1].get_active()
         self.own.set_visible(own)
+        files = self.checks["packages"].get(gc.TABLET_FILES)
+        self.hint.set_visible(own and files is not None and not files.get_active())
         self.button.set_sensitive(self.chosen() is not None)
 
     def on_start(self, _button):

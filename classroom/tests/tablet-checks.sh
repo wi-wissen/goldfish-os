@@ -59,6 +59,14 @@ tcheck tablet reset "s['sent'] == [['r204-04', {'cmd': 'reset'}]] and any('zurü
     "Zurücksetzen after a question ($out/tablet-reset.png)"
 tcheck tablet all "s['sent'] == [['r204-04', {'cmd': 'reset'}]]" \
     "Alle Tablets zurücksetzen reaches the tablet only"
+tcheck tablet gap "'Datei' in s['gap'] and any('nicht vollständig gesperrt' in x and 'r204-04' in x for x in s['toasts'])" \
+    "a tablet that cannot stop Android's app for files: a warning on its tile and a message ($out/tablet-gap.png)"
+tcheck tablet gap "s['files_hint']" \
+    "the dialog says what is missing without Meine Dateien ($out/tablet-files-hint.png)"
+tcheck tablet gapnew "not s['files_hint'] and s['gap']" \
+    "not with it chosen; a reason this app does not know still warns"
+tcheck tablet gapless "s['gap'] == ''" \
+    "the warning goes with the restriction"
 tcheck tablet old0 "s['kiosk_list'] == [['Mathe', False]] and s['asked'] == [] and s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': ['org.example.maths'], 'minutes': 60}]]" \
     "an older tablet, which knows only apps: the dialog has only them, and the command is the one from before"
 tcheck tablet oldset "s['sent'] == []" \

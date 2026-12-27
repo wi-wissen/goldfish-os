@@ -393,6 +393,8 @@ class RoomControls:
         tile.kiosk_mark = Gtk.Image(icon_name="view-app-grid-symbolic", css_classes=["classroom-blocked"],
                                     visible=False)
         caption.insert_child_after(tile.kiosk_mark, after)
+        tile.gap_mark = Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"], visible=False)
+        caption.insert_child_after(tile.gap_mark, tile.kiosk_mark)
         # What it is restricted to, beside the mark: the start page or the name of a list.
         tile.kiosk_label = Gtk.Label(css_classes=["caption"], ellipsize=Pango.EllipsizeMode.END, max_width_chars=16,
                                      visible=False)
@@ -418,6 +420,9 @@ class RoomControls:
         tile.actions.lookup_action("kiosk-end").set_enabled(bool(restricted))
         tile.kiosk_mark.set_visible(bool(restricted))
         tile.kiosk_mark.set_tooltip_text(tr("Restricted to: {}", "Eingeschränkt auf: {}").format(restricted))
+        gaps = kiosk_app.gaps(device) if connected else ""
+        tile.gap_mark.set_visible(bool(gaps))
+        tile.gap_mark.set_tooltip_text(tr("Not completely blocked: {}", "Nicht vollständig gesperrt: {}").format(gaps))
         tile.kiosk_label.set_label(restricted)
         tile.kiosk_label.set_visible(bool(restricted) and (device.kiosk_home or bool(device.kiosk_set)))
         tile.actions.lookup_action("wake").set_enabled(self.can_wake(device))
@@ -475,6 +480,13 @@ class RoomControls:
         device.kiosk_set, device.kiosk_home = gc.kiosk_name(header.get("kiosk_set")), header.get("kiosk_home") is True
         device.kiosk_offers = gc.kiosk_offers(header.get("kiosk_offers"))
         self.note_kiosk(device, restricted, first)
+        before, device.incomplete = device.incomplete, gc.incomplete(header.get("incomplete"))
+        if set(device.incomplete) - set(before):
+            # During an exam the teacher does not look at every tile.
+            self.toast(tr("{}: not completely blocked, {}", "{}: nicht vollständig gesperrt, {}").format(device.name, kiosk_app.gaps(device)),
+                       notify=True, tag=f"gap-{device.name}")
+        elif before and not device.incomplete:
+            self.window.withdraw(f"gap-{device.name}")
         sign = header.get("sign") if header.get("sign") in signs.NAMES else ""
         if sign and not old_sign:
             age = header.get("sign_age", 0)

@@ -50,6 +50,8 @@ check(gc.kiosk_offers({"home": True, "sets": ["Klassenarbeit", " Klassenarbeit "
                        "pages": [{"address": "https://anton.app", "name": "ANTON"}, {"address": "https://b.example"}, {"name": "x"}, 7]})
       == {"home": True, "sets": ["Klassenarbeit", "Rechnen"], "pages": {"https://anton.app": "ANTON", "https://b.example": "https://b.example"}, "icons": False},
       "what a tablet can be restricted to")
+check(gc.incomplete(["files", "files", 5, "Files", "x" * 40, "new-reason"]) == ["files", "new-reason"] and gc.incomplete("files") == [] and gc.incomplete(None) == [],
+      "what a tablet cannot enforce, also a reason that is not known yet")
 nothing = {"home": False, "sets": [], "pages": {}, "icons": False}
 check(all(gc.kiosk_offers(v) == nothing for v in (None, [], "x", {"home": 1, "sets": "abc", "pages": {}})), "a tablet that does not say it offers none of it")
 pixels = bytes(64 * 64 * 4)

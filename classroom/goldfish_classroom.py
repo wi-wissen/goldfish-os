@@ -147,7 +147,13 @@ FEATURES = ("lock", "internet", "webfilter", "drives", "localsend", "storage", "
 # [...], "addresses": [...]} with one message for each of them that has an icon:
 # {"type": "icon", "package"|"address": "..."} and 64 x 64 pixels, 4 bytes each
 # (red, green, blue, opacity). Plain pixels: a file could attack its decoder.
+# "incomplete": ["files", ...] in its state says what of the blocks in force it
+# cannot enforce: "files" is the app for files of Android, which it could not
+# stop. An app that does not know a reason still warns.
 ANDROID_FEATURES = ("reset", "kiosk")
+# "Meine Dateien" of a tablet among its apps. Without it in a restriction the
+# other apps get no dialog to open or save a file.
+TABLET_FILES = "io.github.wi_wissen.goldfish"
 PLATFORM = "goldfish"
 MAX_KIOSK_APPS = 60
 MAX_KIOSK_SETS = 100
@@ -212,6 +218,12 @@ def kiosk_command(message):
     command = {"cmd": "kiosk", "packages": kiosk_packages(message.get("packages")), "minutes": minutes}
     addresses = kiosk_addresses(message.get("addresses"))
     return {**command, "addresses": addresses} if addresses else command
+
+
+def incomplete(value):
+    """The reasons in "incomplete" of a state, each once."""
+    listed = value[:8] if isinstance(value, list) else []
+    return list(dict.fromkeys(it for it in listed if isinstance(it, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,30}", it)))
 
 
 def kiosk_icons_command(message):
