@@ -204,12 +204,9 @@ def ensure_cache_certificate():
     os.makedirs(CACHE_TLS, mode=0o700, exist_ok=True)
     os.chmod(CACHE_TLS, 0o700)
     if not os.path.exists(CACHE_KEY):
-        old = os.umask(0o077)
-        try:
-            subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
-                            "-out", CACHE_KEY + ".new"], check=True, capture_output=True)
-        finally:
-            os.umask(old)
+        # The umask of openssl alone: that of this process belongs to all its threads.
+        subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
+                        "-out", CACHE_KEY + ".new"], check=True, capture_output=True, umask=0o077)
         os.replace(CACHE_KEY + ".new", CACHE_KEY)
     os.chmod(CACHE_KEY, 0o600)
     wanted = own_names()
@@ -219,17 +216,13 @@ def ensure_cache_certificate():
                 return False
     except OSError:
         pass
-    old = os.umask(0o077)
-    try:
-        subprocess.run(["openssl", "req", "-new", "-x509", "-key", CACHE_KEY, "-days", "36500",
-                        "-subj", f"/CN={socket.gethostname()}.local",
-                        "-addext", "subjectAltName=" + ",".join(wanted),
-                        "-addext", "basicConstraints=critical,CA:FALSE",
-                        "-addext", "keyUsage=critical,digitalSignature",
-                        "-addext", "extendedKeyUsage=serverAuth",
-                        "-out", CACHE_CERT + ".new"], check=True, capture_output=True)
-    finally:
-        os.umask(old)
+    subprocess.run(["openssl", "req", "-new", "-x509", "-key", CACHE_KEY, "-days", "36500",
+                    "-subj", f"/CN={socket.gethostname()}.local",
+                    "-addext", "subjectAltName=" + ",".join(wanted),
+                    "-addext", "basicConstraints=critical,CA:FALSE",
+                    "-addext", "keyUsage=critical,digitalSignature",
+                    "-addext", "extendedKeyUsage=serverAuth",
+                    "-out", CACHE_CERT + ".new"], check=True, capture_output=True, umask=0o077)
     os.chmod(CACHE_CERT + ".new", 0o644)
     os.replace(CACHE_CERT + ".new", CACHE_CERT)
     return True
