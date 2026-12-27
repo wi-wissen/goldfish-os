@@ -1,0 +1,56 @@
+# VM test: a device never goes on with a session of an earlier day
+# (.github/test-vm/day-test.sh), on the published image with the branch laid
+# over it, as test-server.yml does. Nothing is published.
+name: Test the day of the session (fast)
+
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - "day/**"
+      - ".github/test-vm/day-test.sh"
+      - ".github/workflows/test-day.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  day:
+    name: Sleep and midnight (fast, on the published image)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Maximize build space
+        # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Install QEMU and test tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr python3-pil
+          ls -l /dev/kvm
+      - name: Lay the branch over the published image
+        run: |
+          set -euo pipefail
+          base="$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE):latest"
+          sudo podman build --build-arg BASE="${base,,}" -f .github/test-vm/overlay.Containerfile \
+            -t localhost/goldfish-os-overlay:test .
+      - name: Run the test
+        run: .github/test-vm/day-test.sh localhost/goldfish-os-overlay:test "$RUNNER_TEMP/vm"
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-day-test
+          path: ${{ runner.temp }}/vm/artifacts/
+          if-no-files-found: warn
