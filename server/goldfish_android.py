@@ -52,6 +52,7 @@ PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
 PACKAGE_MAX = 223
 FINGERPRINT = re.compile(r"[0-9A-Fa-f]{64}|([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
 HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
+WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
 ACCOUNT = re.compile(r"[0-9]{10,30}")
 ROOM = re.compile(r"[a-z0-9]{1,32}")
 
@@ -117,26 +118,90 @@ def _app(c, path, app, seen):
               "\"signer\" fehlt (nur Apps von \"fdroid\" brauchen es nicht).")
 
 
-def _kiosk(c, path, kiosk):
-    c.keys(path, kiosk, ("enabled", "packages"), ("enabled",))
+def _website_key(url):
+    """The same for two ways to write one address ("https://Anton.app:443",
+    "https://anton.app/"), as Guppy compares them; None for no http(s)
+    address without a user name."""
+    if any(ch.isspace() for ch in url) or not url.startswith(("https://", "http://")):
+        return None
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host, _port = parts.hostname, parts.port
+    except ValueError:
+        return None
+    if not host or "@" in parts.netloc:
+        return None
+    server = parts.netloc.lower().removesuffix(":443" if parts.scheme == "https" else ":80").removesuffix(":")
+    rest = url[len(parts.scheme) + 3 + len(parts.netloc):]
+    return f"{parts.scheme}://{server}{'' if rest.startswith('/') else '/'}{rest}"
+
+
+def _website(c, path, url, seen):
+    """The key of the address, or None after a problem."""
+    key = _website_key(url)
+    if key is None:
+        c.add(path, f"\"{shown(url)}\" is not an http:// or https:// address without a user name.",
+              f"\"{shown(url)}\" ist keine http://- oder https://-Adresse ohne Benutzernamen.")
+    elif key in seen:
+        c.add(path, f"\"{shown(url)}\" is listed twice.", f"\"{shown(url)}\" steht doppelt in der Liste.")
+    seen.add(key)
+    return key
+
+
+def _web_app(c, path, app, seen):
+    """The key of the address if it opens in the browser, else None."""
+    if not c.is_type(path, app, dict):
+        return None
+    c.keys(path, app, ("url", "name", "hosts", "open"), ("url",))
+    url = c.text(path, app, "url")
+    key = _website(c, path + ("url",), url, seen) if url is not None else None
+    c.text(path, app, "name")
+    hosts = app.get("hosts", [])
+    if c.is_type(path + ("hosts",), hosts, list):
+        for index, host in enumerate(hosts):
+            where = path + ("hosts", index)
+            if c.is_type(where, host, str) and (len(host) > 253 or not WEBSITE.fullmatch(host)):
+                c.add(where, f"\"{shown(host)}\" is not the name of a website (for example login.example.org, "
+                             "without https:// and without a path).",
+                      f"\"{shown(host)}\" ist kein Name einer Website (zum Beispiel login.example.org, ohne "
+                      "https:// und ohne Pfad).")
+    opens = c.text(path, app, "open")
+    if opens is not None and opens not in ("window", "browser"):
+        c.add(path + ("open",), f"\"open\" is \"window\" or \"browser\", not \"{shown(opens)}\".",
+              f"\"open\" ist \"window\" oder \"browser\", nicht \"{shown(opens)}\".")
+    return key if opens == "browser" else None
+
+
+def _kiosk(c, path, kiosk, in_browser):
+    c.keys(path, kiosk, ("enabled", "packages", "web_apps"), ("enabled",))
     enabled = "enabled" in kiosk and c.is_type(path + ("enabled",), kiosk["enabled"], bool) and kiosk["enabled"]
-    packages = kiosk.get("packages", [])
-    where = path + ("packages",)
-    if not c.is_type(where, packages, list):
-        return
+    lists = {}
+    for key in ("packages", "web_apps"):
+        lists[key] = kiosk.get(key, [])
+        if not c.is_type(path + (key,), lists[key], list):
+            lists[key] = None
     seen = set()
-    for index, name in enumerate(packages):
-        if c.is_type(where + (index,), name, str):
-            _package(c, where + (index,), name, seen)
-    if enabled and not packages:
-        c.add(where, "the kiosk is enabled, but \"packages\" names no app.",
+    for index, name in enumerate(lists["packages"] or []):
+        if c.is_type(path + ("packages", index), name, str):
+            _package(c, path + ("packages", index), name, seen)
+    seen = set()
+    for index, url in enumerate(lists["web_apps"] or []):
+        where = path + ("web_apps", index)
+        if c.is_type(where, url, str) and _website(c, where, url, seen) in in_browser:
+            c.add(where, f"\"{shown(url)}\" opens in the browser: name the browser in \"packages\" instead.",
+                  f"\"{shown(url)}\" öffnet sich im Browser: Nennen Sie stattdessen den Browser in \"packages\".")
+    if enabled and lists["packages"] == [] and not lists["web_apps"]:
+        c.add(path + ("packages",), "the kiosk is enabled, but \"packages\" names no app.",
               "der Kiosk ist eingeschaltet, aber \"packages\" nennt keine App.")
 
 
 def _account(c, path, account, seen):
     if "@" in account:
-        c.add(path, "Android needs the numeric Google account ID here, not the e-mail address.",
-              "Android braucht hier die Nummer des Google-Kontos (Google-Konto-ID), nicht die E-Mail-Adresse.")
+        c.add(path, "Android needs the numeric Google account ID here, not the e-mail address. The account's owner "
+                    "finds it with \"people.get\" for people/me in Google's People API: the digits after \"people/\".",
+              "Android braucht hier die Nummer des Google-Kontos (Google-Konto-ID), nicht die E-Mail-Adresse. Wer "
+              "das Konto besitzt, findet sie mit \"people.get\" für people/me in Googles People API: die Ziffern "
+              "hinter \"people/\".")
     elif not ACCOUNT.fullmatch(account):
         c.add(path, "a Google account ID has only digits (usually 21), without \"people/\".",
               "eine Google-Konto-ID besteht nur aus Ziffern (meist 21), ohne \"people/\".")
@@ -154,13 +219,16 @@ def check(doc):
     if not c.is_type((), doc.data, dict):
         return c.problems
     c.version(doc.data)
-    c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode"))
+    c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode", "web_apps"))
     seen = set()
     if "apps" in doc.data and c.is_type(("apps",), doc.data["apps"], list):
         for index, app in enumerate(doc.data["apps"]):
             _app(c, ("apps", index), app, seen)
+    websites, in_browser, seen = doc.data.get("web_apps", []), set(), set()
+    if c.is_type(("web_apps",), websites, list):
+        in_browser = {_web_app(c, ("web_apps", index), app, seen) for index, app in enumerate(websites)} - {None}
     if "kiosk" in doc.data and c.is_type(("kiosk",), doc.data["kiosk"], dict):
-        _kiosk(c, ("kiosk",), doc.data["kiosk"])
+        _kiosk(c, ("kiosk",), doc.data["kiosk"], in_browser)
     accounts = doc.data.get("factory_reset_accounts", [])
     if c.is_type(("factory_reset_accounts",), accounts, list):
         found = set()
@@ -654,7 +722,7 @@ class Admin:
             kiosk = data.get("kiosk") or {}
             return {"room": room, "apps": [a["package"] for a in data.get("apps", [])],
                     "unsigned": [a["package"] for a in data.get("apps", []) if "signer" not in a],
-                    "kiosk": kiosk.get("packages", []) if kiosk.get("enabled") else []}
+                    "kiosk": kiosk.get("packages", []) + kiosk.get("web_apps", []) if kiosk.get("enabled") else []}
         names = {a["package"] for a in listed(store) if a["source"] == "server"}
         files = ([row("", store["all"])] if store["all"] is not None else []) + \
             [row(room, data) for room, data in store["rooms"].items()]

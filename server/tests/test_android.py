@@ -92,6 +92,25 @@ class CheckTest(unittest.TestCase):
             self.assertIn("is not \"fdroid\"", self.problems(file({"package": "org.a.b", "source": source, "signer": MAKER})),
                           source)
 
+    def test_websites(self):
+        good = {"version": 1, "web_apps": [{"url": "https://anton.app/", "name": "ANTON", "hosts": ["login.example.org"]},
+                                           {"url": "http://plan.example.org:8080/a?b=c", "open": "window"},
+                                           {"url": "https://meet.example.org", "open": "browser"}],
+                "kiosk": {"enabled": True, "web_apps": ["https://ANTON.app:443"]}}
+        self.assertEqual(self.problems(good), "")
+        for apps, kiosk, text in (
+                ([{"url": "https://a.org"}, {"url": "https://A.org:443/"}], [], "listed twice"),
+                ([{"url": "ftp://a.org/"}], [], "is not an http://"), ([{"url": "https://u:geheim@a.org/"}], [], "user name"),
+                ([{"name": "x"}], [], "\"url\" is missing"), ([{"url": "https://a.org", "open": "tab"}], [], "not \"tab\""),
+                ([{"url": "https://a.org", "hosts": ["*.b.org"]}], [], "name of a website"),
+                ([{"url": "https://a.org", "x": 1}], [], "unknown key"), (["https://a.org"], [], "must be an object"),
+                ([{"url": "https://a.org", "open": "browser"}], ["https://a.org/"], "opens in the browser"),
+                ([], ["a.org"], "is not an http://")):
+            found = self.problems({"version": 1, "web_apps": apps, "kiosk": {"enabled": False, "web_apps": kiosk}})
+            self.assertIn(text, found)
+            self.assertNotIn("geheim", found)
+        self.assertIn("names no app", self.problems({"version": 1, "kiosk": {"enabled": True, "web_apps": []}}))
+
     def test_messages_hold_no_secret(self):
         text = self.problems(file({"package": "org.a.b", "source": "http://me:pass@example.org/a?key=geheim"}))
         self.assertNotIn("geheim", text)

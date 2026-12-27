@@ -31,7 +31,7 @@ existing answers changes its meaning, so old devices and old servers go on as be
 
 ## Configuration
 
-`android.json` keeps the format Guppy has (`apps`, `kiosk`, ...). The app *Schulserver*
+`android.json` keeps the format Guppy has (`apps`, `kiosk`, `web_apps`, ...). The app *Schulserver*
 gets a page **Tablets**: one file for all rooms, a different one for a room, and the own
 APKs. The server checks the file like Guppy does before it keeps it
 (`/var/lib/goldfish-server/android.json`, root only, part of the backup). The admin password,
