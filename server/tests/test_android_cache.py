@@ -224,6 +224,14 @@ class Checks(Base):
         self.assertEqual([self.web.count(p) for p in ("/p/", "/f/api", "/f/repo")], [1, 1, 1])
         self.assertEqual(self.get(self.fixed)[2], data)
 
+    def test_loaded_since_a_request_looked(self):
+        self.web.fdroid({5: ("2.0", apk())}, 5)
+        for url, name in ((self.index(), "/f/api"), (self.build(5), "/f/repo")):
+            self.assertEqual(self.get(url)[0], 200)
+            key = gac.id_of(url)
+            self.assertIsNone(self.store.ensure(key, lambda: self.store.load(key, self.store.entry(key))).error)
+            self.assertEqual(self.web.count(name), 1, url)
+
     def test_marks_and_parts(self):
         data = self.web.files["/p/app.apk?key=geheim"] = apk()
         status, headers, body = self.get(self.fixed)
