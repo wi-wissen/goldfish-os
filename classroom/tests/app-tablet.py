@@ -166,6 +166,23 @@ def activate(application):
         window.controls.dialog.force_close()
         yield from settle(0.5)
         report("all")
+        # A tablet of an older version, which knows only apps: no list, no website, no question for icons.
+        window.on_message({"type": "state", "name": TABLET, "picture": "ok", "platform": "android",
+                           "features": ["lock", "reset", "kiosk", "control"], "kiosk_apps": [{"package": "org.example.maths", "name": "Mathe"}]}, None)
+        yield from settle(0.5)
+        asked.clear()
+        commands(f"kiosk {TABLET}")
+        yield from settle()
+        choices = len(window.controls.kiosk_dialog.choices)
+        commands("kiosk-start")
+        yield from settle()
+        report(f"old{choices}")
+        window.controls.kiosk(list(window.devices.values()), {"set": "Klassenarbeit"}, 60, True)
+        yield from settle(0.5)
+        report("oldset")
+        window.controls.kiosk(list(window.devices.values()), None, 0, True)
+        yield from settle(0.5)
+        sent.clear()
         # Its device setup is open: said in the large view, and no Steuern.
         tablet = window.devices[TABLET]
         window.open_device(tablet, "control")

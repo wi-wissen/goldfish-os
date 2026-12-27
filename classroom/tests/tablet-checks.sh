@@ -59,6 +59,10 @@ tcheck tablet reset "s['sent'] == [['r204-04', {'cmd': 'reset'}]] and any('zurü
     "Zurücksetzen after a question ($out/tablet-reset.png)"
 tcheck tablet all "s['sent'] == [['r204-04', {'cmd': 'reset'}]]" \
     "Alle Tablets zurücksetzen reaches the tablet only"
+tcheck tablet old0 "s['kiosk_list'] == [['Mathe', False]] and s['asked'] == [] and s['sent'] == [['r204-04', {'cmd': 'kiosk', 'packages': ['org.example.maths'], 'minutes': 60}]]" \
+    "an older tablet, which knows only apps: the dialog has only them, and the command is the one from before"
+tcheck tablet oldset "s['sent'] == []" \
+    "and it is never sent a list: it would take it for the end"
 tcheck tablet control "s['view']['control_enabled'] and s['view']['mode'] == 'control' and s['tile_control']" \
     "Steuern in its large view"
 tcheck tablet private "not s['view']['control_enabled'] and s['view']['mode'] == 'watch' and not s['tile_control'] and 'Geräte-Einrichtung ist offen' in s['live_text']" \
