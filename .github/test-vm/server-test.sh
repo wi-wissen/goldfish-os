@@ -583,6 +583,8 @@ read_stick() { # VM: reading the stick with server.json without a name
 read_stick server > "$artifacts/8-read-stick-server.txt" 2>&1 || fail "reading the stick failed on the server VM (8-read-stick-server.txt)"
 for _ in $(seq 30); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
 [ "$(vm_ssh server "jq -r .server /var/lib/goldfish/server-roles.json")" = true ] || fail "r12-01 lost the switched-on role (8-read-stick-server.txt)"
+# Its restart may still be under way: the port above can be the one from before.
+wait_announced "server.json without a name"
 unpair_device
 read_stick device > "$artifacts/8-read-stick-device.txt" 2>&1 || fail "reading the stick failed on the device VM (8-read-stick-device.txt)"
 for _ in $(seq 30); do [ -n "$(pairing)" ] && break; sleep 2; done
