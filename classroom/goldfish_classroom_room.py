@@ -129,6 +129,10 @@ class KioskWish:
         self.what, self.until, self.confirmed = what, until, False
 
 
+# Every running app finds a device about a second after it wakes, and hardly
+# anybody unlocks one by hand this soon: later the last thing that reached
+# the device counts.
+INSIST_SECONDS = 5
 MAX_ICONS = 500   # 16 KiB each
 
 
@@ -142,6 +146,9 @@ class RoomControls:
         self.flags = {}          # room -> {"locked": bool, block key: bool}: the switches
         self.room_kiosk = {}     # room -> KioskWish, also for a device that comes later
         self.touched = set()     # rooms whose switches were used (no adopting any more)
+        self.lifting = {}        # name -> keys switched off here that the device has not said to be off (it may be asleep)
+        self.insisting = {}      # name -> keys switched on here while the device was away, see insist()
+        self.ending = set()      # names: the same for a restriction ended here
         self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
         self.updating = False
         self.webfilter = webfilter.clean(webfilter.DEFAULT)   # its settings, from the helper
@@ -187,6 +194,21 @@ class RoomControls:
 
     # The feature a command belongs to where it is not the command itself.
     FEATURE = {"unlock": "lock", "clear-sign": "sign", "kiosk-icons": "kiosk"}
+
+    def switch(self, device, key, on):
+        """Switches KEY of DEVICE. What is switched off while the device is
+        away (asleep, no Wi-Fi) is sent when it is back, see on_state."""
+        lifting = self.lifting.setdefault(device.name, set())
+        insisting = self.insisting.setdefault(device.name, set())
+        if on:
+            lifting.discard(key)
+        else:
+            lifting.add(key)
+        if on and device.connection != "connected":
+            insisting.add(key)
+        else:
+            insisting.discard(key)
+        self.send(device, self.command(key, on))
 
     def send(self, device, message):
         """Sends MESSAGE if the device is connected and offers what it is for."""
@@ -286,7 +308,7 @@ class RoomControls:
         self.room_flags()[key] = on
         for device in self.room_devices():
             device.want[key] = None
-            self.send(device, self.command(key, on))
+            self.switch(device, key, on)
         self.sync_switches()
 
     def open_webfilter(self):
@@ -316,7 +338,7 @@ class RoomControls:
             return
         for device in devices:
             device.want["locked"] = locked
-            self.send(device, self.command("locked", locked))
+            self.switch(device, "locked", locked)
 
     # --- Tiles --------------------------------------------------------------------------
 
@@ -404,7 +426,7 @@ class RoomControls:
         on = value.get_boolean()
         action.set_state(value)
         device.want[key] = on
-        self.send(device, self.command(key, on))
+        self.switch(device, key, on)
 
     def update_tile(self, tile):
         device = tile.device
@@ -464,11 +486,23 @@ class RoomControls:
 
     def on_connected(self, device):
         device.fresh = True
+        device.connected_at = now()
+
+    def insist(self, device):
+        """What somebody has switched on wins over what a colleague has
+        switched off, both while the device was away, whoever's app connects
+        first: put back once if it disappears soon after the connection."""
+        insisting = self.insisting.get(device.name, set())
+        if now() - device.connected_at > INSIST_SECONDS:
+            insisting.clear()
+        for key in [key for key in insisting if not getattr(device, key)]:
+            self.switch(device, key, True)
 
     def on_state(self, device, header):
         """A device's state: its blocks, its sign; puts a block back that the
         room's switch wants but the device has not (it was restarted, or
-        joined the room)."""
+        joined the room), and lifts what was switched off here while it was
+        away. Nothing else is lifted: a colleague may have switched it on."""
         old_sign = device.sign
         restricted = bool(kiosk_app.in_force(device))
         first = device.fresh   # the first state after connecting
@@ -498,6 +532,10 @@ class RoomControls:
                           "{}: Firefox lief ohne Webfilter und wurde geschlossen").format(device.name),
                        notify=True, tag=f"webfilter-{device.name}")
         device.webfilter_closed = closed if isinstance(closed, int) else 0
+        lifting = self.lifting.setdefault(device.name, set())
+        lifting.intersection_update([key for key in lifting if getattr(device, key)])
+        if not kiosk_app.in_force(device):
+            self.ending.discard(device.name)
         if device.fresh:
             device.fresh = False
             again = []
@@ -508,16 +546,22 @@ class RoomControls:
                 if self.effective(device, key) and not has:
                     self.send(device, self.command(key, True))
                     again.append(t(words))
+                elif has and key in lifting:
+                    self.send(device, self.command(key, False))
                 elif has and device.want.get(key) is None and not self.room_flags()[key]:
                     # Locked or blocked before this app saw it (the app was
                     # started again): it stays so after a restart, too.
                     device.want[key] = True
+            if device.name in self.ending:
+                self.send(device, {"cmd": "kiosk", "packages": []})
             if self.restore_kiosk(device):
                 again.append(tr("apps restricted again", "Apps wieder eingeschränkt"))
             if again:
                 # A device back after an outage, locked and blocked again:
                 # always a desktop notification, also with the window in front.
                 self.toast(f"{device.name}: " + ", ".join(again), notify="always", tag=f"device-{device.name}")
+        if not first:
+            self.insist(device)
         if sign and sign != old_sign and not first:
             label = signs.label(sign, tr)
             self.toast(tr("Seat {}: {}", "Platz {}: {}").format(device.seat or device.name, label),
@@ -754,10 +798,12 @@ class RoomControls:
             device.want_kiosk = KioskWish(what, until)
         if what is None:
             for device in devices:
+                self.ending.add(device.name)
                 if kiosk_app.in_force(device):
                     self.send(device, {"cmd": "kiosk", "packages": []})
             return
         for device in devices:
+            self.ending.discard(device.name)
             own = self.kiosk_for(device, what)
             if own:
                 self.send(device, {"cmd": "kiosk", **own, "minutes": minutes})
