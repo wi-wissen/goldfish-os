@@ -112,6 +112,39 @@ class CheckTest(unittest.TestCase):
             self.assertNotIn("geheim", found)
         self.assertIn("names no app", self.problems({"version": 1, "kiosk": {"enabled": True, "web_apps": []}}))
 
+    def test_start_screen(self):
+        home = {"dock": ["com.android.chrome", "https://anton.app/"],
+                "grid": ["http://plan.example.org:8080/a?b=c", {"folder": "Mathe 📚", "items": ["org.a.b"]}], "all_apps": False}
+        sets = [{"name": name, "items": ["org.a.b", "https://anton.app"]} for name in ("Klassenarbeit", "Lesezeit")]
+        self.assertEqual(self.problems(file(home=home, app_sets=sets)), "")
+        self.assertEqual(self.problems(file(home={}, app_sets=[])), "")
+        many = [f"org.a.b{number}" for number in range(201)]
+        folder = {"folder": "Mathe", "items": ["org.a.b"]}
+        for bad, text in (
+                ([], "must be an object"), ({"pages": 1}, "unknown key"), ({"all_apps": "no"}, "true or false"),
+                ({"all_apps": False}, "no app could be opened"), ({"dock": [], "grid": [], "all_apps": False}, "no app could"),
+                ({"dock": many[:5]}, "at most 4"), ({"grid": many}, "at most 200"),
+                ({"grid": [{"folder": "x", "items": many[:61]}]}, "at most 60"), ({"dock": [folder]}, "text in quotation"),
+                ({"dock": ["org.a.b"], "grid": [folder]}, "listed twice"),
+                ({"dock": ["https://Anton.app:443"], "grid": ["https://anton.app/"]}, "listed twice"),
+                ({"grid": [folder, {"folder": " MATHE", "items": ["org.a.c"]}]}, "the folder \"MATHE\" is listed twice"),
+                ({"grid": [{"folder": "x", "items": [folder]}]}, "text in quotation"),
+                ({"grid": [{"folder": "x" * 41, "items": ["org.a.b"]}]}, "at most 40 characters"),
+                ({"grid": [{"folder": "a\nb", "items": ["org.a.b"]}]}, "in one line"),
+                ({"grid": [{"folder": "x", "items": []}]}, "\"items\" is empty"), ({"grid": [{}]}, "\"folder\" is missing"),
+                ({"dock": ["anton.app/"]}, "not the package name"), ({"dock": ["ftp://a.org/"]}, "is not an http://"),
+                ({"dock": ["https://me:geheim@a.org/?key=geheim"]}, "without a user name")):
+            found = self.problems(file(home=bad))
+            self.assertIn(text, found, bad)
+            self.assertNotIn("geheim", found)
+        for bad, text in (
+                ({}, "must be a list"), (["x"], "must be an object"), ([{"name": "x"}], "\"items\" is missing"),
+                ([{"name": " ", "items": ["org.a.b"]}], "\"name\" is empty"),
+                ([sets[0], {**sets[0], "name": "KLASSENARBEIT"}], "the app set \"KLASSENARBEIT\" is listed twice"),
+                ([{"name": "x", "items": ["org.a.b", "org.a.b"]}], "listed twice"),
+                ([{"name": f"x{number}", "items": ["org.a.b"]} for number in range(21)], "at most 20")):
+            self.assertIn(text, self.problems(file(app_sets=bad)), bad)
+
     def test_settings(self):
         def app(settings, package="org.a.b"):
             return file({"package": package, "source": "fdroid", "settings": settings})

@@ -53,6 +53,7 @@ HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
 SETTINGS_MAX, NAME_MAX, TEXT_MAX, LIST_MAX = 100, 200, 10000, 1000
 ACCOUNT = re.compile(r"[0-9]{10,30}")
+DOCK_MAX, GRID_MAX, ITEMS_MAX, SETS_MAX, ITEM_NAME_MAX = 4, 200, 60, 20, 40     # the start screen
 
 
 # --- The check of android.json: the rules and texts of Guppy (android/config) --------------
@@ -248,6 +249,73 @@ def _account(c, path, account, seen):
     seen.add(account)
 
 
+def _at_most(c, path, items, most):
+    if len(items) > most:
+        c.add(path, f"\"{path[-1]}\" can have at most {most} entries.",
+              f"\"{path[-1]}\" kann höchstens {most} Einträge haben.")
+
+
+def _item(c, path, item, seen):
+    """An app, or the address of a bookmark, that was not listed before."""
+    if c.is_type(path, item, str):
+        (_website if "://" in item else _package)(c, path, item, seen)
+
+
+def _named_items(c, path, obj, key, names, english, german, seen):
+    """The name of a folder or of a set, which occurs once whatever its
+    capitals, and its items."""
+    text = c.text(path, obj, key)
+    if text is not None:
+        name = text.strip()
+        if _length(name) > ITEM_NAME_MAX or re.search(r"[\x00-\x1f\x7f-\x9f]", name):
+            c.add(path + (key,), f"\"{key}\" is a name of at most {ITEM_NAME_MAX} characters in one line.",
+                  f"\"{key}\" ist ein Name mit höchstens {ITEM_NAME_MAX} Zeichen in einer Zeile.")
+        elif name.lower() in names:
+            c.add(path + (key,), f"{english} \"{shown(name)}\" is listed twice.",
+                  f"{german} \"{shown(name)}\" steht doppelt in der Liste.")
+        else:
+            names.add(name.lower())
+    if "items" in obj and c.is_type(path + ("items",), obj["items"], list):
+        if not obj["items"]:
+            c.add(path + ("items",), "\"items\" is empty.", "\"items\" ist leer.")
+        _at_most(c, path + ("items",), obj["items"], ITEMS_MAX)
+        for index, item in enumerate(obj["items"]):
+            _item(c, path + ("items", index), item, seen)
+
+
+def _home(c, path, home):
+    """What stands where on the start screen."""
+    c.keys(path, home, ("dock", "grid", "all_apps"))
+    seen, names, lists = set(), set(), {}
+    for key, most in (("dock", DOCK_MAX), ("grid", GRID_MAX)):
+        entries = home.get(key, [])
+        lists[key] = entries if c.is_type(path + (key,), entries, list) else []
+        for index, entry in enumerate(lists[key]):
+            where = path + (key, index)
+            if key == "grid" and isinstance(entry, dict):
+                c.keys(where, entry, ("folder", "items"), ("folder", "items"))
+                _named_items(c, where, entry, "folder", names, "the folder", "der Ordner", seen)
+            else:
+                _item(c, where, entry, seen)
+        _at_most(c, path + (key,), lists[key], most)
+    if "all_apps" in home and c.is_type(path + ("all_apps",), home["all_apps"], bool) and not home["all_apps"] \
+            and not lists["dock"] and not lists["grid"]:
+        c.add(path + ("all_apps",),
+              "without \"all_apps\", \"dock\" or \"grid\" must name something, or no app could be opened.",
+              "ohne \"all_apps\" muss in \"dock\" oder \"grid\" etwas stehen, sonst ließe sich keine App öffnen.")
+
+
+def _app_sets(c, path, sets):
+    """Apps that belong together, for a teacher to choose from."""
+    _at_most(c, path, sets, SETS_MAX)
+    names = set()
+    for index, entry in enumerate(sets):
+        where = path + (index,)
+        if c.is_type(where, entry, dict):
+            c.keys(where, entry, ("name", "items"), ("name", "items"))
+            _named_items(c, where, entry, "name", names, "the app set", "die App-Auswahl", set())
+
+
 def check(doc):
     """The problems of a parsed android.json (goldfish_config.Document)."""
     c = config.Checker(doc)
@@ -255,7 +323,7 @@ def check(doc):
         return c.problems
     c.version(doc.data)
     c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode", "web_apps",
-                           "quick_settings"))
+                           "quick_settings", "home", "app_sets"))
     seen = set()
     if "apps" in doc.data and c.is_type(("apps",), doc.data["apps"], list):
         for index, app in enumerate(doc.data["apps"]):
@@ -274,6 +342,10 @@ def check(doc):
     if "desktop_mode" in doc.data:
         c.is_type(("desktop_mode",), doc.data["desktop_mode"], bool)
     _one_of_two(c, (), doc.data, "quick_settings", "closed", "open")
+    if "home" in doc.data and c.is_type(("home",), doc.data["home"], dict):
+        _home(c, ("home",), doc.data["home"])
+    if "app_sets" in doc.data and c.is_type(("app_sets",), doc.data["app_sets"], list):
+        _app_sets(c, ("app_sets",), doc.data["app_sets"])
     return c.problems
 
 
