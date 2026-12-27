@@ -149,15 +149,17 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.problems(file({**app, "notifications": True})), "")
         self.assertIn("\"notifications\" must be true or false", self.problems(file({**app, "notifications": 1})))
 
-    def test_basic_apps(self):
-        for good in (True, False, {"without": []}, {"without": ["camera", "music"]}):
-            self.assertEqual(self.problems(file(basic_apps=good)), "")
+    def test_standard_list(self):
+        fdroid = {"package": "org.a.b", "source": "fdroid"}
+        for good in ({"add": [fdroid], "remove": ["music", "browser"]}, {"add": []}, {"remove": []}):
+            self.assertEqual(self.problems({"version": 1, **good}), "")
         for bad, text in (
-                (["music"], "must be true, false or"), (None, "must be true, false or"), (1, "must be true, false or"),
-                ({}, "\"without\" is missing"), ({"without": "music"}, "must be a list"), ({"without": [3]}, "text in quotation"),
-                ({"without": ["recorder"]}, "\"recorder\" is no basic app (there are: gallery, documents, music, "),
-                ({"without": ["music", "music"]}, "\"music\" is listed twice"), ({"without": [], "only": []}, "unknown key \"only\"")):
-            self.assertIn(text, self.problems(file(basic_apps=bad)), bad)
+                ({"apps": [], "add": []}, "\"add\" changes the standard list"), ({"apps": [], "remove": []}, "\"remove\" changes the standard list"),
+                ({"add": [fdroid, fdroid]}, "is listed twice"), ({"add": {}}, "must be a list"), ({"remove": "music"}, "must be a list"),
+                ({"remove": [3]}, "text in quotation"), ({"remove": ["music", "music"]}, "\"music\" is listed twice"),
+                ({"remove": ["recorder"]}, "\"recorder\" is not in the standard list (there are: browser, documents, "),
+                ({"basic_apps": True}, "unknown key")):
+            self.assertIn(text, self.problems({"version": 1, **bad}), bad)
 
     def test_settings(self):
         def app(settings, package="org.a.b"):
@@ -262,21 +264,25 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(os.stat(ga.STORE).st_mode & 0o777, 0o600)
         ga.put(None)
         ga.put(None)
-        self.assertEqual((ga.load(), ga.sources()), (None, {"fdroid": [], "addresses": []}))
+        self.assertIsNone(ga.load())
         for damaged in (b"{", b'{"version": 9}', b"\xff\xfe\x00"):
             with open(ga.STORE, "wb") as f:
                 f.write(damaged)
             self.assertIsNone(ga.load())
 
-    def test_basic_apps_are_loaded_too(self):
+    def test_sources_of_the_standard_list(self):
+        brave = sorted(ga.STANDARD_ADDRESSES["browser"])
+        every = sorted(package for name, package in ga.STANDARD_APPS.items() if name != "browser")
+        for data in (None, {"version": 1}, {"version": 1, "kiosk": {"enabled": False}}):
+            ga.put(data)
+            self.assertEqual(ga.sources(), {"fdroid": every, "addresses": brave})
         math = {"package": "org.fossify.math", "source": SECRET, "signer": MAKER}
-        ga.put(file(math, {"package": "org.a.b", "source": "fdroid"}, basic_apps={"without": ["camera", "music"]}))
-        self.assertEqual(ga.sources(), {"addresses": [SECRET], "fdroid": [
-            "org.a.b", "org.fossify.calendar", "org.fossify.clock", "org.fossify.documents", "org.fossify.gallery", "org.fossify.notes"]})
-        ga.put(file(basic_apps=True))
-        self.assertEqual(ga.sources()["fdroid"], sorted(ga.BASIC_APPS.values()))
-        ga.put(file(basic_apps=False))
-        self.assertEqual(ga.sources()["fdroid"], [])
+        ga.put({"version": 1, "add": [math, {"package": "org.a.b", "source": "fdroid"}], "remove": ["music", "browser", "localsend"]})
+        self.assertEqual(ga.sources(), {"addresses": [SECRET], "fdroid": ["org.a.b", "org.fossify.calendar", "org.fossify.camera",
+                                        "org.fossify.clock", "org.fossify.documents", "org.fossify.gallery", "org.fossify.notes"]})
+        ga.put(file())
+        self.assertEqual(ga.sources(), {"fdroid": [], "addresses": []})
+        ga.put(None)
 
     def test_sources_of_another_server(self):
         sent = {"fdroid": ["org.a.b", "../x", 5], "addresses": ["http://example.org/", "file:///etc/passwd", SECRET]}
@@ -288,7 +294,7 @@ class StoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ga.ApkError, "not in the list") as caught:
             self.upload("app-1.apk")
         ga.add_entry(caught.exception.entry)
-        self.assertEqual(ga.load(), file(own()))
+        self.assertEqual(ga.load(), {"version": 1, "add": [own()]})
         self.assertEqual(self.upload("app-1.apk")["version_code"], 1)
         with self.assertRaisesRegex(ga.ApkError, "somebody else"):
             self.upload("app-2-other.apk")

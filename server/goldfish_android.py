@@ -48,10 +48,14 @@ CACHE_STATE = gs.STATE_DIR + "/cache"
 OWN_PACKAGE = "io.github.wi_wissen.goldfish"
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
 PACKAGE_MAX = 223
-# "basic_apps": what Guppy installs from F-Droid without an entry in "apps" (apps/BasicApps.kt there).
-BASIC_APPS = {"gallery": "org.fossify.gallery", "documents": "org.fossify.documents", "music": "org.akanework.gramophone",
-              "camera": "org.fossify.camera", "clock": "org.fossify.clock", "calendar": "org.fossify.calendar",
-              "calculator": "org.fossify.math", "notes": "org.fossify.notes"}
+# The standard list of Guppy (apps/StandardApps.kt there): what a tablet gets where android.json has no "apps".
+STANDARD_APPS = {"browser": "com.brave.browser", "documents": "org.fossify.documents", "notes": "org.fossify.notes",
+                 "camera": "org.fossify.camera", "gallery": "org.fossify.gallery", "calculator": "org.fossify.math",
+                 "clock": "org.fossify.clock", "calendar": "org.fossify.calendar", "music": "org.akanework.gramophone",
+                 "localsend": "org.localsend.localsend_app"}
+# All others come from F-Droid. Brave has a file for each kind of processor.
+STANDARD_ADDRESSES = {"browser": ["https://github.com/brave/brave-browser/releases/latest/download/" + name
+                                  for name in ("Bravearm64Universal.apk", "BraveMonoarm.apk")]}
 FINGERPRINT = re.compile(r"[0-9A-Fa-f]{64}|([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
 HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
@@ -130,8 +134,8 @@ def _app(c, path, app, seen):
     c.keys(path, app, ("package", "source", "signer", "settings", "notifications"), ("package", "source"))
     name = c.text(path, app, "package")
     if name is not None and _package(c, path + ("package",), name, seen) and name == OWN_PACKAGE:
-        c.add(path + ("package",), "Guppy updates itself; leave it out of \"apps\".",
-              "Guppy aktualisiert sich selbst und gehört nicht in \"apps\".")
+        c.add(path + ("package",), "Guppy updates itself; leave it out of the list.",
+              "Guppy aktualisiert sich selbst und gehört nicht in die Liste.")
     source = c.text(path, app, "source")
     known = source in ("fdroid", "server") or (source is not None and is_address(source))
     if source is not None and not known:
@@ -322,23 +326,15 @@ def _app_sets(c, path, sets):
             _named_items(c, where, entry, "name", names, "the app set", "die App-Auswahl", set())
 
 
-def _basic_apps(c, path, basic):
-    """true, false, or all without some."""
-    if isinstance(basic, bool):
-        return
-    if not isinstance(basic, dict):
-        c.add(path, "\"basic_apps\" must be true, false or { \"without\": [ ... ] }.",
-              "\"basic_apps\" muss true, false oder { \"without\": [ ... ] } sein.")
-        return
-    c.keys(path, basic, ("without",), ("without",))
-    path, seen, known = path + ("without",), set(), ", ".join(BASIC_APPS)
-    without = basic.get("without", [])
-    for index, name in enumerate(without if c.is_type(path, without, list) else []):
+def _removed(c, path, removed):
+    """What the school does not want of the standard list."""
+    seen, known = set(), ", ".join(STANDARD_APPS)
+    for index, name in enumerate(removed):
         if not c.is_type(path + (index,), name, str):
             continue
-        if name not in BASIC_APPS:
-            c.add(path + (index,), f"\"{shown(name)}\" is no basic app (there are: {known}).",
-                  f"\"{shown(name)}\" ist keine Basis-App (es gibt: {known}).")
+        if name not in STANDARD_APPS:
+            c.add(path + (index,), f"\"{shown(name)}\" is not in the standard list (there are: {known}).",
+                  f"\"{shown(name)}\" steht nicht in der Standardliste (es gibt: {known}).")
         elif name in seen:
             c.add(path + (index,), f"\"{name}\" is listed twice.", f"\"{name}\" steht doppelt in der Liste.")
         seen.add(name)
@@ -350,12 +346,19 @@ def check(doc):
     if not c.is_type((), doc.data, dict):
         return c.problems
     c.version(doc.data)
-    c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode", "web_apps",
-                           "home", "app_sets", "basic_apps"))
-    seen = set()
-    if "apps" in doc.data and c.is_type(("apps",), doc.data["apps"], list):
-        for index, app in enumerate(doc.data["apps"]):
-            _app(c, ("apps", index), app, seen)
+    c.keys((), doc.data, ("version", "apps", "add", "remove", "kiosk", "factory_reset_accounts", "desktop_mode",
+                           "web_apps", "home", "app_sets"))
+    for key in ("apps", "add"):
+        seen = set()
+        if key in doc.data and c.is_type((key,), doc.data[key], list):
+            for index, app in enumerate(doc.data[key]):
+                _app(c, (key, index), app, seen)
+    if "remove" in doc.data and c.is_type(("remove",), doc.data["remove"], list):
+        _removed(c, ("remove",), doc.data["remove"])
+    for key in ("add", "remove"):
+        if key in doc.data and "apps" in doc.data:
+            c.add((key,), f"\"{key}\" changes the standard list, \"apps\" replaces it: use one or the other.",
+                  f"\"{key}\" ändert die Standardliste, \"apps\" ersetzt sie: Nur eines von beiden geht.")
     websites, in_browser, seen = doc.data.get("web_apps", []), set(), set()
     if c.is_type(("web_apps",), websites, list):
         in_browser = {_web_app(c, ("web_apps", index), app, seen) for index, app in enumerate(websites)} - {None}
@@ -373,8 +376,6 @@ def check(doc):
         _home(c, ("home",), doc.data["home"])
     if "app_sets" in doc.data and c.is_type(("app_sets",), doc.data["app_sets"], list):
         _app_sets(c, ("app_sets",), doc.data["app_sets"])
-    if "basic_apps" in doc.data:
-        _basic_apps(c, ("basic_apps",), doc.data["basic_apps"])
     return c.problems
 
 
@@ -425,22 +426,28 @@ def put(data):
 
 
 def listed():
-    """The app entries."""
-    return (load() or {}).get("apps", [])
+    """The app entries: the whole list, or what the school puts on top of the standard list."""
+    data = load() or {}
+    return data.get("apps", []) + data.get("add", [])
 
 
-def basic_apps(data):
-    """The packages behind "basic_apps". An entry of the school's own for one of them wins."""
-    basic = data.get("basic_apps", False)
-    without = basic["without"] if isinstance(basic, dict) else [] if basic else BASIC_APPS
-    return {package for name, package in BASIC_APPS.items() if name not in without} - {a["package"] for a in data.get("apps", [])}
+def standard():
+    """The names of the standard list that the tablets of this school get. An entry of the school's own for one of these apps
+    replaces it."""
+    data = load() or {}
+    if "apps" in data:
+        return []
+    own = {a["package"] for a in data.get("add", [])}
+    return [name for name, package in STANDARD_APPS.items() if name not in data.get("remove", []) and package not in own]
 
 
 def sources():
     """What a cache may load for this school."""
-    entries = listed()
-    return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"} | basic_apps(load() or {})),
-            "addresses": sorted({a["source"] for a in entries if a["source"] not in ("fdroid", "server")})}
+    entries, names = listed(), standard()
+    return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"}
+                             | {STANDARD_APPS[name] for name in names if name not in STANDARD_ADDRESSES}),
+            "addresses": sorted({a["source"] for a in entries if a["source"] not in ("fdroid", "server")}
+                                | {address for name in names for address in STANDARD_ADDRESSES.get(name, [])})}
 
 
 def clean_sources(data):
@@ -742,10 +749,11 @@ def take_apk(path):
 def add_entry(facts):
     """Puts an uploaded app into the list."""
     data = load() or {"version": 1}
-    before = [a for a in data.get("apps", []) if a["package"] == facts["package"]]
-    apps = [a for a in data.get("apps", []) if a["package"] != facts["package"]]
+    key = "apps" if "apps" in data else "add"
+    before = [a for a in data.get(key, []) if a["package"] == facts["package"]]
+    apps = [a for a in data.get(key, []) if a["package"] != facts["package"]]
     entry = {**(before[0] if before else {}), "package": facts["package"], "source": "server", "signer": facts["signers"][0]}
-    put({**data, "apps": apps + [entry]})
+    put({**data, key: apps + [entry]})
 
 
 def drop_apk(package):
@@ -828,7 +836,7 @@ class Admin:
         data, file = load(), None
         if data is not None:
             kiosk = data.get("kiosk") or {}
-            apps = data.get("apps", [])
+            apps = data.get("apps", []) + data.get("add", [])
             file = {"apps": [a["package"] for a in apps], "unsigned": [a["package"] for a in apps if "signer" not in a],
                     "kiosk": kiosk.get("packages", []) + kiosk.get("web_apps", []) if kiosk.get("enabled") else []}
         names, kept = {a["package"] for a in listed() if a["source"] == "server"}, uploaded()
