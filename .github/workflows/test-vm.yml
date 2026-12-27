@@ -191,7 +191,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
-            smbclient tesseract-ocr tesseract-ocr-deu python3-pil
+            smbclient tesseract-ocr tesseract-ocr-deu python3-pil xfsprogs
           ls -l /dev/kvm
 
       - name: Screenshots of the editor of server.json
@@ -252,11 +252,13 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
-          sudo apt-get install -y -q qemu-system-x86 ovmf swtpm sshpass socat attr jq dnsmasq-base iptables skopeo
+          sudo apt-get install -y -q qemu-system-x86 ovmf swtpm sshpass socat attr jq dnsmasq-base iptables skopeo xfsprogs
           ls -l /dev/kvm
 
       - name: Checks without a device
-        run: python3 .github/test-vm/test-secrets-logic.py
+        run: |
+          python3 .github/test-vm/test-secrets-logic.py
+          python3 .github/test-vm/test-vm-shot.py
 
       - name: Run secrets test
         run: .github/test-vm/secrets-test.sh "$IMAGE" "$RUNNER_TEMP/vm" "$OLD_IMAGE"
@@ -304,7 +306,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
-          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables
+          sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables xfsprogs
           ls -l /dev/kvm
 
       - name: Run cache test
@@ -354,7 +356,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
-            tesseract-ocr tesseract-ocr-deu python3-pil
+            tesseract-ocr tesseract-ocr-deu python3-pil xfsprogs
           ls -l /dev/kvm
 
       - name: Run the test of Bildschirm zeigen

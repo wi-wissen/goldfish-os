@@ -32,6 +32,8 @@ on:
       - ".github/test-vm/secrets*"
       - "classroom/goldfish-classroom-prepare"
       - ".github/test-vm/overlay*"
+      - ".github/test-vm/thin-disks.sh"
+      - ".github/test-vm/vm-shot.py"
       - ".github/workflows/test-server.yml"
       - ".github/promote-image.sh"
       - ".github/test-vm/test-promote.sh"
@@ -46,6 +48,10 @@ on:
         type: string
         required: false
         default: server-test.sh
+      site_pictures:
+        description: Also take the pictures for the website (about 10 minutes more, no checks)
+        type: boolean
+        default: false
 
 concurrency:
   # One run per branch and test script: the classroom tests run beside the server test.
@@ -71,7 +77,17 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Is there room for the VMs?
+        # The runners had 86 GB free (2026-12-27), and removing software takes
+        # 40 to 100 s: only when it is needed.
+        id: room
+        run: |
+          free=$(df --output=avail --block-size=1G / | tail -n 1 | tr -d ' ')
+          echo "${free} GB free"
+          [ "$free" -ge 70 ] || echo "short=true" >> "$GITHUB_OUTPUT"
+
       - name: Maximize build space
+        if: steps.room.outputs.short == 'true'
         # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
 
@@ -106,7 +122,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
-            smbclient tesseract-ocr tesseract-ocr-deu python3-pil swtpm skopeo
+            smbclient tesseract-ocr tesseract-ocr-deu python3-pil swtpm skopeo xfsprogs
           ls -l /dev/kvm
 
       - name: Lay the branch over the published image
@@ -119,7 +135,9 @@ jobs:
 
       - name: Checks without a device
         if: matrix.test == 'secrets'
-        run: python3 .github/test-vm/test-secrets-logic.py
+        run: |
+          python3 .github/test-vm/test-secrets-logic.py
+          python3 .github/test-vm/test-vm-shot.py
 
       - name: Release of the update channels in a local registry
         # .github/promote-image.sh as the build's "Release as testing" and
@@ -140,7 +158,13 @@ jobs:
 
       - name: Run the test
         # The third argument (the published image) is only read by secrets-test.sh.
+        env:
+          SITE_PICTURES: ${{ inputs.site_pictures && 'yes' || 'no' }}
         run: .github/test-vm/"$SCRIPT" localhost/goldfish-os-overlay:test "$RUNNER_TEMP/vm" "$BASE"
+
+      - name: Room left on the runner
+        if: always()
+        run: df -h /
 
       - name: Upload screenshots and logs
         if: always()

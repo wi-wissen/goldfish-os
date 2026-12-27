@@ -278,12 +278,14 @@ sleep 5
 s5_wake device
 screenshot device klassenraum-lehrerin.png
 # For the website: the image's wallpaper on the screens in the overview too.
-site_wallpaper server image
-site_wallpaper second image
-sleep 15
-site_shot device klassenraum-lehrerin
-site_wallpaper server device
-site_wallpaper second device
+if site_pictures_wanted; then
+    site_wallpaper server image
+    site_wallpaper second image
+    sleep 15
+    site_shot device klassenraum-lehrerin
+    site_wallpaper server device
+    site_wallpaper second device
+fi
 [ "$(s5_connected)" = "b true" ] || fail "the app on r12-02 did not connect to r12-03 (klassenraum-lehrerin.png)"
 # The row Bildschirme in the pane Alle Geräte switches the lock of the room.
 s5_click_text device Bildschirme s5-4-before-lock.png || fail "the row Bildschirme of the pane Alle Geräte was not found (s5-4-before-lock.png)"
