@@ -1,0 +1,54 @@
+# Fast tests of the tablets' apps (docs/ANDROID-APPS.md), without a VM and
+# without an image build: a few minutes. "server": the unit tests of the
+# school server and the caches, among them the real nginx.conf with the nginx
+# image pinned in server/containers.lock. "page": the page "Tablets" of the
+# app Schulserver, with pictures as an artifact.
+name: Test the tablets' apps (fast)
+
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - "server/**"
+      - "system/usr/lib/goldfish/**"
+      - ".github/workflows/test-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: School server and cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The nginx schools get
+        run: docker pull "$(sed -n 's/^nginx=//p' server/containers.lock)"
+      - name: Unit tests
+        run: |
+          image=$(sed -n 's/^nginx=//p' server/containers.lock)
+          export GOLDFISH_NGINX="docker run --rm --network host --user $(id -u):$(id -g) --volume DIR:DIR --entrypoint /usr/sbin/nginx $image"
+          python3 -m unittest -v server/tests/test_android.py server/tests/test_android_cache.py server/tests/test_cache.py
+  page:
+    name: The page Tablets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: quay.io/fedora/fedora:45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: dnf install --assumeyes --quiet --setopt=install_weak_deps=False python3-gobject gtk4 libadwaita adwaita-icon-theme adwaita-fonts-all dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth ImageMagick
+      - run: dbus-run-session xvfb-run -a -s "-screen 0 1100x800x24" python3 server/tests/app-tablets.py pictures
+        env:
+          LANG: C.UTF-8
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-tablets
+          path: pictures/

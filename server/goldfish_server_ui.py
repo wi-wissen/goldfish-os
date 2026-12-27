@@ -8,8 +8,10 @@ root helper (admin mode) or to the device's sign-in helper (teacher mode);
 the server decides what is allowed.
 """
 
+import base64
 import csv
 import io
+import os
 import threading
 
 import gi
@@ -1238,6 +1240,224 @@ class FoldersPage(Page):
 
     def write_report(self):
         return {"rows": self.rows, "banner": self.banner.get_revealed()}
+
+
+# --- Tablets --------------------------------------------------------------------------------
+
+class TabletsPage(Page):
+    """android.json for all rooms or for one, and the school's own APKs
+    (goldfish_android.Admin in the root helper)."""
+
+    title = "Tablets"
+    PIECE = 3 * 2 ** 20
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.off = Adw.Banner(title="Die Einstellungen werden nicht verteilt. Einschalten: Geräte-Einrichtung, "
+                                    "Seite Server.")
+        self.body.append(self.off)
+        self.page = Adw.PreferencesPage()
+        self.body.append(self.page)
+        self.data = {"files": [], "apps": [], "missing": []}
+
+    def refresh(self):
+        def loaded(answer):
+            if "error" in answer:
+                error_toast(self, answer)
+                return
+            self.data = answer
+            self.build()
+            self.window.page_loaded(self)
+        self.ask({"command": "tablets_status"}, loaded)
+
+    @staticmethod
+    def button(icon, text, clicked, flat=True):
+        button = Gtk.Button(valign=Gtk.Align.CENTER)
+        if flat:
+            button.set_icon_name(icon)
+            button.set_tooltip_text(text)
+            button.add_css_class("flat")
+        else:
+            button.set_child(Adw.ButtonContent(icon_name=icon, label=text))
+        button.connect("clicked", lambda _b: clicked())
+        return button
+
+    @staticmethod
+    def room_title(room):
+        return f"Raum {room}" if room else "Alle Räume"
+
+    def build(self):
+        self.body.remove(self.page)
+        self.page = Adw.PreferencesPage(vexpand=True)
+        self.body.append(self.page)
+        self.off.set_revealed(not self.data.get("distribute"))
+        files = Adw.PreferencesGroup(title="Apps und Kiosk", description="Ein Tablet bekommt die Datei seines Raums, "
+                                     "sonst die für alle.")
+        files.set_header_suffix(self.button("list-add-symbolic", "Datei wählen", self.choose_file, flat=False))
+        for item in self.data["files"]:
+            count = len(item["apps"])
+            texts = ["1 App" if count == 1 else f"{count} Apps"]
+            if item["kiosk"]:
+                texts.append("Kiosk: " + ", ".join(item["kiosk"]))
+            row = Adw.ActionRow(title=self.room_title(item["room"]), subtitle=GLib.markup_escape_text(" · ".join(texts)),
+                                subtitle_lines=2)
+            row.add_suffix(self.button("document-save-symbolic", "Speichern unter …", lambda r=item["room"]: self.export(r)))
+            row.add_suffix(self.button("user-trash-symbolic", "Entfernen", lambda r=item["room"]: self.remove_file(r)))
+            files.add(row)
+        if not self.data["files"]:
+            files.add(Adw.ActionRow(title="Noch keine Datei", subtitle="Die Tablets behalten die Apps ihrer Einrichtung."))
+        self.page.add(files)
+        apps = Adw.PreferencesGroup(title="Eigene Apps", description="APKs, die es weder bei F-Droid noch unter einer "
+                                    "festen Adresse gibt. In der Liste steht bei ihnen die Quelle „server“.")
+        apps.set_header_suffix(self.button("list-add-symbolic", "APK hinzufügen", self.choose_apk, flat=False))
+        for app in self.data["apps"]:
+            texts = [f"Version {app['version_name'] or app['version_code']}", size_text(app["size"])]
+            if not app["listed"]:
+                texts.append("steht in keiner Liste, wird nicht verteilt")
+            row = Adw.ActionRow(title=GLib.markup_escape_text(app["package"]),
+                                subtitle=GLib.markup_escape_text(" · ".join(texts)))
+            row.add_suffix(self.button("user-trash-symbolic", "Entfernen", lambda p=app["package"]: self.remove_app(p)))
+            apps.add(row)
+        for package in self.data["missing"]:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(package), subtitle="steht in der Liste, die APK fehlt noch")
+            row.add_css_class("goldfish-old")
+            apps.add(row)
+        if not self.data["apps"] and not self.data["missing"]:
+            apps.add(Adw.ActionRow(title="Keine eigenen Apps"))
+        self.page.add(apps)
+
+    def ask_room(self, heading, body, label, chosen):
+        """Which room? Empty: all."""
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        entry = Adw.EntryRow(title="Raum (leer: alle Räume)")
+        box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        box.append(entry)
+        dialog.set_extra_child(box)
+        dialog.add_response("cancel", "Abbrechen")
+        dialog.add_response("ok", label)
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("ok")
+        dialog.set_close_response("cancel")
+        dialog.connect("response", lambda _d, answer: answer == "ok" and chosen(entry.get_text().strip()))
+        dialog.present(self.window)
+        return dialog
+
+    def confirm(self, heading, body, work):
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response("cancel", "Abbrechen")
+        dialog.add_response("ok", "Entfernen")
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_close_response("cancel")
+        dialog.connect("response", lambda _d, answer: answer == "ok" and work())
+        dialog.present(self.window)
+
+    def finished(self, text):
+        def done(answer):
+            if "error" in answer:
+                self.failure(answer["error"])
+                return
+            self.toast(text)
+            self.refresh()
+        return done
+
+    def failure(self, text):
+        """Longer than a toast: the lines of a file with their problems."""
+        dialog = Adw.AlertDialog(heading="Nicht übernommen", body=text)
+        dialog.add_response("ok", "OK")
+        dialog.present(self.window)
+
+    def pick(self, title, name, pattern, chosen):
+        kind = Gtk.FileFilter(name=name)
+        kind.add_pattern(pattern)
+        dialog = Gtk.FileDialog(title=title, default_filter=kind)
+
+        def done(dialog, result):
+            try:
+                path = dialog.open_finish(result).get_path()
+            except GLib.Error:
+                return
+            if path:
+                chosen(path)
+        dialog.open(self.window, None, done)
+
+    def choose_file(self):
+        self.pick("android.json wählen", "android.json", "*.json", self.take_file)
+
+    def take_file(self, path):
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                text = f.read(1024 * 1024)
+        except (OSError, UnicodeDecodeError):
+            self.failure("Die Datei lässt sich nicht lesen.")
+            return
+        self.ask_room("Für welchen Raum?", os.path.basename(path), "Übernehmen", lambda room: self.ask(
+            {"command": "tablets_put", "room": room, "text": text}, self.finished("Übernommen. Die Tablets holen es "
+                                                                                  "beim nächsten Start.")))
+
+    def export(self, room):
+        def loaded(answer):
+            if "error" in answer:
+                self.failure(answer["error"])
+                return
+            dialog = Gtk.FileDialog(title="Speichern unter", initial_name="android.json")
+
+            def done(dialog, result):
+                try:
+                    path = dialog.save_finish(result).get_path()
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(answer["text"])
+                except GLib.Error:
+                    return
+                except (OSError, TypeError):
+                    self.failure("Die Datei lässt sich nicht speichern.")
+            dialog.save(self.window, None, done)
+        self.ask({"command": "tablets_get", "room": room}, loaded)
+
+    def remove_file(self, room):
+        self.confirm(f"{self.room_title(room)}: Datei entfernen?",
+                     "Die Tablets dieses Raums bekommen dann die Datei für alle Räume." if room else
+                     "Die Tablets behalten, was sie zuletzt bekommen haben.",
+                     lambda: self.ask({"command": "tablets_put", "room": room, "text": None}, self.finished("Entfernt.")))
+
+    def choose_apk(self):
+        self.pick("APK wählen", "Android-Apps", "*.apk", self.take_apk)
+
+    def take_apk(self, path):
+        checking = Adw.Toast(title="Die APK wird geprüft …", timeout=0)
+        self.window.toasts.add_toast(checking)
+
+        def work():
+            answer, first = {"error": "Die Datei ist leer."}, True
+            with open(path, "rb") as f:
+                piece = f.read(self.PIECE)
+                while piece:
+                    following = f.read(self.PIECE)
+                    answer = self.window.ask({"command": "tablets_upload", "data": base64.b64encode(piece).decode(),
+                                              "first": first, "last": not following})
+                    if "error" in answer:
+                        break
+                    piece, first = following, False
+            return answer
+
+        def done(answer):
+            checking.dismiss()
+            if answer.get("unlisted"):
+                app = answer["app"]
+                self.ask_room("In die Liste aufnehmen?",
+                              f"{app['package']}, Version {app['version_name'] or app['version_code']}\n\n"
+                              f"Signatur (SHA-256):\n{app['signers'][0]}", "Aufnehmen", lambda room: self.ask(
+                                  {"command": "tablets_add", "room": room}, self.finished("Aufgenommen.")))
+            else:
+                self.finished("Neue Version übernommen.")(answer)
+        background(work, done)
+
+    def remove_app(self, package):
+        self.confirm(f"{package} entfernen?", "Die APK wird vom Schulserver gelöscht. Auf den Tablets bleibt die App, "
+                     "bis sie auch aus der Liste entfernt ist.",
+                     lambda: self.ask({"command": "tablets_drop", "package": package}, self.finished("Entfernt.")))
+
+    def write_report(self):
+        return self.data
 
 
 # --- Speicher -----------------------------------------------------------------------------

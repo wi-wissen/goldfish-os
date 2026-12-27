@@ -16,7 +16,7 @@ accounts and a second list of apps, and solve none of this.
 
 | Port | Request | Answer |
 | --- | --- | --- |
-| 47111, cache | `GET /android/ID` | the file or answer of one allowed address; ID is the SHA-256 of that address. Range, ETag and If-None-Match work. 404: not allowed or not known. 503 with `Retry-After`: the cache is loading it, ask again. 502: the publisher did not answer |
+| 47111, cache | `GET /android/ID` | the file or answer of one allowed address; ID is the SHA-256 of that address. Range, ETag and If-None-Match work; a small part of a file that is not kept is loaded alone, because a tablet reads the table of contents of builds for other processors. 404: not allowed or not known. 503 with `Retry-After`: the cache is loading it, ask again. 502: the publisher did not answer |
 | 47110, server | `GET /v1/settings` | as before; `files` also holds `android` for the room of the asking device. Laptops ignore the topic, as they ignore every topic they do not know |
 | 47110, server | `GET /v1/android/apps` | the uploaded apps: package, version, size, SHA-256 (paired devices) |
 | 47110, server | `GET /v1/android/apps/PACKAGE.apk` | the uploaded file, with Range and ETag (paired devices) |
@@ -71,6 +71,8 @@ data; what was not used for the longest time goes first.
 
 `server/tests/test_android.py` and `test_android_cache.py` need no VM: checks of the file,
 APK reading, one download for many requests, Range, ETag, old versions, refused addresses,
-and the real `nginx.conf` with the pinned nginx image, in a workflow of a few minutes. The
-VM test, which is close to its time limit, is not made longer. In Guppy an emulator
+and the real `nginx.conf` with the pinned nginx image. `server/tests/app-tablets.py` drives
+the page *Tablets* and takes pictures. `.github/workflows/test-android.yml` runs them in a
+few minutes. The VM test, which is close to its time limit, is not made longer: it does not
+show the tablets' apps behind the real containers with SELinux. In Guppy an emulator
 (Android 11 and 16) runs against this code.

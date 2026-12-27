@@ -1,0 +1,690 @@
+"""The apps of the Android tablets (Guppy) on the school server: android.json
+for the whole school or per room, and the APKs the school uploads itself.
+Design: docs/ANDROID-APPS.md. The cached downloads are in
+goldfish_android_cache.py.
+
+    android.json (the store)  /var/lib/goldfish-server/android.json, root only
+        {"version": 1, "all": {...} or null, "rooms": {ROOM: {...}}}; each
+        {...} is a whole android.json as Guppy reads it. A room with a file
+        of its own does not get the one for all.
+    uploaded APKs             /var/lib/goldfish-server/android/PACKAGE.apk
+        and index.json: {PACKAGE: {"version_code", "version_name",
+        "signers", "size", "sha256"}}
+
+The protocol (port 47110, paired devices with their token):
+
+    GET /v1/settings                  "files" holds "android" for the room
+                                      the device reported (goldfish-server)
+    GET /v1/android/apps              {"apps": [{"package", "version_code",
+                                      "version_name", "size", "sha256"}]}
+    GET /v1/android/apps/PACKAGE.apk  the file; ETag and Range
+    GET /v1/android/sources           {"fdroid": [PACKAGE], "addresses":
+                                      [URL]}: what a cache may load; only for
+                                      caches that announced themselves
+
+A tablet trusts none of this blindly: Android verifies the signature of an
+APK, and the tablet compares its signer with android.json. The checks here
+catch mistakes early, at the upload.
+
+Fixed addresses may hold a secret in their query: they never go to a log.
+"""
+
+import hashlib
+import json
+import os
+import re
+import struct
+import urllib.parse
+import zipfile
+
+import goldfish_config as config
+import goldfish_server as gs
+
+STORE = gs.STATE_DIR + "/android.json"
+APPS = gs.STATE_DIR + "/android"
+FILE = "android.json"
+JSON_LIMIT = 256 * 1024                 # as Guppy
+APK_MAX = 2 ** 30                       # bytes, as Guppy
+CACHE_STATE = gs.STATE_DIR + "/cache"
+
+OWN_PACKAGE = "io.github.wi_wissen.goldfish"
+PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
+PACKAGE_MAX = 223
+FINGERPRINT = re.compile(r"[0-9A-Fa-f]{64}|([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
+HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
+ACCOUNT = re.compile(r"[0-9]{10,30}")
+ROOM = re.compile(r"[a-z0-9]{1,32}")
+
+
+# --- The check of android.json: the rules and texts of Guppy (android/config) --------------
+
+def is_address(text):
+    """An https address without user name, fragment and white space."""
+    if any(ch.isspace() for ch in text) or not text.startswith("https://") or "#" in text:
+        return False
+    try:
+        parts = urllib.parse.urlsplit(text)
+        host, _port = parts.hostname, parts.port
+    except ValueError:
+        return False
+    return bool(host) and "@" not in parts.netloc and (":" in host or bool(HOST.fullmatch(host)))
+
+
+def shown(value):
+    """A value for a message: short, and an address without its query and
+    user name."""
+    text = re.sub(r"([?#]).+", r"\1…", re.sub(r"(//|^)[^/]*@", r"\1…@", value))
+    return text if len(text) <= 100 else text[:100] + "…"
+
+
+def _package(c, path, name, seen):
+    if len(name) > PACKAGE_MAX or not PACKAGE.fullmatch(name):
+        c.add(path, f"\"{shown(name)}\" is not the package name of an Android app (for example org.example.app).",
+              f"\"{shown(name)}\" ist kein Paketname einer Android-App (zum Beispiel org.example.app).")
+        return False
+    if name in seen:
+        c.add(path, f"the app \"{name}\" is listed twice.", f"die App \"{name}\" steht doppelt in der Liste.")
+        return False
+    seen.add(name)
+    return True
+
+
+def _app(c, path, app, seen):
+    if not c.is_type(path, app, dict):
+        return
+    c.keys(path, app, ("package", "source", "signer"), ("package", "source"))
+    name = c.text(path, app, "package")
+    if name is not None and _package(c, path + ("package",), name, seen) and name == OWN_PACKAGE:
+        c.add(path + ("package",), "Guppy updates itself; leave it out of \"apps\".",
+              "Guppy aktualisiert sich selbst und gehört nicht in \"apps\".")
+    source = c.text(path, app, "source")
+    known = source in ("fdroid", "server") or (source is not None and is_address(source))
+    if source is not None and not known:
+        c.add(path + ("source",),
+              f"\"{shown(source)}\" is not \"fdroid\", \"server\" or an https:// address without a user name and "
+              "without #.",
+              f"\"{shown(source)}\" ist nicht \"fdroid\", \"server\" oder eine https://-Adresse ohne "
+              "Benutzernamen und ohne #.")
+    signer = c.text(path, app, "signer")
+    if signer is not None and not FINGERPRINT.fullmatch(signer):
+        c.add(path + ("signer",),
+              "\"signer\" is the SHA-256 fingerprint of the signing certificate: 64 digits 0-9 and a-f, with or "
+              "without colons.",
+              "\"signer\" ist der SHA-256-Fingerabdruck des Signaturzertifikats: 64 Zeichen 0-9 und a-f, mit oder "
+              "ohne Doppelpunkte.")
+    if "signer" not in app and known and source != "fdroid":
+        c.add(path, "\"signer\" is missing (only apps from \"fdroid\" do without it).",
+              "\"signer\" fehlt (nur Apps von \"fdroid\" brauchen es nicht).")
+
+
+def _kiosk(c, path, kiosk):
+    c.keys(path, kiosk, ("enabled", "packages"), ("enabled",))
+    enabled = "enabled" in kiosk and c.is_type(path + ("enabled",), kiosk["enabled"], bool) and kiosk["enabled"]
+    packages = kiosk.get("packages", [])
+    where = path + ("packages",)
+    if not c.is_type(where, packages, list):
+        return
+    seen = set()
+    for index, name in enumerate(packages):
+        if c.is_type(where + (index,), name, str):
+            _package(c, where + (index,), name, seen)
+    if enabled and not packages:
+        c.add(where, "the kiosk is enabled, but \"packages\" names no app.",
+              "der Kiosk ist eingeschaltet, aber \"packages\" nennt keine App.")
+
+
+def _account(c, path, account, seen):
+    if "@" in account:
+        c.add(path, "Android needs the numeric Google account ID here, not the e-mail address.",
+              "Android braucht hier die Nummer des Google-Kontos (Google-Konto-ID), nicht die E-Mail-Adresse.")
+    elif not ACCOUNT.fullmatch(account):
+        c.add(path, "a Google account ID has only digits (usually 21), without \"people/\".",
+              "eine Google-Konto-ID besteht nur aus Ziffern (meist 21), ohne \"people/\".")
+    elif not account.strip("0"):
+        c.add(path, "the Google account ID is still an example value.",
+              "die Google-Konto-ID ist noch ein Beispielwert.")
+    elif account in seen:
+        c.add(path, "this Google account ID is listed twice.", "diese Google-Konto-ID steht doppelt in der Liste.")
+    seen.add(account)
+
+
+def check(doc):
+    """The problems of a parsed android.json (goldfish_config.Document)."""
+    c = config.Checker(doc)
+    if not c.is_type((), doc.data, dict):
+        return c.problems
+    c.version(doc.data)
+    c.keys((), doc.data, ("version", "apps", "kiosk", "factory_reset_accounts", "desktop_mode"))
+    seen = set()
+    if "apps" in doc.data and c.is_type(("apps",), doc.data["apps"], list):
+        for index, app in enumerate(doc.data["apps"]):
+            _app(c, ("apps", index), app, seen)
+    if "kiosk" in doc.data and c.is_type(("kiosk",), doc.data["kiosk"], dict):
+        _kiosk(c, ("kiosk",), doc.data["kiosk"])
+    accounts = doc.data.get("factory_reset_accounts", [])
+    if c.is_type(("factory_reset_accounts",), accounts, list):
+        found = set()
+        for index, account in enumerate(accounts):
+            if c.is_type(("factory_reset_accounts", index), account, str):
+                _account(c, ("factory_reset_accounts", index), account, found)
+    if "desktop_mode" in doc.data:
+        c.is_type(("desktop_mode",), doc.data["desktop_mode"], bool)
+    return c.problems
+
+
+def read(raw):
+    """android.json from its bytes, checked. Raises goldfish_config.ConfigError."""
+    if len(raw) > JSON_LIMIT:
+        raise config.problem(FILE, "the file is larger than 256 KiB.", "die Datei ist größer als 256 KiB.")
+    try:
+        doc = config.parse(FILE, raw)
+    except RecursionError:
+        raise config.problem(FILE, "the file is nested too deeply.", "die Datei ist zu tief verschachtelt.") from None
+    problems = check(doc)
+    if problems:
+        raise config.ConfigError(problems)
+    return doc.data
+
+
+# --- The store: for all rooms and per room ------------------------------------------------
+
+def valid(data):
+    """True if DATA, parsed already, is a correct android.json."""
+    try:
+        read(json.dumps(data).encode())
+        return True
+    except (config.ConfigError, ValueError, TypeError):
+        return False
+
+
+def clean_store(data):
+    """A store as this module writes it; whatever is wrong in DATA is left out."""
+    data = data if isinstance(data, dict) else {}
+    rooms = data.get("rooms") if isinstance(data.get("rooms"), dict) else {}
+    return {"version": 1, "all": data["all"] if data.get("all") is not None and valid(data["all"]) else None,
+            "rooms": {room: file for room, file in sorted(rooms.items()) if ROOM.fullmatch(room) and valid(file)}}
+
+
+def load_store():
+    try:
+        with open(STORE, encoding="utf-8") as f:
+            return clean_store(json.load(f))
+    except (OSError, ValueError):
+        return clean_store({})
+
+
+def save_store(store):
+    config.write_file(STORE, clean_store(store), 0o600)
+
+
+def room_name(room):
+    """The room as goldfish_config keeps it (lower case); "" for all rooms.
+    Raises ValueError."""
+    room = (room or "").strip().lower()
+    if room and not ROOM.fullmatch(room):
+        raise ValueError("not a room")
+    return room
+
+
+def put(room, data):
+    """Keep DATA (checked with read) for ROOM ("": for all); None takes it away."""
+    room, store = room_name(room), load_store()
+    if not room:
+        store["all"] = data
+    elif data is None:
+        store["rooms"].pop(room, None)
+    else:
+        store["rooms"][room] = data
+    save_store(store)
+
+
+def for_room(room, store=None):
+    """The android.json for a device in ROOM, or None."""
+    store = load_store() if store is None else store
+    return store["rooms"].get((room or "").strip().lower(), store["all"])
+
+
+def listed(store=None):
+    """Every app entry of every file."""
+    store = load_store() if store is None else store
+    for data in [store["all"], *store["rooms"].values()]:
+        yield from (data or {}).get("apps", [])
+
+
+def sources(store=None):
+    """What a cache may load for this school."""
+    entries = list(listed(store))
+    return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"}),
+            "addresses": sorted({a["source"] for a in entries if a["source"] not in ("fdroid", "server")})}
+
+
+def clean_sources(data):
+    """Sources another server sent: only what has the right form."""
+    data = data if isinstance(data, dict) else {}
+
+    def texts(key, good):
+        values = data.get(key) if isinstance(data.get(key), list) else []
+        return sorted({v for v in values if isinstance(v, str) and good(v)})[:2000]
+    return {"fdroid": texts("fdroid", lambda v: len(v) <= PACKAGE_MAX and PACKAGE.fullmatch(v)),
+            "addresses": texts("addresses", is_address)}
+
+
+# --- Reading an APK --------------------------------------------------------------------------
+
+class ApkError(Exception):
+    """Why an APK is not taken, in English and German. "entry" holds the
+    package, version and signer if they could be read."""
+
+    def __init__(self, english, german, entry=None):
+        super().__init__(english)
+        self.english, self.german, self.entry = english, german, entry
+
+    def text(self, german=False):
+        return self.german if german else self.english
+
+
+def damaged():
+    return ApkError("The file is no complete, signed APK.", "Die Datei ist keine vollständige, signierte APK.")
+
+
+class _Reader:
+    """Length-prefixed parts of the APK Signing Block (little endian)."""
+
+    def __init__(self, data):
+        self.data, self.pos = data, 0
+
+    def take(self, count):
+        part = self.data[self.pos:self.pos + count]
+        if count < 0 or len(part) != count:
+            raise ValueError("cut off")
+        self.pos += count
+        return part
+
+    def number(self):
+        return struct.unpack("<I", self.take(4))[0]
+
+    def part(self):
+        return _Reader(self.take(self.number()))
+
+    def parts(self):
+        while self.pos < len(self.data):
+            yield self.part()
+
+
+# The schemes v2, v3 and v3.1 (source.android.com, "APK signature scheme").
+_SCHEMES = {0x7109871a: "v2", 0xf05368c0: "v3", 0x1b93ad61: "v3.1"}
+_DIGESTS = {0x0101: "sha256", 0x0102: "sha512", 0x0103: "sha256", 0x0104: "sha512", 0x0201: "sha256",
+            0x0202: "sha512", 0x0301: "sha256"}
+
+
+def _sections(f, size):
+    """(start of the signing block, its pairs, start of the central
+    directory, start of the end record) of an APK."""
+    tail_start = max(0, size - 65557)
+    f.seek(tail_start)
+    tail = f.read()
+    at = tail.rfind(b"PK\x05\x06")
+    if at < 0 or len(tail) - at < 22:
+        raise ValueError("no end record")
+    end = tail_start + at
+    directory = struct.unpack("<I", tail[at + 16:at + 20])[0]
+    if directory + struct.unpack("<I", tail[at + 12:at + 16])[0] != end or directory < 32:
+        raise ValueError("no directory before the end record")
+    f.seek(directory - 24)
+    footer = f.read(24)
+    if footer[8:] != b"APK Sig Block 42":
+        raise ApkError("The APK has only the old signature (v1). Tablets with Android 11 need the newer one (v2).",
+                       "Die APK hat nur die alte Signatur (v1). Tablets mit Android 11 brauchen die neuere (v2).")
+    length = struct.unpack("<Q", footer[:8])[0]
+    start = directory - length - 8
+    if start < 0 or length < 24 or length > 64 * 2 ** 20:
+        raise ValueError("wrong block size")
+    f.seek(start)
+    if struct.unpack("<Q", f.read(8))[0] != length:
+        raise ValueError("wrong block size")
+    block, pairs = _Reader(f.read(length - 24)), {}
+    while block.pos < len(block.data):
+        count = struct.unpack("<Q", block.take(8))[0]
+        pair = block.take(count)
+        pairs[struct.unpack("<I", pair[:4])[0]] = pair[4:]
+    return start, pairs, directory, end
+
+
+def _content_digest(f, size, sections, name):
+    """The digest of everything but the signing block, in chunks of 1 MiB."""
+    start, _pairs, directory, end = sections
+    digests = []
+
+    def add(data):
+        digests.append(hashlib.new(name, b"\xa5" + struct.pack("<I", len(data)) + data).digest())
+    for first, last in ((0, start), (directory, end)):
+        f.seek(first)
+        while first < last:
+            data = f.read(min(2 ** 20, last - first))
+            if not data:
+                raise ValueError("cut off")
+            add(data)
+            first += len(data)
+    f.seek(end)
+    record = bytearray(f.read(size - end))
+    record[16:20] = struct.pack("<I", start)     # as if there were no signing block
+    add(bytes(record))
+    return hashlib.new(name, b"\x5a" + struct.pack("<I", len(digests)) + b"".join(digests)).digest()
+
+
+def _signers(f, size):
+    """The SHA-256 of the signing certificates, after checking that the
+    contents are the signed ones. That the signature itself is genuine is
+    checked by Android on every tablet."""
+    sections = _sections(f, size)
+    found, digests = set(), {}
+    for key, scheme in _SCHEMES.items():
+        if key not in sections[1]:
+            continue
+        for signer in _Reader(sections[1][key]).part().parts():
+            signed = signer.part()
+            for digest in signed.part().parts():
+                name = _DIGESTS.get(digest.number())
+                if name:
+                    digests.setdefault(name, set()).add(digest.part().data)
+            certificates = [c.data for c in signed.part().parts()]
+            if not certificates:
+                raise ValueError(f"{scheme}: no certificate")
+            found.add(hashlib.sha256(certificates[0]).hexdigest())
+    if not found:
+        raise ApkError("The APK has only the old signature (v1). Tablets with Android 11 need the newer one (v2).",
+                       "Die APK hat nur die alte Signatur (v1). Tablets mit Android 11 brauchen die neuere (v2).")
+    if not digests or any(values != {_content_digest(f, size, sections, name)} for name, values in digests.items()):
+        raise ValueError("the contents are not the signed ones")
+    return found
+
+
+def _strings(chunk):
+    """The string pool of a binary XML file."""
+    count, _styles, flags, start = struct.unpack("<IIII", chunk[8:24])
+    utf8, strings = bool(flags & 0x100), []
+    if count > len(chunk) // 4:
+        raise ValueError("string pool")
+    for index in range(count):
+        at = start + struct.unpack("<I", chunk[28 + 4 * index:32 + 4 * index])[0]
+
+        def length(at):
+            if utf8:
+                first = chunk[at]
+                return (((first & 0x7f) << 8) | chunk[at + 1], at + 2) if first & 0x80 else (first, at + 1)
+            first = struct.unpack("<H", chunk[at:at + 2])[0]
+            if first & 0x8000:
+                return ((first & 0x7fff) << 16) | struct.unpack("<H", chunk[at + 2:at + 4])[0], at + 4
+            return first, at + 2
+        size, at = length(at)
+        if utf8:
+            size, at = length(at)
+            strings.append(chunk[at:at + size].decode("utf-8", "replace"))
+        else:
+            strings.append(chunk[at:at + 2 * size].decode("utf-16-le", "replace"))
+    return strings
+
+
+_NAMES = {0x0101021b: "versionCode", 0x0101021c: "versionName", 0x01010576: "versionCodeMajor"}
+
+
+def _manifest(data):
+    """The attributes of <manifest> in a binary AndroidManifest.xml."""
+    if struct.unpack("<H", data[:2])[0] != 0x0003:
+        raise ValueError("no binary XML")
+    pos, strings, resources = struct.unpack("<H", data[2:4])[0], [], []
+    while pos + 8 <= len(data):
+        kind, header, size = struct.unpack("<HHI", data[pos:pos + 8])
+        if size < 8 or pos + size > len(data):
+            raise ValueError("chunk")
+        chunk = data[pos:pos + size]
+        if kind == 0x0001:
+            strings = _strings(chunk)
+        elif kind == 0x0180:
+            resources = struct.unpack(f"<{(size - header) // 4}I", chunk[header:header + (size - header) // 4 * 4])
+        elif kind == 0x0102:                                     # the first element
+            _ns, name, first, step, count = struct.unpack("<IIHHH", chunk[header:header + 14])
+            if strings[name] != "manifest":
+                raise ValueError("no manifest")
+            values = {}
+            for index in range(count):
+                at = header + first + index * step
+                _ns, key, raw, _size, _zero, kind, value = struct.unpack("<IIIHBBI", chunk[at:at + 20])
+                key = _NAMES.get(resources[key] if key < len(resources) else 0, strings[key])
+                if raw != 0xffffffff:
+                    values[key] = strings[raw]
+                elif kind == 0x03:
+                    values[key] = strings[value]
+                else:
+                    values[key] = value
+            return values
+        pos += size
+    raise ValueError("no manifest")
+
+
+def read_apk(path):
+    """{"package", "version_code", "version_name", "signers", "size",
+    "sha256"} of an APK. Raises ApkError."""
+    try:
+        size = os.path.getsize(path)
+        if size > APK_MAX:
+            raise ApkError("The APK is larger than 1 GiB.", "Die APK ist größer als 1 GiB.")
+        with open(path, "rb") as f:
+            signers = _signers(f, size)
+        with zipfile.ZipFile(path) as apk:
+            info = apk.getinfo("AndroidManifest.xml")
+            if info.file_size > 8 * 2 ** 20:
+                raise ValueError("manifest too large")
+            manifest = _manifest(apk.read(info))
+        if manifest.get("split"):
+            raise ApkError("This file is only one part of an app. The school server needs one complete APK.",
+                           "Diese Datei ist nur ein Teil einer App. Der Schulserver braucht eine vollständige APK.")
+        package = manifest.get("package")
+        code = (int(manifest.get("versionCodeMajor", 0)) << 32) | int(manifest.get("versionCode", 0))
+        if not isinstance(package, str) or len(package) > PACKAGE_MAX or not PACKAGE.fullmatch(package):
+            raise ValueError("package name")
+        name = "".join(ch for ch in str(manifest.get("versionName", "")) if ch.isprintable())[:100]
+        return {"package": package, "version_code": code, "version_name": name, "signers": sorted(signers),
+                "size": size, "sha256": gs.file_sha256(path)}
+    except ApkError:
+        raise
+    except (OSError, ValueError, KeyError, IndexError, TypeError, struct.error, zipfile.BadZipFile, EOFError,
+            NotImplementedError, RuntimeError, MemoryError) as error:
+        raise damaged() from error
+    except Exception as error:  # zlib.error and whatever else a damaged ZIP file causes
+        raise damaged() from error
+
+
+# --- The uploaded APKs ---------------------------------------------------------------------------
+
+def uploaded():
+    """{package: facts} of the kept APKs whose file is there."""
+    data = gs.read_world_json(APPS + "/index.json")
+    return {package: facts for package, facts in data.items()
+            if PACKAGE.fullmatch(package) and isinstance(facts, dict) and os.path.isfile(apk_path(package))}
+
+
+def apk_path(package):
+    return os.path.join(APPS, package + ".apk")
+
+
+def wanted_signers(package, store=None):
+    """The signers android.json names for PACKAGE from this server; empty if
+    no file lists it."""
+    return {a["signer"].replace(":", "").lower() for a in listed(store)
+            if a["package"] == package and a["source"] == "server"}
+
+
+def take_apk(path):
+    """Checks the APK at PATH (in the directory APPS) and keeps it under its
+    name, in place of the version before. Raises ApkError; then PATH stays."""
+    facts = read_apk(path)
+    package = facts["package"]
+    wanted = wanted_signers(package)
+    if package == OWN_PACKAGE:
+        raise ApkError("Guppy updates itself.", "Guppy aktualisiert sich selbst.")
+    if not wanted:
+        raise ApkError(f"{package} is not in the list with the source \"server\".",
+                       f"{package} steht nicht mit der Quelle \"server\" in der Liste.", facts)
+    if not wanted <= set(facts["signers"]):
+        raise ApkError(f"{package} is signed by somebody else than the list names.",
+                       f"{package} ist von jemand anderem signiert als in der Liste angegeben.")
+    index = uploaded()
+    if facts["version_code"] < index.get(package, {}).get("version_code", 0):
+        raise ApkError(f"A newer version of {package} is here already.",
+                       f"Von {package} ist schon eine neuere Version da.")
+    os.chmod(path, 0o600)
+    os.replace(path, apk_path(package))
+    config.write_file(APPS + "/index.json", {**index, package: facts}, 0o600)
+    return facts
+
+
+def add_entry(facts, room=""):
+    """Puts an uploaded app into the list of ROOM ("": for all)."""
+    room, store = room_name(room), load_store()
+    data = (store["rooms"].get(room) if room else store["all"]) or {"version": 1}
+    apps = [a for a in data.get("apps", []) if a["package"] != facts["package"]]
+    entry = {"package": facts["package"], "source": "server", "signer": facts["signers"][0]}
+    put(room, {**data, "apps": apps + [entry]})
+
+
+def drop_apk(package):
+    index = uploaded()
+    if index.pop(package, None) is not None:
+        os.remove(apk_path(package))
+        config.write_file(APPS + "/index.json", index, 0o600)
+
+
+def apps_answer():
+    """The answer of /v1/android/apps: only what a list names."""
+    wanted = {a["package"] for a in listed() if a["source"] == "server"}
+    return {"apps": [{"package": package, **{key: facts[key] for key in
+                                             ("version_code", "version_name", "size", "sha256")}}
+                     for package, facts in sorted(uploaded().items()) if package in wanted]}
+
+
+# --- Range requests -----------------------------------------------------------------------------
+
+def byte_range(header, size):
+    """(first, last) of a Range header with one part, None if there is
+    nothing to follow (the whole file then). Raises ValueError for 416."""
+    match = re.fullmatch(r"bytes=(\d{0,18})-(\d{0,18})", (header or "").strip())
+    if not match or match.groups() == ("", ""):
+        return None
+    first, last = match.groups()
+    if not first:
+        first, last = max(0, size - int(last)), size - 1
+    else:
+        first, last = int(first), min(int(last), size - 1) if last else size - 1
+    if first >= size or first > last:
+        raise ValueError("range")
+    return first, last
+
+
+# --- The page "Tablets" of the app Schulserver ----------------------------------------------------
+
+class Admin:
+    """The requests of the page, answered in the app's root helper
+    (goldfish-server-admin):
+
+        {"command": "tablets_status"}
+            -> {"files": [{"room", "apps": [PACKAGE], "kiosk": [PACKAGE]}],
+                "apps": [facts with "listed"], "distribute"}
+        {"command": "tablets_put", "room", "text" | null}
+        {"command": "tablets_get", "room"}      -> {"text"}
+        {"command": "tablets_upload", "data": base64, "first", "last"}
+            -> after the last piece {"app": facts}, with "unlisted": true if
+               no list names it yet; the file then waits for
+        {"command": "tablets_add", "room"}      -> {"app": facts}
+        {"command": "tablets_drop", "package"}
+
+    A failure is {"error": German text}."""
+
+    def __init__(self):
+        self.waiting, self.size = None, 0
+
+    @property
+    def path(self):
+        return os.path.join(APPS, ".upload")
+
+    def answer(self, request):
+        work = getattr(self, "do_" + str(request.get("command", ""))[len("tablets_"):], None)
+        if work is None:
+            return {"error": "unknown command"}
+        try:
+            return work(request)
+        except config.ConfigError as error:
+            return {"error": error.text(True)}
+        except ApkError as error:
+            return {"error": error.text(True)}
+        except ValueError:
+            return {"error": "Die Eingabe ist nicht gültig."}
+        except OSError as error:
+            return {"error": f"Nicht gespeichert ({os.strerror(error.errno) if error.errno else 'Fehler'})."}
+
+    def do_status(self, _request):
+        store = load_store()
+
+        def row(room, data):
+            kiosk = data.get("kiosk") or {}
+            return {"room": room, "apps": [a["package"] for a in data.get("apps", [])],
+                    "kiosk": kiosk.get("packages", []) if kiosk.get("enabled") else []}
+        names = {a["package"] for a in listed(store) if a["source"] == "server"}
+        files = ([row("", store["all"])] if store["all"] is not None else []) + \
+            [row(room, data) for room, data in store["rooms"].items()]
+        kept = uploaded()
+        return {"files": files, "distribute": gs.distributing(), "missing": sorted(names - set(kept)),
+                "apps": [{**facts, "listed": package in names} for package, facts in sorted(kept.items())]}
+
+    def do_put(self, request):
+        text = request.get("text")
+        put(request.get("room"), None if text is None else read(str(text).encode()))
+        return {"ok": True}
+
+    def do_get(self, request):
+        room, store = room_name(request.get("room")), load_store()
+        data = store["rooms"].get(room) if room else store["all"]
+        return {"error": "Keine Datei vorhanden."} if data is None else {"text": config.dumps(data)}
+
+    def do_upload(self, request):
+        import base64
+        data = base64.b64decode(str(request.get("data", "")), validate=True)
+        first = request.get("first") is True
+        if first:
+            os.makedirs(APPS, mode=0o700, exist_ok=True)
+            self.waiting, self.size = None, 0
+            self.drop_upload()
+        self.size += len(data)
+        if self.size > APK_MAX:
+            self.drop_upload()
+            raise ApkError("The APK is larger than 1 GiB.", "Die APK ist größer als 1 GiB.")
+        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | (os.O_CREAT | os.O_EXCL if first else 0), 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        if request.get("last") is not True:
+            return {"ok": True}
+        try:
+            return {"app": take_apk(self.path)}
+        except ApkError as error:
+            if error.entry:
+                self.waiting = error.entry
+                return {"app": error.entry, "unlisted": True}
+            self.drop_upload()
+            raise
+
+    def do_add(self, request):
+        if self.waiting is None:
+            raise ValueError("nothing waits")
+        add_entry(self.waiting, request.get("room"))
+        self.waiting = None
+        return {"app": take_apk(self.path)}
+
+    def do_drop(self, request):
+        drop_apk(str(request.get("package")))
+        return {"ok": True}
+
+    def drop_upload(self):
+        try:
+            os.remove(self.path)
+        except FileNotFoundError:
+            pass
