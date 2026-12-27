@@ -124,7 +124,7 @@ class CheckTest(unittest.TestCase):
                 ([], "must be an object"), ({"pages": 1}, "unknown key"), ({"all_apps": "no"}, "true or false"),
                 ({"all_apps": False}, "no app could be opened"), ({"dock": [], "grid": [], "all_apps": False}, "no app could"),
                 ({"dock": many[:5]}, "at most 4"), ({"grid": many}, "at most 200"),
-                ({"grid": [{"folder": "x", "items": many[:61]}]}, "at most 60"), ({"dock": [folder]}, "text in quotation"),
+                ({"grid": [{"folder": "x", "items": many}]}, "at most 200"), ({"dock": [folder]}, "text in quotation"),
                 ({"dock": ["org.a.b"], "grid": [folder]}, "listed twice"),
                 ({"dock": ["https://Anton.app:443"], "grid": ["https://anton.app/"]}, "listed twice"),
                 ({"grid": [folder, {"folder": " MATHE", "items": ["org.a.c"]}]}, "the folder \"MATHE\" is listed twice"),
@@ -142,7 +142,7 @@ class CheckTest(unittest.TestCase):
                 ([{"name": " ", "items": ["org.a.b"]}], "\"name\" is empty"),
                 ([sets[0], {**sets[0], "name": "KLASSENARBEIT"}], "the app set \"KLASSENARBEIT\" is listed twice"),
                 ([{"name": "x", "items": ["org.a.b", "org.a.b"]}], "listed twice"),
-                ([{"name": f"x{number}", "items": ["org.a.b"]} for number in range(21)], "at most 20")):
+                ([{"name": f"x{number}", "items": ["org.a.b"]} for number in range(101)], "at most 100")):
             self.assertIn(text, self.problems(file(app_sets=bad)), bad)
 
     def test_settings(self):

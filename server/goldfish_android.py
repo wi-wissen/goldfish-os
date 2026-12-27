@@ -53,7 +53,7 @@ HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
 SETTINGS_MAX, NAME_MAX, TEXT_MAX, LIST_MAX = 100, 200, 10000, 1000
 ACCOUNT = re.compile(r"[0-9]{10,30}")
-DOCK_MAX, GRID_MAX, ITEMS_MAX, SETS_MAX, ITEM_NAME_MAX = 4, 200, 60, 20, 40     # the start screen
+DOCK_MAX, GRID_MAX, ITEMS_MAX, SETS_MAX, ITEM_NAME_MAX = 4, 200, 200, 100, 40     # the start screen
 
 
 # --- The check of android.json: the rules and texts of Guppy (android/config) --------------
