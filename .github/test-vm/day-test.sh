@@ -4,8 +4,21 @@
 #
 #   day-test.sh IMAGE WORKDIR
 #
-# At the moment only the probe: does a VM with GNOME sleep and wake up, what
-# do its clocks say about it, and what is on the screen while it wakes up?
+# Installs IMAGE in one VM and checks with a real sleep (S3) and the clock
+# set by hand:
+#   1. slept for a moment on the same day: the session goes on, and how long
+#      the cover stays
+#   2. slept over midnight: no picture after waking up shows the old session,
+#      the device restarts, the home is new; then no further restart
+#   3. the notes of the service are missing: the session is shown
+#   4. awake at midnight: not under somebody's hands, but once nobody has
+#      touched the device
+#   5. an unused device is not restarted
+# Not possible here: a lid, a second screen, a real laptop's waking up, and
+# the lighter sleep s2idle that many laptops use (the VM does not wake up).
+#
+# Test-only changes: serial console, SSH, no updates, no time service, and
+# for check 4 one minute instead of 30 until nobody counts as being there.
 set -euo pipefail
 
 image=$1
@@ -31,7 +44,7 @@ screenshot() {
     sleep "${2:-1}"
 }
 finish() {
-    vm_root "journalctl --no-pager -b -o short-monotonic | grep -iE 'suspend|resume|sleep|rtc|PM:|logind|goldfish-day' | tail -n 200" > "$artifacts/journal.log" 2>&1 || true
+    vm_root "journalctl --no-pager -b -o short-monotonic | grep -iE 'PM: suspend|will suspend|goldfish-day|goldfish.day|JS ERROR' | tail -n 200" > "$artifacts/journal.log" 2>&1 || true
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
     cat "$artifacts/journal.log" || true
 }
@@ -69,7 +82,8 @@ link() { # target path
     sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$2"
 }
 link /usr/lib/systemd/system/sshd.service "$deploy/etc/systemd/system/multi-user.target.wants/sshd.service"
-for unit in goldfish-apps.service goldfish-apps-update.service goldfish-update.service goldfish-update-check.service; do
+for unit in goldfish-apps.service goldfish-apps-update.service goldfish-update.service goldfish-update-check.service \
+    chronyd.service; do
     link /dev/null "$deploy/etc/systemd/system/$unit"
 done
 put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t \
@@ -100,65 +114,145 @@ for _ in $(seq 60); do vm_ssh pgrep -u schule -x gnome-shell > /dev/null && brea
 sleep 30
 as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
 
-clocks() {
-    vm_root 'python3 -c "
-import time, datetime
-print(datetime.datetime.now(), \"boottime\", round(time.clock_gettime(time.CLOCK_BOOTTIME), 1), \"monotonic\", round(time.clock_gettime(time.CLOCK_MONOTONIC), 1))"'
-}
-session() {
-    vm_ssh 'for s in $(loginctl list-sessions --no-legend | awk "\$3 == \"schule\" {print \$1}"); do loginctl show-session "$s" -p Id -p Class -p Type -p Active -p IdleHint -p IdleSinceHint -p Timestamp; done; busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager BlockInhibited DelayInhibited InhibitDelayMaxUSec LidClosed Docked OnExternalPower; systemd-inhibit --list --no-pager; timedatectl show'
-}
-log "what the VM can do"
-vm_root "cat /sys/power/state /sys/power/mem_sleep; ls /sys/class/rtc; cat /sys/class/rtc/rtc0/name"
-session
-screenshot 1-before.png
 
-for try in deep:system_wakeup "s2idle:sendkey shift" s2idle:system_powerdown; do
-    mode=${try%%:*} wake=${try#*:}
-    name=${mode}-${wake##* }
-    log "sleep over midnight: $mode, woken with $wake"
-    if ! wait_for_ssh 20; then
-        monitor "system_reset" > /dev/null
-        sleep 20
-        wait_for_ssh 300 || { echo "RESULT: $name: not up after a reset"; continue; }
-        sleep 40
-    fi
-    vm_root "echo $mode > /sys/power/mem_sleep; echo N > /sys/module/printk/parameters/console_suspend; echo 1 > /sys/power/pm_debug_messages" || true
-    boot=$(vm_ssh cat /proc/sys/kernel/random/boot_id)
-    vm_root "timedatectl set-ntp false; date -s '23:59:40' > /dev/null; hwclock --systohc" || true
-    clocks
-    vm_root "systemd-run --quiet --on-active=2 systemctl suspend"
-    for n in $(seq -w 0 29); do screenshot "2-$name-a$n.png" 0.3; done
-    sleep 30
-    monitor "info status" | tr -d '\r' | grep "VM status" || true
-    monitor "$wake" > /dev/null
-    for n in $(seq -w 0 59); do screenshot "2-$name-b$n.png" 0.1; done
-    if wait_for_ssh 60; then
-        [ "$(vm_ssh cat /proc/sys/kernel/random/boot_id)" = "$boot" ] && echo "RESULT: $name: woke up in the same boot" || echo "RESULT: $name: another boot"
-        clocks
-        session | head -8
-        vm_root "journalctl --no-pager -b -o short-precise | grep -iE 'PM: |suspend|Lid|sleep' | tail -n 30"
-    else
-        echo "RESULT: $name: did not come back"
-        tail -n 15 "$artifacts/serial.log" | tr -d '\r' || true
-    fi
-done
-# Which pictures differ, so that nobody has to look through all of them.
-sudo chown -R "$(id -u):$(id -g)" "$artifacts"
-python3 - "$artifacts" <<'P'
-import glob, os, sys
+passes=0 failures=0
+pass() { passes=$((passes + 1)); echo "PASS: $*"; }
+fail() { failures=$((failures + 1)); echo "::error::FAIL: $*"; }
+boot_id() { vm_ssh cat /proc/sys/kernel/random/boot_id; }
+# The device counts its clock as confirmed: there is no time service here.
+confirm() { vm_root "echo '{\"used\": false, \"clock\": true}' > /run/goldfish/day.json"; }
+set_clock() { vm_root "date -s '$1' > /dev/null; hwclock --systohc --utc"; }
+use() { monitor "sendkey shift" > /dev/null; }
+show() { vm_root "/usr/libexec/goldfish/goldfish-day --show" | tail -n 1; }
+# Sleeps for SECONDS without anybody signed in over SSH, wakes up and takes
+# pictures NAME-*.png for a while, each with the milliseconds since waking up.
+sleep_for() { # NAME SECONDS
+    local start n
+    vm_root "systemd-run --quiet --on-active=3 systemctl suspend"
+    n=0
+    until monitor "info status" | grep -q suspended; do
+        n=$((n + 1)); [ $n -lt 40 ] || { fail "the VM does not sleep"; return 1; }
+        sleep 1
+    done
+    sleep "$2"
+    start=$(date +%s%3N)
+    monitor "system_wakeup" > /dev/null
+    while [ $(($(date +%s%3N) - start)) -lt "${3:-8000}" ]; do
+        n=$(printf %05d $(($(date +%s%3N) - start)))
+        monitor "screendump ${artifacts}/$1-$n.png -f png" > /dev/null
+        sleep 0.05
+    done
+    sleep 1
+    sudo chown -R "$(id -u):$(id -g)" "$artifacts"
+}
+# What the pictures show: "dark" (nothing yet), "cover", "session". One line per change.
+look() { # NAME
+    python3 - "$artifacts" "$1" <<'P'
+import glob, sys
 from PIL import Image
 last = None
-for name in sorted(glob.glob(sys.argv[1] + "/2-*.png"), key=os.path.getmtime):
+for name in sorted(glob.glob(f"{sys.argv[1]}/{sys.argv[2]}-*.png")):
     try:
-        picture = Image.open(name).convert("L")
-    except OSError as error:
-        print(os.path.basename(name), "no picture:", error); continue
-    small = picture.resize((32, 18))
-    data = list(small.tobytes())
-    if last is None or max(abs(a - b) for a, b in zip(data, last)) > 6:
-        print(os.path.basename(name), picture.size, "changed, mean", sum(data) // len(data))
-    else:
-        os.remove(name)
-    last = data
+        picture = Image.open(name).convert("RGB").resize((64, 36), Image.NEAREST)
+    except OSError:
+        continue
+    points = list(zip(*[iter(picture.tobytes())] * 3))
+    share = lambda colour: sum(max(abs(a - b) for a, b in zip(p, colour)) < 12 for p in points) / len(points)
+    what = "dark" if share((0, 0, 0)) > .9 else "cover" if share((0x1b, 0x2b, 0x4b)) > .9 else "session"
+    if what != last:
+        print(what, int(name[-9:-4]))
+    last = what
 P
+}
+
+vm_ssh test -e /run/goldfish/day.json || true
+vm_root "systemctl is-enabled goldfish-day.timer goldfish-day-sleep.service; mount -o remount,rw /usr 2> /dev/null || bootc usroverlay" || true
+as_schule "gnome-extensions info goldfish-day@wi-wissen.github.io" | tee "$artifacts/extension.txt"
+grep -q "ACTIVE" "$artifacts/extension.txt" && pass "the extension is active" || fail "the extension is not active"
+sleep 45
+
+log "check 5: nobody has touched the device"
+confirm
+set_clock "2027-01-12 03:00:00"
+said=$(show)
+[ "$said" = "no restart: not used since the start" ] && pass "check 5: an unused device is not restarted" || fail "check 5: $said"
+
+log "check 1: a moment asleep on the same day"
+set_clock "2027-01-12 10:00:00"
+use
+as_schule "echo mine > ~/file.txt"
+boot=$(boot_id)
+sleep_for 1-today 5
+look 1-today | tee "$artifacts/1-today.txt"
+wait_for_ssh 30 || fail "check 1: the VM did not come back"
+sleep 10
+if [ "$(boot_id)" = "$boot" ] && [ "$(tail -n 1 "$artifacts/1-today.txt" | cut -d' ' -f1)" = session ]; then
+    pass "check 1: the session goes on; seen after waking up: $(tr '\n' ',' < "$artifacts/1-today.txt")"
+else
+    fail "check 1: $(tr '\n' ',' < "$artifacts/1-today.txt")"
+fi
+vm_root "cat /run/goldfish/day.json" | grep -q '"used": true' && pass "check 1: the device counts as used" || fail "check 1: not noted as used"
+
+log "check 3: the service has failed over midnight"
+vm_root "mkdir -p /run/systemd/system/goldfish-day-sleep.service.d; printf '[Service]\nExecStart=\nExecStart=/usr/bin/rm -f /run/goldfish/day.json\nExecStop=\n' > /run/systemd/system/goldfish-day-sleep.service.d/test.conf; systemctl daemon-reload; systemctl stop goldfish-day.timer"
+set_clock "2027-01-12 23:59:30"
+use
+sleep_for 3-broken 40
+look 3-broken | tee "$artifacts/3-broken.txt"
+wait_for_ssh 30 || fail "check 3: the VM did not come back"
+[ "$(boot_id)" = "$boot" ] && [ "$(tail -n 1 "$artifacts/3-broken.txt" | cut -d' ' -f1)" = session ] &&
+    pass "check 3: without the service the session is shown" || fail "check 3: $(tr '\n' ',' < "$artifacts/3-broken.txt")"
+vm_root "rm -r /run/systemd/system/goldfish-day-sleep.service.d; systemctl daemon-reload; systemctl start goldfish-day.timer"
+
+log "check 4: awake at midnight"
+confirm
+set_clock "2027-01-13 23:50:00"
+use
+vm_root "sed -i 's/^IDLE_SECONDS = .*/IDLE_SECONDS = 60/' /usr/lib/goldfish/goldfish_day.py; grep ^IDLE_SECONDS /usr/lib/goldfish/goldfish_day.py"
+vm_root "/usr/libexec/goldfish/goldfish-day"
+set_clock "2027-01-14 00:31:00"
+use
+said=$(show)
+[ "$said" = "no restart: in use" ] || [ "$said" = "no restart: somebody else is signed in" ] && pass "check 4: not under somebody's hands ($said)" || fail "check 4: $said"
+vm_root "/usr/libexec/goldfish/goldfish-day --show" | head -n 1
+vm_root "systemd-run --quiet --on-active=75 systemctl start goldfish-day.service"
+sleep 110
+wait_for_ssh 300 || die "check 4: the VM did not come back"
+if [ "$(boot_id)" != "$boot" ]; then
+    pass "check 4: once nobody has touched it, the device restarts"
+else
+    fail "check 4: no restart"
+    vm_root "journalctl -b --no-pager -u goldfish-day.service | tail -n 5; /usr/libexec/goldfish/goldfish-day --show" || true
+fi
+sleep 60
+vm_root "test ! -e /var/home/schule/file.txt" && pass "check 4: the home is new" || fail "check 4: the file of yesterday is still there"
+
+log "check 2: slept over midnight"
+sleep 40
+confirm
+set_clock "2027-01-14 23:59:30"
+use
+as_schule "echo mine > ~/file.txt"
+boot=$(boot_id)
+sleep_for 2-midnight 40 25000
+look 2-midnight | tee "$artifacts/2-midnight.txt"
+if grep -q "^session" "$artifacts/2-midnight.txt"; then
+    fail "check 2: the old session was seen: $(tr '\n' ',' < "$artifacts/2-midnight.txt")"
+elif grep -q "^cover" "$artifacts/2-midnight.txt"; then
+    pass "check 2: only the cover was seen: $(tr '\n' ',' < "$artifacts/2-midnight.txt")"
+else
+    fail "check 2: no picture of the cover: $(tr '\n' ',' < "$artifacts/2-midnight.txt")"
+fi
+wait_for_ssh 300 || die "check 2: the VM did not come back"
+[ "$(boot_id)" != "$boot" ] && pass "check 2: the device has restarted" || fail "check 2: no restart"
+vm_root "test ! -e /var/home/schule/file.txt" && pass "check 2: the home is new" || fail "check 2: the file of yesterday is still there"
+boot=$(boot_id)
+sleep 90
+use
+confirm
+vm_root "systemctl start goldfish-day.service"
+sleep 5
+[ "$(boot_id)" = "$boot" ] && [ "$(show)" = "no restart: started today" ] && pass "check 2: no further restart" || fail "check 2: $(show)"
+
+echo "${passes} checks passed, ${failures} failed"
+[ "$failures" = 0 ]

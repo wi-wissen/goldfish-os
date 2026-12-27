@@ -1,0 +1,12 @@
+# Restarts the device when nobody is at it any more and it goes on with a
+# session of an earlier day (goldfish-day, rules in goldfish_day.py).
+[Unit]
+Description=Restart the device if its session is of an earlier day
+After=goldfish-reset-home.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/goldfish/goldfish-day
+TimeoutStartSec=2min
+# No "Starting" and "Finished" in the journal every five minutes.
+LogLevelMax=info
