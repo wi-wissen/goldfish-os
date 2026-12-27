@@ -28,6 +28,7 @@ class Device:
     def __init__(self, name):
         self.name, self.seat, self.connection = name, "07", "connected"
         self.locked = self.fresh = False
+        self.connected_at = 0.0
         self.want, self.told, self.sign, self.webfilter_closed, self.tile = {}, [], "", 0, None
         for key in room.BLOCK_KEYS:
             setattr(self, key, False)
@@ -83,6 +84,17 @@ class Lifted(unittest.TestCase):
         self.assertEqual(self.comes(locked=True), [{"cmd": "unlock"}])
 
     MATHS = {"kiosk": ["org.example.maths"], "kiosk_apps": [{"package": "org.example.maths", "name": "Maths"}]}
+
+    def test_a_lock_set_while_asleep_wins_over_a_colleagues_lifting(self):
+        self.says(locked=True)
+        self.goes()
+        self.controls.set_room("locked", True)
+        self.assertEqual(self.comes(locked=True), [])
+        self.says(locked=False)   # the colleague's app came a moment later
+        self.assertEqual(self.device.told, [{"cmd": "lock"}])
+        self.says(locked=True)
+        self.says(locked=False)   # and now somebody means it
+        self.assertEqual(self.device.told, [{"cmd": "lock"}])
 
     def test_restriction_ended_while_asleep(self):
         self.says(**self.MATHS)

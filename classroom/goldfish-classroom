@@ -155,6 +155,7 @@ class Device:
         self.want = {}
         self.want_kiosk = None           # KioskWish (goldfish_classroom_room.py): the restriction to apps
         self.fresh = False
+        self.connected_at = 0.0
         self.sign = ""
         self.sign_at = 0.0
         self.user = ""                   # signed in to "Meine Dateien" there

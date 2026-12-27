@@ -129,6 +129,7 @@ class KioskWish:
         self.what, self.until, self.confirmed = what, until, False
 
 
+INSIST_SECONDS = 30   # within this time every app that runs has found a device that came back
 MAX_ICONS = 500   # 16 KiB each
 
 
@@ -143,6 +144,7 @@ class RoomControls:
         self.room_kiosk = {}     # room -> KioskWish, also for a device that comes later
         self.touched = set()     # rooms whose switches were used (no adopting any more)
         self.lifting = {}        # name -> keys switched off here that the device has not said to be off (it may be asleep)
+        self.insisting = {}      # name -> keys switched on here while the device was away, see insist()
         self.ending = set()      # names: the same for a restriction ended here
         self.known = {}          # name -> {"room", "seat"}: devices the helper has seen
         self.updating = False
@@ -194,10 +196,15 @@ class RoomControls:
         """Switches KEY of DEVICE. What is switched off while the device is
         away (asleep, no Wi-Fi) is sent when it is back, see on_state."""
         lifting = self.lifting.setdefault(device.name, set())
+        insisting = self.insisting.setdefault(device.name, set())
         if on:
             lifting.discard(key)
         else:
             lifting.add(key)
+        if on and device.connection != "connected":
+            insisting.add(key)
+        else:
+            insisting.discard(key)
         self.send(device, self.command(key, on))
 
     def send(self, device, message):
@@ -471,6 +478,17 @@ class RoomControls:
 
     def on_connected(self, device):
         device.fresh = True
+        device.connected_at = now()
+
+    def insist(self, device):
+        """What somebody has switched on wins over what a colleague has
+        switched off, both while the device was away, whoever's app connects
+        first: put back once if it disappears soon after the connection."""
+        insisting = self.insisting.get(device.name, set())
+        if now() - device.connected_at > INSIST_SECONDS:
+            insisting.clear()
+        for key in [key for key in insisting if not getattr(device, key)]:
+            self.switch(device, key, True)
 
     def on_state(self, device, header):
         """A device's state: its blocks, its sign; puts a block back that the
@@ -527,6 +545,8 @@ class RoomControls:
                 # A device back after an outage, locked and blocked again:
                 # always a desktop notification, also with the window in front.
                 self.toast(f"{device.name}: " + ", ".join(again), notify="always", tag=f"device-{device.name}")
+        if not first:
+            self.insist(device)
         if sign and sign != old_sign and not first:
             label = signs.label(sign, tr)
             self.toast(tr("Seat {}: {}", "Platz {}: {}").format(device.seat or device.name, label),
