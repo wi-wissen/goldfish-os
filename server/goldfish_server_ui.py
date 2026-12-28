@@ -1245,7 +1245,7 @@ class FoldersPage(Page):
 # --- Tablets --------------------------------------------------------------------------------
 
 class TabletsPage(Page):
-    """android.json of the school, and the school's own APKs
+    """android.json of the school, and the school's own apps
     (goldfish_android.Admin in the root helper)."""
 
     title = "Tablets"
@@ -1304,10 +1304,10 @@ class TabletsPage(Page):
             row.add_suffix(self.button("user-trash-symbolic", "Entfernen", self.remove_file))
             files.add(row)
         self.page.add(files)
-        apps = Adw.PreferencesGroup(title="Eigene Apps", description="APKs, die es weder bei F-Droid noch unter einer "
-                                    "festen Adresse gibt. Die Schule braucht die Erlaubnis des Herausgebers, "
+        apps = Adw.PreferencesGroup(title="Eigene Apps", description="Apps, die es weder bei F-Droid noch unter einer "
+                                    "festen Adresse gibt, als APK, APKS, XAPK oder APKM. Die Schule braucht die Erlaubnis des Herausgebers, "
                                     "sie zu verteilen.")
-        apps.set_header_suffix(self.button("list-add-symbolic", "APK hinzufügen", self.choose_apk, flat=False))
+        apps.set_header_suffix(self.button("list-add-symbolic", "App hinzufügen", self.choose_apk, flat=False))
         for app in self.data["apps"]:
             texts = [f"Version {app['version_name'] or app['version_code']}", size_text(app["size"])]
             if not app["listed"]:
@@ -1317,7 +1317,7 @@ class TabletsPage(Page):
             row.add_suffix(self.button("user-trash-symbolic", "Entfernen", lambda p=app["package"]: self.remove_app(p)))
             apps.add(row)
         for package in self.data["missing"]:
-            row = Adw.ActionRow(title=GLib.markup_escape_text(package), subtitle="steht in der Liste, die APK fehlt noch")
+            row = Adw.ActionRow(title=GLib.markup_escape_text(package), subtitle="steht in der Liste, die Datei fehlt noch")
             row.add_css_class("goldfish-old")
             apps.add(row)
         if not self.data["apps"] and not self.data["missing"]:
@@ -1401,11 +1401,11 @@ class TabletsPage(Page):
                      lambda: self.ask({"command": "tablets_put", "text": None}, self.finished("Entfernt.")))
 
     def choose_apk(self):
-        # The files with several parts are refused, but with a reason.
-        self.pick("APK wählen", "Android-Apps", ("*.apk", "*.apks", "*.xapk", "*.apkm"), self.take_apk)
+        # An app in several parts comes as one file, whatever its name ends with.
+        self.pick("App wählen", "Android-Apps", ("*.apk", "*.apks", "*.xapk", "*.apkm"), self.take_apk)
 
     def take_apk(self, path):
-        checking = Adw.Toast(title="Die APK wird geprüft …", timeout=0)
+        checking = Adw.Toast(title="Die App wird geprüft …", timeout=0)
         self.window.toasts.add_toast(checking)
 
         def work():
@@ -1434,7 +1434,7 @@ class TabletsPage(Page):
         background(work, done)
 
     def remove_app(self, package):
-        self.confirm(f"{package} entfernen?", "Die APK wird vom Schulserver gelöscht. Auf den Tablets bleibt die App, "
+        self.confirm(f"{package} entfernen?", "Die Datei wird vom Schulserver gelöscht. Auf den Tablets bleibt die App, "
                      "bis sie auch aus der Liste entfernt ist.",
                      lambda: self.ask({"command": "tablets_drop", "package": package}, self.finished("Entfernt.")))
 

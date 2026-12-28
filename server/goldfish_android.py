@@ -32,6 +32,7 @@ import json
 import os
 import re
 import struct
+import tempfile
 import urllib.parse
 import zipfile
 
@@ -43,6 +44,8 @@ APPS = gs.STATE_DIR + "/android"
 FILE = "android.json"
 JSON_LIMIT = 256 * 1024                 # as Guppy
 APK_MAX = 2 ** 30                       # bytes, as Guppy
+UNPACKED_MAX = 2 * APK_MAX              # an app in several parts
+ENTRIES_IN_FILE, PARTS_MAX = 5000, 500  # as Guppy
 CACHE_STATE = gs.STATE_DIR + "/cache"
 
 OWN_PACKAGE = "io.github.wi_wissen.goldfish"
@@ -666,44 +669,90 @@ def _manifest(data):
     raise ValueError("no manifest")
 
 
-def _refuse_bundle(path):
-    """.apks, .xapk and .apkm are ZIP files with the parts of one app. Their
-    parts would have to be chosen for each tablet and checked together:
-    they are not taken."""
+def _too_large():
+    return ApkError("The APK is larger than 1 GiB.", "Die APK ist größer als 1 GiB.")
+
+
+def _read_part(path):
+    """The facts of one signed APK, "split" is its name if it is only a part."""
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        signers = _signers(f, size)
+    with zipfile.ZipFile(path) as apk:
+        info = apk.getinfo("AndroidManifest.xml")
+        if info.file_size > 8 * 2 ** 20:
+            raise ValueError("manifest too large")
+        manifest = _manifest(apk.read(info))
+    package = manifest.get("package")
+    code = (int(manifest.get("versionCodeMajor", 0)) << 32) | int(manifest.get("versionCode", 0))
+    if not isinstance(package, str) or len(package) > PACKAGE_MAX or not PACKAGE.fullmatch(package):
+        raise ValueError("package name")
+    name = "".join(ch for ch in str(manifest.get("versionName", "")) if ch.isprintable())[:100]
+    return {"package": package, "version_code": code, "version_name": name, "signers": sorted(signers)}, manifest.get("split")
+
+
+def _read_parts(path, names):
+    """The facts of an app in several parts, one ZIP file: .apks, .xapk or
+    .apkm. Every part is unpacked and checked, one after the other. No name
+    in the file is used as a path, and what comes out is counted: the sizes
+    in the file can be wrong on purpose. Each tablet chooses its parts."""
+    apks = [name for name in names if name.lower().endswith(".apk")]
+    if len(names) > ENTRIES_IN_FILE or len(apks) > PARTS_MAX or len(set(names)) != len(names):
+        raise ValueError("too many files")
+    app, left = None, UNPACKED_MAX
+    identity = set()
     with zipfile.ZipFile(path) as archive:
-        names = archive.namelist()
-    if "AndroidManifest.xml" not in names and any(name.lower().endswith(".apk") for name in names):
-        raise ApkError("This file holds an app in several parts (.apks, .xapk). The school server needs one complete "
-                       "APK; ask the publisher for it.",
-                       "Diese Datei enthält eine App in mehreren Teilen (.apks, .xapk). Der Schulserver braucht eine "
-                       "vollständige APK; danach den Herausgeber fragen.")
+        for name in apks:
+            with tempfile.NamedTemporaryFile(dir=os.path.dirname(os.path.abspath(path)), prefix=".part-") as part:
+                with archive.open(name) as source:
+                    while data := source.read(2 ** 20):
+                        left -= len(data)
+                        if left < 0:
+                            raise _too_large()
+                        part.write(data)
+                part.flush()
+                facts, split = _read_part(part.name)
+            identity.add((facts["package"], facts["version_code"], tuple(facts["signers"])))
+            if len(identity) > 1:
+                raise ApkError("The parts in this file do not belong together: they are of different apps, versions or makers.",
+                               "Die Teile in dieser Datei gehören nicht zusammen: Sie sind von verschiedenen Apps, Versionen "
+                               "oder Herausgebern.")
+            if not split:
+                app = app or facts
+    if app is None:
+        raise _only_a_part()
+    return app
+
+
+def _only_a_part():
+    return ApkError("This file is only one part of an app. The school server needs the complete app: one APK, or all parts "
+                    "in one file (.apks, .xapk, .apkm).",
+                    "Diese Datei ist nur ein Teil einer App. Der Schulserver braucht die ganze App: eine APK oder alle Teile "
+                    "in einer Datei (.apks, .xapk, .apkm).")
 
 
 def read_apk(path):
     """{"package", "version_code", "version_name", "signers", "size",
-    "sha256"} of an APK. Raises ApkError."""
+    "sha256"} of an APK or an app in several parts. Raises ApkError."""
     try:
         size = os.path.getsize(path)
         if size > APK_MAX:
-            raise ApkError("The APK is larger than 1 GiB.", "Die APK ist größer als 1 GiB.")
-        _refuse_bundle(path)
+            raise _too_large()
         with open(path, "rb") as f:
-            signers = _signers(f, size)
-        with zipfile.ZipFile(path) as apk:
-            info = apk.getinfo("AndroidManifest.xml")
-            if info.file_size > 8 * 2 ** 20:
-                raise ValueError("manifest too large")
-            manifest = _manifest(apk.read(info))
-        if manifest.get("split"):
-            raise ApkError("This file is only one part of an app. The school server needs one complete APK.",
-                           "Diese Datei ist nur ein Teil einer App. Der Schulserver braucht eine vollständige APK.")
-        package = manifest.get("package")
-        code = (int(manifest.get("versionCodeMajor", 0)) << 32) | int(manifest.get("versionCode", 0))
-        if not isinstance(package, str) or len(package) > PACKAGE_MAX or not PACKAGE.fullmatch(package):
-            raise ValueError("package name")
-        name = "".join(ch for ch in str(manifest.get("versionName", "")) if ch.isprintable())[:100]
-        return {"package": package, "version_code": code, "version_name": name, "signers": sorted(signers),
-                "size": size, "sha256": gs.file_sha256(path)}
+            if f.read(2) != b"PK":
+                raise ApkError("The file is no complete, signed APK. An older .apkm is encrypted: only the app of its website "
+                               "can open it.",
+                               "Die Datei ist keine vollständige, signierte APK. Eine ältere .apkm ist verschlüsselt: Nur die "
+                               "App der Website kann sie öffnen.")
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+        if "AndroidManifest.xml" not in names and any(name.lower().endswith(".apk") for name in names):
+            facts = _read_parts(path, names)
+        else:
+            facts, split = _read_part(path)
+            if split:
+                raise _only_a_part()
+        return {**facts, "size": size, "sha256": gs.file_sha256(path)}
     except ApkError:
         raise
     except (OSError, ValueError, KeyError, IndexError, TypeError, struct.error, zipfile.BadZipFile, EOFError,

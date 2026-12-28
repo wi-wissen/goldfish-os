@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -196,17 +197,62 @@ class ApkTest(unittest.TestCase):
             with self.assertRaisesRegex(ga.ApkError, text):
                 ga.read_apk(os.path.join(APKS, name))
 
-    def test_refuses_an_app_in_parts(self):
-        import zipfile
-        with tempfile.TemporaryDirectory() as directory:
-            for name, manifest in (("a.apks", "toc.pb"), ("a.xapk", "manifest.json")):
-                path = os.path.join(directory, name)
-                with zipfile.ZipFile(path, "w") as bundle:
-                    bundle.write(APKS + "/app-1.apk", "base.apk")
-                    bundle.write(APKS + "/app-split.apk", "config.de.apk")
-                    bundle.writestr(manifest, "{}")
-                with self.assertRaisesRegex(ga.ApkError, "several parts"):
-                    ga.read_apk(path)
+    def bundle(self, *files, name="a.xapk", also=()):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = os.path.join(directory.name, name)
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
+            for inside, file_name in files:
+                bundle.write(os.path.join(APKS, file_name), inside)
+            for inside, data in also:
+                bundle.writestr(inside, data)
+        return path
+
+    def test_an_app_in_parts(self):
+        for name, manifest in (("a.apks", "toc.pb"), ("a.xapk", "manifest.json"), ("a.apkm", "info.json")):
+            path = self.bundle(("config.de.apk", "app-split.apk"), ("splits/base.apk", "app-1.apk"), name=name, also=[(manifest, "{}")])
+            facts = ga.read_apk(path)
+            self.assertEqual((facts["package"], facts["version_code"], facts["signers"], facts["size"]),
+                             (SCHOOL, 1, [MAKER], os.path.getsize(path)))
+            with open(path, "rb") as f:
+                self.assertEqual(facts["sha256"], hashlib.sha256(f.read()).hexdigest())
+            self.assertEqual(os.listdir(os.path.dirname(path)), [name])   # nothing unpacked is left
+
+    def test_parts_that_do_not_belong_together(self):
+        for other in ("app-2.apk", "app-2-other.apk"):
+            with self.assertRaisesRegex(ga.ApkError, "do not belong together"):
+                ga.read_apk(self.bundle(("base.apk", "app-1.apk"), ("config.de.apk", other)))
+        with self.assertRaisesRegex(ga.ApkError, "only one part"):
+            ga.read_apk(self.bundle(("config.de.apk", "app-split.apk")))
+        with self.assertRaisesRegex(ga.ApkError, "old signature"):
+            ga.read_apk(self.bundle(("base.apk", "app-1.apk"), ("config.de.apk", "app-v1.apk")))
+
+    def test_hostile_files_in_parts(self):
+        base = ("base.apk", "app-1.apk")
+        path = self.bundle(base, also=[("../../evil.apk", "no app")])
+        with self.assertRaisesRegex(ga.ApkError, "no complete"):
+            ga.read_apk(path)
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["a.xapk"])
+        with mock.patch.object(ga, "UNPACKED_MAX", 2 ** 20), self.assertRaisesRegex(ga.ApkError, "larger"):
+            ga.read_apk(self.bundle(base, also=[("config.fr.apk", bytes(2 ** 21))]))   # a few KB in the file
+        with self.assertRaisesRegex(ga.ApkError, "no complete"):
+            ga.read_apk(self.bundle(base, also=[(f"{number}.txt", "") for number in range(ga.ENTRIES_IN_FILE)]))
+        with open(path, "rb") as f:
+            data = f.read()
+        for at in range(0, len(data), 97):                                       # no other exception
+            with open(path, "wb") as f:
+                f.write(data[:at] + bytes([data[at] ^ 0xff]) + data[at + 1:])
+            try:
+                ga.read_apk(path)
+            except ga.ApkError:
+                pass
+
+    def test_encrypted(self):
+        with tempfile.NamedTemporaryFile(suffix=".apkm") as f:
+            f.write(b"\x01" + os.urandom(5000))
+            f.flush()
+            with self.assertRaisesRegex(ga.ApkError, "encrypted"):
+                ga.read_apk(f.name)
 
     def test_every_damaged_byte(self):
         with open(APKS + "/app-1.apk", "rb") as f:

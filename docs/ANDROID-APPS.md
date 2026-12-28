@@ -71,8 +71,11 @@ data; what was not used for the longest time goes first.
   install anything, and it cannot go back to an older version of an installed app.
 - **Uploads** only by an admin of the school server (the page asks for the admin
   password). Package name and signer are read from the APK and must match an entry
-  `"source": "server"`; a damaged file, an older version or an app in several parts (`.apks`,
-  `.xapk`) is refused. The page says that the school needs the publisher's permission to
+  `"source": "server"`; a damaged file or an older version is refused. An app in several
+  parts is uploaded as the one file it comes in (`.apks`, `.xapk`, `.apkm`): every part is
+  checked, all must be of the same app, version and signer, and the file is kept as it is.
+  Each tablet chooses the parts for its processor, screen and language. An older, encrypted
+  `.apkm` is refused with the reason. The page says that the school needs the publisher's permission to
   distribute an APK.
 - **Secrets:** a fixed address may hold one in its query. Addresses are therefore never
   logged and never appear in a request to the cache; logs name the host only.
