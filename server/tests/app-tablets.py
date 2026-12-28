@@ -87,11 +87,36 @@ def answer_dialog(window, response, name):
     return body
 
 
+def search_free(window, page):
+    """Finds a free app, begins the list with it, and takes it out again."""
+    ui = app_module.ui
+    raw = json.dumps({"version": 1, "time": 1, "apps": [
+        ["org.krita", "ab" * 32, "Krita", "", "Professional painting program", "Professionelles Malprogramm", ""],
+        ["org.example.draw", "ab" * 32, "Drawing pad", "Malblock", "", "Malen mit den Fingern", "an"]]}).encode()
+    with mock.patch.object(ui.free_apps, "load", lambda: ui.free_apps.FreeApps(raw)):
+        main_loop(page.search_apps)
+        until(lambda: ui.FreeAppsDialog.loaded is not None, "the list is not loaded")
+    dialog = main_loop(window.get_visible_dialog)
+    picture("search-empty")
+    main_loop(lambda: dialog.search.set_text("mal"))
+    until(lambda: dialog.stack.get_visible_child_name() == "list", "nothing found")
+    picture("search-found")
+    main_loop(lambda: dialog.choose(ui.FreeAppsDialog.loaded.search("krita")[0]))
+    until(lambda: isinstance(window.get_visible_dialog(), Adw.AlertDialog), "no question")
+    assert "Krita" in answer_dialog(window, "ok", "begin-list")
+    until(lambda: page.data["file"] and page.data["file"]["free"] == ["org.krita"], "Krita is not in the list")
+    picture("free-app")
+    main_loop(lambda: page.remove_free("org.krita"))
+    answer_dialog(window, "ok", "remove-free")
+    until(lambda: page.data["file"]["free"] == [], "Krita stays")
+
+
 def checks(window):
     until(lambda: hasattr(window, "pages"), "no window")
     page = window.pages["tablets"]
     until(lambda: "distribute" in page.data, "no status")
     picture("empty")
+    search_free(window, page)
     files = {"good": {"version": 1, "apps": [{"package": "org.localsend.localsend_app", "source": "fdroid"},
                                              {"package": "org.example.missing", "source": "server", "signer": "a" * 64}],
                       "kiosk": {"enabled": True, "packages": ["org.localsend.localsend_app"]}},

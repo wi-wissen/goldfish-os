@@ -41,6 +41,12 @@ A file without `apps`, or none at all, means the standard list of Guppy: ten app
 server knows the same list (`STANDARD_APPS` in `goldfish_android.py`), so the cache may load them like the others. An APK
 uploaded on the page goes into `apps` where the file has it, else into `add`.
 
+**Search for free apps.** The page finds apps of F-Droid by name or purpose and puts them into the same list, with their
+signer. F-Droid's own index has 80 MB, so the page loads the small list Guppy's website makes out of it
+(`apps/fdroid.json` next to `GUPPY_UPDATES`; `goldfish_free_apps.py`). The app loads it, not the root helper, and only when
+somebody searches; the words typed stay on the server. If the school has no `android.json` yet, the page asks first,
+because the new list takes the place of the apps the tablets got at their setup.
+
 ## What is kept, and how long
 
 | What | Asked again | Deleted |

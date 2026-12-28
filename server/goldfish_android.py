@@ -456,6 +456,11 @@ def standard():
     return [name for name, package in STANDARD_APPS.items() if name not in data.get("remove", []) and package not in own]
 
 
+def chosen():
+    """The packages the tablets of this school get."""
+    return {a["package"] for a in listed()} | {STANDARD_APPS[name] for name in standard()}
+
+
 def sources():
     """What a cache may load for this school."""
     entries, names = listed(), standard()
@@ -817,6 +822,40 @@ def add_entry(facts):
     put({**data, key: apps + [entry]})
 
 
+def add_free(package, signer):
+    """Puts an app of F-Droid into the list. An app of the standard list only
+    comes back into it. Nothing changes if it is there already."""
+    if not PACKAGE.fullmatch(package) or len(package) > PACKAGE_MAX or not FINGERPRINT.fullmatch(signer):
+        raise ValueError("app")
+    if package in chosen():
+        return
+    data = load() or {"version": 1}
+    usual = next((name for name, standard in STANDARD_APPS.items() if standard == package), None)
+    if "apps" not in data and usual in data.get("remove", []):
+        rest = [name for name in data["remove"] if name != usual]
+        data = {**data, "remove": rest}
+        if not rest:
+            del data["remove"]
+        put(data)
+        return
+    key = "apps" if "apps" in data else "add"
+    data = {**data, key: data.get(key, []) + [{"package": package, "source": "fdroid", "signer": signer}]}
+    put(read(json.dumps(data).encode()))      # the limits of the file, too
+
+
+def drop_free(package):
+    """Takes an app of F-Droid out of "apps" or "add"."""
+    data = load()
+    if data is None:
+        return
+    key = "apps" if "apps" in data else "add"
+    apps = [app for app in data.get(key, []) if app["package"] != package or app["source"] != "fdroid"]
+    data = {**data, key: apps}
+    if key == "add" and not apps:
+        del data["add"]
+    put(data)
+
+
 def drop_apk(package):
     index = uploaded()
     if index.pop(package, None) is not None:
@@ -858,7 +897,9 @@ class Admin:
 
         {"command": "tablets_status"}
             -> {"file": {"apps": [PACKAGE], "kiosk": [PACKAGE or address],
-                "unsigned": [PACKAGE] (F-Droid, without "signer")} or null,
+                "unsigned": [PACKAGE] (F-Droid, without "signer"),
+                "free": [PACKAGE] (F-Droid, not of the standard list)} or null,
+                "chosen": [PACKAGE] (what the tablets get),
                 "apps": [facts with "listed"], "missing": [PACKAGE],
                 "distribute"}
         {"command": "tablets_put", "text" | null}
@@ -868,6 +909,8 @@ class Admin:
                the list does not name it yet; the file then waits for
         {"command": "tablets_add"}              -> {"app": facts}
         {"command": "tablets_drop", "package"}
+        {"command": "tablets_add_free", "package", "signer"}
+        {"command": "tablets_drop_free", "package"}
 
     A failure is {"error": German text}."""
 
@@ -899,9 +942,10 @@ class Admin:
             kiosk = data.get("kiosk") or {}
             apps = data.get("apps", []) + data.get("add", [])
             file = {"apps": [a["package"] for a in apps], "unsigned": [a["package"] for a in apps if "signer" not in a],
+                    "free": [a["package"] for a in apps if a["source"] == "fdroid"],
                     "kiosk": kiosk.get("packages", []) + kiosk.get("web_apps", []) if kiosk.get("enabled") else []}
         names, kept = {a["package"] for a in listed() if a["source"] == "server"}, uploaded()
-        return {"file": file, "distribute": gs.distributing(), "missing": sorted(names - set(kept)),
+        return {"file": file, "chosen": sorted(chosen()), "distribute": gs.distributing(), "missing": sorted(names - set(kept)),
                 "apps": [{**facts, "listed": package in names} for package, facts in sorted(kept.items())]}
 
     def do_put(self, request):
@@ -948,6 +992,14 @@ class Admin:
 
     def do_drop(self, request):
         drop_apk(str(request.get("package")))
+        return {"ok": True}
+
+    def do_add_free(self, request):
+        add_free(str(request.get("package")), str(request.get("signer")))
+        return {"ok": True}
+
+    def do_drop_free(self, request):
+        drop_free(str(request.get("package")))
         return {"ok": True}
 
     def drop_upload(self):

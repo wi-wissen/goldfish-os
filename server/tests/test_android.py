@@ -29,6 +29,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [os.path.join(REPO, part) for part in ("server", "system/usr/lib/goldfish", "classroom")]
 import goldfish_android as ga  # noqa: E402
 import goldfish_config as config  # noqa: E402
+import goldfish_free_apps as free_apps  # noqa: E402
 
 APKS = os.path.join(HERE, "apks")
 MAKER = "04e06a107e13b67db9ec6bd694cfe0366f6cc22c2af195bdb143dfd4277ddfb3"
@@ -183,6 +184,44 @@ class CheckTest(unittest.TestCase):
         text = self.problems(file({"package": "org.a.b", "source": "http://me:pass@example.org/a?key=geheim"}))
         self.assertNotIn("geheim", text)
         self.assertNotIn("pass@", text)
+
+
+def free(package, name, german="", text="", german_text="", notes="", signer="ab" * 32):
+    return [package, signer, name, german, text, german_text, notes]
+
+
+class SearchTest(unittest.TestCase):
+    def setUp(self):
+        self.apps = free_apps.FreeApps(json.dumps({"version": 1, "time": 1, "apps": [
+            free("org.krita", "Krita", text="Professional painting program", german_text="Professionelles Malprogramm"),
+            free("org.example.paint", "Paint", text="Draw a picture", notes="ax"), free("org.example.oils", "Oil Paint"),
+            free("org.example.practice", "Practice", german="Übung"), free("../x", "Path"), free("org.a.b", "Signer", signer="ab"),
+            ["org.a.c"], None]}).encode())
+
+    def names(self, text, **more):
+        return [app["name"] for app in self.apps.search(text, **more)]
+
+    def test_finds(self):
+        self.assertEqual(self.names("paint"), ["Paint", "Oil Paint", "Krita"])
+        self.assertEqual(self.names("PICTURE draw"), ["Paint"])
+        self.assertEqual(self.names("ubung"), ["Übung"])
+        self.assertEqual(self.names("practice"), ["Übung"])
+        self.assertEqual(self.names("rofess"), ["Krita"])                     # inside a word, as nothing else fits
+        self.assertEqual((self.names("p"), self.names(" "), self.names("path"), self.names("signer")), ([], [], [], []))
+        self.assertEqual(len(self.names("example", most=2)), 2)
+
+    def test_says(self):
+        self.assertEqual(self.apps.search("krita")[0], {"package": "org.krita", "signer": "ab" * 32, "name": "Krita",
+                                                        "text": "Professionelles Malprogramm", "notes": []})
+        self.assertEqual(self.apps.search("draw")[0]["notes"], ["Zeigt Werbung."])
+
+    def test_loads(self):
+        import io
+        for raw in (b"<html>", b"[]", b'{"version": 2, "apps": []}', b" " * (free_apps.LIMIT + 1)):
+            with mock.patch.object(free_apps.cache, "open_url", lambda *_: io.BytesIO(raw)), self.assertRaises(ValueError):
+                free_apps.load()
+        with mock.patch.object(free_apps.cache, "guppy_updates", lambda: "https://guppy.example.org/x/app"):
+            self.assertEqual(free_apps.address(), "https://guppy.example.org/x/apps/fdroid.json")
 
 
 class ApkTest(unittest.TestCase):
@@ -358,6 +397,31 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(ga.uploaded(), {})
         self.assertFalse(os.path.exists(ga.apk_path(SCHOOL)))
 
+    def test_free_apps(self):
+        krita = {"package": "org.krita", "source": "fdroid", "signer": "ab" * 32}
+        self.addCleanup(ga.put, None)
+        ga.put(None)
+        ga.add_free("org.krita", "ab" * 32)
+        ga.add_free("org.krita", "cd" * 32)                                   # is there already
+        self.assertEqual(ga.load(), {"version": 1, "add": [krita]})
+        self.assertIn("org.krita", ga.sources()["fdroid"])
+        ga.add_free(ga.STANDARD_APPS["notes"], "ab" * 32)                     # every tablet has it anyway
+        self.assertEqual(ga.load(), {"version": 1, "add": [krita]})
+        ga.put({"version": 1, "remove": ["notes", "music"]})
+        ga.add_free(ga.STANDARD_APPS["notes"], "ab" * 32)
+        self.assertEqual(ga.load(), {"version": 1, "remove": ["music"]})
+        ga.add_free(ga.STANDARD_APPS["music"], "ab" * 32)
+        self.assertEqual(ga.load(), {"version": 1})
+        ga.put(file(own()))
+        ga.add_free("org.krita", "ab" * 32)
+        self.assertEqual(ga.load(), file(own(), krita))                       # a whole list of its own
+        ga.drop_free(SCHOOL)                                                  # not one of F-Droid
+        ga.drop_free("org.krita")
+        self.assertEqual(ga.load(), file(own()))
+        for package, signer in (("../x", "ab" * 32), ("org.krita", "ab"), ("org.krita", "")):
+            with self.assertRaises(ValueError):
+                ga.add_free(package, signer)
+
     def test_page(self):
         import base64
         page = ga.Admin()
@@ -374,7 +438,8 @@ class StoreTest(unittest.TestCase):
             return answer
         shutil.rmtree(ga.APPS)
         with mock.patch.object(ga.gs, "SERVER_SETTINGS", self.dir + "/none"):
-            self.assertEqual(ask("status"), {"file": None, "apps": [], "missing": [], "distribute": False})
+            self.assertEqual(ask("status"), {"file": None, "apps": [], "missing": [], "distribute": False,
+                                             "chosen": sorted(ga.STANDARD_APPS.values())})
             self.assertIn("Zeile 1", ask("put", text='{"version": 2}')["error"])
             self.assertEqual(ask("get"), {"error": "Keine Datei vorhanden."})
             self.assertEqual(ask("put", text=json.dumps(file(
@@ -387,7 +452,8 @@ class StoreTest(unittest.TestCase):
             self.assertIn("jemand anderem", send("app-2-other.apk")["error"])
             self.assertIn("alte Signatur", send("app-v1.apk")["error"])
             status = ask("status")
-            self.assertEqual(status["file"], {"apps": ["org.a.b", SCHOOL], "kiosk": ["org.a.b"], "unsigned": ["org.a.b"]})
+            self.assertEqual(status["file"], {"apps": ["org.a.b", SCHOOL], "kiosk": ["org.a.b"], "unsigned": ["org.a.b"], "free": ["org.a.b"]})
+            self.assertEqual(status["chosen"], ["org.a.b", SCHOOL])
             self.assertEqual([(a["version_code"], a["listed"]) for a in status["apps"]], [(2, True)])
             self.assertEqual(json.loads(ask("get")["text"])["apps"], [{"package": "org.a.b", "source": "fdroid"}, own()])
             self.assertEqual(ask("drop", package=SCHOOL), {"ok": True})
