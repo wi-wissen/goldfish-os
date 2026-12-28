@@ -36,6 +36,9 @@ BUSY_UNITS = {
 # GNOME Shell counts the time without input from its own start on, give or
 # take these seconds. Whoever touched the device later has used it.
 START_SECONDS = 15
+# The screen lights up about a second after the device has woken up. Without
+# this it could restart before that, and nobody would know why.
+COVER_SECONDS = 3
 
 
 def run(*command):
@@ -149,6 +152,8 @@ def main():
     if rules.is_old(device.now, device.uptime, device.clock) and device.used or device.woke:
         print(f"No restart: {reason}." if reason else "The session is of an earlier day: restarting.", flush=True)
     if not reason:
+        if device.woke:
+            time.sleep(COVER_SECONDS)
         # Programs that want no restart had their time (IDLE_LIMIT_SECONDS).
         subprocess.run(["systemctl", "reboot", "--check-inhibitors=no"], check=True)
 
