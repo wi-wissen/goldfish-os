@@ -51,7 +51,7 @@ PACKAGE_MAX = 223
 # The standard list of Guppy (apps/StandardApps.kt there): what a tablet gets where android.json has no "apps".
 STANDARD_APPS = {"browser": "com.brave.browser", "documents": "org.fossify.documents", "notes": "org.fossify.notes",
                  "camera": "org.fossify.camera", "gallery": "org.fossify.gallery", "calculator": "org.fossify.math",
-                 "clock": "org.fossify.clock", "calendar": "org.fossify.calendar", "music": "org.akanework.gramophone",
+                 "clock": "org.fossify.clock", "calendar": "org.fossify.calendar", "music": "org.fossify.musicplayer",
                  "localsend": "org.localsend.localsend_app"}
 # All others come from F-Droid. Brave has a file for each kind of processor.
 STANDARD_ADDRESSES = {"browser": ["https://github.com/brave/brave-browser/releases/latest/download/" + name
