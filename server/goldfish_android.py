@@ -17,8 +17,9 @@ The protocol (port 47110, paired devices with their token):
                                       "version_name", "size", "sha256"}]}
     GET /v1/android/apps/PACKAGE.apk  the file; ETag and Range
     GET /v1/android/sources           {"fdroid": [PACKAGE], "addresses":
-                                      [URL]}: what a cache may load; only for
-                                      caches that announced themselves
+                                      [URL], "releases": [{"repository",
+                                      "file"}]}: what a cache may load; only
+                                      for caches that announced themselves
 
 A tablet trusts none of this blindly: Android verifies the signature of an
 APK, and the tablet compares its signer with android.json. The checks here
@@ -55,10 +56,17 @@ PACKAGE_MAX = 223
 STANDARD_APPS = {"browser": "com.brave.browser", "documents": "org.fossify.documents", "notes": "org.fossify.notes",
                  "camera": "org.fossify.camera", "gallery": "org.fossify.gallery", "calculator": "org.fossify.math",
                  "clock": "org.fossify.clock", "calendar": "org.fossify.calendar", "music": "org.fossify.musicplayer",
-                 "localsend": "org.localsend.localsend_app"}
-# All others come from F-Droid. Brave has a file for each kind of processor.
+                 "localsend": "org.localsend.localsend_app",
+                 "animation": "io.github.artcraftandroid.tooncraft", "music-studio": "dev.daijro.honeydew"}
+# Those in neither of the next two come from F-Droid. Brave has a file for each kind of processor.
 STANDARD_ADDRESSES = {"browser": ["https://github.com/brave/brave-browser/releases/latest/download/" + name
                                   for name in ("Bravearm64Universal.apk", "BraveMonoarm.apk")]}
+# An app whose files carry the version in their name: the newest release at GitHub (GitHubReleases.kt in Guppy).
+STANDARD_RELEASES = {
+    "animation": [("bearcraft-studios/tooncraft", f"tooncraft-{{version}}-android-{kind}.apk") for kind in ("arm64", "legacy-armeabi-v7a")],
+    "music-studio": [("daijro/honeydew", "honeydew-android-{version}-arm.apk")]}         # 800 MB with its sounds
+REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
+RELEASE_FILE = re.compile(r"[A-Za-z0-9._-]*\{version\}[A-Za-z0-9._-]*\.apk")
 FINGERPRINT = re.compile(r"[0-9A-Fa-f]{64}|([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
 HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 WEBSITE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
@@ -465,20 +473,26 @@ def sources():
     """What a cache may load for this school."""
     entries, names = listed(), standard()
     return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"}
-                             | {STANDARD_APPS[name] for name in names if name not in STANDARD_ADDRESSES}),
+                             | {STANDARD_APPS[name] for name in names if name not in {**STANDARD_ADDRESSES, **STANDARD_RELEASES}}),
             "addresses": sorted({a["source"] for a in entries if a["source"] not in ("fdroid", "server")}
-                                | {address for name in names for address in STANDARD_ADDRESSES.get(name, [])})}
+                                | {address for name in names for address in STANDARD_ADDRESSES.get(name, [])}),
+            "releases": [{"repository": repository, "file": file}
+                         for name in names for repository, file in STANDARD_RELEASES.get(name, [])]}
 
 
 def clean_sources(data):
     """Sources another server sent: only what has the right form."""
     data = data if isinstance(data, dict) else {}
 
+    releases = data.get("releases") if isinstance(data.get("releases"), list) else []       # an older server sends none
+
     def texts(key, good):
         values = data.get(key) if isinstance(data.get(key), list) else []
         return sorted({v for v in values if isinstance(v, str) and good(v)})[:2000]
     return {"fdroid": texts("fdroid", lambda v: len(v) <= PACKAGE_MAX and PACKAGE.fullmatch(v)),
-            "addresses": texts("addresses", is_address)}
+            "addresses": texts("addresses", is_address),
+            "releases": [{"repository": it["repository"], "file": it["file"]} for it in releases[:100]
+                         if isinstance(it, dict) and REPOSITORY.fullmatch(str(it.get("repository"))) and RELEASE_FILE.fullmatch(str(it.get("file")))]}
 
 
 # --- Reading an APK --------------------------------------------------------------------------

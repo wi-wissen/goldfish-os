@@ -13,6 +13,9 @@ the allowed addresses itself:
     https://f-droid.org/repo/PACKAGE_CODE.apk        for the versions that
                                                      answer suggests
     the fixed addresses of android.json
+    https://github.com/OWNER/NAME/releases/download/TAG/FILE
+                                                     of the newest release, for apps
+                                                     of the standard list
     GUPPY/stable.json, GUPPY/testing.json and the APKs they name
 
 The lists come from the school server (GET /v1/android/sources; a cache that
@@ -49,6 +52,7 @@ import goldfish_server as gs
 PORT = 47114                            # behind nginx, 127.0.0.1 only
 FDROID = "https://f-droid.org"
 GUPPY = "https://guppy.wi7.net/app"
+GITHUB = "https://github.com"
 CHANNELS = ("stable", "testing")
 SOURCES = gc.CACHE_STATE + "/android-sources.json"
 
@@ -65,6 +69,8 @@ TEXT_MAX = 4 * 2 ** 20
 PART_MAX = 9 * 2 ** 20                  # Guppy reads at most 8 MiB of a table of contents
 DOWNLOADS = 4                           # APKs at the same time
 CANDIDATES = 8                          # builds of one version, as Guppy
+HOPS = 3                                # a project at GitHub may have been renamed, as Guppy
+TAG = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}")
 
 
 def id_of(url):
@@ -111,10 +117,40 @@ def release(raw):
     return url, digest
 
 
+def newest_release(repository):
+    """{"repository", "tag"} of the newest release at GitHub, as Guppy's
+    GitHubReleases finds it: without the API, which allows few questions, by
+    where the page "releases/latest" leads. Raises Gone if there is no proper
+    release, OSError or ValueError."""
+    page = f"{GITHUB}/{repository}/releases/latest"
+    for _hop in range(HOPS):
+        target = leads_to(page)
+        if not target.startswith(GITHUB + "/"):
+            raise Gone()
+        parts = target[len(GITHUB) + 1:].split("/")
+        if len(parts) == 5 and parts[2:4] == ["releases", "tag"]:
+            if not TAG.fullmatch(parts[4]) or "nightly" in parts[4].lower():
+                raise Gone()
+            return {"repository": "/".join(parts[:2]), "tag": parts[4]}
+        if len(parts) != 4 or parts[2:] != ["releases", "latest"]:
+            raise Gone()                    # the empty list of releases
+        page = target
+    raise Gone()
+
+
+def release_file(raw, file):
+    """The address of FILE in the release newest_release() found, letter for
+    letter the one Guppy asks for. Raises ValueError."""
+    data = json.loads(raw)
+    tag = data["tag"]
+    return f"{GITHUB}/{data['repository']}/releases/download/{tag}/{file.replace('{version}', tag.removeprefix('v'))}"
+
+
 class Entry:
     """One allowed address. "kind": "fdroid" and "channel" are answers that
     name further addresses, "fixed" is an APK that may change, "build" one
-    that never does."""
+    that never does. "release" is the page of the newest release at GitHub:
+    it names further addresses too, but the tablets ask it themselves."""
 
     def __init__(self, kind, url, title, sha256=None):
         self.kind, self.url, self.title, self.sha256 = kind, url, title, sha256
@@ -178,6 +214,11 @@ class Store:
             add(answer)
             for url, digest in self.named(answer, lambda raw: [release(raw)]):
                 add(Entry("build", url, "Guppy", digest))
+        for item in sources.get("releases", []):
+            page = Entry("release", f"{GITHUB}/{item['repository']}/releases/latest", item["repository"])
+            add(page)
+            for url in self.named(page, lambda raw, file=item["file"]: [release_file(raw, file)]):
+                add(Entry("build", url, f"{item['repository']} {url.split('/')[-2]}"))
         for url in sources["addresses"]:
             add(Entry("fixed", url, "an app from " + (urllib.parse.urlsplit(url).hostname or "?")))
         with self.lock:
@@ -193,9 +234,29 @@ class Store:
                 if time.monotonic() - self.news_at >= NEWS:
                     self.news()
                     self.forget()
+                    if key not in self.allowed():
+                        self.look_for_releases()
                     self.news_at = time.monotonic()
             entry = self.allowed().get(key)
         return entry
+
+    def look_for_releases(self):
+        """A tablet asks for a file nobody knows here: perhaps of a release
+        that is new. The page before stays if GitHub does not answer."""
+        for key, entry in self.allowed().items():
+            meta = self.meta(key) if entry.kind == "release" else None
+            if entry.kind != "release" or meta and 0 <= time.time() - meta["checked"] < PAUSE or \
+                    self.recent(self.failed, key, PAUSE) or self.recent(self.gone, key, GONE):
+                continue
+            try:
+                raw = json.dumps(newest_release(entry.title), sort_keys=True).encode()
+                digest = hashlib.sha256(raw).hexdigest()
+                name = f"{key}.{digest[:16]}"
+                gc.write_text(self.path(name), raw.decode())
+                write_json(self.path(key + ".json"), {"file": name, "size": len(raw), "sha256": digest, "checked": time.time()})
+            except (Gone, OSError, ValueError) as error:
+                self.failure(key, entry, error)
+        self.forget()
 
     def named(self, entry, read):
         meta = self.meta(id_of(entry.url))
@@ -204,7 +265,7 @@ class Store:
         try:
             with open(self.path(meta["file"]), "rb") as f:
                 return read(f.read(TEXT_MAX))
-        except (OSError, ValueError):
+        except (OSError, ValueError, KeyError, TypeError):
             return []
 
     def forget(self):
@@ -359,7 +420,7 @@ class Store:
 
     def answer(self, key, asked_range="", asked_etag=""):
         entry = self.entry(key)
-        if entry is None or self.recent(self.gone, key, GONE):
+        if entry is None or entry.kind == "release" or self.recent(self.gone, key, GONE):
             return Answer(404)
         meta = self.meta(key)
         if meta is None and entry.kind == "build":
@@ -481,6 +542,31 @@ def open_url(url, headers):
         raise
 
 
+def leads_to(url):
+    """Where the page URL leads, without going there. Raises Gone, OSError or
+    ValueError."""
+    import ssl
+    import urllib.request
+
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *_):
+            return None                     # then it is an HTTPError
+
+    gc.check_source_url(url)
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context()), Stay())
+    try:
+        opener.open(urllib.request.Request(url, headers={"User-Agent": "goldfish-os"}, method="HEAD"), timeout=TIMEOUT).close()
+    except urllib.error.HTTPError as error:
+        target = error.headers.get("Location", "")
+        error.close()
+        if error.code in (301, 302, 303, 307, 308) and target:
+            return urllib.parse.urljoin(url, target)
+        if error.code in (404, 410):
+            raise Gone() from None
+        raise
+    raise Gone()                            # a page that leads nowhere is no release
+
+
 def write_json(path, data):
     gc.write_text(path, json.dumps(data) + "\n")
 
@@ -516,7 +602,8 @@ def refresh_sources(log=print):
             data = ga.clean_sources(json.loads(raw))
             if data != gc.read_json(SOURCES):
                 write_private(SOURCES, data)
-                log(f"Tablets: {len(data['fdroid'])} apps from F-Droid, {len(data['addresses'])} fixed addresses.")
+                log(f"Tablets: {len(data['fdroid'])} apps from F-Droid, {len(data['addresses'])} fixed addresses, "
+                    f"{len(data['releases'])} files of releases.")
     except (OSError, ValueError, KeyError, gs.ServerError) as error:
         log(f"Tablets: the school server's lists were not read ({type(error).__name__}).")
 

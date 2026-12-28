@@ -20,7 +20,7 @@ accounts and a second list of apps, and solve none of this.
 | 47110, server | `GET /v1/settings` | as before; `files` also holds `android`. Laptops ignore the topic, as they ignore every topic they do not know |
 | 47110, server | `GET /v1/android/apps` | the uploaded apps: package, version, size, SHA-256 (paired devices) |
 | 47110, server | `GET /v1/android/apps/PACKAGE.apk` | the uploaded file, with Range and ETag (paired devices) |
-| 47110, server | `GET /v1/android/sources` | what a cache may load: package names of F-Droid and fixed addresses (announced caches only) |
+| 47110, server | `GET /v1/android/sources` | what a cache may load: package names of F-Droid, fixed addresses, and projects at GitHub with the names of their files (announced caches only) |
 
 A cache asks for the sources every 10 minutes, and at once when a tablet asks for an ID it
 does not know, so that an app added just now is not loaded thirty times.
@@ -37,7 +37,7 @@ the own APKs. The server checks the file like Guppy does before it keeps it
 (`/var/lib/goldfish-server/android.json`, root only, part of the backup). The admin password,
 keys and Wi-Fi are distributed exactly as today.
 
-A file without `apps`, or none at all, means the standard list of Guppy: ten apps, changed by `add` and `remove`. The
+A file without `apps`, or none at all, means the standard list of Guppy: twelve apps, changed by `add` and `remove`. The
 server knows the same list (`STANDARD_APPS` in `goldfish_android.py`), so the cache may load them like the others. An APK
 uploaded on the page goes into `apps` where the file has it, else into `add`.
 
@@ -52,7 +52,8 @@ because the new list takes the place of the apps the tablets got at their setup.
 | What | Asked again | Deleted |
 | --- | --- | --- |
 | F-Droid's answer about an app, Guppy's `stable.json` and `testing.json` | after 10 minutes | when no `android.json` names the app any more |
-| an APK of F-Droid or of Guppy | never (its address names the version) | one day after the publisher suggests another version |
+| where the newest release of a project at GitHub lies | when a tablet asks for a file that is not known, at most once a minute | when no `android.json` names the app any more |
+| an APK of F-Droid, of Guppy or of a release at GitHub | never (its address names the version) | one day after the publisher suggests another version |
 | an APK from a fixed address | after 10 minutes, with its ETag; without ETag and date once a day | replaced by the next version |
 
 If the publisher cannot be reached, the kept copy is served, whatever its age. An APK has
@@ -63,7 +64,8 @@ data; what was not used for the longest time goes first.
 
 - **No open proxy.** A device cannot name an address, only the SHA-256 of one. The cache
   knows only the addresses it derives itself: F-Droid's answer and files for the listed
-  packages, the fixed addresses, and Guppy's own updates. Redirects (GitHub Releases) are
+  packages, the fixed addresses, the files of the newest release of a project the standard
+  list names, and Guppy's own updates. Redirects (GitHub Releases) are
   followed by the cache; every step must be `https` and a public host.
 - **One download.** All requests for the same file wait for one download. At most four run
   at once.

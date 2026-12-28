@@ -49,6 +49,9 @@ class Publisher(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_HEAD(self):
+        self.do_GET()
+
     def do_GET(self):
         web = self.server.web
         with web.lock:
@@ -133,7 +136,7 @@ class Base(unittest.TestCase):
                 (gc, "CACHE_DATA", self.dir), (gc, "APPS_DATA", self.dir + "/apps"), (gc, "CACHE_STATE", self.dir + "/state"),
                 (gc, "IMAGE_DATA", self.dir + "/image"), (gc, "EXTRA_DATA", self.dir + "/extra-data"),
                 (gc, "ANDROID_DATA", self.dir + "/android"), (gc, "check_source_url", self.check_url),
-                (ga, "is_address", lambda text: True), (gac, "FDROID", self.web.base + "/f"), (gac, "PORT", self.port)):
+                (ga, "is_address", lambda text: True), (gac, "FDROID", self.web.base + "/f"), (gac, "GITHUB", self.web.base), (gac, "PORT", self.port)):
             patch = mock.patch.object(where, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -348,6 +351,77 @@ class CacheTest(Checks):
         self.assertEqual({a[0] for a in self.many(url)}, {200})
         self.assertEqual((len(looks), self.web.count("/p/")), (1, 1))
 
+    def release(self, tag, data, repository="studio/draw", moved=None):
+        """The newest release at GitHub. The address a tablet asks for."""
+        version = tag.removeprefix("v")
+        self.web.redirects[f"/{repository}/releases/latest"] = f"{self.web.base}/{moved or repository}/releases/tag/{tag}"
+        path = f"/{moved or repository}/releases/download/{tag}/draw-{version}-arm64.apk"
+        self.web.files[path] = data
+        return self.web.base + path
+
+    def test_newest_release(self):
+        self.lists = {"fdroid": [], "addresses": [], "releases": [
+            {"repository": "studio/draw", "file": f"draw-{{version}}-{kind}.apk"} for kind in ("arm64", "arm")]}
+        data = apk()
+        url = self.release("v1.0-beta", data)
+        self.assertEqual({(a[0], a[2]) for a in self.many(url)}, {(200, data)})
+        self.assertEqual((self.web.count("/studio/draw/releases/latest"), self.web.count("/studio/draw/releases/download")), (1, 1))
+        self.assertEqual(self.get(self.web.base + "/studio/draw/releases/latest")[0], 404)      # tablets ask GitHub that themselves
+        self.assertEqual(self.get(url.replace("1.0", "9.9"))[0], 404)
+        following = apk()
+        newer = self.release("v1.1", following)
+        self.store.news_at -= gac.NEWS
+        self.assertEqual(self.get(newer)[0], 404)                 # GitHub was asked just now
+        self.later(gac.PAUSE)
+        self.store.news_at -= gac.NEWS
+        self.assertEqual(self.get(newer)[2], following)
+        self.assertEqual(self.web.count("/studio/draw/releases/latest"), 2)
+        self.web.off = True
+        self.later(gac.KEEP + 1)
+        self.store.cleanup()
+        self.assertEqual(self.get(newer)[2], following)           # without internet, and also after a day
+        self.assertNotIn("studio/draw/releases", " ".join(self.log))
+        self.assertEqual(len([name for name in os.listdir(self.dir + "/android") if ".json" not in name]), 2)  # the old one is gone
+
+    def test_releases_that_are_none(self):
+        self.lists = {"fdroid": [], "addresses": [], "releases": [{"repository": "studio/draw", "file": "draw-{version}-arm64.apk"}]}
+        nightly = self.release("nightly-5", apk())
+        for target in (None, self.web.base + "/studio/draw/releases", "https://example.org/studio/draw/releases/tag/nightly-5",
+                       self.web.base + "/studio/draw/releases/tag/..%2f..", self.web.base + "/studio/draw/releases/latest"):
+            if target:
+                self.web.redirects["/studio/draw/releases/latest"] = target
+            self.later(gac.PAUSE)
+            self.store.news_at -= gac.NEWS
+            self.assertEqual(self.get(nightly)[0], 404, target)
+        moved = self.release("2.0", b"PK\x03\x04 moved", moved="studio/paint")
+        self.web.redirects["/studio/draw/releases/latest"] = self.web.base + "/studio/paint/releases/latest"
+        self.web.redirects["/studio/paint/releases/latest"] = self.web.base + "/studio/paint/releases/tag/2.0"
+        self.later(gac.PAUSE)
+        self.store.news_at -= gac.NEWS
+        self.assertEqual(self.get(moved)[2], b"PK\x03\x04 moved")
+
+    def test_a_large_file_holds_up_no_other(self):
+        self.lists["releases"] = [{"repository": "studio/draw", "file": "draw-{version}-arm64.apk"}]
+        self.web.files["/p/app.apk?key=geheim"] = apk()
+        url = self.release("v1", apk())
+        self.assertEqual(self.get(url)[0], 200)
+        os.remove(self.dir + "/android/" + gac.id_of(url) + ".json")
+        slow, wait = threading.Event(), gac.open_url
+        self.addCleanup(slow.set)
+
+        def open_url(address, headers):
+            if address == url:
+                slow.wait(20)
+            return wait(address, headers)
+        with mock.patch.object(gac, "open_url", open_url), mock.patch.object(gac, "WAIT", 0.1):
+            connection = self.connection()
+            connection.request("GET", "/android/" + gac.id_of(url))
+            self.assertEqual(connection.getresponse().status, 503)            # the tablets hear that it is coming
+            connection.close()
+            self.assertEqual(self.get(self.fixed)[0], 200)
+            slow.set()
+            self.assertEqual(self.get(url)[0], 200)
+
     def test_asks_a_silent_publisher_once_a_minute(self):
         self.web.off = True
         for _ in range(5):
@@ -436,7 +510,7 @@ class CacheTest(Checks):
                 mock.patch.object(gac.config, "load_applied", lambda _topic: None):
             for _ in range(3):
                 gac.refresh_sources(self.log.append)
-                self.assertEqual(gac.read_sources(), {"fdroid": ["org.a.b"], "addresses": []})
+                self.assertEqual(gac.read_sources(), {"fdroid": ["org.a.b"], "addresses": [], "releases": []})
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
 
 

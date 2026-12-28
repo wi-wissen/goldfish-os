@@ -353,7 +353,7 @@ class StoreTest(unittest.TestCase):
         data = file({"package": "org.a.b", "source": "fdroid"}, {"package": "org.a.c", "source": SECRET, "signer": MAKER})
         ga.put(data)
         self.assertEqual(ga.load(), data)
-        self.assertEqual(ga.sources(), {"fdroid": ["org.a.b"], "addresses": [SECRET]})
+        self.assertEqual(ga.sources(), {"fdroid": ["org.a.b"], "addresses": [SECRET], "releases": []})
         self.assertEqual(os.stat(ga.STORE).st_mode & 0o777, 0o600)
         ga.put(None)
         ga.put(None)
@@ -365,23 +365,32 @@ class StoreTest(unittest.TestCase):
 
     def test_sources_of_the_standard_list(self):
         brave = sorted(ga.STANDARD_ADDRESSES["browser"])
-        every = sorted(package for name, package in ga.STANDARD_APPS.items() if name != "browser")
+        every = sorted(package for name, package in ga.STANDARD_APPS.items() if name not in ("browser", "animation", "music-studio"))
+        releases = [{"repository": "bearcraft-studios/tooncraft", "file": "tooncraft-{version}-android-arm64.apk"},
+                    {"repository": "bearcraft-studios/tooncraft", "file": "tooncraft-{version}-android-legacy-armeabi-v7a.apk"},
+                    {"repository": "daijro/honeydew", "file": "honeydew-android-{version}-arm.apk"}]
         for data in (None, {"version": 1}, {"version": 1, "kiosk": {"enabled": False}}):
             ga.put(data)
-            self.assertEqual(ga.sources(), {"fdroid": every, "addresses": brave})
+            self.assertEqual(ga.sources(), {"fdroid": every, "addresses": brave, "releases": releases})
         math = {"package": "org.fossify.math", "source": SECRET, "signer": MAKER}
-        ga.put({"version": 1, "add": [math, {"package": "org.a.b", "source": "fdroid"}], "remove": ["music", "browser", "localsend"]})
+        ga.put({"version": 1, "add": [math, {"package": "org.a.b", "source": "fdroid"}], "remove": ["music", "browser", "localsend", "animation"]})
         self.assertEqual(ga.sources(), {"addresses": [SECRET], "fdroid": ["org.a.b", "org.fossify.calendar", "org.fossify.camera",
-                                        "org.fossify.clock", "org.fossify.documents", "org.fossify.gallery", "org.fossify.notes"]})
+                                        "org.fossify.clock", "org.fossify.documents", "org.fossify.gallery", "org.fossify.notes"],
+                                        "releases": releases[2:]})
+        self.assertEqual(ga.clean_sources({"fdroid": [], "addresses": [], "releases": releases})["releases"], releases)
         ga.put(file())
-        self.assertEqual(ga.sources(), {"fdroid": [], "addresses": []})
+        self.assertEqual(ga.sources(), {"fdroid": [], "addresses": [], "releases": []})
         ga.put(None)
 
     def test_sources_of_another_server(self):
-        sent = {"fdroid": ["org.a.b", "../x", 5], "addresses": ["http://example.org/", "file:///etc/passwd", SECRET]}
-        self.assertEqual(ga.clean_sources(sent), {"fdroid": ["org.a.b"], "addresses": [SECRET]})
+        sent = {"fdroid": ["org.a.b", "../x", 5], "addresses": ["http://example.org/", "file:///etc/passwd", SECRET],
+                "releases": [{"repository": "a/b", "file": "b-{version}.apk", "more": 1}, {"repository": "a/b/../c", "file": "b-{version}.apk"},
+                             {"repository": "a/b", "file": "../{version}.apk"}, {"repository": "a/b", "file": "b.apk"}, "a/b", {}]}
+        self.assertEqual(ga.clean_sources(sent), {"fdroid": ["org.a.b"], "addresses": [SECRET],
+                                                  "releases": [{"repository": "a/b", "file": "b-{version}.apk"}]})
+        self.assertEqual(ga.clean_sources({"fdroid": [], "addresses": []})["releases"], [])       # an older server
         for wrong in (None, [], {"fdroid": "org.a.b"}):
-            self.assertEqual(ga.clean_sources(wrong), {"fdroid": [], "addresses": []})
+            self.assertEqual(ga.clean_sources(wrong), {"fdroid": [], "addresses": [], "releases": []})
 
     def test_uploads(self):
         with self.assertRaisesRegex(ga.ApkError, "not in the list") as caught:
