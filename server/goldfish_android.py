@@ -729,6 +729,23 @@ def _read_parts(path, names):
     return app
 
 
+def _extra_files():
+    """Files for Android/obb. Guppy may not put them there and refuses the app."""
+    return ApkError("This app brings large extra files (OBB) that the tablets cannot take over. Without them it would not work. "
+                    "Ask the publisher for a version without extra files.",
+                    "Diese App bringt große Zusatzdateien (OBB) mit, die die Tablets nicht übernehmen können. Ohne sie würde "
+                    "die App nicht laufen. Bitte beim Herausgeber nach einer Fassung ohne Zusatzdateien fragen.")
+
+
+def _closed():
+    """No ZIP file at all: an .apkm of the older kind, or something else. How the file was called is not known here."""
+    return ApkError("This file is no app that can be opened. If its name ends with .apkm, it is encrypted: only the app of the "
+                    "website it comes from can open it. Ask the publisher for an APK, APKS or XAPK.",
+                    "Diese Datei ist keine App, die sich öffnen lässt. Endet ihr Name auf .apkm, ist sie verschlüsselt: Nur die "
+                    "App der Website, von der sie stammt, kann sie öffnen. Bitte beim Herausgeber nach einer APK, APKS oder "
+                    "XAPK fragen.")
+
+
 def _only_a_part():
     return ApkError("This file is only one part of an app. The school server needs the complete app: one APK, or all parts "
                     "in one file (.apks, .xapk, .apkm).",
@@ -745,13 +762,12 @@ def read_apk(path):
             raise _too_large()
         with open(path, "rb") as f:
             if f.read(2) != b"PK":
-                raise ApkError("The file is no complete, signed APK. An older .apkm is encrypted: only the app of its website "
-                               "can open it.",
-                               "Die Datei ist keine vollständige, signierte APK. Eine ältere .apkm ist verschlüsselt: Nur die "
-                               "App der Website kann sie öffnen.")
+                raise _closed()
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
         if "AndroidManifest.xml" not in names and any(name.lower().endswith(".apk") for name in names):
+            if any(name.lower().endswith(".obb") for name in names):
+                raise _extra_files()
             facts = _read_parts(path, names)
         else:
             facts, split = _read_part(path)

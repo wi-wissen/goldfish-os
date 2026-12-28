@@ -80,9 +80,10 @@ data; what was not used for the longest time goes first.
   `"source": "server"`; a damaged file or an older version is refused. An app in several
   parts is uploaded as the one file it comes in (`.apks`, `.xapk`, `.apkm`): every part is
   checked, all must be of the same app, version and signer, and the file is kept as it is.
-  Each tablet chooses the parts for its processor, screen and language. An older, encrypted
-  `.apkm` is refused with the reason. The page says that the school needs the publisher's permission to
-  distribute an APK.
+  Each tablet chooses the parts for its processor, screen and language. An app with extra
+  files (OBB) is refused with the reason, because Guppy cannot put them in place, and so is
+  an older, encrypted `.apkm`. The page says that the school needs the publisher's permission
+  to distribute an app.
 - **Secrets:** a fixed address may hold one in its query. Addresses are therefore never
   logged and never appear in a request to the cache; logs name the host only.
 

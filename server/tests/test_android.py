@@ -286,6 +286,13 @@ class ApkTest(unittest.TestCase):
             except ga.ApkError:
                 pass
 
+    def test_extra_files(self):
+        for name in ("Android/obb/org.example.school/main.1.org.example.school.obb", "X.OBB"):
+            with self.assertRaises(ga.ApkError) as caught:
+                ga.read_apk(self.bundle(("base.apk", "app-1.apk"), also=[(name, "x")]))
+            self.assertIn("extra files (OBB)", str(caught.exception))
+            self.assertIn("Zusatzdateien (OBB)", caught.exception.text(True))
+
     def test_encrypted(self):
         with tempfile.NamedTemporaryFile(suffix=".apkm") as f:
             f.write(b"\x01" + os.urandom(5000))
@@ -422,6 +429,20 @@ class StoreTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ga.add_free(package, signer)
 
+    def made(self, name, content):
+        """A file with these bytes, or a ZIP file with [(name inside, test APK)]. Its path."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = os.path.join(directory.name, name)
+        if isinstance(content, bytes):
+            with open(path, "wb") as f:
+                f.write(content)
+        else:
+            with zipfile.ZipFile(path, "w") as bundle:
+                for inside, apk in content:
+                    bundle.write(os.path.join(APKS, apk), inside)
+        return path
+
     def test_page(self):
         import base64
         page = ga.Admin()
@@ -451,6 +472,15 @@ class StoreTest(unittest.TestCase):
             self.assertNotIn("unlisted", send("app-2.apk"))
             self.assertIn("jemand anderem", send("app-2-other.apk")["error"])
             self.assertIn("alte Signatur", send("app-v1.apk")["error"])
+            self.assertIn("verschlüsselt", send(self.made("a.apkm", b"\x01" + bytes(9000)))["error"])
+            with open(ga.APPS + "/index.json", "rb") as f:
+                kept = f.read()
+            parts = [("base.apk", "app-2.apk"), ("main.2.org.example.school.obb", "app-1.apk")]
+            self.assertIn("Zusatzdateien", send(self.made("a.xapk", parts))["error"])
+            with open(ga.APPS + "/index.json", "rb") as f:
+                self.assertEqual(f.read(), kept)          # the version before stays
+            self.assertNotIn(".upload", os.listdir(ga.APPS))
+            self.assertEqual(send(self.made("b.xapk", parts[:1]))["app"]["version_code"], 2)
             status = ask("status")
             self.assertEqual(status["file"], {"apps": ["org.a.b", SCHOOL], "kiosk": ["org.a.b"], "unsigned": ["org.a.b"], "free": ["org.a.b"]})
             self.assertEqual(status["chosen"], ["org.a.b", SCHOOL])
