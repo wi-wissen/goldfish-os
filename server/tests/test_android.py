@@ -75,7 +75,7 @@ class CheckTest(unittest.TestCase):
                 ([], "must be an object"), ({"version": 2}, "version 2"), (b"{", "not valid"), (b"", "empty"),
                 (b"[" * 100000, "nested"), (b"[" * 65 + b"]" * 65, "nested"),
                 (b"[" * 64 + b"]" * 64, "must be an object"), (json.dumps("[" * 90).encode(), "must be an object"), (b" " * (ga.JSON_LIMIT + 1), "256 KiB"),
-                (file(extra=1), "unknown key"), (file({"package": "x", "source": "fdroid"}), "not the package name"),
+                (file(additional=1), "unknown key"), (file({"package": "x", "source": "fdroid"}), "not the package name"),
                 (file({"package": "org.a.b"}), "\"source\" is missing"),
                 (file({"package": "org.a.b", "source": "fdroid"}, {"package": "org.a.b", "source": "fdroid"}), "twice"),
                 (file({"package": ga.OWN_PACKAGE, "source": "fdroid"}), "updates itself"),
@@ -154,14 +154,18 @@ class CheckTest(unittest.TestCase):
 
     def test_standard_list(self):
         fdroid = {"package": "org.a.b", "source": "fdroid"}
-        for good in ({"add": [fdroid], "remove": ["music", "browser"]}, {"add": []}, {"remove": []}):
+        for good in ({"add": [fdroid], "remove": ["music", "browser"]}, {"add": []}, {"remove": []}, {"extra": []},
+                     {"add": [fdroid], "remove": ["music"], "extra": ["music-studio"]}):
             self.assertEqual(self.problems({"version": 1, **good}), "")
         for bad, text in (
                 ({"apps": [], "add": []}, "\"add\" changes the standard list"), ({"apps": [], "remove": []}, "\"remove\" changes the standard list"),
                 ({"add": [fdroid, fdroid]}, "is listed twice"), ({"add": {}}, "must be a list"), ({"remove": "music"}, "must be a list"),
                 ({"remove": [3]}, "text in quotation"), ({"remove": ["music", "music"]}, "\"music\" is listed twice"),
                 ({"remove": ["recorder"]}, "\"recorder\" is not in the standard list (there are: browser, documents, "),
-                ({"basic_apps": True}, "unknown key")):
+                ({"remove": ["music-studio"]}, "\"music-studio\" is not in the standard list"),
+                ({"extra": ["music"]}, "\"music\" is not one of the extra apps (there are: music-studio)."), ({"extra": "music-studio"}, "must be a list"),
+                ({"extra": ["music-studio", "music-studio"]}, "\"music-studio\" is listed twice"), ({"extra": [3]}, "text in quotation"),
+                ({"apps": [], "extra": []}, "\"extra\" changes the standard list"), ({"basic_apps": True}, "unknown key")):
             self.assertIn(text, self.problems({"version": 1, **bad}), bad)
 
     def test_settings(self):
@@ -370,8 +374,8 @@ class StoreTest(unittest.TestCase):
                     {"repository": "bearcraft-studios/tooncraft", "file": "tooncraft-{version}-android-legacy-armeabi-v7a.apk"},
                     {"repository": "bearcraft-studios/procraft", "file": "procraft-{version}-android-arm64.apk"},
                     {"repository": "bearcraft-studios/procraft", "file": "procraft-{version}-android-legacy-armeabi-v7a.apk"},
-                    {"repository": "bearcraft-studios/capcraft-android", "file": "capcraft-android-{version}.apk"},
-                    {"repository": "daijro/honeydew", "file": "honeydew-android-{version}-arm.apk"}]
+                    {"repository": "bearcraft-studios/capcraft-android", "file": "capcraft-android-{version}.apk"}]
+        honeydew = {"repository": "daijro/honeydew", "file": "honeydew-android-{version}-arm.apk"}
         for data in (None, {"version": 1}, {"version": 1, "kiosk": {"enabled": False}}):
             ga.put(data)
             self.assertEqual(ga.sources(), {"fdroid": every, "addresses": brave, "releases": releases})
@@ -380,6 +384,11 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(ga.sources(), {"addresses": [SECRET], "fdroid": ["org.a.b", "org.fossify.calendar", "org.fossify.camera",
                                         "org.fossify.clock", "org.fossify.documents", "org.fossify.gallery", "org.fossify.notes"],
                                         "releases": releases[2:]})
+        ga.put({"version": 1, "extra": ["music-studio"]})
+        self.assertEqual(ga.sources(), {"fdroid": every, "addresses": brave, "releases": [*releases, honeydew]})
+        own = {"package": "dev.daijro.honeydew", "source": SECRET, "signer": MAKER}         # an entry of the school's own wins
+        ga.put({"version": 1, "add": [own], "extra": ["music-studio"]})
+        self.assertEqual(ga.sources(), {"fdroid": every, "addresses": sorted([*brave, SECRET]), "releases": releases})
         self.assertEqual(ga.clean_sources({"fdroid": [], "addresses": [], "releases": releases})["releases"], releases)
         ga.put(file())
         self.assertEqual(ga.sources(), {"fdroid": [], "addresses": [], "releases": []})
@@ -441,6 +450,32 @@ class StoreTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ga.add_free(package, signer)
 
+    def test_extra_apps(self):
+        page = ga.Admin()
+        self.addCleanup(ga.put, None)
+
+        def switch(name, on):
+            return page.answer({"command": "tablets_extra", "name": name, "on": on})
+
+        def offered():
+            return page.answer({"command": "tablets_status"})["extra"]
+        ga.put(None)
+        with mock.patch.object(ga.gs, "SERVER_SETTINGS", self.dir + "/none"):
+            self.assertEqual(offered(), {"music-studio": False})
+            self.assertNotIn("dev.daijro.honeydew", ga.chosen())
+            for _twice in range(2):
+                self.assertEqual(switch("music-studio", True), {"ok": True})
+                self.assertEqual(ga.load(), {"version": 1, "extra": ["music-studio"]})
+            self.assertEqual(offered(), {"music-studio": True})
+            self.assertIn("dev.daijro.honeydew", ga.chosen())
+            self.assertEqual(switch("music-studio", False), {"ok": True})
+            self.assertEqual(ga.load(), {"version": 1})
+            self.assertIn("error", switch("music", True))
+            ga.put(file(own()))                                               # a whole list of its own
+            self.assertEqual(offered(), {})
+            self.assertIn("error", switch("music-studio", True))
+            self.assertEqual(ga.load(), file(own()))
+
     def made(self, name, content):
         """A file with these bytes, or a ZIP file with [(name inside, test APK)]. Its path."""
         directory = tempfile.TemporaryDirectory()
@@ -472,7 +507,7 @@ class StoreTest(unittest.TestCase):
         shutil.rmtree(ga.APPS)
         with mock.patch.object(ga.gs, "SERVER_SETTINGS", self.dir + "/none"):
             self.assertEqual(ask("status"), {"file": None, "apps": [], "missing": [], "distribute": False,
-                                             "chosen": sorted(ga.STANDARD_APPS.values())})
+                                             "chosen": sorted(ga.STANDARD_APPS.values()), "extra": {"music-studio": False}})
             self.assertIn("Zeile 1", ask("put", text='{"version": 2}')["error"])
             self.assertEqual(ask("get"), {"error": "Keine Datei vorhanden."})
             self.assertEqual(ask("put", text=json.dumps(file(

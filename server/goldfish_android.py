@@ -58,7 +58,9 @@ STANDARD_APPS = {"browser": "com.brave.browser", "documents": "org.fossify.docum
                  "clock": "org.fossify.clock", "calendar": "org.fossify.calendar", "music": "org.fossify.musicplayer",
                  "localsend": "org.localsend.localsend_app",
                  "animation": "io.github.artcraftandroid.tooncraft", "painting": "io.github.artcraftandroid.procraft",
-                 "video-studio": "io.github.artcraftandroid.capcraft", "music-studio": "dev.daijro.honeydew"}
+                 "video-studio": "io.github.artcraftandroid.capcraft"}
+# What a school can have on top of it: "extra" names them.
+EXTRA_APPS = {"music-studio": "dev.daijro.honeydew"}
 # Those in neither of the next two come from F-Droid. Brave has a file for each kind of processor.
 STANDARD_ADDRESSES = {"browser": ["https://github.com/brave/brave-browser/releases/latest/download/" + name
                                   for name in ("Bravearm64Universal.apk", "BraveMonoarm.apk")]}
@@ -351,15 +353,15 @@ def _app_sets(c, path, sets):
             _named_items(c, where, entry, "name", names, "the app set", "die App-Auswahl", set())
 
 
-def _removed(c, path, removed):
-    """What the school does not want of the standard list."""
-    seen, known = set(), ", ".join(STANDARD_APPS)
-    for index, name in enumerate(removed):
+def _names(c, path, names, apps, english, german):
+    """Names out of APPS: what the school does not want of the standard list, or wants on top of it."""
+    seen, known = set(), ", ".join(apps)
+    for index, name in enumerate(names):
         if not c.is_type(path + (index,), name, str):
             continue
-        if name not in STANDARD_APPS:
-            c.add(path + (index,), f"\"{shown(name)}\" is not in the standard list (there are: {known}).",
-                  f"\"{shown(name)}\" steht nicht in der Standardliste (es gibt: {known}).")
+        if name not in apps:
+            c.add(path + (index,), f"\"{shown(name)}\" {english} (there are: {known}).",
+                  f"\"{shown(name)}\" {german} (es gibt: {known}).")
         elif name in seen:
             c.add(path + (index,), f"\"{name}\" is listed twice.", f"\"{name}\" steht doppelt in der Liste.")
         seen.add(name)
@@ -371,7 +373,7 @@ def check(doc):
     if not c.is_type((), doc.data, dict):
         return c.problems
     c.version(doc.data)
-    c.keys((), doc.data, ("version", "apps", "add", "remove", "kiosk", "factory_reset_accounts",
+    c.keys((), doc.data, ("version", "apps", "add", "remove", "extra", "kiosk", "factory_reset_accounts",
                            "web_apps", "home", "app_sets", "themed_icons"))
     for key in ("apps", "add"):
         seen = set()
@@ -379,8 +381,10 @@ def check(doc):
             for index, app in enumerate(doc.data[key]):
                 _app(c, (key, index), app, seen)
     if "remove" in doc.data and c.is_type(("remove",), doc.data["remove"], list):
-        _removed(c, ("remove",), doc.data["remove"])
-    for key in ("add", "remove"):
+        _names(c, ("remove",), doc.data["remove"], STANDARD_APPS, "is not in the standard list", "steht nicht in der Standardliste")
+    if "extra" in doc.data and c.is_type(("extra",), doc.data["extra"], list):
+        _names(c, ("extra",), doc.data["extra"], EXTRA_APPS, "is not one of the extra apps", "gehört nicht zu den zusätzlichen Apps")
+    for key in ("add", "remove", "extra"):
         if key in doc.data and "apps" in doc.data:
             c.add((key,), f"\"{key}\" changes the standard list, \"apps\" replaces it: use one or the other.",
                   f"\"{key}\" ändert die Standardliste, \"apps\" ersetzt sie: Nur eines von beiden geht.")
@@ -458,25 +462,27 @@ def listed():
 
 
 def standard():
-    """The names of the standard list that the tablets of this school get. An entry of the school's own for one of these apps
-    replaces it."""
+    """The apps with a name that the tablets of this school get, {name: package}: the standard list without "remove" and with
+    "extra". An entry of the school's own for one of these apps replaces it."""
     data = load() or {}
     if "apps" in data:
-        return []
+        return {}
     own = {a["package"] for a in data.get("add", [])}
-    return [name for name, package in STANDARD_APPS.items() if name not in data.get("remove", []) and package not in own]
+    names = {**{name: package for name, package in STANDARD_APPS.items() if name not in data.get("remove", [])},
+             **{name: EXTRA_APPS[name] for name in data.get("extra", [])}}
+    return {name: package for name, package in names.items() if package not in own}
 
 
 def chosen():
     """The packages the tablets of this school get."""
-    return {a["package"] for a in listed()} | {STANDARD_APPS[name] for name in standard()}
+    return {a["package"] for a in listed()} | set(standard().values())
 
 
 def sources():
     """What a cache may load for this school."""
     entries, names = listed(), standard()
     return {"fdroid": sorted({a["package"] for a in entries if a["source"] == "fdroid"}
-                             | {STANDARD_APPS[name] for name in names if name not in {**STANDARD_ADDRESSES, **STANDARD_RELEASES}}),
+                             | {package for name, package in names.items() if name not in {**STANDARD_ADDRESSES, **STANDARD_RELEASES}}),
             "addresses": sorted({a["source"] for a in entries if a["source"] not in ("fdroid", "server")}
                                 | {address for name in names for address in STANDARD_ADDRESSES.get(name, [])}),
             "releases": [{"repository": repository, "file": file}
@@ -876,6 +882,18 @@ def add_free(package, signer):
     put(read(json.dumps(data).encode()))      # the limits of the file, too
 
 
+def set_extra(name, on):
+    """Puts one of the extra apps on top of the standard list, or takes it away again."""
+    data = load() or {"version": 1}
+    if name not in EXTRA_APPS or "apps" in data:
+        raise ValueError("extra")
+    extra = [other for other in data.get("extra", []) if other != name] + ([name] if on else [])
+    data = {**data, "extra": extra}
+    if not extra:
+        del data["extra"]
+    put(data)
+
+
 def drop_free(package):
     """Takes an app of F-Droid out of "apps" or "add"."""
     data = load()
@@ -933,6 +951,7 @@ class Admin:
                 "unsigned": [PACKAGE] (F-Droid, without "signer"),
                 "free": [PACKAGE] (F-Droid, not of the standard list)} or null,
                 "chosen": [PACKAGE] (what the tablets get),
+                "extra": {NAME: wanted} (the extra apps the school can switch),
                 "apps": [facts with "listed"], "missing": [PACKAGE],
                 "distribute"}
         {"command": "tablets_put", "text" | null}
@@ -944,6 +963,7 @@ class Admin:
         {"command": "tablets_drop", "package"}
         {"command": "tablets_add_free", "package", "signer"}
         {"command": "tablets_drop_free", "package"}
+        {"command": "tablets_extra", "name", "on"}
 
     A failure is {"error": German text}."""
 
@@ -978,7 +998,10 @@ class Admin:
                     "free": [a["package"] for a in apps if a["source"] == "fdroid"],
                     "kiosk": kiosk.get("packages", []) + kiosk.get("web_apps", []) if kiosk.get("enabled") else []}
         names, kept = {a["package"] for a in listed() if a["source"] == "server"}, uploaded()
-        return {"file": file, "chosen": sorted(chosen()), "distribute": gs.distributing(), "missing": sorted(names - set(kept)),
+        own = {a["package"] for a in listed()}
+        extra = {} if "apps" in (data or {}) else {name: name in (data or {}).get("extra", [])
+                                                   for name, package in EXTRA_APPS.items() if package not in own}
+        return {"file": file, "chosen": sorted(chosen()), "extra": extra, "distribute": gs.distributing(), "missing": sorted(names - set(kept)),
                 "apps": [{**facts, "listed": package in names} for package, facts in sorted(kept.items())]}
 
     def do_put(self, request):
@@ -1033,6 +1056,10 @@ class Admin:
 
     def do_drop_free(self, request):
         drop_free(str(request.get("package")))
+        return {"ok": True}
+
+    def do_extra(self, request):
+        set_extra(str(request.get("name")), request.get("on") is True)
         return {"ok": True}
 
     def drop_upload(self):

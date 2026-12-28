@@ -1320,6 +1320,7 @@ class TabletsPage(Page):
 
     title = "Tablets"
     PIECE = 3 * 2 ** 20
+    EXTRA = {"music-studio": ("Honeydew", "Eigene Musik machen. Jedes Tablet lädt 800 MB.")}
 
     def __init__(self, window):
         super().__init__(window)
@@ -1363,7 +1364,7 @@ class TabletsPage(Page):
         if item is None:
             files.add(Adw.ActionRow(title="Noch keine Datei", subtitle="Die Tablets behalten die Apps ihrer Einrichtung."))
         else:
-            count = len(item["apps"])
+            count = len(self.data["chosen"])
             text = "1 App" if count == 1 else f"{count} Apps"
             if item["kiosk"]:
                 text += " · Kiosk: " + ", ".join(item["kiosk"])
@@ -1382,6 +1383,15 @@ class TabletsPage(Page):
             row.add_suffix(self.button("user-trash-symbolic", "Entfernen", lambda p=package: self.remove_free(p)))
             free.add(row)
         self.page.add(free)
+        if self.data.get("extra"):
+            extra = Adw.PreferencesGroup(title="Zusätzliche Apps", description="Kostenlos und ohne Konto. Die Tablets bekommen sie "
+                                         "nur, wenn sie hier eingeschaltet sind.")
+            for name, on in self.data["extra"].items():
+                title, text = self.EXTRA.get(name, (name, ""))
+                row = Adw.SwitchRow(title=title, subtitle=text, active=on)
+                row.connect("notify::active", lambda row, _p, name=name: self.set_extra(name, row.get_title(), row.get_active()))
+                extra.add(row)
+            self.page.add(extra)
         apps = Adw.PreferencesGroup(title="Eigene Apps", description="Apps, die es weder bei F-Droid noch unter einer "
                                     "festen Adresse gibt, als APK, APKS, XAPK oder APKM. Die Schule braucht die Erlaubnis des Herausgebers, "
                                     "sie zu verteilen.")
@@ -1516,14 +1526,22 @@ class TabletsPage(Page):
 
     def add_free(self, app):
         """Without a file so far, the tablets still have the list of their setup: this one takes its place."""
-        def add():
-            self.ask({"command": "tablets_add_free", "package": app["package"], "signer": app["signer"]},
-                     self.finished(f"{app['name']} ist aufgenommen."))
+        self.begin_list(app["name"], lambda: self.ask(
+            {"command": "tablets_add_free", "package": app["package"], "signer": app["signer"]},
+            self.finished(f"{app['name']} ist aufgenommen.")))
+
+    def begin_list(self, name, add):
+        """ADD(), after a question if it begins the list of the school."""
         if self.data["file"] is None:
-            self.confirm("Die Liste der Schule beginnen?", f"Alle Tablets bekommen dann die Standard-Apps und {app['name']}. "
+            self.confirm("Die Liste der Schule beginnen?", f"Alle Tablets bekommen dann die Standard-Apps und {name}. "
                          "Andere Apps aus ihrer Einrichtung entfernen sie beim nächsten Zurücksetzen.", add, "Beginnen")
         else:
             add()
+
+    def set_extra(self, name, title, on):
+        GLib.idle_add(self.build)       # the switch shows what is kept, whatever the answer will be
+        text = f"{title} ist aufgenommen." if on else f"Entfernt. Die Tablets entfernen {title} beim nächsten Zurücksetzen."
+        self.begin_list(title, lambda: self.ask({"command": "tablets_extra", "name": name, "on": on}, self.finished(text)))
 
     def remove_free(self, package):
         self.confirm(f"{package} entfernen?", "Die Tablets entfernen die App beim nächsten Zurücksetzen.",

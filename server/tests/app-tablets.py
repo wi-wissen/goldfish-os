@@ -111,11 +111,39 @@ def search_free(window, page):
     until(lambda: page.data["file"]["free"] == [], "Krita stays")
 
 
+def switch_extra(window, page):
+    """Honeydew is offered, switched off; the first extra app begins the list."""
+    def switch():
+        found, todo = [], [page]
+        while todo:
+            widget = todo.pop()
+            if isinstance(widget, Adw.SwitchRow):
+                found.append(widget)
+            child = widget.get_first_child()
+            while child:
+                todo.append(child)
+                child = child.get_next_sibling()
+        assert [row.get_title() for row in found] == ["Honeydew"], found
+        return found[0]
+    assert not main_loop(lambda: switch().get_active()), "Honeydew is on from the start"
+    for response, wanted in (("cancel", None), ("ok", {"version": 1, "extra": ["music-studio"]})):
+        main_loop(lambda: switch().set_active(True))
+        assert "Honeydew" in answer_dialog(window, response, "extra-" + response)
+        until(lambda want=wanted: ga.load() == want and switch().get_active() == bool(want), "the switch is wrong after " + response)
+    picture("extra")
+    main_loop(lambda: switch().set_active(False))
+    until(lambda: ga.load() == {"version": 1} and not switch().get_active(), "Honeydew stays")
+    main_loop(page.remove_file)
+    answer_dialog(window, "ok", "remove-list")
+    until(lambda: page.data["file"] is None, "the file stays")
+
+
 def checks(window):
     until(lambda: hasattr(window, "pages"), "no window")
     page = window.pages["tablets"]
     until(lambda: "distribute" in page.data, "no status")
     picture("empty")
+    switch_extra(window, page)
     search_free(window, page)
     files = {"good": {"version": 1, "apps": [{"package": "org.localsend.localsend_app", "source": "fdroid"},
                                              {"package": "org.example.missing", "source": "server", "signer": "a" * 64}],
