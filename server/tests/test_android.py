@@ -112,7 +112,7 @@ class CheckTest(unittest.TestCase):
 
     def test_start_screen(self):
         home = {"dock": ["com.android.chrome", "https://anton.app/"],
-                "pages": [["http://plan.example.org:8080/a?b=c"], [{"folder": "Mathe 📚", "items": ["org.a.b"]}]], "all_apps": False}
+                "pages": [["http://plan.example.org:8080/a?b=c"], [{"folder": "Mathe 📚", "items": ["org.a.b"]}]]}
         sets = [{"name": name, "items": ["org.a.b", "https://anton.app"]} for name in ("Klassenarbeit", "Lesezeit")]
         self.assertEqual(self.problems(file(home=home, app_sets=sets)), "")
         self.assertEqual(self.problems(file(home={}, app_sets=[])), "")
@@ -121,8 +121,7 @@ class CheckTest(unittest.TestCase):
         for bad, text in (
                 ([], "must be an object"), ({"grid": []}, "unknown key"), ({"pages": 1}, "must be a list"),
                 ({"pages": [3]}, "must be a list"), ({"pages": [["org.a.b"], []]}, "a page is empty"),
-                ({"all_apps": "no"}, "true or false"),
-                ({"all_apps": False}, "no app could be opened"), ({"dock": [], "pages": [], "all_apps": False}, "no app could"),
+                ({"all_apps": True}, "all_apps"),
                 ({"dock": many[:5]}, "at most 4"), ({"pages": [many[:100], many[100:]]}, "at most 200 entries together"),
                 ({"pages": [[name] for name in many[:21]]}, "at most 20 entries"),
                 ({"pages": [[{"folder": "x", "items": many}]]}, "at most 200"), ({"dock": [folder]}, "text in quotation"),

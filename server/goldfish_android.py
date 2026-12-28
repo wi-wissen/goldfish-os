@@ -314,7 +314,7 @@ def _pages(c, path, pages, seen):
 
 def _home(c, path, home):
     """What stands where on the start screen."""
-    c.keys(path, home, ("dock", "pages", "all_apps"))
+    c.keys(path, home, ("dock", "pages"))
     lists = {}
     for key in ("dock", "pages"):
         entries = home.get(key, [])
@@ -324,11 +324,6 @@ def _home(c, path, home):
         _item(c, path + ("dock", index), entry, seen)
     _at_most(c, path + ("dock",), lists["dock"], DOCK_MAX)
     _pages(c, path + ("pages",), lists["pages"], seen)
-    if "all_apps" in home and c.is_type(path + ("all_apps",), home["all_apps"], bool) and not home["all_apps"] \
-            and not lists["dock"] and not lists["pages"]:
-        c.add(path + ("all_apps",),
-              "without \"all_apps\", \"dock\" or \"pages\" must name something, or no app could be opened.",
-              "ohne \"all_apps\" muss in \"dock\" oder \"pages\" etwas stehen, sonst ließe sich keine App öffnen.")
 
 
 def _app_sets(c, path, sets):
