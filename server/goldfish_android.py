@@ -383,7 +383,8 @@ def check(doc):
     if "remove" in doc.data and c.is_type(("remove",), doc.data["remove"], list):
         _names(c, ("remove",), doc.data["remove"], STANDARD_APPS, "is not in the standard list", "steht nicht in der Standardliste")
     if "extra" in doc.data and c.is_type(("extra",), doc.data["extra"], list):
-        _names(c, ("extra",), doc.data["extra"], EXTRA_APPS, "is not one of the extra apps", "gehört nicht zu den zusätzlichen Apps")
+        _names(c, ("extra",), doc.data["extra"], EXTRA_APPS, "is not an app that Guppy brings only on request",
+               "ist keine App, die Guppy nur auf Wunsch mitbringt")
     for key in ("add", "remove", "extra"):
         if key in doc.data and "apps" in doc.data:
             c.add((key,), f"\"{key}\" changes the standard list, \"apps\" replaces it: use one or the other.",

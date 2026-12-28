@@ -163,7 +163,7 @@ class CheckTest(unittest.TestCase):
                 ({"remove": [3]}, "text in quotation"), ({"remove": ["music", "music"]}, "\"music\" is listed twice"),
                 ({"remove": ["recorder"]}, "\"recorder\" is not in the standard list (there are: browser, documents, "),
                 ({"remove": ["music-studio"]}, "\"music-studio\" is not in the standard list"),
-                ({"extra": ["music"]}, "\"music\" is not one of the extra apps (there are: music-studio)."), ({"extra": "music-studio"}, "must be a list"),
+                ({"extra": ["music"]}, "\"music\" is not an app that Guppy brings only on request (there are: music-studio)."), ({"extra": "music-studio"}, "must be a list"),
                 ({"extra": ["music-studio", "music-studio"]}, "\"music-studio\" is listed twice"), ({"extra": [3]}, "text in quotation"),
                 ({"apps": [], "extra": []}, "\"extra\" changes the standard list"), ({"basic_apps": True}, "unknown key")):
             self.assertIn(text, self.problems({"version": 1, **bad}), bad)
