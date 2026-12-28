@@ -37,7 +37,7 @@ the own APKs. The server checks the file like Guppy does before it keeps it
 (`/var/lib/goldfish-server/android.json`, root only, part of the backup). The admin password,
 keys and Wi-Fi are distributed exactly as today.
 
-A file without `apps`, or none at all, means the standard list of Guppy: twelve apps, changed by `add` and `remove`. The
+A file without `apps`, or none at all, means the standard list of Guppy: fourteen apps, changed by `add` and `remove`. The
 server knows the same list (`STANDARD_APPS` in `goldfish_android.py`), so the cache may load them like the others. An APK
 uploaded on the page goes into `apps` where the file has it, else into `add`.
 

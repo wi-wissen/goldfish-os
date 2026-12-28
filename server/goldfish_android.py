@@ -57,13 +57,16 @@ STANDARD_APPS = {"browser": "com.brave.browser", "documents": "org.fossify.docum
                  "camera": "org.fossify.camera", "gallery": "org.fossify.gallery", "calculator": "org.fossify.math",
                  "clock": "org.fossify.clock", "calendar": "org.fossify.calendar", "music": "org.fossify.musicplayer",
                  "localsend": "org.localsend.localsend_app",
-                 "animation": "io.github.artcraftandroid.tooncraft", "music-studio": "dev.daijro.honeydew"}
+                 "animation": "io.github.artcraftandroid.tooncraft", "painting": "io.github.artcraftandroid.procraft",
+                 "video-studio": "io.github.artcraftandroid.capcraft", "music-studio": "dev.daijro.honeydew"}
 # Those in neither of the next two come from F-Droid. Brave has a file for each kind of processor.
 STANDARD_ADDRESSES = {"browser": ["https://github.com/brave/brave-browser/releases/latest/download/" + name
                                   for name in ("Bravearm64Universal.apk", "BraveMonoarm.apk")]}
 # An app whose files carry the version in their name: the newest release at GitHub (GitHubReleases.kt in Guppy).
 STANDARD_RELEASES = {
     "animation": [("bearcraft-studios/tooncraft", f"tooncraft-{{version}}-android-{kind}.apk") for kind in ("arm64", "legacy-armeabi-v7a")],
+    "painting": [("bearcraft-studios/procraft", f"procraft-{{version}}-android-{kind}.apk") for kind in ("arm64", "legacy-armeabi-v7a")],
+    "video-studio": [("bearcraft-studios/capcraft-android", "capcraft-android-{version}.apk")],                          # only 64 bits
     "music-studio": [("daijro/honeydew", "honeydew-android-{version}-arm.apk")]}         # 800 MB with its sounds
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
 RELEASE_FILE = re.compile(r"[A-Za-z0-9._-]*\{version\}[A-Za-z0-9._-]*\.apk")

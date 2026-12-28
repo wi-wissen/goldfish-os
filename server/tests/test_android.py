@@ -365,9 +365,12 @@ class StoreTest(unittest.TestCase):
 
     def test_sources_of_the_standard_list(self):
         brave = sorted(ga.STANDARD_ADDRESSES["browser"])
-        every = sorted(package for name, package in ga.STANDARD_APPS.items() if name not in ("browser", "animation", "music-studio"))
+        every = sorted(package for name, package in ga.STANDARD_APPS.items() if name not in ("browser", *ga.STANDARD_RELEASES))
         releases = [{"repository": "bearcraft-studios/tooncraft", "file": "tooncraft-{version}-android-arm64.apk"},
                     {"repository": "bearcraft-studios/tooncraft", "file": "tooncraft-{version}-android-legacy-armeabi-v7a.apk"},
+                    {"repository": "bearcraft-studios/procraft", "file": "procraft-{version}-android-arm64.apk"},
+                    {"repository": "bearcraft-studios/procraft", "file": "procraft-{version}-android-legacy-armeabi-v7a.apk"},
+                    {"repository": "bearcraft-studios/capcraft-android", "file": "capcraft-android-{version}.apk"},
                     {"repository": "daijro/honeydew", "file": "honeydew-android-{version}-arm.apk"}]
         for data in (None, {"version": 1}, {"version": 1, "kiosk": {"enabled": False}}):
             ga.put(data)
