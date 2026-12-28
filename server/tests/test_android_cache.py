@@ -43,6 +43,24 @@ def apk(size=3 * 2 ** 20):
     return b"PK\x03\x04" + os.urandom(size)
 
 
+class Large:
+    """An app that nobody holds in memory: Honeydew has this size."""
+    size = 793_723_041
+
+    def __init__(self):
+        self.piece = b"PK\x03\x04" + os.urandom(2 ** 20 - 4)
+
+    def pieces(self):
+        for start in range(0, self.size, len(self.piece)):
+            yield self.piece[:self.size - start]
+
+    def sha256(self):
+        digest = hashlib.sha256()
+        for piece in self.pieces():
+            digest.update(piece)
+        return digest.hexdigest()
+
+
 class Publisher(BaseHTTPRequestHandler):
     """F-Droid (/f), a publisher (/p), Guppy (/g)."""
 
@@ -67,6 +85,13 @@ class Publisher(BaseHTTPRequestHandler):
             self.end_headers()
             return
         data = web.files.get(self.path)
+        if isinstance(data, Large):
+            self.send_response(200)
+            self.send_header("Content-Length", str(data.size))
+            self.end_headers()
+            for piece in data.pieces():
+                self.wfile.write(piece)
+            return
         if data is None:
             self.send_error(404)
             return
@@ -206,6 +231,14 @@ class Base(unittest.TestCase):
 
     def index(self):
         return f"{gac.FDROID}/api/v1/packages/{APP}"
+
+    def release(self, tag, data, repository="studio/draw", moved=None):
+        """The newest release at GitHub. The address a tablet asks for."""
+        version = tag.removeprefix("v")
+        self.web.redirects[f"/{repository}/releases/latest"] = f"{self.web.base}/{moved or repository}/releases/tag/{tag}"
+        path = f"/{moved or repository}/releases/download/{tag}/draw-{version}-arm64.apk"
+        self.web.files[path] = data
+        return self.web.base + path
 
     def build(self, code):
         return f"{gac.FDROID}/repo/{APP}_{code}.apk"
@@ -350,14 +383,6 @@ class CacheTest(Checks):
         self.store.news_at -= gac.NEWS
         self.assertEqual({a[0] for a in self.many(url)}, {200})
         self.assertEqual((len(looks), self.web.count("/p/")), (1, 1))
-
-    def release(self, tag, data, repository="studio/draw", moved=None):
-        """The newest release at GitHub. The address a tablet asks for."""
-        version = tag.removeprefix("v")
-        self.web.redirects[f"/{repository}/releases/latest"] = f"{self.web.base}/{moved or repository}/releases/tag/{tag}"
-        path = f"/{moved or repository}/releases/download/{tag}/draw-{version}-arm64.apk"
-        self.web.files[path] = data
-        return self.web.base + path
 
     def test_newest_release(self):
         self.lists = {"fdroid": [], "addresses": [], "releases": [
@@ -567,6 +592,51 @@ class NginxTest(Checks):
     def contents(self, headers, body):
         self.assertNotIn("X-Accel-Redirect", headers)
         return body
+
+    def test_an_app_of_800_megabytes(self):
+        """Three tablets at the same time: one download, the right contents, little memory."""
+        import tracemalloc
+        self.lists = {"fdroid": [], "addresses": [], "releases": [{"repository": "studio/draw", "file": "draw-{version}-arm64.apk"}]}
+        data = Large()
+        url, right, found = self.release("v1", data), data.sha256(), []
+
+        def tablet():
+            waited = 0
+            while waited < 1200:
+                connection = self.connection()
+                connection.request("GET", "/android/" + gac.id_of(url))
+                answer = connection.getresponse()
+                digest, size = hashlib.sha256(), 0
+                while piece := answer.read(2 ** 18):
+                    digest.update(piece)
+                    size += len(piece)
+                connection.close()
+                if answer.status != 503:
+                    found.append((answer.status, size, digest.hexdigest()))
+                    return
+                waited += 1
+                time.sleep(0.2)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        with mock.patch.object(gac, "WAIT", 0.5):                             # they hear 503 in the middle of it
+            tablets = [threading.Thread(target=tablet) for _ in range(3)]
+            for one in tablets:
+                one.start()
+            for one in tablets:
+                one.join()
+        self.assertEqual(found, [(200, data.size, right)] * 3)
+        self.assertEqual(self.web.count("/studio/draw/releases/download"), 1)
+        self.assertLess(tracemalloc.get_traced_memory()[1], 40 * 2 ** 20)      # the peak, with publisher and tablets
+        self.assertLess(data.size, ga.APK_MAX)
+
+    def test_going_on_after_a_break(self):
+        """The rest of the same file, but never a part of another one: then the whole."""
+        data = self.web.files["/p/app.apk?key=geheim"] = apk()
+        mark = self.get(self.fixed)[1]["ETag"]
+        status, headers, body = self.get(self.fixed, Range="bytes=1000-", If_Range=mark)
+        self.assertEqual((status, headers["Content-Range"], body == data[1000:]), (206, f"bytes 1000-{len(data) - 1}/{len(data)}", True))
+        status, _headers, body = self.get(self.fixed, Range="bytes=1000-", If_Range='"another"')
+        self.assertEqual((status, body == data), (200, True))
 
     def test_nginx_sends_parts_of_a_kept_file(self):
         data = self.web.files["/p/app.apk?key=geheim"] = apk()
