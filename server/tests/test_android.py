@@ -64,7 +64,7 @@ class CheckTest(unittest.TestCase):
         for data in ({"version": 1}, file(own(), {"package": "org.a.b", "source": "fdroid"}), file(own(colons)),
                      file({"package": "org.a.b", "source": SECRET, "signer": MAKER}),
                      file({"package": "org.a.b", "source": "https://[2001:db8::1]:8443/a", "signer": MAKER}),
-                     file(kiosk={"enabled": True, "packages": ["org.a.b"]}, desktop_mode=False,
+                     file(kiosk={"enabled": True, "packages": ["org.a.b"]}, themed_icons=True,
                           factory_reset_accounts=["123456789012345678901"])):
             self.assertEqual(self.problems(data), "", data)
 
@@ -80,7 +80,7 @@ class CheckTest(unittest.TestCase):
                 (file({"package": SCHOOL, "source": "server"}), "\"signer\" is missing"),
                 (file(own("abc")), "SHA-256 fingerprint"), (file("text"), "must be an object"),
                 (file(kiosk={"enabled": True}), "names no app"), (file(kiosk={"packages": []}), "\"enabled\" is missing"),
-                (file(kiosk={"enabled": "yes"}), "true or false"), (file(desktop_mode=1), "true or false"),
+                (file(kiosk={"enabled": "yes"}), "true or false"), (file(themed_icons="yes"), "true or false"), (file(desktop_mode=True), "desktop_mode"),
                 (file(factory_reset_accounts=["a@example.org"]), "not the e-mail address"),
                 (file(factory_reset_accounts=["0" * 21]), "example value")):
             self.assertIn(text, self.problems(data), data)

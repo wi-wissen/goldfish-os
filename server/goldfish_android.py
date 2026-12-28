@@ -362,8 +362,8 @@ def check(doc):
     if not c.is_type((), doc.data, dict):
         return c.problems
     c.version(doc.data)
-    c.keys((), doc.data, ("version", "apps", "add", "remove", "kiosk", "factory_reset_accounts", "desktop_mode",
-                           "web_apps", "home", "app_sets"))
+    c.keys((), doc.data, ("version", "apps", "add", "remove", "kiosk", "factory_reset_accounts",
+                           "web_apps", "home", "app_sets", "themed_icons"))
     for key in ("apps", "add"):
         seen = set()
         if key in doc.data and c.is_type((key,), doc.data[key], list):
@@ -387,12 +387,12 @@ def check(doc):
         for index, account in enumerate(accounts):
             if c.is_type(("factory_reset_accounts", index), account, str):
                 _account(c, ("factory_reset_accounts", index), account, found)
-    if "desktop_mode" in doc.data:
-        c.is_type(("desktop_mode",), doc.data["desktop_mode"], bool)
     if "home" in doc.data and c.is_type(("home",), doc.data["home"], dict):
         _home(c, ("home",), doc.data["home"])
     if "app_sets" in doc.data and c.is_type(("app_sets",), doc.data["app_sets"], list):
         _app_sets(c, ("app_sets",), doc.data["app_sets"])
+    if "themed_icons" in doc.data:
+        c.is_type(("themed_icons",), doc.data["themed_icons"], bool)
     return c.problems
 
 
