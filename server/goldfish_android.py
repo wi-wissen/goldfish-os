@@ -56,7 +56,7 @@ PACKAGE_MAX = 223
 STANDARD_APPS = {"browser": "com.brave.browser", "documents": "org.fossify.documents", "notes": "org.fossify.notes",
                  "camera": "org.fossify.camera", "gallery": "org.fossify.gallery", "calculator": "org.fossify.math",
                  "clock": "org.fossify.clock", "calendar": "org.fossify.calendar", "music": "org.fossify.musicplayer",
-                 "localsend": "org.localsend.localsend_app",
+                 "youtube": "com.github.libretube", "localsend": "org.localsend.localsend_app",
                  "animation": "io.github.artcraftandroid.tooncraft", "painting": "io.github.artcraftandroid.procraft",
                  "video-studio": "io.github.artcraftandroid.capcraft"}
 # What a school can have on top of it: "extra" names them.

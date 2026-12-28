@@ -37,7 +37,7 @@ the own APKs. The server checks the file like Guppy does before it keeps it
 (`/var/lib/goldfish-server/android.json`, root only, part of the backup). The admin password,
 keys and Wi-Fi are distributed exactly as today.
 
-A file without `apps`, or none at all, means the standard list of Guppy: thirteen apps, changed by `add` and `remove`. `extra` puts
+A file without `apps`, or none at all, means the standard list of Guppy: fourteen apps, changed by `add` and `remove`. `extra` puts
 Honeydew (`music-studio`, 800 MB) on top of it; the page offers it switched off, and the cache loads it only if the file names
 it. The server knows the same lists (`STANDARD_APPS` and `EXTRA_APPS` in `goldfish_android.py`), so the cache may load them like
 the others. An APK uploaded on the page goes into `apps` where the file has it, else into `add`.

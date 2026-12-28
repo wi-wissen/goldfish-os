@@ -376,11 +376,12 @@ class StoreTest(unittest.TestCase):
                     {"repository": "bearcraft-studios/procraft", "file": "procraft-{version}-android-legacy-armeabi-v7a.apk"},
                     {"repository": "bearcraft-studios/capcraft-android", "file": "capcraft-android-{version}.apk"}]
         honeydew = {"repository": "daijro/honeydew", "file": "honeydew-android-{version}-arm.apk"}
+        self.assertIn("com.github.libretube", every)
         for data in (None, {"version": 1}, {"version": 1, "kiosk": {"enabled": False}}):
             ga.put(data)
             self.assertEqual(ga.sources(), {"fdroid": every, "addresses": brave, "releases": releases})
         math = {"package": "org.fossify.math", "source": SECRET, "signer": MAKER}
-        ga.put({"version": 1, "add": [math, {"package": "org.a.b", "source": "fdroid"}], "remove": ["music", "browser", "localsend", "animation"]})
+        ga.put({"version": 1, "add": [math, {"package": "org.a.b", "source": "fdroid"}], "remove": ["music", "browser", "youtube", "localsend", "animation"]})
         self.assertEqual(ga.sources(), {"addresses": [SECRET], "fdroid": ["org.a.b", "org.fossify.calendar", "org.fossify.camera",
                                         "org.fossify.clock", "org.fossify.documents", "org.fossify.gallery", "org.fossify.notes"],
                                         "releases": releases[2:]})
