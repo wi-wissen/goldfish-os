@@ -20,6 +20,7 @@ the large view's own SSH connection: after its first line it carries RFB.
 
 import json
 import os
+import re
 
 # --- Paths -----------------------------------------------------------------------
 
@@ -119,6 +120,140 @@ def identity():
     if not os.path.exists(TEACHER_MARK) and os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
         return TEACHER_KEY, TEACHER_CERT
     return KEY, None
+
+
+# --- What a device offers -----------------------------------------------------------
+
+# Tablets with Android (https://github.com/wi-wissen/guppy) speak the same
+# protocol. A device says in its state what it is and what it offers:
+#     "platform": "goldfish"|"android", "features": ["lock", ...]
+# and the app hides what a device does not offer. A device that sends no
+# list (Goldfish OS before 27 Dec 2026) offers what Goldfish OS offers.
+FEATURES = ("lock", "internet", "webfilter", "drives", "localsend", "storage", "media", "reboot", "poweroff",
+            "wake", "sign", "show", "control")
+# What only the other platform has: {"cmd": "reset"} resets the device
+# without a restart; {"cmd": "kiosk", "packages": [...], "minutes": n} leaves
+# only these apps for n minutes (no packages: the end of it). Such a device
+# adds to its state "kiosk", the apps in force, and "kiosk_apps", what can be
+# chosen: [{"package": "org.example.app", "name": "Example"}].
+# A tablet may offer more to restrict it to: "kiosk_offers": {"home": true (what
+# the school has put on the start page), "sets": ["Klassenarbeit", ...] (the
+# school's lists, by name; what is in them only the tablet knows), "pages":
+# [{"address": "https://...", "name": "..."}]}. Then the command takes "home":
+# true or "set": "Klassenarbeit" instead of packages, or "addresses" beside
+# them, and the state says "kiosk_home", "kiosk_set" and "kiosk_addresses". A
+# tablet without "kiosk_offers" would take home or set for the end of it.
+# With "icons": true in its offers it answers {"cmd": "kiosk-icons", "packages":
+# [...], "addresses": [...]} with one message for each of them that has an icon:
+# {"type": "icon", "package"|"address": "..."} and 64 x 64 pixels, 4 bytes each
+# (red, green, blue, opacity). Plain pixels: a file could attack its decoder.
+# "incomplete": ["files", ...] in its state says what of the blocks in force it
+# cannot enforce: "files" is the app for files of Android, which it could not
+# stop. An app that does not know a reason still warns.
+ANDROID_FEATURES = ("reset", "kiosk")
+# "Meine Dateien" of a tablet among its apps. Without it in a restriction the
+# other apps get no dialog to open or save a file.
+TABLET_FILES = "io.github.wi_wissen.goldfish"
+PLATFORM = "goldfish"
+MAX_KIOSK_APPS = 60
+MAX_KIOSK_SETS = 100
+MAX_KIOSK_PAGES = 40    # with their addresses they must fit into MAX_HEADER beside the apps
+MAX_ADDRESS = 300
+KIOSK_MINUTES = (1, 480)
+ICON_SIZE = 64
+PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
+ADDRESS = re.compile(r"https?://[^/?#@\s\\]+([/?#]\S*)?", re.IGNORECASE)
+
+
+def features(state):
+    """What the device offers that sent STATE, as a frozenset."""
+    listed = state.get("features")
+    if not isinstance(listed, list):
+        return frozenset(FEATURES)
+    return frozenset(name for name in FEATURES + ANDROID_FEATURES if name in listed)
+
+
+def kiosk_packages(value):
+    """The valid Android app IDs of a list, each once."""
+    names = value[:MAX_KIOSK_APPS] if isinstance(value, list) else []
+    return list(dict.fromkeys(name for name in names
+                              if isinstance(name, str) and len(name) <= 223 and PACKAGE.fullmatch(name)))
+
+
+def kiosk_name(value):
+    """A name of at most 40 characters without anything invisible, or ""."""
+    return "".join(ch for ch in value[:200] if ch.isprintable()).strip()[:40].strip() if isinstance(value, str) else ""
+
+
+def kiosk_addresses(value):
+    """The valid addresses of websites of a list, each once."""
+    listed = value[:MAX_KIOSK_PAGES] if isinstance(value, list) else []
+    return list(dict.fromkeys(entry for entry in listed if isinstance(entry, str) and len(entry) <= MAX_ADDRESS
+                              and entry.isprintable() and ADDRESS.fullmatch(entry)))
+
+
+def kiosk_offers(value):
+    """"kiosk_offers" of a state as {"home": bool, "sets": [name], "pages": {address: name}, "icons": bool}."""
+    value = value if isinstance(value, dict) else {}
+    sets, pages = value.get("sets"), {}
+    listed = value.get("pages")
+    for entry in listed[:MAX_KIOSK_PAGES] if isinstance(listed, list) else []:
+        address = kiosk_addresses([entry.get("address")]) if isinstance(entry, dict) else []
+        if address:
+            pages[address[0]] = kiosk_name(entry.get("name")) or address[0]
+    names = [kiosk_name(name) for name in sets[:MAX_KIOSK_SETS]] if isinstance(sets, list) else []
+    return {"home": value.get("home") is True, "sets": list(dict.fromkeys(filter(None, names))), "pages": pages,
+            "icons": value.get("icons") is True}
+
+
+def kiosk_command(message):
+    """The command "kiosk" with valid values only. Whoever asks for the start
+    page or a set gets just that; a broken name must not become the end."""
+    minutes = kiosk_minutes(message.get("minutes"))
+    if message.get("home") is True:
+        return {"cmd": "kiosk", "home": True, "minutes": minutes}
+    if "set" in message:
+        name = kiosk_name(message["set"])
+        return {"cmd": "kiosk", "set": name, "minutes": minutes} if name else None
+    command = {"cmd": "kiosk", "packages": kiosk_packages(message.get("packages")), "minutes": minutes}
+    addresses = kiosk_addresses(message.get("addresses"))
+    return {**command, "addresses": addresses} if addresses else command
+
+
+def incomplete(value):
+    """The reasons in "incomplete" of a state, each once."""
+    listed = value[:8] if isinstance(value, list) else []
+    return list(dict.fromkeys(it for it in listed if isinstance(it, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,30}", it)))
+
+
+def kiosk_icons_command(message):
+    """The command "kiosk-icons" with valid values only; None if nothing is left."""
+    command = {"cmd": "kiosk-icons", "packages": kiosk_packages(message.get("packages")),
+               "addresses": kiosk_addresses(message.get("addresses"))}
+    return command if command["packages"] or command["addresses"] else None
+
+
+def kiosk_icon(header, payload):
+    """An icon of a tablet as (package or address, pixels); None: not a valid one."""
+    key = kiosk_packages([header.get("package")]) or kiosk_addresses([header.get("address")])
+    if not key or payload is None or len(payload) != ICON_SIZE * ICON_SIZE * 4:
+        return None
+    return key[0], payload
+
+
+def kiosk_apps(value):
+    """The list "kiosk_apps" of a state as {package: name}."""
+    result = {}
+    for entry in value[:MAX_KIOSK_APPS] if isinstance(value, list) else []:
+        package = kiosk_packages([entry.get("package")]) if isinstance(entry, dict) else []
+        if package:
+            result[package[0]] = kiosk_name(entry.get("name")) or package[0]
+    return result
+
+
+def kiosk_minutes(value):
+    low, high = KIOSK_MINUTES
+    return max(low, min(high, value)) if isinstance(value, int) and not isinstance(value, bool) else 60
 
 
 # --- Messages --------------------------------------------------------------------

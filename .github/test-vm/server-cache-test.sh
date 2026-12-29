@@ -140,10 +140,7 @@ wait_for_desktop() {
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
-    echo "sendkey shift" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
-    sleep 3
-    echo "screendump ${artifacts}/$2 -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null
-    sleep 1
+    sudo python3 "$(dirname "$0")/vm-shot.py" "$work/monitor-$1.sock" "$artifacts/$2"
     sudo chown "$(id -u):$(id -g)" "$artifacts/$2"
     log "screenshot $2"
 }
@@ -212,13 +209,16 @@ sudo dnsmasq --interface="$bridge" --bind-interfaces --except-interface=lo --por
 
 log "installing ${image} into a disk image"
 sudo podman image exists "$image" || sudo podman pull "$image"
-truncate -s 40G "$work/disk.raw"
+# shellcheck source=.github/test-vm/thin-disks.sh
+. "$(dirname "$0")/thin-disks.sh"
+disks=$work/disks
+thin_disks "$disks"
+truncate -s 40G "$disks/disk.raw"
 sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
-    -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$work:/output" \
+    -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$disks:/output" \
     "$image" \
     bootc install to-disk --via-loopback --generic-image --wipe --filesystem xfs \
     --target-imgref "$image" --karg console=ttyS0,115200 /output/disk.raw
-sudo podman rmi "$image" > /dev/null || true
 
 put_file() { # path mode label content
     sudo install -d "$(dirname "$1")"
@@ -229,10 +229,10 @@ put_file() { # path mode label content
 }
 server_json="{\"version\": 1, \"key\": \"${pairing_key}\", \"server\": \"r12-01\"}
 "
-mv "$work/disk.raw" "$work/disk-server.raw"
-for vm in cachea cacheb device; do cp --sparse=always "$work/disk-server.raw" "$work/disk-$vm.raw"; done
+mv "$disks/disk.raw" "$disks/disk-server.raw"
+for vm in cachea cacheb device; do copy_disk "$disks/disk-server.raw" "$disks/disk-$vm.raw"; done
 for vm in "${vms[@]}"; do
-    loop=$(sudo losetup --find --partscan --show "$work/disk-$vm.raw")
+    loop=$(sudo losetup --find --partscan --show "$disks/disk-$vm.raw")
     sudo udevadm settle
     root_part=$(sudo blkid --match-token TYPE=xfs --output device "${loop}"p* | head -n 1)
     sudo mkdir -p /mnt/goldfish
@@ -265,7 +265,7 @@ start_vm() {
         -name "goldfish-$1" -machine q35,accel=kvm -cpu host -smp 2 -m "${memory[$1]}" \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file="$work/vars-$1.fd" \
-        -drive file="$work/disk-$1.raw",format=raw,if=virtio,cache=unsafe \
+        -drive file="$disks/disk-$1.raw",format=raw,if=virtio,cache=unsafe \
         -netdev tap,id=net0,ifname="gfc-$1",script=no,downscript=no \
         -device virtio-net-pci,netdev=net0,mac="${mac[$1]}" \
         -device virtio-vga,xres=1920,yres=1080 -display none \

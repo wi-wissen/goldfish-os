@@ -54,10 +54,11 @@ glib-compile-schemas --strict /usr/share/glib-2.0/schemas
 # GNOME Shell does not load an extension whose metadata does not name the
 # running Shell version. Fail here instead of shipping a desktop without
 # taskbar or start menu (for example after moving to the next Fedora release).
-# goldfish-desktop-start (system/usr/share/gnome-shell/extensions/) is
-# Goldfish's own: check its code against the new Shell, then add the version.
+# goldfish-desktop-start and goldfish-day (system/usr/share/gnome-shell/extensions/)
+# are Goldfish's own: check their code against the new Shell, then add the version.
 shell_major=$(rpm -q --queryformat '%{VERSION}' gnome-shell | cut -d . -f 1)
-for uuid in dash-to-panel@jderose9.github.com "$arcmenu_uuid" goldfish-desktop-start@wi-wissen.github.io; do
+for uuid in dash-to-panel@jderose9.github.com "$arcmenu_uuid" goldfish-desktop-start@wi-wissen.github.io \
+    goldfish-day@wi-wissen.github.io; do
     metadata=/usr/share/gnome-shell/extensions/${uuid}/metadata.json
     python3 - "$metadata" "$uuid" "$shell_major" <<'PY'
 import json, sys

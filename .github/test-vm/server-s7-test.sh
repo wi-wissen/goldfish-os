@@ -41,9 +41,28 @@
 #      there
 
 s7_vms_running() { sudo kill -0 "$(sudo cat "$work/qemu-$1.pid" 2> /dev/null)" 2> /dev/null; }
+# Without S2 every VM still has the password of the installation, and "r14-01
+# takes over the admin password of r12-01" would compare two that are the same:
+# a new one, and a Wi-Fi for the settings, as S2 sets them.
+if [ -z "${old_password:-}" ]; then
+    old_password=$admin_password
+    s7_password="Neu-$(openssl rand -hex 12)"
+    s7_wifi=$(openssl rand -hex 10)
+    echo "::add-mask::${s7_password}"
+    echo "::add-mask::${s7_wifi}"
+    s7_new="\"admin\": {\"version\": 1, \"password\": \"${s7_password}\"}"
+    printf '%s\n%s\n' "$admin_password" "{\"network\": {\"version\": 1, \"wifi\": {\"ssid\": \"Schule-S7\", \"hidden\": false, \"password\": \"${s7_wifi}\"}}, ${s7_new}}" |
+        vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/s7-0-server-setup.txt" 2>&1 ||
+        fail "Device setup's changes failed on r12-01 (s7-0-server-setup.txt)"
+    printf '%s\n%s\n' "$admin_password" "{${s7_new}}" |
+        vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/s7-0-device-setup.txt" 2>&1 ||
+        fail "the admin password of r12-02 could not be changed (s7-0-device-setup.txt)"
+    admin_password=$s7_password
+fi
 # The admin password of r14-01: the one of its installation until it took
 # r12-01's settings over (S2 changed r12-01's and the device's).
 fresh_password=${old_password:-$admin_password}
+[ "$fresh_password" != "$admin_password" ] || fail "r12-01 and the new r14-01 have the same admin password, so its restore would prove nothing"
 fresh_root() { local admin_password=$fresh_password; vm_root fresh "$1"; }
 fresh_ssh() { local admin_password=$fresh_password; vm_ssh fresh "$@"; }
 s7_admin() { # VM JSON: a command of the app's root helper on VM

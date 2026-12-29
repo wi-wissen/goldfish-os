@@ -55,6 +55,21 @@ class CertificateTest(unittest.TestCase):
         self.assertEqual(os.stat(gc.CACHE_KEY).st_mode & 0o777, 0o600)
         self.assertEqual(os.stat(self.dir).st_mode & 0o777, 0o700)
 
+    def test_other_threads_make_folders_as_usual_meanwhile(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        modes, run = [], subprocess.run
+
+        def openssl(*args, **more):
+            folder = tempfile.mkdtemp(dir=self.dir) + "/of-another-thread"
+            os.mkdir(folder, 0o755)
+            modes.append(os.stat(folder).st_mode & 0o777)
+            return run(*args, **more)
+
+        with mock.patch.object(gc.subprocess, "run", openssl):
+            gc.ensure_cache_certificate()
+        self.assertEqual(modes, [0o755, 0o755])
+        self.assertEqual(os.stat(gc.CACHE_KEY).st_mode & 0o777, 0o600)
+
     def test_new_names_new_certificate_same_key(self):
         gc.ensure_cache_certificate()
         key = open(gc.CACHE_KEY).read()
@@ -169,6 +184,8 @@ class ConfigurationTest(unittest.TestCase):
                 mock.patch.object(gc, "CACHE_DATA", state + "/data"), \
                 mock.patch.object(gc, "APPS_DATA", state + "/data/apps"), \
                 mock.patch.object(gc, "IMAGE_DATA", state + "/data/image"), \
+                mock.patch.object(gc, "EXTRA_DATA", state + "/data/extra-data"), \
+                mock.patch.object(gc, "ANDROID_DATA", state + "/data/android"), \
                 mock.patch.object(gc.os, "chown"):
             self.assertTrue(gc.write_configs(os.path.join(REPO, "server", "cache")))
             self.assertFalse(gc.write_configs(os.path.join(REPO, "server", "cache")))
@@ -210,6 +227,7 @@ class ExtraDataTest(unittest.TestCase):
         patches = [mock.patch.object(gc, "CACHE_DATA", self.dir),
                    mock.patch.object(gc, "APPS_DATA", self.dir + "/apps"),
                    mock.patch.object(gc, "EXTRA_DATA", self.dir + "/extra-data"),
+                   mock.patch.object(gc, "ANDROID_DATA", self.dir + "/android"),
                    mock.patch.object(gc, "FETCH_PORT", 0),
                    mock.patch.object(gc, "check_source_url", lambda url: None)]
         for patch in patches:

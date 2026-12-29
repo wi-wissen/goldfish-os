@@ -97,6 +97,11 @@ sleep 5
 
 echo "== web filter"
 id webfiltertest > /dev/null 2>&1 || useradd -m webfiltertest
+if python3 -B "$src/classroom/tests/lifted-test.py" > "$out/lifted-test.txt" 2>&1; then
+    pass "app: what is lifted while a device is away stays lifted, a colleague's lock stays ($out/lifted-test.txt)"
+else
+    fail "app: lifted while away: $(tail -n 5 "$out/lifted-test.txt") ($out/lifted-test.txt)"
+fi
 if unshare --mount python3 "$src/classroom/tests/webfilter-test.py" webfiltertest > "$out/webfilter-test.txt" 2>&1; then
     pass "web filter: the settings, the service, only the school's programs, Firefox without the extension ($out/webfilter-test.txt)"
 else

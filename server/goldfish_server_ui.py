@@ -8,8 +8,10 @@ root helper (admin mode) or to the device's sign-in helper (teacher mode);
 the server decides what is allowed.
 """
 
+import base64
 import csv
 import io
+import os
 import threading
 
 import gi
@@ -18,6 +20,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
+import goldfish_free_apps as free_apps  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
@@ -1238,6 +1241,319 @@ class FoldersPage(Page):
 
     def write_report(self):
         return {"rows": self.rows, "banner": self.banner.get_revealed()}
+
+
+# --- Tablets --------------------------------------------------------------------------------
+
+class FreeAppsDialog(Adw.Dialog):
+    """Finds a free app by its name or by what it does (goldfish_free_apps)."""
+
+    loaded = None           # one list for as long as the app is open
+
+    def __init__(self, page):
+        super().__init__(title="Freie Apps suchen", content_width=520, content_height=560)
+        self.page = page
+        self.search = Gtk.SearchEntry(placeholder_text="Zum Beispiel Zeichnen oder Vokabeln", margin_start=12, margin_end=12, margin_bottom=6)
+        self.search.connect("search-changed", lambda _entry: self.show_found())
+        self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START, margin_start=12, margin_end=12, margin_bottom=12)
+        self.list.add_css_class("boxed-list")
+        self.status = Adw.StatusPage(icon_name="system-search-symbolic")
+        self.status.add_css_class("compact")
+        self.stack = Gtk.Stack(vexpand=True)
+        self.stack.add_named(self.status, "status")
+        self.stack.add_named(Gtk.ScrolledWindow(child=self.list, hscrollbar_policy=Gtk.PolicyType.NEVER), "list")
+        view = Adw.ToolbarView(content=self.stack)
+        view.add_top_bar(Adw.HeaderBar())
+        view.add_top_bar(self.search)
+        self.set_child(view)
+        self.set_focus(self.search)
+        self.failed = False
+        if FreeAppsDialog.loaded is None:
+            background(self.load, self.done)
+        self.show_found()
+
+    @staticmethod
+    def load():
+        try:
+            return {"list": free_apps.load()}
+        except Exception as error:  # whatever is wrong with the network or the file
+            return {"error": type(error).__name__}
+
+    def done(self, answer):
+        FreeAppsDialog.loaded, self.failed = answer.get("list"), "error" in answer
+        self.show_found()
+
+    def show_found(self):
+        text, found = self.search.get_text(), []
+        if self.failed:
+            title, more = "Die Liste lässt sich gerade nicht laden", "Der Schulserver braucht dafür Internet."
+        elif FreeAppsDialog.loaded is None:
+            title, more = "Die Liste wird geladen …", ""
+        elif len(text.strip()) < 2:
+            title, more = "Wie heißt die App oder was soll sie können?", ""
+        else:
+            title, more = "Nichts gefunden", "Oft hilft ein englisches Wort."
+            found = FreeAppsDialog.loaded.search(text)
+        self.status.set_title(title)
+        self.status.set_description(more or None)
+        self.list.remove_all()
+        for app in found:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(app["name"]), subtitle_lines=4,
+                                subtitle=GLib.markup_escape_text("\n".join(filter(None, [app["text"], " ".join(app["notes"])]))))
+            if app["package"] in self.page.data.get("chosen", []):
+                row.add_suffix(badge("Schon dabei", grey=True))
+            else:
+                button = Gtk.Button(label="Aufnehmen", valign=Gtk.Align.CENTER, tooltip_text=f"{app['name']} aufnehmen")
+                button.connect("clicked", lambda _b, app=app: self.choose(app))
+                row.add_suffix(button)
+            self.list.append(row)
+        self.stack.set_visible_child_name("list" if found else "status")
+
+    def choose(self, app):
+        self.close()
+        self.page.add_free(app)
+
+
+class TabletsPage(Page):
+    """android.json of the school, and the school's own apps
+    (goldfish_android.Admin in the root helper)."""
+
+    title = "Tablets"
+    PIECE = 3 * 2 ** 20
+    EXTRA = {"music-studio": ("Honeydew", "Eigene Musik machen. Jedes Tablet lädt 800 MB.")}
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.off = Adw.Banner(title="Die Einstellungen werden nicht verteilt. Einschalten: Geräte-Einrichtung, "
+                                    "Seite Server.")
+        self.body.append(self.off)
+        self.page = Adw.PreferencesPage()
+        self.body.append(self.page)
+        self.data = {"file": None, "apps": [], "missing": []}
+
+    def refresh(self):
+        def loaded(answer):
+            if "error" in answer:
+                error_toast(self, answer)
+                return
+            self.data = answer
+            self.build()
+            self.window.page_loaded(self)
+        self.ask({"command": "tablets_status"}, loaded)
+
+    @staticmethod
+    def button(icon, text, clicked, flat=True):
+        button = Gtk.Button(valign=Gtk.Align.CENTER)
+        if flat:
+            button.set_icon_name(icon)
+            button.set_tooltip_text(text)
+            button.add_css_class("flat")
+        else:
+            button.set_child(Adw.ButtonContent(icon_name=icon, label=text))
+        button.connect("clicked", lambda _b: clicked())
+        return button
+
+    def build(self):
+        self.body.remove(self.page)
+        self.page = Adw.PreferencesPage(vexpand=True)
+        self.body.append(self.page)
+        self.off.set_revealed(not self.data.get("distribute"))
+        files = Adw.PreferencesGroup(title="Apps und Kiosk", description="Gilt für alle Tablets der Schule.")
+        files.set_header_suffix(self.button("document-open-symbolic", "Datei wählen", self.choose_file, flat=False))
+        item = self.data["file"]
+        if item is None:
+            files.add(Adw.ActionRow(title="Noch keine Datei", subtitle="Die Tablets behalten die Apps ihrer Einrichtung."))
+        else:
+            count = len(self.data["chosen"])
+            text = "1 App" if count == 1 else f"{count} Apps"
+            if item["kiosk"]:
+                text += " · Kiosk: " + ", ".join(item["kiosk"])
+            if item["unsigned"]:
+                text += "\nOhne „signer“, die erste Installation braucht Internet: " + ", ".join(item["unsigned"])
+            row = Adw.ActionRow(title="android.json", subtitle=GLib.markup_escape_text(text), subtitle_lines=4)
+            row.add_suffix(self.button("document-save-symbolic", "Speichern unter …", self.export))
+            row.add_suffix(self.button("user-trash-symbolic", "Entfernen", self.remove_file))
+            files.add(row)
+        self.page.add(files)
+        free = Adw.PreferencesGroup(title="Freie Apps", description="Kostenlos und ohne Konto, von F-Droid. Die Standard-Apps bekommen "
+                                    "die Tablets von selbst.")
+        free.set_header_suffix(self.button("system-search-symbolic", "App suchen", self.search_apps, flat=False))
+        for package in item["free"] if item else []:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(package))
+            row.add_suffix(self.button("user-trash-symbolic", "Entfernen", lambda p=package: self.remove_free(p)))
+            free.add(row)
+        self.page.add(free)
+        if self.data.get("extra"):
+            extra = Adw.PreferencesGroup(title="Zusätzliche Apps", description="Kostenlos und ohne Konto. Die Tablets bekommen sie "
+                                         "nur, wenn sie hier eingeschaltet sind.")
+            for name, on in self.data["extra"].items():
+                title, text = self.EXTRA.get(name, (name, ""))
+                row = Adw.SwitchRow(title=title, subtitle=text, active=on)
+                row.connect("notify::active", lambda row, _p, name=name: self.set_extra(name, row.get_title(), row.get_active()))
+                extra.add(row)
+            self.page.add(extra)
+        apps = Adw.PreferencesGroup(title="Eigene Apps", description="Apps, die es weder bei F-Droid noch unter einer "
+                                    "festen Adresse gibt, als APK, APKS, XAPK oder APKM. Die Schule braucht die Erlaubnis des Herausgebers, "
+                                    "sie zu verteilen.")
+        apps.set_header_suffix(self.button("list-add-symbolic", "App hinzufügen", self.choose_apk, flat=False))
+        for app in self.data["apps"]:
+            texts = [f"Version {app['version_name'] or app['version_code']}", size_text(app["size"])]
+            if not app["listed"]:
+                texts.append("steht nicht in der Liste, wird nicht verteilt")
+            row = Adw.ActionRow(title=GLib.markup_escape_text(app["package"]),
+                                subtitle=GLib.markup_escape_text(" · ".join(texts)))
+            row.add_suffix(self.button("user-trash-symbolic", "Entfernen", lambda p=app["package"]: self.remove_app(p)))
+            apps.add(row)
+        for package in self.data["missing"]:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(package), subtitle="steht in der Liste, die Datei fehlt noch")
+            row.add_css_class("goldfish-old")
+            apps.add(row)
+        if not self.data["apps"] and not self.data["missing"]:
+            apps.add(Adw.ActionRow(title="Keine eigenen Apps"))
+        self.page.add(apps)
+
+    def confirm(self, heading, body, work, label="Entfernen"):
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response("cancel", "Abbrechen")
+        dialog.add_response("ok", label)
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.DESTRUCTIVE if label == "Entfernen" else
+                                       Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_close_response("cancel")
+        dialog.connect("response", lambda _d, answer: answer == "ok" and work())
+        dialog.present(self.window)
+
+    def finished(self, text):
+        def done(answer):
+            if "error" in answer:
+                self.failure(answer["error"])
+                return
+            self.toast(text)
+            self.refresh()
+        return done
+
+    def failure(self, text):
+        """Longer than a toast: the lines of a file with their problems."""
+        dialog = Adw.AlertDialog(heading="Nicht übernommen", body=text)
+        dialog.add_response("ok", "OK")
+        dialog.present(self.window)
+
+    def pick(self, title, name, patterns, chosen):
+        kind = Gtk.FileFilter(name=name)
+        for pattern in patterns:
+            kind.add_pattern(pattern)
+        dialog = Gtk.FileDialog(title=title, default_filter=kind)
+
+        def done(dialog, result):
+            try:
+                path = dialog.open_finish(result).get_path()
+            except GLib.Error:
+                return
+            if path:
+                chosen(path)
+        dialog.open(self.window, None, done)
+
+    def choose_file(self):
+        self.pick("android.json wählen", "android.json", ("*.json",), self.take_file)
+
+    def take_file(self, path):
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                text = f.read(1024 * 1024)
+        except (OSError, UnicodeDecodeError):
+            self.failure("Die Datei lässt sich nicht lesen.")
+            return
+        self.ask({"command": "tablets_put", "text": text},
+                 self.finished("Übernommen. Die Tablets holen es beim nächsten Start."))
+
+    def export(self):
+        def loaded(answer):
+            if "error" in answer:
+                self.failure(answer["error"])
+                return
+            dialog = Gtk.FileDialog(title="Speichern unter", initial_name="android.json")
+
+            def done(dialog, result):
+                try:
+                    path = dialog.save_finish(result).get_path()
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(answer["text"])
+                except GLib.Error:
+                    return
+                except (OSError, TypeError):
+                    self.failure("Die Datei lässt sich nicht speichern.")
+            dialog.save(self.window, None, done)
+        self.ask({"command": "tablets_get"}, loaded)
+
+    def remove_file(self):
+        self.confirm("android.json entfernen?", "Die Tablets behalten, was sie zuletzt bekommen haben.",
+                     lambda: self.ask({"command": "tablets_put", "text": None}, self.finished("Entfernt.")))
+
+    def choose_apk(self):
+        # An app in several parts comes as one file, whatever its name ends with.
+        self.pick("App wählen", "Android-Apps", ("*.apk", "*.apks", "*.xapk", "*.apkm"), self.take_apk)
+
+    def take_apk(self, path):
+        checking = Adw.Toast(title="Die App wird geprüft …", timeout=0)
+        self.window.toasts.add_toast(checking)
+
+        def work():
+            answer, first = {"error": "Die Datei ist leer."}, True
+            with open(path, "rb") as f:
+                piece = f.read(self.PIECE)
+                while piece:
+                    following = f.read(self.PIECE)
+                    answer = self.window.ask({"command": "tablets_upload", "data": base64.b64encode(piece).decode(),
+                                              "first": first, "last": not following})
+                    if "error" in answer:
+                        break
+                    piece, first = following, False
+            return answer
+
+        def done(answer):
+            checking.dismiss()
+            if answer.get("unlisted"):
+                app = answer["app"]
+                self.confirm("In die Liste aufnehmen?",
+                             f"{app['package']}, Version {app['version_name'] or app['version_code']}\n\n"
+                             f"Signatur (SHA-256):\n{app['signers'][0]}",
+                             lambda: self.ask({"command": "tablets_add"}, self.finished("Aufgenommen.")), "Aufnehmen")
+            else:
+                self.finished("Neue Version übernommen.")(answer)
+        background(work, done)
+
+    def search_apps(self):
+        FreeAppsDialog(self).present(self.window)
+
+    def add_free(self, app):
+        """Without a file so far, the tablets still have the list of their setup: this one takes its place."""
+        self.begin_list(app["name"], lambda: self.ask(
+            {"command": "tablets_add_free", "package": app["package"], "signer": app["signer"]},
+            self.finished(f"{app['name']} ist aufgenommen.")))
+
+    def begin_list(self, name, add):
+        """ADD(), after a question if it begins the list of the school."""
+        if self.data["file"] is None:
+            self.confirm("Die Liste der Schule beginnen?", f"Alle Tablets bekommen dann die Standard-Apps und {name}. "
+                         "Andere Apps aus ihrer Einrichtung entfernen sie beim nächsten Zurücksetzen.", add, "Beginnen")
+        else:
+            add()
+
+    def set_extra(self, name, title, on):
+        GLib.idle_add(self.build)       # the switch shows what is kept, whatever the answer will be
+        text = f"{title} ist aufgenommen." if on else f"Entfernt. Die Tablets entfernen {title} beim nächsten Zurücksetzen."
+        self.begin_list(title, lambda: self.ask({"command": "tablets_extra", "name": name, "on": on}, self.finished(text)))
+
+    def remove_free(self, package):
+        self.confirm(f"{package} entfernen?", "Die Tablets entfernen die App beim nächsten Zurücksetzen.",
+                     lambda: self.ask({"command": "tablets_drop_free", "package": package}, self.finished("Entfernt.")))
+
+    def remove_app(self, package):
+        self.confirm(f"{package} entfernen?", "Die Datei wird vom Schulserver gelöscht. Auf den Tablets bleibt die App, "
+                     "bis sie auch aus der Liste entfernt ist.",
+                     lambda: self.ask({"command": "tablets_drop", "package": package}, self.finished("Entfernt.")))
+
+    def write_report(self):
+        return self.data
 
 
 # --- Speicher -----------------------------------------------------------------------------

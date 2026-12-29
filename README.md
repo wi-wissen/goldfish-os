@@ -118,6 +118,13 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   folder, and what it changed elsewhere (Wi-Fi networks it joined, paired Bluetooth
   devices, the power mode, print jobs still waiting, radios switched off) is put back.
   Files that must be kept belong on a USB stick or in the school's cloud.
+- **No session of the day before.** A device that was used and not switched off restarts
+  after midnight, once nobody has touched it for 30 minutes; a laptop that slept over
+  night restarts when it wakes up, behind a cover, so that nobody sees the session of the
+  day before. **What was saved only on the device, and unsaved work, is gone in the
+  morning,** as after every start. An unused device, one with an update running and one
+  where `admin` is signed in do not restart. The rest is in
+  [The day of the session](#the-day-of-the-session).
 - **Updates come by themselves.** A few minutes after boot each device checks whether a
   newer version exists. The download then waits a random time of up to 30 minutes
   (`UPDATE_RANDOM_DELAY` in `config/school.env`), so that a classroom switched on in
@@ -126,7 +133,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   them forever: from the third start on which an update was found but not downloaded
   (or the app update is more than a day old), it downloads right after boot. A
   downloaded system update becomes active at the next restart; the device never
-  restarts by itself, and the previous version stays in the boot menu.
+  restarts because of an update, and the previous version stays in the boot menu.
 - **Check for updates now.** *Device Info* (*Geräteinfo*, in the start menu, for both
   accounts) shows the device name, the running version and a waiting update. Its
   button *Check for updates now* (*Jetzt nach Updates suchen*) starts the system and
@@ -745,6 +752,9 @@ Not tested yet, on real computers (the checks before version 1.0):
 - Secure Boot on real firmware;
 - installing to an eMMC disk;
 - the laptop lid on the charger and on battery;
+- a laptop that slept over night: nothing of the old session is seen when it wakes up,
+  also with a second screen, and it restarts; after a short sleep the work is there again;
+- a film or a lesson on the projector past midnight is not cut off;
 - printers and projectors (HDMI, Network Displays);
 - opening the boot menu on real firmware.
 
@@ -829,6 +839,33 @@ The version, the build date and the Git commit are recorded
   `GOLDFISH_BUILD_DATE` and `GOLDFISH_GIT_COMMIT`, and
 - in the image labels `org.opencontainers.image.version`, `.created` and `.revision`.
 
+## The day of the session
+
+`schule` is reset at every boot and only there, so a device that goes on with a session
+of an earlier day restarts. `goldfish-day` looks every five minutes and after waking up;
+`sudo /usr/libexec/goldfish/goldfish-day --show` says what it knows and would do.
+
+- **Which day.** The day of the last start, counted back from now by the time really
+  passed (`CLOCK_BOOTTIME`, which goes on during sleep). A clock that is set right while
+  the device runs therefore changes nothing. As long as the network has not confirmed the
+  clock since the start, 12 hours must really have passed as well.
+- **Who is there.** Nobody, after 30 minutes without a key or the pointer. A program that
+  keeps the screen on (a film, a presentation) or wants no restart (Files while it copies)
+  holds it back until four hours without input. A closed lid counts at once, unless
+  another screen is connected. The restarts are spread over the first 30 minutes after
+  midnight.
+- **Never** while an update, the installation of the apps or the first set-up runs, or
+  while somebody else than `schule` is signed in, and not on a device that nobody has used
+  since its start.
+- **After a night asleep** the cover, drawn before the device sleeps, stays until the
+  restart; on the same day it goes at once. If the service or the extension fails, the
+  session is shown: an error must not cost anybody's work of today.
+- **Teacher PCs** follow the same rules: they use the same account.
+
+The VM test (`.github/test-vm/day-test.sh`) sleeps for real (S3) and passes midnight. It
+has no lid and no second screen, and does not wake up from the lighter sleep `s2idle` that
+many laptops use; these are on the test plan, "At school".
+
 ## The login screen
 
 - **At the start** the shared account `schule` logs in automatically. Per device,
@@ -873,6 +910,7 @@ The version, the build date and the Git commit are recorded
 | --- | --- |
 | Shared account `schule`: logs in automatically (or by a click on the login screen, see [The login screen](#the-login-screen)), no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf`, `/etc/security/sepermit.conf` (`build/30-system.sh`) |
 | Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
+| No session of an earlier day: restart after midnight or after waking up, the cover while the device sleeps ([The day of the session](#the-day-of-the-session)) | `goldfish-day` (`goldfish-day.timer`, `goldfish-day-sleep.service`), rules in `/usr/lib/goldfish/goldfish_day.py`, GNOME Shell extension `goldfish-day@wi-wissen.github.io` |
 | Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `schule`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
@@ -934,7 +972,7 @@ virtual machine and checks this behaviour; its screenshots are attached to the r
 The school server has a fast test without an image build,
 [`test-server`](.github/workflows/test-server.yml): it lays the branch's `system/` and
 `server/` over the published image in one derived layer and runs a test script of
-`.github/test-vm/` (default `server-test.sh`, the same as the `server` job of `test-vm`).
+`.github/test-vm/` (empty for all jobs, the same as the school server jobs of `test-vm`; `server-test.sh` runs the server test in one piece).
 
 **Settings from the school server** (optional, [`server/`](server/)). With *Einstellungen
 verteilen* switched on (*Device setup* → *Server* on the school server), the school
@@ -1421,6 +1459,25 @@ signed commit. Without a cache, or when the cache cannot give a file, the device
 downloads it from the publisher as before. So with a cache, the hosts of the extra data
 (`github.com`, `release-assets.githubusercontent.com`) must be let through
 by the web filter for the cache device.
+
+#### Apps for Android tablets
+
+Schools with tablets run [Guppy](https://github.com/wi-wissen/guppy), "Goldfish for Android
+tablets", on them. The school server and the caches serve them too; the design is in
+[docs/ANDROID-APPS.md](docs/ANDROID-APPS.md).
+
+- **Cache:** the tablets' apps from F-Droid, from the fixed addresses of `android.json` and
+  Guppy's own updates are loaded from the internet once. Nothing has to be set up. Only
+  addresses the school's lists name are loaded, and a tablet checks package name and signer
+  as if it had loaded the app itself. The web filter must let the cache through to
+  `f-droid.org`, `guppy.wi7.net`, `github.com`, `release-assets.githubusercontent.com`
+  and the fixed addresses.
+- **Apps and kiosk:** with *Einstellungen verteilen* switched on, the tablets get
+  `android.json` from the page *Tablets* of the app *Schulserver*, one file for the whole
+  school.
+- **Own apps:** an APK the school may distribute itself is uploaded on the same page. The
+  page offers to take it into the list with its signer; a later version must have the same.
+  The backup holds the lists, not these APKs.
 
 ## Secrets on the disk
 

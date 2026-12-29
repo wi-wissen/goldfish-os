@@ -120,7 +120,7 @@ class ShowControls:
         device = tile.device
         connected = device.connection == "connected"
         for mode in gc.SHOW_MODES:
-            tile.actions.lookup_action(f"show-{mode}").set_enabled(connected and not device.show)
+            tile.actions.lookup_action(f"show-{mode}").set_enabled(connected and device.offers("show") and not device.show)
         tile.actions.lookup_action("show-end").set_enabled(bool(device.show))
         tile.show_mark.set_visible(connected and bool(device.shown))
 
@@ -179,7 +179,7 @@ class ShowControls:
         if self.hold_id:
             return False
         link = self.window.link
-        wanted = [d for d in self.devices() if d.show and d.connection == "connected" and d.show_sent != d.show]
+        wanted = [d for d in self.devices() if d.show and d.connection == "connected" and d.offers("show") and d.show_sent != d.show]
         if not wanted or not link:
             return False
         if not self.listening:

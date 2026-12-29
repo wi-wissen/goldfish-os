@@ -13,6 +13,8 @@ switched on.
                      the screen is shown only Zeigen beenden
     Meldungen        Alle Meldungen entfernen
     Gerätesteuerung  Alle Geräte einschalten, neu starten, ausschalten
+    Tablets          Apps einschränken, Einschränkung beenden, Alle Tablets zurücksetzen (only
+                     while the room has a tablet with Android)
 
 The header's toggle button shows and hides the pane. While it is hidden,
 or the window is too narrow for the tiles beside it (a breakpoint), the
@@ -29,6 +31,7 @@ from gi.repository import Adw, GLib, Gtk
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_classroom as gc  # noqa: E402
+import goldfish_classroom_room as room_controls  # noqa: E402
 import goldfish_classroom_webfilter_app as webfilter_app  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
@@ -124,6 +127,15 @@ class Sidebar:
             self.power_rows.append(row)
         page.add(power)
 
+        # Only while the room has a tablet with Android.
+        self.tablets = Adw.PreferencesGroup(title=tr("Tablets", "Tablets"), visible=False)
+        for label, action in room_controls.TABLET_ENTRIES:
+            row = Adw.ButtonRow(title=tr(*label), action_name=f"win.{action}")
+            if action == "reset-all":
+                row.add_css_class("destructive-action")
+            self.tablets.add(row)
+        page.add(self.tablets)
+
         header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=tr("All devices", "Alle Geräte")))
         pane = Adw.ToolbarView(content=page)
         pane.add_top_bar(header)
@@ -193,6 +205,7 @@ class Sidebar:
                 self.counts[key].set_label(tr("{} of {}", "{} von {}").format(*count))
         self.updating = False
         self.webfilter.set_subtitle(webfilter_app.summary(controls.webfilter))
+        self.tablets.set_visible(bool(controls.android))
         shows = self.window.shows
         active = shows.active()
         self.show_as.set_visible(not active)
@@ -214,7 +227,7 @@ class Sidebar:
                 "switches": {key: switch.get_active() for key, switch in self.switches.items()},
                 "counts": {key: count.get_label() if count.get_visible() else ""
                            for key, count in self.counts.items()},
-                "webfilter": self.webfilter.get_subtitle(),
+                "webfilter": self.webfilter.get_subtitle(), "tablets": self.tablets.get_visible(),
                 "show_as": self.mode(),
                 "show": [t for t in (title(self.show_as), title(self.show_start), title(self.show_end)) if t],
                 "show_start_sensitive": self.show_start.get_sensitive(),

@@ -1,0 +1,13 @@
+# Looks every five minutes whether the device goes on with a session of an
+# earlier day (goldfish-day.service). Not only at midnight: a device that is
+# in use then is restarted once nobody is at it any more.
+[Unit]
+Description=Look whether the session is of an earlier day
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

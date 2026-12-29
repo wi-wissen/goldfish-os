@@ -90,6 +90,7 @@ CACHE_DATA = "/var/cache/goldfish-server"
 APPS_DATA = CACHE_DATA + "/apps"                      # nginx's proxy_cache
 IMAGE_DATA = CACHE_DATA + "/image"                    # zot's storage
 EXTRA_DATA = CACHE_DATA + "/extra-data"               # extra data: SHA256/NAME (root, world-readable)
+ANDROID_DATA = CACHE_DATA + "/android"                # the tablets' apps (goldfish_android_cache.py)
 CACHE_STATUS = gs.STATE_DIR + "/cache-status.json"    # world-readable: Device setup shows it
 CACHES_ON_SERVER = gs.STATE_DIR + "/caches.json"      # on the school server: the announced caches (world-readable)
 TEMPLATES = "/usr/share/goldfish-server/cache"
@@ -204,12 +205,9 @@ def ensure_cache_certificate():
     os.makedirs(CACHE_TLS, mode=0o700, exist_ok=True)
     os.chmod(CACHE_TLS, 0o700)
     if not os.path.exists(CACHE_KEY):
-        old = os.umask(0o077)
-        try:
-            subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
-                            "-out", CACHE_KEY + ".new"], check=True, capture_output=True)
-        finally:
-            os.umask(old)
+        # The umask of openssl alone: that of this process belongs to all its threads.
+        subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
+                        "-out", CACHE_KEY + ".new"], check=True, capture_output=True, umask=0o077)
         os.replace(CACHE_KEY + ".new", CACHE_KEY)
     os.chmod(CACHE_KEY, 0o600)
     wanted = own_names()
@@ -219,17 +217,13 @@ def ensure_cache_certificate():
                 return False
     except OSError:
         pass
-    old = os.umask(0o077)
-    try:
-        subprocess.run(["openssl", "req", "-new", "-x509", "-key", CACHE_KEY, "-days", "36500",
-                        "-subj", f"/CN={socket.gethostname()}.local",
-                        "-addext", "subjectAltName=" + ",".join(wanted),
-                        "-addext", "basicConstraints=critical,CA:FALSE",
-                        "-addext", "keyUsage=critical,digitalSignature",
-                        "-addext", "extendedKeyUsage=serverAuth",
-                        "-out", CACHE_CERT + ".new"], check=True, capture_output=True)
-    finally:
-        os.umask(old)
+    subprocess.run(["openssl", "req", "-new", "-x509", "-key", CACHE_KEY, "-days", "36500",
+                    "-subj", f"/CN={socket.gethostname()}.local",
+                    "-addext", "subjectAltName=" + ",".join(wanted),
+                    "-addext", "basicConstraints=critical,CA:FALSE",
+                    "-addext", "keyUsage=critical,digitalSignature",
+                    "-addext", "extendedKeyUsage=serverAuth",
+                    "-out", CACHE_CERT + ".new"], check=True, capture_output=True, umask=0o077)
     os.chmod(CACHE_CERT + ".new", 0o644)
     os.replace(CACHE_CERT + ".new", CACHE_CERT)
     return True
@@ -285,7 +279,8 @@ def write_configs(templates=TEMPLATES):
     os.makedirs(CACHE_STATE, mode=0o755, exist_ok=True)
     for path in (APPS_DATA, IMAGE_DATA):
         os.makedirs(path, mode=0o700, exist_ok=True)
-    os.makedirs(EXTRA_DATA, mode=0o755, exist_ok=True)
+    for path in (EXTRA_DATA, ANDROID_DATA):
+        os.makedirs(path, mode=0o755, exist_ok=True)
     os.chown(APPS_DATA, NGINX_UID, NGINX_UID)
     os.chmod(CACHE_DATA, 0o755)
     with open(os.path.join(templates, "nginx.conf"), encoding="utf-8") as f:
@@ -357,7 +352,7 @@ def write_status():
     os.makedirs(CACHE_DATA, exist_ok=True)
     stat = os.statvfs(CACHE_DATA)
     data = {"used": disk_usage(CACHE_DATA), "free": stat.f_bavail * stat.f_frsize,
-            "image": disk_usage(IMAGE_DATA), "apps": disk_usage(APPS_DATA) + disk_usage(EXTRA_DATA)}
+            "image": disk_usage(IMAGE_DATA), "apps": disk_usage(APPS_DATA) + disk_usage(EXTRA_DATA) + disk_usage(ANDROID_DATA)}
     write_text(CACHE_STATUS, json.dumps(data) + "\n")
     return data
 
@@ -413,24 +408,47 @@ def extra_data_files():
     return sorted(files)
 
 
+def android_files():
+    """The same for the tablets' apps. What is known about them stays: it
+    is small, and it names the files that are allowed."""
+    try:
+        names = [n for n in os.listdir(ANDROID_DATA) if not n.endswith(".json")]
+    except OSError:
+        return []
+    files = []
+    for name in names:
+        try:
+            stat = os.lstat(os.path.join(ANDROID_DATA, name))
+        except OSError:
+            continue
+        if stat.st_size > 2 ** 20:
+            files.append((stat.st_mtime, stat.st_blocks * 512, os.path.join(ANDROID_DATA, name)))
+    return files
+
+
 def make_room(size, log=print):
-    """Remove the least recently used extra data until SIZE more bytes fit
-    below max_size() together with the app cache. False if they cannot."""
+    """Remove the least recently used extra data and tablets' apps until SIZE
+    more bytes fit below max_size() together with the app cache. False if
+    they cannot."""
     limit = max_size_gib() * 2 ** 30
-    files = extra_data_files()
+    files = sorted(extra_data_files() + android_files())
     used = disk_usage(APPS_DATA) + sum(f[1] for f in files)
     for _mtime, blocks, path in files:
         if used + size <= limit:
             break
         if os.path.basename(path).startswith(".fetch-"):
             continue
-        os.remove(path)
         try:
-            os.rmdir(os.path.dirname(path))
-        except OSError:
-            pass
+            os.remove(path)
+        except FileNotFoundError:  # another download made room as well
+            continue
+        if os.path.dirname(path) != ANDROID_DATA:
+            try:
+                os.rmdir(os.path.dirname(path))
+            except OSError:
+                pass
         used -= blocks
-        log(f"Extra data removed to make room: {path}")
+        log(f"Removed to make room: {path}")
     stat = os.statvfs(CACHE_DATA)
     return used + size <= limit and size < stat.f_bavail * stat.f_frsize
 
