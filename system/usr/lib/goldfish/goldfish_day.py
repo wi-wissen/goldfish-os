@@ -1,6 +1,6 @@
 """When a device goes on with a session of an earlier day, and when it is
 restarted instead (goldfish-day), if the school has
-switched that on ("daily_restart" in device.json; off otherwise). Only the decision, without reading
+switched that on ("daily_restart" in desktop.json or device.json; off otherwise). Only the decision, without reading
 anything from the system, so that it can be tested by itself
 (.github/test-vm/test-day-logic.py).
 
@@ -40,7 +40,7 @@ class Device:
     now: float                    # seconds since 1970, by the clock
     uptime: float                 # since the start, with the time asleep
     clock: bool                   # the network has confirmed the clock since the start
-    wanted: bool                  # "daily_restart" of device.json
+    wanted: bool                  # "daily_restart" of the school or the device
     used: bool                    # a key or the pointer since the start
     woke: bool = False            # it has just woken up
     busy: str = ""                # an update or the first set-up is running

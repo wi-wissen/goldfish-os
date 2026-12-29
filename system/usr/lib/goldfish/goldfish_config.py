@@ -76,6 +76,10 @@ ROLES = ("teacher", "pupil")
 # account in (GDM's automatic login), "screen" shows the login screen, where
 # a click on "Schule" signs in without a password.
 LOGINS = ("automatic", "screen")
+# "daily_restart": desktop.json holds the school's value (the school server hands
+# it out), device.json the device's own; "school" (default) follows the school.
+SCHOOL_DAILY_RESTARTS = ("on", "off")
+DAILY_RESTARTS = ("school", "on", "off")
 # device.json "updates": the update channel, or a fixed version (its version
 # tag); see goldfish_update.py.
 UPDATE_CHANNELS = ("stable", "testing")
@@ -360,7 +364,7 @@ class Checker:
 
 def check_device(c, obj):
     c.keys((), obj, ("version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"), ("room", "number"))
-    for key in ("daily_restart", "cache", "server"):
+    for key in ("cache", "server"):
         if key in obj:
             c.is_type((key,), obj[key], bool)
     role = c.text((), obj, "role")
@@ -371,6 +375,10 @@ def check_device(c, obj):
     if login is not None and login not in LOGINS:
         c.add(("login",), f"\"login\" is \"automatic\" or \"screen\", not \"{login}\".",
               f"\"login\" ist \"automatic\" oder \"screen\", nicht \"{login}\".")
+    daily = c.text((), obj, "daily_restart")
+    if daily is not None and daily not in DAILY_RESTARTS:
+        c.add(("daily_restart",), f"\"daily_restart\" is \"school\", \"on\" or \"off\", not \"{daily}\".",
+              f"\"daily_restart\" ist \"school\", \"on\" oder \"off\", nicht \"{daily}\".")
     updates = c.text((), obj, "updates")
     if updates is not None and updates not in UPDATE_CHANNELS and not UPDATE_VERSION.match(updates):
         c.add(("updates",), f"\"updates\" is \"stable\", \"testing\" or a version such as 2026.12.20.1, "
@@ -476,7 +484,7 @@ def check_wallpaper_file(c, name, package_dir):
 
 
 def check_desktop(c, obj, package_dir=None):
-    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"))
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"))
     if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
         for index, mark in enumerate(obj["bookmarks"]):
             path = ("bookmarks", index)
@@ -507,6 +515,10 @@ def check_desktop(c, obj, package_dir=None):
     if layout is not None and layout not in LAYOUTS:
         c.add(("layout",), f"\"layout\" is \"taskbar\" or \"dock\", not \"{layout}\".",
               f"\"layout\" ist \"taskbar\" oder \"dock\", nicht \"{layout}\".")
+    daily = c.text((), obj, "daily_restart")
+    if daily is not None and daily not in SCHOOL_DAILY_RESTARTS:
+        c.add(("daily_restart",), f"\"daily_restart\" is \"on\" or \"off\", not \"{daily}\".",
+              f"\"daily_restart\" ist \"on\" oder \"off\", nicht \"{daily}\".")
     if "appearance" in obj and c.is_type(("appearance",), obj["appearance"], dict):
         look = obj["appearance"]
         c.keys(("appearance",), look, ("style", "accent", "wallpaper"))
@@ -974,11 +986,19 @@ def device_login(config_dir=CONFIG_DIR):
     return "screen" if device.get("login") == "screen" else "automatic"
 
 
+def school_daily_restart(config_dir=CONFIG_DIR):
+    """Whether this device restarts for a new day if it has no value of its
+    own: what the school says in desktop.json, off without it. The school
+    server itself does not follow it: the others need it."""
+    roles = effective_roles(load_applied("device", config_dir), load_applied("server", config_dir))
+    return not roles["server"] and (load_applied("desktop", config_dir) or {}).get("daily_restart") == "on"
+
+
 def device_daily_restart(config_dir=CONFIG_DIR):
     """Whether the device restarts instead of going on with the session of an
-    earlier day (goldfish-day). Off unless the school switches it on."""
-    device = load_applied("device", config_dir) or {}
-    return device.get("daily_restart") is True
+    earlier day (goldfish-day)."""
+    own = (load_applied("device", config_dir) or {}).get("daily_restart")
+    return own == "on" if own in ("on", "off") else school_daily_restart(config_dir)
 
 
 def device_layout(config_dir=CONFIG_DIR):

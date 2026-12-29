@@ -118,8 +118,9 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   folder, and what it changed elsewhere (Wi-Fi networks it joined, paired Bluetooth
   devices, the power mode, print jobs still waiting, radios switched off) is put back.
   Files that must be kept belong on a USB stick or in the school's cloud.
-- **No session of the day before** (optional, off by default). With *Restart for a new day*
-  (*Für einen neuen Tag neu starten*, *Device setup*, page *Device*), a device that was used and not switched off restarts
+- **No session of the day before** (optional, off by default; for the school on the school
+  server or in `desktop.json`, for one device in *Device setup*, *Für einen neuen Tag neu
+  starten*). A device that was used and not switched off restarts
   after midnight, once nobody has touched it for 30 minutes; a laptop that slept over
   night restarts when it wakes up, behind a cover, so that nobody sees the session of the
   day before. **What was saved only on the device, and unsaved work, is gone in the
@@ -842,10 +843,14 @@ The version, the build date and the Git commit are recorded
 
 ## The day of the session
 
-`schule` is reset at every boot and only there. With `"daily_restart": true` in
-[device.json](#devicejson) (the switch *Restart for a new day* in *Device setup*) a device
-that goes on with a session of an earlier day therefore restarts. It is off by default: a
-device may be left on over night on purpose, to finish some work. `goldfish-day` looks every five minutes and after waking up;
+`schule` is reset at every boot and only there. With `"daily_restart": "on"`
+a device that goes on with a session of an earlier day therefore restarts. The school sets it
+in [desktop.json](#desktopjson), which the school server hands out (*Device setup*, page
+*Server*, *Geräte für einen neuen Tag neu starten*); a device can have its own value in
+[device.json](#devicejson) (page *Gerät*). It is off by default: a device may be left on over
+night on purpose, to finish some work. The school server itself follows only its own value.
+Devices with a system that does not know the setting yet refuse the server's `desktop.json`
+until they have updated. `goldfish-day` looks every five minutes and after waking up;
 `sudo /usr/libexec/goldfish/goldfish-day --show` says what it knows and would do.
 
 - **Which day.** The day of the last start, counted back from now by the time really
@@ -860,7 +865,7 @@ device may be left on over night on purpose, to finish some work. `goldfish-day`
 - **Never** while an update, the installation of the apps or the first set-up runs, or
   while somebody else than `schule` is signed in, and not on a device that nobody has used
   since its start.
-- **After a night asleep** the cover, drawn before the device sleeps, stays until the
+- **After a night asleep** the cover, a plain surface without a text, drawn before the device sleeps, stays until the
   restart; on the same day it goes at once. If the service or the extension fails, the
   session is shown: an error must not cost anybody's work of today.
 - **Teacher PCs** follow the same rules: they use the same account.
@@ -1109,7 +1114,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
-| `daily_restart` | true/false | `true` restarts a device that was used and stayed on or asleep over midnight (switch *Für einen neuen Tag neu starten* in Device setup; see [The day of the session](#the-day-of-the-session)) | `false` |
+| `daily_restart` | text | whether the device restarts for a new day: `"on"`, `"off"`, or `"school"` for what [desktop.json](#desktopjson) says (*Für einen neuen Tag neu starten* in Device setup; see [The day of the session](#the-day-of-the-session)) | `"school"` |
 | `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"`; from the stick of a pre-release `"testing"` |
 
 <!-- example: device.json -->
@@ -1215,6 +1220,7 @@ For schools, explained step by step: [goldfish-os.de/config/desktop/](https://go
 | `appearance.style` | text | `"light"` or `"dark"` | `"light"` |
 | `appearance.accent` | text | `"blue"`, `"teal"`, `"green"`, `"yellow"`, `"orange"`, `"red"`, `"pink"`, `"purple"` or `"slate"` | `"blue"` |
 | `appearance.wallpaper` | text | a picture of the selection in the image: its file name in `config/wallpapers/` without `.jpg` | the image's wallpaper |
+| `daily_restart` | text | `"on"` or `"off"`: the devices restart for a new day; `daily_restart` of [device.json](#devicejson) wins (see [The day of the session](#the-day-of-the-session)) | `"off"` |
 
 The pointer speeds, style and accent colour apply to the shared account from its next login,
 the layout from the next start. `appearance` is the device's default for the choices of

@@ -100,8 +100,9 @@ var GoldfishEditor = (function () {
       teacherPcHint: "The app Classroom (Klassenraum) of a teacher PC locks and views the devices of its room without a password; on any other device it asks for the admin password.",
       loginScreen: "Show the login screen at the start",
       loginScreenHint: "Instead of signing the shared account in automatically. A click on \u201eSchule\u201c signs in without a password; other accounts (admin, accounts a school added) ask for theirs.",
-      dailyRestart: "Restart for a new day",
-      dailyRestartHint: "If the device was used and stayed on or asleep over night, it restarts as soon as nobody uses it. Files saved only on the device are gone then.",
+      dailyRestart: "Restart for a new day", dailySchool: "As the school says (desktop.json, off without it)", dailyOn: "On", dailyOff: "Off",
+      schoolDaily: "Restart devices for a new day",
+      dailyRestartHint: "A device that was used and stayed on or asleep over night restarts as soon as nobody uses it. Files saved only on the device are gone then.",
       classroomNote: "The school key lets the app Classroom (Klassenraum) view, control, lock and switch the devices of a room. Generate it once and put the same classroom.json on every stick of the school. It holds a secret key: keep the stick in a safe place.",
       generateKey: "Generate key", replaceKey: "Replace the school key? Devices installed with the old key cannot be reached with the new one until they read it from a stick.",
       noGenerator: "This browser cannot generate the key (it needs Ed25519 in the Web Crypto API: a current Firefox, Chrome, Edge or Safari).",
@@ -190,8 +191,9 @@ var GoldfishEditor = (function () {
       teacherPcHint: "Die App Klassenraum eines Lehrerrechners sperrt und zeigt die Geräte ihres Raums ohne Passwort; auf jedem anderen Gerät fragt sie nach dem Admin-Passwort.",
       loginScreen: "Beim Start den Anmeldebildschirm zeigen",
       loginScreenHint: "Statt das gemeinsame Konto automatisch anzumelden. Ein Klick auf \u201eSchule\u201c meldet ohne Passwort an; andere Konten (admin, von der Schule angelegte Konten) fragen nach ihrem Passwort.",
-      dailyRestart: "Für einen neuen Tag neu starten",
-      dailyRestartHint: "Blieb das Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.",
+      dailyRestart: "Für einen neuen Tag neu starten", dailySchool: "Wie die Schule vorgibt (desktop.json, sonst aus)", dailyOn: "Ein", dailyOff: "Aus",
+      schoolDaily: "Geräte für einen neuen Tag neu starten",
+      dailyRestartHint: "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.",
       classroomNote: "Mit dem Schulschlüssel zeigt, steuert, sperrt und schaltet die App Klassenraum die Geräte eines Raums. Einmal erzeugen und dieselbe classroom.json auf jeden Stick der Schule legen. Sie enthält einen geheimen Schlüssel: den Stick sicher aufbewahren.",
       generateKey: "Schlüssel erzeugen", replaceKey: "Den Schulschlüssel ersetzen? Geräte mit dem alten Schlüssel sind mit dem neuen erst erreichbar, wenn sie ihn vom Stick eingelesen haben.",
       noGenerator: "Dieser Browser kann den Schlüssel nicht erzeugen (dafür braucht er Ed25519 in der Web-Crypto-API: ein aktueller Firefox, Chrome, Edge oder Safari).",
@@ -245,7 +247,7 @@ var GoldfishEditor = (function () {
     device: ["version", "room", "number", "role", "login", "daily_restart", "updates"], classroom: ["version", "private_key"],
     server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
-    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"], pointer: ["touchpad_speed", "mouse_speed"],
+    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"], pointer: ["touchpad_speed", "mouse_speed"],
     appearance: ["style", "accent", "wallpaper"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
     service: ["name", "domain", "drives"], drive: ["name", "url", "personal"], netdrives: ["version", "services"]
@@ -411,6 +413,20 @@ var GoldfishEditor = (function () {
 
     var FORMS = {};
 
+    // The device's own value; "school", the default, leaves the key out.
+    function dailyRestart(topic, m) {
+      var options = [["school", t("dailySchool")], ["on", t("dailyOn")], ["off", t("dailyOff")]], current = m.get("daily_restart");
+      if (typeof current === "string" && !options.some(function (o) { return o[0] === current; })) options.push([current, current]);
+      var select = el("select", { kids: options.map(function (o) { return el("option", { value: o[0], text: o[1] }); }) });
+      select.value = typeof current === "string" ? current : "school";
+      select.addEventListener("change", function () {
+        if (select.value === "school") m.delete("daily_restart");
+        else C.put(m, "daily_restart", select.value, ORDER.device);
+        changed(topic);
+      });
+      return select;
+    }
+
     FORMS.device = function (topic, m) {
       return [el("p", { cls: "ge-note", text: t("deviceNote") }),
         el("div", { cls: "grid", kids: [
@@ -430,13 +446,7 @@ var GoldfishEditor = (function () {
           changed(topic);
         }),
         el("p", { cls: "ge-note", text: t("loginScreenHint") }),
-        check(t("dailyRestart"), m.get("daily_restart") === true, function (on) {
-          // As above: false stays written if the file had the key.
-          if (on) C.put(m, "daily_restart", true, ORDER.device);
-          else if (m.has("daily_restart")) m.set("daily_restart", false);
-          changed(topic);
-        }),
-        el("p", { cls: "ge-note", text: t("dailyRestartHint") }),
+        field(t("dailyRestart"), dailyRestart(topic, m), t("dailyRestartHint")),
         field(t("updates"), text(topic, m, "updates", { emptyDeletes: true, order: ORDER.device }), t("updatesHint"))];
     };
 
@@ -627,7 +637,14 @@ var GoldfishEditor = (function () {
         el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] }),
         el("fieldset", { kids: [el("legend", { text: t("layout") }), el("div", { cls: "checks", kids: [
           layoutChoice(t("layoutTaskbar"), "taskbar"), layoutChoice(t("layoutDock"), "dock")] })] }),
-        el("fieldset", { kids: [el("legend", { text: t("appearance") }), lookPart] })];
+        el("fieldset", { kids: [el("legend", { text: t("appearance") }), lookPart] }),
+        check(t("schoolDaily"), m.get("daily_restart") === "on", function (on) {
+          // "off" stays written if the file had the key.
+          if (on) C.put(m, "daily_restart", "on", ORDER.desktop);
+          else if (m.has("daily_restart")) m.set("daily_restart", "off");
+          changed(topic);
+        }),
+        el("p", { cls: "ge-note", text: t("dailyRestartHint") })];
     };
 
     function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }

@@ -6,12 +6,15 @@
 // behind it.
 //
 // The decision is made here, by the rule of goldfish_day.py (is_old()), with
-// two notes of goldfish-day in /run/goldfish/day.json. It does not wait for
+// the notes of goldfish-day in /run/goldfish/day.json. It does not wait for
 // the service: if that has failed, somebody would sit before a cover. If the
 // restart does not come, or anything here goes wrong, the session is shown.
 // An error of ours must never cost anybody's work of today.
 //
-// Only where device.json has "daily_restart": true; without it the device
+// The cover is plain: a device looks the same at every start and says nothing
+// about the restart.
+//
+// Only where "daily_restart" is on; without it the device
 // sleeps and wakes up as if this extension were not there.
 // Only for the shared account; admin has GNOME's lock screen.
 
@@ -26,7 +29,6 @@ import * as LoginManager from 'resource:///org/gnome/shell/misc/loginManager.js'
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const STATE = '/run/goldfish/day.json';
-const DEVICE = '/etc/goldfish/config/device.json';
 const UNSURE_SECONDS = 12 * 3600;   // as in goldfish_day.py
 const RESTART_SECONDS = 40;         // then the session is shown after all
 // GNOME 51 draws nothing any more once the device is about to sleep (seen in
@@ -37,9 +39,6 @@ const OFF_MS = 1500;
 // all of them, or the old picture could come back when the session ends.
 const PAINTS = 5;
 
-const german = GLib.get_language_names().some(name => name.startsWith('de'));
-const TEXT = german ? 'Neuer Tag: Das Gerät startet neu …' : 'A new day: the device is restarting …';
-
 function read(path) {
     const [, bytes] = GLib.file_get_contents(path);
     return new TextDecoder().decode(bytes);
@@ -49,10 +48,10 @@ function day(seconds) {
     return Number(GLib.DateTime.new_from_unix_local(Math.floor(seconds)).format('%Y%m%d'));
 }
 
-// Read each time: Device setup can change it while the session runs.
+// As of the last look of goldfish-day, at most five minutes ago.
 function isWanted() {
     try {
-        return JSON.parse(read(DEVICE)).daily_restart === true;
+        return JSON.parse(read(STATE)).wanted === true;
     } catch {
         return false;
     }
@@ -180,7 +179,6 @@ export default class GoldfishDayExtension extends Extension {
             this._uncover();
             return;
         }
-        this._cover.label.visible = true;
         this._fillBuffers();
         this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, RESTART_SECONDS, () => {
             this._timeoutId = 0;
@@ -203,34 +201,13 @@ export default class GoldfishDayExtension extends Extension {
                 coordinate: Clutter.BindCoordinate.ALL,
             }),
         });
-        // In the middle of the primary screen, only if it stays.
-        const monitor = Main.layoutManager.primaryMonitor;
-        const label = new St.Label({
-            text: TEXT,
-            style: 'color: #F2F4F8; font-size: 18pt;',
-            visible: false,
-            x_expand: true,
-            y_expand: true,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        const box = new St.Widget({layout_manager: new Clutter.BinLayout()});
-        if (monitor) {
-            box.set_size(monitor.width, monitor.height);
-            box.translation_x = monitor.x;
-            box.translation_y = monitor.y;
-        }
-        box.x_align = Clutter.ActorAlign.START;
-        box.y_align = Clutter.ActorAlign.START;
-        box.add_child(label);
-        actor.add_child(box);
         for (const signal of ['button-press-event', 'button-release-event', 'key-press-event',
             'key-release-event', 'scroll-event', 'touch-event', 'motion-event'])
             actor.connect(signal, () => Clutter.EVENT_STOP);
         Main.layoutManager.addTopChrome(actor);
         const raise = () => Main.uiGroup.set_child_above_sibling(actor, null);
         raise();
-        this._cover = {actor, label, raiseId: Main.uiGroup.connect('child-added', raise), grab: null};
+        this._cover = {actor, raiseId: Main.uiGroup.connect('child-added', raise), grab: null};
         this._cover.grab = Main.pushModal(actor, {actionMode: Shell.ActionMode.NONE});
         Main.messageTray.bannerBlocked = true;
     }

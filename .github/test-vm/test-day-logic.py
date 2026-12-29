@@ -7,11 +7,13 @@
 
 import os
 import sys
+import tempfile
 import time
 import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../system/usr/lib/goldfish"))
+import goldfish_config as config  # noqa: E402
 import goldfish_day as rules  # noqa: E402
 
 HOUR = 3600
@@ -40,6 +42,19 @@ class Day(unittest.TestCase):
     def test_only_if_switched_on(self):
         for more in ({}, {"woke": True}, {"idle": 9 * HOUR}, {"closed": True}):
             self.assertEqual(reason("2027-01-12 07:30", "2027-01-08 07:30", wanted=False, **more), "not switched on")
+
+    def test_school_and_device(self):
+        for school, own, server, wanted in ((None, None, False, False), ("on", None, False, True), ("off", None, False, False),
+                                            ("on", "off", False, False), ("off", "on", False, True), (None, "on", False, True),
+                                            ("on", None, True, False), ("on", "on", True, True)):
+            with self.subTest(school=school, own=own, server=server), tempfile.TemporaryDirectory() as directory:
+                device = {"version": 1, "room": "r1", "number": "1", "server": server, **({"daily_restart": own} if own else {})}
+                desktop = {"version": 1, **({"daily_restart": school} if school else {})}
+                config.check_data("device", device, directory)
+                config.check_data("desktop", desktop, directory)
+                config.write_file(directory + "/device.json", device)
+                config.write_file(directory + "/desktop.json", desktop)
+                self.assertEqual(config.device_daily_restart(directory), wanted)
 
     def test_after_midnight(self):
         self.assertEqual(reason("2027-01-12 00:01", "2027-01-11 07:30"), "")

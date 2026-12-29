@@ -88,7 +88,8 @@ state after --reset, or when the installer's package has no such file):
                     the image's list.
     desktop.json    bookmarks (Firefox policy), the wallpaper (a picture next
                     to the file, copied to /etc/goldfish/config/wallpaper.jpg),
-                    pointer speeds, the desktop layout (from the next start).
+                    pointer speeds, the desktop layout (from the next start),
+                    the school's "daily_restart".
                     Default: the image's defaults, layout "taskbar".
     rooms.json      stored; goldfish-printers.service sets up the printers of
                     the device's room (or "default_printers"); while it
@@ -234,7 +235,8 @@ def apply_device(device):
     role = device.get("role", current.get("role"))
     login = device.get("login", current.get("login"))
     updates = device.get("updates", current.get("updates"))
-    switches = {key: device.get(key, current.get(key)) for key in ("daily_restart", "cache", "server")}
+    daily_restart = device.get("daily_restart", current.get("daily_restart"))
+    roles = {key: device.get(key, current.get(key)) for key in ("cache", "server")}
     device = {"version": config.VERSION, "room": device["room"].strip().lower(),
               "number": device["number"].strip().lower()}
     if role:
@@ -243,7 +245,9 @@ def apply_device(device):
         device["login"] = login
     if updates:
         device["updates"] = updates
-    for key, value in switches.items():
+    if daily_restart in ("on", "off"):    # "school" is the default
+        device["daily_restart"] = daily_restart
+    for key, value in roles.items():
         if isinstance(value, bool):
             device[key] = value
     set_hostname(f"{device['room']}-{device['number']}")
@@ -975,7 +979,7 @@ def main(args):
             if stick_device is not None:
                 applied = [f"the role {stick_device['role']}" if "role" in stick_device else "",
                            f"the login setting {stick_device['login']}" if "login" in stick_device else "",
-                           f"the daily restart {'on' if stick_device['daily_restart'] else 'off'}"
+                           f"the daily restart {stick_device['daily_restart']}"
                            if "daily_restart" in stick_device else "",
                            f"the update channel {stick_device['updates']}" if "updates" in stick_device else ""]
                 applied = " and ".join(a for a in applied if a)

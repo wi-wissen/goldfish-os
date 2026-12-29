@@ -375,6 +375,12 @@ def page_scroller(page):
     return None
 
 
+DAILY_RESTART_TEXT = tr("A device that was used and stayed on or asleep over night restarts as soon as nobody uses it. "
+                        "Files saved only on the device are gone then.",
+                        "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es "
+                        "niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.")
+
+
 class SetupWindow(Adw.ApplicationWindow):
     def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None, stick_off=(),
                  backup=None, restore=None):
@@ -661,13 +667,12 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(start)
 
         new_day = group(title=tr("New day", "Neuer Tag"))
-        self.daily_restart = Adw.SwitchRow(
+        default = tr("on", "ein") if config.school_daily_restart() else tr("off", "aus")
+        self.daily_restart = Adw.ComboRow(
             title=tr("Restart for a new day", "Für einen neuen Tag neu starten"),
-            subtitle=tr("If the device was used and stayed on or asleep over night, it restarts as soon as nobody uses it. "
-                        "Files saved only on the device are gone then.",
-                        "Blieb das Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es "
-                        "niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg."),
-            active=self.device.get("daily_restart") is True)
+            subtitle=DAILY_RESTART_TEXT,
+            model=Gtk.StringList.new([tr("Default ({})", "Vorgabe ({})").format(default), tr("On", "Ein"), tr("Off", "Aus")]),
+            selected=config.DAILY_RESTARTS.index(self.own_daily_restart()))
         new_day.add(self.daily_restart)
         page.add(new_day)
 
@@ -689,6 +694,10 @@ class SetupWindow(Adw.ApplicationWindow):
         classroom.add(self.reset_row("classroom"))
         page.add(classroom)
         return page
+
+    def own_daily_restart(self):
+        own = self.device.get("daily_restart")
+        return own if own in config.DAILY_RESTARTS else "school"
 
     # --- Update channels ---------------------------------------------------------
 
@@ -1249,6 +1258,15 @@ class SetupWindow(Adw.ApplicationWindow):
         devices.add(row)
         page.add(devices)
         self.school_updates_groups(page)
+        # In desktop.json, which this server hands out.
+        new_day = group(title=tr("New day", "Neuer Tag"))
+        self.school_daily = Adw.SwitchRow(
+            title=tr("Restart devices for a new day", "Geräte für einen neuen Tag neu starten"),
+            subtitle=DAILY_RESTART_TEXT + " " + tr("A device can have its own setting.",
+                                                   "Ein Gerät kann eine eigene Einstellung haben."),
+            active=self.desktop.get("daily_restart") == "on")
+        new_day.add(self.school_daily)
+        page.add(new_day)
         self.add_caches(page)
 
         backup = group(title=tr("Backup", "Sicherung"))
@@ -1591,8 +1609,8 @@ class SetupWindow(Adw.ApplicationWindow):
         room, number = self.room.get_text().strip(), self.number.get_text().strip()
         role = "teacher" if self.teacher.get_active() else "pupil"
         login = "screen" if self.login_screen.get_active() else "automatic"
-        daily_restart = self.daily_restart.get_active()
-        daily_changed = daily_restart != (self.device.get("daily_restart") is True)
+        daily_restart = config.DAILY_RESTARTS[self.daily_restart.get_selected()]
+        daily_changed = daily_restart != self.own_daily_restart()
         server_role = self.server_switch.get_active() if "server" in PAGES else None
         server_changed = server_role is not None and server_role != bool(self.roles.get("server"))
         cache_role = self.cache_switch.get_active() if "server" in PAGES else None
@@ -1666,6 +1684,9 @@ class SetupWindow(Adw.ApplicationWindow):
             desktop["appearance"] = look
         else:
             desktop.pop("appearance", None)
+        if "server" in PAGES and self.roles.get("server") and \
+                self.school_daily.get_active() != (self.desktop.get("daily_restart") == "on"):
+            desktop["daily_restart"] = "on" if self.school_daily.get_active() else "off"
         if desktop != (dict(self.desktop) or {"version": 1}):
             package["desktop"] = desktop
         if any(sw.get_active() != (self.netdrives[n]["drives"][i].get("personal") is True)
@@ -1735,6 +1756,9 @@ class SetupWindow(Adw.ApplicationWindow):
                     message += " " + tr("It restarts for a new day.", "Es startet für einen neuen Tag neu.")
                 elif "the daily restart off" in notes[0]:
                     message += " " + tr("It does not restart for a new day.", "Es startet für einen neuen Tag nicht neu.")
+                elif "the daily restart school" in notes[0]:
+                    message += " " + tr("It restarts for a new day if the school says so.",
+                                        "Ob es für einen neuen Tag neu startet, gibt die Schule vor.")
             page = self.stack.get_visible_child_name()
             self.start_page = page
             self.build()
