@@ -23,7 +23,7 @@ def at(text):
 
 def reason(now, started, **known):
     """Of a device that nobody has touched for an hour, unless KNOWN says otherwise."""
-    device = {"clock": True, "used": True, "idle": HOUR, **known}
+    device = {"wanted": True, "clock": True, "used": True, "idle": HOUR, **known}
     return rules.reason_to_wait(rules.Device(now=at(now), uptime=at(now) - at(started), **device))
 
 
@@ -36,6 +36,10 @@ class Day(unittest.TestCase):
         self.assertEqual(reason("2027-01-11 15:00", "2027-01-11 07:30"), "started today")
         self.assertEqual(reason("2027-01-11 23:59", "2027-01-11 00:01", idle=9 * HOUR), "started today")
         self.assertEqual(reason("2027-01-11 12:00", "2027-01-11 07:30", woke=True), "started today")
+
+    def test_only_if_switched_on(self):
+        for more in ({}, {"woke": True}, {"idle": 9 * HOUR}, {"closed": True}):
+            self.assertEqual(reason("2027-01-12 07:30", "2027-01-08 07:30", wanted=False, **more), "not switched on")
 
     def test_after_midnight(self):
         self.assertEqual(reason("2027-01-12 00:01", "2027-01-11 07:30"), "")
@@ -74,10 +78,10 @@ class Day(unittest.TestCase):
     def test_clock_set_right_while_running(self):
         # Started in 2015 by its clock, then the network says 2027: 20 minutes have passed, not twelve years.
         now = at("2027-01-11 08:20")
-        device = rules.Device(now=now, uptime=20 * 60, clock=True, used=True, idle=HOUR, woke=True)
+        device = rules.Device(now=now, uptime=20 * 60, clock=True, wanted=True, used=True, idle=HOUR, woke=True)
         self.assertEqual(rules.reason_to_wait(device), "started today")
         # Set back over midnight.
-        device = rules.Device(now=at("2027-01-11 23:50"), uptime=20 * 60, clock=True, used=True, idle=HOUR)
+        device = rules.Device(now=at("2027-01-11 23:50"), uptime=20 * 60, clock=True, wanted=True, used=True, idle=HOUR)
         self.assertEqual(rules.reason_to_wait(device), "started today")
 
     def test_spread(self):

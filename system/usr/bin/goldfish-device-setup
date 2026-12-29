@@ -51,7 +51,7 @@ admin password hash, no school key.
 
 The read-only topics are changed with the files of the configuration package:
 "Apply" on the page USB stick applies the files switched on there (device.json
-never renames the device: if it sets "role" or "login", only these are
+never renames the device: if it sets "role", "login" and the like, only these are
 applied; see goldfish-apply-setup --package). Topics switched off or without
 a file on the stick stay as they are, and only the files switched on are
 checked. While the device has no admin account, admin.json cannot be switched
@@ -659,6 +659,17 @@ class SetupWindow(Adw.ApplicationWindow):
             row.add_prefix(button)
             start.add(row)
         page.add(start)
+
+        new_day = group(title=tr("New day", "Neuer Tag"))
+        self.daily_restart = Adw.SwitchRow(
+            title=tr("Restart for a new day", "Für einen neuen Tag neu starten"),
+            subtitle=tr("If the device was used and stayed on or asleep over night, it restarts as soon as nobody uses it. "
+                        "Files saved only on the device are gone then.",
+                        "Blieb das Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es "
+                        "niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg."),
+            active=self.device.get("daily_restart") is True)
+        new_day.add(self.daily_restart)
+        page.add(new_day)
 
         page.add(self.updates_group())
 
@@ -1580,6 +1591,8 @@ class SetupWindow(Adw.ApplicationWindow):
         room, number = self.room.get_text().strip(), self.number.get_text().strip()
         role = "teacher" if self.teacher.get_active() else "pupil"
         login = "screen" if self.login_screen.get_active() else "automatic"
+        daily_restart = self.daily_restart.get_active()
+        daily_changed = daily_restart != (self.device.get("daily_restart") is True)
         server_role = self.server_switch.get_active() if "server" in PAGES else None
         server_changed = server_role is not None and server_role != bool(self.roles.get("server"))
         cache_role = self.cache_switch.get_active() if "server" in PAGES else None
@@ -1591,11 +1604,13 @@ class SetupWindow(Adw.ApplicationWindow):
                 raise ValueError(tr("Choose a version.", "Bitte eine Version wählen."))
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
                 or role != (self.device.get("role") or "pupil")
-                or login != (self.device.get("login") or "automatic") or server_changed or cache_changed
+                or login != (self.device.get("login") or "automatic") or daily_changed or server_changed or cache_changed
                 or updates != (self.device.get("updates") or "stable")):
             package["device"] = {"version": 1, "room": room, "number": number, "role": role, "login": login}
             if updates != "stable" or self.device.get("updates"):
                 package["device"]["updates"] = updates
+            if daily_changed:
+                package["device"]["daily_restart"] = daily_restart
             if server_changed:
                 # Kept as an explicit true or false: it wins over server.json's rule.
                 package["device"]["server"] = server_role
@@ -1716,6 +1731,10 @@ class SetupWindow(Adw.ApplicationWindow):
                 elif "the login setting automatic" in notes[0]:
                     message += " " + tr("From the next start it signs Schule in automatically.",
                                         "Ab dem nächsten Start meldet es Schule automatisch an.")
+                if "the daily restart on" in notes[0]:
+                    message += " " + tr("It restarts for a new day.", "Es startet für einen neuen Tag neu.")
+                elif "the daily restart off" in notes[0]:
+                    message += " " + tr("It does not restart for a new day.", "Es startet für einen neuen Tag nicht neu.")
             page = self.stack.get_visible_child_name()
             self.start_page = page
             self.build()

@@ -359,8 +359,8 @@ class Checker:
 
 
 def check_device(c, obj):
-    c.keys((), obj, ("version", "room", "number", "role", "login", "cache", "server", "updates"), ("room", "number"))
-    for key in ("cache", "server"):
+    c.keys((), obj, ("version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"), ("room", "number"))
+    for key in ("daily_restart", "cache", "server"):
         if key in obj:
             c.is_type((key,), obj[key], bool)
     role = c.text((), obj, "role")
@@ -972,6 +972,13 @@ def device_login(config_dir=CONFIG_DIR):
     """What the device shows at the start: "automatic" (default) or "screen"."""
     device = load_applied("device", config_dir) or {}
     return "screen" if device.get("login") == "screen" else "automatic"
+
+
+def device_daily_restart(config_dir=CONFIG_DIR):
+    """Whether the device restarts instead of going on with the session of an
+    earlier day (goldfish-day). Off unless the school switches it on."""
+    device = load_applied("device", config_dir) or {}
+    return device.get("daily_restart") is True
 
 
 def device_layout(config_dir=CONFIG_DIR):

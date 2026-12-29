@@ -100,6 +100,8 @@ var GoldfishEditor = (function () {
       teacherPcHint: "The app Classroom (Klassenraum) of a teacher PC locks and views the devices of its room without a password; on any other device it asks for the admin password.",
       loginScreen: "Show the login screen at the start",
       loginScreenHint: "Instead of signing the shared account in automatically. A click on \u201eSchule\u201c signs in without a password; other accounts (admin, accounts a school added) ask for theirs.",
+      dailyRestart: "Restart for a new day",
+      dailyRestartHint: "If the device was used and stayed on or asleep over night, it restarts as soon as nobody uses it. Files saved only on the device are gone then.",
       classroomNote: "The school key lets the app Classroom (Klassenraum) view, control, lock and switch the devices of a room. Generate it once and put the same classroom.json on every stick of the school. It holds a secret key: keep the stick in a safe place.",
       generateKey: "Generate key", replaceKey: "Replace the school key? Devices installed with the old key cannot be reached with the new one until they read it from a stick.",
       noGenerator: "This browser cannot generate the key (it needs Ed25519 in the Web Crypto API: a current Firefox, Chrome, Edge or Safari).",
@@ -188,6 +190,8 @@ var GoldfishEditor = (function () {
       teacherPcHint: "Die App Klassenraum eines Lehrerrechners sperrt und zeigt die Geräte ihres Raums ohne Passwort; auf jedem anderen Gerät fragt sie nach dem Admin-Passwort.",
       loginScreen: "Beim Start den Anmeldebildschirm zeigen",
       loginScreenHint: "Statt das gemeinsame Konto automatisch anzumelden. Ein Klick auf \u201eSchule\u201c meldet ohne Passwort an; andere Konten (admin, von der Schule angelegte Konten) fragen nach ihrem Passwort.",
+      dailyRestart: "Für einen neuen Tag neu starten",
+      dailyRestartHint: "Blieb das Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.",
       classroomNote: "Mit dem Schulschlüssel zeigt, steuert, sperrt und schaltet die App Klassenraum die Geräte eines Raums. Einmal erzeugen und dieselbe classroom.json auf jeden Stick der Schule legen. Sie enthält einen geheimen Schlüssel: den Stick sicher aufbewahren.",
       generateKey: "Schlüssel erzeugen", replaceKey: "Den Schulschlüssel ersetzen? Geräte mit dem alten Schlüssel sind mit dem neuen erst erreichbar, wenn sie ihn vom Stick eingelesen haben.",
       noGenerator: "Dieser Browser kann den Schlüssel nicht erzeugen (dafür braucht er Ed25519 in der Web-Crypto-API: ein aktueller Firefox, Chrome, Edge oder Safari).",
@@ -238,7 +242,7 @@ var GoldfishEditor = (function () {
   var ORDER = {
     network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
     admin: ["version", "password"],
-    device: ["version", "room", "number", "role", "login", "updates"], classroom: ["version", "private_key"],
+    device: ["version", "room", "number", "role", "login", "daily_restart", "updates"], classroom: ["version", "private_key"],
     server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
     desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"], pointer: ["touchpad_speed", "mouse_speed"],
@@ -426,6 +430,13 @@ var GoldfishEditor = (function () {
           changed(topic);
         }),
         el("p", { cls: "ge-note", text: t("loginScreenHint") }),
+        check(t("dailyRestart"), m.get("daily_restart") === true, function (on) {
+          // As above: false stays written if the file had the key.
+          if (on) C.put(m, "daily_restart", true, ORDER.device);
+          else if (m.has("daily_restart")) m.set("daily_restart", false);
+          changed(topic);
+        }),
+        el("p", { cls: "ge-note", text: t("dailyRestartHint") }),
         field(t("updates"), text(topic, m, "updates", { emptyDeletes: true, order: ORDER.device }), t("updatesHint"))];
     };
 

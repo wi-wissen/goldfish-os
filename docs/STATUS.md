@@ -21,10 +21,11 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   LibreOffice. Not in a stable release yet.
 - Also after v3.0: Android tablets of the project Guppy (`wi-wissen/guppy`) in *Klassenraum*
   and on the page *Tablets* of the app *Schulserver* (`docs/ANDROID-APPS.md`). A technical
-  preview: tested in emulators only, never on a real tablet. The website says so in one
-  sentence, without pictures, until the maintainer decides otherwise.
-- Also after v3.0: a device never goes on with the session of an earlier day (README, "The
-  day of the session"). Not tested on a real laptop; this must happen before a stable
+  preview: tested in emulators only, never on a real tablet. The start page of the website announces it in a
+  tile with Guppy's logo as being in development, without pictures of it.
+- Also after v3.0: the switch *Für einen neuen Tag neu starten* (`daily_restart`, off by
+  default): the device does not go on with the session of an earlier day (README, "The day
+  of the session"). Not tested on a real laptop; this must happen before a stable
   release (`docs/SPEC.md`, "At school").
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 

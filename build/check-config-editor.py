@@ -134,6 +134,8 @@ CASES = [
     ("device.json", j('{"version": 1, "room": "r1", "number": "1", "role": "teacher", "login": "automatic"}')),
     ("device.json", j('{"version": 1, "room": "r1", "number": "1", "login": "Screen"}')),
     ("device.json", j('{"version": 1, "room": "r1", "number": "1", "login": false}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "daily_restart": true}')),
+    ("device.json", j('{"version": 1, "room": "r1", "number": "1", "daily_restart": "yes"}')),
     ("DEVICE.JSON.txt", j('{"version": 1, "room": "r1", "number": "1"}')),
     # network.json
     ("network.json", j('{"version": 1}')),

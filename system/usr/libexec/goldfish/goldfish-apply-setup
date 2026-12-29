@@ -64,12 +64,13 @@ state after --reset, or when the installer's package has no such file):
                     device shows at the start ("login": "automatic" signs the
                     shared account in, "screen" shows the login screen;
                     written into GDM's runtime configuration at every boot,
-                    see write_login_conf) and its update channel ("updates":
+                    see write_login_conf), whether it restarts for a new
+                    day ("daily_restart", see goldfish-day) and its update channel ("updates":
                     "stable", "testing" or a fixed version; goldfish-update
                     follows it, unless the device is paired with a school
                     server, which sets the channel). A missing "role",
-                    "login" or "updates" keeps the device's. --package
-                    applies only role, login and update channel, and only
+                    "login", "daily_restart" or "updates" keeps the device's.
+                    --package applies only these four, and only
                     if the stick's device.json sets them: a stick names one
                     device, the page USB stick is for many.
     admin.json      the admin password (account admin, created if missing,
@@ -233,7 +234,7 @@ def apply_device(device):
     role = device.get("role", current.get("role"))
     login = device.get("login", current.get("login"))
     updates = device.get("updates", current.get("updates"))
-    roles = {key: device.get(key, current.get(key)) for key in ("cache", "server")}
+    switches = {key: device.get(key, current.get(key)) for key in ("daily_restart", "cache", "server")}
     device = {"version": config.VERSION, "room": device["room"].strip().lower(),
               "number": device["number"].strip().lower()}
     if role:
@@ -242,7 +243,7 @@ def apply_device(device):
         device["login"] = login
     if updates:
         device["updates"] = updates
-    for key, value in roles.items():
+    for key, value in switches.items():
         if isinstance(value, bool):
             device[key] = value
     set_hostname(f"{device['room']}-{device['number']}")
@@ -279,7 +280,7 @@ def role_only(stick_device):
     roles), or None if the stick sets none of them
     (or the device has no name yet). A key the stick does not set keeps the
     device's (apply_device)."""
-    if not any(key in stick_device for key in ("role", "login", "cache", "server", "updates")):
+    if not any(key in stick_device for key in ("role", "login", "daily_restart", "cache", "server", "updates")):
         return None
     current = config.load_applied("device") or {}
     if "room" not in current and "-" in socket.gethostname():
@@ -287,7 +288,7 @@ def role_only(stick_device):
     if "room" not in current:
         return None
     device = {"version": config.VERSION, "room": current["room"], "number": current["number"]}
-    for key in ("role", "login", "cache", "server", "updates"):
+    for key in ("role", "login", "daily_restart", "cache", "server", "updates"):
         if key in stick_device:
             device[key] = stick_device[key]
     return device
@@ -974,6 +975,8 @@ def main(args):
             if stick_device is not None:
                 applied = [f"the role {stick_device['role']}" if "role" in stick_device else "",
                            f"the login setting {stick_device['login']}" if "login" in stick_device else "",
+                           f"the daily restart {'on' if stick_device['daily_restart'] else 'off'}"
+                           if "daily_restart" in stick_device else "",
                            f"the update channel {stick_device['updates']}" if "updates" in stick_device else ""]
                 applied = " and ".join(a for a in applied if a)
                 print("device.json on the stick was not applied: the device keeps its name"

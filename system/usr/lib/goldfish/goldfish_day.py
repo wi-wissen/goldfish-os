@@ -1,5 +1,6 @@
 """When a device goes on with a session of an earlier day, and when it is
-restarted instead (goldfish-day). Only the decision, without reading
+restarted instead (goldfish-day), if the school has
+switched that on ("daily_restart" in device.json; off otherwise). Only the decision, without reading
 anything from the system, so that it can be tested by itself
 (.github/test-vm/test-day-logic.py).
 
@@ -39,6 +40,7 @@ class Device:
     now: float                    # seconds since 1970, by the clock
     uptime: float                 # since the start, with the time asleep
     clock: bool                   # the network has confirmed the clock since the start
+    wanted: bool                  # "daily_restart" of device.json
     used: bool                    # a key or the pointer since the start
     woke: bool = False            # it has just woken up
     busy: str = ""                # an update or the first set-up is running
@@ -60,6 +62,8 @@ def is_old(now, uptime, clock):
 
 def reason_to_wait(device):
     """Why the device is not restarted now, or "" if it is."""
+    if not device.wanted:
+        return "not switched on"
     if day(device.now - device.uptime) >= day(device.now):
         return "started today"
     if not is_old(device.now, device.uptime, device.clock):

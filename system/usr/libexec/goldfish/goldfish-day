@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """Restarts the device when it goes on with a session of an earlier day
 (rules: /usr/lib/goldfish/goldfish_day.py). The restart resets the shared
-account, as every start does, and activates a waiting update.
+account, as every start does, and activates a waiting update. Only where
+device.json has "daily_restart": true (Device setup, page Device).
 
     goldfish-day          every five minutes (goldfish-day.timer) and right
                           before the device sleeps
@@ -23,6 +24,7 @@ import time
 import uuid
 
 sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
 import goldfish_day as rules  # noqa: E402
 
 USER = "schule"
@@ -127,7 +129,8 @@ def look(woke):
     with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as file:
         spread = uuid.UUID(file.read().strip()).int % 1000 / 1000
     device = rules.Device(
-        now=time.time(), uptime=time.clock_gettime(time.CLOCK_BOOTTIME), clock=state["clock"], used=state.get("used") is True,
+        now=time.time(), uptime=time.clock_gettime(time.CLOCK_BOOTTIME), clock=state["clock"],
+        wanted=config.device_daily_restart(), used=state.get("used") is True,
         woke=woke, busy=busy, other=unknown or any(session.get("Name") != USER for session in people), idle=idle, kept=kept,
         closed=logind("LidClosed") == "b true" and logind("Docked") == "b false", spread=spread)
     return device, state
@@ -149,7 +152,7 @@ def main():
         os.fchmod(file.fileno(), 0o644)
     os.replace(f"{STATE}.new", STATE)
     # Only what is worth reading: not "started today" every five minutes.
-    if rules.is_old(device.now, device.uptime, device.clock) and device.used or device.woke:
+    if device.wanted and (rules.is_old(device.now, device.uptime, device.clock) and device.used or device.woke):
         print(f"No restart: {reason}." if reason else "The session is of an earlier day: restarting.", flush=True)
     if not reason:
         if device.woke:

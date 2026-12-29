@@ -6,6 +6,8 @@
 #
 # Installs IMAGE in one VM and checks with a real sleep (S3) and the clock
 # set by hand:
+#   0. "daily_restart" is off, as it is by default: slept over midnight, no
+#      cover, no restart, the file is still there; the other checks have it on
 #   1. slept for a moment on the same day: the session goes on, and how long
 #      the cover stays
 #   2. slept over midnight: no picture after waking up shows the old session,
@@ -173,6 +175,35 @@ vm_ssh test -e /run/goldfish/day.json || true
 vm_root "systemctl is-enabled goldfish-day.timer goldfish-day-sleep.service; mount -o remount,rw /usr 2> /dev/null || bootc usroverlay" || true
 as_schule "gnome-extensions info goldfish-day@wi-wissen.github.io" | tee "$artifacts/extension.txt"
 grep -q "ACTIVE" "$artifacts/extension.txt" && pass "the extension is active" || fail "the extension is not active"
+sleep 45
+
+log "check 0: switched off (the default)"
+confirm true
+set_clock "2027-01-10 23:59:30"
+use
+as_schule "echo mine > ~/file.txt"
+boot=$(boot_id)
+said=$(show)
+[ "$said" = "no restart: not switched on" ] && pass "check 0: off by default" || fail "check 0: $said"
+sleep_for 0-off 40 15000
+look 0-off | tee "$artifacts/0-off.txt"
+wait_for_ssh 30 || fail "check 0: the VM did not come back"
+sleep 10
+vm_root "systemctl start goldfish-day.service"
+sleep 5
+if [ "$(boot_id)" = "$boot" ] && ! grep -q "^cover" "$artifacts/0-off.txt" && vm_root "test -e /var/home/schule/file.txt"; then
+    pass "check 0: the session goes on over midnight, without the cover"
+else
+    fail "check 0: $(tr '\n' ',' < "$artifacts/0-off.txt")"
+fi
+# As Device setup does it; the restart also makes the device unused again.
+printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "number": "02", "daily_restart": true}}' |
+    vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
+vm_root "cat /etc/goldfish/config/device.json" | grep -q '"daily_restart": true' && pass "check 0: switched on" || fail "check 0: not switched on"
+vm_root "systemd-run --quiet --on-active=2 systemctl reboot"
+sleep 20
+wait_for_ssh 300 || die "check 0: the VM did not come back"
+for _ in $(seq 60); do vm_ssh pgrep -u schule -x gnome-shell > /dev/null && break; sleep 5; done
 sleep 45
 
 log "check 5: nobody has touched the device"

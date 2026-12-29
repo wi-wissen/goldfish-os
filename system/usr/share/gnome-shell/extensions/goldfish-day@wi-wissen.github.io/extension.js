@@ -11,6 +11,8 @@
 // restart does not come, or anything here goes wrong, the session is shown.
 // An error of ours must never cost anybody's work of today.
 //
+// Only where device.json has "daily_restart": true; without it the device
+// sleeps and wakes up as if this extension were not there.
 // Only for the shared account; admin has GNOME's lock screen.
 
 import Clutter from 'gi://Clutter';
@@ -24,6 +26,7 @@ import * as LoginManager from 'resource:///org/gnome/shell/misc/loginManager.js'
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const STATE = '/run/goldfish/day.json';
+const DEVICE = '/etc/goldfish/config/device.json';
 const UNSURE_SECONDS = 12 * 3600;   // as in goldfish_day.py
 const RESTART_SECONDS = 40;         // then the session is shown after all
 // GNOME 51 draws nothing any more once the device is about to sleep (seen in
@@ -44,6 +47,15 @@ function read(path) {
 
 function day(seconds) {
     return Number(GLib.DateTime.new_from_unix_local(Math.floor(seconds)).format('%Y%m%d'));
+}
+
+// Read each time: Device setup can change it while the session runs.
+function isWanted() {
+    try {
+        return JSON.parse(read(DEVICE)).daily_restart === true;
+    } catch {
+        return false;
+    }
 }
 
 function isOld() {
@@ -114,6 +126,11 @@ export default class GoldfishDayExtension extends Extension {
         if (this._timeoutId)
             GLib.source_remove(this._timeoutId);
         this._timeoutId = 0;
+        if (!isWanted()) {
+            this._uncover();
+            this._release();
+            return;
+        }
         try {
             this._show();
         } catch (e) {

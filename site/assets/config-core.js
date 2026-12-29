@@ -468,8 +468,8 @@ var GoldfishCore = (function () {
   };
 
   function checkDevice(c, obj) {
-    c.keys([], obj, ["version", "room", "number", "role", "login", "cache", "server", "updates"], ["room", "number"]);
-    ["cache", "server"].forEach(function (key) {
+    c.keys([], obj, ["version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"], ["room", "number"]);
+    ["daily_restart", "cache", "server"].forEach(function (key) {
       if (obj.has(key)) c.isType([key], obj.get(key), "bool");
     });
     var role = c.text([], obj, "role");

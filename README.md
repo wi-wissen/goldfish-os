@@ -118,7 +118,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   folder, and what it changed elsewhere (Wi-Fi networks it joined, paired Bluetooth
   devices, the power mode, print jobs still waiting, radios switched off) is put back.
   Files that must be kept belong on a USB stick or in the school's cloud.
-- **No session of the day before.** A device that was used and not switched off restarts
+- **No session of the day before** (optional, off by default). With *Restart for a new day*
+  (*Für einen neuen Tag neu starten*, *Device setup*, page *Device*), a device that was used and not switched off restarts
   after midnight, once nobody has touched it for 30 minutes; a laptop that slept over
   night restarts when it wakes up, behind a cover, so that nobody sees the session of the
   day before. **What was saved only on the device, and unsaved work, is gone in the
@@ -752,7 +753,7 @@ Not tested yet, on real computers (the checks before version 1.0):
 - Secure Boot on real firmware;
 - installing to an eMMC disk;
 - the laptop lid on the charger and on battery;
-- a laptop that slept over night: nothing of the old session is seen when it wakes up,
+- with *Restart for a new day* on: a laptop that slept over night: nothing of the old session is seen when it wakes up,
   also with a second screen, and it restarts; after a short sleep the work is there again;
 - a film or a lesson on the projector past midnight is not cut off;
 - printers and projectors (HDMI, Network Displays);
@@ -841,8 +842,10 @@ The version, the build date and the Git commit are recorded
 
 ## The day of the session
 
-`schule` is reset at every boot and only there, so a device that goes on with a session
-of an earlier day restarts. `goldfish-day` looks every five minutes and after waking up;
+`schule` is reset at every boot and only there. With `"daily_restart": true` in
+[device.json](#devicejson) (the switch *Restart for a new day* in *Device setup*) a device
+that goes on with a session of an earlier day therefore restarts. It is off by default: a
+device may be left on over night on purpose, to finish some work. `goldfish-day` looks every five minutes and after waking up;
 `sudo /usr/libexec/goldfish/goldfish-day --show` says what it knows and would do.
 
 - **Which day.** The day of the last start, counted back from now by the time really
@@ -910,7 +913,7 @@ many laptops use; these are on the test plan, "At school".
 | --- | --- |
 | Shared account `schule`: logs in automatically (or by a click on the login screen, see [The login screen](#the-login-screen)), no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf`, `/etc/security/sepermit.conf` (`build/30-system.sh`) |
 | Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
-| No session of an earlier day: restart after midnight or after waking up, the cover while the device sleeps ([The day of the session](#the-day-of-the-session)) | `goldfish-day` (`goldfish-day.timer`, `goldfish-day-sleep.service`), rules in `/usr/lib/goldfish/goldfish_day.py`, GNOME Shell extension `goldfish-day@wi-wissen.github.io` |
+| No session of an earlier day, if `daily_restart` is on: restart after midnight or after waking up, the cover while the device sleeps ([The day of the session](#the-day-of-the-session)) | `goldfish-day` (`goldfish-day.timer`, `goldfish-day-sleep.service`), rules in `/usr/lib/goldfish/goldfish_day.py`, GNOME Shell extension `goldfish-day@wi-wissen.github.io` |
 | Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `schule`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
@@ -1106,6 +1109,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
+| `daily_restart` | true/false | `true` restarts a device that was used and stayed on or asleep over midnight (switch *Für einen neuen Tag neu starten* in Device setup; see [The day of the session](#the-day-of-the-session)) | `false` |
 | `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"`; from the stick of a pre-release `"testing"` |
 
 <!-- example: device.json -->
