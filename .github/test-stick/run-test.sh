@@ -494,7 +494,8 @@ if [ "$mode" = network ] && $has_stick_entry; then
 fi
 monitor "sendkey ret" > /dev/null
 
-wait_for 'goldfish-installer\[[0-9]+\]: .*STATE start' 5 "the installer"
+# Up to the end of the line: the serial log may have only its first half yet.
+wait_for 'goldfish-installer\[[0-9]+\]: .*STATE start.*Secure Boot (on|off|unknown)' 5 "the installer"
 serial | grep -a 'STATE start' | tail -n 1
 serial | grep -a 'STATE start' | grep -q 'Secure Boot on' || fail "Secure Boot is not on in the installer"
 pass "the stick boots with Secure Boot on (Fedora's signed shim, GRUB and kernel)"
