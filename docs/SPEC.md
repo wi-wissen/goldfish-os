@@ -467,7 +467,7 @@ A new image exists only when the maintainer builds one; devices fetch it after t
 1. Two minutes after boot, and then every three hours, the device asks the registry for a newer image of its update channel (below). The check transfers a few kilobytes.
 2. A newer image is downloaded in the background and staged with `bootc upgrade`.
 3. The user sees the notification "Update bereit – bitte neu starten" ("Update ready – please restart").
-4. The next restart boots the new version. The device never restarts by itself.
+4. The next restart boots the new version. The device never restarts because of an update.
 
 The previous version stays on the disk and can be chosen in the boot menu. bootc's own timer, which would restart the machine automatically, is disabled.
 
