@@ -1907,6 +1907,38 @@ pre.code {
 .setup p { color: var(--muted); font-size: 0.98rem; }
 .setup .button { padding: 0.6rem 1.1rem; font-size: 0.95rem; }
 
+/* What is being developed: Guppy, Goldfish for Android tablets */
+.soon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.5rem 3rem;
+  align-items: center;
+  padding: 2.5rem 3rem;
+  border-radius: var(--radius);
+  background: var(--navy);
+  color: var(--light);
+  box-shadow: var(--shadow);
+}
+.soon h2 { color: inherit; margin: 0.6rem 0 0.5rem; }
+.soon p { max-width: 44em; }
+.soon .small { color: #c3cbdc; }
+.soon-label {
+  display: inline-block;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--navy);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+@media (prefers-color-scheme: dark) {
+  .soon { background: var(--surface); }
+}
+@media (max-width: 48rem) {
+  .soon { grid-template-columns: 1fr; padding: 1.75rem 1.5rem; }
+  .soon img { width: 6rem; height: 6rem; }
+}
+
 /* School server */
 .server-shots {
   display: grid;
