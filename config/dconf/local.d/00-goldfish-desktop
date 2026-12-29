@@ -92,11 +92,12 @@ tap-to-click=true
 [org/gnome/shell]
 # The taskbar (Dash to Panel), the start menu (ArcMenu), Tiling Assistant
 # (windows snap to halves and quarters of the screen) and Goldfish's
-# goldfish-desktop-start (the session starts on the desktop). Locked for the
+# goldfish-desktop-start (the session starts on the desktop) and goldfish-day
+# (covers the session of an earlier day after waking up). Locked for the
 # shared account (schule.d/locks/), so that they cannot be switched off;
 # user-installed extensions are not allowed. The shared account gets the
 # list of its device's layout (layouts/taskbar or layouts/dock).
-enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io']
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io', 'goldfish-day@wi-wissen.github.io']
 disabled-extensions=@as []
 disable-user-extensions=false
 allow-extension-installation=false

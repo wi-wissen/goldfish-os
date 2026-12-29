@@ -1,0 +1,7 @@
+{
+  "uuid": "goldfish-day@wi-wissen.github.io",
+  "name": "Goldfish OS: no session of an earlier day",
+  "description": "If switched on in Device setup: covers the screen while the device sleeps. After waking up on another day the cover stays until the restart, so nobody sees the session of the day before.",
+  "shell-version": ["51"],
+  "url": "https://github.com/wi-wissen/goldfish-os"
+}

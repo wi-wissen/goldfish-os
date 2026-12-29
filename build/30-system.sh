@@ -86,7 +86,7 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
     /usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish/goldfish_hosts.py \
     /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py \
     /usr/libexec/goldfish/goldfish-update-channel /usr/libexec/goldfish/goldfish-account-db \
-    /usr/lib/goldfish/goldfish_appearance.py
+    /usr/lib/goldfish/goldfish_appearance.py /usr/libexec/goldfish/goldfish-day /usr/lib/goldfish/goldfish_day.py
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
 systemctl enable \
@@ -98,6 +98,8 @@ systemctl enable \
     goldfish-wallpaper.service \
     goldfish-update-check.timer \
     goldfish-update.timer \
+    goldfish-day.timer \
+    goldfish-day-sleep.service \
     goldfish-check-now.socket \
     goldfish-account-db.socket
 

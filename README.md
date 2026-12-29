@@ -118,6 +118,15 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   folder, and what it changed elsewhere (Wi-Fi networks it joined, paired Bluetooth
   devices, the power mode, print jobs still waiting, radios switched off) is put back.
   Files that must be kept belong on a USB stick or in the school's cloud.
+- **No session of the day before** (optional, off by default; for the school on the school
+  server or in `desktop.json`, for one device in *Device setup*, *Für einen neuen Tag neu
+  starten*). A device that was used and not switched off restarts
+  after midnight, once nobody has touched it for 30 minutes; a laptop that slept over
+  night restarts when it wakes up, behind a cover, so that nobody sees the session of the
+  day before. **What was saved only on the device, and unsaved work, is gone in the
+  morning,** as after every start. An unused device, one with an update running and one
+  where `admin` is signed in do not restart. The rest is in
+  [The day of the session](#the-day-of-the-session).
 - **Updates come by themselves.** A few minutes after boot each device checks whether a
   newer version exists. The download then waits a random time of up to 30 minutes
   (`UPDATE_RANDOM_DELAY` in `config/school.env`), so that a classroom switched on in
@@ -126,7 +135,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   them forever: from the third start on which an update was found but not downloaded
   (or the app update is more than a day old), it downloads right after boot. A
   downloaded system update becomes active at the next restart; the device never
-  restarts by itself, and the previous version stays in the boot menu.
+  restarts because of an update, and the previous version stays in the boot menu.
 - **Check for updates now.** *Device Info* (*Geräteinfo*, in the start menu, for both
   accounts) shows the device name, the running version and a waiting update. Its
   button *Check for updates now* (*Jetzt nach Updates suchen*) starts the system and
@@ -745,6 +754,9 @@ Not tested yet, on real computers (the checks before version 1.0):
 - Secure Boot on real firmware;
 - installing to an eMMC disk;
 - the laptop lid on the charger and on battery;
+- with *Restart for a new day* on: a laptop that slept over night: nothing of the old session is seen when it wakes up,
+  also with a second screen, and it restarts; after a short sleep the work is there again;
+- a film or a lesson on the projector past midnight is not cut off;
 - printers and projectors (HDMI, Network Displays);
 - opening the boot menu on real firmware.
 
@@ -829,6 +841,39 @@ The version, the build date and the Git commit are recorded
   `GOLDFISH_BUILD_DATE` and `GOLDFISH_GIT_COMMIT`, and
 - in the image labels `org.opencontainers.image.version`, `.created` and `.revision`.
 
+## The day of the session
+
+`schule` is reset at every boot and only there. With `"daily_restart": "on"`
+a device that goes on with a session of an earlier day therefore restarts. The school sets it
+in [desktop.json](#desktopjson), which the school server hands out (*Device setup*, page
+*Server*, *Geräte für einen neuen Tag neu starten*); a device can have its own value in
+[device.json](#devicejson) (page *Gerät*). It is off by default: a device may be left on over
+night on purpose, to finish some work. The school server itself follows only its own value.
+Devices with a system that does not know the setting yet refuse the server's `desktop.json`
+until they have updated. `goldfish-day` looks every five minutes and after waking up;
+`sudo /usr/libexec/goldfish/goldfish-day --show` says what it knows and would do.
+
+- **Which day.** The day of the last start, counted back from now by the time really
+  passed (`CLOCK_BOOTTIME`, which goes on during sleep). A clock that is set right while
+  the device runs therefore changes nothing. As long as the network has not confirmed the
+  clock since the start, 12 hours must really have passed as well.
+- **Who is there.** Nobody, after 30 minutes without a key or the pointer. A program that
+  keeps the screen on (a film, a presentation) or wants no restart (Files while it copies)
+  holds it back until four hours without input. A closed lid counts at once, unless
+  another screen is connected. The restarts are spread over the first 30 minutes after
+  midnight.
+- **Never** while an update, the installation of the apps or the first set-up runs, or
+  while somebody else than `schule` is signed in, and not on a device that nobody has used
+  since its start.
+- **After a night asleep** the cover, a plain surface without a text, drawn before the device sleeps, stays until the
+  restart; on the same day it goes at once. If the service or the extension fails, the
+  session is shown: an error must not cost anybody's work of today.
+- **Teacher PCs** follow the same rules: they use the same account.
+
+The VM test (`.github/test-vm/day-test.sh`) sleeps for real (S3) and passes midnight. It
+has no lid and no second screen, and does not wake up from the lighter sleep `s2idle` that
+many laptops use; these are on the test plan, "At school".
+
 ## The login screen
 
 - **At the start** the shared account `schule` logs in automatically. Per device,
@@ -873,13 +918,14 @@ The version, the build date and the Git commit are recorded
 | --- | --- |
 | Shared account `schule`: logs in automatically (or by a click on the login screen, see [The login screen](#the-login-screen)), no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf`, `/etc/security/sepermit.conf` (`build/30-system.sh`) |
 | Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
+| No session of an earlier day, if `daily_restart` is on: restart after midnight or after waking up, the cover while the device sleeps ([The day of the session](#the-day-of-the-session)) | `goldfish-day` (`goldfish-day.timer`, `goldfish-day-sleep.service`), rules in `/usr/lib/goldfish/goldfish_day.py`, GNOME Shell extension `goldfish-day@wi-wissen.github.io` |
 | Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `schule`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
 | If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
 | What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
 | Account of `schule` restored at every boot: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
 | Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, desktop layout, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
-| Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts by itself. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
+| Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts because of it. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
 | Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `schule` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
 | Taskbar (Dash to Panel, Fedora RPM; app icons 32 px with a small dot when running and a rounded highlight when focused; the windows of an app share one icon, with window previews on hover) and start menu on the Super key and on the start button, which shows GNOME's symbol for all apps (ArcMenu, pinned release from extensions.gnome.org); the session starts on the desktop, never in GNOME's overview (ArcMenu's `hide-overview-on-startup`, which since GNOME 50 misses when the extensions are enabled after the startup completes, so Goldfish's own extension `goldfish-desktop-start` closes the overview once per login in that case); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home`, `system/usr/share/gnome-shell/extensions/goldfish-desktop-start@wi-wissen.github.io/` |
 | Two desktop layouts for `schule`, chosen per device with `layout` in `desktop.json` (default `taskbar`) or on the page *Desktop* of Device setup (*Anordnung*), from the next start: **Taskbar** (*Taskleiste*: Dash to Panel and ArcMenu as above, window buttons on the right) and **Dock** (GNOME's top bar; Dash to Dock, Fedora RPM, always visible at the bottom and centred, with a static blur of the wallpaper behind it and behind the top bar (Blur my Shell, Fedora RPM; the top bar turns black when a window touches it, nothing else is blurred), with the taskbar's pinned apps, a dot under running apps, the button for all apps at the left end, the trash and mounted removable drives at the right end after the separator; window buttons on the left; natural scrolling for mouse and touchpad). No hot corner in either, and one fixed workspace (no virtual desktops; `schule` cannot add one). Several monitors: the taskbar on every monitor with start button and clock, each showing all apps (as Windows 11 by default); one dock on the primary monitor, GNOME's top bar there only (as GNOME). In both: Alt+Tab goes through the windows with a preview of each, Super+Tab through the apps; Tiling Assistant (Ubuntu's maintained extension, Fedora RPM; windows snap to halves and quarters; the popup that offers a second window only in the taskbar) and GNOME Sushi (space bar in Files shows a preview). The layouts are `config/dconf/layouts/taskbar` and `dock` (the keys that differ; the build appends the extensions of the optional parts, My files and the classroom management, to both); `goldfish-apply-setup --boot` writes the device's into the dconf database `goldfish-layout`, which `schule`'s profile reads after the locking database `schule`. A person with a personal drive can choose their own in *Darstellung* (*Anordnung*), kept in `.goldfish.json`: it is switched in the running session into the database `goldfish-account` (in two steps, the old layout's extensions off, then the new one's on, under a still picture of the screen that fades out; `goldfish-desktop-start`), and the device's layout returns at the sign-out. `admin` always has the taskbar | `build/88-layouts.sh`, `config/dconf/layouts/`, `goldfish-apply-setup`, `system/usr/lib/goldfish/goldfish_appearance.py` |
@@ -934,7 +980,7 @@ virtual machine and checks this behaviour; its screenshots are attached to the r
 The school server has a fast test without an image build,
 [`test-server`](.github/workflows/test-server.yml): it lays the branch's `system/` and
 `server/` over the published image in one derived layer and runs a test script of
-`.github/test-vm/` (default `server-test.sh`, the same as the `server` job of `test-vm`).
+`.github/test-vm/` (empty for all jobs, the same as the school server jobs of `test-vm`; `server-test.sh` runs the server test in one piece).
 
 **Settings from the school server** (optional, [`server/`](server/)). With *Einstellungen
 verteilen* switched on (*Device setup* → *Server* on the school server), the school
@@ -1068,6 +1114,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
+| `daily_restart` | text | whether the device restarts for a new day: `"on"`, `"off"`, or `"school"` for what [desktop.json](#desktopjson) says (*Für einen neuen Tag neu starten* in Device setup; see [The day of the session](#the-day-of-the-session)) | `"school"` |
 | `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"`; from the stick of a pre-release `"testing"` |
 
 <!-- example: device.json -->
@@ -1173,6 +1220,7 @@ For schools, explained step by step: [goldfish-os.de/config/desktop/](https://go
 | `appearance.style` | text | `"light"` or `"dark"` | `"light"` |
 | `appearance.accent` | text | `"blue"`, `"teal"`, `"green"`, `"yellow"`, `"orange"`, `"red"`, `"pink"`, `"purple"` or `"slate"` | `"blue"` |
 | `appearance.wallpaper` | text | a picture of the selection in the image: its file name in `config/wallpapers/` without `.jpg` | the image's wallpaper |
+| `daily_restart` | text | `"on"` or `"off"`: the devices restart for a new day; `daily_restart` of [device.json](#devicejson) wins (see [The day of the session](#the-day-of-the-session)) | `"off"` |
 
 The pointer speeds, style and accent colour apply to the shared account from its next login,
 the layout from the next start. `appearance` is the device's default for the choices of
@@ -1421,6 +1469,25 @@ signed commit. Without a cache, or when the cache cannot give a file, the device
 downloads it from the publisher as before. So with a cache, the hosts of the extra data
 (`github.com`, `release-assets.githubusercontent.com`) must be let through
 by the web filter for the cache device.
+
+#### Apps for Android tablets
+
+Schools with tablets run [Guppy](https://github.com/wi-wissen/guppy), "Goldfish for Android
+tablets", on them. The school server and the caches serve them too; the design is in
+[docs/ANDROID-APPS.md](docs/ANDROID-APPS.md).
+
+- **Cache:** the tablets' apps from F-Droid, from the fixed addresses of `android.json` and
+  Guppy's own updates are loaded from the internet once. Nothing has to be set up. Only
+  addresses the school's lists name are loaded, and a tablet checks package name and signer
+  as if it had loaded the app itself. The web filter must let the cache through to
+  `f-droid.org`, `guppy.wi7.net`, `github.com`, `release-assets.githubusercontent.com`
+  and the fixed addresses.
+- **Apps and kiosk:** with *Einstellungen verteilen* switched on, the tablets get
+  `android.json` from the page *Tablets* of the app *Schulserver*, one file for the whole
+  school.
+- **Own apps:** an APK the school may distribute itself is uploaded on the same page. The
+  page offers to take it into the list with its signer; a later version must have the same.
+  The backup holds the lists, not these APKs.
 
 ## Secrets on the disk
 

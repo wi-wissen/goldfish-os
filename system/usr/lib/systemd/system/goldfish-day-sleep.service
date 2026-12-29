@@ -1,0 +1,20 @@
+# Before the device sleeps: notes whether it was used and whether its clock is
+# confirmed. After it has woken up: restarts it if the session is of an
+# earlier day. The unit is started with sleep.target and stopped when the
+# target ends, that is after waking up (systemd.special(7)).
+[Unit]
+Description=Restart the device after waking up if its session is of an earlier day
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# "-": an error here keeps no device from sleeping.
+ExecStart=-/usr/libexec/goldfish/goldfish-day
+ExecStop=/usr/libexec/goldfish/goldfish-day --woke
+TimeoutStartSec=10s
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=sleep.target

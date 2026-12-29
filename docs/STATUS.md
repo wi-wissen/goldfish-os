@@ -19,6 +19,14 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   The lists of its categories and its releases live there. Not in a stable release yet.
 - Also after v3.0: Marmota Office (the maintainer's own project, from FlatPark) replaces
   LibreOffice. Not in a stable release yet.
+- Also after v3.0: Android tablets of the project Guppy (`wi-wissen/guppy`) in *Klassenraum*
+  and on the page *Tablets* of the app *Schulserver* (`docs/ANDROID-APPS.md`). A technical
+  preview: tested in emulators only, never on a real tablet. The start page of the website announces it in a
+  plain tile with Guppy's logo below the download, without pictures of it.
+- Also after v3.0: the switch *Für einen neuen Tag neu starten* (`daily_restart`, off by
+  default, set for the school on the school server and per device): the device does not go on with the session of an earlier day (README, "The day
+  of the session"). Not tested on a real laptop; this must happen before a stable
+  release (`docs/SPEC.md`, "At school").
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels

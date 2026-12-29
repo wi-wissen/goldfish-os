@@ -14,8 +14,11 @@ does the rest (.github/test-vm/server-accounts-test.sh).
 import json
 import os
 import shutil
+import socket
+import stat
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -305,6 +308,37 @@ class Import(Base):
                      "id;vorname;nachname;rolle\n1;A;B;Admin\n1;C;D;Admin\n"):
             with self.assertRaises(ga.AccountError):
                 ga.parse_csv(text)
+
+
+class AdminSocket(Base):
+    """The socket for the admin's commands is made while other threads of the server work."""
+
+    def test_it_is_private_and_changes_nothing_for_the_other_threads(self):
+        path, bound, go_on = self.dir + "/run/admin.sock", threading.Event(), threading.Event()
+
+        class Slow(socket.socket):
+            def bind(self, address):
+                super().bind(address)
+                bound.set()
+                go_on.wait(10)
+
+        self.addCleanup(go_on.set)
+        self.addCleanup(os.umask, os.umask(0o022))
+        with mock.patch.object(gsa, "ADMIN_SOCKET", path), mock.patch.object(gsa.socket, "socket", Slow):
+            threading.Thread(target=self.service.serve_admin, daemon=True).start()
+            self.assertTrue(bound.wait(10))
+            os.makedirs(self.dir + "/cache", mode=0o755)  # as another thread does it just then
+            self.assertEqual(stat.S_IMODE(os.stat(self.dir + "/cache").st_mode), 0o755)
+            self.assertFalse(os.path.exists(path) and os.stat(path).st_mode & 0o077)
+            go_on.set()
+            for _ in range(1000):
+                if os.path.exists(path) and os.listdir(self.dir + "/run") == ["admin.sock"]:
+                    break
+                threading.Event().wait(0.01)
+        self.assertEqual(os.listdir(self.dir + "/run"), ["admin.sock"])
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.connect(path)
 
 
 class SambaConfig(Base):

@@ -468,7 +468,7 @@ var GoldfishCore = (function () {
   };
 
   function checkDevice(c, obj) {
-    c.keys([], obj, ["version", "room", "number", "role", "login", "cache", "server", "updates"], ["room", "number"]);
+    c.keys([], obj, ["version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"], ["room", "number"]);
     ["cache", "server"].forEach(function (key) {
       if (obj.has(key)) c.isType([key], obj.get(key), "bool");
     });
@@ -481,6 +481,11 @@ var GoldfishCore = (function () {
     if (login !== null && LOGINS.indexOf(login) < 0) {
       c.add(["login"], '"login" is "automatic" or "screen", not "' + login + '".',
         '"login" ist "automatic" oder "screen", nicht "' + login + '".');
+    }
+    var daily = c.text([], obj, "daily_restart");
+    if (daily !== null && ["school", "on", "off"].indexOf(daily) < 0) {
+      c.add(["daily_restart"], '"daily_restart" is "school", "on" or "off", not "' + daily + '".',
+        '"daily_restart" ist "school", "on" oder "off", nicht "' + daily + '".');
     }
     var updates = c.text([], obj, "updates");
     if (updates !== null && UPDATE_CHANNELS.indexOf(updates) < 0 && !matches(UPDATE_VERSION, updates)) {
@@ -744,7 +749,7 @@ var GoldfishCore = (function () {
   }
 
   function checkDesktop(c, obj) {
-    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance"]);
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"]);
     if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
       obj.get("bookmarks").forEach(function (mark, index) {
         var path = ["bookmarks", index];
@@ -779,6 +784,11 @@ var GoldfishCore = (function () {
     if (layout !== null && LAYOUTS.indexOf(layout) < 0) {
       c.add(["layout"], '"layout" is "taskbar" or "dock", not "' + layout + '".',
         '"layout" ist "taskbar" oder "dock", nicht "' + layout + '".');
+    }
+    var daily = c.text([], obj, "daily_restart");
+    if (daily !== null && daily !== "on" && daily !== "off") {
+      c.add(["daily_restart"], '"daily_restart" is "on" or "off", not "' + daily + '".',
+        '"daily_restart" ist "on" oder "off", nicht "' + daily + '".');
     }
     if (obj.has("appearance") && c.isType(["appearance"], obj.get("appearance"), "dict")) {
       var look = obj.get("appearance");

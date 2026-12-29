@@ -1,0 +1,162 @@
+#!/usr/bin/python3
+"""Restarts the device when it goes on with a session of an earlier day
+(rules: /usr/lib/goldfish/goldfish_day.py). The restart resets the shared
+account, as every start does, and activates a waiting update. Only where
+"daily_restart" is "on": the school's value in desktop.json (which the school
+server hands out), or the device's own in device.json.
+
+    goldfish-day          every five minutes (goldfish-day.timer) and right
+                          before the device sleeps
+    goldfish-day --woke   right after it has woken up (goldfish-day-sleep.service);
+                          the extension goldfish-day covers the screen meanwhile
+    goldfish-day --show   only says what it would do
+
+Whatever cannot be found out counts so that the device is NOT restarted: an
+error here must never cost anybody's work. What the extension needs is in
+/run/goldfish/day.json: "used" and "clock", once true for the whole boot, and
+"wanted".
+"""
+
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import time
+import uuid
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
+import goldfish_day as rules  # noqa: E402
+
+USER = "schule"
+STATE = "/run/goldfish/day.json"
+BUSY_UNITS = {
+    "goldfish-update.service": "an update",
+    "goldfish-apps.service": "the installation of the apps",
+    "goldfish-apps-update.service": "an update of the apps",
+    "goldfish-firstboot-setup.service": "the first set-up",
+}
+# GNOME Shell counts the time without input from its own start on, give or
+# take these seconds. Whoever touched the device later has used it.
+START_SECONDS = 15
+
+
+def run(*command):
+    """The output of COMMAND, "" if it fails or takes too long."""
+    try:
+        done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5, check=True)
+        return done.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def logind(name):
+    return run("busctl", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1",
+               "org.freedesktop.login1.Manager", name)
+
+
+def ask_session(name, path, interface, method, *arguments):
+    """The single value a method on the session bus of USER answers, or None."""
+    answer = run("busctl", "--user", f"--machine={USER}@.host", "--json=short", "--timeout=3", "call",
+                 name, path, interface, method, *arguments)
+    try:
+        return json.loads(answer)["data"][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+def sessions():
+    """The sessions of people (not the login screen) that are not ending, or
+    None if logind does not say it."""
+    found = []
+    # There is always one: of schule, or of the login screen.
+    lines = run("loginctl", "list-sessions", "--no-legend").splitlines()
+    for line in lines:
+        shown = run("loginctl", "show-session", line.split()[0], "-p", "Class", "-p", "Name", "-p", "State")
+        session = dict(entry.split("=", 1) for entry in shown.splitlines() if "=" in entry)
+        if "Class" not in session:
+            continue    # it has just ended
+        if session["Class"] == "user" and session.get("State") != "closing":
+            found.append(session)
+    return found if lines else None
+
+
+def shell_seconds():
+    """How long GNOME Shell of USER has been running. A sleep before its
+    start would be counted too little, never one after it."""
+    pid = run("pgrep", "--oldest", "--uid", USER, "--exact", "gnome-shell")
+    with open(f"/proc/{pid}/stat", encoding="utf-8") as file:
+        started = int(file.read().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
+    return time.monotonic() - started
+
+
+def clock_confirmed():
+    """Whether the kernel's clock is kept by the network time service."""
+    timex = (ctypes.c_long * 64)()    # struct timex with modes = 0: only read
+    return ctypes.CDLL(None, use_errno=True).adjtimex(timex) not in (-1, 5)    # 5: TIME_ERROR, not synchronised
+
+
+def look(woke):
+    """The Device, and the state for the extension."""
+    try:
+        with open(STATE, encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        state = {}
+    people = sessions()
+    unknown, people = people is None, people or []
+    own = [session for session in people if session.get("Name") == USER]
+    idle, kept = None, False
+    if own and not woke:
+        milliseconds = ask_session("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
+                                   "org.gnome.Mutter.IdleMonitor", "GetIdletime")
+        idle = milliseconds / 1000 if isinstance(milliseconds, int) else 0
+        # 1: signing out, 4: sleeping, 8: the screen going dark.
+        inhibited = ask_session("org.gnome.SessionManager", "/org/gnome/SessionManager",
+                                "org.gnome.SessionManager", "IsInhibited", "u", "13")
+        kept = inhibited is not False
+        try:
+            state["used"] = state.get("used") is True or (milliseconds is not None and shell_seconds() - idle > START_SECONDS)
+        except (OSError, ValueError, IndexError):
+            pass
+    blocked = logind("BlockInhibited")
+    kept = kept or any(what in blocked for what in ("shutdown", "sleep", "idle"))
+    state["clock"] = state.get("clock") is True or clock_confirmed()
+    busy = next((name for unit, name in BUSY_UNITS.items()
+                 if run("systemctl", "show", "--value", "--property=ActiveState", unit) in ("activating", "")), "")
+    with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as file:
+        spread = uuid.UUID(file.read().strip()).int % 1000 / 1000
+    device = rules.Device(
+        now=time.time(), uptime=time.clock_gettime(time.CLOCK_BOOTTIME), clock=state["clock"],
+        wanted=config.device_daily_restart(), used=state.get("used") is True,
+        woke=woke, busy=busy, other=unknown or any(session.get("Name") != USER for session in people), idle=idle, kept=kept,
+        closed=logind("LidClosed") == "b true" and logind("Docked") == "b false", spread=spread)
+    return device, state
+
+
+def main():
+    arguments = sys.argv[1:]
+    if arguments not in ([], ["--woke"], ["--show"]):
+        sys.exit("Usage: goldfish-day [--woke | --show]")
+    device, state = look(arguments == ["--woke"])
+    reason = rules.reason_to_wait(device)
+    if arguments == ["--show"]:
+        print(device)
+        print(f"no restart: {reason}" if reason else "restart")
+        return
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(f"{STATE}.new", "w", encoding="utf-8") as file:
+        json.dump({"used": state.get("used") is True, "clock": state["clock"], "wanted": device.wanted}, file)
+        os.fchmod(file.fileno(), 0o644)
+    os.replace(f"{STATE}.new", STATE)
+    # Only what is worth reading: not "started today" every five minutes.
+    if device.wanted and (rules.is_old(device.now, device.uptime, device.clock) and device.used or device.woke):
+        print(f"No restart: {reason}." if reason else "The session is of an earlier day: restarting.", flush=True)
+    if not reason:
+        # Programs that want no restart had their time (IDLE_LIMIT_SECONDS).
+        subprocess.run(["systemctl", "reboot", "--check-inhibitors=no"], check=True)
+
+
+if __name__ == "__main__":
+    main()

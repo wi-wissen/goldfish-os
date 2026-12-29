@@ -268,6 +268,9 @@ source "$src/classroom/tests/layout-checks.sh"
 
 # shellcheck source=sidebar-checks.sh
 source "$src/classroom/tests/sidebar-checks.sh"
+
+# shellcheck source=tablet-checks.sh
+source "$src/classroom/tests/tablet-checks.sh"
 # The drive lock against a real SMB server.
 # shellcheck source=netdrives-smb-checks.sh
 source "$src/classroom/tests/netdrives-smb-checks.sh"
