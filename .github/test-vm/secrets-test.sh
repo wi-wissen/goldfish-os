@@ -113,18 +113,18 @@ wait_for_ssh() {
     tail -n 50 "$artifacts/serial-$1.log" || true
     fail "the $1 VM did not come up over SSH within 10 minutes"
 }
-wait_for_desktop() {
-    local deadline=$((SECONDS + 300)) session
+wait_for_desktop() { # VM [ACCOUNT]
+    local deadline=$((SECONDS + 300)) session account=${2:-guest}
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"${account}\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u guest -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u "$account" -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
-    fail "guest did not reach a graphical session on the $1 VM within 5 minutes"
+    fail "${account} did not reach a graphical session on the $1 VM within 5 minutes"
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
@@ -558,7 +558,8 @@ update_to() { # IMAGE in the runner's storage: becomes :latest, the device stage
 log "starting r12-03 with ${old_image}"
 start_vm old
 wait_for_ssh old
-wait_for_desktop old
+# The shared account is "schule" in images before 2027; the update renames it.
+wait_for_desktop old "$(vm_ssh old "id -un 1000")"
 old_version=$(version_of old)
 plain_wifi=/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
 if [ "$old_has_feature" = no ]; then
