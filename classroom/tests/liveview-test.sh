@@ -7,6 +7,11 @@ echo "== large view: RFB server and client"
 python3 "$src/classroom/tests/rfb-test.py" > "$out/rfb-test.txt" 2>&1 || true
 cat "$out/rfb-test.txt"
 grep -q "^FAIL" "$out/rfb-test.txt" && failed=1
+if python3 "$src/classroom/tests/pictures-test.py" > "$out/pictures-test.txt" 2>&1; then
+    grep "^PASS" "$out/pictures-test.txt"
+else
+    cat "$out/pictures-test.txt"; fail "pictures-test.py ($out/pictures-test.txt)"
+fi
 grep -q "^PASS" "$out/rfb-test.txt" || fail "rfb-test.py did not run ($out/rfb-test.txt)"
 
 rfbprobe() { python3 "$src/classroom/tests/rfb-probe.py" "$@"; }

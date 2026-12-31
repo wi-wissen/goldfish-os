@@ -21,6 +21,7 @@ the large view's own SSH connection: after its first line it carries RFB.
 import json
 import os
 import re
+import struct
 
 # --- Paths -----------------------------------------------------------------------
 
@@ -260,10 +261,45 @@ def kiosk_minutes(value):
 
 MAX_HEADER = 64 * 1024
 MAX_PAYLOAD = 8 * 1024 * 1024
+# How deep a header may be nested (objects and lists); ours need 4.
+MAX_DEPTH = 16
+# A picture for the overview (the devices send 480 pixels width).
+MAX_THUMB_SIDE, MAX_THUMB_BYTES = 2048, 1024 * 1024
 
 
 class ProtocolError(Exception):
     pass
+
+
+def _depth_ok(value, left=MAX_DEPTH):
+    if not isinstance(value, (dict, list)):
+        return True
+    return left > 0 and all(_depth_ok(v, left - 1) for v in (value.values() if isinstance(value, dict) else value))
+
+
+def webp_size(data):
+    """(width, height) in the header of a WebP picture; None if DATA is
+    anything else or an animation."""
+    if len(data) < 30 or data[:4] != b"RIFF" or data[8:12] != b"WEBP" \
+            or struct.unpack("<I", data[4:8])[0] + 8 > len(data):
+        return None
+    kind = data[12:16]
+    if kind == b"VP8 " and not data[20] & 1 and data[23:26] == b"\x9d\x01\x2a":
+        width, height = struct.unpack("<HH", data[26:30])
+        return width & 0x3fff, height & 0x3fff
+    if kind == b"VP8L" and data[20] == 0x2f:
+        bits = struct.unpack("<I", data[21:25])[0]
+        return (bits & 0x3fff) + 1, (bits >> 14 & 0x3fff) + 1
+    if kind == b"VP8X" and not data[20] & 0x02:
+        return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+    return None
+
+
+def thumb_ok(payload):
+    """Whether a device's overview picture may go to the picture loader: only
+    WebP, and no larger than MAX_THUMB_SIDE and MAX_THUMB_BYTES."""
+    size = webp_size(payload) if len(payload) <= MAX_THUMB_BYTES else None
+    return size is not None and 0 < size[0] <= MAX_THUMB_SIDE and 0 < size[1] <= MAX_THUMB_SIDE
 
 
 def encode(header, payload=None):
@@ -289,17 +325,21 @@ class Reader:
         while True:
             if self.header is None:
                 end = self.buffer.find(b"\n")
+                if (len(self.buffer) if end < 0 else end) > MAX_HEADER:
+                    raise ProtocolError("header too long")
                 if end < 0:
-                    if len(self.buffer) > MAX_HEADER:
-                        raise ProtocolError("header too long")
                     break
                 try:
                     header = json.loads(bytes(self.buffer[:end]))
                 except ValueError as error:
                     raise ProtocolError(f"not JSON: {error}") from None
+                except RecursionError:
+                    raise ProtocolError("header nested too deeply") from None
                 del self.buffer[:end + 1]
                 if not isinstance(header, dict):
                     raise ProtocolError("header is not an object")
+                if not _depth_ok(header):
+                    raise ProtocolError("header nested too deeply")
                 size = header.get("size")
                 if size is None:
                     messages.append((header, None))

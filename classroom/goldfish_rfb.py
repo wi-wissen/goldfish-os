@@ -37,6 +37,8 @@ QUALITY_LEVELS = range(-32, -22)     # JPEG quality level 0..9
 TILE = 64
 MAX_TIGHT_WIDTH = 2048
 MAX_CUT_TEXT = 1 << 20
+# The largest screen the client takes: 8K with room for the Dock beside it.
+MAX_SIDE, MAX_PIXELS = 16384, 8192 * 4608
 PALETTE_MAX = 256
 # The server's pixel format: BGRx in memory.
 PIXEL_FORMAT = struct.pack(">BBBBHHHBBB3x", 32, 24, 0, 1, 255, 255, 255, 16, 8, 0)
@@ -103,6 +105,30 @@ def rgb_to_bgrx(data):
     out[2::4] = data[0::3]
     out[3::4] = b"\xff" * n
     return out
+
+
+def jpeg_size(data):
+    """(width, height) in the header of a JPEG with 8 bits per colour; None if
+    DATA is anything else. The client looks at this before a decoder gets the
+    data of another device."""
+    if data[:3] != b"\xff\xd8\xff":
+        return None
+    at = 2
+    while at + 4 <= len(data) and data[at] == 0xff:
+        marker = data[at + 1]
+        if marker == 0xff:              # fill byte
+            at += 1
+            continue
+        if marker in (0xc0, 0xc1, 0xc2):    # start of frame: baseline, extended, progressive
+            head = data[at + 4:at + 9]
+            if len(head) < 5 or head[0] != 8:
+                return None
+            height, width = struct.unpack(">HH", head[1:])
+            return width, height
+        if not (0xe0 <= marker <= 0xef or marker in (0xc4, 0xdb, 0xdd, 0xfe)):
+            return None                 # only application data, tables and comments come before it
+        at += 2 + struct.unpack(">H", data[at + 2:at + 4])[0]
+    return None
 
 
 _zeros = {}
@@ -583,6 +609,8 @@ class Client(_Parser):
         count = (yield 1)[0]
         if count == 0:
             length = struct.unpack(">I", (yield 4))[0]
+            if length > MAX_CUT_TEXT:
+                raise ProtocolError("refused")
             raise ProtocolError("refused: " + (yield length).decode(errors="replace"))
         if 1 not in (yield count):
             raise ProtocolError("the server wants a password")
@@ -594,6 +622,8 @@ class Client(_Parser):
         if (yield 16) != PIXEL_FORMAT:
             raise ProtocolError("unexpected pixel format")
         length = struct.unpack(">I", (yield 4))[0]
+        if length > MAX_CUT_TEXT:
+            raise ProtocolError("name too long")
         self.name = (yield length).decode(errors="replace") if length else ""
         self._resize(width, height)
         self.write(struct.pack(f">BxH{len(self.encodings)}i", 2, len(self.encodings), *self.encodings))
@@ -658,7 +688,12 @@ class Client(_Parser):
             return rgb_to_bgrx((yield 3) * (w * h))
         if method == 0x9:
             data = yield (yield from self._length())
-            rgb, jw, jh = self.decode_jpeg(data)
+            if jpeg_size(data) != (w, h):
+                raise ProtocolError("not a JPEG of the right size")
+            try:
+                rgb, jw, jh = self.decode_jpeg(data)
+            except Exception as error:  # noqa: BLE001 - whatever the caller's decoder raises
+                raise ProtocolError(f"unreadable JPEG: {error}") from None
             if (jw, jh) != (w, h) or len(rgb) != w * h * 3:
                 raise ProtocolError("JPEG of the wrong size")
             return rgb_to_bgrx(rgb)
@@ -691,12 +726,17 @@ class Client(_Parser):
         compressed = yield (yield from self._length())
         if self.streams[stream] is None:
             self.streams[stream] = zlib.decompressobj()
-        data = self.streams[stream].decompress(compressed, size)
+        try:
+            data = self.streams[stream].decompress(compressed, size)
+        except zlib.error as error:
+            raise ProtocolError(f"zlib data: {error}") from None
         if len(data) != size:
             raise ProtocolError("zlib data of the wrong size")
         return data
 
     def _resize(self, width, height):
+        if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE and width * height <= MAX_PIXELS):
+            raise ProtocolError(f"a picture of {width} x {height}")
         self.width, self.height = width, height
         self.framebuffer = bytearray(width * height * 4)
         self.complete = False

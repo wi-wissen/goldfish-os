@@ -82,6 +82,9 @@ output_lock = threading.Lock()
 # (goldfish_classroom_controls.py), and the keys its message may have.
 CONTROL_COMMANDS = ("power", "internet", "drives", "localsend", "storage", "media", "webfilter", "clear-sign",
                     "pictures", "show", "reset", "kiosk", "kiosk-icons")
+# What only this helper tells the app; a device that sends it is cut off.
+OWN_TYPES = ("ready", "unconfigured", "connected", "closed", "rfb", "viewclosed", "showclosed", "known", "woken",
+             "layouts", "webfilter")
 known = None   # wol.Known, in main()
 layouts = None  # layout.Store, in main()
 
@@ -143,6 +146,9 @@ class Connection:
                         emit({"type": "connected", "name": self.name})
                         announced = True
                     header["name"] = self.name
+                    # The app reads it with the same limit; written again it can be longer.
+                    if header.get("type") in OWN_TYPES or len(gc.encode(header)) > gc.MAX_HEADER:
+                        raise gc.ProtocolError("message refused")
                     if header.get("type") == "state":
                         macs = header.pop("macs", [])
                         if known is not None:

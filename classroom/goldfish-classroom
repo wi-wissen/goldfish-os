@@ -1389,6 +1389,8 @@ class ClassroomWindow(Adw.ApplicationWindow):
             self.controls.on_icon(header, payload)
             return False
         elif kind == "frame" and payload:
+            if not gc.thumb_ok(payload):
+                return False
             try:
                 texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload))
             except GLib.Error:
