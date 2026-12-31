@@ -178,6 +178,8 @@ unpair_device() {
 finish() {
     for vm in server device second fresh; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
+        # Why a connection of the test ended: sign-ins, sign-outs, the network.
+        vm_root "$vm" "journalctl -b --no-pager -o short-monotonic -u systemd-logind -u 'user@*' -u 'user-runtime-dir@*' -u sshd -u NetworkManager | tail -n 600; uptime" > "$artifacts/journal-sessions-$vm.log" 2>&1 || true
         vm_root "$vm" "cat /var/lib/goldfish-server/devices.json 2> /dev/null | jq 'map_values(del(.token_sha256))'" > "$artifacts/devices-$vm.json" 2>&1 || true
     done
     # shellcheck disable=SC2024 # sudo reads the root-owned log; the copy is the runner's
