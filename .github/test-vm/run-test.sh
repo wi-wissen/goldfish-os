@@ -3366,12 +3366,13 @@ vm_root "ip netns add gf-laptop; ip link add gf-dev type veth peer name gf-lap n
     ip addr add 10.98.0.1/24 dev gf-dev; ip link set gf-dev up
     ip -n gf-laptop addr add 10.98.0.2/24 dev gf-lap; ip -n gf-laptop link set gf-lap up; ip -n gf-laptop link set lo up
     ip -n gf-laptop route add 224.0.0.0/4 dev gf-lap"
-# What the device hears: Avahi's services and CUPS' list of printers.
+# What the device hears: Avahi's services and CUPS' list of printers, without
+# the device itself (its own classroom management, if that already runs).
 fake_printers_heard() {
     vm_root "timeout 12 avahi-browse -p _ipp._tcp > /tmp/gf-ipp & timeout 12 avahi-browse -p _goldfish-classroom._tcp > /tmp/gf-room &
         sleep 3; for kind in plain case query fragments classroom; do
             ip netns exec gf-laptop python3 -I /tmp/goldfish-mdns-printer.py \$kind; sleep 0.3; done; wait
-        { cut -d ';' -f 4 /tmp/gf-ipp /tmp/gf-room; LC_ALL=C timeout 8 lpstat -e; } | sort -u | tr '\n' ' '"
+        { cut -d ';' -f 4 /tmp/gf-ipp /tmp/gf-room; LC_ALL=C timeout 8 lpstat -e; } | grep -vxF \"\$(hostname)\" | sort -u | tr '\n' ' '"
 }
 heard=$(fake_printers_heard)
 echo "with the printers of rooms.json: ${heard}"
@@ -3389,6 +3390,7 @@ heard=$(fake_printers_heard)
 [ "$heard" = "classroom " ] || fail "with an empty list of released printers the device shows: ${heard}"
 vm_root "/usr/libexec/goldfish/goldfish-apply-setup --find-printers" | tee "$artifacts/printers-found.json"
 vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied' | grep -E 'iptables|printer' || true" | tee "$artifacts/printers-avc.txt"
+vm_root "ausearch -m avc,user_avc -ts boot -i" > "$artifacts/printers-ausearch.txt" 2>&1 || true
 [ ! -s "$artifacts/printers-avc.txt" ] || fail "SELinux denied something of the printer filter (printers-avc.txt)"
 since=$(vm_ssh date +%s)
 vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset rooms" > /dev/null
