@@ -71,6 +71,14 @@ rm -rf /usr/share/goldfish/downloads-note
 cp -r --no-preserve=all /ctx/config/downloads-note /usr/share/goldfish/downloads-note
 sed -i 's/^schule$/guest/' /etc/security/sepermit.conf
 grep -q -x guest /etc/security/sepermit.conf || echo guest >> /etc/security/sepermit.conf
+# Firefox's profile of a published image from before 2027 names its add-ons
+# and language packs below /var/home/schule: without this Firefox is English.
+# It writes addonStartup.json.lz4 again from extensions.json.
+template=/usr/share/goldfish/home-template
+if grep -rq --binary-files=without-match /var/home/schule "$template"; then
+    grep -rlZ --binary-files=without-match /var/home/schule "$template" | xargs -0 sed -i 's|/var/home/schule|/var/home/guest|g'
+    find "$template" -name addonStartup.json.lz4 -delete
+fi
 passwd_pam=/etc/pam.d/passwd
 [ -e "$passwd_pam" ] || cp /usr/lib/pam.d/passwd "$passwd_pam"
 grep -q pam_succeed_if "$passwd_pam" ||
