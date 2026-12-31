@@ -116,6 +116,10 @@ wait_for_ssh() { # SECONDS
     done
 }
 wait_for_ssh 600 || die "the VM did not come up"
+# admin's user manager stays between the test's many short sessions: it
+# ends with the last one (logind.conf.d/50-goldfish-guest.conf), and a
+# session that starts in the same moment would end with it.
+vm_root "loginctl enable-linger admin" > /dev/null 2>&1 || true
 for _ in $(seq 60); do vm_ssh pgrep -u guest -x gnome-shell > /dev/null && break; sleep 5; done
 sleep 30
 as_guest "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true

@@ -116,6 +116,10 @@ wait_for_ssh() {
     while [ $SECONDS -lt $deadline ]; do
         if vm_ssh "$1" true 2> /dev/null; then
             log "$1 VM is up"
+            # admin's user manager stays between the test's many short sessions: it
+            # ends with the last one (logind.conf.d/50-goldfish-guest.conf), and a
+            # session that starts in the same moment would end with it.
+            vm_root "$1" "loginctl enable-linger admin" > /dev/null 2>&1 || true
             return 0
         fi
         sleep 5

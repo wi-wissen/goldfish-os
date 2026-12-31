@@ -200,6 +200,10 @@ wait_for_ssh() {
         id=$(boot_id)
         if [ -n "$id" ] && [ "$id" != "$old_boot" ]; then
             log "VM is up (boot ${id})"
+            # admin's user manager stays between the test's many short sessions: it
+            # ends with the last one (logind.conf.d/50-goldfish-guest.conf), and a
+            # session that starts in the same moment would end with it.
+            vm_root "loginctl enable-linger admin" > /dev/null 2>&1 || true
             return 0
         fi
         sleep 5
