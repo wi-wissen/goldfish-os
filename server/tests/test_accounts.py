@@ -19,6 +19,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -28,6 +29,7 @@ sys.path[:0] = [os.path.join(REPO, "server")]
 import goldfish_accounts as ga  # noqa: E402
 import goldfish_server_accounts as gsa  # noqa: E402
 
+REAL_SLEEP = time.sleep
 WORDS = os.path.join(REPO, "server", "words", "nouns-de.txt")
 
 
@@ -118,7 +120,8 @@ class SignIn(Base):
         self.assertEqual((status, answer["state"]), (200, "active"))
         stored = json.dumps(self.store.data)
         self.assertNotIn("geheim-123", stored)
-        self.assertNotIn(first, stored)
+        # Only this account: the other one may have drawn the same word.
+        self.assertNotIn(first, json.dumps(self.pupil))
 
     def test_change_and_old_password(self):
         self.first_sign_in(self.pupil)
@@ -199,6 +202,55 @@ class SignIn(Base):
                                        password="geheim-123")[0], 200)
             self.call("/v1/account/signin", device="dev3", username="paula.beispiel", password="falsch")
         self.assertEqual(list(self.service.failures), [(self.pupil["id"], "dev3")])
+
+    def test_device_limit_counts_unknown_names(self):
+        self.first_sign_in(self.pupil)
+        statuses = [self.call("/v1/account/signin", username=f"niemand{i}", password="x")[0] for i in range(25)]
+        self.assertEqual(statuses, [403] * gsa.MAX_DEVICE_FAILURES + [423] * (25 - gsa.MAX_DEVICE_FAILURES))
+        status, answer = self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")
+        self.assertEqual(status, 423)
+        self.assertLessEqual(answer["seconds"], 300)
+        # Another device is not blocked, and this one no longer after five minutes.
+        self.assertEqual(self.call("/v1/account/signin", device="dev2", username="paula.beispiel",
+                                   password="geheim-123")[0], 200)
+        with mock.patch.object(gsa.time, "monotonic", return_value=gsa.time.monotonic() + 301):
+            self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 200)
+
+    def test_device_limit_with_right_ones_between(self):
+        self.first_sign_in(self.pupil)
+        for i in range(gsa.MAX_DEVICE_FAILURES):
+            self.assertEqual(self.call("/v1/account/signin", username=f"niemand{i}", password="x")[0], 403)
+            if i % 5 == 0:
+                self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel",
+                                           password="geheim-123")[0], 200)
+        self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 423)
+
+    def test_wrong_ones_hold_nobody_up(self):
+        """A right sign-in while 30 wrong ones (unknown names and wrong passwords) wait their second."""
+        self.first_sign_in(self.pupil)
+        self.first_sign_in(self.teacher, "lehrer-pass")
+        results, waited = [], []
+
+        def wait(seconds):
+            waited.append(seconds)
+            REAL_SLEEP(seconds)
+
+        def wrong(number):
+            name = "konrad.beispiel" if number % 3 == 0 else f"niemand{number}"
+            results.append(self.call("/v1/account/signin", device=f"dev{number}", username=name, password="falsch")[0])
+        with mock.patch.object(gsa.time, "sleep", wait):
+            threads = [threading.Thread(target=wrong, args=(i,)) for i in range(30)]
+            begin = gsa.time.monotonic()
+            for thread in threads:
+                thread.start()
+            status = self.call("/v1/account/signin", device="right", username="paula.beispiel",
+                               password="geheim-123")[0]
+            took = gsa.time.monotonic() - begin
+            for thread in threads:
+                thread.join()
+        self.assertEqual(status, 200)
+        self.assertLess(took, 2)
+        self.assertEqual((results, waited), ([403] * 30, [1] * 30))
 
     def test_reset_expires_at_midnight(self):
         self.first_sign_in(self.pupil)

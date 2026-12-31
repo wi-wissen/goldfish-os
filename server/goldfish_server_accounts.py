@@ -16,7 +16,10 @@ cannot read it.
          -> {"session", "state": "active"|"change", "username", "display_name",
              "role", "drives": [{"name", "share"}] (state "active" only)}
             403 wrong username or password (also an expired first password),
-            423 {"seconds"} blocked after 5 wrong attempts (for 5 minutes)
+            423 {"seconds"} blocked after 5 wrong attempts for that account on
+            this device (for 5 minutes), or after 20 on this device within 5
+            minutes, whatever the names; a wrong attempt is answered a second
+            later, without holding up the others
     POST /v1/account/password {"session", "new_password", "old_password"}
          state "change" (signed in with a first password): sets the own
          password without the old one -> {"state": "active", "drives"};
@@ -77,6 +80,7 @@ CONTAINER = "goldfish-samba"
 UNIT = "goldfish-samba.service"
 MAX_FAILURES = 5
 BLOCK_SECONDS = 300
+MAX_DEVICE_FAILURES = 20   # wrong attempts on one device within BLOCK_SECONDS, unknown names included
 TICK = 30            # seconds between checks of the free space
 SCAN_EVERY = 3600    # seconds between scans of the folders
 
@@ -200,6 +204,8 @@ class AccountService:
         self.sessions = self._load_sessions()
         # (account id, device id) -> (count, blocked until, last failure), all monotonic
         self.failures = {}
+        # device id -> times of its wrong attempts, whatever the username (monotonic)
+        self.device_failures = {}
         self.samba = Samba(self.store) if samba else None
         self.usage = self._load_usage()
         self.scanning = False
@@ -339,13 +345,27 @@ class AccountService:
 
     # Wrong passwords count per account and paired device (decided on 19 Dec 2026): a pupil
     # who types a neighbour's name wrongly blocks that name on their own device only.
+    # All wrong attempts on a device count together too, so that names cannot be tried without end.
+    # ACCOUNT: None for an unknown name.
     def _blocked(self, account, device):
-        _, until, _ = self.failures.get((account["id"], device), (0, 0, 0))
+        _, until, _ = self.failures.get((account["id"], device), (0, 0, 0)) if account else (0, 0, 0)
+        times = self.device_failures.get(device, [])
+        if len(times) >= MAX_DEVICE_FAILURES:
+            until = max(until, times[-MAX_DEVICE_FAILURES] + BLOCK_SECONDS)
         left = until - time.monotonic()
         return int(left) + 1 if left > 0 else 0
 
     def _failed(self, account, device, device_name):
         now = time.monotonic()
+        self.device_failures = {key: recent for key, times in self.device_failures.items()
+                                if (recent := [t for t in times if t + BLOCK_SECONDS > now])}
+        times = self.device_failures.setdefault(device, [])
+        times.append(now)
+        if len(times) == MAX_DEVICE_FAILURES:
+            log(f"Sign-in on {device_name} blocked after {MAX_DEVICE_FAILURES} wrong attempts "
+                f"within {BLOCK_SECONDS // 60} minutes.")
+        if account is None:
+            return
         # Entries expire: a block when it ends, a count after BLOCK_SECONDS without a failure.
         self.failures = {key: value for key, value in self.failures.items()
                          if value[1] > now or value[2] + BLOCK_SECONDS > now}
@@ -376,6 +396,13 @@ class AccountService:
         """One request of a paired device: (HTTP status, answer)."""
         if data is None:
             return 400, {"error": "bad request"}
+        status, answer = self._handle(path, data, device, device_name)
+        if answer.get("error") == "wrong":
+            # Only this request waits: the lock is free again.
+            time.sleep(1)
+        return status, answer
+
+    def _handle(self, path, data, device, device_name):
         with self.lock:
             if path == "/v1/account/signin":
                 return self.sign_in(data, device, device_name)
@@ -423,18 +450,18 @@ class AccountService:
         if not isinstance(username, str) or not isinstance(password, str) or len(password) > 1024:
             return 400, {"error": "bad request"}
         account = self.store.by_username(username)
-        if account is None:
-            time.sleep(1)
-            log(f"Sign-in on {device_name} refused: unknown username.")
-            return 403, {"error": "wrong"}
         left = self._blocked(account, device)
         if left:
-            log(f"Sign-in of {account['username']} on {device_name} refused: blocked.")
+            log(f"Sign-in of {account['username'] if account else 'an unknown username'} on {device_name} "
+                "refused: blocked.")
             return 423, {"error": "locked", "seconds": left}
+        if account is None:
+            self._failed(None, device, device_name)
+            log(f"Sign-in on {device_name} refused: unknown username.")
+            return 403, {"error": "wrong"}
         kind = self.store.check_sign_in(account, password)
         if kind is None:
             self._failed(account, device, device_name)
-            time.sleep(1)
             log(f"Sign-in of {account['username']} on {device_name} refused: wrong password.")
             left = self._blocked(account, device)
             if left:
@@ -466,7 +493,6 @@ class AccountService:
                 return 423, {"error": "locked", "seconds": left}
             if not ga.password_matches(data.get("old_password"), account.get("password_hash")):
                 self._failed(account, entry["device"], device_name)
-                time.sleep(1)
                 log(f"Password change of {account['username']} on {device_name} refused: wrong old password.")
                 return 403, {"error": "wrong"}
         self.store.set_password(account, new)

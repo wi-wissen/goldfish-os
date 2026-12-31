@@ -230,7 +230,8 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   asks for a new password of at least 8 characters, and only then Samba knows the
   account. Five wrong passwords block an account on that device for five minutes (other
   devices are not affected); a password reset by a Lehrer:in or the Admin lifts the block
-  at once and expires at midnight. *Passwort ändern* in the menu next to the
+  at once and expires at midnight. After 20 wrong attempts within five minutes, whatever
+  the names, the device itself has to wait. *Passwort ändern* in the menu next to the
   clock changes it. The own folder is the personal drive (see *Darstellung* below).
   A Lehrer:in signed in this way opens *Schulserver* in teacher mode:
   only the list of Schüler:innen and *Passwort neu setzen*, enforced by the server and
