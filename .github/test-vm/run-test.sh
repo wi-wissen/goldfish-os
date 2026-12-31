@@ -1408,6 +1408,10 @@ for package in gnome-remote-desktop gnome-user-share rygel; do
     [ "$(vm_root_succeeds "rpm -q --quiet ${package}")" = no ] || fail "${package} is installed"
 done
 pass "check 13: gnome-remote-desktop, gnome-user-share and rygel are not installed"
+# systemd's own SSH sockets (systemd-ssh-generator; a VM would get both).
+[ -z "$(vm_root "systemctl list-units --all --plain --no-legend 'sshd-unix*' 'sshd-vsock*'")" ] ||
+    fail "systemd-ssh-generator made SSH sockets"
+pass "check 13: systemd makes no SSH sockets of its own"
 # Feedback 9: Parental Controls ("Kindersicherung") is not in the start menu.
 parental_controls_check() {
     [ "$(vm_root_succeeds "rpm -q --quiet malcontent-control")" = no ] || fail "malcontent-control is installed"

@@ -146,22 +146,23 @@ jobs:
           # Registry paths must be lower case.
           echo "IMAGE=${image,,}" >> "$GITHUB_ENV"
 
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Determine version
+        env:
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # A login for this question only (the package of a new fork is not
+          # public yet); it is gone before the build starts.
+          auth=$(mktemp)
+          trap 'rm -f "$auth"' EXIT
+          echo '{}' > "$auth"
+          skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io <<< "$TOKEN"
           today=$(date -u +%Y.%m.%d)
 
           # Highest build number of today among the tags already in the
           # registry, tested (<version>) or not (build-<version>). On the very
           # first build the repository does not exist yet.
-          if tags=$(skopeo list-tags "docker://${IMAGE}" 2> skopeo.err); then
+          if tags=$(skopeo list-tags --authfile "$auth" "docker://${IMAGE}" 2> skopeo.err); then
             last=$(jq -r --arg d "$today" \
               '[(.Tags // [])[] | ltrimstr("build-") | select(startswith($d + ".")) | ltrimstr($d + ".") | select(test("^[0-9]+$")) | tonumber] | max // 0' \
               <<< "$tags")
@@ -220,6 +221,15 @@ jobs:
           check "os-release GOLDFISH_BUILD_DATE" "$(sed -n 's/^GOLDFISH_BUILD_DATE=//p' <<< "$os_release")" "$BUILD_DATE"
           check "os-release GOLDFISH_GIT_COMMIT" "$(sed -n 's/^GOLDFISH_GIT_COMMIT=//p' <<< "$os_release")" "$GITHUB_SHA"
           echo "All version fields are set."
+
+      # Only now: the build runs code from many sources and has no login.
+      - name: Login to GitHub Container Registry
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push to GHCR as :build-<version>
         id: push

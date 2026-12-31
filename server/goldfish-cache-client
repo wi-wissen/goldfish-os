@@ -40,9 +40,11 @@ connection to its port 47110, and only if it is valid for this cache's own
 names and addresses alone (goldfish_cache.checked_certificate).
 
 A cache is dropped (and its trust anchor removed) when the school server no
-longer lists it, when it answers that it has no cache role, or when its
-name is announced with another certificate. A cache that is only switched
-off is kept and skipped while it does not answer.
+longer lists it, when it answers that it has no cache role, or when another
+cache of its name has proved the school's key. While another certificate is
+announced under its name or answers at its address, it is kept but not used.
+A cache that is only switched off is kept and skipped while it does not
+answer.
 """
 
 import base64
@@ -208,10 +210,6 @@ def by_the_key(caches, mine):
         fingerprint = gs.pem_fingerprint(pem)
         if fingerprint == mine:
             continue
-        # The name now has another certificate: drop what was pinned for it.
-        for old in [f for f, c in caches.items() if c.get("name") == entry["name"] and f != fingerprint]:
-            log(f"Cache {entry['name']} is announced with another certificate; the old one is dropped.")
-            del caches[old]
         if fingerprint in caches:
             caches[fingerprint].update(address=address, room=entry.get("room", caches[fingerprint].get("room", "")))
             continue
@@ -223,6 +221,11 @@ def by_the_key(caches, mine):
             log(f"Cache {entry['name']} not used: {error}")
             continue
         log(f"Cache {entry['name']} ({address}) proved the school's key; pinned.")
+        # Only now it replaces what was pinned under this name: an
+        # announcement alone could come from anyone in the network.
+        for old in [f for f, c in caches.items() if c.get("name") == entry["name"] and f != fingerprint]:
+            log(f"The former certificate of {entry['name']} is dropped.")
+            del caches[old]
         caches[fingerprint] = {"by": "key", "name": entry["name"], "address": address, "fingerprint": fingerprint,
                                "room": entry.get("room", ""), "identity": pem, "added": now()}
 
@@ -245,13 +248,12 @@ def refresh():
             log(f"{cache['name']} has no cache role any more; dropped.")
             del caches[fingerprint]
         elif info == "mismatch":
-            # Not the pinned cache: never used, its anchor goes. An entry of
-            # the school server's list stays (without certificate) until the
-            # list changes; a pinned one is dropped.
-            if cache.get("by") == "server":
-                cache.pop("certificate", None)
-            else:
-                del caches[fingerprint]
+            # Not the pinned cache: never used, its anchor goes. The entry
+            # stays (without certificate) and is used again as soon as the
+            # pinned cache answers; another device at its address could be
+            # anyone's. It goes with the school server's list, or when a
+            # new cache of this name proves the school's key.
+            cache.pop("certificate", None)
         elif info == "refused":
             cache.pop("certificate", None)
         elif info:

@@ -161,6 +161,12 @@ if [ "$(systemctl is-enabled sshd.service || true)" != disabled ]; then
     echo "sshd.service is not disabled." >&2
     exit 1
 fi
+# systemd-ssh-generator would start SSH sockets besides sshd.service at every
+# boot (a local one, and one for the host where the device is a virtual
+# machine). Nothing here uses them: the classroom management has its own
+# socket on port 47100.
+mkdir -p /etc/systemd/system-generators
+ln -s /dev/null /etc/systemd/system-generators/systemd-ssh-generator
 # Firewall: Goldfish's own zone (system/usr/lib/firewalld/zones/goldfish.xml)
 # is the default zone of every network connection. It lets in only what the
 # image needs (printer discovery, LocalSend, Network Displays). Fedora's

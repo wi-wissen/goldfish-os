@@ -27,7 +27,9 @@
 # The artifacts: "goldfish-installer" (the full stick, compressed and cut
 # into parts below 2 GiB) and "goldfish-netinstaller" (the network stick,
 # one compressed file), each with the same SHA256SUMS covering all files
-# (see "Compress, split and report sizes").
+# (see "Compress, split and report sizes"). A release also has
+# SHA256SUMS.sig, the signature with the project's key
+# (.github/sign-file.sh).
 #
 # Releases: all the tests above run first; only then the job "release"
 # publishes a GitHub release with the files of both artifacts and release
@@ -459,6 +461,8 @@ jobs:
     if: needs.checks.outputs.release != 'none'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    # The signing key for SHA256SUMS; only main and release tags get it.
+    environment: signing
 
     # Never two stable releases moving :stable and :latest at once.
     concurrency:
@@ -528,6 +532,12 @@ jobs:
             fi
           done
           ls -l files
+
+      - name: Sign SHA256SUMS
+        env:
+          SIGNING_KEY: ${{ secrets.IMAGE_SIGNING_KEY }}
+          SIGNING_PASSPHRASE: ${{ secrets.IMAGE_SIGNING_PASSPHRASE }}
+        run: .github/sign-file.sh "$RUNNER_TEMP/release/files/SHA256SUMS"
 
       - name: Write the release notes
         run: |
@@ -619,7 +629,7 @@ jobs:
             [ "$(jq -r .state <<< "$asset")" = uploaded ]
             [ "$(jq -r .size <<< "$asset")" = "$(stat -c %s "$file")" ]
             sum=$(sha256sum "$file" | cut -d ' ' -f 1)
-            if [ "$name" != SHA256SUMS ]; then
+            if [[ "$name" != SHA256SUMS* ]]; then
               grep -qx "${sum}  ${name}" files/SHA256SUMS
             fi
             digest=$(jq -r .digest <<< "$asset")

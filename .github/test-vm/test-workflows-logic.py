@@ -60,6 +60,17 @@ class ChannelsTest(unittest.TestCase):
         run = next(step["run"] for step in jobs["release"]["steps"] if "promote-image.sh" in step.get("run", ""))
         self.assertLess(run.index("sign-image.sh"), run.index("promote-image.sh"))
 
+    def test_the_build_has_no_registry_login(self):
+        job = self.workflows["build-image.yml"]["jobs"]["build_push"]
+        names = [step.get("name", "") for step in job["steps"]]
+        login = next(i for i, step in enumerate(job["steps"]) if "login-action" in step.get("uses", ""))
+        self.assertGreater(login, names.index("Build image"))
+        self.assertTrue(names[login + 1].startswith("Push to GHCR"))
+        for step in job["steps"][:login]:
+            if re.search(r"(skopeo|podman|docker) login", step.get("run", "")):
+                self.assertIn('--authfile "$auth"', step["run"])
+                self.assertIn("trap 'rm -f \"$auth\"' EXIT", step["run"])
+
     def test_the_signing_key_stays_in_its_environment(self):
         for name, workflow in self.workflows.items():
             self.assertNotIn("IMAGE_SIGNING", str(workflow.get("env", "")), name)

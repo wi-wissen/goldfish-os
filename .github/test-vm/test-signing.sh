@@ -65,19 +65,6 @@ key other main
 key school main
 pass "SHA256SUMS signed; OpenSSL checks it with main.pub and refuses a changed file"
 
-# --- A skopeo that opens images without asking the policy, as version 1.13 -------------
-install -d "$work/old"
-cat > "$work/old/skopeo" <<EOF
-#!/usr/bin/env python3
-import os, sys
-args = sys.argv[1:]
-if "experimental-image-proxy" in args and "--policy" in args:
-    args[args.index("--policy") + 1] = "$work/old/policy.json"
-os.execv("$(command -v skopeo)", ["skopeo", *args])
-EOF
-chmod +x "$work/old/skopeo"
-echo '{"default": [{"type": "insecureAcceptAnything"}]}' > "$work/old/policy.json"
-
 # --- Images: unsigned, signed, signed with other keys -------------------------------
 make_image() { # NAME: a small image of its own in $work/NAME
     install -d "$work/$1"

@@ -54,6 +54,9 @@ specification is [docs/SPEC.md](docs/SPEC.md).
      in `SHA256SUMS`. Join with
      `copy /b goldfish-installer-<version>.img.xz.001 + goldfish-installer-<version>.img.xz.002 goldfish-installer-<version>.img.xz`
      (or open the `.001` file with 7-Zip and extract it).
+   - Optional, to see that the files come from this project: download `SHA256SUMS.sig` and
+     [`main.pub`](config/signing/main.pub) too; `openssl dgst -sha256 -verify main.pub
+     -signature SHA256SUMS.sig SHA256SUMS` must answer `Verified OK`.
 3. **Write the stick.** This erases the USB stick. The tools take the `.img.xz` file
    as it is; do not unpack it first.
    - Windows: [Rufus](https://rufus.ie/) (select the `.img.xz` file; Rufus writes it as
@@ -1000,7 +1003,8 @@ many laptops use; these are on the test plan, "At school".
   the text console and SSH check the password field of `guest`, which is `*` (no
   password matches; not `!*`, which AccountsService reports as locked, so that the login
   screen would leave the account out), and sshd denies `guest` in any case
-  (`sshd_config.d/60-goldfish.conf`; sshd is off on Goldfish OS).
+  (`sshd_config.d/60-goldfish.conf`; sshd is off on Goldfish OS, and so are the SSH sockets
+  systemd would make by itself).
 
 ## How a device works
 
@@ -1659,7 +1663,8 @@ and with the same `GOLDFISH` drive and questions:
 | `goldfish-installer-<version>.img.xz.001`, `.002` (full stick: 3.2 GiB to download, 4.1 GiB on the stick, USB stick of 8 GB or more) | the installer and the Goldfish OS image | *Install from this stick* (default), *Install over the network* | the device has no network during the installation, or the network is slow |
 | `goldfish-netinstaller-<version>.img.xz` (network stick: one file of 650 MiB, 1.3 GiB on the stick, USB stick of 2 GB or more) | the installer only | *Install over the network* | the device has a cable or the Wi-Fi from `network.json` during the installation; quick to download and to write onto several sticks |
 
-`SHA256SUMS` covers all files of both downloads. The workflow tests the sticks in
+`SHA256SUMS` covers all files of both downloads; a release signs it with the project's key
+(`SHA256SUMS.sig`, [`.github/sign-file.sh`](.github/sign-file.sh)). The workflow tests the sticks in
 virtual machines: the full stick installs from the stick, unattended; the network stick
 installs over the network with the stick pulled after the questions, it refuses a
 forced installation from the stick, and it stops before erasing anything when the
@@ -1701,6 +1706,7 @@ the drive is renamed in Windows, the installer still finds it as the stick's fir
 partition.
 
 The installer is a small Fedora live system ([`installer/Containerfile`](installer/Containerfile),
+built from the newest build of the same Fedora release as the image,
 the script [`goldfish-installer`](installer/rootfs/usr/libexec/goldfish-installer/goldfish-installer)),
 not Goldfish OS itself. It runs from memory, asks on the text console in the language
 of the first entry of `LANGUAGES` (German or English) with the keyboard `KEYMAP`, and

@@ -185,6 +185,33 @@ class WhichCachesTest(Case):
         client.refresh()
         self.assertEqual(self.known(), {})
 
+    def test_an_announcement_alone_replaces_no_cache(self):
+        good = self.cache("r12-03")
+        client.save_caches({good["fingerprint"]: dict(good, by="password")})
+        client.refresh()
+        self.assertTrue(self.known()["r12-03"].get("certificate"))
+        # Someone announces the same name, without the school's key.
+        real, self.found[:] = self.peers["r12-03.local"], []
+        self.cache("r12-03")
+        self.peers["r12-03.local"]["answers"][("POST", "/v1/key/start")] = (404, {})
+        client.refresh()
+        self.assertEqual(self.known()["r12-03"]["fingerprint"], good["fingerprint"])
+        self.assertNotIn("certificate", self.known()["r12-03"])  # and nobody uses it
+        self.assertFalse(os.path.exists(gc.REGISTRIES_CONF))
+        # The cache itself is back.
+        self.peers["r12-03.local"] = real
+        client.refresh()
+        self.assertTrue(self.known()["r12-03"].get("certificate"))
+
+    def test_a_new_cache_with_the_key_replaces_the_old_one(self):
+        old = self.cache("r12-03")
+        client.save_caches({old["fingerprint"]: dict(old, by="key")})
+        self.found.clear()
+        new = self.cache("r12-03")  # installed again
+        client.refresh()
+        self.assertEqual([c["fingerprint"] for c in client.load_caches().values()], [new["fingerprint"]])
+        self.assertTrue(self.known()["r12-03"].get("certificate"))
+
     def test_the_cache_hears_whether_it_is_approved(self):
         self.pair_with_server([])
         self.role["cache"] = True

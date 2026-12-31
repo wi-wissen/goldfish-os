@@ -92,25 +92,15 @@ podman rmi "$image_ref" > /dev/null || true
 
 fedora_release=$(sed -n 's|^FROM quay.io/fedora/fedora-silverblue:\([0-9]*\).*|\1|p' "$repo/Containerfile" | head -n 1)
 [ -n "$fedora_release" ] || { echo "No Fedora release found in Containerfile" >&2; exit 1; }
-live_release=$(sed -n 's|^FROM quay.io/fedora/fedora:\([0-9]*\)@.*|\1|p' "$repo/installer/Containerfile" | head -n 1)
+live_release=$(sed -n 's|^FROM quay.io/fedora/fedora:\([0-9]*\)$|\1|p' "$repo/installer/Containerfile" | head -n 1)
 if [ "$live_release" != "$fedora_release" ]; then
     echo "installer/Containerfile uses Fedora ${live_release:-?}, the image Fedora ${fedora_release}." >&2
     echo "Change the FROM line of installer/Containerfile to Fedora ${fedora_release}." >&2
     exit 1
 fi
 log "building the live system (Fedora ${fedora_release})"
-# The base image is pinned by digest in installer/Containerfile. Fedora
-# removes old builds from quay.io after a short time; then the build starts
-# from the tag as it is today (podman build --from replaces the first FROM).
-from_opts=()
-pinned=$(sed -n 's|^FROM \(quay\.io/fedora/fedora:[0-9]*@sha256:[0-9a-f]*\)$|\1|p' "$repo/installer/Containerfile" | head -n 1)
-if [ -n "$pinned" ] && ! skopeo inspect --raw "docker://${pinned}" > /dev/null 2>&1; then
-    warning="The pinned base image ${pinned} is no longer in the registry; building from ${pinned%@*} as it is today. Update the digest in installer/Containerfile."
-    if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::${warning}"; else echo "WARNING: ${warning}" >&2; fi
-    from_opts=(--from "${pinned%@*}")
-fi
 installer_image=localhost/goldfish-installer:build
-podman build "${podman_build_opts[@]}" "${from_opts[@]}" \
+podman build "${podman_build_opts[@]}" \
     --build-context goldfish-image="$work/from-image" \
     --file "$repo/installer/Containerfile" --tag "$installer_image" "$repo"
 
