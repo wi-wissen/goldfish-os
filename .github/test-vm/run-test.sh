@@ -628,6 +628,10 @@ section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == 
 
 # --- 1. Registry, update image and disk -----------------------------------
 
+# The VM's port 47100 is in the range from which the runner takes the ports of
+# its own connections: without this one of them may hold it when QEMU starts.
+sudo sysctl -q -w net.ipv4.ip_local_reserved_ports=47100
+
 log "local registry"
 sudo podman run --detach --name registry --publish 5000:5000 docker.io/library/registry:2
 for _ in $(seq 30); do curl -sf "http://${registry_host}/v2/" > /dev/null && break; sleep 1; done
