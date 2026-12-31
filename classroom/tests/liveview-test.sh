@@ -208,6 +208,24 @@ sleep 1
 [ "$(typed_text /tmp/typed.json)" = "halloaabcok" ] && pass "after unlocking, control works again (a click, \"ok\")" ||
     fail "after unlocking: $(cat /tmp/typed.json)"
 
+# A view that opens while the capture agent of a controlling device that just
+# left still ends (stopped here, so that it surely does): it gets the next one.
+for _ in $(seq 50); do pgrep -f "^/usr/bin/python3 -I $libexec/goldfish-classroom-capture" > /dev/null || break; sleep 0.1; done
+peer before-ending wait:3 &
+viewer=$!
+sleep 2
+ending=$(pgrep -f "^/usr/bin/python3 -I $libexec/goldfish-classroom-capture" || true)
+kill -STOP $ending || true
+wait "$viewer" || true
+rfbprobe client "$out/school_key" r204-07 47100 watch 6 "$out/view-ending" > "$out/view-ending.txt" 2>&1 &
+viewer=$!
+sleep 1.5
+kill -CONT $ending || true
+wait "$viewer" || true
+[ -n "$ending" ] && grep -q '"width": 1280' "$out/view-ending.txt" && ! grep -q "large view not handed over" "$out/daemon.log" &&
+    pass "a view that opens while the capture agent ends gets the next one" ||
+    fail "view while the capture agent ends (pid $ending): $(summary "$out/view-ending.txt"); $(grep "not handed over" "$out/daemon.log" || true)"
+
 echo "== control in the app"
 rm -f /tmp/typed-app.json
 app_view_control() {
