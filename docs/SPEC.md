@@ -32,7 +32,7 @@ Version 1 delivers:
 - Updates that download in the background after boot and become active at the next restart, with the running version visible on the device.
 - A logo and a public project website in English and German.
 
-Not part of version 1: scheduled rebuilds, a local image cache inside the school, classroom monitoring, a second office suite. *Changed on 31 Dec 2026, maintainer's decision:* image signing is part of it (see Updates and versions).
+Not part of version 1: a local image cache inside the school, classroom monitoring, a second office suite. *Changed on 31 Dec 2026, maintainer's decision:* image signing and a weekly rebuild are part of it (see Updates and versions).
 
 ## Architecture
 
@@ -474,11 +474,11 @@ Target hardware is x86-64 with UEFI. The installer always uses the whole interna
 
 ## Updates and versions
 
-A new image exists only when the maintainer builds one; devices fetch it after their next boot and switch to it at the following restart.
+A new image comes with every change and once a week; devices fetch it after their next boot and switch to it at the following restart.
 
 ### Building
 
-- The image is built on every push to `main` and on a manual run of the workflow. There is no scheduled build.
+- The image is built on every push to `main`, on a manual run of the workflow and, *since 31 Dec 2026 (maintainer's decision)*, once a week in the night to Sunday, so that the security updates of Fedora and of the school server's containers reach the devices without a change in the repository. The weekly build is tested, signed and released like every other one and ends at the channel `testing`; `stable` is never moved without a person.
 - Each build gets the version `YYYY.MM.DD.N` and is pushed as `:build-<version>`; once it passed the VM test the same digest gets its version tag and becomes `ghcr.io/wi-wissen/goldfish-os:testing`, so a version tag always names a tested image. *Changed on 20 December 2026, maintainer's decision (update channels, below):* before, it became `:latest`.
 - Version, build date and Git commit are written to `/usr/lib/os-release` and to the image labels.
 - *Added on 31 Dec 2026, maintainer's decision:* **every released image is signed.** Once a build passed the VM test, the release workflow signs its digest with the project's key and only then gives it the version tag and `:testing`; the signature belongs to the digest, so it holds for `:stable` and `:latest` as well. The signature is a sigstore attachment next to the image, made with skopeo, because the devices do not read the format that cosign 3 writes by default. The private key is a secret of the GitHub environment `signing`, open only to `main` and release tags. Two public keys are part of the image (`config/signing/`): the one in use and a spare whose private part is kept offline, so that the key can be replaced without installing devices again. The build stops with a clear message while a public key is missing or the private one does not belong to it.
@@ -504,7 +504,7 @@ The previous version stays on the disk and can be chosen in the boot menu. bootc
 | Channel | In *Device setup* | Tag | Moved by |
 | --- | --- | --- | --- |
 | `stable` | *Stabil* | `:latest`, the same image as `:stable` | a stable release of the installer stick: started by hand by the maintainer with the version tested on real hardware, it gives that image (by digest) the tags `:stable` and `:latest` |
-| `testing` | *Test* | `:testing` | every build on `main` that passed the VM test |
+| `testing` | *Test* | `:testing` | every build on `main` that passed the VM test, also the weekly one |
 | a fixed version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | never |
 
 - **Without a school server** the channel is `"updates"` in `device.json` (default: the channel of the stick, see below), set on the stick or by the admin in *Device setup*, page *Gerät*, group *Updates*: combo row *Kanal* and, only for *Feste Version*, combo row *Version* with the 20 newest tested versions of the registry, newest first (version tags that have a `:build-<version>` too; this leaves out version tags that builds got before their test until 20 December 2026).

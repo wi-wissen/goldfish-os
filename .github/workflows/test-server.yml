@@ -142,6 +142,7 @@ jobs:
           python3 .github/test-vm/test-secrets-logic.py
           python3 .github/test-vm/test-signing-logic.py
           python3 .github/test-vm/test-update-logic.py
+          python3 .github/test-vm/test-workflows-logic.py
           python3 .github/test-vm/test-vm-shot.py
 
       - name: Release of the update channels in a local registry

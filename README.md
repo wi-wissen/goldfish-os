@@ -643,8 +643,9 @@ Everything a school changes is in `config/`; the rest stays generic.
    The release notes link to this project's website; change `installer/release-notes.md`
    if that does not suit you.
 
-Devices on the channel *Test* get every change that passed the VM test; devices on
-*Stabil* get it with your next stable release. A new stick is needed only for new installations.
+Devices on the channel *Test* get every change that passed the VM test, and once a week the
+security updates; devices on *Stabil* get both with your next stable release, so make one
+regularly. A new stick is needed only for new installations.
 
 ## Troubleshooting
 
@@ -799,7 +800,9 @@ ghcr.io/wi-wissen/goldfish-os:build-<version>
 ```
 
 Every push to `main` and every manual run of the workflow
-[`build-image`](.github/workflows/build-image.yml) on `main` builds a new image. Pushes
+[`build-image`](.github/workflows/build-image.yml) on `main` builds a new image. So does a
+weekly run in the night to Sunday, which brings the security updates of Fedora and of the
+school server's containers to the channel *Test*; *Stabil* never moves by itself. Pushes
 that only change the website (`site/`), the documentation (`docs/`), this README, the
 VM test or the installer stick do not create a new image version. A manual run on another branch only builds
 and checks the image. Its version has the form `YYYY.MM.DD.N` (UTC date, `N` counts the
@@ -855,7 +858,7 @@ Each device follows one channel:
 
 | Channel | Device setup | Tag | Gets | Default on devices installed from |
 | --- | --- | --- | --- | --- |
-| `testing` | *Test* | `:testing` | every version that passed the VM test, automatically | the stick of a pre-release: tag with `-alpha`, `-beta` or `-rc`, for example `v3.1-beta1` |
+| `testing` | *Test* | `:testing` | every version that passed the VM test, automatically, at least once a week | the stick of a pre-release: tag with `-alpha`, `-beta` or `-rc`, for example `v3.1-beta1` |
 | `stable` | *Stabil* | `:latest` | a version the maintainer released as stable, by hand, after trying it on real hardware | the stick of a stable release: tag without suffix, for example `v3.1` |
 | a version, for example `2026.12.20.1` | *Feste Version* | `:<version>` | nothing new: it stays on that version | |
 

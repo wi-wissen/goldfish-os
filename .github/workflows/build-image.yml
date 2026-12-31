@@ -2,11 +2,19 @@
 # Builds the Goldfish OS image and pushes it to the GitHub Container Registry.
 # Based on the build workflow of https://github.com/ublue-os/image-template.
 #
-# Runs on every push to main and when started by hand (Actions tab, "Run
-# workflow"). A push that only changes the website (site/), the documentation
+# Runs on every push to main, once a week, and when started by hand (Actions
+# tab, "Run workflow"). A push that only changes the website (site/), the documentation
 # (docs/), README.md, the VM test or the installer stick (installer/, its
 # workflow and test) does not build a new image; a manual run
-# always builds. There is no scheduled build.
+# always builds.
+#
+# The weekly run brings the security updates of Fedora and of the school
+# server's containers into a new version, also when nothing in the repository
+# changed. It goes the same way as every build and ends at the channel
+# "Test"; "Stabil" is never moved without a person. GitHub mails a failed run
+# to whoever last changed the schedule, and switches the schedule of a public
+# repository off after 60 days without a commit (Actions tab, "Enable
+# workflow").
 #
 # Each build gets the version YYYY.MM.DD.N (UTC date, N counts the builds of
 # that day). The release has three jobs, so that devices only ever get an
@@ -53,6 +61,9 @@ on:
       - "installer/**"
       - ".github/test-stick/**"
       - ".github/workflows/build-stick.yml"
+  schedule:
+    # Sunday night (UTC): tested before the school week starts.
+    - cron: "23 1 * * 0"
   workflow_dispatch:
 
 # One build at a time, so that two builds never get the same version number.
