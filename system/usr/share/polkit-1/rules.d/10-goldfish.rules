@@ -10,8 +10,7 @@
 polkit.addAdminRule(function(action, subject) {
     var lessons = [
         "io.github.wi_wissen.GoldfishOS.lessons-setup",
-        "io.github.wi_wissen.GoldfishOS.server-lessons",
-        "io.github.wi_wissen.GoldfishOS.classroom"
+        "io.github.wi_wissen.GoldfishOS.server-lessons"
     ];
     return [lessons.indexOf(action.id) >= 0 ? "unix-user:admin" : "unix-user:root"];
 });

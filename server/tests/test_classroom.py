@@ -113,11 +113,12 @@ class DeviceSideTest(Base):
         paths = {"TEACHER_DIR": run + "/teacher", "TEACHER_KEY": run + "/teacher/key",
                  "TEACHER_CERT": run + "/teacher/key-cert.pub", "SESSION_TEACHER_RULE": run + "/polkit/09.rules",
                  "RUN_DIR": run + "/classroom", "KEY": run + "/classroom/key",
-                 "TEACHER_MARK": run + "/classroom/teacher"}
+                 "TEACHER_MARK": run + "/classroom/teacher", "KNOWN_HOSTS": run + "/classroom/known_hosts"}
         os.makedirs(paths["RUN_DIR"])
-        # Every device holds the school's key (classroom.json).
-        with open(paths["KEY"], "w", encoding="ascii") as f:
-            f.write("key")
+        # Every device with classroom.json; the usable key (KEY) only on a
+        # teacher PC and the school server.
+        with open(paths["KNOWN_HOSTS"], "w", encoding="ascii") as f:
+            f.write("@cert-authority * key")
         for name, value in paths.items():
             patch = mock.patch.object(gc, name, value)
             patch.start()
@@ -135,8 +136,12 @@ class DeviceSideTest(Base):
         return call
 
     def test_grant_and_revoke(self):
-        # Without a permission: the school's key (teacher PC, admin password).
-        self.assertEqual(gc.identity(), (gc.KEY, None))
+        # Without a permission: only with the admin password, which
+        # goldfish-classroom-unlock hands over as an open file.
+        self.assertIsNone(gc.identity())
+        self.assertTrue(gc.needs_password())
+        with mock.patch.dict(os.environ, {gc.KEY_FD: "7"}):
+            self.assertEqual(gc.identity(), (f"/proc/{os.getpid()}/fd/7", None))
         self.assertTrue(gsc.grant(self.server(), session="s"))
         self.assertEqual(self.calls[0][0], "/v1/classroom/certificate")
         self.assertEqual(self.calls[0][1]["session"], "s")
@@ -145,17 +150,24 @@ class DeviceSideTest(Base):
         with open(gc.SESSION_TEACHER_RULE, encoding="utf-8") as f:
             self.assertIn("polkit.Result.YES", f.read())
         self.assertTrue(gsc.holds_permission())
+        self.assertFalse(gc.needs_password())
         # A teacher PC always uses the school's key.
         with open(gc.TEACHER_MARK, "w", encoding="ascii") as f:
             f.write("teacher")
+        self.assertIsNone(gc.identity())       # its key waits for the password
+        self.assertTrue(gc.needs_password())
+        with open(gc.KEY, "w", encoding="ascii") as f:
+            f.write("key")
         self.assertEqual(gc.identity(), (gc.KEY, None))
+        self.assertFalse(gc.needs_password())
         os.remove(gc.TEACHER_MARK)
         gsc.revoke()
         for path in (gc.TEACHER_DIR, gc.SESSION_TEACHER_RULE):
             self.assertFalse(os.path.lexists(path), path)
-        self.assertEqual(gc.identity(), (gc.KEY, None))
-        os.remove(gc.KEY)
+        # The school server has the key too, but nobody opens Klassenraum
+        # there without the password.
         self.assertIsNone(gc.identity())
+        self.assertTrue(gc.needs_password())
 
     def test_revoke_ends_the_helper(self):
         """The root helper of Klassenraum is gone after revoke(), also one that no longer reacts."""

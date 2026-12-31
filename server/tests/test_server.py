@@ -15,7 +15,8 @@ to a server with another certificate, the code and the CSV columns;
 settings distribution (only when switched on, only changed files applied,
 a second fetch answered 304 by the ETag, the admin password only as its
 hashes), a server change that is not followed to an unreachable server or
-one with another certificate, and the backup archive (accounts, files,
+one with another certificate, the host certificate of the classroom
+management from the server, and the backup archive (accounts, files,
 restore). The VM test does the
 rest (.github/test-vm/server-test.sh).
 """
@@ -42,7 +43,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path[:0] = [os.path.join(REPO, "server"), os.path.join(REPO, "system/usr/lib/goldfish")]
+sys.path[:0] = [os.path.join(REPO, part) for part in ("server", "classroom", "system/usr/lib/goldfish")]
 import goldfish_config as config  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 
@@ -172,6 +173,47 @@ class SchoolServerTest(unittest.TestCase):
         code = gs.short_code(self.fingerprint())
         self.assertRegex(code, r"^[A-Z2-7]{4} [A-Z2-7]{4} [A-Z2-7]{4} [A-Z2-7]{4}$")
         self.assertEqual(base64.b32decode(code.replace(" ", "")), bytes.fromhex(self.fingerprint()[:20]))
+
+    def test_11_host_certificate(self):
+        """A device whose school key is closed gets its host certificate for
+        the classroom management from the server, for its own name only."""
+        school_key, classroom = client_mod.school_key, server_mod.gsc
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.tmp + "/school"], check=True)
+        with open(self.tmp + "/school") as f:
+            private = f.read()
+        with open(self.tmp + "/school.pub") as f:
+            public = " ".join(f.read().split()[:2])
+        # The device holds the public key only, the server the usable one.
+        config.write_file(self.tmp + "/server-classroom.json", {"version": 1, "private_key": private}, 0o600)
+        real_run = subprocess.run
+
+        def run(command, *args, **kwargs):
+            return subprocess.CompletedProcess(command, 0, "", "") if command[0] == "systemctl" \
+                else real_run(command, *args, **kwargs)
+
+        def report(name):
+            with self.client(), mock.patch.object(gs, "inventory", return_value={"name": name, "room": "r99"}), \
+                    mock.patch.object(school_key, "device_name", return_value=name), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.paired_by_password()
+                self.assertEqual(client_mod.report(), 0)
+                return school_key.certificate_valid(public)
+        with mock.patch.multiple(school_key, CERTIFICATE=self.tmp + "/host-cert.pub", HOST_KEY=self.tmp + "/host_key",
+                                 load=lambda: {"public": public, "private": None, "locked": None}), \
+                mock.patch.object(classroom.gc, "CONFIG", self.tmp + "/server-classroom.json"), \
+                mock.patch.object(classroom, "WORK_DIR", self.tmp), \
+                mock.patch.object(client_mod.subprocess, "run", side_effect=run):
+            self.assertTrue(report("r99-01"))
+            with open(school_key.CERTIFICATE) as f:
+                first = f.read()
+            self.assertTrue(report("r99-01"))       # the same one, not signed again
+            with open(school_key.CERTIFICATE) as f:
+                self.assertEqual(f.read(), first)
+            self.assertTrue(report("r99-02"))       # a new name, a new certificate
+            # Another device that reports a name in use gets none for it.
+            os.remove(school_key.CERTIFICATE)
+            with mock.patch.object(gs, "device_id", return_value="ab" * 16):
+                self.assertFalse(report("r99-02"))
 
     def test_3_password(self):
         self.forget()
@@ -715,15 +757,15 @@ class SchoolServerTest(unittest.TestCase):
         def done():
             return {s["id"]: s["done"] for s in admin.rekey.state()["steps"]}
         self.assertEqual(admin.rekey.state()["devices"], ["r14-07"])
-        self.assertEqual(done(), {"pairing": False, "admin": False, "wifi": False})   # no classroom.json here
+        self.assertEqual(done(), {"pairing": False, "main": False, "admin": False, "wifi": False})   # no classroom.json here
         wifi("neues-wlan")
-        self.assertEqual(done(), {"pairing": False, "admin": False, "wifi": True})
+        self.assertEqual(done(), {"pairing": False, "main": False, "admin": False, "wifi": True})
         path = os.path.join(side, "server.json")
         with open(path) as f:
             saved = f.read()
         config.write_file(path, dict(json.loads(saved), key=base64.b64encode(os.urandom(32)).decode()), 0o600)
         try:
-            self.assertEqual(done(), {"pairing": True, "admin": False, "wifi": True})
+            self.assertEqual(done(), {"pairing": True, "main": False, "admin": False, "wifi": True})
         finally:
             with open(path, "w") as f:
                 f.write(saved)
@@ -732,6 +774,11 @@ class SchoolServerTest(unittest.TestCase):
         for secret in (KEY, "altes-wlan", "neues-wlan", "$6$"):
             self.assertNotIn(secret, stored)
         self.assertEqual(os.stat(admin.rekey.REMOVED).st_mode & 0o777, 0o600)
+        # A school key that is stored encrypted only is known by its public half.
+        public = "ssh-ed25519 AAAA"
+        with mock.patch.object(admin.gs, "school_settings",
+                               lambda *_: ({"classroom": {"version": 1, "school_public_key": public}}, None)):
+            self.assertEqual(admin.rekey.secrets_now()["classroom"], public)
         admin.rekey.finish()
         self.assertFalse(admin.rekey.state()["active"])
         self.assertNotIn(device, admin.rekey.without_removed(old_backup))

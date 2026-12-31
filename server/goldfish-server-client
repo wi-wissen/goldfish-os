@@ -53,6 +53,7 @@ import goldfish_update as gu  # noqa: E402
 from goldfish_common import german  # noqa: E402
 try:
     import goldfish_classroom as gc  # noqa: E402
+    import goldfish_school_key as school_key  # noqa: E402
     import goldfish_server_classroom as gsc  # noqa: E402
 except ImportError:  # an image without the classroom management
     gc = gsc = None
@@ -313,7 +314,35 @@ def report():
         pairing = switch_server(pairing, change)
     else:
         status(change_address="", change_error="")
-    return sync_settings(pairing)
+    result = sync_settings(pairing)
+    classroom_certificate(pairing)
+    return result
+
+
+def classroom_certificate(pairing):
+    """The host certificate of the classroom management, if this device has
+    none for its name and the school's key: without the usable key it cannot
+    make one itself (goldfish_school_key)."""
+    if gsc is None or school_key.settled():
+        return
+    public = school_key.load()["public"]
+    school_key.ensure_host_key()
+    try:
+        with open(gs.PAIRED_CERT, encoding="ascii") as f:
+            pem = f.read()
+        code, data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/classroom/host-certificate",
+                             {"public_key": school_key.host_public()}, token=pairing["token"])
+    except (OSError, gs.ServerError) as error:
+        print(f"No host certificate for the classroom management: {say(error)}", file=sys.stderr)
+        return
+    if code != 200 or not school_key.store_certificate(str(data.get("certificate", "")), public):
+        print(f"No host certificate for the classroom management (HTTP {code}: "
+              f"{data.get('error', 'not for this name and school key')}).", file=sys.stderr)
+        return
+    print("Host certificate for the classroom management from the school server.")
+    subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
+    subprocess.run(["systemctl", "restart", "--no-block", "goldfish-classroomd.service",
+                    "goldfish-classroom-ssh.socket", "goldfish-classroom-power.socket"], capture_output=True)
 
 
 def switch_server(pairing, change):
@@ -399,6 +428,9 @@ def sync_settings(pairing):
         files = {t: d for t, d in files.items() if t in gs.DISTRIBUTED and isinstance(d, dict)}
         if "admin" in files and index.get("root_hash"):
             files["admin"] = dict(files["admin"], root_hash=index["root_hash"])
+        if isinstance(index.get("school_key"), dict):
+            files["classroom"] = {"version": 1, **{key: index["school_key"][key] for key in ("school_public_key", "locked_key")
+                                                   if key in index["school_key"]}}
         wallpaper_sha = index.get("wallpaper")
         applied = state.get("applied", {})
         hashes = {t: gs.topic_hash(t, d, wallpaper_sha) for t, d in files.items()}

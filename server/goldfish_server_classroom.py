@@ -51,7 +51,7 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import goldfish_classroom as gc
 import goldfish_config as config
@@ -63,6 +63,7 @@ WORK_DIR = "/run/goldfish-server"
 POWER_ACTIONS = ("wake", "reboot", "poweroff", "update")
 SSH_TIMEOUT = 15
 LINK_SECONDS = 2     # for Klassenraum's root helper to end by itself
+NAME_DAYS = 14     # how long a device's name stays its own after its last report
 
 
 def log(text):
@@ -84,6 +85,8 @@ def school_key():
         if config.check_document("classroom", doc):
             return None
     except config.ConfigError:
+        return None
+    if not doc.data.get("private_key"):     # only encrypted: opened in Klassenraum
         return None
     return "\n".join(line.strip() for line in doc.data["private_key"].strip().splitlines()) + "\n"
 
@@ -161,6 +164,28 @@ def user_certificate(public, identity):
     until = next_midnight()
     certificate = sign(public, identity, gc.CERT_PRINCIPAL, valid_before=until)
     return (certificate, until.astimezone().isoformat(timespec="seconds")) if certificate else None
+
+
+def host_certificate(public, device_id, devices):
+    """(HTTP status, answer) for a paired device that asks for the host
+    certificate of its SSH host key PUBLIC: for the name it reported, unless
+    another device used that name lately. DEVICES: {id: entry}."""
+    name = ((devices.get(device_id) or {}).get("inventory") or {}).get("name", "")
+    public = valid_public(public)
+    if not public or not NAME.match(name):
+        return 400, {"error": "bad request"}
+    since = (datetime.now(timezone.utc) - timedelta(days=NAME_DAYS)).isoformat()
+    for other, entry in devices.items():
+        if other != device_id and (entry.get("inventory") or {}).get("name") == name \
+                and str(entry.get("last_seen", "")) > since:
+            log(f"Host certificate for {name} refused: another device has this name. "
+                "Remove the old one in the app Schulserver.")
+            return 409, {"error": "another device has this name"}
+    certificate = sign(public, name, name, host=True)
+    if certificate is None:
+        return 404, {"error": "no usable school key"}
+    log(f"Host certificate for {name}.")
+    return 200, {"certificate": certificate}
 
 
 # --- Power -----------------------------------------------------------------------------

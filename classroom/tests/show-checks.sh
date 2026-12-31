@@ -3,7 +3,8 @@
 # in-container.sh with its helpers (pass, fail, guest, prop) and the pupil
 # side running. The teacher is a second headless session in the container
 # (user lehrer) whose app Klassenraum runs under another host name; its root
-# helper is started through fake-pkexec.py, as pkexec would on a teacher PC.
+# helper is started through fake-pkexec.py, as pkexec would, and opens the school key
+# with the admin password.
 # The VM test with three devices is .github/test-vm/classroom-show-test.sh.
 
 echo "== Bildschirm zeigen"
@@ -35,6 +36,8 @@ show_cmd() { # command [seconds]
 show_is() { # Python condition on the app's state s["show"]
     python3 -c "import json, sys; s = json.load(open('$show_state'))['show']; sys.exit(0 if ($1) else 1)" 2> /dev/null
 }
+for _ in $(seq 30); do [ -s $show_state ] && break; sleep 1; done
+show_cmd "password $ADMIN_PASSWORD" 1     # a pupil device, like the app-*.py
 for _ in $(seq 30); do
     python3 -c "import json, sys; s = json.load(open('$show_state')); sys.exit(0 if s['ready'] and s['devices'].get('r204-07', {}).get('connection') == 'connected' else 1)" 2> /dev/null && break
     sleep 1

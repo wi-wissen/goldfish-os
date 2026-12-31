@@ -17,7 +17,7 @@
 #   check 32d refused: another key, the right key for another device name
 #             (host certificate), guest (key, classroom.json, control
 #             socket, D-Bus property); the app asks guest for the admin
-#             password (polkit) and says "Nicht berechtigt" when cancelled
+#             password and refuses another one
 #   check 32e the app's root helper on this device reaches the device by
 #             its announced address and locks it; the app Klassenraum (as
 #             root, under another host name: it hides its own device)
@@ -107,6 +107,11 @@ cr_app_state() { # state-file seconds condition artifact-name
         sleep 1
     done
 }
+# The app on a pupil device opens the school key with the admin password.
+cr_app_unlock() {
+    cr_app_state "$cr_state" 30 "s['page'] == 'status'" classroom-app-asks.json || fail "the app Klassenraum does not ask for the admin password (classroom-app-asks.json)"
+    vm_root "printf '%s\n' $(printf '%q' "password $admin_password") > ${cr_state}.cmd"
+}
 # After a failed check: leave nothing behind that the next checks trip over.
 cr_recover() {
     vm_root "systemctl --user --machine=guest@.host stop goldfish-test-classroom; systemctl stop goldfish-test-fake-device" > /dev/null 2>&1 || true
@@ -142,9 +147,15 @@ cr_32a() {
         fail "goldfish-classroom-ssh.socket is not listening (classroom-units.txt)"
     vm_ssh "test -e /run/goldfish-classroom/pupil && test -e /etc/goldfish/classroom/host_ed25519_key-cert.pub" ||
         fail "goldfish-classroom-prepare did not set up the pupil side (classroom-units.txt)"
-    modes=$(vm_root "stat -c '%n %U %a' /etc/goldfish/config/classroom.json /run/goldfish-classroom/key")
+    # The first boot had the admin password: the key is there encrypted only.
+    modes=$(vm_root "stat -c '%n %U %a' /etc/goldfish/config/classroom.json")
     echo "$modes"
-    [ "$(awk '{print $2 $3}' <<< "$modes" | sort -u)" = root600 ] || fail "classroom.json or the key is not root's with mode 0600: ${modes}"
+    [ "$(awk '{print $2 $3}' <<< "$modes")" = root600 ] || fail "classroom.json is not root's with mode 0600: ${modes}"
+    vm_root "test ! -e /run/goldfish-classroom/key" || fail "the usable school key is in /run on a pupil device"
+    [ "$(vm_root "jq -r 'keys | join(\" \")' /etc/goldfish/config/classroom.json")" = "locked_key school_public_key version" ] ||
+        fail "classroom.json of a pupil device does not hold the encrypted key and the public key only"
+    vm_root "python3 -I -c 'import json, sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_config as c; c.parse_locked_key(json.load(open(\"/etc/goldfish/config/classroom.json\"))[\"locked_key\"])'" ||
+        fail "the school key in classroom.json is not encrypted"
     cr_discover classroom-discover.txt
     entry=$(grep '"name": "test-01"' "$artifacts/classroom-discover.txt" | head -n 1 || true)
     if ! grep -q '"room": "test"' <<< "$entry" || ! grep -q '"seat": "01"' <<< "$entry"; then
@@ -161,7 +172,7 @@ cr_32a() {
     echo "$info" > "$artifacts/classroom-extension.txt"
     grep -q "State: ACTIVE" <<< "$info" || fail "the extension ${cr_uuid} is not active in guest's session"
     [ "$(cr_menu_entry)" = True ] || fail "the app Klassenraum has no menu entry although classroom.json is there"
-    pass "check 32a: prepare, goldfish-classroomd and the socket on 47100 run; classroom.json and the key are root's (0600); Avahi announces test-01 with room test and seat 01; the extension is ACTIVE; the menu entry exists (classroom-units.txt, classroom-discover.txt)"
+    pass "check 32a: prepare, goldfish-classroomd and the socket on 47100 run; classroom.json is root's (0600) and holds the school key encrypted only; Avahi announces test-01 with room test and seat 01; the extension is ACTIVE; the menu entry exists (classroom-units.txt, classroom-discover.txt)"
 }
 
 cr_32b() {
@@ -261,35 +272,40 @@ print(\"kept\", sum(map(kept, s)), flush=True); time.sleep(7)'" > "$artifacts/cl
     grep -qx "kept 4" "$artifacts/classroom-places.txt" || fail "one address does not keep exactly 4 of 20 connections (classroom-places.txt)"
     grep -q '"type": "state"' "$artifacts/classroom-places-peer.txt" ||
         fail "the controlling device does not get in while another one holds connections (classroom-places-peer.txt)"
-    refused=$(as_guest "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json 2>&1;
+    refused=$(as_guest "cat /etc/shadow /etc/goldfish/config/classroom.json 2>&1;
         python3 /tmp/classroom-probe.py socket 2>&1; busctl set-property ${cr_bus} Locked b true 2>&1" || true)
     echo "$refused" | tee "$artifacts/classroom-guest.txt"
-    [ "$(grep -c "Permission denied\|Keine Berechtigung" <<< "$refused")" -ge 2 ] || fail "guest can read the key or classroom.json (classroom-guest.txt)"
+    [ "$(grep -c "Permission denied\|Keine Berechtigung" <<< "$refused")" -ge 2 ] || fail "guest can read the passwords or classroom.json (classroom-guest.txt)"
     grep -q "BEGIN OPENSSH" <<< "$refused" && fail "guest read the school key (classroom-guest.txt)"
     grep -q "socket answer: \(closed\|refused\)" <<< "$refused" || fail "the control socket answered guest (classroom-guest.txt)"
     [ "$(cr_locked)" = "b false" ] || fail "guest locked the device"
-    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] ||
-        fail "polkit does not ask for the admin password for the app on a pupil device"
+    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = no ] ||
+        fail "polkit starts the app's root helper without the school key's password on a pupil device"
+    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom-unlock)" = yes ] ||
+        fail "polkit does not let guest's session enter the admin password in the app"
     vm_root "rm -f ${cr_state}"
     in_session goldfish-test-classroom --setenv=GOLDFISH_CLASSROOM_TEST_STATE=${cr_state} /usr/libexec/goldfish-classroom/goldfish-classroom
     sleep 10
     screenshot classroom-app-guest-asks.png
-    cr_app_state "$cr_state" 5 "not s['ready']" classroom-app-guest-asks.json ||
-        fail "the app Klassenraum runs its root helper for guest without the admin password (classroom-app-guest-asks.json, classroom-app-guest-asks.png)"
-    press esc
-    cr_app_state "$cr_state" 10 "not s['ready'] and s['page'] == 'status' and s['status'] in ('Nicht berechtigt', 'Not authorised')" classroom-app-guest-refused.json ||
+    cr_app_state "$cr_state" 5 "not s['ready'] and s['page'] == 'status' and s['status'] in ('Gesperrt', 'Locked')" classroom-app-guest-asks.json ||
+        fail "the app Klassenraum does not ask guest for the admin password (classroom-app-guest-asks.json, classroom-app-guest-asks.png)"
+    # Another password, typed into the focused field.
+    press f a l s c h ret
+    sleep 4
+    cr_app_state "$cr_state" 10 "not s['ready'] and s['page'] == 'status' and s['status'] in ('Gesperrt', 'Locked')" classroom-app-guest-refused.json ||
         refused_app=no
     screenshot classroom-app-guest-refused.png
+    ocr classroom-app-guest-refused.png | grep -qi "falsch\|wrong" || refused_app=no
     vm_root "systemctl --user --machine=guest@.host stop goldfish-test-classroom" || true
     [ -z "${refused_app:-}" ] ||
-        fail "the app Klassenraum does not say \"Nicht berechtigt\" after guest cancelled the password dialog (classroom-app-guest-refused.json, classroom-app-guest-refused.png)"
-    pass "check 32d: another key: Permission denied (publickey); the right key for test-02: the certificate of test-01 is refused; guest cannot read the key or classroom.json, gets no answer on the control socket and cannot set Locked; polkit asks guest for the admin password, and the app shows \"Nicht berechtigt\" after cancelling (classroom-app-guest-asks.png, classroom-app-guest-refused.png)"
+        fail "the app Klassenraum does not refuse another password with a message (classroom-app-guest-refused.json, classroom-app-guest-refused.png)"
+    pass "check 32d: another key: Permission denied (publickey); the right key for test-02: the certificate of test-01 is refused; guest cannot read the key or classroom.json, gets no answer on the control socket and cannot set Locked; the app asks guest for the admin password and refuses another one (classroom-app-guest-asks.png, classroom-app-guest-refused.png)"
 }
 
 cr_32e() {
     log "check 32e: the app's root helper and the app Klassenraum on this device"
     address=$(grep '"name": "test-01"' "$artifacts/classroom-discover.txt" | head -n 1 | jq -r .address)
-    vm_root "python3 /tmp/classroom-probe.py link test-01 ${address} /tmp/classroom-link wait:4 lock wait:2 unlock wait:2" |
+    vm_root "ADMIN_PASSWORD=$(printf '%q' "$admin_password") python3 /tmp/classroom-probe.py link test-01 ${address} /tmp/classroom-link wait:4 lock wait:2 unlock wait:2" |
         tee "$artifacts/classroom-link.txt"
     summary=$(tail -n 1 "$artifacts/classroom-link.txt")
     python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if 'connected' in s['types'] and True in s['locked'] and s['locked'][-1] is False and s['thumbs'] >= 1 else 1)" "$summary" ||
@@ -302,6 +318,7 @@ cr_32e() {
         'export GOLDFISH_CLASSROOM_TEST_STATE=${cr_state}' \
         'exec /usr/libexec/goldfish-classroom/goldfish-classroom' > /tmp/classroom-app-elsewhere"
     show_as_root goldfish-test-classroom-app "unshare --uts sh /tmp/classroom-app-elsewhere"
+    cr_app_unlock
     # Room test is chosen; seat 01 (test-01) is connected and has its
     # picture; it was there from the start, so it is not marked. The tiles
     # show the seat only (the name is in their tooltip).
@@ -326,7 +343,7 @@ cr_32e() {
 
 cr_32f() {
     log "check 32f: teacher PC (Device setup)"
-    apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}}' > "$artifacts/classroom-teacher.txt" 2>&1 ||
+    apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}, "current_admin_password": "'"$admin_password"'"}' > "$artifacts/classroom-teacher.txt" 2>&1 ||
         fail "Device setup could not make test-01 the teacher PC (classroom-teacher.txt)"
     sleep 5
     vm_ssh "test -e /run/goldfish-classroom/teacher && test ! -e /run/goldfish-classroom/pupil" ||
@@ -352,10 +369,11 @@ cr_32f() {
     sleep 5
     [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "the pupil side does not run again after role pupil"
     vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is still there after role pupil (Device setup)"
-    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] || fail "polkit does not ask again after role pupil"
+    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = no ] || fail "polkit still opens the app without a password after role pupil"
+    vm_root "test ! -e /run/goldfish-classroom/key" || fail "the usable school key is still there after role pupil"
     # Teacher PC again, then back to pupil with "reading the stick" and a stick
     # whose device.json sets the role.
-    apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}}' >> "$artifacts/classroom-teacher.txt" 2>&1 ||
+    apply_json '{"device": {"version": 1, "room": "test", "number": "01", "role": "teacher"}, "current_admin_password": "'"$admin_password"'"}' >> "$artifacts/classroom-teacher.txt" 2>&1 ||
         fail "Device setup could not make test-01 the teacher PC again"
     sleep 5
     vm_root "test -e ${cr_teacher_rule}" || fail "the teacher PC has no polkit rule the second time"
@@ -366,8 +384,9 @@ cr_32f() {
     sleep 5
     [ "$(vm_ssh systemctl is-active goldfish-classroomd.service)" = active ] || fail "the pupil side does not run again after reading the stick with role pupil"
     vm_root "test ! -e ${cr_teacher_rule}" || fail "the teacher PC's polkit rule is still there after reading the stick with role pupil"
-    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = auth ] || fail "polkit does not ask again after reading the stick with role pupil"
-    pass "check 32f: as teacher PC (Device setup) the polkit rule is there, the app opens the room overview without a password and the pupil side is off; as pupil device again, by Device setup and by reading the stick with role pupil, the rule is gone, the pupil side runs and polkit asks (classroom-app-teacher.png, classroom-teacher.txt, read-stick-classroom-role.txt)"
+    [ "$(polkit_check io.github.wi_wissen.GoldfishOS.classroom)" = no ] || fail "polkit still opens the app without a password after reading the stick with role pupil"
+    vm_root "test ! -e /run/goldfish-classroom/key" || fail "the usable school key is still there after reading the stick with role pupil"
+    pass "check 32f: as teacher PC (Device setup) the polkit rule is there, the app opens the room overview without a password and the pupil side is off; as pupil device again, by Device setup and by reading the stick with role pupil, the rule and the usable key are gone and the pupil side runs (classroom-app-teacher.png, classroom-teacher.txt, read-stick-classroom-role.txt)"
 }
 
 cr_32g() {

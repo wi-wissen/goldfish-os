@@ -27,7 +27,7 @@ rpm -q openssh-server openssh-clients avahi pipewire-gstreamer gstreamer1-plugin
     glycin-loaders polkit
 
 install -d -m 0755 "$libexec"
-for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd goldfish-classroom-capture \
+for program in goldfish-classroom goldfish-classroom-link goldfish-classroom-unlock goldfish-classroomd goldfish-classroom-capture \
     goldfish-classroom-session goldfish-classroom-prepare goldfish-classroom-viewer goldfish-classroom-powerd; do
     install -m 0755 "$src/$program" "$libexec/$program"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"

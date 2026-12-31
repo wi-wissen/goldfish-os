@@ -392,7 +392,7 @@ diff <(echo "$before") <(device_state) || fail "reading the stick changed the de
 pass "reading the stick with classroom.json: the pupil side runs (service, socket on 47100, state on the system bus), the app is in the menu, classroom.json is root's (0600), the rest of the device is unchanged (classroom-with.txt, read-stick-classroom.txt)"
 
 # The switch "Lehrerrechner" of Device setup.
-printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "mig", "number": "01", "role": "teacher"}}' |
+printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "mig", "number": "01", "role": "teacher"}, "current_admin_password": "'"$admin_password"'"}' |
     vm_ssh "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/classroom-teacher.txt" 2>&1 ||
     fail "Device setup could not make mig-01 the teacher PC (classroom-teacher.txt)"
 sleep 5

@@ -26,6 +26,7 @@ import re
 import select
 import subprocess
 import sys
+import tempfile
 import time
 
 APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
@@ -34,6 +35,10 @@ SERVER = "/usr/libexec/goldfish-server/goldfish-server-admin"
 SERVER_LESSONS = "/usr/libexec/goldfish-server/goldfish-server-lessons"
 ACTIONS = "io.github.wi_wissen.GoldfishOS."
 CONSOLES = {"admin": 8, "guest": 9}
+LINK, UNLOCK = (f"/usr/libexec/goldfish-classroom/goldfish-classroom-{part}" for part in ("link", "unlock"))
+KEY, PUPIL = "/run/goldfish-classroom/key", "/run/goldfish-classroom/pupil"
+KEY_FILE = "/etc/goldfish/config/classroom.json"
+HOST_CERT = "/etc/goldfish/classroom/host_ed25519_key-cert.pub"
 PROMPT = re.compile(rb"(?i)pass(word|wort)[^\n]*: ?$")
 
 
@@ -76,6 +81,29 @@ def typed(command, *answers, seconds=25):
     return -9, printed.decode(errors="replace")
 
 
+def klassenraum(password):
+    """The app's helper with PASSWORD, told to connect to this device itself:
+    (exit status, the types of its messages until the device answered)."""
+    with open("/etc/goldfish/config/device.json", encoding="utf-8") as f:
+        device = json.load(f)
+    name = f"{device['room']}-{device['number']}"
+    process = subprocess.Popen(["pkexec", UNLOCK], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL)
+    process.stdin.write(password.encode() + b"\n" + json.dumps(
+        {"cmd": "connect", "name": name, "address": "127.0.0.1", "port": 47100}).encode() + b"\n")
+    process.stdin.flush()
+    messages, end, data = [], time.monotonic() + 25, b""
+    while time.monotonic() < end and "state" not in messages and "closed" not in messages:
+        if select.select([process.stdout], [], [], 0.5)[0]:
+            chunk = os.read(process.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            data += chunk
+            messages = re.findall(r'"type": ?"([a-z]+)"', data.decode(errors="replace"))
+    process.stdin.close()
+    return process.wait(10), messages
+
+
 def session():
     """In the session of admin or guest: a list of [name, passed, detail]."""
     user = os.environ["USER"]
@@ -107,6 +135,22 @@ def session():
     check("the helper of the admin password refuses the school key", code != 0 and "main password" in out, out)
     code, out = typed(pkexec + [LESSONS, "--pair-server", "127.0.0.1", "00" * 32], admin)
     check("... and pairing", code != 0 and "main password" in out, out)
+    # Klassenraum: its helper starts without a question, takes the admin
+    # password itself and does nothing without it.
+    code, out = typed(pkexec + [LINK])
+    check("Klassenraum does not start without the password", code == 127 or code == 126, f"{code}: {out}")
+    for name, password in (("a wrong password", "falsches-passwort"), ("the main password", main)):
+        code, messages = klassenraum(password)
+        check(f"Klassenraum does not open with {name}", code == 3 and not messages, f"{code}: {messages}")
+    code, messages = klassenraum(admin)
+    check("Klassenraum opens with the admin password and connects to this device with the school's key",
+          "ready" in messages and "connected" in messages and "state" in messages, f"{code}: {messages}")
+    for path in (KEY, KEY_FILE, KEY_FILE + ".cred"):
+        try:
+            with open(path, "rb"):
+                check(f"{path} is not readable", False)
+        except (PermissionError, FileNotFoundError):
+            pass
     # A root shell.
     opens("su refuses the admin password", ["su", "-c", "id -u"], admin, False)
     opens("sudo refuses the admin password", ["sudo", "id", "-u"], admin, False)
@@ -149,6 +193,37 @@ def boot_menu_takes(password):
     return made == bytes.fromhex(digest)
 
 
+def school_key_checks(check, apply, admin):
+    """A pupil device gets its name and the school's key; the admin password
+    is not typed with them, as on a device installed before."""
+    with tempfile.TemporaryDirectory() as directory:
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", directory + "/key"], check=True)
+        with open(directory + "/key", encoding="ascii") as f:
+            private = f.read()
+    answer = apply({"device": {"version": 1, "room": "r1", "number": "07"},
+                    "classroom": {"version": 1, "private_key": private}})
+    check("the pupil device takes the school key", answer.returncode == 0, answer.stderr)
+
+    def stored():
+        with open(KEY_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    if os.path.exists(KEY_FILE + ".cred"):      # with a TPM: test-school-key.py has these checks
+        return
+    check("... in usable form until the admin password is typed", "private_key" in stored(), sorted(stored()))
+    check("... which no service gets", not os.path.exists(KEY) and os.path.exists(PUPIL), os.listdir(os.path.dirname(KEY)))
+    answer = apply({"admin": {"version": 1, "password": admin + "!"}})
+    check("a new admin password encrypts it", "private_key" not in stored() and "locked_key" in stored(),
+          f"{sorted(stored())} {answer.stderr}")
+    answer = apply({"admin": {"version": 1, "password": admin}, "current_admin_password": "falsch"})
+    check("a wrong password until now changes nothing", answer.returncode == 1, answer.stderr)
+    answer = apply({"admin": {"version": 1, "password": admin}, "current_admin_password": admin + "!"})
+    check("the right one encrypts the key anew", answer.returncode == 0 and "locked_key" in stored(), answer.stderr)
+    before = run("cat", HOST_CERT).stdout
+    run("systemctl", "restart", "goldfish-classroom-prepare.service", "goldfish-classroomd.service",
+        "goldfish-classroom-ssh.socket")
+    check("a restart needs no key: the same host certificate", before and before == run("cat", HOST_CERT).stdout)
+
+
 def main():
     admin, main_password = os.environ["ADMIN_PW"], os.environ["MAIN_PW"]
     results = []
@@ -171,6 +246,7 @@ def main():
         answer = apply({"admin": {"version": 1, "root_password": main_password}})
         check("Device setup sets the main password", answer.returncode == 0, answer.stderr)
         run(APPLY, "--boot")
+        school_key_checks(check, apply, admin)
     code, out = typed(["runuser", "-u", "admin", "--", "su", "-c", "id -u"], admin)
     check("from then on the admin password opens no root shell, also after the next start", code != 0, out)
     check("the boot menu takes the main password", boot_menu_takes(main_password))
@@ -219,7 +295,8 @@ def main():
             "org.freedesktop.accounts.user-administration": "ask" if user == "admin" else "no",
             "org.freedesktop.accounts.change-own-password": "no",
             ACTIONS + "device-setup": "ask", ACTIONS + "lessons-setup": "ask",
-            ACTIONS + "server": "ask", ACTIONS + "server-lessons": "ask", ACTIONS + "classroom": "ask",
+            ACTIONS + "server": "ask", ACTIONS + "server-lessons": "ask", ACTIONS + "classroom": "no",
+            ACTIONS + "classroom-unlock": "yes",
         }
         for action, answer in expected.items():
             check(f"{user}: polkit answers {answer} to {action}", asks(pid, action) == answer, asks(pid, action))

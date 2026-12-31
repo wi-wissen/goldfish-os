@@ -9,7 +9,7 @@ python3 -c 'import json; print(json.dumps({"version": 1, "private_key": open("/e
     > /etc/goldfish/config/classroom.json
 chmod 0600 /etc/goldfish/config/classroom.json
 useradd --create-home admin 2> /dev/null || true
-echo "admin:Hauptpasswort-1" | chpasswd
+printf "admin:Adminpasswort-1\nroot:Hauptpasswort-1\n" | chpasswd
 # The host of the test may not hand its limit of processes on.
 printf '[containers]\npids_limit = 0\n' > /etc/containers/containers.conf.d/test.conf
 exec bash /repo/.github/test-reset/start.sh

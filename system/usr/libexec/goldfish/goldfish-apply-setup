@@ -26,13 +26,16 @@ and README.md, "The configuration package"). Run as root.
                                          (goldfish-apply-lessons): --authorize,
                                          "-", --package and --reset, only for
                                          desktop.json and apps.json, and never
-                                         "account_name" and "daily_restart" of
-                                         desktop.json. Everything else takes
+                                         "account_name", "daily_restart" and
+                                         "keep_files" of desktop.json. Everything else takes
                                          the main password (goldfish_passwords)
     goldfish-apply-setup -               Device setup's changes: a partial
                                          package as one JSON object on stdin,
                                          {"device": {...}, "network": {...},
-                                         "admin": {...}, "desktop": {...}}
+                                         "admin": {...}, "desktop": {...}},
+                                         and as "current_admin_password" the
+                                         admin password until now, where the
+                                         school's key is encrypted with it
     goldfish-apply-setup --collect DIR TOPIC...
                                          as any account: prints the files of
                                          these topics (and the wallpaper) as
@@ -166,6 +169,7 @@ import uuid
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_passwords as passwords  # noqa: E402
+import goldfish_school_key as school_key  # noqa: E402
 import goldfish_secrets as secrets_store  # noqa: E402
 from goldfish_common import DEVICE_ENV, parse_env_text, read_env_file, read_text_file  # noqa: E402
 
@@ -222,6 +226,8 @@ PASSWORD_STATE = "/var/lib/goldfish/password-state.json"
 # directory only root and admin can enter.
 ADMIN_TOOLS = "/run/goldfish/admin"
 SAME_PASSWORDS = "the admin password and the main password are still the same."   # read by Device setup
+WRONG_CURRENT = "the current admin password is wrong; nothing was changed."   # read by Device setup
+KEY_CLOSED = "the school key does not open with the new admin password."      # read by Device setup
 
 
 class SetupError(Exception):
@@ -899,11 +905,82 @@ def classroom_changed():
                     "goldfish-classroom-ssh.socket", "goldfish-classroom-power.socket"], capture_output=True)
 
 
-def apply(package, package_dir, reset=(), first_boot=False):
+def open_school_key(current):
+    """The private school key of this device, opened with CURRENT, the admin
+    password until now (None without one: the key then stays closed). Only
+    asked for where the device has the key in encrypted form alone."""
+    state = school_key.load()
+    if not state or state["private"] or not state["locked"] or not current:
+        return state["private"] if state else None
+    private = school_key.unlock(state["locked"], current)
+    if private is None:
+        raise SetupError(WRONG_CURRENT)
+    return private
+
+
+def apply_school_key(package, reset, private, admin_changed):
+    """classroom.json, and what else touches the school's key: a new admin
+    password (the key is encrypted with it) and a new device name (it is in
+    the host certificate). PRIVATE: the key this device had, where it is at
+    hand (open_school_key). True if the classroom management has to be set
+    up again."""
+    if not {"classroom", "admin", "device", "server"} & {*package, *reset}:
+        return False
+    before = school_key.load()
+    certificate_before = before is not None and school_key.certificate_valid(before["public"])
+    if "classroom" in reset:
+        write_or_remove("classroom", None)
+        school_key.remove_certificate()
+        return True
+    if "classroom" in package:
+        state = school_key.state_of(package["classroom"])
+        known = before if before and before["public"] == state["public"] else None
+        if known is None:
+            private = None
+        private = state["private"] or private
+        if admin_changed:
+            known = None        # what is encrypted with the old password
+        state["locked"] = state["locked"] or (known and known["locked"])
+    elif before is None:
+        return False
+    else:
+        state = dict(before)
+        if admin_changed:
+            state["locked"] = None
+    password = package.get("admin", {}).get("password")
+    if private and password and not (state["locked"] and school_key.unlock(state["locked"], password)):
+        state["locked"] = school_key.lock(private, password)
+    if not state["locked"] and before and before["locked"]:
+        warn(KEY_CLOSED)
+    # The usable key stays only where it is needed, and where the device
+    # could not encrypt it yet.
+    keep = school_key.usable_here(package.get("server")) or not state["locked"]
+    state["private"] = private if keep else None
+    if not school_key.certificate_valid(state["public"]):
+        if private:
+            school_key.sign_host(private, state["public"])
+        elif not config.device_role() == "teacher":
+            print("The host certificate for the classroom management comes from the school server or with the "
+                  "admin password in Klassenraum.")
+    if state != before:
+        sealed = school_key.save(state)
+        print(f"classroom.json stored{' (encrypted with the TPM)' if sealed else ''}.")
+    # The same key again (the school server hands it out with every change
+    # of its settings) and the classroom management set up: nothing to do,
+    # and no connection, lock or view is interrupted.
+    return not (before and before["public"] == state["public"] and before["private"] == state["private"]
+                and bool(before["locked"]) == bool(state["locked"])
+                and certificate_before and os.path.exists("/run/goldfish-classroom/known_hosts"))
+
+
+def apply(package, package_dir, reset=(), first_boot=False, current=None):
     """Apply the topics in PACKAGE (checked already) and set the topics in
     RESET back to their default. PACKAGE_DIR holds the files the package
-    names (the wallpaper)."""
+    names (the wallpaper). CURRENT: the admin password until now, for the
+    school's key."""
     check_state(package)
+    private = open_school_key(current)
+    admin_before = passwords.stored_hash(ADMIN_USER)
     if "device" in package:
         apply_device(package["device"])
     if "admin" in package:
@@ -936,21 +1013,15 @@ def apply(package, package_dir, reset=(), first_boot=False):
         if not first_boot:
             # A new room may mean other printers.
             start_unit("goldfish-printers.service", restart=True)
-    if "classroom" in package or "classroom" in reset:
-        # Readable by root only: the school key lets its holder lock and
-        # watch every device of the school.
-        classroom_before = secrets_store.read(os.path.join(CONFIG_DIR, "classroom.json"))
-        write_or_remove("classroom", package.get("classroom"), mode=0o600)
-        # The same key again (the school server hands it out with every
-        # change of its settings) and the classroom management set up:
-        # nothing to do, and no connection, lock or view is interrupted.
-        classroom_same = (classroom_before is not None
-                          and classroom_before == secrets_store.read(os.path.join(CONFIG_DIR, "classroom.json"))
-                          and os.path.exists("/run/goldfish-classroom/known_hosts"))
-    else:
-        classroom_same = True
-    if (not classroom_same or "device" in package) and not first_boot:
+    classroom_again = apply_school_key(package, reset, private,
+                                       passwords.stored_hash(ADMIN_USER) != admin_before)
+    if (classroom_again or "device" in package) and not first_boot:
         classroom_changed()
+        if not school_key.settled():
+            # From the school server. Not a restart: the settings of the
+            # server are applied within this very service, which asks for the
+            # certificate itself when they are.
+            start_unit("goldfish-server-client.service")
     if "server" in package:
         apply_server(package["server"], first_boot)
     if "device" in package or "server" in package:
@@ -1037,17 +1108,21 @@ def read_setup_dir(directory):
 
 def read_stdin_package(directory):
     """Device setup's changes: a JSON object of topics; the wallpaper of its
-    desktop.json is the one already in /etc/goldfish/config/."""
+    desktop.json is the one already in /etc/goldfish/config/. Returns them
+    and "current_admin_password" (or None)."""
     data = json.loads(sys.stdin.read())
     if not isinstance(data, dict):
         raise SetupError("expected a JSON object of topics")
+    current = data.pop("current_admin_password", None)
+    if not isinstance(current, (str, type(None))):
+        raise SetupError("current_admin_password is not a text")
     package = {}
     for topic, value in data.items():
         if topic not in config.TOPICS:
             raise SetupError(f"unknown topic {topic}")
         config.check_data(topic, value, directory)
         package[topic] = value
-    return package
+    return package, current
 
 
 # --- What the admin password may do ------------------------------------------------
@@ -1073,7 +1148,7 @@ def lesson_package(package):
         kept = kept_desktop()
         wanted = package["desktop"]
         if any(key in wanted and wanted[key] != kept.get(key) for key in config.MAIN_DESKTOP_KEYS):
-            print("desktop.json: account_name and daily_restart stay as they are (main password).")
+            print("desktop.json: account_name, daily_restart and keep_files stay as they are (main password).")
         package["desktop"] = {**{k: v for k, v in wanted.items() if k not in config.MAIN_DESKTOP_KEYS}, **kept}
     return package
 
@@ -1140,7 +1215,7 @@ def lessons(args):
     if args == ["--authorize"]:
         print(json.dumps(password_state()))
     elif args == ["-"]:
-        apply(lesson_package(read_stdin_package(CONFIG_DIR)), CONFIG_DIR)
+        apply(lesson_package(read_stdin_package(CONFIG_DIR)[0]), CONFIG_DIR)
     elif len(args) >= 3 and args[0] == "--package":
         lesson_topics(args[2:])
         copy = collect_as_caller(args[1], args[2:])
@@ -1222,6 +1297,7 @@ def main(args):
     if os.geteuid() != 0:
         print("goldfish-apply-setup must run as root.", file=sys.stderr)
         return 2
+    os.umask(0o022)     # pkexec hands on that of the session
     try:
         if args == ["--firefox-policy-only"]:
             write_firefox_policy()
@@ -1277,7 +1353,8 @@ def main(args):
                 print("device.json on the stick was not applied: the device keeps its name"
                       + (f" and gets {applied}." if "device" in package else "."))
         elif args == ["-"]:
-            apply(read_stdin_package(CONFIG_DIR), CONFIG_DIR)
+            package, current = read_stdin_package(CONFIG_DIR)
+            apply(package, CONFIG_DIR, current=current)
         elif len(args) >= 2 and args[0] == "--reset":
             unknown = [t for t in args[1:] if t not in RESETTABLE]
             if unknown:

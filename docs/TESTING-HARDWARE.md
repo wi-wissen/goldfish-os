@@ -54,6 +54,8 @@ On each device, the teacher PC included:
       on. Press **Übernehmen**.
 - [ ] The page *Gerät* shows under *Klassenraum-Verwaltung*, *Schulschlüssel* the
       fingerprint you noted (not *Nicht eingerichtet*).
+- [ ] If the stick had no `admin.json`: open **Klassenraum** once with the admin password
+      on every device but the teacher PC. The hint on the page *Gerät* is gone then.
 - [ ] Apps, bookmarks, rooms and network drives are as before.
 
 ### 4. Switch on *Lehrerrechner* on the teacher PC
@@ -267,8 +269,11 @@ knows it.
 ### Who may use it
 
 - [ ] On a **pupil device** (signed in as `guest`) open **Klassenraum**: it asks for
-      the **admin password**. *Cancel* gives *Nicht berechtigt*; the right password
-      opens the app. Open it again: it asks again.
+      the **admin password** in its window. Another password is refused after about two
+      seconds; the right one opens the room overview. Open it again: it asks again.
+- [ ] *Device setup*, page *Gerät*: change the **admin password**. It asks for the
+      password until now; a wrong one changes nothing. Afterwards *Klassenraum* opens
+      with the new password and the device is still a tile on the teacher PC.
 - [ ] On the teacher PC switch **Lehrerrechner** off (*Übernehmen*): the app asks for
       the admin password there too, and the device appears as a tile on other devices.
       Switch it back on.

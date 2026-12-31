@@ -29,7 +29,9 @@ CONFIG = "/etc/goldfish/config/classroom.json"
 LIBEXEC = "/usr/libexec/goldfish-classroom"
 # Written at every boot by goldfish-classroom-prepare (tmpfs, root):
 RUN_DIR = "/run/goldfish-classroom"
-KEY = RUN_DIR + "/key"                      # the school's key, root only
+KEY = RUN_DIR + "/key"                      # the school's key, root only: teacher PC, school server
+KEY_STATE = RUN_DIR + "/state.json"         # goldfish_school_key.report()
+KEY_FD = "GOLDFISH_CLASSROOM_KEY_FD"        # goldfish-classroom-unlock -> goldfish-classroom-link
 KNOWN_HOSTS = RUN_DIR + "/known_hosts"      # "@cert-authority * <school key>"
 PUPIL_MARK = RUN_DIR + "/pupil"             # this device is shown to others
 TEACHER_MARK = RUN_DIR + "/teacher"         # this device is the teacher PC
@@ -47,7 +49,7 @@ HOST_PUB = STATE_DIR + "/host_ed25519_key.pub"
 HOST_CERT = STATE_DIR + "/host_ed25519_key-cert.pub"
 
 # A school with a school server (server/, stage S5 of the school server).
-# Every device keeps the school's key as before; the server adds the teacher
+# The classroom works without one too; the server adds the teacher
 # permission: a throw-away key and the OpenSSH user certificate the server
 # signed for it with the school's key (principal CERT_PRINCIPAL, valid until
 # midnight). Written by the school server's device side while a Lehrer:in is
@@ -111,16 +113,29 @@ def teacher_rule(writer, why):
 
 def identity():
     """(key, certificate or None) the root helper authenticates with; None
-    without classroom.json. While a Lehrer:in is signed in to the school
-    server (and this is no teacher PC), the throw-away key with its
-    certificate, so that the permission ends on the pupil side too when the
-    certificate expires; otherwise (teacher PC, admin password) the school's
-    key."""
-    if not os.path.exists(KEY):
+    without any. After goldfish-classroom-unlock the school's key that the
+    admin password opened, in the memory it handed over; on a teacher PC the
+    school's key; while a Lehrer:in is signed in to the school server, the
+    throw-away key with its certificate, so that the permission ends on the
+    pupil side too when the certificate expires."""
+    if not os.path.exists(KNOWN_HOSTS):
         return None
-    if not os.path.exists(TEACHER_MARK) and os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
+    if os.environ.get(KEY_FD, "").isdigit():
+        # This process's own descriptor, for the ssh processes it starts.
+        return f"/proc/{os.getpid()}/fd/{os.environ[KEY_FD]}", None
+    if os.path.exists(TEACHER_MARK):
+        return (KEY, None) if os.path.exists(KEY) else None
+    if os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
         return TEACHER_KEY, TEACHER_CERT
-    return KEY, None
+    return None
+
+
+def needs_password():
+    """Whether Klassenraum needs the admin password on this device. For the
+    app: every account sees that these paths exist, not what they hold."""
+    if os.path.exists(TEACHER_MARK):
+        return not os.path.exists(KEY)
+    return not os.path.exists(TEACHER_DIR)
 
 
 # --- What a device offers -----------------------------------------------------------

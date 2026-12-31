@@ -22,8 +22,9 @@ server) can carry topics an older image does not know yet.
                     discovery in the network)
     netdrives.json  network drives for the sign-in window "My files"
     classroom.json  the school's key of the classroom management (an
-                    OpenSSH Ed25519 private key without passphrase); kept on
-                    the device readable by root only
+                    OpenSSH Ed25519 private key without passphrase); on a
+                    pupil device kept encrypted with the admin password
+                    (goldfish_school_key), readable by root only
     server.json     the school server (or a cache) this device pairs with:
                     its kind, address and the SHA-256 fingerprint of its
                     certificate (see
@@ -123,7 +124,7 @@ ADMIN_PASSWORD_MIN = 12
 # goldfish_passwords); everything else takes the main password.
 LESSON_TOPICS = ("desktop", "apps")
 # Keys of desktop.json that belong to the main password all the same.
-MAIN_DESKTOP_KEYS = ("account_name", "daily_restart")
+MAIN_DESKTOP_KEYS = ("account_name", "daily_restart", "keep_files")
 # The placeholder of the example classroom.json: every school makes its own key.
 EXAMPLE_SCHOOL_KEY = "generate-me"
 
@@ -847,6 +848,60 @@ def parse_school_key(text):
     return public
 
 
+def parse_locked_key(text):
+    """The public key blob of an Ed25519 key encrypted with a passphrase, as
+    ssh-keygen -p writes it (goldfish_school_key). Raises KeyFormatError."""
+    damaged = KeyFormatError("the encrypted key is damaged.", "der verschlüsselte Schlüssel ist beschädigt.")
+    lines = [line.strip() for line in text.strip().splitlines()]
+    if len(lines) < 3 or lines[0] != KEY_BEGIN or lines[-1] != KEY_END:
+        raise damaged
+    try:
+        data = base64.b64decode("".join(lines[1:-1]), validate=True)
+    except ValueError:
+        raise damaged from None
+    magic = b"openssh-key-v1\0"
+    if not data.startswith(magic):
+        raise damaged
+    cipher, pos = _ssh_string(data, len(magic))
+    kdf, pos = _ssh_string(data, pos)
+    options, pos = _ssh_string(data, pos)
+    if cipher != b"aes256-ctr" or kdf != b"bcrypt":
+        raise KeyFormatError("the key is not encrypted.", "der Schlüssel ist nicht verschlüsselt.")
+    _salt, rounds = _ssh_string(options, 0)
+    # The upper limit: opening it must not keep the device busy for minutes.
+    if len(options) != rounds + 4 or not 16 <= int.from_bytes(options[rounds:], "big") <= 1000 \
+            or data[pos:pos + 4] != b"\0\0\0\1":
+        raise damaged
+    public, pos = _ssh_string(data, pos + 4)
+    _private, pos = _ssh_string(data, pos)
+    key_type, rest = _ssh_string(public, 0)
+    if key_type != b"ssh-ed25519" or len(_ssh_string(public, rest)[0]) != 32 or pos != len(data):
+        raise damaged
+    return public
+
+
+def parse_public_key(text):
+    """The blob of a public Ed25519 key "ssh-ed25519 AAAA..."."""
+    parts = text.split()
+    damaged = KeyFormatError("this is not a public Ed25519 key.", "das ist kein öffentlicher Ed25519-Schlüssel.")
+    if len(parts) < 2 or parts[0] != "ssh-ed25519":
+        raise damaged
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+        key_type, pos = _ssh_string(blob, 0)
+        point, pos = _ssh_string(blob, pos)
+    except ValueError:      # also KeyFormatError
+        raise damaged from None
+    if key_type != b"ssh-ed25519" or len(point) != 32 or pos != len(blob):
+        raise damaged
+    return blob
+
+
+def key_text(text):
+    """A key file as OpenSSH writes it: LF line ends and a final one."""
+    return "\n".join(line.strip() for line in text.strip().splitlines()) + "\n"
+
+
 def school_public_key(text, comment="goldfish-classroom"):
     """The public key line ("ssh-ed25519 AAAA... comment") of the school's key."""
     return f"ssh-ed25519 {base64.b64encode(parse_school_key(text)).decode()} {comment}"
@@ -854,11 +909,37 @@ def school_public_key(text, comment="goldfish-classroom"):
 
 def school_key_fingerprint(text):
     """The fingerprint as ssh-keygen -l shows it (SHA256:...)."""
-    digest = hashlib.sha256(parse_school_key(text)).digest()
-    return "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
+    return _fingerprint(parse_school_key(text))
+
+
+def public_key_fingerprint(text):
+    return _fingerprint(parse_public_key(text))
+
+
+def _fingerprint(blob):
+    return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
 
 
 def check_classroom(c, obj):
+    if "school_public_key" in obj:
+        # The form a device stores and a school server hands out (see
+        # goldfish_school_key). Not for sticks.
+        c.keys((), obj, ("version", "school_public_key", "locked_key", "private_key"),
+               ("school_public_key",))
+        blobs = set()
+        for name, parse_key in (("school_public_key", parse_public_key), ("locked_key", parse_locked_key),
+                                ("private_key", parse_school_key)):
+            value = c.text((), obj, name)
+            if value is None:
+                continue
+            try:
+                blobs.add(parse_key(value))
+            except KeyFormatError as error:
+                c.add((name,), f"\"{name}\": {error.english}", f"\"{name}\": {error.german}")
+        if len(blobs) > 1:
+            c.add(("school_public_key",), "the parts belong to different keys.",
+                  "die Teile gehören zu verschiedenen Schlüsseln.")
+        return
     c.keys((), obj, ("version", "private_key"), ("private_key",))
     key = c.text((), obj, "private_key")
     if key is not None and key.strip() == EXAMPLE_SCHOOL_KEY:

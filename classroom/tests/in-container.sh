@@ -26,12 +26,13 @@ echo "== setup"
 mkdir -p "$out"
 # The programs and libraries where the image has them.
 install -d $libexec /usr/lib/goldfish /usr/share/goldfish-classroom /etc/goldfish/config /etc/polkit-1/rules.d
-for program in goldfish-classroom goldfish-classroom-link goldfish-classroomd goldfish-classroom-capture \
+for program in goldfish-classroom goldfish-classroom-link goldfish-classroom-unlock goldfish-classroomd goldfish-classroom-capture \
     goldfish-classroom-session goldfish-classroom-prepare goldfish-classroom-viewer; do
     install -m 0755 "$src/classroom/$program" "$libexec/$program"
 done
 install -m 0644 "$src"/classroom/goldfish_classroom*.py "$src/classroom/goldfish_rfb.py" \
     "$src"/system/usr/lib/goldfish/*.py /usr/lib/goldfish/
+install -D -m 0755 "$src/system/usr/libexec/goldfish/goldfish-askpass" /usr/libexec/goldfish/goldfish-askpass
 install -D -m 0644 "$src/classroom/system/goldfish-classroom.pam" /usr/lib/pam.d/goldfish-classroom
 install -m 0644 "$src/classroom/system/sshd_config" /usr/share/goldfish-classroom/sshd_config
 install -D -m 0644 "$src/classroom/system/io.github.wi_wissen.GoldfishOS.Classroom.conf" \
@@ -46,16 +47,27 @@ gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 # The menu entry: the Shell matches the app's window to it by its app ID.
 install -D -m 0644 "$src/classroom/io.github.wi_wissen.GoldfishOS.Classroom.desktop" \
     /usr/share/applications/io.github.wi_wissen.GoldfishOS.Classroom.desktop
-useradd -u 1000 -m guest
-useradd -r -s /bin/sh -d / goldfish-classroom
+# An image as the base has some of these accounts.
+id guest > /dev/null 2>&1 || useradd -u 1000 -m guest
+id goldfish-classroom > /dev/null 2>&1 || useradd -r -s /bin/sh -d / goldfish-classroom
+id admin > /dev/null 2>&1 || useradd -u 1010 -m admin
+# The admin password opens the school key in Klassenraum (the app-*.py read it).
+export ADMIN_PASSWORD="Nur-fuer-den-Unterricht"
+echo "admin:$ADMIN_PASSWORD" | chpasswd
 ssh-keygen -A > /dev/null
 # The school's key (made here, for this run only) and this device.
 ssh-keygen -q -t ed25519 -N "" -C test -f "$out/school_key"
 ssh-keygen -q -t ed25519 -N "" -C other -f "$out/other_key"
-python3 -c 'import json, sys; print(json.dumps({"version": 1, "private_key": open(sys.argv[1]).read()}))' \
-    "$out/school_key" > /etc/goldfish/config/classroom.json
-chmod 0600 /etc/goldfish/config/classroom.json
 echo '{"version": 1, "room": "r204", "number": "07"}' > /etc/goldfish/config/device.json
+# As goldfish-apply-setup stores it on a pupil device: encrypted with the
+# admin password, after making the host certificate.
+python3 -c 'import os, sys
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_school_key as school_key
+state = school_key.state_of({"private_key": open(sys.argv[1]).read()})
+state["locked"] = school_key.lock(state["private"], os.environ["ADMIN_PASSWORD"])
+assert state["locked"] and school_key.sign_host(state["private"], state["public"])
+school_key.save(dict(state, private=None))' "$out/school_key"
 echo '{"version": 1, "rooms": [{"name": "r204"}, {"name": "library"}]}' > /etc/goldfish/config/rooms.json
 install -d /run/dbus && dbus-daemon --system --fork
 (python3 -m dbusmock --system --template logind > "$out/logind.log" 2>&1 &)
@@ -184,13 +196,20 @@ grep -q "Permission denied (publickey)" <<< "$other" && pass "another key: Permi
 python3 "$probe" peer "$out/school_key" r204-02 47100 "$out/wrong-name" wait:2 lock > "$out/wrong-name.txt" 2>&1 || true
 grep -q "not a listed principal" "$out/wrong-name.txt" && [ "$(prop Locked)" = "b false" ] &&
     pass "the school key for another name: r204-07's certificate is refused" || fail "wrong name ($out/wrong-name.txt)"
-refused=$(guest bash -c "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json 2>&1;
+if [ ! -e /run/goldfish-classroom/key ] && ! grep -rqF -- "$(sed -n 3p "$out/school_key")" /run/goldfish-classroom /etc/goldfish; then
+    pass "a pupil device holds the school key only encrypted"
+else
+    fail "the usable school key is on the pupil device: $(ls -la /run/goldfish-classroom)"
+fi
+wrong=$(echo "falsch-falsch-falsch" | $libexec/goldfish-classroom-unlock 2>&1; echo "status $?")
+[ "$wrong" = "status 3" ] && pass "another password does not open the school key" || fail "another password: $wrong"
+refused=$(guest bash -c "cat /etc/shadow /etc/goldfish/config/classroom.json 2>&1;
     python3 $probe socket 2>&1; busctl set-property $bus Locked b true 2>&1" || true)
 echo "$refused" > "$out/guest.txt"
 if [ "$(grep -c "Permission denied" <<< "$refused")" -ge 2 ] && ! grep -q "BEGIN OPENSSH" <<< "$refused" &&
     grep -q "socket answer: \(closed\|refused\)" <<< "$refused" && grep -q "Access denied" <<< "$refused" &&
     [ "$(prop Locked)" = "b false" ]; then
-    pass "guest cannot read the key or classroom.json, gets no answer on the control socket, cannot set Locked"
+    pass "guest cannot read the passwords or classroom.json, gets no answer on the control socket, cannot set Locked"
 else
     fail "guest got further than it may ($out/guest.txt)"
 fi

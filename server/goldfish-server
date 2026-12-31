@@ -21,7 +21,7 @@ stops the service and keeps all data, the certificate included.
 
 Pairing with the school's key of server.json: the mutual proof described
 in goldfish_server.py (/v1/key/start, /v1/key/finish). Wrong proofs are
-counted by themselves, per address only, so that wrong admin passwords never
+counted by themselves, per address only, so that wrong passwords never
 stop the pairing with the key. Without a key in its own server.json the
 server refuses this way of pairing.
 
@@ -66,6 +66,7 @@ the admin's local socket) in goldfish_server_accounts.py.
 """
 
 import collections
+import copy
 import ctypes
 import errno
 import ctypes.util
@@ -104,7 +105,7 @@ SHADOW = "/etc/shadow"
 FAIL_WINDOW = 600          # seconds
 FAIL_PER_ADDRESS = 5
 FAIL_TOTAL = 20
-PASSWORD_CHECKS = 2        # admin passwords checked at the same time
+PASSWORD_CHECKS = 2        # main passwords checked at the same time
 # Connections at the same time, each a thread and ended by the server after
 # its answer; more are closed at once and the device asks again later.
 MAX_CONNECTIONS = 512
@@ -322,6 +323,10 @@ class Devices:
                 if entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest):
                     return device_id, (entry.get("inventory") or {}).get("name", "")
         return None
+
+    def entries(self):
+        with self.lock:
+            return copy.deepcopy(self.data)
 
     def inventory(self, device_id):
         with self.lock:
@@ -561,6 +566,8 @@ class Handler(BaseHTTPRequestHandler):
             self.accounts_request()
         elif self.path == "/v1/classroom/certificate":
             self.classroom_certificate(address)
+        elif self.path == "/v1/classroom/host-certificate":
+            self.classroom_host_certificate()
         elif self.path == "/v1/caches/announce":
             self.caches_announce(address)
         elif self.path in ("/v1/key/start", "/v1/key/finish"):
@@ -641,6 +648,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         log(f"Teacher permission for {identity} until {signed[1]}.")
         self.answer(200, {"certificate": signed[0], "valid_before": signed[1]})
+
+    def classroom_host_certificate(self):
+        """The host certificate a pupil device shows, for its own name
+        (goldfish_server_classroom.host_certificate)."""
+        device = self.paired_device() if gsc is not None else None
+        if device is None:
+            if gsc is None:
+                self.answer(404, {"error": "no classroom management"})
+            return
+        self.answer(*gsc.host_certificate((self.data or {}).get("public_key"), device,
+                                          self.server.devices.entries()))
 
     def paired_device(self):
         """The id of the paired device that sent this request, or None

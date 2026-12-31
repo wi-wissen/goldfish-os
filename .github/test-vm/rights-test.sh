@@ -43,6 +43,16 @@ inside bash -euo pipefail -c '
     install -m 0644 /repo/server/goldfish_*.py /repo/classroom/goldfish_*.py /usr/lib/goldfish/
     install -m 0644 /repo/server/system/*.rules /repo/classroom/system/*.rules /usr/share/polkit-1/rules.d/
     install -m 0644 /repo/server/system/*.policy /repo/classroom/system/*.policy /usr/share/polkit-1/actions/
+    for program in $(cd /repo/classroom && ls -d goldfish-classroom*); do
+        install -m 0755 "/repo/classroom/$program" /usr/libexec/goldfish-classroom/
+    done
+    install -m 0644 /repo/classroom/system/goldfish-classroom*.service /repo/classroom/system/goldfish-classroom*.socket \
+        /usr/lib/systemd/system/
+    install -m 0644 /repo/classroom/system/sshd_config /usr/share/goldfish-classroom/
+    # The reset of the home at sign-in needs a disk of its own; it has its own
+    # test (.github/test-reset/container-test.sh).
+    rm -r /usr/lib/systemd/system/user@1000.service.d /usr/lib/systemd/system/user-runtime-dir@1000.service.d
+    systemctl daemon-reload
     # The steps of build/30-system.sh for the modes and for the PAM service
     # passwd, unchanged.
     bash -euo pipefail -c "$(grep "^chmod 0755 .*goldfish-update-now" /repo/build/30-system.sh)"

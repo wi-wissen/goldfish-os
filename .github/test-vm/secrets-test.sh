@@ -232,8 +232,8 @@ wifi_settled() {
     done
     printf '%s\n' "$wifi"
 }
-school_key_of() { # the public half of the key the classroom management uses
-    vm_root "$1" "ssh-keygen -y -f /run/goldfish-classroom/key | cut -d ' ' -f 1-2"
+school_key_of() { # the school's public key the classroom management uses
+    vm_root "$1" "cut -d ' ' -f 1-2 /etc/goldfish/classroom/school.pub"
 }
 wait_paired() { # VM
     for _ in $(seq 45); do [ -n "$(pairing_of "$1")" ] && return 0; sleep 2; done
@@ -531,7 +531,7 @@ if grep -E 'goldfish|NetworkManager' "$artifacts/5-failed-units.txt"; then
     fail "a unit failed with the emptied TPM (5-failed-units.txt)"
 fi
 [ -z "$(vm_root device "nmcli -g NAME connection show | grep -x goldfish-wifi || true")" ] || fail "with an emptied TPM NetworkManager still has the Wi-Fi connection"
-vm_root device "test ! -e /run/goldfish-classroom/key" || fail "with an emptied TPM the classroom management still has a key"
+vm_root device "test ! -e /run/goldfish-classroom && test ! -e /etc/goldfish/classroom" || fail "with an emptied TPM the classroom management still has a key"
 vm_ssh device "! ss -ltn | grep -q ':47100 '" || fail "with an emptied TPM the classroom management listens"
 [ -z "$(pairing_of device)" ] || fail "with an emptied TPM the device still has a pairing"
 pass "TPM emptied: the device starts to the desktop and the admin password works; no unit failed; Wi-Fi connection, school key and pairing count as missing (5-status.txt, 5-desktop-emptied-tpm.png)"

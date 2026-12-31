@@ -5,6 +5,8 @@
         in the VM: the services _goldfish-classroom._tcp that Avahi finds,
         resolved, as JSON lines {"name", "address", "port", "txt"}
     classroom-probe.py link NAME ADDRESS OUT ACTION...
+        (with ADMIN_PASSWORD in the environment through
+        goldfish-classroom-unlock, as on a pupil device)
         in the VM, as root: drives goldfish-classroom-link as the app does
     classroom-probe.py socket
         in the VM, as guest: sends "lock" to goldfish-classroomd's control
@@ -156,8 +158,12 @@ def main(args):
             print("socket answer: refused,", error)
     elif args[:1] == ["link"] and len(args) >= 4:
         name, address, out = args[1:4]
-        process = subprocess.Popen([gc.LIBEXEC + "/goldfish-classroom-link"],
+        password = os.environ.get("ADMIN_PASSWORD")
+        process = subprocess.Popen([gc.LIBEXEC + ("/goldfish-classroom-unlock" if password else "/goldfish-classroom-link")],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        if password:
+            process.stdin.write(password.encode() + b"\n")
+            process.stdin.flush()
         drive(process, name, out, args[4:],
               connect={"cmd": "connect", "name": name, "address": address, "port": gc.SSH_PORT})
     elif args[:1] == ["peer"] and len(args) >= 5:

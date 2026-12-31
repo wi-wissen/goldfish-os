@@ -179,7 +179,7 @@ def power(request):
     if action not in gsc.POWER_ACTIONS or not isinstance(names, list):
         return {"error": "unknown command"}
     if action != "wake" and gsc.school_key() is None:
-        return {"error": "classroom.json fehlt auf dem Server."}
+        return {"error": "Dem Schulserver fehlt der nutzbare Schulschlüssel. Dort Klassenraum einmal mit dem Admin-Passwort öffnen oder classroom.json vom Stick einlesen."}
     chosen = [d for d in devices()["devices"] if d.get("name") in names and not d.get("self")]
     return {"results": gsc.power(chosen, action)}
 

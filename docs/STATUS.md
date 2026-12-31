@@ -137,8 +137,9 @@ versions"). In short:
 - A school server switches devices on and off only inside its own network, never
   remotely. A school's admin may see pupils' files, not teachers'. The school authority
   sees disk usage only, never files.
-- The school key must never be readable by the account `guest`. That a removed disk
-  reveals it is accepted, like the Wi-Fi password; with a TPM, a controlled boot order
+- The school key must never be readable by the account `guest`. A pupil device holds it
+  only encrypted with the admin password; the usable key is on teacher PCs and the
+  school server. That a removed disk reveals the Wi-Fi password is accepted; with a TPM, a controlled boot order
   and a kept admin password the system counts as secure. Data on the school server stay
   unencrypted (it stands in a server room).
 - Settings a user can write, such as `.goldfish.json`, are hostile input: validate

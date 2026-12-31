@@ -15,7 +15,7 @@ import goldfish_accounts as ga  # noqa: E402
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 
-ADMIN = "Hauptpasswort-1"       # container-test.sh sets it
+MAIN = "Hauptpasswort-1"       # container-test.sh sets it
 failed = 0
 
 
@@ -86,9 +86,9 @@ def call(path, body, token=None):
 
 
 status, _data = call("/v1/pair", {"device_id": "abc123", "name": "r13-01", "password": "falsch"})
-check(status == 403, "a wrong admin password pairs nothing", status)
-status, data = call("/v1/pair", {"device_id": "abc123", "name": "r13-01", "password": ADMIN})
-check(status == 200 and data.get("token"), "a device pairs with the admin password", (status, data))
+check(status == 403, "a wrong main password pairs nothing", status)
+status, data = call("/v1/pair", {"device_id": "abc123", "name": "r13-01", "password": MAIN})
+check(status == 200 and data.get("token"), "a device pairs with the main password", (status, data))
 token = data.get("token", "")
 
 teacher = admin("create_account", first_name="Konrad", last_name="Beispiel", role="teacher", groups=[])

@@ -11,12 +11,13 @@
 #
 # Checks "S5 check N" (PASS/FAIL lines; the first FAIL ends the test;
 # artifacts start with s5-):
-#   1. the school key stays on every device as in version 3: after their
-#      report r12-02 and r12-03 still hold classroom.json and the key in /run
-#      (root only, guest cannot read them); the pupil device accepts the key
-#      and certificates of it (authorized_keys with restrict and the
-#      principal, sshd accepts the certificate type) and shows a host
-#      certificate it signed itself with the school key for its name
+#   1. the school key is on every device, on the pupil devices encrypted
+#      with the admin password only: after their report r12-02 and r12-03
+#      hold classroom.json (root only) without a usable key, on the disk or
+#      in /run; the pupil device accepts the key and certificates of it
+#      (authorized_keys with restrict and the principal, sshd accepts the
+#      certificate type) and shows a host certificate of the school key for
+#      its name; without one, the next report fetches it from the server
 #   2. a Schüler:in signed in on r12-02 gets no certificate (the device holds
 #      none, the server refuses the request with the pupil's session), the
 #      request without a session and from a device that is not paired is
@@ -37,8 +38,8 @@
 #      view reach nothing; the server restarts it and switches it off, each
 #      with the notice; back to a normal device
 #   8. the server VM switched off: Klassenraum on r12-02 asks for the admin
-#      password in GNOME's polkit dialog; a wrong one opens nothing, the
-#      right one opens the app, which locks r12-03 with the school key; the
+#      password in its window; a wrong one opens nothing, the right one opens
+#      the school key and with it the app, which locks r12-03 with the school key; the
 #      next start asks again
 #   9. power from Geräte on r12-01: the row menu, "Update jetzt laden" starts
 #      the update check on r12-03, "Neu starten" shows the notice for 60
@@ -66,10 +67,12 @@ s5_api() {
 s5_apply() { # VM JSON
     printf '%s\n%s\n' "$admin_password" "$2" | vm_ssh "$1" "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -"
 }
-s5_stick() { # VM: reading the stick with classroom.json
+s5_stick() { # VM: reading the stick with classroom.json and admin.json (the same admin password)
     printf '%s' "$classroom_json" | vm_ssh "$1" "cat > /tmp/goldfish-test-classroom.json"
+    printf '{"version": 1, "password": "%s"}' "$admin_password" | vm_ssh "$1" "umask 077; cat > /tmp/goldfish-test-admin.json"
     vm_root "$1" "rm -rf /root/stick && install -d -m 0700 /root/stick &&
         install -m 0600 /tmp/goldfish-test-classroom.json /root/stick/classroom.json && rm /tmp/goldfish-test-classroom.json &&
+        install -m 0600 /tmp/goldfish-test-admin.json /root/stick/admin.json && rm /tmp/goldfish-test-admin.json &&
         /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; status=\$?; rm -rf /root/stick; exit \$status"
 }
 s5_as_guest() { # VM COMMAND
@@ -151,7 +154,7 @@ if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"guest\"' 
 fi
 wait_for_desktop device
 s5_stick device > "$artifacts/s5-0-stick-device.txt" 2>&1 || fail "reading the stick failed on r12-02 (s5-0-stick-device.txt)"
-vm_root device "test -s /run/goldfish-classroom/key" ||
+vm_root device "test -e /run/goldfish-classroom/pupil" ||
     fail "the stick's classroom.json did not arrive on r12-02 (s5-0-stick-device.txt)"
 vm_root device "base64 -d > /root/server-session-probe.py <<< $(base64 -w0 "$here/server-session-probe.py")"
 vm_root device "base64 -d > /root/classroom-probe.py <<< $(base64 -w0 "$here/classroom-probe.py")"
@@ -164,7 +167,7 @@ wait_for_ssh second
 s5_apply second '{"device": {"version": 1, "room": "r12", "number": "03", "server": false}}' > "$artifacts/s5-0-pupil.txt" 2>&1 ||
     fail "r13-01 could not be set up as r12-03 (s5-0-pupil.txt)"
 s5_stick second >> "$artifacts/s5-0-pupil.txt" 2>&1 || fail "reading the stick failed on r12-03 (s5-0-pupil.txt)"
-vm_root second "test -s /run/goldfish-classroom/key" ||
+vm_root second "test -e /run/goldfish-classroom/pupil" ||
     fail "the stick's classroom.json did not arrive on r12-03 (s5-0-pupil.txt)"
 vm_root second "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json; systemctl reboot" > /dev/null 2>&1 || true
 sleep 30
@@ -172,19 +175,20 @@ wait_for_ssh second
 [ "$(vm_ssh second hostname)" = "$pupil" ] || fail "the third VM is not ${pupil} ($(vm_ssh second hostname))"
 wait_for_desktop second
 
-# --- 1. The school key stays on every device -------------------------------------------
+# --- 1. The school key on a pupil device: encrypted ------------------------------------
 
-log "S5 check 1: every device keeps the school key"
+log "S5 check 1: the pupil devices hold the school key encrypted only"
 for vm in device second; do
     [ "$vm" = device ] && unpair_device
     vm_root "$vm" "/usr/libexec/goldfish-server/goldfish-server-client report" > "$artifacts/s5-1-report-$vm.txt" 2>&1 ||
         fail "the report of ${vm} failed (s5-1-report-$vm.txt)"
     vm_root "$vm" "jq -r .name /var/lib/goldfish/server/pairing.json" | grep -qx r12-01 || fail "${vm} is not paired with r12-01 (s5-1-report-$vm.txt)"
-    vm_root "$vm" "ls /etc/goldfish/config/classroom.json* > /dev/null && grep -qF -- $(printf '%q' "$key_line") /run/goldfish-classroom/key" ||
-        fail "${vm} does not hold the school key after its report (s5-1-report-$vm.txt)"
-    [ "$(vm_root "$vm" "stat -c '%U %a' /run/goldfish-classroom/key /etc/goldfish/config/classroom.json*" | tr '\n' ' ')" = "root 600 root 600 " ] ||
-        fail "the school key on ${vm} is not root only"
-    vm_root "$vm" "runuser -u guest -- cat /run/goldfish-classroom/key" > /dev/null 2>&1 && fail "guest reads the school key on ${vm}"
+    [ "$(vm_root "$vm" "stat -c '%U %a' /etc/goldfish/config/classroom.json*" | tr '\n' ' ')" = "root 600 " ] ||
+        fail "${vm} has no classroom.json after its report, or it is not root only (s5-1-report-$vm.txt)"
+    [ "$(vm_root "$vm" "python3 -I -c 'import sys; sys.path.insert(0, \"/usr/lib/goldfish\"); import goldfish_school_key as k; s = k.load(); print(bool(s[\"locked\"]), bool(s[\"private\"]))'")" = "True False" ] ||
+        fail "${vm} does not hold the school key in encrypted form alone"
+    vm_root "$vm" "test ! -e /run/goldfish-classroom/key && ! grep -rqF -- $(printf '%q' "$key_line") /run/goldfish-classroom /etc/goldfish" ||
+        fail "the usable school key is on ${vm}"
     vm_root "$vm" "runuser -u guest -- cat /etc/goldfish/config/classroom.json*" > /dev/null 2>&1 && fail "guest reads classroom.json on ${vm}"
     vm_root "$vm" "test ! -e /var/lib/goldfish/server/classroom.json" || fail "${vm} keeps something issued by the server for the classroom"
     [ "$(vm_ssh "$vm" "cut -d' ' -f1-2 /etc/goldfish/classroom/school.pub")" = "$school_public" ] ||
@@ -202,11 +206,19 @@ grep -q "Type: ssh-ed25519-cert-v01@openssh.com host certificate" "$artifacts/s5
     grep -q "Signing CA: ED25519 ${school_fp}" "$artifacts/s5-1-host-cert.txt" &&
     grep -A1 "Principals:" "$artifacts/s5-1-host-cert.txt" | grep -q "${pupil}" ||
     fail "the host certificate of r12-03 is not signed by the school key for ${pupil} (s5-1-host-cert.txt)"
+# Without a certificate (a new name or school key, no password at hand) the
+# next report brings one from the server.
+vm_root second "rm /etc/goldfish/classroom-host-cert.pub && systemctl restart goldfish-classroom-prepare.service && test ! -e /run/goldfish-classroom/pupil &&
+    /usr/libexec/goldfish-server/goldfish-server-client report && test -e /run/goldfish-classroom/pupil" > "$artifacts/s5-1-server-cert.txt" 2>&1 ||
+    fail "r12-03 without a host certificate did not get one from the server (s5-1-server-cert.txt)"
+vm_ssh second "ssh-keygen -L -f /etc/goldfish/classroom/host_ed25519_key-cert.pub" 2>&1 | grep -q "Signing CA: ED25519 ${school_fp}" ||
+    fail "the server's host certificate for r12-03 is not signed by the school key"
+vm_root second "systemctl start goldfish-classroomd.service goldfish-classroom-ssh.socket"
 vm_root server "journalctl -u goldfish-server.service --no-pager -o cat | grep -c 'Report from ${pupil}'" > /dev/null ||
     fail "the server has no report of r12-03"
 vm_ssh second "systemctl is-active goldfish-classroomd.service goldfish-classroom-ssh.socket" > /dev/null ||
     fail "the pupil side does not run on r12-03"
-pass "the school key stays on every device: after their report r12-02 and r12-03 hold classroom.json and the key in /run (root 0600, not readable by guest); r12-03 accepts the key and certificates of it (cert-authority, restrict, principal goldfish-classroom) and shows a host certificate it signed with the school key for ${pupil} (s5-1-host-cert.txt)"
+pass "after their report r12-02 and r12-03 hold the school key encrypted only (classroom.json root 0600, nothing usable on the disk or in /run); r12-03 accepts the key and certificates of it (cert-authority, restrict, principal goldfish-classroom) and shows a host certificate of the school key for ${pupil} (s5-1-host-cert.txt), also one it got from the server"
 
 # --- 2. A pupil gets no certificate ------------------------------------------------------
 
@@ -344,7 +356,7 @@ pass "r12-03 refuses an expired certificate of the school key (logged as expired
 # --- 7. A teacher PC --------------------------------------------------------------------
 
 log "S5 check 7: a teacher PC works with the school key; from the server power only"
-s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "teacher", "login": "automatic"}}' > "$artifacts/s5-7-teacher-pc.txt" 2>&1 ||
+s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "teacher", "login": "automatic"}, "current_admin_password": "'"$admin_password"'"}' > "$artifacts/s5-7-teacher-pc.txt" 2>&1 ||
     fail "r12-02 could not be made a teacher PC (s5-7-teacher-pc.txt)"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "the teacher PC's report failed (s5-7-teacher-pc.txt)"
 vm_root device "test -s /run/goldfish-classroom/key && test -s /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules && test ! -e /run/goldfish-classroom-teacher" ||
@@ -426,14 +438,14 @@ wait_for_ssh device
 wait_for_desktop device
 s5_apply device '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil", "login": "automatic"}}' >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || fail "r12-02 could not be made a normal device again"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/s5-7-teacher-pc.txt" 2>&1 || true
-vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules && test ! -e /run/goldfish-classroom/power && test -s /run/goldfish-classroom/key" ||
-    fail "a normal device keeps something of the teacher PC, or lost the school key (s5-7-teacher-pc.txt)"
+vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules && test ! -e /run/goldfish-classroom/power && test ! -e /run/goldfish-classroom/key && test -e /run/goldfish-classroom/pupil" ||
+    fail "a normal device keeps something of the teacher PC, such as the usable school key (s5-7-teacher-pc.txt)"
 [ "$(s5_polkit)" = no ] || fail "polkit does not ask for the admin password on r12-02 as a normal device again"
 pass "teacher PC (role teacher): no certificate, locks and unlocks r12-03 with the school key; from the server power only: the school key itself and a teacher's certificate are refused, lock and view reach nothing (s5-7-power-only.txt, s5-7-powerd.txt); the server's Neu starten shows the notice (lehrerrechner-neustart-hinweis.png) and restarts it after 60 seconds, its Ausschalten shows the notice (lehrerrechner-ausschalten-hinweis.png) and switches it off after ${teacher_off_after} seconds, not before 40 (s5-7-teacher-pc.txt)"
 
 # --- 8. The admin password, with the server VM off ---------------------------------------------
 
-log "S5 check 8: the server VM off; the admin password opens Klassenraum on r12-02 through polkit"
+log "S5 check 8: the server VM off; the admin password opens Klassenraum on r12-02"
 cr_state=/var/tmp/s5-classroom.json
 s5_app_start() {
     vm_root device "rm -f ${cr_state} ${cr_state}.cmd; systemd-run --quiet --user --machine=guest@.host --collect --unit=goldfish-test-classroom-admin --setenv=GOLDFISH_CLASSROOM_TEST_STATE=${cr_state} /usr/libexec/goldfish-classroom/goldfish-classroom"
@@ -482,22 +494,22 @@ sudo kill -0 "$(sudo cat "$work/qemu-server.pid" 2> /dev/null)" 2> /dev/null && 
 s5_app_start
 sleep 10
 s5_wake device
-screenshot device klassenraum-polkit-dialog.png
-site_shot device klassenraum-polkit-dialog
+screenshot device klassenraum-passwort.png
+site_shot device klassenraum-passwort
 s5_app_state | jq -e '.ready != true' > /dev/null || fail "Klassenraum opened on r12-02 without the admin password ($(s5_app_state))"
 dialog=no
-for word in erforderlich Anmeldung Admin Passwort; do
-    python3 "$here/netdrives-tool.py" text "$artifacts/klassenraum-polkit-dialog.png" "$word" > /dev/null 2>&1 && dialog=yes && break
+for word in Gesperrt Admin Passwort; do
+    python3 "$here/netdrives-tool.py" text "$artifacts/klassenraum-passwort.png" "$word" > /dev/null 2>&1 && dialog=yes && break
 done
-[ "$dialog" = yes ] || fail "GNOME's password dialog of polkit is not on r12-02's screen (klassenraum-polkit-dialog.png)"
+[ "$dialog" = yes ] || fail "Klassenraum's question for the admin password is not on r12-02's screen (klassenraum-passwort.png)"
 s5_type "falsch${RANDOM}"
 sleep 8
 s5_wake device
-screenshot device klassenraum-polkit-falsch.png
+screenshot device klassenraum-passwort-falsch.png
 s5_app_state | jq -e '.ready != true' > /dev/null || fail "a wrong admin password opened Klassenraum ($(s5_app_state))"
 [ "$(s5_connected)" = "b false" ] || fail "r12-03 has a controlling device after a wrong admin password"
 s5_type "$admin_password"
-s5_app_wait '.ready == true' || fail "the admin password did not open Klassenraum while the server VM is off ($(s5_app_state), klassenraum-polkit-falsch.png)"
+s5_app_wait '.ready == true' || fail "the admin password did not open Klassenraum while the server VM is off ($(s5_app_state), klassenraum-passwort-falsch.png)"
 for _ in $(seq 30); do [ "$(s5_connected)" = "b true" ] && break; sleep 2; done
 [ "$(s5_connected)" = "b true" ] || fail "Klassenraum opened with the admin password did not connect to r12-03"
 sleep 5
@@ -515,12 +527,12 @@ tail -n 1 "$artifacts/s5-8-pupil-ssh.txt" | grep -q "ssh2: ED25519 ${school_fp}"
 vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /run/polkit-1/rules.d/09-goldfish-classroom-teacher.rules" || fail "the admin password left a permission on r12-02"
 s5_app_stop
 # Nothing is remembered: the next start asks again.
-[ "$(s5_polkit)" = no ] || fail "polkit remembers the admin password"
+[ "$(s5_polkit)" = no ] || fail "polkit opens Klassenraum without a password after the admin password was used"
 s5_app_start
 sleep 10
 s5_app_state | jq -e '.ready != true' > /dev/null || fail "Klassenraum opened the second time without the admin password ($(s5_app_state))"
 echo "sendkey esc" | sudo socat - "UNIX-CONNECT:${work}/monitor-device.sock" > /dev/null
-s5_app_wait '.status == "Nicht berechtigt" or .status == "Not authorised"' || fail "Klassenraum does not say \"Nicht berechtigt\" after the dialog was cancelled ($(s5_app_state))"
+s5_app_wait '.status == "Gesperrt" or .status == "Locked"' || fail "Klassenraum does not ask for the admin password again ($(s5_app_state))"
 s5_app_stop
 vm_root device "rm -f ${cr_state} ${cr_state}.cmd"
 start_vm server
@@ -528,7 +540,7 @@ wait_for_ssh server
 for _ in $(seq 60); do vm_ssh server "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
 vm_ssh server "systemctl is-active goldfish-server.service" > /dev/null || fail "goldfish-server does not run on r12-01 after its start"
 vm_ssh server "grep -q -- --power /usr/libexec/goldfish-server/goldfish-server-app" || fail "r12-01 started another image than the one under test"
-pass "the Lehrer:in signed in through the window of Meine Dateien has the permission; with the server VM switched off Klassenraum on r12-02 asks for the admin password in GNOME's dialog (klassenraum-polkit-dialog.png), a wrong one opens nothing (klassenraum-polkit-falsch.png), the right one opens the app, which connects to r12-03 with the school key and locks it (klassenraum-admin-server-aus.png, pupil-gesperrt-server-aus.png, s5-8-pupil-ssh.txt); the next start asks again"
+pass "the Lehrer:in signed in through the window of Meine Dateien has the permission; with the server VM switched off Klassenraum on r12-02 asks for the admin password (klassenraum-passwort.png), a wrong one opens nothing (klassenraum-passwort-falsch.png), the right one opens the app, which connects to r12-03 with the school key and locks it (klassenraum-admin-server-aus.png, pupil-gesperrt-server-aus.png, s5-8-pupil-ssh.txt); the next start asks again"
 
 # --- 9. Power from Geräte ---------------------------------------------------------------
 

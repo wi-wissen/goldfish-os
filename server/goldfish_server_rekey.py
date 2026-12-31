@@ -23,12 +23,13 @@ import secrets
 from datetime import datetime, timezone
 
 import goldfish_config as config
+import goldfish_school_key as school_key
 import goldfish_server as gs
 
 REMOVED = gs.STATE_DIR + "/removed.json"
 
 # (id, page of Device setup, title, what to do), texts in English and German.
-# In this order: who has the pairing key or the admin password could
+# In this order: who has the pairing key or the main password could
 # otherwise pair another device and fetch what is set after them.
 STEPS = (
     ("pairing", "stick",
@@ -37,6 +38,10 @@ STEPS = (
       "here. Devices already paired stay paired.",
       "Mit dem Konfigurationseditor auf goldfish-os.de eine neue server.json erzeugen, auf den Stick kopieren und "
       "hier übernehmen. Schon verbundene Geräte bleiben verbunden.")),
+    ("main", "device",
+     ("Main password", "Hauptpasswort"),
+     ("Set a new one here and in the admin.json on the stick.",
+      "Hier neu setzen, ebenso in der admin.json auf dem Stick.")),
     ("admin", "device",
      ("Admin password", "Admin-Passwort"),
      ("Set a new one here and in the admin.json on the stick.",
@@ -44,9 +49,11 @@ STEPS = (
     ("classroom", "stick",
      ("School key", "Schulschlüssel"),
      ("Make a new classroom.json with the editor, put it on the stick and apply it here. Klassenraum reaches a "
-      "device again once it has fetched the new key.",
+      "device again once it has fetched the new key. On each teacher PC open Klassenraum once with the admin "
+      "password.",
       "Mit dem Editor eine neue classroom.json erzeugen, auf den Stick kopieren und hier übernehmen. Klassenraum "
-      "erreicht ein Gerät wieder, sobald es den neuen Schlüssel geholt hat.")),
+      "erreicht ein Gerät wieder, sobald es den neuen Schlüssel geholt hat. Auf jedem Lehrerrechner Klassenraum "
+      "einmal mit dem Admin-Passwort öffnen.")),
     ("wifi", "network",
      ("Wi-Fi password", "WLAN-Passwort"),
      ("Last: set the new one here and wait until the devices have fetched it, then change it in the access points. "
@@ -65,10 +72,11 @@ def secrets_now():
     The school key as its public part: that says which key it is, however
     the private one is stored."""
     files, _wallpaper = gs.school_settings(config, ("admin", "network", "classroom"))
-    private = (files.get("classroom") or {}).get("private_key")
+    classroom = files.get("classroom")
     return {"pairing": (config.load_applied("server") or {}).get("key"),
+            "main": (files.get("admin") or {}).get("root_hash"),
             "admin": (files.get("admin") or {}).get("password_hash"),
-            "classroom": config.school_public_key(private) if private else None,
+            "classroom": school_key.state_of(classroom)["public"] if classroom else None,
             "wifi": ((files.get("network") or {}).get("wifi") or {}).get("password") or None}
 
 

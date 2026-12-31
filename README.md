@@ -501,15 +501,35 @@ The checklist for a test on real hardware is
 
 - **The school key.** `classroom.json` of the [configuration package](#classroomjson)
   holds one Ed25519 key for the whole school, generated once in the configuration
-  editor (*Generate key*, Web Crypto in the browser) or with `ssh-keygen`. Every device
-  stores it as `/etc/goldfish/config/classroom.json` and `/run/goldfish-classroom/key`,
-  both readable by root only; `guest` cannot read it. On a device with a TPM 2.0 the
-  file on the disk is encrypted (see [Secrets on the disk](#secrets-on-the-disk)).
+  editor (*Generate key*, Web Crypto in the browser) or with `ssh-keygen`. A pupil
+  device keeps it in `/etc/goldfish/config/classroom.json` (root only) encrypted with the
+  **admin password**, in OpenSSH's own format (`ssh-keygen -p`, bcrypt with 100 rounds),
+  beside the public key. Nothing in daily use needs more: the device checks others with
+  the public key and shows its own host certificate. Only a teacher PC and the school
+  server keep the usable key (in `/run/goldfish-classroom/key`, root only). On a device
+  with a TPM 2.0 the file is encrypted once more (see
+  [Secrets on the disk](#secrets-on-the-disk)).
+- **When the key changes its form.** A device encrypts the key when it learns the admin
+  password: at the installation, with an `admin.json` beside `classroom.json` on the
+  stick, or when somebody opens *Klassenraum* with it. Until then it holds the key as it
+  came, and *Device setup* says so on its page *Device*. *Device setup* asks for the admin
+  password until now before it changes that password, the name or the switch
+  *Lehrerrechner*, and encrypts the key anew. If the old password is forgotten, apply
+  `classroom.json` from the stick again.
+- **The host certificate** is made when a device gets the key or a new name, not at every
+  start (`/etc/goldfish/classroom-host-cert.pub`). If the key is closed at that moment,
+  the school server signs it with the device's next report
+  (`POST /v1/classroom/host-certificate`, for paired devices, each for its own name
+  only), or the admin password in *Klassenraum* does it on the device. Until then the
+  device is not in the room overview.
 - **With a school server** (stage S5 of the [school server](#serverjson)). Nothing of
   the above changes, and nothing of it needs the server: every device keeps the school
-  key (from its stick, or from the school server's settings), teacher PCs work as
-  before, and the admin password opens *Klassenraum* on every device through polkit,
-  also while the server is off. The server adds one thing. A Lehrer:in signed in
+  key (from its stick, or in encrypted form from the school server's settings), teacher
+  PCs work as before, and the admin password opens *Klassenraum* on every device, also
+  while the server is off. The server never hands out the usable key: a teacher PC that
+  gets a new school key this way needs the admin password once. A tablet of Guppy keeps
+  the key it was set up with and gets a new one only by its own setup. The server adds one
+  thing. A Lehrer:in signed in
   through *Meine Dateien* gets the classroom permission on that device without the
   admin password: the device's root helper makes a throw-away Ed25519 key in
   `/run/goldfish-classroom-teacher/` (root only), the server signs a user certificate
@@ -521,8 +541,7 @@ The checklist for a test on real hardware is
   `cert-authority,restrict,principals="goldfish-classroom"` with the public key, and its
   sshd accepts `ssh-ed25519-cert-v01@openssh.com`. Sign-out (which also ends the app's
   connections), midnight (`goldfish-server-classroom-expire.timer`) and a restart delete
-  key and rule. A Schüler:in gets nothing. Host certificates are made on each device
-  with the school key, as without a server. The
+  key and rule. A Schüler:in gets nothing. The
   server's page *Geräte* switches devices on (Wake-on-LAN with the inventory's MAC
   addresses), restarts them and switches them off (a notification on the device for 60
   seconds first) and starts their update check (*Update jetzt laden*), only for devices
@@ -539,8 +558,11 @@ The checklist for a test on real hardware is
   "teacher"` in `device.json`, or the switch *Lehrerrechner* in *Device setup*) the
   local session may use it without a password: the device writes a polkit rule for
   that to `/etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules` and removes it
-  when it is no teacher PC. On every other device polkit asks for the admin password,
-  every time; nothing is remembered.
+  when it is no teacher PC. On every other device the app asks for the admin password in
+  its own window, every time; nothing is remembered. It hands the password to
+  `goldfish-classroom-unlock` (polkit action `….classroom-unlock`, open to the local
+  session), which opens the school key with it, keeps the key in memory only and then is
+  the root helper. It takes one attempt at a time and waits two seconds after a wrong one.
 - **How a device is reached.** Each pupil device announces itself with mDNS
   (`_goldfish-classroom._tcp`, named `<room>-<number>`, TXT `room`, `seat`, `boot`) and
   accepts connections on TCP port 47100 from private networks only (firewall). Behind
@@ -1047,6 +1069,7 @@ many laptops use; these are on the test plan, "At school".
 | What `guest` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with a password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
 | Account of `guest` restored at every boot and after every sign-out: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
 | Which password opens what ([Admin tasks](#admin-tasks)): one account for each polkit action, the root helpers' own checks, the PAM service `passwd` closed to `admin`; checked by `.github/test-vm/rights-test.sh` in a container of the image | `10-goldfish.rules`, `goldfish-apply-lessons`, `goldfish-server-lessons`, `/usr/lib/goldfish/goldfish_passwords.py`, `build/30-system.sh` |
+| The school key on a device: encrypted with the admin password by `ssh-keygen`, opened in Klassenraum, the host certificate; checked by `.github/test-vm/test-school-key.py`, `rights-test.sh` and `classroom/tests/` | `/usr/lib/goldfish/goldfish_school_key.py`, `goldfish-askpass`, `classroom/goldfish-classroom-unlock` |
 | Accounts `admin` (no root rights) and `root` (its password), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, desktop layout, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the main password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the main password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts because of it. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
@@ -1527,8 +1550,8 @@ For schools, explained step by step: [goldfish-os.de/config/classroom/](https://
 The school key of the [classroom management](#classroom-management-optional), the same
 on every stick of the school. Without it the classroom management is off on the
 device. **The file holds a secret key: whoever has it can view, control, lock and switch off
-every device of the school and block its internet. Keep the stick in a safe place.** The device stores it readable by root
-only.
+every device of the school and block its internet. Keep the stick in a safe place.** A pupil device stores it encrypted with
+the admin password (see [classroom management](#classroom-management-optional)).
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
@@ -1663,7 +1686,7 @@ switch off booting from USB, see [Known limits](#known-limits).
 | Secret | Without a TPM 2.0 | With a TPM 2.0 |
 | --- | --- | --- |
 | Wi-Fi connection with its password | `/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection` | `/etc/goldfish/wifi.nmconnection.cred`; at every boot `goldfish-secrets.service` writes it to `/run/NetworkManager/system-connections/` (memory) before NetworkManager starts |
-| School key of the classroom management | `/etc/goldfish/config/classroom.json` | `/etc/goldfish/config/classroom.json.cred` |
+| School key of the classroom management (on a pupil device encrypted with the admin password in both cases) | `/etc/goldfish/config/classroom.json` | `/etc/goldfish/config/classroom.json.cred` |
 | School pairing key | `/etc/goldfish/config/server.json` | `/etc/goldfish/config/server.json.cred` |
 | The device's token of its pairing | `/var/lib/goldfish/server/pairing.json` | `/var/lib/goldfish/server/pairing.json.cred` |
 

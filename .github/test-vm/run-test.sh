@@ -3587,7 +3587,11 @@ grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg")
 [ "$grub_hash_2" != "$grub_hash_1" ] || fail "the boot menu password did not change with the main password"
 new_admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${new_admin_password}"
-apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}}"
+# The school's key is encrypted with the admin password: with the old one the
+# key is encrypted anew, with a wrong one nothing changes.
+apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}, \"current_admin_password\": \"falsch-falsch-falsch\"}" > "$artifacts/admin-password-wrong.txt" 2>&1 &&
+    fail "the admin password changed although the old one was wrong (admin-password-wrong.txt)"
+apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}, \"current_admin_password\": \"${admin_password}\"}"
 admin_password=$new_admin_password
 [ "$(vm_ssh hostname)" = test-02 ] || fail "changing only the password changed the device name"
 grub_hash_3=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work, or user.cfg is gone"

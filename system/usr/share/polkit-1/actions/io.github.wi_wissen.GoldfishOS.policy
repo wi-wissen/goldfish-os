@@ -14,8 +14,8 @@
   <action id="io.github.wi_wissen.GoldfishOS.device-setup">
     <description>Change the device settings</description>
     <description xml:lang="de">Geräteeinstellungen ändern</description>
-    <message>The main password is needed to change the device settings</message>
-    <message xml:lang="de">Zum Ändern der Geräteeinstellungen ist das Hauptpasswort nötig</message>
+    <message>The main password is needed to change the device settings. If somebody else was at this device before you, log out first.</message>
+    <message xml:lang="de">Zum Ändern der Geräteeinstellungen ist das Hauptpasswort nötig. War vorher jemand anderes am Gerät, zuerst abmelden.</message>
     <icon_name>goldfish-os</icon_name>
     <defaults>
       <allow_any>no</allow_any>

@@ -28,6 +28,12 @@ The protocol (JSON in both directions, version 1):
                       server does not distribute settings, 401 unknown token
                       "files" also holds "android" (goldfish_android.py;
                       only Android tablets use it)
+                      "school_key": {"school_public_key", "locked_key"?} beside
+                      them is the school's key (goldfish_school_key)
+    POST /v1/classroom/host-certificate {"public_key"}  header as above
+                      -> {"certificate"}: the host certificate of a pupil
+                      device for the name it reported, which it cannot sign
+                      itself; 409 another device has that name
     GET  /v1/settings/wallpaper
                       the wallpaper of desktop.json (bytes) with an ETag
 
@@ -85,8 +91,8 @@ STATUS = "/var/lib/goldfish/server-status.json"  # world-readable, no secrets: f
 CLIENT_SETTINGS = CLIENT_DIR + "/settings.json"  # the ETag and what was applied of the server's settings
 
 # --- What the school server distributes ----------------------------------------------
-# The topics of the configuration package a school server hands out, with
-# the school key of classroom.json: every device keeps it, so that the
+# The topics of the configuration package a school server hands out. Of
+# classroom.json only what a pupil device keeps (settings_index), so that the
 # classroom management works without the server (the server only adds the
 # teacher permission, goldfish_server_classroom.py). Never device.json and
 # server.json.
@@ -611,8 +617,16 @@ def settings_index(files, wallpaper):
     """The answer of /v1/settings (bytes, the same for the same settings)
     and its ETag. The main password's hash stands beside the files, not in
     admin.json: a tablet refuses an admin.json with a key it does not know,
-    and has no use for it."""
+    and has no use for it. The school's key leaves this server only as its
+    public half and encrypted with the admin password (goldfish_school_key),
+    also beside the files: a tablet expects the usable key there."""
     index = {"version": 1, "files": files, "wallpaper": file_sha256(wallpaper) if wallpaper else None}
+    if "classroom" in files:
+        import goldfish_school_key as school_key
+        state = school_key.state_of(files["classroom"])
+        index["school_key"] = {"school_public_key": state["public"],
+                               **({"locked_key": state["locked"]} if state["locked"] else {})}
+        index["files"] = files = {topic: data for topic, data in files.items() if topic != "classroom"}
     if "root_hash" in files.get("admin", {}):
         admin = dict(files["admin"])
         index["root_hash"] = admin.pop("root_hash")

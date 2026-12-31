@@ -33,6 +33,8 @@ loader.exec_module(app)
 
 new_subprocess = Gio.Subprocess.new
 Gio.Subprocess.new = lambda argv, flags: new_subprocess([a for a in argv if a != "pkexec"], flags)
+# This device is a pupil device: the school key opens with the admin password.
+app.ClassroomWindow.ask_password = lambda window, message="": window.start_link(os.environ["ADMIN_PASSWORD"])
 
 seconds = float(sys.argv[1])
 join = sys.argv[2:5]

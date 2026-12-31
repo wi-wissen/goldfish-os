@@ -120,7 +120,7 @@
         <div class="card prose">
           <p>With the app <strong>Classroom</strong> teachers see the screens of the devices in the room. They lock screens, block internet, network drives, USB sticks and media devices, control one device, switch devices on and off and see the signs the pupils raise. The page <a href="../../classroom/">Classroom management</a> shows what the app does and how to set it up. <code>classroom.json</code> turns the app on. The file holds the <strong>school key</strong>. <strong>The whole school has one key</strong>, the same on every device.</p>
           <p><strong>Generate the key once.</strong> Click <strong>Generate key</strong> in the <a href="#editor">editor on this page</a> and download <code>classroom.json</code>. Put the same file on every installer stick of the school and store it nowhere else. Do not generate a new key for every stick. Devices with different keys do not reach each other.</p>
-          <p><strong>The file is secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. On the device only root can read the key, the shared account <code>guest</code> cannot. A device with a TPM 2.0 stores the key encrypted. A removed disk then does not give it away.</p>
+          <p><strong>The file is secret.</strong> Whoever has it can view, control, lock and switch off every device of the school and block its internet. Keep the stick in a safe place. A pupils' device stores the key encrypted with the admin password. Only the teacher PC and the school server hold it ready to use, readable by root only.</p>
           <p class="without"><b>Without the file:</b> No classroom management. The device has no app Classroom, does not announce itself in the network, cannot be viewed, controlled, locked or switched and shows no indicator.</p>
         </div>
       </div>
@@ -133,7 +133,8 @@
         </div>
         <div class="card prose">
           <p><strong>At installation:</strong> with <code>classroom.json</code> on the stick, every device installed from this stick has the key.</p>
-          <p><strong>Devices that are already installed:</strong> sign in as <code>admin</code> and open <strong>Device setup</strong>. Plug in the stick and click <strong>Apply</strong> on the page <strong>USB stick</strong>. The device applies only the files on the stick. Everything else stays. A stick with only <code>classroom.json</code> is enough.</p>
+          <p><strong>Devices that are already installed:</strong> sign in as <code>admin</code> and open <strong>Device setup</strong>. Plug in the stick and click <strong>Apply</strong> on the page <strong>USB stick</strong>. The device applies only the files on the stick. Everything else stays. A stick with only <code>classroom.json</code> is enough. The device then encrypts the key as soon as somebody opens <em>Classroom</em> with the admin password there.</p>
+          <p><strong>Changing the admin password:</strong> Device setup asks for the password until now and encrypts the key anew. If it is forgotten, apply <code>classroom.json</code> from the stick once more.</p>
           <p><strong>Checking it:</strong> Device setup shows the key's fingerprint on the page <em>Device</em> under <em>School key</em>. The editor shows the same fingerprint under the key. On a device without the file it says <em>Not set up</em>.</p>
           <p><strong>A new key</strong>, for example after a stick was lost: generate the key, put it on the sticks and apply it on every device. The app of a device with the new key does not reach a device with the old key.</p>
         </div>
@@ -158,7 +159,7 @@
           <h2 id="more-3-title">With a school server</h2>
         </div>
         <div class="card prose">
-          <p>A <a href="../server/">school server</a> changes nothing of the above. Every device keeps the school key. The teacher PC and the admin password work as before, also while the school server is off. Put <code>classroom.json</code> on the school server too. It comes from the stick at installation or later by the page <em>USB stick</em> of its <em>Device setup</em>.</p>
+          <p>A <a href="../server/">school server</a> changes nothing of the above. Every device keeps the school key. The teacher PC and the admin password work as before, also while the school server is off. The school server hands the key out encrypted only. Put <code>classroom.json</code> on the school server too. It comes from the stick at installation or later by the page <em>USB stick</em> of its <em>Device setup</em>.</p>
           <p>With a school server there is one more way. When a <strong>teacher</strong> signs in to <em>My files</em> on a device of the school, <em>Classroom</em> opens on that device without the admin password. This lasts until sign-out, at most until midnight. Pupils can never open the app.</p>
           <p>On the school server the page <em>Devices</em> of the app <em>School server</em> has the commands <em>Switch on</em>, <em>Restart</em>, <em>Switch off</em> and <em>Load update now</em>. Before a restart and before switching off the device shows a notice for 60 seconds. The commands also work for teacher PCs. Teacher PCs accept no other commands.</p>
         </div>

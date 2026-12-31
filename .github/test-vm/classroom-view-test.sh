@@ -144,6 +144,7 @@ cr_32m() {
         'export GOLDFISH_CLASSROOM_TEST_STATE=${cr_state}' \
         'exec /usr/libexec/goldfish-classroom/goldfish-classroom' > /tmp/classroom-app-elsewhere"
     show_as_root goldfish-test-classroom-app "unshare --uts sh /tmp/classroom-app-elsewhere"
+    cr_app_unlock
     cr_app_state "$cr_state" 30 "s['ready'] and s['devices'].get('test-01', {}).get('connection') == 'connected' and s['devices']['test-01']['picture']" classroom-app-ready.json ||
         fail "the app did not connect to test-01 (classroom-app-ready.json)"
     # The overview with the tile's menu and "Geräte".

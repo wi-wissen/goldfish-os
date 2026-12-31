@@ -132,6 +132,8 @@ DEVICE_WALLPAPER = "/etc/goldfish/config/wallpaper.jpg"
 # The school key's public half, written by goldfish-classroom-prepare (the
 # key itself and classroom.json are readable by root only).
 SCHOOL_PUB = "/etc/goldfish/classroom/school.pub"
+# In which form this device has the key (goldfish_school_key.report).
+KEY_STATE = "/run/goldfish-classroom/state.json"
 # The school server (server/; missing in an image built without it): this
 # device's roles (written by goldfish-apply-setup, world-readable: server.json
 # itself is root's), the pairing state and the server's own fingerprint.
@@ -277,6 +279,27 @@ def school_key_fingerprint():
     except (OSError, IndexError, ValueError):
         return None
     return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+
+
+def school_key_hint(state):
+    """What the admin password in Klassenraum still has to do here, or None."""
+    if not state:
+        return None
+    if state.get("usable") and not state.get("private"):
+        return tr("Open Klassenraum here once with the admin password: the key then stays usable on this device.",
+                  "Klassenraum hier einmal mit dem Admin-Passwort öffnen, dann bleibt der Schlüssel hier nutzbar.")
+    if state.get("private") and not state.get("locked"):
+        return tr("Open Klassenraum here once with the admin password: this encrypts the key.",
+                  "Klassenraum hier einmal mit dem Admin-Passwort öffnen, das verschlüsselt den Schlüssel.")
+    if not state.get("private") and not state.get("locked"):
+        return tr("The key does not open here with the admin password: read classroom.json from the stick.",
+                  "Der Schlüssel lässt sich hier nicht mit dem Admin-Passwort öffnen: classroom.json vom Stick einlesen.")
+    if not state.get("certificate") and not state.get("usable"):
+        return tr("Klassenraum does not show this device yet. The school server settles this, or open Klassenraum "
+                  "here once with the admin password.",
+                  "Klassenraum zeigt dieses Gerät noch nicht. Das erledigt der Schulserver, oder Klassenraum hier "
+                  "einmal mit dem Admin-Passwort öffnen.")
+    return None
 
 
 def mono(text, bold=False):
@@ -784,6 +807,9 @@ class SetupWindow(Adw.ApplicationWindow):
         classroom.add(self.info_row(
             tr("School key", "Schulschlüssel"),
             fingerprint or tr("Not set up: no classroom.json.", "Nicht eingerichtet: keine classroom.json.")))
+        hint = school_key_hint(read_json(KEY_STATE) or {}) if fingerprint else None
+        if hint:
+            classroom.add(self.info_row(tr("To do", "Noch zu tun"), hint))
         # In the same group, so that "school key" is not a second heading.
         classroom.add(self.reset_row("classroom"))
         page.add(classroom)
@@ -2075,7 +2101,38 @@ class SetupWindow(Adw.ApplicationWindow):
             package["netdrives"] = {"version": 1, "services": services}
         return package
 
-    def on_apply(self, _button):
+    def key_needs_password(self, package):
+        """Whether PACKAGE touches the school's key while only the admin
+        password until now opens it: a new admin password, name or role."""
+        state = read_json(KEY_STATE) or {}
+        device = package.get("device")
+        roles = {"role": self.device.get("role") or "pupil", "server": self.device.get("server")}
+        return bool(state.get("locked") and not state.get("private") and (
+            package.get("admin", {}).get("password")
+            or device and any(device.get(key) != self.device.get(key) for key in ("room", "number"))
+            or device and any(device.get(key, roles[key]) != roles[key] for key in roles)))
+
+    def ask_current(self, new_password):
+        """The admin password until now, for the school's key."""
+        text = tr("The school key on this device is encrypted with it.",
+                  "Damit ist der Schulschlüssel auf diesem Gerät verschlüsselt.") + " "
+        text += tr("Forgotten: leave it empty, then read classroom.json from the stick.",
+                   "Vergessen: leer lassen, danach classroom.json vom Stick einlesen.") if new_password else \
+            tr("Left empty, Klassenraum asks for it on this device.", "Bleibt es leer, fragt Klassenraum hier danach.")
+        dialog = Adw.AlertDialog(heading=tr("Admin password until now", "Bisheriges Admin-Passwort")
+                                 if new_password else tr("Admin password", "Admin-Passwort"), body=text)
+        entry = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True)
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("apply", tr("Apply", "Übernehmen"))
+        dialog.set_response_appearance("apply", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("apply")
+        dialog.connect("response", lambda _d, response: response == "apply"
+                       and self.on_apply(None, current=entry.get_text()))
+        dialog.present(self)
+        GLib.idle_add(entry.grab_focus)
+
+    def on_apply(self, _button, current=None):
         for password, repeat in self.password_rows.values():
             if password.get_text() != repeat.get_text():
                 self.show_message(tr("A password and its repetition differ.",
@@ -2104,6 +2161,9 @@ class SetupWindow(Adw.ApplicationWindow):
             except config.ConfigError as error:
                 self.show_message(error.text(german_ui()))
                 return
+        if current is None and self.key_needs_password(package):
+            self.ask_current("admin" in package)
+            return
         if distribute is not None and not self.run_apply(["--server", "distribute", "on" if distribute else "off"]):
             return
         if policy is not None and not self.run_apply(["--server", "updates"], json.dumps(policy)):
@@ -2112,7 +2172,8 @@ class SetupWindow(Adw.ApplicationWindow):
             desktop = package.get("desktop", self.desktop)
             lessons = set(package) <= set(config.LESSON_TOPICS) and \
                 all(desktop.get(key) == self.desktop.get(key) for key in config.MAIN_DESKTOP_KEYS)
-            self.run_apply(["-"], json.dumps(package), lessons)
+            self.run_apply(["-"], json.dumps(dict(package, current_admin_password=current) if current else package),
+                           lessons)
 
     def run_apply(self, args, stdin=None, lessons=False):
         """LESSONS: the admin password is enough for this change."""
@@ -2128,10 +2189,13 @@ class SetupWindow(Adw.ApplicationWindow):
             # Steps that only warn (boot menu password, wallpaper).
             warnings = [line for line in process.stderr.splitlines() if line.startswith("Warning:")]
             notes = [line for line in process.stdout.splitlines() if line.startswith("device.json on the stick")]
+            warnings = [tr("The school key does not open with the new admin password. Read classroom.json from the stick.",
+                           "Der Schulschlüssel lässt sich mit dem neuen Admin-Passwort nicht öffnen. classroom.json vom "
+                           "Stick einlesen.") if "the school key does not open" in line else line for line in warnings]
             message = "\n".join(warnings) or tr("Settings applied.", "Einstellungen übernommen.")
-            if "account_name and daily_restart stay" in process.stdout:
-                message += " " + tr("The account's name and the daily restart need the main password.",
-                                    "Kontoname und täglicher Neustart brauchen das Hauptpasswort.")
+            if "account_name, daily_restart and keep_files stay" in process.stdout:
+                message += " " + tr("The account's name, the daily restart and keeping files need the main password.",
+                                    "Kontoname, täglicher Neustart und das Aufheben von Dateien brauchen das Hauptpasswort.")
             if notes:
                 message += " " + tr("The device keeps its name.", "Das Gerät behält seinen Namen.")
                 if "the role teacher" in notes[0]:
@@ -2168,6 +2232,9 @@ class SetupWindow(Adw.ApplicationWindow):
             return True
         if process.returncode in (126, 127):
             self.show_message(tr("Not authorised.", "Nicht berechtigt."))
+        elif "current admin password is wrong" in process.stderr:
+            self.show_message(tr("The admin password until now is wrong. Nothing was changed.",
+                                 "Das bisherige Admin-Passwort ist falsch. Es wurde nichts geändert."))
         else:
             self.show_message(process.stderr.strip() or tr("Failed.", "Fehlgeschlagen."))
         return False

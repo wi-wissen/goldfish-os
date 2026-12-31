@@ -640,7 +640,8 @@ refused=$(as_guest pupil2 "python3 /tmp/socket-probe.py /run/goldfish-classroom/
 [ "$refused" = closed ] || ok="goldfish-classroomd answered guest on the view socket (${refused})"
 pid_before=$(prop pupil2 ShownPid)
 # guest cannot read the school key, with which a device connects.
-as_guest pupil2 "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json" > /dev/null 2>&1 && ok="guest can read the school key on a pupil device"
+as_guest pupil2 "cat /etc/goldfish/config/classroom.json" > /dev/null 2>&1 && ok="guest can read classroom.json on a pupil device"
+vm_root pupil2 "test ! -e /run/goldfish-classroom/key && ! grep -q private_key /etc/goldfish/config/classroom.json" || ok="the usable school key is on a pupil device"
 # The teacher PC: the sending side listens on no network port (check 2) and
 # serves only the root helper on its socket.
 served=$(as_guest teacher "python3 /tmp/socket-probe.py /run/user/1000/goldfish-classroom-show.sock" || true)

@@ -102,8 +102,8 @@ PAGE = {
                 {
                     "id": "new-keys", "title": ("Verloren oder gestohlen: Schlüssel neu setzen", "Lost or stolen: set the keys anew"),
                     "text": (
-                        "<p>Das Gerät kannte Schlüssel der Schule. Die App führt durch die Schritte: Verbindungsschlüssel, Admin-Passwort, Schulschlüssel, WLAN-Passwort. Diese Reihenfolge einhalten.</p>\n<p>Verbundene Geräte holen die neuen Werte selbst, wenn der Schulserver seine <a href=\"{home}server/settings/\">Einstellungen verteilt</a>. Das WLAN-Passwort erst danach in den Access Points ändern. Zuletzt die neuen Dateien auf jeden Installations-Stick legen.</p>",
-                        "<p>The device knew keys of the school. The app leads through the steps: pairing key, admin password, school key, Wi-Fi password. Keep this order.</p>\n<p>Connected devices fetch the new values by themselves if the school server <a href=\"{home}server/settings/\">distributes its settings</a>. Only then change the Wi-Fi password in the access points. At the end put the new files on every installer stick.</p>"),
+                        "<p>Das Gerät kannte Schlüssel der Schule. Die App führt durch die Schritte: Verbindungsschlüssel, Hauptpasswort, Admin-Passwort, Schulschlüssel, WLAN-Passwort. Diese Reihenfolge einhalten.</p>\n<p>Verbundene Geräte holen die neuen Werte selbst, wenn der Schulserver seine <a href=\"{home}server/settings/\">Einstellungen verteilt</a>. Das WLAN-Passwort erst danach in den Access Points ändern. Zuletzt die neuen Dateien auf jeden Installations-Stick legen.</p>",
+                        "<p>The device knew keys of the school. The app leads through the steps: pairing key, main password, admin password, school key, Wi-Fi password. Keep this order.</p>\n<p>Connected devices fetch the new values by themselves if the school server <a href=\"{home}server/settings/\">distributes its settings</a>. Only then change the Wi-Fi password in the access points. At the end put the new files on every installer stick.</p>"),
                 },
             ],
         },

@@ -438,8 +438,10 @@ class ServerWindow(Adw.ApplicationWindow):
         return menu
 
     def device_menu(self, device):
-        """The menu of a row: power, then Gerät entfernen."""
+        """The menu of a row: power, then Gerät entfernen (main password)."""
         menu, last = self.power_menu(device.get("name", "")), Gio.Menu()
+        if not self.main:
+            return menu
         item = Gio.MenuItem.new(tr("Remove device …", "Gerät entfernen …"), None)
         item.set_action_and_target_value("win.remove", GLib.Variant("s", device.get("id", "")))
         last.append_item(item)

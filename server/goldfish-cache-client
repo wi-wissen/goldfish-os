@@ -37,7 +37,7 @@ a school server its list alone counts: the caches the admin approved there
 it). A device that is not paired with a school server takes them from:
   - the key proof of server.json: every cache announced by mDNS that
     proves it holds the school's pairing key is pinned;
-  - pairing in Device setup with the cache's admin password.
+  - pairing in Device setup with the cache's main password.
 A cache whose fingerprint is not known this way is never used. The
 certificate of the cache's port 47111 is taken only over the pinned
 connection to its port 47110, and only if it is valid for this cache's own

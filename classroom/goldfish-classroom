@@ -22,8 +22,9 @@ message and a mark on its tile until the tile is clicked.
 
 The app itself holds no key and makes no connection to the devices: its
 root helper goldfish-classroom-link does, started with pkexec. polkit lets
-a teacher PC (device.json "role": "teacher") use it without a password and
-asks for the admin password on every other device. Without
+a teacher PC (device.json "role": "teacher") use it without a password. On
+every other device this window asks for the admin password and hands it to
+goldfish-classroom-unlock, which opens the school's key with it. Without
 /etc/goldfish/config/classroom.json the app is not in the menu
 (TryExec) and ends at once.
 
@@ -61,6 +62,9 @@ from goldfish_common import tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.Classroom"
 LINK = gc.LIBEXEC + "/goldfish-classroom-link"
+UNLOCK = gc.LIBEXEC + "/goldfish-classroom-unlock"
+# Its exit status when it did not open the key.
+WRONG_PASSWORD, KEY_MISSING, UNCONFIGURED = 3, 4, 5
 RECONNECT_SECONDS = 5
 # Devices found in the first seconds are the room as it is; only later ones
 # get the message "is new" / "was restarted".
@@ -270,14 +274,20 @@ class Discovery:
 # --- The root helper ---------------------------------------------------------------
 
 class Link:
-    """goldfish-classroom-link, started with pkexec. on_message(header,
+    """goldfish-classroom-link, started with pkexec; with PASSWORD, the
+    admin password, through goldfish-classroom-unlock. on_message(header,
     payload) is called in the main loop; on_end(status) when it ends."""
 
-    def __init__(self, on_message, on_end):
+    def __init__(self, on_message, on_end, password=None):
         self.on_message, self.on_end = on_message, on_end
-        self.process = Gio.Subprocess.new(["pkexec", LINK],
+        self.process = Gio.Subprocess.new(["pkexec", LINK if password is None else UNLOCK],
                                           Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE)
         self.stdin = self.process.get_stdin_pipe()
+        if password is not None:
+            try:
+                self.stdin.write_all(password.encode() + b"\n", None)
+            except GLib.Error:      # it has ended: on_end says why
+                pass
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
@@ -813,7 +823,18 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.retry = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER,
                                 css_classes=["pill", "suggested-action"], visible=False)
         self.retry.connect("clicked", lambda _b: self.start())
-        self.status.set_child(self.retry)
+        self.password = Gtk.PasswordEntry(show_peek_icon=True, activates_default=False, width_chars=28,
+                                          placeholder_text=tr("Admin password", "Admin-Passwort"))
+        unlock = Gtk.Button(label=tr("Open", "Öffnen"), css_classes=["suggested-action"])
+        self.password.connect("activate", lambda _e: self.unlock())
+        unlock.connect("clicked", lambda _b: self.unlock())
+        self.password_box = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER, visible=False)
+        self.password_box.append(self.password)
+        self.password_box.append(unlock)
+        below = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        below.append(self.password_box)
+        below.append(self.retry)
+        self.status.set_child(below)
         self.stack = Gtk.Stack()
         self.stack.add_named(self.status, "status")
         self.stack.add_named(scrolled, "tiles")
@@ -1041,6 +1062,7 @@ class ClassroomWindow(Adw.ApplicationWindow):
         self.status.set_title(title)
         self.status.set_description(description)
         self.retry.set_visible(retry)
+        self.password_box.set_visible(False)
         self.stack.set_visible_child_name("status")
 
     def show_tiles(self):
@@ -1280,16 +1302,35 @@ class ClassroomWindow(Adw.ApplicationWindow):
         if self.simulate:
             self.link = SimulatedLink(self.on_message)
             return
+        if gc.needs_password():
+            self.ask_password()
+            return
+        self.start_link()
+
+    def ask_password(self, message=""):
+        self.show_status("system-lock-screen-symbolic", tr("Locked", "Gesperrt"),
+                         message or tr("The room overview needs the admin password on this device.",
+                                       "Die Raumübersicht braucht auf diesem Gerät das Admin-Passwort."))
+        self.password_box.set_visible(True)
+        self.password.grab_focus()
+
+    def unlock(self):
+        password = self.password.get_text()
+        self.password.set_text("")
+        if password and self.link is None:
+            self.show_status("system-lock-screen-symbolic", tr("Checking the password …", "Passwort wird geprüft …"))
+            self.start_link(password)
+
+    def start_link(self, password=None):
         try:
-            self.link = Link(self.on_message, self.on_link_end)
+            self.link = Link(self.on_message, self.on_link_end, password)
         except GLib.Error as error:
             self.show_status("dialog-error-symbolic", tr("The room overview could not start",
                                                          "Die Raumübersicht konnte nicht starten"),
                              error.message, retry=True)
 
     def on_link_end(self, status):
-        self.link = None
-        self.ready = False
+        opened, self.link, self.ready = self.ready, None, False
         self.shows.on_link_end()
         for device in self.devices.values():
             if device.retry_id:
@@ -1297,7 +1338,16 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 device.retry_id = 0
             device.connection = "unreachable"
             device.tile.update()
-        if status in (126, 127):
+        if not opened and status == WRONG_PASSWORD:
+            self.ask_password(tr("Wrong password. The admin password is needed.",
+                                 "Falsches Passwort. Gebraucht wird das Admin-Passwort."))
+        elif not opened and status == KEY_MISSING:
+            self.show_status("dialog-warning-symbolic", tr("The school key does not open",
+                                                           "Der Schulschlüssel lässt sich nicht öffnen"),
+                             tr("It belongs to an earlier admin password. Read classroom.json from the stick again.",
+                                "Er gehört zu einem früheren Admin-Passwort. classroom.json vom Stick neu einlesen."),
+                             retry=True)
+        elif status in (126, 127) or not opened and status == UNCONFIGURED:
             self.show_status("system-lock-screen-symbolic", tr("Not authorised", "Nicht berechtigt"),
                              tr("The room overview needs the admin password on this device.",
                                 "Die Raumübersicht braucht auf diesem Gerät das Admin-Passwort."), retry=True)
@@ -1645,6 +1695,9 @@ class ClassroomWindow(Adw.ApplicationWindow):
                 self.controls.kiosk_dialog.test_start(" ".join(words[1:]))
             elif words[:1] == ["tile-action"] and len(words) == 3 and words[1] in self.devices:
                 self.devices[words[1]].tile.actions.activate_action(words[2], None)
+            elif words[:1] == ["password"]:
+                self.password.set_text(" ".join(words[1:]))
+                self.unlock()
             elif words == ["popdown"]:
                 for device in self.devices.values():
                     device.tile.popover.popdown()
