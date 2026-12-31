@@ -1029,7 +1029,7 @@ log "killed goldfish-apps after: $(tr '\n' ' ' <<< "$installed_before")"
 deadline=$((SECONDS + 300))
 until [ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] &&
     restart_time=$(vm_ssh "systemctl show goldfish-apps.service --property=ExecMainStartTimestamp --value | xargs -I{} date -d {} +%s") &&
-    vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep -q '^Notified guest'"; do
+    vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep -q '^Notified guest'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not restart and notify guest within 5 minutes"
     sleep 2
 done
@@ -1041,7 +1041,7 @@ press esc
 # notification ("3 von 14: ...", in German). The screenshot is evidence
 # only: when the remaining apps install quickly, the final notification has
 # already replaced the progress one when it is taken.
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep '^Notified guest'" |
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep '^Notified guest'" |
     tee "$artifacts/apps-notification-journal.txt"
 grep -q -E '^Notified guest: .*: [0-9]+ von [0-9]+: ' "$artifacts/apps-notification-journal.txt" ||
     fail "the restarted goldfish-apps did not send guest a progress notification in German (apps-notification-journal.txt)"
@@ -1054,7 +1054,7 @@ pass "check 16: after a hard kill systemd restarted goldfish-apps, which notifie
 
 # Waiting for the end; then the final notification in the notification list.
 deadline=$((SECONDS + 2700))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q 'apps of the list are installed'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q 'apps of the list are installed'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not finish within 45 minutes"
     sleep 5
 done
@@ -2532,17 +2532,17 @@ vm_root "systemctl start goldfish-update-check.service && systemctl start goldfi
     fail "goldfish-update-check.service failed"
 [ "$(vm_ssh "jq -r .pending_boots /var/lib/goldfish/update-state.json")" = 2 ] ||
     fail "two checks in the same boot did not count this boot exactly once"
-! vm_ssh "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since} | grep -q 'downloading it now'" ||
+! vm_root "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since} | grep -q 'downloading it now'" ||
     fail "the update was downloaded at once on the second boot"
 [ "$(vm_ssh "jq -r .update_staged /var/lib/goldfish/update-state.json")" = false ] || fail "an update was staged on the second boot"
 plant_pending 2
 catchup_since=$(vm_ssh date +%s)
 vm_root "systemctl start goldfish-update-check.service" || fail "goldfish-update-check.service failed"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since}" | tee "$artifacts/catch-up-image.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since}" | tee "$artifacts/catch-up-image.log"
 grep -q "^The update was found on 3 boots without a download; downloading it now instead of after the random delay." "$artifacts/catch-up-image.log" ||
     fail "the check did not start the download on the third boot"
 deadline=$((SECONDS + 900))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-update.service --since=@${catchup_since} | grep -q '^Notified guest'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-update.service --since=@${catchup_since} | grep -q '^Notified guest'"; do
     [ $SECONDS -lt $deadline ] || fail "the download started by the check did not stage the update within 15 minutes"
     sleep 1
 done
@@ -2769,7 +2769,7 @@ plant_apps_pending() { # count
 }
 wait_apps_run() { # since
     local deadline=$((SECONDS + 300))
-    until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@$1 | grep -q '^All ${app_count} apps of the list are installed.'"; do
+    until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@$1 | grep -q '^All ${app_count} apps of the list are installed.'"; do
         [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes"
         sleep 5
     done
@@ -2779,7 +2779,7 @@ plant_apps_pending 1
 apps_since=$(vm_ssh date +%s)
 vm_root "systemctl restart goldfish-apps.service"
 wait_apps_run "$apps_since"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-2.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-2.log"
 grep -q "^The app update is due (2 boot(s) without a completed update)." "$artifacts/catch-up-apps-2.log" ||
     fail "goldfish-apps did not count the second boot with a due app update"
 ! grep -q "^Starting the app update now" "$artifacts/catch-up-apps-2.log" || fail "the app update was started at once on the second boot"
@@ -2787,7 +2787,7 @@ plant_apps_pending 2
 apps_since=$(vm_ssh date +%s)
 vm_root "systemctl restart goldfish-apps.service"
 wait_apps_run "$apps_since"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-3.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-3.log"
 grep -q "^Starting the app update now instead of after the random delay." "$artifacts/catch-up-apps-3.log" ||
     fail "goldfish-apps did not start the app update on the third boot with a due update"
 deadline=$((SECONDS + 900))
@@ -2803,11 +2803,11 @@ log "check 16b: a new start of goldfish-apps finds every app installed"
 apps_since=$(vm_ssh date +%s)
 vm_root "systemctl restart goldfish-apps.service"
 deadline=$((SECONDS + 300))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q '^All ${app_count} apps of the list are installed.'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q '^All ${app_count} apps of the list are installed.'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes"
     sleep 5
 done
-! vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q -e '^Notified' -e '^+ flatpak install'" ||
+! vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q -e '^Notified' -e '^+ flatpak install'" ||
     fail "goldfish-apps installed or notified again although every app is installed"
 pass "check 16: started again with every app installed, goldfish-apps had nothing to install and showed no notification"
 
@@ -2966,22 +2966,22 @@ pass "check 14: the wallpaper from the installer stick replaces the default (des
 
 log "check 16c: the update changed the app list: Text Editor removed, two apps that cannot be installed"
 deadline=$((SECONDS + 300))
-until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^Error: not installed: org.example.GoldfishTestDoesNotExist'"; do
+until vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^Error: not installed: org.example.GoldfishTestDoesNotExist'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not try the new list within 5 minutes after the restart"
     sleep 5
 done
-vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service" | tee "$artifacts/goldfish-apps-changed-list.log"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service" | tee "$artifacts/goldfish-apps-changed-list.log"
 grep -q "^org.gnome.TextEditor is no longer in the list and was uninstalled." "$artifacts/goldfish-apps-changed-list.log" ||
     fail "goldfish-apps did not uninstall Text Editor, which the update removed from the list"
 [ "$(vm_root_succeeds "flatpak info --system org.gnome.TextEditor > /dev/null 2>&1")" = no ] || fail "Text Editor is still installed"
 # Further attempts follow; the users are told once (as soon as guest's
 # session is there), and a failure after that does not tell them again.
 deadline=$((SECONDS + 900))
-until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^The users were already told today that apps are missing.'"; do
+until vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^The users were already told today that apps are missing.'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not try again after telling the users"
     sleep 10
 done
-vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps-changed-list.log"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps-changed-list.log"
 [ "$(grep -c '^Notified guest: Apps noch nicht installiert: ' "$artifacts/goldfish-apps-changed-list.log")" = 1 ] ||
     fail "guest was not told exactly once that apps could not be installed"
 # The notice names each source that cannot be reached, why, and its apps;
@@ -3296,7 +3296,7 @@ rooms_json='{"version": 1,
 # Waits until goldfish-printers.service has run since a moment and prints the queues.
 wait_printers() { # since what
     local deadline=$((SECONDS + 180))
-    until vm_ssh "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No rooms.json' -e '^rooms.json lists no printers'"; do
+    until vm_root "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No rooms.json' -e '^rooms.json lists no printers'"; do
         [ $SECONDS -lt $deadline ] || {
             vm_root "journalctl -b --no-pager -u goldfish-printers.service" > "$artifacts/goldfish-printers.log" 2>&1 || true
             fail "goldfish-printers.service did not finish within 3 minutes ($2; goldfish-printers.log)"
@@ -3449,11 +3449,11 @@ vm_root "echo '{\"version\": 1, \"remove\": [\"org.gnome.Calculator\"]}' > /root
 read_stick read-stick-apps.txt || fail "reading the stick with apps.json failed"
 vm_root "systemctl restart --no-block goldfish-apps.service"
 deadline=$((SECONDS + 600))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since} | grep -q '^org.gnome.Calculator is no longer in the list and was uninstalled.'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since} | grep -q '^org.gnome.Calculator is no longer in the list and was uninstalled.'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not uninstall Calculator within 10 minutes after apps.json removed it"
     sleep 5
 done
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" | tee "$artifacts/apps-json-remove.log" |
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" | tee "$artifacts/apps-json-remove.log" |
     grep -q '^App list: .*(apps.json+image)' || fail "goldfish-apps did not use apps.json with the image's list"
 [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/null 2>&1")" = no ] || fail "Calculator is still installed"
 stick_from_config
@@ -3470,7 +3470,7 @@ until [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/n
     sleep 10
 done
 vm_root "rm -rf /root/stick"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" > "$artifacts/apps-json-restore.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" > "$artifacts/apps-json-restore.log"
 grep -q '^App list: .*(image)' "$artifacts/apps-json-restore.log" || fail "without apps.json goldfish-apps did not use the image's list"
 pass "check 28: apps.json with \"remove\" uninstalled Calculator (apps-json-remove.log); a stick without apps.json kept it; after Reset to default it was installed again from the image's list (apps-json-restore.log)"
 
