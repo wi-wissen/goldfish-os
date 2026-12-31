@@ -29,6 +29,8 @@
 old_password=$admin_password
 new_password="Neu-$(openssl rand -hex 12)"
 echo "::add-mask::${new_password}"
+new_main="Haupt-$(openssl rand -hex 12)"
+echo "::add-mask::${new_main}"
 wifi_password=$(openssl rand -hex 10)
 echo "::add-mask::${wifi_password}"
 # vm_root with another admin password (r13-01 keeps the old one until check 12).
@@ -79,7 +81,7 @@ secret_nowhere() { # VM PASSWORD SECRET
 # --- Preparation: the device paired with r12-01, login screen -----------------------------
 
 log "S2: pair the device with r12-01 again, set its login to the login screen"
-printf '%s\n%s\n' "$admin_password" "$admin_password" |
+printf '%s\n%s\n' "$admin_password" "$main_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server ${ip[server]} ${server_fp}" > "$artifacts/9-pair.txt" 2>&1 ||
     fail "the device could not pair with r12-01 again (9-pair.txt)"
 printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "number": "02", "role": "pupil", "login": "screen"}}' |
@@ -116,13 +118,14 @@ vm_root server "rm -rf /root/stick && install -d -m 0700 /root/stick &&
     rm /tmp/goldfish-test-desktop.json /tmp/goldfish-test-wallpaper.png &&
     /usr/libexec/goldfish/goldfish-apply-setup --package /root/stick 2>&1; rm -rf /root/stick" > "$artifacts/9-server-stick.txt" 2>&1 ||
     fail "reading the stick with desktop.json failed on r12-01 (9-server-stick.txt)"
-# Wi-Fi and admin password as Device setup sends them (on stdin, never in a file).
-printf '%s\n%s\n' "$admin_password" "{\"network\": {\"version\": 1, \"wifi\": {\"ssid\": \"Schule-S2\", \"hidden\": false, \"password\": \"${wifi_password}\"}}, \"admin\": {\"version\": 1, \"password\": \"${new_password}\"}}" |
+# Wi-Fi and both passwords as Device setup sends them (on stdin, never in a file).
+printf '%s\n%s\n' "$admin_password" "{\"network\": {\"version\": 1, \"wifi\": {\"ssid\": \"Schule-S2\", \"hidden\": false, \"password\": \"${wifi_password}\"}}, \"admin\": {\"version\": 1, \"password\": \"${new_password}\", \"root_password\": \"${new_main}\"}}" |
     vm_ssh server "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/9-server-setup.txt" 2>&1 ||
     fail "Device setup's changes failed on r12-01 (9-server-setup.txt)"
 # From here r12-01 has the new admin password; the device gets it at its next check.
 distributed_since=$(vm_ssh device "date '+%Y-%m-%d %H:%M:%S'")
 admin_password=$new_password
+main_password=$new_main
 vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server distribute on" >> "$artifacts/9-server-setup.txt" 2>&1 ||
     fail "distribution could not be switched on (9-server-setup.txt)"
 [ "$(vm_ssh server "jq -r .distribute /var/lib/goldfish-server/settings.json")" = true ] || fail "distribution is not on (9-server-setup.txt)"
@@ -167,18 +170,20 @@ vm_ssh device "jq -e '.login == \"screen\" and .role == \"pupil\" and .room == \
 [ "$(boot_hash device)" = "$(boot_hash server)" ] || fail "the device does not have the server's boot menu hash"
 vm_ssh device true || fail "the new admin password does not work for SSH on the device"
 [ "$(vm_root device "id -un")" = root ] || fail "the new admin password does not work for sudo on the device"
-python3 - "$(boot_hash device)" "$new_password" << 'EOF' || fail "the boot menu hash on the device does not take the new admin password"
+python3 - "$(boot_hash device)" "$new_main" << 'EOF' || fail "the boot menu hash on the device does not take the new main password"
 import hashlib, hmac, sys
 _, _, _, rounds, salt, digest = sys.argv[1].split(".")
 key = hashlib.pbkdf2_hmac("sha512", sys.argv[2].encode(), bytes.fromhex(salt), int(rounds), len(digest) // 2)
 assert hmac.compare_digest(key.hex().upper(), digest.upper()), "the PBKDF2 hash does not match"
-print(f"boot menu hash: PBKDF2-SHA512, {rounds} rounds, matches the new admin password")
+print(f"boot menu hash: PBKDF2-SHA512, {rounds} rounds, matches the new main password")
 EOF
 for vm in server device; do
     found=$(secret_nowhere "$vm" "$new_password" "$new_password")
     [ -z "$found" ] || fail "the plain admin password is in ${found//$'\n'/, } on the $vm VM"
+    found=$(secret_nowhere "$vm" "$new_password" "$new_main")
+    [ -z "$found" ] || fail "the plain main password is in ${found//$'\n'/, } on the $vm VM"
 done
-pass "distribution: with the switch off the device got nothing; with it on, bookmark, wallpaper, Wi-Fi name and password and the admin password set on r12-01 reached the device at its update check; its name, room, role and login (screen) stayed; the admin password works on the device for SSH and sudo, its boot menu hash takes it; the plain password is in no file and no journal of either VM"
+pass "distribution: with the switch off the device got nothing; with it on, bookmark, wallpaper, Wi-Fi name and password and both passwords set on r12-01 reached the device at its update check; its name, room, role and login (screen) stayed; the admin password works on the device for SSH and sudo, its boot menu hash takes the main password; the plain passwords are in no file and no journal of either VM"
 
 # --- 10. A second check transfers nothing --------------------------------------------
 
@@ -245,7 +250,7 @@ backup_listing=$(tar -tzf "$work/backup.tar.gz") || fail "the backup cannot be l
 grep -qx server/devices.json <<< "$backup_listing" || fail "the backup has no device list (12-backup.txt)"
 tar -tzf "$work/backup.tar.gz" | grep -qx settings/desktop.json || fail "the backup has no settings (12-backup.txt)"
 ! tar -tzf "$work/backup.tar.gz" | grep -E 'server\.json|device\.json|\.key|\.crt' || fail "the backup holds server.json, device.json or a key (12-backup.txt)"
-! tar -xzOf "$work/backup.tar.gz" | grep -qF -e "$new_password" || fail "the backup holds the plain admin password"
+! tar -xzOf "$work/backup.tar.gz" | grep -qF -e "$new_password" -e "$new_main" || fail "the backup holds a plain password"
 ! tar -xzOf "$work/backup.tar.gz" | grep -qF -e "$pairing_key" || fail "the backup holds the pairing key"
 vm_ssh_old() { local admin_password=$old_password; vm_ssh "$@"; }
 vm_ssh_old second "cat > /tmp/goldfish-backup.tar.gz" < "$work/backup.tar.gz"
@@ -301,7 +306,7 @@ for _ in $(seq 30); do vm_ssh second "ss -ltn | grep -q ':47110 '" && break; sle
 vm_root second "jq -e --arg id '$dev_id' 'has(\$id) | not' /var/lib/goldfish-server/devices.json" > /dev/null ||
     fail "the restore brought the removed device back (13-restore.txt)"
 second_admin '{"command": "rekey_finish"}' | jq -e .ok > /dev/null || fail "the steps could not be ended"
-printf '%s\n%s\n' "$admin_password" "$admin_password" |
+printf '%s\n%s\n' "$admin_password" "$main_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server ${ip[second]} ${second_fp}" > "$artifacts/13-pair.txt" 2>&1 ||
     fail "the removed device could not be paired again (13-pair.txt)"
 client_report > "$artifacts/13-again.txt" || fail "the device paired again does not report (13-again.txt)"

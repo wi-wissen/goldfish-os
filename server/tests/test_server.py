@@ -691,6 +691,8 @@ class SchoolServerTest(unittest.TestCase):
 
     def test_13_remove_a_device(self):
         """A removed device gets nothing any more, is no cache, and no backup brings it back; then the steps."""
+        for name in ("alt", "neu"):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", f"{self.tmp}/rekey-{name}"], check=True)
         admin, _calls = self.admin_helper(os.path.join(self.tmp, "srv-remove", "goldfish"))
         caches = os.path.join(gs.STATE_DIR, "caches.json")
         for patch in (mock.patch.object(server_mod.gc, "CACHES_ON_SERVER", caches),
@@ -757,15 +759,32 @@ class SchoolServerTest(unittest.TestCase):
         def done():
             return {s["id"]: s["done"] for s in admin.rekey.state()["steps"]}
         self.assertEqual(admin.rekey.state()["devices"], ["r14-07"])
-        self.assertEqual(done(), {"pairing": False, "main": False, "admin": False, "wifi": False})   # no classroom.json here
+        nothing = {"pairing": False, "main": False, "admin": False, "wifi": False}   # no classroom.json here
+        self.assertEqual(done(), nothing)
         wifi("neues-wlan")
-        self.assertEqual(done(), {"pairing": False, "main": False, "admin": False, "wifi": True})
+        self.assertEqual(done(), dict(nothing, wifi=True))
+        hashes = gs.admin_hashes()
+        with mock.patch.object(gs, "admin_hashes", return_value=dict(hashes, root_hash="$6$another")):
+            self.assertEqual(done(), dict(nothing, wifi=True, main=True))
+        # The school key: another key is new, the same one encrypted is not.
+        with open(self.tmp + "/rekey-alt") as f:
+            usable = {"version": 1, "private_key": f.read()}
+        public = {}
+        for name in ("alt", "neu"):
+            with open(f"{self.tmp}/rekey-{name}.pub") as f:
+                public[name] = {"version": 1, "school_public_key": f.read().strip()}
+        seen = []
+        for data in (usable, public["alt"], public["neu"]):
+            with mock.patch.object(gs, "school_settings", return_value=({"classroom": data}, None)):
+                seen.append(admin.rekey.secrets_now()["classroom"])
+        self.assertEqual(seen[0], seen[1])
+        self.assertNotEqual(seen[0], seen[2])
         path = os.path.join(side, "server.json")
         with open(path) as f:
             saved = f.read()
         config.write_file(path, dict(json.loads(saved), key=base64.b64encode(os.urandom(32)).decode()), 0o600)
         try:
-            self.assertEqual(done(), {"pairing": True, "main": False, "admin": False, "wifi": True})
+            self.assertEqual(done(), dict(nothing, pairing=True, wifi=True))
         finally:
             with open(path, "w") as f:
                 f.write(saved)
@@ -774,11 +793,6 @@ class SchoolServerTest(unittest.TestCase):
         for secret in (KEY, "altes-wlan", "neues-wlan", "$6$"):
             self.assertNotIn(secret, stored)
         self.assertEqual(os.stat(admin.rekey.REMOVED).st_mode & 0o777, 0o600)
-        # A school key that is stored encrypted only is known by its public half.
-        public = "ssh-ed25519 AAAA"
-        with mock.patch.object(admin.gs, "school_settings",
-                               lambda *_: ({"classroom": {"version": 1, "school_public_key": public}}, None)):
-            self.assertEqual(admin.rekey.secrets_now()["classroom"], public)
         admin.rekey.finish()
         self.assertFalse(admin.rekey.state()["active"])
         self.assertNotIn(device, admin.rekey.without_removed(old_backup))

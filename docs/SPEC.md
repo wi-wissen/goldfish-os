@@ -406,7 +406,7 @@ There are two independent roles. A **cache** (*Updates zwischenspeichern*) keeps
 
 Same style as *Device setup* (sidebar), in two modes. The rights are enforced by the server, not by the app: every request carries either the admin's polkit-authorised local call on the school server or the signed-in person's session from *Meine Dateien*; the server checks the role and refuses everything else.
 
-- **Admin mode:** on the school server, unlocked through polkit: with the admin password the page *Geräte* and a page *Schüler:innen* (new passwords for them), with the main password everything. Pages: *Geräte* (inventory, CSV export, power, removing a device), *Konten*, *Gruppen*, *Ordner*, *Import* (CSV and beste.schule). In the menu on the school server.
+- **Admin mode:** on the school server, unlocked through polkit: with the admin password the page *Geräte* and a page *Schüler:innen* (new passwords for them), with the main password everything. Pages: *Geräte* (inventory, CSV export, power, with the main password also removing a device), *Konten*, *Gruppen*, *Ordner*, *Import* (CSV and beste.schule). In the menu on the school server.
 - **Teacher mode:** on any paired device, while a person with the role *Lehrer:in* is signed in through *Meine Dateien*, without the admin password; offered in the menu only then. It shows only the accounts with the role *Schüler:in* (name, username, groups) and one action, *Passwort neu setzen*, which shows the new first password (one noun, valid for one sign-in, until midnight). Nothing else: no other pages, no accounts of teachers or admins, no files, no groups, no deleting. Every reset is logged with who did it for whom.
 
 ### Not part of this feature

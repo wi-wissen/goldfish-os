@@ -76,6 +76,8 @@ RULES = [
     (r"netdrives/.*|build/85-netdrives\.sh", ["netdrives", "accounts"]),
     # The system
     (r"system/usr/lib/goldfish/goldfish_secrets\.py|system/.*goldfish-secrets.*", ["secrets", "accounts"]),
+    (r"system/usr/lib/goldfish/goldfish_school_key\.py|system/usr/libexec/goldfish/goldfish-askpass",
+     ["classroom", "show", "teacher", "accounts", "secrets"]),
     (r"system/usr/bin/goldfish-(device-setup|device-info|update-now)", ["accounts", "look", "cache", "stick"]),
     (r"system/usr/libexec/goldfish/goldfish-apps|system/.*goldfish-apps.*|build/required-hosts\.py", ["cache"]),
     (r"system/usr/lib/goldfish/goldfish_update\.py|system/usr/libexec/goldfish/goldfish-(update|image-signature).*",

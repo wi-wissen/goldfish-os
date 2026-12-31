@@ -73,6 +73,9 @@ source "$(dirname "$0")/no-desktop.sh"
 
 admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${admin_password}"
+# r12-01's main password: the devices get only the admin password, which is both
+# until server-s2-test.sh changes them.
+main_password=$admin_password
 pairing_key=$(openssl rand -base64 32)
 echo "::add-mask::${pairing_key}"
 
@@ -519,9 +522,9 @@ printf '%s\n%s\n' "$admin_password" "wrong-$admin_password" |
     fail "a wrong main password paired (6-wrong-password.txt)"
 grep -q "Falsches Hauptpasswort\|Wrong main password" "$artifacts/6-wrong-password.txt" || fail "no message for the wrong main password (6-wrong-password.txt)"
 [ -z "$(pairing)" ] || fail "a wrong main password paired"
-printf '%s\n%s\n' "$admin_password" "$admin_password" |
+printf '%s\n%s\n' "$admin_password" "$main_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server $(printf '%q' "$address") ${server_fp}" > "$artifacts/6-pair.txt" 2>&1 ||
-    fail "pairing with the admin password failed (6-pair.txt)"
+    fail "pairing with the main password failed (6-pair.txt)"
 jq -e '.name == "r12-01" and .by == "password" and .fingerprint == "'"$server_fp"'"' <<< "$(pairing)" > /dev/null ||
     fail "the device is not paired with r12-01 by the admin password (6-pair.txt)"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/6-pair.txt" 2>&1 || fail "the report after pairing failed (6-pair.txt)"

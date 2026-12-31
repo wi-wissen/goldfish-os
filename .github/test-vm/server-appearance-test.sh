@@ -239,10 +239,10 @@ for _ in $(seq 120); do
 done
 vm_ssh server "ss -ltn | grep -q ':445 '" || fail "Samba does not run on r12-01"
 server_fp=$(vm_ssh server cat /var/lib/goldfish-server/fingerprint)
-look_pair() { # VM: paired with r12-01 by the admin password, unless it is
+look_pair() { # VM: paired with r12-01 by the main password, unless it is
     if [ "$(vm_root "$1" "jq -r .fingerprint /var/lib/goldfish/server/pairing.json 2> /dev/null")" != "$server_fp" ]; then
         vm_root "$1" "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json"
-        printf '%s\n%s\n' "$admin_password" "$admin_password" |
+        printf '%s\n%s\n' "$admin_password" "$main_password" |
             vm_ssh "$1" "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server ${ip[server]} ${server_fp}" > "$artifacts/look-0-pair-$1.txt" 2>&1 ||
             fail "$1 could not pair with r12-01 (look-0-pair-$1.txt)"
     fi

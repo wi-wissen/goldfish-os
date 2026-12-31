@@ -176,7 +176,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   *Device setup* and *Schulserver* also offer *Mit dem Hauptpasswort* (With the main
   password). The root helpers check themselves what the admin password may do, not only
   the windows: `goldfish-apply-lessons` refuses every file but `desktop.json` and
-  `apps.json` and keeps `account_name` and `daily_restart` of `desktop.json`;
+  `apps.json` and keeps `account_name`, `daily_restart` and `keep_files` of `desktop.json`;
   `goldfish-server-lessons` answers only the commands for devices and for the passwords
   of Schüler:innen. `admin` cannot change its own password: whoever learned it could
   lock the others out.

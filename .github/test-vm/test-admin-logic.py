@@ -227,7 +227,8 @@ class AdminPassword(Case):
         super().setUp()
         self.device = Device(self.directory, main=MAIN, admin=LONG)
         self.desktop = os.path.join(self.device.apply.CONFIG_DIR, "desktop.json")
-        config.write_file(self.desktop, {"version": 1, "account_name": "Schule", "daily_restart": "on"})
+        config.write_file(self.desktop, {"version": 1, "account_name": "Schule", "daily_restart": "on",
+                               "keep_files": {"keep": "on"}})
 
     def lessons(self, **topics):
         return self.device.main("--lessons", "-", stdin=json.dumps({t: dict(d, version=1) for t, d in topics.items()}))
@@ -237,21 +238,25 @@ class AdminPassword(Case):
             return json.load(f)
 
     def test_desktop_and_apps(self):
-        code, _out, err = self.lessons(desktop={"layout": "dock", "account_name": "Schule", "daily_restart": "on"},
+        code, _out, err = self.lessons(desktop={"layout": "dock", "account_name": "Schule", "daily_restart": "on",
+                               "keep_files": {"keep": "on"}},
                                        apps={"add": ["https://example.org/any.flatpakref"]})
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(self.stored(), {"version": 1, "layout": "dock", "account_name": "Schule", "daily_restart": "on"})
+        self.assertEqual(self.stored(), {"version": 1, "layout": "dock", "account_name": "Schule", "daily_restart": "on",
+                               "keep_files": {"keep": "on"}})
         self.assertTrue(os.path.exists(os.path.join(self.device.apply.CONFIG_DIR, "apps.json")))
 
     def test_fields_of_the_main_password_stay(self):
-        for wanted in ({"account_name": "Hallo", "daily_restart": "off"}, {}):
+        for wanted in ({"account_name": "Hallo", "daily_restart": "off", "keep_files": {"keep": "off"}}, {}):
             code, _out, _err = self.lessons(desktop=dict(wanted, layout="dock"))
             self.assertEqual(code, 0)
-            self.assertEqual(self.stored(), {"version": 1, "layout": "dock", "account_name": "Schule", "daily_restart": "on"})
+            self.assertEqual(self.stored(), {"version": 1, "layout": "dock", "account_name": "Schule", "daily_restart": "on",
+                               "keep_files": {"keep": "on"}})
         self.assertEqual(self.device.main("--lessons", "--reset", "desktop")[0], 0)
-        self.assertEqual(self.stored(), {"version": 1, "account_name": "Schule", "daily_restart": "on"})
+        self.assertEqual(self.stored(), {"version": 1, "account_name": "Schule", "daily_restart": "on",
+                               "keep_files": {"keep": "on"}})
         os.remove(self.desktop)
-        self.lessons(desktop={"account_name": "Hallo", "daily_restart": "off"})
+        self.lessons(desktop={"account_name": "Hallo", "daily_restart": "off", "keep_files": {"keep": "off"}})
         self.assertEqual(self.stored(), {"version": 1})
 
     def test_everything_else_needs_the_main_password(self):
@@ -270,7 +275,8 @@ class AdminPassword(Case):
             self.assertNotEqual(self.device.main("--lessons", *args)[0], 0, args)
         self.assertEqual(self.device.commands, [])
         self.assertEqual(sorted(os.listdir(self.device.apply.CONFIG_DIR)), ["desktop.json"])
-        self.assertEqual(self.stored(), {"version": 1, "account_name": "Schule", "daily_restart": "on"})
+        self.assertEqual(self.stored(), {"version": 1, "account_name": "Schule", "daily_restart": "on",
+                               "keep_files": {"keep": "on"}})
 
     @unittest.skipUnless(os.geteuid() == 0, "needs root")
     def test_stick_is_read_with_the_rights_of_the_caller(self):
@@ -307,7 +313,7 @@ class AdminPassword(Case):
             self.assertEqual((code, err), (0, ""))
             self.assertIn("stay as they are", out)
             self.assertEqual(self.stored(), {"version": 1, "wallpaper": "wallpaper.jpg", "account_name": "Schule",
-                                             "daily_restart": "on"})
+                                             "daily_restart": "on", "keep_files": {"keep": "on"}})
         with mock.patch.dict(os.environ):
             os.environ.pop("PKEXEC_UID", None)
             self.assertEqual(self.device.main("--lessons", "--package", stick, "desktop")[0], 1)

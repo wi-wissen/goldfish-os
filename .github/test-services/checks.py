@@ -88,6 +88,8 @@ def call(path, body, token=None):
 
 status, _data = call("/v1/pair", {"device_id": "abc123", "name": "r13-01", "password": "falsch"})
 check(status == 403, "a wrong main password pairs nothing", status)
+status, _data = call("/v1/pair", {"device_id": "abc123", "name": "r13-01", "password": "Adminpasswort-1"})
+check(status == 403, "the admin password pairs nothing", status)
 status, data = call("/v1/pair", {"device_id": "abc123", "name": "r13-01", "password": MAIN})
 check(status == 200 and data.get("token"), "a device pairs with the main password", (status, data))
 token = data.get("token", "")
