@@ -201,6 +201,14 @@ done
 if [ -d "$home" ] && [ -n "$(ls -A "$home")" ]; then
     discard "$home"
 fi
+# What the account left in /var under its name before 2027
+# (goldfish-rename-account).
+if [ "$mode" = boot ] && ! id schule > /dev/null 2>&1; then
+    if [ -d /var/home/schule ]; then
+        discard /var/home/schule
+    fi
+    rm -f /var/lib/systemd/linger/schule /var/lib/AccountsService/users/schule /var/lib/AccountsService/icons/schule
+fi
 # Only the mount point: it belongs to root, so without the overlay the
 # account has no home it could write to.
 install -d -m 0700 -o root -g root "$home"

@@ -4,8 +4,10 @@
 #
 # Called by goldfish-rename-account.service before systemd-sysusers, which
 # would otherwise try to make a second account with the same user ID. The
-# user ID stays, so files keep their owner. The home directory only gets the
-# new name here; goldfish-reset-home rebuilds it later in the same boot.
+# user ID stays, so files keep their owner. /var is not mounted yet at that
+# time (its mount waits for systemd-sysusers), so only files in /etc change
+# here; goldfish-reset-home removes what the old name left in /var later in
+# the same boot.
 set -euo pipefail
 
 old=schule
@@ -32,9 +34,6 @@ fi
 if entry group "$old" > /dev/null && ! entry group "$new" > /dev/null; then
     groupmod --new-name "$new" "$old"
 fi
-if [ -d "/var/home/${old}" ] && [ ! -e "/var/home/${new}" ]; then
-    mv -T "/var/home/${old}" "/var/home/${new}"
-fi
 # The account's own network connections name it; goldfish-reset-home removes
 # those of the new name.
 for file in /etc/NetworkManager/system-connections/*; do
@@ -45,8 +44,6 @@ done
 for file in /etc/subuid /etc/subgid; do
     [ -f "$file" ] && sed -i "s/^${old}:/${new}:/" "$file"
 done
-rm -f "/var/lib/systemd/linger/${old}" "/var/lib/AccountsService/users/${old}" \
-    "/var/lib/AccountsService/icons/${old}"
 # Last, because it ends the work above for good.
 usermod --login "$new" --home "/var/home/${new}" "$old"
 echo "Renamed the shared account ${old} to ${new}."

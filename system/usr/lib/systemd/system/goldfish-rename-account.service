@@ -6,7 +6,6 @@
 Description=Give the shared account its current name
 DefaultDependencies=no
 Conflicts=shutdown.target
-RequiresMountsFor=/var/home /var/lib
 After=systemd-remount-fs.service
 Before=systemd-sysusers.service sysinit.target shutdown.target
 ConditionPathIsReadWrite=/etc
