@@ -2059,7 +2059,12 @@ screenshot site-shots/desktop.png
 press meta_l
 sleep 3
 screenshot site-shots/startmenu.png
-startmenu_text=$(ocr site-shots/startmenu.png)
+# Read a second time as scattered words: names below icons are no paragraphs,
+# and the first reading sometimes leaves one out.
+startmenu_text=$(
+    ocr site-shots/startmenu.png
+    tesseract "$work/ocr.png" - -l deu+eng --psm 11 2> /dev/null | tee -a "$artifacts/site-shots/startmenu.txt"
+)
 press esc
 sleep 2
 # The menu breaks the long name: "Präsentation-en".
