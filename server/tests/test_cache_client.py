@@ -148,6 +148,22 @@ class WhichCachesTest(Case):
         self.assertFalse([c for c in self.calls if c[2] == "/v1/key/start"])  # nobody is asked for the key
         self.assertEqual(os.listdir(gc.CERTS_D), ["r12-03.local:47111"])
 
+    def test_a_cache_removed_on_the_school_server_goes(self):
+        """Also one this device had pinned itself by the school's key."""
+        entry = self.cache("r12-03")
+        client.refresh()
+        self.assertEqual(self.known()["r12-03"]["by"], "key")
+        for device in ("a", "b"):  # announced again under another id: not approved
+            gc.announce(device, entry)
+        gc.approve("a", entry["fingerprint"])
+        for listed in (["r12-03"], []):
+            self.pair_with_server(list(gc.approved_caches().values()))
+            client.refresh()
+            self.assertEqual(list(self.known()), listed)
+            gc.withdraw("a")  # "Gerät entfernen"
+        self.assertEqual(os.listdir(gc.CERTS_D), [])
+        self.assertFalse([c for c in client.gc.read_json(gc.DEVICE_CACHE_STATUS)["caches"]])
+
     def test_the_school_server_is_away(self):
         listed = self.cache("r12-03")
         self.cache("r21-01")
