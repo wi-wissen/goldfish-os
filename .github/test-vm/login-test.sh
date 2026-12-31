@@ -6,8 +6,8 @@
 #   check 33a guest's account: password field "*", not locked for
 #             AccountsService (so the login screen lists it), listed in
 #             sepermit.conf, SELinux enforcing, sshd denies guest
-#   check 33b the PAM stacks, asked directly (pam-probe.py): gdm-password
-#             lets guest in without a password and asks nothing, admin
+#   check 33b the PAM stacks, asked directly (pam-probe.py) after guest
+#             has signed out: gdm-password lets guest in without a password and asks nothing, admin
 #             only with the right password; login (text console) refuses
 #             guest; su to guest fails for another local account (and
 #             works for its own account, the control); SSH as guest fails
@@ -60,7 +60,15 @@ lg_pam() { # service user password
 }
 
 lg_pam_check() {
-    local result key
+    local result key deadline
+    # While guest is signed in and until its home is reset, the login screen
+    # refuses it (build/login-lock.sh; reset-test.sh checks the refusal).
+    lg_logout_guest
+    deadline=$((SECONDS + 60))
+    while vm_ssh "test -e /run/goldfish/guest-locked"; do
+        [ $SECONDS -lt $deadline ] || fail "guest is still locked a minute after signing out"
+        sleep 2
+    done
     result=$(lg_pam gdm-password guest '')
     [ "$result" = success ] || fail "gdm-password refuses guest without a password: ${result}"
     grep -q "gdm-password guest: success (prompts: none)" "$artifacts/login-pam-probes.log" || fail "gdm-password asked guest for a password (login-pam-probes.log)"
