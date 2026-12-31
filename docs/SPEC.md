@@ -305,6 +305,14 @@ There are two independent roles. A **cache** (*Updates zwischenspeichern*) keeps
 
 - **Server change:** on the old server, *Device setup* → *Server* → *Server wechseln* takes the new server's address and fingerprint and announces them. A device switches only after it has reached the new server and verified that fingerprint; otherwise it stays with the old one. Accounts, groups, settings, the device list with the devices' tokens and optionally the files move by **backup** on the old server and **restore** on the new one (one archive, made and read on the page *Server*), before the change is announced. A device that was off for the whole change is paired again by hand.
 
+### Removing a device
+
+*Added on 31 Dec 2026.* The app *Schulserver*, page *Geräte*, has *Gerät entfernen* in the menu of each device except the server itself.
+
+- **At once** the server forgets the device's token and answers it nothing any more (settings, caches, sign-in, power), ends the sessions signed in on it and, if it is a cache, takes it out of the list for the others. The removal is logged. A backup made before does not bring the access back when it is restored on this server. The device itself keeps working with the settings it has; it can be paired again.
+- **Lost or stolen** (chosen from the start in the dialog): the device knew secrets of the school, so the app leads through setting them anew, in this order: pairing key (`server.json`), admin password, school key (`classroom.json`), Wi-Fi password. The first two come first because each of them pairs a device, which would then get the later ones. Each step says what to do and opens the page of *Device setup* for it; nothing is changed automatically. A step is ticked when this server has another secret than at the removal; for that `removed.json` (root only) keeps a salted hash of each. A banner on the page *Geräte* stays until the admin ends the steps. A step whose secret the server does not have is left out.
+- **Not covered:** a cache that a device proved by the key of `server.json` itself is pinned on that device and not only in the server's list.
+
 ### Cache for the system image and the apps
 
 - **Switched on** with *Updates zwischenspeichern* on the page *Server*; it pulls zot and nginx. nginx serves the cache over HTTPS on port 47111 (private networks only) with a certificate of its own for that port: self-signed, not a CA (`basicConstraints` `CA:FALSE`, `extendedKeyUsage` `serverAuth`), valid only for the cache's own names (`NAME.local`, `NAME`) and its current IP addresses, made again with the same key when they change; its private key stays root's on the cache. A device gets this certificate only over the pinned connection to the cache's port 47110 (so the identity fingerprint vouches for it).
@@ -368,7 +376,7 @@ There are two independent roles. A **cache** (*Updates zwischenspeichern*) keeps
 
 Same style as *Device setup* (sidebar), in two modes. The rights are enforced by the server, not by the app: every request carries either the admin's polkit-authorised local call on the school server or the signed-in person's session from *Meine Dateien*; the server checks the role and refuses everything else.
 
-- **Admin mode:** on the school server, unlocked with the admin password through polkit as today. Pages: *Geräte* (inventory, CSV export, power), *Konten*, *Gruppen*, *Ordner*, *Import* (CSV and beste.schule). In the menu on the school server.
+- **Admin mode:** on the school server, unlocked with the admin password through polkit as today. Pages: *Geräte* (inventory, CSV export, power, removing a device), *Konten*, *Gruppen*, *Ordner*, *Import* (CSV and beste.schule). In the menu on the school server.
 - **Teacher mode:** on any paired device, while a person with the role *Lehrer:in* is signed in through *Meine Dateien*, without the admin password; offered in the menu only then. It shows only the accounts with the role *Schüler:in* (name, username, groups) and one action, *Passwort neu setzen*, which shows the new first password (one noun, valid for one sign-in, until midnight). Nothing else: no other pages, no accounts of teachers or admins, no files, no groups, no deleting. Every reset is logged with who did it for whom.
 
 ### Not part of this feature

@@ -21,6 +21,9 @@
 #  12. backup on r12-01 (settings and device list), restore on r13-01, the
 #      change announced on r12-01: the device moves to r13-01 and keeps its
 #      settings
+#  13. the device removed on r13-01 as lost: refused at once, the steps with
+#      the school's secrets begin, a restore of the older backup does not
+#      bring its access back; paired again by hand it reports again
 # shellcheck disable=SC2154 # the variables come from server-test.sh
 
 old_password=$admin_password
@@ -276,3 +279,31 @@ screenshot device device-setup-after-change.png
 site_shot device after-change
 gui_stop device goldfish-test-setup
 pass "backup on r12-01 (settings and device list, without server.json, keys and plain passwords), restore on r13-01 (keeps its name and certificate), change announced: the device moved to r13-01, reports there and keeps its settings (12-*.txt, device-setup-after-change.png)"
+
+# --- 13. The device removed on r13-01 ----------------------------------------------------
+
+log "S2 check 13: the device removed on r13-01 as lost"
+second_admin() { # JSON: one command of the app Schulserver on r13-01
+    vm_root second "printf '%s\n' '$1' | /usr/libexec/goldfish-server/goldfish-server-admin | tail -n 1"
+}
+second_admin "{\"command\": \"remove_device\", \"id\": \"${dev_id}\", \"lost\": true}" > "$artifacts/13-remove.json"
+jq -e '.ok and .name == "r12-02"' "$artifacts/13-remove.json" > /dev/null || fail "the device could not be removed (13-remove.json)"
+second_admin '{"command": "devices"}' | jq -e '[.devices[].name] | index("r12-02") == null' > /dev/null || fail "the removed device is still listed"
+second_admin '{"command": "rekey"}' > "$artifacts/13-steps.json"
+jq -e '.active and .devices == ["r12-02"] and (.steps | length > 0) and all(.steps[]; .done == false)' "$artifacts/13-steps.json" > /dev/null ||
+    fail "the steps after a lost device do not begin (13-steps.json)"
+client_report > "$artifacts/13-refused.txt" || true
+! grep -q "Reported to ${ip[second]}" "$artifacts/13-refused.txt" || fail "the removed device still reports to r13-01 (13-refused.txt)"
+vm_ssh second "cat > /tmp/goldfish-backup.tar.gz" < "$work/backup.tar.gz"
+vm_root second "/usr/libexec/goldfish/goldfish-apply-setup --server restore < /tmp/goldfish-backup.tar.gz; status=\$?; rm -f /tmp/goldfish-backup.tar.gz; exit \$status" > "$artifacts/13-restore.txt" 2>&1 ||
+    fail "the restore after the removal failed (13-restore.txt)"
+for _ in $(seq 30); do vm_ssh second "ss -ltn | grep -q ':47110 '" && break; sleep 2; done
+vm_root second "jq -e --arg id '$dev_id' 'has(\$id) | not' /var/lib/goldfish-server/devices.json" > /dev/null ||
+    fail "the restore brought the removed device back (13-restore.txt)"
+second_admin '{"command": "rekey_finish"}' | jq -e .ok > /dev/null || fail "the steps could not be ended"
+printf '%s\n%s\n' "$admin_password" "$admin_password" |
+    vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server ${ip[second]} ${second_fp}" > "$artifacts/13-pair.txt" 2>&1 ||
+    fail "the removed device could not be paired again (13-pair.txt)"
+client_report > "$artifacts/13-again.txt" || fail "the device paired again does not report (13-again.txt)"
+grep -q "Reported to ${ip[second]}" "$artifacts/13-again.txt" || fail "the device paired again does not report to r13-01 (13-again.txt)"
+pass "a removed device is refused at once, the steps with the school's secrets begin, an older backup does not bring it back, paired again it reports (13-*)"

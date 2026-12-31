@@ -567,6 +567,9 @@ and are pulled only when their role is switched on.
   *Mit Server verbinden* and the server's admin password after comparing a code; each
   device then talks only to the certificate it pinned. Paired devices report their
   inventory (app *Schulserver*, page *Geräte*, with CSV export).
+- **A lost device.** *Gerät entfernen* in a device's menu on that page ends its access to
+  the server at once. For a lost or stolen device the app then leads through the keys it
+  knew: pairing key, admin password, school key, Wi-Fi password.
 - **Settings.** With *Einstellungen verteilen* the server hands its settings to the
   paired devices ([Settings from the school server](#how-a-device-works)).
 - **Accounts and folders.** Local accounts for Schüler:innen, Lehrer:innen and the

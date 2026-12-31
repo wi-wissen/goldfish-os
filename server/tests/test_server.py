@@ -563,5 +563,98 @@ class SchoolServerTest(unittest.TestCase):
         os.remove(os.path.join(gs.STATE_DIR, "accounts.json"))
         os.remove(os.path.join(gs.STATE_DIR, "android.json"))
 
+    def test_13_remove_a_device(self):
+        """A removed device gets nothing any more, is no cache, and no backup brings it back; then the steps."""
+        admin, _calls = self.admin_helper(os.path.join(self.tmp, "srv-remove", "goldfish"))
+        caches = os.path.join(gs.STATE_DIR, "caches.json")
+        for patch in (mock.patch.object(server_mod.gc, "CACHES_ON_SERVER", caches),
+                      mock.patch.object(admin.rekey, "REMOVED", os.path.join(gs.STATE_DIR, "removed.json")),
+                      mock.patch.object(admin.rekey, "config", admin.config)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        side = self.server_side.config_dir
+        config.write_file(gs.SERVER_SETTINGS, {"distribute": True})
+        self.addCleanup(os.remove, gs.SERVER_SETTINGS)
+        config.write_file(os.path.join(side, "network.json"), {"version": 1, "wifi": {"ssid": "Schule"}})
+
+        def wifi(password):
+            with open(gs.WIFI_CONNECTION, "w") as f:
+                f.write(f"[wifi]\nssid=Schule\n\n[wifi-security]\npsk={password}\n")
+        wifi("altes-wlan")
+        pairing = self.paired_by_password()
+
+        def ask(method, path, body=None):
+            with open(gs.PAIRED_CERT) as f:
+                return gs.call("127.0.0.1", self.fingerprint(), f.read(), method, path, body, token=pairing["token"])[0]
+        device = gs.device_id()
+        # On this computer the server and the device are one: the entry is only the device's here.
+        entry = self.server.devices.data[device]
+        self.assertTrue(entry.pop("self"))
+        self.addCleanup(self.server.devices.own, {"device_id": device, "name": "r12-01"})
+        server_mod.gc.announce(device, {"name": "r14-07", "address": "r14-07.local", "fingerprint": "ab" * 32,
+                                        "room": "r14"})
+        accounts = self.server.accounts
+        accounts.sessions["x"] = {"account": "a", "device": device, "state": "active",
+                                  "expires": "2999-01-01T00:00:00+00:00"}
+        accounts.sessions["y"] = dict(accounts.sessions["x"], device="another")
+        self.assertEqual([ask("POST", "/v1/report", {"name": "r14-07"}), ask("GET", "/v1/settings"),
+                          ask("GET", "/v1/caches")], [200, 200, 200])
+        with open(gs.DEVICES, "rb") as f:
+            old_backup = json.load(f)
+
+        class Service:
+            @staticmethod
+            def ask(request):
+                try:
+                    return accounts.admin(request)
+                except admin.ga.AccountError as error:
+                    return {"error": str(error)}
+        listed = [d for d in admin.devices()["devices"] if d["id"] == device]
+        self.assertEqual([(d["name"], d["self"]) for d in listed], [("r14-07", False)])
+        self.assertFalse(admin.rekey.state()["active"])
+        self.assertIn("error", admin.remove_device({"id": "unknown", "lost": True}, Service))
+        self.assertFalse(admin.rekey.state()["active"])
+        with mock.patch.object(admin.ga, "audit") as audit:
+            self.assertEqual(admin.remove_device({"id": device, "lost": True}, Service), {"ok": True, "name": "r14-07"})
+        audit.assert_called_once()
+        self.assertEqual([ask("POST", "/v1/report", {"name": "r14-07"}), ask("GET", "/v1/settings"),
+                          ask("GET", "/v1/caches"), ask("POST", "/v1/account/signin", {})], [401] * 4)
+        self.assertNotIn(device, self.devices())
+        self.assertEqual(server_mod.gc.announced_caches(), {})
+        self.assertEqual(list(accounts.sessions), ["y"])
+        accounts.sessions.clear()
+        # An older backup does not bring its access back; a new pairing counts.
+        self.assertNotIn(device, admin.rekey.without_removed(old_backup))
+        self.assertIn(device, admin.rekey.without_removed({device: {"paired": "2999-01-01T00:00:00+00:00"}}))
+
+        # The steps: the secrets there are, done once this server has another one.
+        def done():
+            return {s["id"]: s["done"] for s in admin.rekey.state()["steps"]}
+        self.assertEqual(admin.rekey.state()["devices"], ["r14-07"])
+        self.assertEqual(done(), {"pairing": False, "admin": False, "wifi": False})   # no classroom.json here
+        wifi("neues-wlan")
+        self.assertEqual(done(), {"pairing": False, "admin": False, "wifi": True})
+        path = os.path.join(side, "server.json")
+        with open(path) as f:
+            saved = f.read()
+        config.write_file(path, dict(json.loads(saved), key=base64.b64encode(os.urandom(32)).decode()), 0o600)
+        try:
+            self.assertEqual(done(), {"pairing": True, "admin": False, "wifi": True})
+        finally:
+            with open(path, "w") as f:
+                f.write(saved)
+        with open(admin.rekey.REMOVED) as f:
+            stored = f.read()
+        for secret in (KEY, "altes-wlan", "neues-wlan", "$6$"):
+            self.assertNotIn(secret, stored)
+        self.assertEqual(os.stat(admin.rekey.REMOVED).st_mode & 0o777, 0o600)
+        admin.rekey.finish()
+        self.assertFalse(admin.rekey.state()["active"])
+        self.assertNotIn(device, admin.rekey.without_removed(old_backup))
+
+    def test_14_the_server_stays(self):
+        self.assertIsNone(self.server.devices.remove(gs.device_id()))
+
+
 if __name__ == "__main__":
     unittest.main()

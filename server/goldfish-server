@@ -337,6 +337,17 @@ class Devices:
             return any(entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest)
                        for entry in self.data.values())
 
+    def remove(self, device_id):
+        """Forgets a device: its token is worth nothing from now on. Its
+        name, or None if it is not there; never the server's own entry."""
+        with self.lock:
+            entry = self.data.get(device_id)
+            if entry is None or entry.get("self"):
+                return None
+            del self.data[device_id]
+            self.save()
+            return (entry.get("inventory") or {}).get("name", "")
+
     def own(self, inventory):
         with self.lock:
             entry = self.data.setdefault(inventory["device_id"], {})
@@ -818,6 +829,7 @@ def serve():
         # Accounts, folders and Samba (stage S4).
         import goldfish_server_accounts  # noqa: E402
         server.accounts = goldfish_server_accounts.AccountService()
+        server.accounts.devices = server.devices
         server.accounts.start()
         threading.Thread(target=goldfish_server_accounts.samba_port, args=(True,), daemon=True).start()
         menu_entry(True)

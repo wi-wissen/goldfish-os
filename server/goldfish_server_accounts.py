@@ -209,6 +209,7 @@ class AccountService:
         self.samba = Samba(self.store) if samba else None
         self.usage = self._load_usage()
         self.scanning = False
+        self.devices = None   # goldfish-server's list of paired devices
 
     # --- State ------------------------------------------------------------------------
 
@@ -342,6 +343,23 @@ class AccountService:
     def _end_sessions(self, account_id):
         self.sessions = {k: v for k, v in self.sessions.items() if v.get("account") != account_id}
         self._save_sessions()
+
+    def remove_device(self, device_id):
+        """A device leaves the school (lost, or no longer in use): its
+        access, its entry as a cache and the sessions opened on it end at
+        once. It can only be paired again."""
+        import goldfish_cache
+        name = self.devices.remove(device_id) if self.devices and isinstance(device_id, str) else None
+        if name is None:
+            raise ga.AccountError("Das Gerät gibt es nicht.")
+        goldfish_cache.withdraw(device_id)
+        self.sessions = {k: v for k, v in self.sessions.items() if v.get("device") != device_id}
+        self._save_sessions()
+        self.failures = {k: v for k, v in self.failures.items() if k[1] != device_id}
+        self.device_failures.pop(device_id, None)
+        ga.audit(f"device {name} removed by the admin")
+        log(f"Device {name} removed.")
+        return {"ok": True, "name": name}
 
     # Wrong passwords count per account and paired device (decided on 19 Dec 2026): a pupil
     # who types a neighbour's name wrongly blocks that name on their own device only.
@@ -608,6 +626,8 @@ class AccountService:
                         removed.append(account["username"])
                 self.save(removed=removed)
                 return {"account": store.public(account)}
+            if command == "remove_device":
+                return self.remove_device(request.get("id"))
             if command == "delete_account":
                 account = store.account(request.get("id"))
                 store.delete_account(account)

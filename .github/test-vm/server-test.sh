@@ -661,6 +661,6 @@ fi
 # A check that is skipped without a word must not look like success: some
 # stages do more or less depending on what ran before them. Whoever adds or
 # removes a check changes the number here.
-declare -A checks=([all]=71 [accounts]=44 [channel]=15 [s5]=12 [look]=19 [s7]=8)
+declare -A checks=([all]=72 [accounts]=45 [channel]=15 [s5]=12 [look]=19 [s7]=8)
 [ "$passes" = "${checks[$stages]}" ] || fail "${passes} checks passed in the part \"${stages}\", expected ${checks[$stages]}"
 echo "All school server checks passed (${passes} PASS)."

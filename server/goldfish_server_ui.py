@@ -12,6 +12,7 @@ import base64
 import csv
 import io
 import os
+import subprocess
 import threading
 
 import gi
@@ -21,6 +22,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 import goldfish_free_apps as free_apps  # noqa: E402
+import goldfish_server_rekey as rekey  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
@@ -132,6 +134,86 @@ class Page(Gtk.Box):
 
 
 # --- Konten -----------------------------------------------------------------------------
+
+class RekeyDialog(Adw.Dialog):
+    """After a lost device: the school's secrets to set anew, one row each
+    (goldfish_server_rekey.STEPS), with a tick once this server has another
+    one. The dialog asks again every few seconds while it is open."""
+
+    SETUP = "/usr/bin/goldfish-device-setup"
+
+    def __init__(self, window, state, changed):
+        super().__init__(title=tr("Set the keys anew", "Schlüssel neu setzen"), content_width=560)
+        self.window, self.changed, self.open = window, changed, True
+        names = ", ".join(n for n in state["devices"] if n)
+        self.group = Adw.PreferencesGroup(description=GLib.markup_escape_text(tr(
+            f"{names} knew these keys of the school. Set them anew in this order.",
+            f"{names} kannte diese Schlüssel der Schule. In dieser Reihenfolge neu setzen.")))
+        self.rows = {}
+        for step, page, title, text in rekey.STEPS:
+            if step not in [s["id"] for s in state["steps"]]:
+                continue
+            row = Adw.ActionRow(title=tr(*title), subtitle=tr(*text), use_markup=False, subtitle_lines=0)
+            row.tick = Gtk.Image(icon_name="object-select-symbolic", css_classes=["success"],
+                                 tooltip_text=tr("Set anew", "Neu gesetzt"))
+            row.button = Gtk.Button(label=tr("Open", "Öffnen"), valign=Gtk.Align.CENTER)
+            row.button.connect("clicked", self.open_setup, page)
+            row.add_suffix(row.tick)
+            row.add_suffix(row.button)
+            self.group.add(row)
+            self.rows[step] = row
+        self.hint = Gtk.Label(wrap=True, xalign=0, margin_top=12, css_classes=["dim-label"])
+        self.end = Gtk.Button(halign=Gtk.Align.CENTER, margin_top=18, css_classes=["pill"])
+        self.end.connect("clicked", self.finish)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for widget in (self.group, self.hint, self.end):
+            box.append(widget)
+        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
+            child=Adw.Clamp(child=box, margin_top=12, margin_bottom=24, margin_start=12, margin_end=12),
+            hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True))
+        view.add_top_bar(Adw.HeaderBar())
+        self.set_child(view)
+        self.connect("closed", lambda _d: setattr(self, "open", False))
+        self.show(state)
+        GLib.timeout_add_seconds(3, self.poll)
+
+    def show(self, state):
+        done = {s["id"]: s["done"] for s in state["steps"]}
+        for step, row in self.rows.items():
+            row.tick.set_visible(done.get(step, True))
+            row.button.set_visible(not done.get(step, True))
+        self.hint.set_label(
+            tr("Paired devices fetch the new values at their next start or update check. A device that does not "
+               "come into the network gets them from the stick.",
+               "Verbundene Geräte holen die neuen Werte beim nächsten Start oder bei der nächsten Update-Suche. "
+               "Geräte, die nicht ins Netz kommen, bekommen sie vom Stick.") if state["distribute"] else
+            tr("This server does not hand out its settings: apply the new values on every device from the stick, "
+               "or switch it on in Device setup, page Server.",
+               "Dieser Server verteilt seine Einstellungen nicht: Die neuen Werte an jedem Gerät vom Stick "
+               "übernehmen oder das Verteilen in der Geräte-Einrichtung einschalten, Seite Server."))
+        complete = all(done.values())
+        self.end.set_label(tr("Done", "Fertig") if complete else tr("Do not show again", "Nicht mehr anzeigen"))
+        (self.end.add_css_class if complete else self.end.remove_css_class)("suggested-action")
+
+    def poll(self):
+        def shown(state):
+            if self.open and state.get("active"):
+                self.show(state)
+                self.changed(state)
+        if self.open:
+            background(lambda: self.window.ask({"command": "rekey"}), shown)
+        return self.open
+
+    def open_setup(self, _button, page):
+        try:
+            subprocess.Popen([self.SETUP, "--page", page])
+        except OSError as error:
+            self.window.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(str(error))))
+
+    def finish(self, _button):
+        background(lambda: self.window.ask({"command": "rekey_finish"}), lambda _answer: self.changed({}))
+        self.close()
+
 
 class AccountsPage(Page):
     title = "Konten"

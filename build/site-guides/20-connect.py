@@ -90,6 +90,24 @@ PAGE = {
             ],
         },
         {
+            "id": "lost", "eyebrow": ("Gerät weg", "Device gone"),
+            "heading": ("Ein Gerät entfernen", "Remove a device"),
+            "steps": [
+                {
+                    "id": "remove", "title": ("Das Gerät entfernen", "Remove the device"),
+                    "text": (
+                        "<p>In der App <strong>Schulserver</strong>, Seite <em>Geräte</em>, rechts in der Zeile des Geräts das Menü öffnen und auf <em>Gerät entfernen</em> klicken. Der Schulserver antwortet dem Gerät ab sofort nicht mehr.</p>",
+                        "<p>In the app <strong>School server</strong>, page <em>Devices</em> (Geräte), open the menu at the right of the device's row and click <em>Remove device</em> (Gerät entfernen). From now on the school server no longer answers the device.</p>"),
+                },
+                {
+                    "id": "new-keys", "title": ("Verloren oder gestohlen: Schlüssel neu setzen", "Lost or stolen: set the keys anew"),
+                    "text": (
+                        "<p>Das Gerät kannte Schlüssel der Schule. Die App führt durch die Schritte: Verbindungsschlüssel, Admin-Passwort, Schulschlüssel, WLAN-Passwort. Diese Reihenfolge einhalten.</p>\n<p>Verbundene Geräte holen die neuen Werte selbst, wenn der Schulserver seine <a href=\"{home}server/settings/\">Einstellungen verteilt</a>. Das WLAN-Passwort erst danach in den Access Points ändern. Zuletzt die neuen Dateien auf jeden Installations-Stick legen.</p>",
+                        "<p>The device knew keys of the school. The app leads through the steps: pairing key, admin password, school key, Wi-Fi password. Keep this order.</p>\n<p>Connected devices fetch the new values by themselves if the school server <a href=\"{home}server/settings/\">distributes its settings</a>. Only then change the Wi-Fi password in the access points. At the end put the new files on every installer stick.</p>"),
+                },
+            ],
+        },
+        {
             "id": "trouble", "eyebrow": ("Wenn es hakt", "If it does not work"),
             "heading": ("Zwei Server mit demselben Schlüssel", "Two servers with the same key"),
             "fork": True,
