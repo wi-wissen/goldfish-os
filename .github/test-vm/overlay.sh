@@ -64,5 +64,16 @@ bash /ctx/build/88-layouts.sh
 # school key (the image build enables and installs them in 30-system.sh and
 # classroom/install.sh).
 bash /ctx/build/login-lock.sh
-systemctl enable goldfish-secrets.service goldfish-account-db.socket goldfish-day.timer goldfish-day-sleep.service goldfish-home-cleanup.timer goldfish-printer-filter.service
+# What build/30-system.sh sets up besides the files of system/: the note in
+# Downloads, the sign-in of guest without a password, and that admin cannot
+# change its own password.
+rm -rf /usr/share/goldfish/downloads-note
+cp -r --no-preserve=all /ctx/config/downloads-note /usr/share/goldfish/downloads-note
+sed -i 's/^schule$/guest/' /etc/security/sepermit.conf
+grep -q -x guest /etc/security/sepermit.conf || echo guest >> /etc/security/sepermit.conf
+passwd_pam=/etc/pam.d/passwd
+[ -e "$passwd_pam" ] || cp /usr/lib/pam.d/passwd "$passwd_pam"
+grep -q pam_succeed_if "$passwd_pam" ||
+    sed -i '0,/^password/s//password   requisite\tpam_succeed_if.so use_uid user != admin quiet\n&/' "$passwd_pam"
+systemctl enable goldfish-rename-account.service goldfish-secrets.service goldfish-account-db.socket goldfish-day.timer goldfish-day-sleep.service goldfish-home-cleanup.timer goldfish-printer-filter.service
 install -m 0755 /ctx/classroom/goldfish-classroom-prepare /usr/libexec/goldfish-classroom/goldfish-classroom-prepare
