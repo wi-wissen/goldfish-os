@@ -685,22 +685,54 @@ if [ "$mode" = stick ] && [ -n "$untrusted_host" ]; then
     fi
 fi
 
+# The last stable release before the images were signed (2026.12.22.1). Until
+# the next stable release :latest points to it, and the installer must refuse
+# it. Only this one image: any other image without a signature fails the test.
+last_unsigned=sha256:0c5970e1492bc4af8115c5bd7ab662a3c6526b7881e23074ab573ccb221bab04
+
 if [ "$mode" = network ]; then
     # The network stick installs whatever the tag of its channel is. An image older than
     # version 2 cannot read the configuration files (it has no config-version
     # label): the installer must refuse it before erasing anything. Which
     # case applies is decided by the digest the installer logged, checked
     # here with skopeo, not by the installer's own answer.
-    wait_for 'STATE (remove-stick-now|image-too-old|failed: )' 10 "the message to remove the stick"
+    wait_for 'STATE (remove-stick-now|image-too-old|image-not-signed|failed: )' 10 "the message to remove the stick"
     serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
     # Any other stop: wait_for reports it.
-    grep -a -q -E 'STATE (remove-stick-now|image-too-old)' "$artifacts/installer.log" ||
+    grep -a -q -E 'STATE (remove-stick-now|image-too-old|image-not-signed)' "$artifacts/installer.log" ||
         wait_for 'STATE remove-stick-now' 1 "the message to remove the stick"
     latest_digest=$(grep -a -o -E 'registry: [^ ]+:'"${image_tag}"' is [^ ]* \(sha256:[0-9a-f]{64}\)' "$artifacts/installer.log" |
         tail -n 1 | grep -o -E 'sha256:[0-9a-f]{64}') || fail "the installer did not log the digest of :${image_tag}"
     latest_config=$(skopeo inspect --format '{{index .Labels "io.github.wi-wissen.goldfish-os.config-version"}}' \
         "docker://${image}@${latest_digest}")
     echo ":${image_tag} (${latest_digest}) has config-version '${latest_config}'"
+    if grep -a -q 'STATE image-not-signed' "$artifacts/installer.log"; then
+        [ "$latest_digest" = "$last_unsigned" ] ||
+            fail "the installer found no valid signature on :${image_tag} (${latest_digest})"
+        wait_for 'STATE failed: ' 1 "the message about the missing signature"
+        sleep 3
+        screenshot 05-image-not-signed.png
+        serial | grep -a -E 'goldfish-installer\[[0-9]+\]' | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/installer.log"
+        if $german; then
+            check_screen 05-image-not-signed.png --rule --margin --forbid '[a-zß]Ä' \
+                --expect "Die Installation wurde abgebrochen:" \
+                --expect "hat keine gültige Signatur und wird nicht installiert." \
+                --expect "Es wurde nichts gelöscht."
+        else
+            check_screen 05-image-not-signed.png --rule --margin \
+                --expect "The installation stopped:" \
+                --expect "has no valid signature and is not installed." \
+                --expect "Nothing was erased."
+        fi
+        grep -a -E 'STATE (remove-stick-now|installing)' "$artifacts/installer.log" &&
+            fail "the installer went on with an image without a valid signature"
+        [ "$(stat -c %b "$work/disk.raw")" = 0 ] || fail "the disk was written to"
+        pass "network installation: :${image_tag} is the last release without a signature; the installer stopped after the summary with its message (05-image-not-signed.png); the disk is untouched"
+        echo "::warning:::${image_tag} is the last release without a signature: MODE network did not install in this run; MODE network-testing installs a signed image over the network"
+        echo "All checks passed (${mode}, image without a signature: refused)."
+        exit 0
+    fi
+    [ "$latest_digest" != "$last_unsigned" ] || fail "the installer went on with :${image_tag}, which has no signature"
     if grep -a -q 'STATE image-too-old' "$artifacts/installer.log"; then
         [ -z "$latest_config" ] || fail "the installer refused :${image_tag} although it has config-version ${latest_config}"
         sleep 3
