@@ -40,6 +40,12 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   printers that nobody released are kept out of Avahi and so out of print dialogs. Proven
   with two containers (`.github/test-printers/container-test.sh`), without IPv6; the VM
   test (check 27, SELinux) has not run yet, and no real printer was searched for.
+- Also after v3.0 (31 December 2026): signed images that the devices require, no unnoticed
+  way back to an older version, caches that need the admin's approval, Samba, nginx and
+  zot renewed by every image build, and a weekly build for *Test*. Checked by logic tests
+  only; no VM test and no image build has run with them yet. The first build needs the
+  signing keys (`config/signing/README.md`). Versions from before the signature are refused
+  by devices that have this one, so a stable release should follow soon.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels
@@ -105,9 +111,12 @@ versions"). In short:
 ## Procedure for changes
 
 - Iterate with the fast tests (`test-server.yml`, the stick's logic test, local checks);
-  a full image build takes about 1.5 hours and is the final proof only.
+  a push starts only those its files need. A full image build with all tests is the final
+  proof only.
 - Collect finished branches on `claude/next` and prove them with one full run before
-  they go to `main`. A push to `main` that touches the image, `build/` or
+  they go to `main`: *Build image* started by hand on that branch builds, tests everything
+  and publishes nothing. If a part fails, run only that part again (*Test in VM*, "only",
+  or a script of *Test school server (fast)*). A push to `main` that touches the image, `build/` or
   `build-image.yml` starts an image build and replaces a waiting one, so bundle such
   pushes.
 - Before a push that touches the site: `python3 build/site-docs.py --check`,

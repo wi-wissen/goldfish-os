@@ -258,7 +258,12 @@ pass "installed with ${old_version}: mig-01, hidden Wi-Fi, 2 bookmarks, own wall
 # --- 2. The automatic update to the image under test -------------------------------
 
 log "the image under test appears as :latest"
-skopeo copy --preserve-digests --dest-tls-verify=false "docker://${new_image}" "docker://${registry_host}/${repo}:latest"
+if [[ "$new_image" == localhost/* ]]; then
+    # An image that was not published (choose-image.sh), from root's storage.
+    sudo skopeo copy --dest-tls-verify=false "containers-storage:${new_image}" "docker://${registry_host}/${repo}:latest"
+else
+    skopeo copy --preserve-digests --dest-tls-verify=false "docker://${new_image}" "docker://${registry_host}/${repo}:latest"
+fi
 vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
 vm_root "journalctl -b --no-pager -o cat -u goldfish-update.service | tail -n 20" | tee "$artifacts/goldfish-update.log"
 staged=$(vm_root "bootc status --format json" | jq -r '.status.staged.image.version // empty')

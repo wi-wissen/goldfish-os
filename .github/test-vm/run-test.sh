@@ -988,7 +988,7 @@ if section firefox; then
     as_guest "gio open https://example.org" > "$artifacts/no-apps-open-link.txt" 2>&1 || true
     cat "$artifacts/no-apps-open-link.txt"
     pass "check 20e: before goldfish-apps has installed the apps there is no browser: taskbar and start menu without Firefox (no-apps-desktop.png, no-apps-startmenu.png), opening a link gives: $(head -c 200 "$artifacts/no-apps-open-link.txt")"
-fi
+fi # section firefox
 vm_root "rm /etc/systemd/system/goldfish-apps.service /etc/systemd/system/goldfish-apps-update.service &&
     systemctl daemon-reload && systemctl start --no-block goldfish-apps.service &&
     systemctl restart goldfish-apps-update.timer"

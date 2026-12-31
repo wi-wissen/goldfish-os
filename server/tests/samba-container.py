@@ -1,10 +1,11 @@
 #!/usr/bin/python3
-"""The real Samba container of server/containers.lock with the configuration
+"""The real Samba container (server/containers.list) with the configuration
 goldfish-server writes for it (sambacc), without a VM: no names without
 signing in, only SMB 3.1.1, encrypted and signed, a new password, a reset,
 and which connections end.
 
-    sudo python3 server/tests/samba-container.py       (docker or podman)
+    sudo python3 server/tests/samba-container.py [IMAGE]       (docker or podman;
+                                          without IMAGE skopeo asks for the newest)
 
 The container has a network of its own; the clients (smbclient, rpcclient,
 ip) run on this machine in that network. test_samba.py asks the same
@@ -60,8 +61,10 @@ def main():
     store.ensure_folders()
     samba = gsa.Samba(store)
     samba.write_config()
-    with open(os.path.join(REPO, "server/containers.lock")) as f:
-        image = next(line.split("=", 1)[1].strip() for line in f if line.startswith("samba="))
+    # The version an image build would take now, or the one named.
+    image = sys.argv[1] if len(sys.argv) > 1 else subprocess.run(
+        [sys.executable, os.path.join(REPO, "server/newest-containers.py"), "samba"],
+        check=True, capture_output=True, text=True).stdout.strip()
     real = gsa.Samba.run
     samba.run = lambda args, **k: real([ENGINE, *args[1:]] if args[0] == "podman" else args, **k)
 

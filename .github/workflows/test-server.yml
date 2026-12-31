@@ -9,36 +9,25 @@
 # VMs) and classroom-blocks-fast-test.sh (the blocks, run-test.sh's section
 # "classroom" with the checks GOLDFISH_CLASSROOM_CHECKS).
 #
-# Runs on pushes to branches other than main that change the school server,
-# and by hand (Actions tab, "Run workflow") on any branch, optionally with
-# the base image and only one test script (in .github/test-vm/). The jobs, in
-# parallel: the school server test (server-test.sh) in three parts, "accounts"
+# Runs on pushes to branches other than main, with the tests that the changed
+# files need (.github/test-vm/which-tests.py: for example only "cache" for a
+# change of the caches, nothing for a text), and by hand (Actions tab, "Run
+# workflow") on any branch, optionally with the base image and only one test
+# script (in .github/test-vm/). The tests run side by side, each as a job of
+# its own, and a newer push replaces only the same test of the branch: among
+# them the school server test (server-test.sh) in three parts, "accounts"
 # (roles, pairing, inventory, settings, accounts, import), "teacher"
 # (permission and power) and "look" (Darstellung, backup); "cache"
-# (server-cache-test.sh: the caches for the image and the apps) and
-# "secrets" (secrets-test.sh: the secrets encrypted with the TPM).
+# (server-cache-test.sh: the caches for the image and the apps), "secrets"
+# (secrets-test.sh: the secrets encrypted with the TPM) and "release" (the
+# release and the signature against a local registry, without a VM). By hand
+# without a script all of them run.
 name: Test school server (fast)
 
 on:
   push:
     branches-ignore:
       - main
-    paths:
-      - "server/**"
-      - "netdrives/**"
-      - "classroom/**"
-      - "build/86-classroom.sh"
-      - "system/**"
-      - "build/87-server.sh"
-      - ".github/test-vm/server*"
-      - ".github/test-vm/secrets*"
-      - "classroom/goldfish-classroom-prepare"
-      - ".github/test-vm/overlay*"
-      - ".github/test-vm/thin-disks.sh"
-      - ".github/test-vm/vm-shot.py"
-      - ".github/workflows/test-server.yml"
-      - ".github/promote-image.sh"
-      - ".github/test-vm/test-promote.sh"
   workflow_dispatch:
     inputs:
       base:
@@ -54,19 +43,68 @@ on:
         type: boolean
         default: false
 
-concurrency:
-  # One run per branch and test script: the classroom tests run beside the server test.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.script || 'all' }}
-  cancel-in-progress: true
-
 jobs:
+  choose:
+    name: Which tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    outputs:
+      tests: ${{ steps.tests.outputs.tests }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Checks without a device
+        run: |
+          python3 .github/test-vm/test-secrets-logic.py
+          python3 .github/test-vm/test-signing-logic.py
+          python3 .github/test-vm/test-update-logic.py
+          python3 .github/test-vm/test-workflows-logic.py
+          python3 .github/test-vm/test-vm-shot.py
+          python3 server/tests/test_containers.py
+
+      - name: Tests for the changed files
+        # A new branch, or one whose former commit is gone: everything since
+        # it left main.
+        id: tests
+        env:
+          BEFORE: ${{ github.event.before }}
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            tests='["script"]'
+            [ -n "$SCRIPT" ] || tests=$(python3 .github/test-vm/which-tests.py --all)
+          else
+            if ! git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" 2> /dev/null; then
+              BEFORE=$(git merge-base origin/main "$GITHUB_SHA")
+            fi
+            git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA" > changed.txt
+            cat changed.txt
+            tests=$(python3 .github/test-vm/which-tests.py < changed.txt)
+          fi
+          echo "tests=${tests}" | tee -a "$GITHUB_OUTPUT"
+
   server:
-    name: School server, ${{ matrix.test }} (fast, on the published image)
+    name: ${{ matrix.test }} (fast, on the published image)
+    needs: choose
+    if: needs.choose.outputs.tests != '[]'
     strategy:
       fail-fast: false
       matrix:
-        # The server test in three parts side by side (SERVER_STAGES in server-test.sh).
-        test: ${{ fromJSON(inputs.script && '["script"]' || '["accounts", "teacher", "look", "cache", "secrets"]') }}
+        test: ${{ fromJSON(needs.choose.outputs.tests) }}
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.script || matrix.test }}
+      cancel-in-progress: true
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
@@ -104,18 +142,12 @@ jobs:
           if [ -z "$base" ]; then
             base="$(bash system/usr/libexec/goldfish/env-value config/school.env IMAGE):latest"
           fi
-          case "$TEST" in
-            accounts) script=server-accounts-only.sh ;;
-            teacher) script=server-s5-only.sh ;;
-            look) script=server-look-only.sh ;;
-            cache) script=server-cache-test.sh ;;
-            secrets) script=secrets-test.sh ;;
-            *) script="$INPUT_SCRIPT" ;;
-          esac
+          script="$INPUT_SCRIPT"
+          [ "$TEST" = script ] || script=$(python3 .github/test-vm/which-tests.py --script "$TEST")
           case "$script" in
             */* | .*) echo "::error::the script must be a file name in .github/test-vm/"; exit 1 ;;
           esac
-          test -x ".github/test-vm/$script"
+          [ "$TEST" = release ] || test -x ".github/test-vm/$script"
           echo "BASE=${base,,}" >> "$GITHUB_ENV"
           echo "SCRIPT=$script" >> "$GITHUB_ENV"
           echo "Base ${base,,}, test .github/test-vm/$script"
@@ -136,20 +168,11 @@ jobs:
             -t localhost/goldfish-os-overlay:test .
           sudo podman run --rm localhost/goldfish-os-overlay:test bootc container lint
 
-      - name: Checks without a device
-        if: matrix.test == 'secrets'
-        run: |
-          python3 .github/test-vm/test-secrets-logic.py
-          python3 .github/test-vm/test-signing-logic.py
-          python3 .github/test-vm/test-update-logic.py
-          python3 .github/test-vm/test-workflows-logic.py
-          python3 .github/test-vm/test-vm-shot.py
-
       - name: Release of the update channels in a local registry
         # .github/promote-image.sh as the build's "Release as testing" and
         # a stable release of build-stick.yml use it, on the overlay image in a
         # local registry; the real registry is never touched.
-        if: matrix.test == 'secrets'
+        if: matrix.test == 'release'
         run: |
           set -euo pipefail
           sudo podman run --detach --name promote-registry --publish 5002:5000 docker.io/library/registry:2
@@ -173,6 +196,7 @@ jobs:
           sudo podman rm -f promote-registry
 
       - name: Run the test
+        if: matrix.test != 'release'
         # The third argument (the published image) is only read by secrets-test.sh.
         env:
           SITE_PICTURES: ${{ inputs.site_pictures && 'yes' || 'no' }}

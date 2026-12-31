@@ -11,6 +11,9 @@
 # from Fedora's repositories, installed in this layer). Files deleted on the branch stay in
 # the image: the full image build is the final proof.
 set -euo pipefail
+# (and the SSH sockets of systemd off, as there)
+mkdir -p /etc/systemd/system-generators
+ln -sf /dev/null /etc/systemd/system-generators/systemd-ssh-generator
 cd /ctx/system
 find . -mindepth 1 -type d | while IFS= read -r path; do
     [ -d "/${path#./}" ] || install -d -m 0755 "/${path#./}"

@@ -37,8 +37,11 @@
 # of the installer stick (build-stick.yml, started by hand with the version
 # tested on real hardware) moves :stable and :latest; nothing is rebuilt.
 #
-# A manual run on another branch builds and lints the image but does not
-# push it. Nothing is pushed or released if main has meanwhile received a
+# A manual run on another branch is the full test of a development branch: it
+# builds and lints the image and runs the whole VM test on it, but publishes
+# nothing. The image goes to the tests as a file (an artifact that is deleted
+# after a day), not to the registry, and is not signed; with the input "vm_test"
+# switched off it is only built. Nothing is pushed or released if main has meanwhile received a
 # change to the image that the run's commit does not have (for example a
 # re-run of an old run, or a newer image commit arrived during the build or
 # test; that commit gets its own run). Commits that build no image (the
@@ -65,6 +68,11 @@ on:
     # Sunday night (UTC): tested before the school week starts.
     - cron: "23 1 * * 0"
   workflow_dispatch:
+    inputs:
+      vm_test:
+        description: On another branch than main, also run the full VM test (publishes nothing)
+        type: boolean
+        default: true
 
 # One build at a time, so that two builds never get the same version number.
 # A running build is never cancelled. GitHub keeps at most one more run waiting;
@@ -111,7 +119,8 @@ jobs:
     outputs:
       pushed: ${{ steps.push.outputs.pushed }}
       version: ${{ steps.push.outputs.version }}
-      image: ${{ steps.push.outputs.image }}
+      image: ${{ steps.push.outputs.image || steps.save.outputs.image }}
+      archive: ${{ steps.save.outputs.archive }}
 
     steps:
       - name: Checkout
@@ -222,6 +231,30 @@ jobs:
           check "os-release GOLDFISH_GIT_COMMIT" "$(sed -n 's/^GOLDFISH_GIT_COMMIT=//p' <<< "$os_release")" "$GITHUB_SHA"
           echo "All version fields are set."
 
+      - name: Save the image for the test of this branch
+        id: save
+        if: github.ref != 'refs/heads/main' && inputs.vm_test
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/image"
+          podman tag "${IMAGE}:${VERSION}" localhost/goldfish-os:branch
+          podman save --format oci-archive localhost/goldfish-os:branch | zstd -T0 -3 -o "$RUNNER_TEMP/image/image.tar.zst"
+          ls -l "$RUNNER_TEMP/image"
+          {
+            echo "image=localhost/goldfish-os:branch"
+            echo "archive=branch-image"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Hand the image to the tests
+        if: steps.save.outputs.archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: branch-image
+          path: ${{ runner.temp }}/image/image.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
       # Only now: the build runs code from many sources and has no login.
       - name: Login to GitHub Container Registry
         if: github.ref == 'refs/heads/main'
@@ -275,12 +308,13 @@ jobs:
   test:
     name: Test in VM
     needs: build_push
-    if: ${{ !cancelled() && needs.build_push.outputs.pushed == 'true' }}
+    if: ${{ !cancelled() && (needs.build_push.outputs.pushed == 'true' || needs.build_push.outputs.archive) }}
     permissions:
       contents: read
     uses: ./.github/workflows/test-vm.yml
     with:
       image: ${{ needs.build_push.outputs.image }}
+      archive: ${{ needs.build_push.outputs.archive }}
 
   release:
     name: Sign and release as testing

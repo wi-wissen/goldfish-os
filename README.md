@@ -807,9 +807,10 @@ Every push to `main` and every manual run of the workflow
 weekly run in the night to Sunday, which brings the security updates of Fedora and of the
 school server's containers to the channel *Test*; *Stabil* never moves by itself. Pushes
 that only change the website (`site/`), the documentation (`docs/`), this README, the
-VM test or the installer stick do not create a new image version. A manual run on another branch only builds
-and checks the image. Its version has the form `YYYY.MM.DD.N` (UTC date, `N` counts the
-builds of that day).
+VM test or the installer stick do not create a new image version. A manual run on another branch builds
+the image and runs the full VM test on it, but publishes nothing (the image goes to the
+tests as an artifact that is deleted after a day). An image version has the form
+`YYYY.MM.DD.N` (UTC date, `N` counts the builds of that day).
 
 An image gets its version tag and becomes `:testing` only after it passed the VM test:
 
@@ -1070,11 +1071,15 @@ are in [`env-value`](system/usr/libexec/goldfish/env-value), the shell helper th
 build, the workflows and the device use; the Python tools follow the same rules.
 
 The workflow [`test-vm`](.github/workflows/test-vm.yml) installs every pushed image in a
-virtual machine and checks this behaviour; its screenshots are attached to the run.
-The school server has a fast test without an image build,
-[`test-server`](.github/workflows/test-server.yml): it lays the branch's `system/` and
-`server/` over the published image in one derived layer and runs a test script of
-`.github/test-vm/` (empty for all jobs, the same as the school server jobs of `test-vm`; `server-test.sh` runs the server test in one piece).
+virtual machine and checks this behaviour; its screenshots are attached to the run. The
+test of a single device runs in parts side by side (`.github/test-vm/run-part.sh`); a
+failure ends only its part, and by hand the workflow also runs one part alone.
+There are fast tests without an image build,
+[`test-server`](.github/workflows/test-server.yml): the workflow lays the branch over the
+published image in one derived layer and runs scripts of `.github/test-vm/`. A push to a
+branch starts only the tests its files need (`.github/test-vm/which-tests.py`; a file no
+rule knows starts all); by hand it runs one script (`server-test.sh` is the server test in
+one piece) or all.
 
 **Settings from the school server** (optional, [`server/`](server/)). With *Einstellungen
 verteilen* switched on (*Device setup* → *Server* on the school server), the school
