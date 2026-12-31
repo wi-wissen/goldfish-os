@@ -12,7 +12,7 @@ Design rules, in order of priority:
 
 1. **Set up once, then forget.** No server at the school, no domain, no per-device maintenance.
 2. **Every device is identical.** One image, built centrally; a device differs only in its name and its local secrets.
-3. **A restart fixes it.** The user session returns to a known state at every boot.
+3. **A restart fixes it.** The user session returns to a known state at every boot, and whenever the shared account signs out.
 4. **Readable by a computer science teacher.** The system is described in a Containerfile and plain configuration files, with no special-purpose language.
 5. **Nothing secret in the repository.** Passwords and Wi-Fi credentials live on the installer stick and on the device only.
 6. **Language is a setting.** A fork sets its languages, keyboard and time zone in one file; the reference configuration is German with English installed. Repository, README and this specification are in English.
@@ -25,7 +25,7 @@ Version 1 delivers:
 
 - A bootable container image (bootc) based on Fedora with GNOME, built by GitHub Actions and published on the GitHub Container Registry.
 - An installer USB stick that asks for room and device number and then installs unattended.
-- A shared account that logs in automatically and is reset at every boot, plus a password-protected admin account.
+- A shared account that logs in automatically and is reset at every sign-out and every boot, plus a password-protected admin account.
 - A Windows-like desktop: taskbar, start menu on the Super key, minimise and maximise buttons, own wallpaper.
 - Firefox with uBlock Origin and Unhook preconfigured, Marmota Office with a ribbon as in Microsoft Office, Microsoft-compatible replacement fonts.
 - A fixed set of everyday apps (listed under Image contents).
@@ -46,10 +46,10 @@ On GitHub:   repository (Containerfile, config/) --push--> GitHub Actions --imag
 At school:                                          installer stick --first install--> school device
                                                     (room, number,                     - system image (read-only, identical)
                                                      Wi-Fi, admin password)            - device state (name, Wi-Fi, admin)
-                                                                                       - home of guest (rebuilt at every boot)
+                                                                                       - home of guest (new at every boot, sign-out)
 ```
 
-A device holds three kinds of data. The system image is read-only and replaced as a whole by an update. The device state (name, Wi-Fi connection, admin account) is written once by the installer and survives updates. The home directory of the shared account is rebuilt at every boot.
+A device holds three kinds of data. The system image is read-only and replaced as a whole by an update. The device state (name, Wi-Fi connection, admin account) is written once by the installer and survives updates. The home directory of the shared account is new at every boot and after every sign-out.
 
 The school network needs nothing from the project: devices get their address from the existing DHCP server and reach GitHub over the internet connection. No server, switch or DHCP setting at the school is changed.
 
@@ -68,7 +68,7 @@ goldfish-os/
 │   ├── wallpaper.jpg        # desktop background, plus WALLPAPER-CREDITS.md
 │   ├── firefox/policies.json
 │   ├── dconf/               # desktop defaults and locks
-│   └── home-template/       # copied into the shared user's home at every boot
+│   └── home-template/       # the shared user's home after every reset
 ├── system/                  # systemd units, scripts and tools shipped in the image
 ├── installer/               # kickstart, boot menu, stick image build
 ├── branding/                # logo files
@@ -201,13 +201,13 @@ Unhook's switches come from the Firefox profile in `home-template`:
 - It needs no profile in `home-template`: no first-start dialogs, updates come through Flatpak only, AI functions stay hidden until somebody enters a service.
 - Its Flatpak override gives it the home folder and `xdg-run/gvfs`, so that it can write its lock file beside a document on a network drive.
 
-## Accounts and reset at boot
+## Accounts and reset
 
 A device has two accounts, and only one of them keeps anything.
 
 | Account | Login | Rights | Home directory |
 | --- | --- | --- | --- |
-| `guest` | automatic, no password | none: no sudo, no software installation | deleted and rebuilt at every boot |
+| `guest` | automatic, no password | none: no sudo, no software installation | new at every boot and after every sign-out |
 | `admin` | password from the installer stick | full (member of `wheel`) | kept |
 
 The root account is locked.
@@ -219,9 +219,17 @@ The root account is locked.
 
 **Reset.** A systemd service runs before the login screen starts. It deletes `/var/home/guest` and copies `/usr/share/goldfish/home-template` in its place. The home directory lives on the disk, so large downloads do not fill the memory. The template is part of the image, so a changed Firefox setting reaches every device with the next update.
 
-*Added on 17 Dec 2026 (maintainer's request):* only *Downloads* remains among the standard folders of `guest`. Documents, Music, Desktop, Templates, Public (and Projects) point to the home directory itself, which xdg-user-dirs treats as switched off, so no such folder is created and Files shows only *Downloads*; Pictures and Videos point to *Downloads*, so that screenshots and screen recordings land in *Downloads* (in GNOME Shell's fixed subfolders *Bildschirmfotos* and *Bildschirmaufzeichnungen*; *maintainer's request of 17 Dec 2026*); `admin` keeps all of them. *Downloads* holds a short note for pupils that sorts before ordinary file names (a name starting with punctuation and a digit still comes first), in the system language: the folder is emptied at every restart; work to keep belongs on the network drive (*Meine Dateien*, mentioned only if the device has `netdrives.json`) or on a USB stick or in a cloud. The texts are in `config/downloads-note/`. *Added on 17 Dec 2026 (maintainer's request):* for `guest` the home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner*, everywhere a pupil sees it (Files, the file dialogs), to tell it apart from the network drives of *Meine Dateien*; done with gettext's language fallback (a variant `de@goldfish` holding only this label, first in `LANGUAGE`), without changing GNOME's catalogs.
+*Changed on 31 Dec 2026 (maintainer's decision):* the reset also runs whenever `guest` signs out, and the home is a layer to throw away (OverlayFS):
 
-**What a restart removes:** downloads, documents, browser history and logins, app settings, anything a user installed for themselves.
+- Below lies the template (`/etc/skel` and the image's `home-template`), copied to `/var/lib/goldfish/home/` once per system update with the owner and SELinux labels of a home. What a session writes goes into a layer of its own on the same disk. A reset renames that layer away and mounts an empty one; the old one is deleted in the background. `redirect_dir=on`, so that folders of the template can be renamed.
+- At the sign-out systemd-logind ends all programs of `guest` (`KillUserProcesses` for this account only) and its user manager; what does not end within 5 seconds is killed. Then `goldfish-guest-session.service` resets the home, `/tmp`, `/var/tmp`, `/dev/shm`, AccountsService's settings, waiting print jobs of `guest`, its network connections, Bluetooth pairings, the power mode, mounted USB sticks and the sign-in at the school server. Files and jobs of other accounts stay.
+- The device never restarts for it. From the sign-in of `guest` until the reset after its sign-out has succeeded, the login screen refuses `guest` and says why; every other account can sign in at any time. If the reset fails, `guest` stays locked until the next start. A failed reset at boot keeps the login screen from starting, as before.
+- *Switch user* is switched off for `guest`: the login screen comes only after its session has ended.
+- It helps only if somebody signs out. *Meine Dateien* and the password prompt of *Device setup* say so: whoever finds a device in use signs out first.
+
+*Added on 17 Dec 2026 (maintainer's request):* only *Downloads* remains among the standard folders of `guest`. Documents, Music, Desktop, Templates, Public (and Projects) point to the home directory itself, which xdg-user-dirs treats as switched off, so no such folder is created and Files shows only *Downloads*; Pictures and Videos point to *Downloads*, so that screenshots and screen recordings land in *Downloads* (in GNOME Shell's fixed subfolders *Bildschirmfotos* and *Bildschirmaufzeichnungen*; *maintainer's request of 17 Dec 2026*); `admin` keeps all of them. *Downloads* holds a short note for pupils that sorts before ordinary file names (a name starting with punctuation and a digit still comes first), in the system language: the folder is emptied at every sign-out and restart; work to keep belongs on the network drive (*Meine Dateien*, mentioned only if the device has `netdrives.json`) or on a USB stick or in a cloud. The texts are in `config/downloads-note/`. *Added on 17 Dec 2026 (maintainer's request):* for `guest` the home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner*, everywhere a pupil sees it (Files, the file dialogs), to tell it apart from the network drives of *Meine Dateien*; done with gettext's language fallback (a variant `de@goldfish` holding only this label, first in `LANGUAGE`), without changing GNOME's catalogs.
+
+**What a sign-out or a restart removes:** downloads, documents, browser history and logins, app settings, anything a user installed for themselves.
 
 **What stays:** the system, the device name, the Wi-Fi connection, printers set up by the admin, the admin's home directory.
 
@@ -523,7 +531,7 @@ The work runs in eight stages; each ends with a check that must pass before the 
 | Stage | Delivers | Done when |
 | --- | --- | --- |
 | 1. Build | Repository from the template, Containerfile on Fedora Silverblue 45, workflow that pushes to ghcr.io | A push to `main` produces a public image with version tag; `bootc container lint` passes |
-| 2. System behaviour | Accounts, reset service, update timer, Device Info, Update now, Device setup | In a VM booted from the image: a file created as `guest` is gone after a restart; a newer image is staged and active after the next restart; Device Info shows the right version |
+| 2. System behaviour | Accounts, reset service, update timer, Device Info, Update now, Device setup | In a VM booted from the image: a file created as `guest` is gone after a sign-out and after a restart; a newer image is staged and active after the next restart; Device Info shows the right version |
 | 3. Desktop and language | Dash to Panel, ArcMenu on Super, window buttons, theme, wallpaper, German with English, fonts | Screenshots from the VM show the German desktop; `fc-match Aptos` returns Intos, `fc-match Calibri` returns Carlito |
 | 4. Apps | First-boot app installation, Firefox policies and profile, office apps | All apps from the list start; Video Player plays an MP4 (H.264), an MKV (H.265) and a WebM test file; Concat opens a test video and exports it; Firefox shows both extensions with the Unhook switches set; a test document with Aptos, Calibri and Arial keeps its page breaks in Marmota Office |
 | 5. Installer stick, offline | Stick image with GOLDFISH partition, questions, inventory, install from the stick | The automated VM test installs unattended and boots into the desktop; on Windows 11 the GOLDFISH drive appears after flashing and the configuration files are editable |

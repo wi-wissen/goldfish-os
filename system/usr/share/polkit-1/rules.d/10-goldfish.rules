@@ -3,7 +3,7 @@
 
 // What the shared account may not do, not even when someone types the admin
 // password into a prompt: everything that would change the system or
-// survive the reset at the next boot. (Plain ECMAScript 5: polkit's
+// survive the reset of its home. (Plain ECMAScript 5: polkit's
 // JavaScript engine does not know newer syntax such as "let".)
 polkit.addRule(function(action, subject) {
     if (subject.user != "guest") {
@@ -12,7 +12,7 @@ polkit.addRule(function(action, subject) {
     var deniedPrefixes = [
         // Installing, removing or updating software for the whole system.
         // (Flatpak installs into the account's own home stay possible; they
-        // disappear with the home at the next restart.)
+        // disappear with the home.)
         "org.freedesktop.Flatpak.",
         "org.projectatomic.rpmostree1.",
         "org.freedesktop.packagekit.",
@@ -45,19 +45,19 @@ polkit.addRule(function(action, subject) {
         "org.freedesktop.login1.set-reboot-parameter",
         // Changing network connections of the whole device, including its
         // Wi-Fi, and reading their passwords. Connections the account makes
-        // for itself stay allowed; they are removed at the next boot.
+        // for itself stay allowed; goldfish-reset-home removes them.
         "org.freedesktop.NetworkManager.settings.modify.system",
         // Installing a colour profile for the whole device (into
         // /var/lib/colord/icc). Assigning profiles stays allowed: GNOME does
         // that for the screens at every login (Night Light needs it), and
-        // goldfish-reset-home removes colord's saved assignments at boot.
+        // goldfish-reset-home removes colord's saved assignments.
         "org.freedesktop.color-manager.install-system-wide",
         // A password of its own (Settings -> Users, or AccountsService's
         // SetPassword over D-Bus, which sets the hash without the old
         // password), administering accounts and login options. A password
         // would survive the reset in /etc/shadow. Changing its own real name
         // and picture stays allowed (change-own-user-data), so that Settings
-        // works; goldfish-reset-home restores both at boot.
+        // works; goldfish-reset-home restores both.
         "org.freedesktop.accounts.change-own-password",
         "org.freedesktop.accounts.user-administration",
         "org.freedesktop.accounts.set-login-option"

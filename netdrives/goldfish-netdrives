@@ -350,7 +350,7 @@ def session_call(request):
 def teacher_entry(on):
     """The app Schulserver in teacher mode in the menu while a Lehrer:in is
     signed in: a menu entry in the account's own applications folder (the
-    home is reset at the next start anyway)."""
+    home is reset at the sign-out anyway)."""
     path = os.path.join(os.path.expanduser("~"), ".local", "share", "applications", TEACHER_DESKTOP)
     if not on:
         try:
@@ -806,8 +806,10 @@ def run(services):
                                        "Melde dich an, um deine Dateien zu holen."),
                               wrap=True, xalign=0)
             intro.add_css_class("title-4")
-            note = Gtk.Label(label=tr("The password is not saved.",
-                                      "Das Passwort wird nicht gespeichert."),
+            note = Gtk.Label(label=tr("The password is not saved. If somebody else was at this device before "
+                                      "you, log out of the device first.",
+                                      "Das Passwort wird nicht gespeichert. War vorher jemand anderes an diesem "
+                                      "Gerät, melde es zuerst ab."),
                              wrap=True, xalign=0)
             note.add_css_class("dim-label")
             texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)

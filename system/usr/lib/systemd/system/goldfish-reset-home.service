@@ -1,5 +1,6 @@
-# Rebuilds the home directory of the shared account at every boot and removes
-# what the account left elsewhere (see goldfish-reset-home).
+# Gives the shared account a new home directory at every boot and removes what
+# the account left elsewhere (see goldfish-reset-home). After every sign-out
+# goldfish-guest-session.service does the same.
 #
 # It runs before systemd-logind, so no session and no user manager of the
 # account (lingering) can start while the home is being replaced. The login
@@ -22,9 +23,10 @@ Type=oneshot
 # if the login screen is restarted.
 RemainAfterExit=yes
 ExecStart=/usr/libexec/goldfish/goldfish-reset-home
-# No time limit. A limit would only turn a slow reset (a home with millions
-# of files) into a failed one, and then the shared account would not be
-# logged in at all. The script shows a message on the boot screen instead.
+# No time limit. A limit would only turn a slow reset (a full disk with
+# millions of files to delete first) into a failed one, and then the shared
+# account would not be logged in at all. The script shows a message on the
+# boot screen instead.
 TimeoutStartSec=infinity
 
 [Install]

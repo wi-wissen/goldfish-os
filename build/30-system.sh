@@ -210,3 +210,7 @@ grep -q '^auth .*pam_selinux_permit.so' /usr/lib/pam.d/gdm-password ||
 grep -q -x 'guest' /etc/security/sepermit.conf || printf '\n# Goldfish OS: the shared account signs in on the login screen without a password.\nguest\n' >> /etc/security/sepermit.conf
 grep -q '^SELINUX=enforcing' /etc/selinux/config ||
     { echo "SELinux is not enforcing: pam_sepermit would refuse guest on the login screen" >&2; exit 1; }
+
+# From its sign-in until its home has been reset after the sign-out, the
+# login screen refuses the shared account.
+bash /ctx/build/login-lock.sh

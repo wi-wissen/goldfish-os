@@ -30,6 +30,10 @@ Keep it short and current: update it when a milestone lands or an agreement chan
 - Also after v3.0: the shared account is called `guest` (before: `schule`); its name on the
   screen is `account_name` in `desktop.json`. Installed devices rename it at the first start.
   Not run in a VM yet.
+- The shared account is also reset when it signs out, with OverlayFS and without a restart
+  (31 December 2026). Proven in a container (`.github/test-reset/container-test.sh`, run it
+  after every change to the reset); the VM test `reset-only.sh` (SELinux, GDM, Firefox and
+  the Flatpak apps on the layer) has not run yet.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels

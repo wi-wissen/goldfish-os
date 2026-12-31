@@ -14,6 +14,9 @@ lock-enabled=false
 
 [org/gnome/desktop/lockdown]
 disable-lock-screen=true
+# No "switch user": the login screen comes after signing out, which ends the
+# account's programs and resets its home (see goldfish-reset-home).
+disable-user-switching=true
 
 [org/gnome/shell/extensions/arcmenu]
 # The start menu's power options without "lock" (see local.d/).

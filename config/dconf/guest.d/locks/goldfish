@@ -16,6 +16,9 @@
 /org/gnome/desktop/screensaver/lock-enabled
 /org/gnome/desktop/lockdown/disable-lock-screen
 
+# No switching to another account without signing out.
+/org/gnome/desktop/lockdown/disable-user-switching
+
 # One workspace.
 /org/gnome/desktop/wm/preferences/num-workspaces
 /org/gnome/mutter/dynamic-workspaces

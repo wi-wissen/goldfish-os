@@ -619,7 +619,7 @@ end_request_delay() { # request-time log-file
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
 # separated: timers, system, desktop, apps, firefox, office, netdrives,
-# classroom, login, stick, layout); all by
+# classroom, reset, login, stick, layout); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
@@ -922,7 +922,7 @@ home_folders_check() {
     [ "$(vm_root "stat -c %U '/var/home/guest/Downloads/0 BITTE LESEN.txt'")" = guest ] || fail "the note does not belong to guest"
     vm_root "cat '/var/home/guest/Downloads/0 BITTE LESEN.txt'" | tee "$artifacts/home-folders-note-$1.txt" | grep -q "$2" ||
         fail "the note does not mention '$2' (home-folders-note-$1.txt)"
-    grep -q "bei jedem Neustart geleert" "$artifacts/home-folders-note-$1.txt" || fail "the note does not say that the folder is emptied"
+    grep -q "bei jedem Abmelden und Neustart geleert" "$artifacts/home-folders-note-$1.txt" || fail "the note does not say that the folder is emptied"
 }
 log "check 31a: only Downloads among the standard folders, with the note (netdrives.json at this boot)"
 home_folders_check first-boot "Meine Dateien"
@@ -2176,6 +2176,15 @@ if section classroom; then
     # shellcheck source=classroom-test.sh
     source "$here/classroom-test.sh"
 fi # section classroom
+if section login || section reset; then
+    # shellcheck source=login-lib.sh
+    source "$here/login-lib.sh"
+fi
+if section reset; then
+    # check 35: signing out resets the shared account: see reset-test.sh.
+    # shellcheck source=reset-test.sh
+    source "$here/reset-test.sh"
+fi # section reset
 if section login; then
     # check 33: signing in on the login screen, its power button: see login-test.sh.
     # shellcheck source=login-test.sh
@@ -3541,8 +3550,8 @@ pass "check 26b: after Device setup renamed the device and a restart, LocalSend 
 # --- 3. Failures at boot and the boot menu (last restart) ------------------
 
 log "check 9a: preparing a failing reset and a failing first-boot setup"
-# A file in guest's home that cannot be deleted makes the reset fail.
-vm_root "touch /var/home/guest/goldfish-test-undeletable && chattr +i /var/home/guest/goldfish-test-undeletable"
+# The layer of guest's home cannot be taken away: the reset fails.
+vm_root "chattr +i /var/lib/goldfish/home"
 # Installer settings with an invalid room make the first-boot setup fail.
 vm_root "install -d -m 0700 /var/lib/goldfish/setup && printf '{\"version\": 1, \"room\": \"no-good!\", \"number\": \"01\"}' > /var/lib/goldfish/setup/device.json"
 

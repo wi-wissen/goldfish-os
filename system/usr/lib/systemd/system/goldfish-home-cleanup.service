@@ -1,0 +1,12 @@
+# Deletes the old homes of the shared account in the background, started by
+# goldfish-reset-home, which only takes them away. What cannot be deleted is
+# tried again after the next reset.
+[Unit]
+Description=Delete old homes of the shared account
+ConditionPathExists=/var/lib/goldfish/home/old
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/find /var/lib/goldfish/home/old -xdev -mindepth 1 -delete
+Nice=19
+IOSchedulingClass=idle
