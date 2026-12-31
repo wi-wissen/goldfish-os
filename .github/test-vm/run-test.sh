@@ -3623,8 +3623,11 @@ log "the two passwords: rights-probe.py with the device's own polkit, PAM and lo
 sshpass -p "$admin_password" scp -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$here/rights-probe.py" admin@127.0.0.1:/tmp/rights-probe.py ||
     fail "rights-probe.py could not be copied to the VM"
 # The test's own sudo for admin is a right no device has: away while it runs.
-vm_root "mv /etc/sudoers.d/goldfish-test /root/goldfish-test.sudoers
-    trap 'mv /root/goldfish-test.sudoers /etc/sudoers.d/goldfish-test; chvt 1' EXIT
+# The probe's sessions have consoles of their own; guest's desktop comes back
+# afterwards (it is on console 2: the login screen would start on console 1).
+vm_root "desktop=\$(sed s/tty// /sys/class/tty/tty0/active)
+    mv /etc/sudoers.d/goldfish-test /root/goldfish-test.sudoers
+    trap 'mv /root/goldfish-test.sudoers /etc/sudoers.d/goldfish-test; chvt \$desktop' EXIT
     ADMIN_PW=$(printf '%q' "$admin_password") MAIN_PW=$(printf '%q' "$main_password") python3 -B /tmp/rights-probe.py --separate" > "$artifacts/rights.txt" 2>&1 ||
     fail "a password opens what it should not, or does not open what it should ($(grep '^FAIL' "$artifacts/rights.txt" | head -n 3); rights.txt)"
 pass "the admin password opens the desktop, the apps and Klassenraum only; everything else takes the main password ($(tail -n 1 "$artifacts/rights.txt"))"
@@ -3744,7 +3747,7 @@ if serial_since "$mark" | grep -q -F "Press any key"; then
 fi
 pass "check 7: an empty user name and password are denied"
 
-# The real user name and the admin password (GRUB has the US keyboard
+# The real user name and the main password (GRUB has the US keyboard
 # layout; the generated password only has digits and a-f): the editor opens.
 # The time GRUB needs to check the PBKDF2 hash is measured.
 monitor "sendkey e"
@@ -3752,17 +3755,17 @@ wait_serial "Enter username" 2 15 || fail "the boot menu did not ask for a user 
 press r o o t ret
 wait_serial "Enter password" 2 15 || fail "the boot menu did not ask for the password the second time"
 # shellcheck disable=SC2046 # one key per letter
-press $(fold -w 1 <<< "$admin_password")
+press $(fold -w 1 <<< "$main_password")
 started=$(date +%s.%N)
 monitor "sendkey ret"
 wait_serial "Emacs-like" 1 120 || {
     serial_since "$mark" > "$artifacts/serial-grub.log"
     screenshot grub-password.png
-    fail "the boot menu did not open the editor with user root and the admin password"
+    fail "the boot menu did not open the editor with user root and the main password"
 }
 grub_seconds=$(echo "$(date +%s.%N) - ${started}" | bc)
 screenshot grub-editor.png
-pass "check 7: user root with the admin password opens the entry editor; GRUB needed ${grub_seconds} s to check the password (200000 PBKDF2 rounds, in the VM)"
+pass "check 7: user root with the main password opens the entry editor; GRUB needed ${grub_seconds} s to check the password (200000 PBKDF2 rounds, in the VM)"
 
 # Back to the menu without changes, then start the second entry (the
 # previous version) without any password.
