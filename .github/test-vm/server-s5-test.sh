@@ -314,6 +314,8 @@ vm_root device "test ! -e /run/goldfish-classroom-teacher && test ! -e /run/polk
 for _ in $(seq 15); do [ "$(s5_connected)" = "b false" ] && break; sleep 1; done
 [ "$(s5_connected)" = "b false" ] || fail "the app's connection to r12-03 did not end at the sign-out"
 [ "$(s5_polkit)" = no ] || fail "polkit does not ask for the admin password again after the sign-out"
+vm_root device "! pgrep -f '[g]oldfish-classroom-link' && ! pgrep -f '[s]sh -F none .*-i /run/goldfish-classroom-teacher/'" ||
+    fail "the app's root helper or one of its connections still runs after the sign-out"
 vm_root device "systemctl --user --machine=guest@.host stop goldfish-test-classroom" > /dev/null 2>&1 || true
 pass "sign-out: throw-away key, certificate and polkit rule are gone, the app's connection to r12-03 ended, polkit asks for the admin password again"
 

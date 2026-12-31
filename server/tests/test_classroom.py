@@ -18,6 +18,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from unittest import mock
@@ -155,6 +156,28 @@ class DeviceSideTest(Base):
         self.assertEqual(gc.identity(), (gc.KEY, None))
         os.remove(gc.KEY)
         self.assertIsNone(gc.identity())
+
+    def test_revoke_ends_the_helper(self):
+        """The root helper of Klassenraum is gone after revoke(), also one that no longer reacts."""
+        libexec = os.path.join(self.tmp, "libexec")
+        os.makedirs(libexec)
+        with open(libexec + "/goldfish-classroom-link", "w") as f:
+            f.write("import signal, sys, time\n"
+                    "signal.signal(signal.SIGTERM, signal.SIG_IGN if sys.argv[1] == 'hangs' else signal.SIG_DFL)\n"
+                    "print('ready', flush=True)\ntime.sleep(60)\n")
+        for how, least, most in (("ends", 0, 1.5), ("hangs", 2, 4)):
+            with mock.patch.object(gc, "LIBEXEC", libexec):
+                helper = subprocess.Popen(["/usr/bin/python3", "-I", libexec + "/goldfish-classroom-link", how],
+                                          stdout=subprocess.PIPE)
+                self.addCleanup(helper.stdout.close)
+                self.addCleanup(helper.kill)
+                helper.stdout.readline()
+                os.makedirs(gc.TEACHER_DIR, exist_ok=True)
+                start = time.monotonic()
+                gsc.revoke()
+                seconds = time.monotonic() - start
+                self.assertIsNotNone(helper.wait(1), how)
+                self.assertTrue(least <= seconds <= most, (how, seconds))
 
     def test_refused(self):
         for status in (401, 403, 404):

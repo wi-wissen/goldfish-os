@@ -50,6 +50,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from datetime import datetime, timedelta
 
 import goldfish_classroom as gc
@@ -61,6 +62,7 @@ NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
 WORK_DIR = "/run/goldfish-server"
 POWER_ACTIONS = ("wake", "reboot", "poweroff", "update")
 SSH_TIMEOUT = 15
+LINK_SECONDS = 2     # for Klassenraum's root helper to end by itself
 
 
 def log(text):
@@ -318,6 +320,20 @@ def certificate_info(path):
     return info
 
 
+def end_link():
+    """Ends the root helper of the app Klassenraum; its connections end with
+    it. One that does not end within LINK_SECONDS is killed."""
+    helper = ["-f", f"^/usr/bin/python3 -I {gc.LIBEXEC}/goldfish-classroom-link"]
+    subprocess.run(["pkill", "-TERM", *helper], capture_output=True)
+    end = time.monotonic() + LINK_SECONDS
+    while subprocess.run(["pgrep", *helper], capture_output=True).returncode == 0:
+        if time.monotonic() > end:
+            log("Klassenraum's root helper did not end, killing it.")
+            subprocess.run(["pkill", "-KILL", *helper], capture_output=True)
+            return
+        time.sleep(0.1)
+
+
 def revoke():
     """Ends this device's teacher permission: the throw-away key, its
     certificate and the polkit rule; the app's root helper ends with it."""
@@ -329,8 +345,7 @@ def revoke():
         pass
     if had and not os.path.exists(gc.TEACHER_MARK):
         # The app's root helper holds open connections: they end too.
-        subprocess.run(["pkill", "-TERM", "-f", f"^/usr/bin/python3 -I {gc.LIBEXEC}/goldfish-classroom-link"],
-                       capture_output=True)
+        end_link()
     if had:
         log("Teacher permission ended.")
 

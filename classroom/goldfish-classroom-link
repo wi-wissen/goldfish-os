@@ -110,8 +110,10 @@ IDENTITY = None  # (key, certificate or None): gc.identity(), in main()
 
 
 def ssh_command(name, address, port, command=()):
+    # setpriv: the kernel ends the connection together with this helper, in
+    # whatever way it ends.
     key, certificate = IDENTITY
-    return ["ssh", "-F", "none", "-T", "-x", "-a",
+    return ["setpriv", "--pdeathsig", "KILL", "--", "ssh", "-F", "none", "-T", "-x", "-a",
             "-i", key, *(("-o", f"CertificateFile={certificate}") if certificate else ()),
             "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
             "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={gc.KNOWN_HOSTS}",
@@ -335,6 +337,17 @@ def handle_locked(name, header, payload):
         emit({"type": "woken", "name": name, "sent": wol.send_magic(macs) if macs else 0})
 
 
+def terminate(*_):
+    """The teacher permission ended (sign-out): end at once with every
+    connection. A signal handler: no lock (the interrupted code may hold it),
+    nothing that can block. What is missed here, ssh_command() covers."""
+    for connection in list(connections.values()):
+        for part in (connection, connection.view, connection.show):
+            if part and part.process:
+                part.process.kill()
+    os._exit(0)
+
+
 def main():
     if os.geteuid() != 0:
         print("goldfish-classroom-link must run as root (pkexec).", file=sys.stderr)
@@ -350,14 +363,6 @@ def main():
     emit({"type": "known", "devices": known.listing()})
     emit({"type": "layouts", "layouts": layouts.rooms})
     emit({"type": "webfilter", "settings": webfilter.load()})
-    def terminate(*_):
-        # The teacher permission ended (sign-out): end every connection.
-        with connections_lock:
-            for connection in list(connections.values()):
-                if connection.view:
-                    connection.view.close()
-                connection.close()
-        os._exit(0)
     signal.signal(signal.SIGTERM, terminate)
     reader = gc.Reader()
     try:
