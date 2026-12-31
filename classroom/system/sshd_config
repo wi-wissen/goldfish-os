@@ -36,7 +36,7 @@ PAMServiceName goldfish-classroom
 PrintMotd no
 PrintLastLog no
 Banner none
-LoginGraceTime 20
+LoginGraceTime 10
 MaxAuthTries 2
 ClientAliveInterval 10
 ClientAliveCountMax 3

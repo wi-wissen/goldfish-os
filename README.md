@@ -547,6 +547,8 @@ The checklist for a test on real hardware is
   about a minute once the container is built: announcement, pictures, lock, what is
   refused, the app, and the roles. What only a real system shows (the cover on screen,
   polkit, the firewall, Device setup) is in the VM test (check 32).
+  `classroom/tests/connections-test.sh IMAGE` checks with an image's real systemd and
+  sshd that a stranger's connections do not keep the controlling device out.
 
 ## School server (optional)
 

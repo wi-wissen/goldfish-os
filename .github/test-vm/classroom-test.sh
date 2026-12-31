@@ -246,6 +246,21 @@ cr_32d() {
         grep -q '"type": "state"' "$artifacts/classroom-wrong-name.txt"; then
         fail "the controlling device accepted test-01's certificate for test-02 (classroom-wrong-name.txt)"
     fi
+    # Another peer (here: the VM itself) that opens connections and says nothing keeps four; this one still connects.
+    vm_root "timeout 25 python3 -c '
+import socket, time
+s = [socket.create_connection((\"127.0.0.1\", 47100), 10) for _ in range(20)]
+def kept(c):
+    try: return c.recv(100).startswith(b\"SSH-\")
+    except OSError: return False
+print(\"kept\", sum(map(kept, s)), flush=True); time.sleep(7)'" > "$artifacts/classroom-places.txt" 2>&1 &
+    local stranger=$!
+    sleep 4
+    cr_peer classroom-places-peer wait:3 || true
+    wait "$stranger" || true
+    grep -qx "kept 4" "$artifacts/classroom-places.txt" || fail "one address does not keep exactly 4 of 20 connections (classroom-places.txt)"
+    grep -q '"type": "state"' "$artifacts/classroom-places-peer.txt" ||
+        fail "the controlling device does not get in while another one holds connections (classroom-places-peer.txt)"
     refused=$(as_guest "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json 2>&1;
         python3 /tmp/classroom-probe.py socket 2>&1; busctl set-property ${cr_bus} Locked b true 2>&1" || true)
     echo "$refused" | tee "$artifacts/classroom-guest.txt"
