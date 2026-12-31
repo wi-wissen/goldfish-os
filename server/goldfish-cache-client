@@ -34,7 +34,8 @@ A device trusts a cache only by its certificate fingerprint, from one of:
   - pairing in Device setup with the cache's admin password.
 A cache whose fingerprint is not known this way is never used. The
 certificate of the cache's port 47111 is taken only over the pinned
-connection to its port 47110.
+connection to its port 47110, and only if it is valid for this cache's own
+names and addresses alone (goldfish_cache.checked_certificate).
 
 A cache is dropped (and its trust anchor removed) when the school server no
 longer lists it, when it answers that it has no cache role, or when its
@@ -139,8 +140,9 @@ def from_server():
 def cache_info(cache):
     """Ask a cache over its pinned port 47110 for the certificate of port
     47111. Returns the answer (dict), "no-role" if it has no cache role,
-    "mismatch" if another certificate answers at its address, or None if
-    it cannot be reached."""
+    "mismatch" if another certificate answers at its address, "refused" if
+    the certificate of port 47111 is valid for more than this cache, or None
+    if it cannot be reached."""
     try:
         pem = cache.get("identity") or gs.fetch_certificate(cache["address"], timeout=5)
         if gs.pem_fingerprint(pem) != cache["fingerprint"]:
@@ -153,9 +155,15 @@ def cache_info(cache):
     cache["identity"] = pem
     if code == 404:
         return "no-role"
-    if code != 200 or not str(data.get("certificate", "")).startswith("-----BEGIN CERTIFICATE-----"):
+    if code != 200:
         return None
-    return data
+    addresses = gc.current_addresses(cache["address"])
+    try:
+        certificate = gc.checked_certificate(data.get("certificate"), cache["name"], addresses)
+    except ValueError as error:
+        log(f"Cache {cache['name']} not used: its certificate for port {gc.CACHE_PORT} is refused: {error}.")
+        return "refused"
+    return dict(data, certificate=certificate, addresses=addresses)
 
 
 def refresh():
@@ -223,15 +231,18 @@ def refresh():
                 cache.pop("certificate", None)
             else:
                 del caches[fingerprint]
+        elif info == "refused":
+            cache.pop("certificate", None)
         elif info:
             cache["certificate"] = info["certificate"]
+            cache["addresses"] = info["addresses"]
             cache["room"] = str(info.get("room") or cache.get("room", "")).lower()
             cache["seen"] = now()
-    save_caches(caches)
 
     order = gc.ordered(list(caches.values()), config.device_room())
     registry, repository = gc.image_repository()
     gc.apply_trust(order, registry, repository, log)
+    save_caches(caches)
     status(order)
     announce_self()
     log("Caches in order: " + (", ".join(f"{c['name']} ({c.get('room') or '-'})" for c in order) or "none"))

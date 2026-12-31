@@ -24,7 +24,8 @@
 #   2. the device knows both caches (school server's list and key proof),
 #      own room first: trust anchors, certs.d, registries.conf.d mirrors;
 #      the anchored certificate is accepted for the cache's name and
-#      refused for any other name
+#      refused for any other name; a cache that hands out a CA certificate
+#      or one for another host too is not used until it is right again
 #   3. with the device's internet cut: it stages the registry's image
 #      through cache A (zot had it already: hits in zot's and nginx's logs)
 #   3c. the school server sets a fixed version as the school's update
@@ -352,6 +353,27 @@ for other in dl.flathub.org ghcr.io r21-01.local; do
 done
 grep -qi "certificate\|SSL" "$artifacts/2-anchor-other.txt" || fail "no certificate error for other names (2-anchor-other.txt)"
 pass "the device knows r12-03 and r21-01 (school server's list and key proof), own room first: 2 trust anchors, certs.d, mirrors r12-03, r21-01; r12-03's certificate is accepted for r12-03.local and refused for dl.flathub.org, ghcr.io and r21-01.local"
+
+log "r21-01 hands out other certificates for port 47111"
+cache_tls=/var/lib/goldfish-server/tls
+vm_root cacheb "cp -p $cache_tls/cache.crt $cache_tls/cache.crt.kept"
+for bad in "CA:TRUE;DNS:r21-01.local" "CA:FALSE;DNS:r21-01.local,DNS:dl.flathub.org"; do
+    vm_root cacheb "openssl req -new -x509 -key $cache_tls/cache.key -days 10 -subj /CN=r21-01.local \
+        -addext subjectAltName=${bad#*;} -addext basicConstraints=critical,${bad%%;*} \
+        -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=serverAuth -out /root/bad.crt &&
+        cat /root/bad.crt > $cache_tls/cache.crt" > "$artifacts/2-bad-certificate.txt" 2>&1 ||
+        fail "the other certificate could not be made on r21-01 (2-bad-certificate.txt)"
+    refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
+    [ "$(vm_ssh device "ls /etc/pki/ca-trust/source | grep -c '^goldfish-cache-'" || true)" = 1 ] ||
+        fail "the device trusts r21-01's certificate with ${bad} (device-refresh.txt)"
+    ! vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" ||
+        fail "r21-01 with a certificate with ${bad} is still a mirror"
+    ! vm_ssh device "test -e /etc/containers/certs.d/r21-01.local:47111" || fail "r21-01's certificate with ${bad} is in certs.d"
+done
+vm_root cacheb "cat $cache_tls/cache.crt.kept > $cache_tls/cache.crt && rm $cache_tls/cache.crt.kept /root/bad.crt"
+refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
+vm_ssh device "test -s /etc/containers/certs.d/r21-01.local:47111/ca.crt" || fail "r21-01 with its own certificate again is not used (device-refresh.txt)"
+pass "r21-01 with a CA certificate, then with one for dl.flathub.org too: not used (no trust anchor, no certs.d, no mirror); with its own certificate again it is"
 
 wait_for_desktop device
 gui device goldfish-test-setup "goldfish-device-setup --page server"

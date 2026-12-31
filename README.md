@@ -1526,7 +1526,8 @@ cache of its own room first, then the others, then the internet: bootc gets them
 mirrors (`/etc/containers/registries.conf.d/50-goldfish-cache.conf`), and before each app
 installation and update `goldfish-apps` points the remotes `flathub` and `flatpark` to the
 first cache that answers. Port 47111 has a certificate of its own that is no CA and is
-valid only for the cache's names and addresses; the device puts exactly that certificate
+valid only for the cache's names and addresses. The device checks that (one certificate, no
+CA, TLS servers only, no other name), puts exactly that certificate
 into its trust anchors and removes it again when it stops using the cache. Only the app
 sources and the image go through a cache. Apps with Flatpak *extra-data* (files an app
 downloads at installation from its publisher, such as FlatPark's Marmota Office and Concat from GitHub) get

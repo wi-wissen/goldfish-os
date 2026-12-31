@@ -29,10 +29,12 @@ CA (basicConstraints CA:FALSE, extendedKeyUsage serverAuth), valid only
 for the cache's own names (NAME.local, NAME) and its current IP addresses;
 it is made again (same key) when they change. Its private key stays root's.
 A device gets it over the pinned connection to port 47110 (GET /v1/cache),
-so the identity fingerprint vouches for it, and puts exactly this
-certificate into its trust anchors (a p11-kit object in
-/etc/pki/ca-trust/source/) and /etc/containers/certs.d/. As it is no CA, it
-can vouch for nothing but the cache's own names.
+so the identity fingerprint vouches for it. The device checks what the
+certificate is valid for (checked_certificate): exactly one certificate of
+the form above, for this cache's own names and addresses and nothing else.
+Only then it puts exactly this certificate into its trust anchors (a p11-kit
+object in /etc/pki/ca-trust/source/) and /etc/containers/certs.d/. As it is
+no CA, it can vouch for nothing but the cache's own names.
 
 The protocol additions (JSON, see goldfish_server.py for the rest):
 
@@ -178,9 +180,13 @@ def own_names():
             continue
         for info in link.get("addr_info", []):
             try:
-                addresses.add(str(ipaddress.ip_address(info.get("local", ""))))
+                address = ipaddress.ip_address(info.get("local", ""))
             except ValueError:
-                pass
+                continue
+            # A device reaches a cache by its name or by its IPv4 address; it
+            # cannot tell whose a public IPv6 address is (checked_certificate).
+            if address.version == 4 or not address.is_global:
+                addresses.add(str(address))
     return names + [f"IP:{a}" for a in sorted(addresses)]
 
 
@@ -196,6 +202,93 @@ def certificate_names(pem):
         if item:
             names.append(item)
     return sorted(names)
+
+
+CERTIFICATE_RE = re.compile(r"\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----\s*")
+# A device name: one label, so that a cache cannot call itself like a website.
+NAME_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+# The extensions as openssl prints them.
+KEY_USAGES = {"Digital Signature", "Key Encipherment", "Key Agreement"}
+
+
+def current_addresses(address):
+    """The IP addresses ADDRESS (a host name or an IP address) stands for now."""
+    try:
+        infos = socket.getaddrinfo(address, CACHE_PORT, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return []
+    return sorted({info[4][0].split("%")[0] for info in infos})
+
+
+def checked_certificate(pem, name, addresses=()):
+    """The certificate PEM of the cache NAME, written anew, if a device may
+    trust it; ValueError (with the reason) if not. It must be exactly one
+    certificate that is no CA (CA:FALSE, no certificate signing), is for TLS
+    servers only (serverAuth) and is valid for nothing but NAME.local, NAME
+    and the cache's addresses: one of ADDRESSES (those it is reached at) or
+    another one of a private network."""
+    if not isinstance(pem, str) or len(pem) > 64 * 1024 or not CERTIFICATE_RE.fullmatch(pem):
+        raise ValueError("not exactly one certificate")
+    name = str(name or "").strip().lower()
+    if not NAME_RE.fullmatch(name):
+        raise ValueError(f"{name[:80]!r} is no device name")
+
+    def openssl(*args, text=pem):
+        result = subprocess.run(["openssl", "x509", *args], input=text, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise ValueError("not a readable certificate")
+        return result.stdout
+
+    # From here on only what openssl read, not what came with it.
+    pem = openssl("-outform", "PEM")
+    allowed_names = {f"{name}.local", name}
+    # The common name counts for some programs too.
+    subject = openssl("-noout", "-subject", "-nameopt", "RFC2253", text=pem).strip().partition("=")[2].strip()
+    if subject.lower() not in {f"cn={n}" for n in allowed_names}:
+        raise ValueError(f"its subject is {subject[:200]!r}")
+
+    # Each extension: a line with its name, then its value indented by four.
+    extensions, key = {}, None
+    listing = openssl("-noout", "-ext", "basicConstraints,keyUsage,extendedKeyUsage,subjectAltName", text=pem)
+    for line in listing.splitlines():
+        if line.startswith("    ") and key:
+            extensions[key][-1] += line.strip()
+        elif line.startswith("X509v3 "):
+            key = line[len("X509v3 "):].partition(":")[0]
+            extensions.setdefault(key, []).append("")
+    if extensions.get("Basic Constraints") != ["CA:FALSE"]:
+        raise ValueError("it is a CA or does not say that it is none")
+    if extensions.get("Extended Key Usage") != ["TLS Web Server Authentication"]:
+        raise ValueError("it is not only for TLS servers")
+    usages = extensions.get("Key Usage", [""])
+    if len(usages) != 1 or not {u.strip() for u in usages[0].split(",")} <= KEY_USAGES:
+        raise ValueError(f"its key usage is {', '.join(usages)[:200]!r}")
+
+    if len(extensions.get("Subject Alternative Name", [])) != 1:
+        raise ValueError("it names no host")
+    names = [n.strip() for n in extensions["Subject Alternative Name"][0].split(",")]
+    reached = set()
+    for address in addresses:
+        try:
+            reached.add(ipaddress.ip_address(address))
+        except ValueError:
+            pass
+    for entry in names:
+        kind, _, value = entry.partition(":")
+        if kind == "DNS" and value.lower() in allowed_names:
+            continue
+        if kind == "IP Address":
+            try:
+                address = ipaddress.ip_address(value)
+            except ValueError:
+                address = None
+            if address in reached or (address is not None and not address.is_global and not address.is_loopback
+                                      and not address.is_multicast and not address.is_unspecified):
+                continue
+        raise ValueError(f"it is also valid for {entry[:200]!r}")
+    if not any(n.startswith("DNS:") for n in names):
+        raise ValueError("it names no host")
+    return pem
 
 
 def ensure_cache_certificate():
@@ -639,9 +732,20 @@ def apply_trust(caches, registry, repository, log=print):
     anchors (exactly each cache's own certificate), the certificates for
     containers (certs.d/HOST:47111/ca.crt) and the registries.conf.d file
     naming the caches as mirrors of the image's repository in this order.
-    Removes what belongs to caches no longer in CACHES. Returns True if
-    the trust store changed."""
-    usable = [c for c in caches if c.get("certificate")]
+    Removes what belongs to caches no longer in CACHES. A certificate that
+    is valid for more than its cache is taken out of CACHES (checked_certificate).
+    Returns True if the trust store changed."""
+    usable = []
+    for cache in caches:
+        if not cache.get("certificate"):
+            continue
+        try:
+            certificate = checked_certificate(cache["certificate"], cache.get("name"), cache.get("addresses") or ())
+        except ValueError as error:
+            log(f"Cache {cache.get('name')} not used: its certificate for port {CACHE_PORT} is refused: {error}.")
+            del cache["certificate"]
+            continue
+        usable.append(dict(cache, certificate=certificate))
     anchors_changed = False
     wanted_anchors = set()
     os.makedirs(ANCHORS, exist_ok=True)

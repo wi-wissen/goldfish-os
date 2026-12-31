@@ -5,13 +5,16 @@
 
 Checks: the certificate of port 47111 is no CA, is valid for the cache's
 own names only (a TLS connection under another name fails, a certificate
-it signed is refused) and is made again only when the names change; the
+it signed is refused) and is made again only when the names change; a
+device takes a certificate only if it is exactly one, no CA and valid for
+the cache's own names and addresses alone; the
 order of the caches (own room first); the files for bootc and the trust
 anchors, and that they are removed again with the cache; the entries the
 school server keeps; the nginx configuration it writes. The VM test does
 the rest (.github/test-vm/server-cache-test.sh).
 """
 
+import json
 import os
 import socket
 import ssl
@@ -30,6 +33,26 @@ import goldfish_cache as gc  # noqa: E402
 CHECK_SOURCE_URL = gc.check_source_url
 
 FP_A, FP_B = "a" * 64, "b" * 64
+
+# What gc.ensure_cache_certificate asks openssl for.
+EXTENSIONS = {"basicConstraints": "critical,CA:FALSE", "keyUsage": "critical,digitalSignature",
+              "extendedKeyUsage": "serverAuth"}
+
+
+def certificate(names="DNS:r21-01.local,DNS:r21-01,IP:192.168.1.5", subject="/CN=r21-01.local", **changes):
+    """A self-signed certificate like that of a cache, with CHANGES to its
+    extensions (None: left out)."""
+    extensions = {**EXTENSIONS, "subjectAltName": names, **changes}
+    with tempfile.TemporaryDirectory() as directory:
+        config = directory + "/openssl.cnf"
+        with open(config, "w", encoding="ascii") as f:
+            f.write("[req]\ndistinguished_name=dn\n[dn]\n")
+        command = ["openssl", "req", "-new", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                   "-nodes", "-keyout", directory + "/key", "-config", config, "-days", "10", "-subj", subject]
+        for key, value in extensions.items():
+            if value is not None:
+                command += ["-addext", f"{key}={value}"]
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout
 
 
 class CertificateTest(unittest.TestCase):
@@ -119,7 +142,77 @@ class CertificateTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout)
 
 
+class CheckedCertificateTest(unittest.TestCase):
+    """Which certificates of a cache's port 47111 a device takes."""
+
+    def refused(self, pem, reason, name="r21-01", addresses=()):
+        with self.assertRaisesRegex(ValueError, reason):
+            gc.checked_certificate(pem, name, addresses)
+
+    def test_a_cache_s_own_certificate(self):
+        pem = certificate()
+        self.assertEqual(gc.checked_certificate(pem, "r21-01"), pem)
+        self.assertEqual(gc.checked_certificate(pem, "R21-01"), pem)
+        directory = tempfile.mkdtemp()
+        with mock.patch.object(gc, "CACHE_TLS", directory), mock.patch.object(gc, "CACHE_CERT", directory + "/crt"), \
+                mock.patch.object(gc, "CACHE_KEY", directory + "/key"), \
+                mock.patch.object(gc.socket, "gethostname", lambda: "r12-03"):
+            gc.ensure_cache_certificate()
+            self.assertTrue(gc.checked_certificate(gc.cache_certificate(), "r12-03",
+                                                   [n[3:] for n in gc.own_names() if n.startswith("IP:")]))
+
+    def test_a_ca_is_refused(self):
+        self.refused(certificate(basicConstraints="critical,CA:TRUE"), "is a CA")
+        self.refused(certificate(basicConstraints="CA:TRUE,pathlen:0"), "is a CA")
+        self.refused(certificate(basicConstraints=None), "is a CA or does not say")
+        self.refused(certificate(keyUsage="digitalSignature,keyCertSign"), "key usage")
+
+    def test_a_foreign_name_is_refused(self):
+        self.refused(certificate("DNS:r21-01.local,DNS:dl.flathub.org"), "dl.flathub.org")
+        self.refused(certificate("DNS:r21-01.local,DNS:*.local"), "\\*.local")
+        self.refused(certificate("DNS:r12-01.local"), "r12-01")
+        self.refused(certificate("DNS:r21-01.local,email:a@b.de"), "email")
+        self.refused(certificate(subject="/CN=dl.flathub.org"), "subject")
+        self.refused(certificate(subject="/CN=r21-01.local/CN=dl.flathub.org"), "subject")
+        self.refused(certificate(names="IP:192.168.1.5"), "names no host")
+        # A cache that calls itself like a website.
+        self.refused(certificate("DNS:dl.flathub.org", "/CN=dl.flathub.org"), "no device name", "dl.flathub.org")
+
+    def test_addresses(self):
+        self.refused(certificate("DNS:r21-01.local,IP:151.101.1.91"), "151.101.1.91")
+        self.refused(certificate("DNS:r21-01.local,IP:2a04:4e42::347"), "2A04:4E42|2a04:4e42")
+        self.refused(certificate("DNS:r21-01.local,IP:127.0.0.1"), "127.0.0.1")
+        # A school network with public addresses: the one the cache is reached at.
+        pem = certificate("DNS:r21-01.local,IP:151.101.1.91,IP:fd00::5,IP:10.0.0.7")
+        self.assertEqual(gc.checked_certificate(pem, "r21-01", ["151.101.1.91"]), pem)
+
+    def test_only_for_tls_servers(self):
+        self.refused(certificate(extendedKeyUsage="serverAuth,codeSigning"), "TLS servers")
+        self.refused(certificate(extendedKeyUsage=None), "TLS servers")
+
+    def test_exactly_one_certificate(self):
+        pem = certificate()
+        self.refused(pem + certificate(basicConstraints="CA:TRUE"), "exactly one")
+        self.refused(pem + "[p11-kit-object-v1]\nclass: certificate\n", "exactly one")
+        self.refused("", "exactly one")
+        self.refused(None, "exactly one")
+        self.refused("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", "not a readable")
+
+    def test_own_names_without_public_ipv6(self):
+        links = [{"ifname": "eth0", "addr_info": [{"local": "10.1.2.3"}, {"local": "2003:e5::1"},
+                                                  {"local": "fd12::1"}]},
+                 {"ifname": "podman0", "addr_info": [{"local": "10.88.0.1"}]}]
+        with mock.patch.object(gc.subprocess, "run",
+                               return_value=mock.Mock(stdout=json.dumps(links))):
+            self.assertEqual([n for n in gc.own_names() if n.startswith("IP:")], ["IP:10.1.2.3", "IP:fd12::1"])
+
+
 class DeviceSideTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pem = {name: certificate(f"DNS:{name}.local,DNS:{name}", f"/CN={name}.local")
+                   for name in ("r21-01", "r12-03")}
+
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         for name, value in (("ANCHORS", "anchors"), ("CERTS_D", "certs.d"),
@@ -127,13 +220,18 @@ class DeviceSideTest(unittest.TestCase):
             patch = mock.patch.object(gc, name, os.path.join(self.dir, value))
             patch.start()
             self.addCleanup(patch.stop)
-        run = mock.patch.object(gc.subprocess, "run")
-        self.run_mock = run.start()
+        # openssl runs, update-ca-trust does not.
+        self.run_mock, real = mock.Mock(), subprocess.run
+        run = mock.patch.object(gc.subprocess, "run", lambda command, **more: (
+            real if command[0] == "openssl" else self.run_mock)(command, **more))
+        run.start()
         self.addCleanup(run.stop)
 
     def caches(self):
-        return [{"name": "r21-01", "address": "r21-01.local", "room": "r21", "fingerprint": FP_B, "certificate": "B"},
-                {"name": "r12-03", "address": "r12-03.local", "room": "r12", "fingerprint": FP_A, "certificate": "A"},
+        return [{"name": "r21-01", "address": "r21-01.local", "room": "r21", "fingerprint": FP_B,
+                 "certificate": self.pem["r21-01"]},
+                {"name": "r12-03", "address": "r12-03.local", "room": "r12", "fingerprint": FP_A,
+                 "certificate": self.pem["r12-03"]},
                 {"name": "r30-01", "address": "192.168.1.5", "room": "r30", "fingerprint": "c" * 64}]
 
     def test_order_own_room_first(self):
@@ -151,7 +249,8 @@ class DeviceSideTest(unittest.TestCase):
         self.assertNotIn("192.168.1.5", conf)  # no certificate yet: not used
         self.assertEqual(sorted(os.listdir(gc.ANCHORS)),
                          [f"goldfish-cache-{'a' * 16}.p11-kit", f"goldfish-cache-{'b' * 16}.p11-kit"])
-        self.assertEqual(open(os.path.join(gc.CERTS_D, "r21-01.local:47111", "ca.crt")).read(), "B")
+        self.assertEqual(open(os.path.join(gc.CERTS_D, "r21-01.local:47111", "ca.crt")).read(),
+                         self.pem["r21-01"])
         self.run_mock.assert_called_with(["update-ca-trust", "extract"], check=False)
         # Unchanged: the trust store is not extracted again.
         self.run_mock.reset_mock()
@@ -162,12 +261,24 @@ class DeviceSideTest(unittest.TestCase):
         self.assertTrue(gc.apply_trust(order[:1], "ghcr.io", "wi-wissen/goldfish-os", log=lambda _t: None))
         self.assertEqual(os.listdir(gc.ANCHORS), [f"goldfish-cache-{'b' * 16}.p11-kit"])
         self.assertTrue(open(os.path.join(gc.ANCHORS, f"goldfish-cache-{'b' * 16}.p11-kit")).read().startswith(
-            "[p11-kit-object-v1]\nclass: certificate\ncertificate-category: authority\ntrusted: true\nB"))
+            "[p11-kit-object-v1]\nclass: certificate\ncertificate-category: authority\ntrusted: true\n" + self.pem["r21-01"]))
         self.assertEqual(sorted(os.listdir(gc.CERTS_D)), ["other.example:5000", "r21-01.local:47111"])
         # None left: no mirrors.
         gc.apply_trust([], "ghcr.io", "wi-wissen/goldfish-os", log=lambda _t: None)
         self.assertFalse(os.path.exists(gc.REGISTRIES_CONF))
         self.assertEqual(os.listdir(gc.ANCHORS), [])
+
+    def test_a_refused_certificate_is_taken_out(self):
+        order = gc.ordered(self.caches(), "r21")
+        gc.apply_trust(order, "ghcr.io", "wi-wissen/goldfish-os", log=lambda _t: None)
+        order[0]["certificate"] = certificate("DNS:r21-01.local", basicConstraints="CA:TRUE")
+        logged = []
+        self.assertTrue(gc.apply_trust(order, "ghcr.io", "wi-wissen/goldfish-os", log=logged.append))
+        self.assertIn("r21-01 not used", logged[0])
+        self.assertNotIn("certificate", order[0])
+        self.assertEqual(os.listdir(gc.ANCHORS), [f"goldfish-cache-{'a' * 16}.p11-kit"])
+        self.assertEqual(os.listdir(gc.CERTS_D), ["r12-03.local:47111"])
+        self.assertNotIn("r21-01", open(gc.REGISTRIES_CONF).read())
 
     def test_clean_entry(self):
         self.assertEqual(gc.clean_entry({"name": "r21-01", "address": "r21-01.local", "fingerprint": FP_A.upper(),
