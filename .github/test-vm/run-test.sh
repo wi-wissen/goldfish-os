@@ -3393,7 +3393,7 @@ wait_printers "$since" "only released printers, none yet" > /dev/null
 heard=$(fake_printers_heard)
 [ "$heard" = "classroom " ] || fail "with an empty list of released printers the device shows: ${heard}"
 vm_root "/usr/libexec/goldfish/goldfish-apply-setup --find-printers" | tee "$artifacts/printers-found.json"
-vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied' | grep -E 'iptables|printer' || true" | tee "$artifacts/printers-avc.txt"
+vm_root "journalctl -b --no-pager -o cat | grep -v COMMAND= | grep -i 'avc:.*denied' | grep -E 'iptables|printer' || true" | tee "$artifacts/printers-avc.txt"
 vm_root "ausearch -m avc,user_avc -ts boot -i" > "$artifacts/printers-ausearch.txt" 2>&1 || true
 [ ! -s "$artifacts/printers-avc.txt" ] || fail "SELinux denied something of the printer filter (printers-avc.txt)"
 since=$(vm_ssh date +%s)

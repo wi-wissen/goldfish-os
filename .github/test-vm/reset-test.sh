@@ -23,7 +23,7 @@ monitor "device_add usb-tablet,bus=xhci.0,id=rs-tablet"
 
 # Denials about the home, its layers or the lock since the start.
 rs_denials() {
-    vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied' | grep -E 'goldfish|guest|overlay|user_home|pam_nologin' || true"
+    vm_root "journalctl -b --no-pager -o cat | grep -v COMMAND= | grep -i 'avc:.*denied' | grep -E 'goldfish|guest|overlay|user_home|pam_nologin' || true"
 }
 
 rs_labels_check() {
@@ -132,7 +132,7 @@ rs_failure_check() {
     ocr reset-locked.png | grep -q -i 'gesperrt' || fail "the login screen does not say that guest is locked (reset-locked.png)"
     sleep 10
     [ -z "$(lg_session guest)" ] || fail "guest got a session although the reset failed"
-    vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied.*guest-locked'" && fail "SELinux keeps GDM from reading the lock"
+    vm_root "journalctl -b --no-pager -o cat | grep -v COMMAND= | grep -i 'avc:.*denied.*guest-locked'" && fail "SELinux keeps GDM from reading the lock"
     press esc
     sleep 3
     lg_click_text Admin reset-locked-admin.png

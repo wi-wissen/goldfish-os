@@ -59,7 +59,7 @@ cr_stick_mount() {
     vm_ssh "cat /tmp/cr-mount.txt" 2> /dev/null || true
 }
 cr_avc() { # name: SELinux denials of this boot that name polkit, udev or the classroom service
-    vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied' | grep -i -E 'polkit|udev|setfacl|classroom|udisks' | tail -n 20" \
+    vm_root "journalctl -b --no-pager -o cat | grep -v COMMAND= | grep -i 'avc:.*denied' | grep -i -E 'polkit|udev|setfacl|classroom|udisks' | tail -n 20" \
         > "$artifacts/$1" 2>&1 || true
 }
 
