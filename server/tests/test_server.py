@@ -7,7 +7,8 @@ mDNS; the device side (server/goldfish-server-client) talks to it.
     python3 -m unittest server/tests/test_server.py   (or pytest)
 
 Checks: roles from device.json and server.json; pairing with the admin
-password (a wrong password pairs nothing, rate limit), pairing with the
+password (a wrong password pairs nothing, rate limit, also for 300 attempts
+at once), pairing with the
 school's key in both directions (a wrong key, a server without the key and
 two servers with the key pair nothing), reports with last seen, no report
 to a server with another certificate, the code and the CSV columns;
@@ -20,11 +21,13 @@ rest (.github/test-vm/server-test.sh).
 """
 
 import base64
+import http.client
 import importlib.machinery
 import importlib.util
 import json
 import os
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -101,7 +104,13 @@ class SchoolServerTest(unittest.TestCase):
         server_mod.config.load_applied = cls.server_side.load
         server_mod.config.device_room = lambda: "r12"
         server_mod.config.effective_roles = config.effective_roles
-        with mock.patch.object(server_mod.signal, "signal"):
+        bind = server_mod.Server.server_activate
+
+        def keep(server):
+            cls.server = server
+            bind(server)
+        with mock.patch.object(server_mod.signal, "signal"), \
+                mock.patch.object(server_mod.Server, "server_activate", keep):
             threading.Thread(target=server_mod.serve, daemon=True).start()
             for _ in range(100):
                 try:
@@ -239,6 +248,7 @@ class SchoolServerTest(unittest.TestCase):
                 f.write(saved)
 
     def test_7_rate_limit(self):
+        self.no_attempts()
         server_mod.FAIL_PER_ADDRESS = 3
         last = None
         with self.client():
@@ -249,6 +259,90 @@ class SchoolServerTest(unittest.TestCase):
                     last = error
         server_mod.FAIL_PER_ADDRESS = 5
         self.assertIn("Zu viele Fehlversuche", last.german)
+        # The pairing with the school's key does not depend on it.
+        self.forget()
+        with self.client(), mock.patch.object(gs, "inventory", return_value={"name": "r14-07"}):
+            self.assertEqual(client_mod.report(), 0)
+        self.assertEqual(json.load(open(gs.PAIRING))["by"], "key")
+        self.no_attempts()
+
+    def no_attempts(self):
+        self.server.attempts.attempts = []
+        self.server.key_attempts.attempts = []
+
+    def pair_at_once(self, sources, password="falsch", proof=False):
+        """One POST /v1/pair (or a wrong /v1/key/finish) from each of SOURCES, all at the same time: the statuses."""
+        path = "/v1/key/finish" if proof else "/v1/pair"
+        body = {"device_id": "abc", "password": password}
+        if proof:
+            body = {"device_id": "abc", "device_nonce": "a" * 32, "server_nonce": "b" * 32, "proof": "c" * 64}
+        context = ssl.create_default_context()
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        start, statuses, lock = threading.Barrier(len(sources)), [], threading.Lock()
+
+        def one(source):
+            start.wait()
+            connection = http.client.HTTPSConnection("127.0.0.1", gs.PORT, timeout=40, context=context,
+                                                     source_address=(source, 0))
+            try:
+                connection.request("POST", path, json.dumps(body))
+                status = connection.getresponse().status
+            except OSError:
+                status = 0   # turned away without an answer
+            finally:
+                connection.close()
+            with lock:
+                statuses.append(status)
+        threads = [threading.Thread(target=one, args=(s,)) for s in sources]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        return statuses
+
+    def test_7a_at_once(self):
+        """300 wrong admin passwords at the same time: no more are checked than allowed, two at once."""
+        checked, running, most, lock = [], [0], [0], threading.Lock()
+        real = server_mod.admin_password_ok
+
+        def counting(password):
+            with lock:
+                checked.append(password)
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+            time.sleep(0.02)
+            try:
+                return real(password)
+            finally:
+                with lock:
+                    running[0] -= 1
+        self.addCleanup(self.no_attempts)
+        with mock.patch.object(server_mod, "admin_password_ok", counting):
+            self.no_attempts()
+            statuses = self.pair_at_once(["127.0.0.1"] * 300)
+            self.assertNotIn(200, statuses)
+            self.assertEqual(statuses.count(403), server_mod.FAIL_PER_ADDRESS)
+            self.assertEqual(len(checked), server_mod.FAIL_PER_ADDRESS)
+            self.no_attempts()
+            checked.clear()
+            statuses = self.pair_at_once([f"127.0.1.{i % 60 + 1}" for i in range(300)])
+            self.assertEqual(statuses.count(403), server_mod.FAIL_TOTAL)
+            self.assertEqual(len(checked), server_mod.FAIL_TOTAL)
+            self.assertLessEqual(most[0], server_mod.PASSWORD_CHECKS)
+            # A right password does not use an attempt up.
+            self.no_attempts()
+            for _ in range(server_mod.FAIL_PER_ADDRESS + 2):
+                self.assertEqual(self.pair_at_once(["127.0.0.1"], PASSWORD), [200])
+
+    def test_7b_wrong_proofs(self):
+        """Wrong proofs block their own address, not the others and not the admin password."""
+        self.no_attempts()
+        self.addCleanup(self.no_attempts)
+        statuses = self.pair_at_once(["127.0.0.9"] * 30, proof=True)
+        self.assertEqual((statuses.count(403), statuses.count(429)), (server_mod.FAIL_PER_ADDRESS,
+                                                                      30 - server_mod.FAIL_PER_ADDRESS))
+        self.assertEqual(self.pair_at_once(["127.0.0.8"], proof=True), [403])
+        self.assertEqual(self.pair_at_once(["127.0.0.9"], PASSWORD), [200])
 
     def test_8_another_certificate(self):
         self.forget()

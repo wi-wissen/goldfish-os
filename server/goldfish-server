@@ -20,15 +20,18 @@ which Device setup shows as the code to compare. Switching the role off
 stops the service and keeps all data, the certificate included.
 
 Pairing with the school's key of server.json: the mutual proof described
-in goldfish_server.py (/v1/key/start, /v1/key/finish); a wrong proof counts
-as a wrong attempt like a wrong password. Without a key in its own
-server.json the server refuses this way of pairing.
+in goldfish_server.py (/v1/key/start, /v1/key/finish). Wrong proofs are
+counted by themselves, per address only, so that wrong admin passwords never
+stop the pairing with the key. Without a key in its own server.json the
+server refuses this way of pairing.
 
 Pairing in Device setup: POST /v1/pair with the admin password of this device (checked
 against the admin account's password hash with libcrypt). A wrong password
 pairs nothing; after 5 wrong attempts from one address within 10 minutes,
 or 20 from anywhere, further attempts are refused (429) until the window
-has passed. A paired device gets a random token; only its SHA-256 hash is
+has passed. An attempt counts before its password is checked and is given
+back if the password was right, so attempts at the same time are counted
+too; at most two passwords are checked at once. A paired device gets a random token; only its SHA-256 hash is
 stored (devices.json, root only), with the device's inventory and the time
 it was last seen. The server lists itself too, refreshed every hour.
 
@@ -99,6 +102,7 @@ SHADOW = "/etc/shadow"
 FAIL_WINDOW = 600          # seconds
 FAIL_PER_ADDRESS = 5
 FAIL_TOTAL = 20
+PASSWORD_CHECKS = 2        # admin passwords checked at the same time
 SELF_REFRESH = 3600        # seconds between the server's own inventory entries
 CACHE_REFRESH = 600        # seconds between the cache's disk usage and certificate checks
 
@@ -235,26 +239,30 @@ def admin_password_ok(password):
 
 
 class Attempts:
-    """Wrong admin passwords per source address and in total."""
+    """Attempts per source address and, with TOTAL, from anywhere. An
+    attempt is reserved before it is checked and given back if it was right:
+    what stays are the wrong ones and those being checked now."""
 
-    def __init__(self):
+    def __init__(self, total=None):
         self.lock = threading.Lock()
-        self.failures = []  # (time, address)
+        self.total = total
+        self.attempts = []  # [time, address]
 
-    def _recent(self):
-        limit = time.monotonic() - FAIL_WINDOW
-        self.failures = [f for f in self.failures if f[0] > limit]
-        return self.failures
-
-    def blocked(self, address):
+    def reserve(self, address):
+        """The attempt to hand to succeeded(), or None: too many."""
         with self.lock:
-            recent = self._recent()
-            return (len(recent) >= FAIL_TOTAL
-                    or sum(1 for _t, a in recent if a == address) >= FAIL_PER_ADDRESS)
+            limit = time.monotonic() - FAIL_WINDOW
+            self.attempts = [a for a in self.attempts if a[0] > limit]
+            if self.total is not None and len(self.attempts) >= self.total \
+                    or sum(1 for _t, a in self.attempts if a == address) >= FAIL_PER_ADDRESS:
+                return None
+            attempt = [time.monotonic(), address]
+            self.attempts.append(attempt)
+            return attempt
 
-    def failed(self, address):
+    def succeeded(self, attempt):
         with self.lock:
-            self.failures.append((time.monotonic(), address))
+            self.attempts = [a for a in self.attempts if a is not attempt]
 
 
 # --- Devices ----------------------------------------------------------------------------
@@ -510,21 +518,24 @@ class Handler(BaseHTTPRequestHandler):
         # would reset the connection before the client reads the answer.
         self.data = self.body()
         if self.path == "/v1/pair":
-            if self.server.attempts.blocked(address):
-                log(f"Pairing from {address} refused: too many wrong passwords.")
-                self.answer(429, {"error": "too many attempts"})
-                return
             data = self.data
             if data is None or not isinstance(data.get("device_id"), str) or not data["device_id"].isalnum() \
                     or len(data["device_id"]) > 64:
                 self.answer(400, {"error": "bad request"})
                 return
-            if not admin_password_ok(data.get("password")):
-                self.server.attempts.failed(address)
+            attempt = self.server.attempts.reserve(address)
+            if attempt is None:
+                log(f"Pairing from {address} refused: too many wrong passwords.")
+                self.answer(429, {"error": "too many attempts"})
+                return
+            with self.server.password_checks:
+                right = admin_password_ok(data.get("password"))
+            if not right:
                 log(f"Pairing from {address} refused: wrong admin password.")
                 time.sleep(1)
                 self.answer(403, {"error": "wrong password"})
                 return
+            self.server.attempts.succeeded(attempt)
             name = str(data.get("name", ""))[:63]
             token = self.server.devices.pair(data["device_id"], name)
             log(f"Paired {name} ({address}).")
@@ -670,9 +681,6 @@ class Handler(BaseHTTPRequestHandler):
         if key is None:
             self.answer(404, {"error": "no pairing key"})
             return
-        if self.server.attempts.blocked(address):
-            self.answer(429, {"error": "too many attempts"})
-            return
         data = self.data
         nonce = data.get("device_nonce") if data else None
         if not isinstance(nonce, str) or not 16 <= len(nonce) <= 128 or not nonce.isalnum():
@@ -689,12 +697,17 @@ class Handler(BaseHTTPRequestHandler):
                 or len(device) > 64:
             self.answer(400, {"error": "bad request"})
             return
+        attempt = self.server.key_attempts.reserve(address)
+        if attempt is None:
+            log(f"Key pairing from {address} refused: too many wrong proofs.")
+            self.answer(429, {"error": "too many attempts"})
+            return
         expected = gs.key_mac(key, "device", fingerprint, nonce, server_nonce, device)
         if not self.server.nonces.use(server_nonce) or not hmac.compare_digest(proof, expected):
-            self.server.attempts.failed(address)
             log(f"Key pairing from {address} refused: wrong proof.")
             self.answer(403, {"error": "wrong proof"})
             return
+        self.server.key_attempts.succeeded(attempt)
         name = str(data.get("name", ""))[:63]
         token = self.server.devices.pair(device, name)
         log(f"Paired {name} ({address}) with the school's key.")
@@ -785,7 +798,9 @@ def serve():
         server = Server4(("0.0.0.0", gs.PORT), Handler)
     server.context = context
     server.roles = role_list
-    server.attempts = Attempts()
+    server.attempts = Attempts(FAIL_TOTAL)
+    server.key_attempts = Attempts()
+    server.password_checks = threading.BoundedSemaphore(PASSWORD_CHECKS)
     server.devices = Devices()
     server.nonces = Nonces()
     server.fingerprint = fingerprint
