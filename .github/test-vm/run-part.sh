@@ -12,7 +12,7 @@ set -euo pipefail
 
 groups() {
     case "$1" in
-        system) echo timers,system ;;
+        system) echo timers,system,printers ;;
         desktop) echo desktop,login,layout ;;
         apps) echo apps,office ;;
         web) echo firefox,netdrives,reset ;;

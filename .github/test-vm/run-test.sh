@@ -620,7 +620,7 @@ end_request_delay() { # request-time log-file
 }
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
-# separated: timers, system, desktop, apps, firefox, office, netdrives,
+# separated: timers, system, printers, desktop, apps, firefox, office, netdrives,
 # classroom, reset, login, stick, layout); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
@@ -3260,7 +3260,8 @@ apply_json '{"desktop": {"version": 1, "pointer": {"touchpad_speed": -0.3}}}'
     fail "removing the wallpaper did not switch to the image's wallpaper"
 pass "Device setup: without a wallpaper in desktop.json the device's wallpaper is removed and the image's used at once"
 
-if section system; then
+fi # section system
+if section printers; then
 log "check 27: rooms.json sets up the printers of the device's room"
 # Two IPP Everywhere printers on the runner (ippeveprinter of CUPS, without
 # DNS-SD), which the VM reaches at 10.0.2.2. Room "test" gets Goldfish-A,
@@ -3387,7 +3388,8 @@ wait_printers "$since" "only released printers, none yet" > /dev/null
 heard=$(fake_printers_heard)
 [ "$heard" = "classroom " ] || fail "with an empty list of released printers the device shows: ${heard}"
 vm_root "/usr/libexec/goldfish/goldfish-apply-setup --find-printers" | tee "$artifacts/printers-found.json"
-[ -z "$(vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied' | grep -E 'iptables|printer' || true")" ] || fail "SELinux denied something of the printer filter"
+vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied' | grep -E 'iptables|printer' || true" | tee "$artifacts/printers-avc.txt"
+[ ! -s "$artifacts/printers-avc.txt" ] || fail "SELinux denied something of the printer filter (printers-avc.txt)"
 since=$(vm_ssh date +%s)
 vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset rooms" > /dev/null
 wait_printers "$since" "without rooms.json" > /dev/null
@@ -3447,6 +3449,8 @@ kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
 vm_root "systemctl stop goldfish-test-mdns.service" || true
 pass "check 27: after Reset to default of rooms.json: no queues, cups-browsed runs"
 
+fi # section printers
+if section system; then
 log "check 28: apps.json removes an app of the image's list"
 since=$(vm_ssh date +%s)
 stick_from_config
@@ -3479,7 +3483,6 @@ vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}
 grep -q '^App list: .*(image)' "$artifacts/apps-json-restore.log" || fail "without apps.json goldfish-apps did not use the image's list"
 pass "check 28: apps.json with \"remove\" uninstalled Calculator (apps-json-remove.log); a stick without apps.json kept it; after Reset to default it was installed again from the image's list (apps-json-restore.log)"
 
-fi # section system
 log "website screenshots: default wallpaper, no notification, names as at a school"
 # Only pictures for the website (site-*.png), no checks. goldfish-apps keeps
 # trying the app of check 16c that cannot be installed, and its notification

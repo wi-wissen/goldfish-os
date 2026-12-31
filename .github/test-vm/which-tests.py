@@ -30,6 +30,7 @@ TESTS = {
     "reset": "reset-only.sh",
     "layout": "layout-fast-test.sh",
     "office": "office-fast-test.sh",
+    "printers": "printers-only.sh",
     "release": "",  # the release and the signature in a local registry, without a VM
 }
 SERVER = ["accounts", "teacher", "look", "cache"]
@@ -56,10 +57,11 @@ RULES = [
     (r"\.github/test-vm/(login|pam-).*", ["login", "reset"]),
     (r"\.github/test-vm/reset.*", ["reset"]),
     (r"\.github/test-vm/(rights-.*|test-admin-logic\.py|test-school-key\.py)", []),   # by hand, or in every run
-    (r"\.github/test-(reset|printers|services)/.*", []),   # run by hand, in containers
+    (r"\.github/test-(reset|services)/.*", []),   # run by hand, in containers
     (r"\.github/test-vm/layout.*", ["layout"]),
+    (r"\.github/test-vm/(printers|mdns-).*|\.github/test-printers/.*", ["printers"]),
     (r"\.github/test-vm/(office|make-office|make-test-docx|marmota).*", ["office"]),
-    (r"\.github/test-vm/run-test\.sh", ["classroom", "netdrives", "stick", "login", "reset", "layout", "office"]),
+    (r"\.github/test-vm/run-test\.sh", ["classroom", "netdrives", "stick", "login", "reset", "layout", "office", "printers"]),
     (r"\.github/(test-vm/migration-test\.sh|test-vm/day-test\.sh|test-stick/.*|main-unchanged\.sh)", []),
     (r"\.github/workflows/(?!test-server\.yml).*|\.github/dependabot\.yml", []),
     # The school server
@@ -85,6 +87,7 @@ RULES = [
     (r"system/usr/lib/goldfish/goldfish_appearance\.py|system/.*(wallpaper|Appearance).*", ["look"]),
     (r"system/usr/libexec/goldfish/goldfish-(reset-home|home-.*)|build/login-lock\.sh"
      r"|system/usr/lib/systemd/system/goldfish-(guest-session|home-cleanup|reset-home).*", ["reset", "login", "accounts"]),
+    (r"system/.*goldfish-printer.*", ["printers"]),
     (r"system/etc/gdm/.*|system/.*greeter-power.*|system/usr/lib/systemd/system/gdm.*", ["login"]),
     (r"build/88-layouts\.sh|config/dconf/.*", ["layout"]),
     (r"installer/.*", []),

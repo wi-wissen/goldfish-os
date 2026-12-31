@@ -19,7 +19,8 @@
 # (roles, pairing, inventory, settings, accounts, import), "teacher"
 # (permission and power) and "look" (Darstellung, backup); "cache"
 # (server-cache-test.sh: the caches for the image and the apps), "secrets"
-# (secrets-test.sh: the secrets encrypted with the TPM) and "release" (the
+# (secrets-test.sh: the secrets encrypted with the TPM), "printers"
+# (printers-only.sh: the printers of rooms.json) and "release" (the
 # release and the signature against a local registry, without a VM). By hand
 # without a script all of them run.
 name: Test school server (fast)
@@ -159,7 +160,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -q || echo "::warning::apt-get update reported errors; continuing"
           sudo apt-get install -y -q qemu-system-x86 ovmf sshpass socat attr jq dnsmasq-base iptables \
-            smbclient tesseract-ocr tesseract-ocr-deu python3-pil swtpm skopeo xfsprogs
+            smbclient tesseract-ocr tesseract-ocr-deu python3-pil swtpm skopeo xfsprogs cups-ipp-utils
           ls -l /dev/kvm
 
       - name: Lay the branch over the published image
