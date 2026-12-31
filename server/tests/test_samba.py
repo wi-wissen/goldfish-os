@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """Samba with the options the school server gives it (goldfish_accounts
 .Store.samba_config), against a real smbd of this computer: without signing
-in nothing shows the names of accounts, groups or shares.
+in nothing shows the names of accounts, groups or shares, and nothing but
+SMB 3.1.1, encrypted and signed, gets in.
 
     python3 server/tests/test_samba.py
 
@@ -13,8 +14,10 @@ sambacc writes them to Samba's registry; the VM test asks the real
 container (.github/test-vm/server-accounts-test.sh, check 16b).
 """
 
+import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -157,10 +160,15 @@ class RealSamba(unittest.TestCase):
                                              for line in lines)]
 
     def test_no_names_without_signing_in(self):
+        # Also without the encryption, which turns the anonymous away too.
+        server = Smbd(self.store, {"server smb encrypt": "default"})
+        text = self.anonymous()
+        server.stop()
+        self.assertEqual(self.answers(text), [], text)
+        self.assertNotIn("Domain Name:", text)
         self.smbd()
         text = self.anonymous()
         self.assertEqual(self.answers(text), [], text)
-        self.assertNotIn("Domain Name:", text)
         # Signed in, the own folder, the class and the school folder are there.
         for share in ("paula.beispiel", "7a", "schule"):
             status, out = self.client(share, "ls")
@@ -170,10 +178,67 @@ class RealSamba(unittest.TestCase):
 
     def test_the_questions_would_find_them(self):
         """The same questions to a Samba that answers everybody find the names."""
-        self.smbd({"restrict anonymous": "0"})
+        self.smbd({"restrict anonymous": "0", "server smb encrypt": "default"})
         text = self.anonymous()
         for name in ("paula.beispiel", "konrad.beispiel", "7a", "schule"):
             self.assertIn(name, self.answers(text), text)
+
+    def test_only_encrypted_smb_311(self):
+        server = self.smbd()
+        with open(self.dir + "/Aufsatz.txt", "w") as f:
+            f.write("Streng geheimer Aufsatz")
+        # Signed in and at work: SMB 3.1.1, encrypted and signed.
+        status, out = self.client("7a", f"put {self.dir}/Aufsatz.txt Aufsatz.txt; get Aufsatz.txt {self.dir}/zurueck")
+        self.assertEqual(status, 0, out)
+        with open(self.dir + "/zurueck") as f:
+            self.assertEqual(f.read(), "Streng geheimer Aufsatz")
+        client = subprocess.Popen(["smbclient", "//127.0.0.1/7a", "-s", "/dev/null", "-U",
+                                   f"paula.beispiel%{PASSWORD}"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL)
+        for _ in range(50):
+            sessions = list(json.loads(run("smbstatus", "-s", server.conf, "--json").stdout)["sessions"].values())
+            if [x["username"] for x in sessions] == ["paula.beispiel"]:
+                break
+            time.sleep(0.05)
+        client.communicate(b"")
+        self.assertEqual([s["session_dialect"] for s in sessions], ["SMB3_11"])
+        self.assertEqual([s["encryption"]["degree"] for s in sessions], ["full"], sessions)
+        # Older dialects get nothing.
+        for dialect in ("SMB3_02", "SMB3_00", "SMB2_10", "NT1"):
+            status, out = self.client("7a", "ls", "--option=client min protocol=NT1", "-m", dialect)
+            self.assertNotEqual(status, 0, (dialect, out))
+            self.assertNotIn("Aufsatz", out)
+            self.assertIn("NT_STATUS_", out, dialect)
+
+    def on_the_wire(self):
+        """What the network carries while a client that asks for no encryption writes and reads a file."""
+        with open(self.dir + "/Aufsatz.txt", "w") as f:
+            f.write("Streng geheimer Aufsatz")
+        with socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)) as wire:
+            wire.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 24)
+            wire.bind(("lo", 0))
+            wire.setblocking(False)
+            status, out = self.client("7a", f"put {self.dir}/Aufsatz.txt Aufsatz.txt; get Aufsatz.txt {self.dir}/zurueck",
+                                      "--client-protection=off")
+            self.assertEqual(status, 0, out)
+            data = b""
+            while True:
+                try:
+                    data += wire.recv(1 << 17)
+                except BlockingIOError:
+                    return data
+
+    def test_nothing_readable_on_the_wire(self):
+        server = Smbd(self.store, {"server smb encrypt": "default"})
+        data = self.on_the_wire()
+        server.stop()
+        self.assertIn(b"geheimer Aufsatz", data)   # what the server's option prevents
+        self.smbd()
+        data = self.on_the_wire()
+        self.assertGreater(len(data), 5000)
+        for text in ("geheimer Aufsatz", "Aufsatz.txt"):
+            self.assertNotIn(text.encode(), data)
+            self.assertNotIn(text.encode("utf-16-le"), data)
 
 
 if __name__ == "__main__":

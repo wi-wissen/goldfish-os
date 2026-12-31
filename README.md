@@ -224,7 +224,8 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   project's container (pinned in `server/containers.lock`): the own folder, one folder per
   group (named like the group; unique ignoring case, so of `chor` and `Chor` one
   is `Chor_`) and the folder *Schule*. Port 445 is open only on the school server, while its role
-  is on. Accounts missing from a new import are kept, locked or deleted, as the admin
+  is on. Samba speaks only SMB 3.1.1, encrypted and signed, and names no accounts to
+  anyone who has not signed in. Accounts missing from a new import are kept, locked or deleted, as the admin
   chooses. A first password is one German noun
   ([source](server/words/LICENSE.md)); it works for one sign-in, after which the window
   asks for a new password of at least 8 characters, and only then Samba knows the

@@ -413,7 +413,10 @@ class SambaConfig(Base):
         self.assertTrue(all(s["permissions"] == {"method": "none"} for s in shares.values()))
         self.assertNotIn("password", json.dumps(config["users"]))
         # What it does with a real smbd: test_samba.py.
-        self.assertEqual(config["globals"]["goldfish"]["options"]["restrict anonymous"], "2")
+        options = config["globals"]["goldfish"]["options"]
+        self.assertEqual(options["restrict anonymous"], "2")
+        self.assertEqual([options[k] for k in ("server min protocol", "server smb encrypt", "server signing")],
+                         ["SMB3_11", "required", "mandatory"])
         full = self.store.samba_config(read_only=True)["shares"]
         self.assertTrue(all(s["options"]["read only"] == "yes" and "write list" not in s["options"]
                             for s in full.values()))

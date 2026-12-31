@@ -27,7 +27,8 @@
 #       session is refused entirely
 #   15. "Passwort ändern" in the menu next to the clock: new works, old not
 #   16. permission matrix over SMB (write per folder, no foreign own folder);
-#       without signing in Samba shows no names (16b)
+#       without signing in Samba shows no names (16b); only SMB 3.1.1,
+#       encrypted (16c)
 #   17. five wrong passwords block an account on that device for five
 #       minutes; a reset lifts the block at once; a reset password expires
 #       at midnight
@@ -494,6 +495,25 @@ grep -q 'NT_STATUS_' "$artifacts/s4-16b-anonymous.txt" || fail "rpcclient got no
 grep -i 'beispiel\|muster\|probe\|gf-\|Unix User\|netname:\|Sharename' "$artifacts/s4-16b-anonymous.txt" &&
     fail "Samba shows names without signing in (s4-16b-anonymous.txt)"
 pass "without signing in, Samba's container shows no name of an account, group or share (s4-16b-anonymous.txt)"
+
+log "S4 check 16c: only SMB 3.1.1, encrypted"
+printf 'username = %s\npassword = %s\n' ali.beispiel "$own_ali2" > "$work/smb-auth"
+chmod 600 "$work/smb-auth"
+for dialect in SMB2_10 SMB3_02; do
+    timeout 60 smbclient "//${server_ip}/schule" -A "$work/smb-auth" -m "$dialect" -c ls > "$artifacts/s4-16c-${dialect}.txt" 2>&1 &&
+        fail "Samba speaks ${dialect} (s4-16c-${dialect}.txt)"
+    grep -q NT_STATUS_ "$artifacts/s4-16c-${dialect}.txt" || fail "no answer of Samba to ${dialect} (s4-16c-${dialect}.txt)"
+done
+# Kept open while the container says what it serves.
+{ echo ls; sleep 15; } | timeout 60 smbclient "//${server_ip}/schule" -A "$work/smb-auth" > "$artifacts/s4-16c-open.txt" 2>&1 &
+open_client=$!
+sleep 5
+vm_root server "podman exec goldfish-samba smbstatus --json" > "$artifacts/s4-16c-smbstatus.json" 2> /dev/null || true
+wait "$open_client" || true
+rm -f "$work/smb-auth"
+jq -e '[.sessions[] | select(.username == "ali.beispiel")] | length > 0 and all(.[]; .session_dialect == "SMB3_11" and .encryption.degree == "full")' \
+    "$artifacts/s4-16c-smbstatus.json" > /dev/null || fail "a connection is not SMB 3.1.1 with full encryption (s4-16c-smbstatus.json)"
+pass "Samba refuses SMB 2.1 and 3.0.2; open connections are SMB 3.1.1, fully encrypted (s4-16c-*); the checks of Meine Dateien above and below use the same Samba"
 
 # --- 17. Lock and expiry --------------------------------------------------------------------
 

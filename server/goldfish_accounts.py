@@ -888,7 +888,10 @@ class Store:
             "configs": {"goldfish": {"instance_name": "SCHULSERVER", "shares": sorted(shares),
                                      "globals": ["goldfish"], "permissions": none}},
             "globals": {"goldfish": {"options": {
-                "security": "user", "server min protocol": "SMB2", "load printers": "no", "printing": "bsd",
+                "security": "user",
+                # Only SMB 3.1.1, encrypted and signed: nobody in the network reads files along.
+                "server min protocol": "SMB3_11", "server smb encrypt": "required", "server signing": "mandatory",
+                "load printers": "no", "printing": "bsd",
                 "printcap name": "/dev/null", "disable spoolss": "yes", "map to guest": "Never",
                 "unix password sync": "no", "guest ok": "no", "server string": "Schulserver",
                 # No names of accounts, groups or shares without signing in.
