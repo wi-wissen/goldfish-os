@@ -1266,7 +1266,7 @@ place.**
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
-| `password` | text | the password of the account `admin` and of the boot menu (user `root`); not the example value `change-me` | required |
+| `password` | text | the password of the account `admin` and of the boot menu (user `root`); at least 12 characters, not the example value `change-me` | required |
 
 <!-- example: admin.json -->
 ```json

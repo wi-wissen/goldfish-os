@@ -159,6 +159,9 @@ CASES = [
     # admin.json
     ("admin.json", j('{"version": 1, "password": "change-me"}')),
     ("admin.json", j('{"version": 1, "password": "geheim"}')),
+    ("admin.json", j('{"version": 1, "password": "elf-zeichen"}')),
+    ("admin.json", j('{"version": 1, "password": "zwoelf-stark"}')),
+    ("admin.json", j('{"version": 1, "password": "\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00"}')),
     ("admin.json", j('{"version": 1, "password": 5}')),
     ("admin.json", j('{"version": 1, "password": ""}')),
     ("admin.json", j('{"version": 1}')),

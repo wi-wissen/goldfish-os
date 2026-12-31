@@ -58,7 +58,7 @@ var GoldfishEditor = (function () {
       wifiNote: "With the Wi-Fi password this file holds a password: keep the stick in a safe place.",
       // admin
       adminNote: "This file holds the admin password: keep the stick in a safe place. Without admin.json the installer asks on every device.",
-      admin: "Admin password", adminHint: "Also the password of the boot menu. \"change-me\" is refused.",
+      admin: "Admin password", adminHint: "Also the password of the boot menu. At least 12 characters.",
       wifiPass: "Wi-Fi password", wifiPassHint: "8 to 63 characters. Empty: the installer asks on every device.",
       openWifi: "Open network without password",
       showPasswords: "Show passwords",
@@ -162,7 +162,7 @@ var GoldfishEditor = (function () {
       noWifiNote: "Ohne WLAN: nur Netzwerkkabel.",
       wifiNote: "Mit dem WLAN-Passwort enthält diese Datei ein Passwort: den Stick sicher aufbewahren.",
       adminNote: "Diese Datei enthält das Admin-Passwort: den Stick sicher aufbewahren. Ohne admin.json fragt der Installer auf jedem Gerät.",
-      admin: "Admin-Passwort", adminHint: "Auch das Passwort des Bootmenüs. \"change-me\" wird abgelehnt.",
+      admin: "Admin-Passwort", adminHint: "Auch das Passwort des Bootmenüs. Mindestens 12 Zeichen.",
       wifiPass: "WLAN-Passwort", wifiPassHint: "8 bis 63 Zeichen. Leer: Der Installer fragt auf jedem Gerät.",
       openWifi: "Offenes Netz ohne Passwort",
       showPasswords: "Passwörter anzeigen",

@@ -401,6 +401,7 @@ class SetupWindow(Adw.ApplicationWindow):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
         self.toasts = None
+        self.password_state = None    # printed by --authorize (PASSWORD_STATE)
         self.stack = None
         self.start_page = "stick" if stick and not page else page
         self.stick, self.confirm, self.stick_off = stick, confirm, set(stick_off)
@@ -438,8 +439,9 @@ class SetupWindow(Adw.ApplicationWindow):
         toolbar.set_content(status)
         self.set_content(toolbar)
 
-        def done(returncode):
+        def done(returncode, state):
             if returncode == 0:
+                self.password_state = state
                 self.open()
                 return GLib.SOURCE_REMOVE
             status.set_title(tr("Not authorised", "Nicht berechtigt"))
@@ -453,11 +455,16 @@ class SetupWindow(Adw.ApplicationWindow):
             return GLib.SOURCE_REMOVE
 
         def work():
+            state = None
             try:
-                returncode = subprocess.run(["pkexec", APPLY, "--authorize"], capture_output=True).returncode
+                process = subprocess.run(["pkexec", APPLY, "--authorize"], capture_output=True, text=True)
+                returncode = process.returncode
+                state = json.loads(process.stdout or "null")
             except OSError:
                 returncode = 127
-            GLib.idle_add(done, returncode)
+            except ValueError:
+                pass
+            GLib.idle_add(done, returncode, state if isinstance(state, dict) else None)
         threading.Thread(target=work, daemon=True).start()
 
     # --- Pages -------------------------------------------------------------------
@@ -660,11 +667,19 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(device)
         admin = group(
             title=tr("Admin password", "Admin-Passwort"),
-            description=tr("Also the password of the boot menu (user root). Leave empty to keep the current password.",
-                           "Auch das Passwort des Bootmenüs (Benutzer root). Leer lassen, um das aktuelle "
-                           "Passwort zu behalten."))
+            description=tr("Also the password of the boot menu (user root). At least 12 characters. Leave empty to keep "
+                           "the current password.",
+                           "Auch das Passwort des Bootmenüs (Benutzer root). Mindestens 12 Zeichen. Leer lassen, um "
+                           "das aktuelle Passwort zu behalten."))
         self.admin_password = Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort"))
         self.admin_repeat = Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen"))
+        if self.password_state is not None and self.password_state.get("admin") not in ("long", "server"):
+            # Set before the length was checked: nobody is locked out, only told.
+            short = Adw.ActionRow(title=tr("The admin password may be too short", "Das Admin-Passwort ist vielleicht zu kurz"),
+                                  subtitle=tr("Please set one with at least 12 characters.",
+                                              "Bitte eines mit mindestens 12 Zeichen setzen."), use_markup=False)
+            short.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
+            admin.add(short)
         admin.add(self.admin_password)
         admin.add(self.admin_repeat)
         page.add(admin)

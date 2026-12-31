@@ -12,7 +12,7 @@ optional. Without a file the default applies:
   network.json    the Wi-Fi network and its password (without it: network
                   cable only; without the password the installer asks)
   admin.json      the admin password (without it the installer asks for
-                  it). The installer refuses "change-me".
+                  it). At least 12 characters; the installer refuses "change-me".
   apps.json       "add"/"remove" change the system's app list, or "apps"
                   replaces it (without it: the system's app list)
   desktop.json    Firefox bookmarks, wallpaper (a JPEG or PNG picture next

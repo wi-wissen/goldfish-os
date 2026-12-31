@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/mVzdIkui0xsichQQ5HeJhPfzq+G51zf7pIw86wXVlA=' 'sha256-vNJD1romp8rYxjQAzPc4FX5e/C2Qiw+ZndoDqXtxivc=' 'sha256-Za2vnZY6z5mc2VgpZgWxPnQqzsxoSq8OkH0UO48E790='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Q/CHlGOkkG9Lov1RYFLEXiLxcWXLekfy6nUqRYryUZU=' 'sha256-yVFdGBLpkHXg7M8jLJGoNSE0KCj+z1BbV81WuYdzgoE=' 'sha256-Za2vnZY6z5mc2VgpZgWxPnQqzsxoSq8OkH0UO48E790='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -189,6 +189,7 @@ var GoldfishCore = (function () {
   var VERSION = 1;
   var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server"];
   var EXAMPLE_ADMIN_PASSWORD = "change-me";
+  var ADMIN_PASSWORD_MIN = 12;
   var EXAMPLE_SCHOOL_KEY = "generate-me";
   var ROLES = ["teacher", "pupil"];
   var LOGINS = ["automatic", "screen"];
@@ -734,6 +735,9 @@ var GoldfishCore = (function () {
     if (password === EXAMPLE_ADMIN_PASSWORD) {
       c.add(["password"], '"password" is still the example value "change-me".',
         '"password" ist noch der Beispielwert "change-me".');
+    } else if (password !== null && codePoints(password) < ADMIN_PASSWORD_MIN) {
+      c.add(["password"], '"password" needs at least ' + ADMIN_PASSWORD_MIN + " characters.",
+        '"password" braucht mindestens ' + ADMIN_PASSWORD_MIN + " Zeichen.");
     }
   }
 
@@ -1480,7 +1484,7 @@ var GoldfishEditor = (function () {
       wifiNote: "With the Wi-Fi password this file holds a password: keep the stick in a safe place.",
       // admin
       adminNote: "This file holds the admin password: keep the stick in a safe place. Without admin.json the installer asks on every device.",
-      admin: "Admin password", adminHint: "Also the password of the boot menu. \"change-me\" is refused.",
+      admin: "Admin password", adminHint: "Also the password of the boot menu. At least 12 characters.",
       wifiPass: "Wi-Fi password", wifiPassHint: "8 to 63 characters. Empty: the installer asks on every device.",
       openWifi: "Open network without password",
       showPasswords: "Show passwords",
@@ -1584,7 +1588,7 @@ var GoldfishEditor = (function () {
       noWifiNote: "Ohne WLAN: nur Netzwerkkabel.",
       wifiNote: "Mit dem WLAN-Passwort enthält diese Datei ein Passwort: den Stick sicher aufbewahren.",
       adminNote: "Diese Datei enthält das Admin-Passwort: den Stick sicher aufbewahren. Ohne admin.json fragt der Installer auf jedem Gerät.",
-      admin: "Admin-Passwort", adminHint: "Auch das Passwort des Bootmenüs. \"change-me\" wird abgelehnt.",
+      admin: "Admin-Passwort", adminHint: "Auch das Passwort des Bootmenüs. Mindestens 12 Zeichen.",
       wifiPass: "WLAN-Passwort", wifiPassHint: "8 bis 63 Zeichen. Leer: Der Installer fragt auf jedem Gerät.",
       openWifi: "Offenes Netz ohne Passwort",
       showPasswords: "Passwörter anzeigen",

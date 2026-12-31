@@ -10,6 +10,7 @@ var GoldfishCore = (function () {
   var VERSION = 1;
   var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server"];
   var EXAMPLE_ADMIN_PASSWORD = "change-me";
+  var ADMIN_PASSWORD_MIN = 12;
   var EXAMPLE_SCHOOL_KEY = "generate-me";
   var ROLES = ["teacher", "pupil"];
   var LOGINS = ["automatic", "screen"];
@@ -555,6 +556,9 @@ var GoldfishCore = (function () {
     if (password === EXAMPLE_ADMIN_PASSWORD) {
       c.add(["password"], '"password" is still the example value "change-me".',
         '"password" ist noch der Beispielwert "change-me".');
+    } else if (password !== null && codePoints(password) < ADMIN_PASSWORD_MIN) {
+      c.add(["password"], '"password" needs at least ' + ADMIN_PASSWORD_MIN + " characters.",
+        '"password" braucht mindestens ' + ADMIN_PASSWORD_MIN + " Zeichen.");
     }
   }
 

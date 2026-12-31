@@ -163,7 +163,7 @@ GOOD_STICK = {
     "classroom.json": json.dumps({"version": 1, "private_key": test_key().replace("\n", "\r\n")}, indent=2),
     "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "password": "pass #word", "hidden": true}}'
                     .encode("utf-16"),
-    "admin.json": '{"version": 1, "password": "Geheim 123"}',
+    "admin.json": '{"version": 1, "password": "Geheim 123 lang"}',
     "apps.json.txt": '{"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}',
     "Desktop.JSON": '{"version": 1, "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}],'
                     ' "wallpaper": "wallpaper.jpg", "pointer": {"touchpad_speed": 0.3}}',
@@ -191,6 +191,8 @@ BAD_FILES = {
                                  "network.json", 2, ""),
     "the example password": ({"admin.json": '{"version": 1, "password": "change-me"}'},
                              "admin.json", 1, "example"),
+    "an admin password of 11 characters": ({"admin.json": '{"version": 1,\n"password": "elf-zeichen"}'},
+                                           "admin.json", 2, "12 characters"),
     "admin.json without password": ({"admin.json": '{"version": 1}'}, "admin.json", 1, "password"),
     "secrets.json key in admin.json": ({"admin.json": '{"version": 1,\n"admin_password": "x"}'},
                                        "admin.json", (1, 2), ""),
@@ -309,7 +311,7 @@ def test_config():
         os.remove(os.path.join(target, "admin.json"))
         code, out = run_config("check-final", target)
         check(code == 1 and "admin.json" in out, "config: check-final refuses a package without admin.json")
-        run_config("set", target, "admin", "password", stdin="Typed in 1")
+        run_config("set", target, "admin", "password", stdin="Typed in 12345")
         run_config("set", target, "network", "wifi.password", stdin="typed wifi")
         check(run_config("check-final", target)[0] == 0 and
               run_config("get", target, "network", "wifi.password")[1] == "typed wifi" and
@@ -346,12 +348,12 @@ def test_config():
 
     # Version 1 settings (old stick, device.env of an installed device).
     package = config.package_from_env({"ROOM": "r101", "NUMBER": "07", "WIFI_SSID": "Schule", "WIFI_HIDDEN": "yes",
-                                       "ADMIN_PASSWORD": "Geheim123", "WIFI_PASSWORD": "",
+                                       "ADMIN_PASSWORD": "Geheim123-lang", "WIFI_PASSWORD": "",
                                        "BOOKMARKS": "LernSax|https://www.lernsax.de; Plan|https://example.org/plan"},
                                       "wallpaper.jpg")
     check(package["device"] == {"version": 1, "room": "r101", "number": "07"} and
           package["network"]["wifi"] == {"ssid": "Schule", "hidden": True, "password": ""} and
-          package["admin"] == {"version": 1, "password": "Geheim123"} and
+          package["admin"] == {"version": 1, "password": "Geheim123-lang"} and
           [b["title"] for b in package["desktop"]["bookmarks"]] == ["LernSax", "Plan"] and
           package["desktop"]["wallpaper"] == "wallpaper.jpg",
           "config: version 1 settings convert to device, network (with the Wi-Fi password), admin and desktop")

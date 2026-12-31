@@ -19,7 +19,9 @@ and README.md, "The configuration package"). Run as root.
     goldfish-apply-setup --authorize     does nothing; Device setup runs it
                                          with pkexec when the shared account
                                          opens it, so that the admin password
-                                         is asked for before anything is shown
+                                         is asked for before anything is shown.
+                                         Prints as JSON what is known of the
+                                         admin password's length (PASSWORD_STATE)
     goldfish-apply-setup -               Device setup's changes: a partial
                                          package as one JSON object on stdin,
                                          {"device": {...}, "network": {...},
@@ -192,6 +194,11 @@ SERVER_ADMIN = "/usr/libexec/goldfish-server/goldfish-server-admin"
 SERVER_COMMANDS = ("distribute", "updates", "change", "cache", "backup", "restore")
 # The roles of this device (school server, cache), world-readable.
 SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
+# What is known of the length of a password: {"admin": "long" (at least
+# ADMIN_PASSWORD_MIN characters), "short" or "server" (a hash of the school
+# server)}. No entry: set before the length was checked. Root only: a hint for
+# Device setup, nothing depends on it.
+PASSWORD_STATE = "/var/lib/goldfish/password-state.json"
 
 
 class SetupError(Exception):
@@ -312,6 +319,23 @@ def role_only(stick_device):
     return device
 
 
+def password_state():
+    try:
+        with open(PASSWORD_STATE, encoding="utf-8") as f:
+            state = json.load(f)
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note_password(user, password):
+    """Keep what the hint in Device setup needs of USER's new password
+    (None: a school server's hash)."""
+    known = "server" if password is None else \
+        "long" if len(password) >= config.ADMIN_PASSWORD_MIN else "short"
+    config.write_file(PASSWORD_STATE, dict(password_state(), **{user: known}), 0o600)
+
+
 def set_admin(password, password_hash=None):
     """The admin account with PASSWORD, or with PASSWORD_HASH (a school
     server's hash, chpasswd -e); both go on stdin."""
@@ -323,9 +347,11 @@ def set_admin(password, password_hash=None):
         run("usermod", "--append", "--groups", "wheel", ADMIN_USER)
     if password:
         run("chpasswd", stdin=f"{ADMIN_USER}:{password}\n")
+        note_password(ADMIN_USER, password)
         print(f"Password of {ADMIN_USER} set.")
     elif password_hash:
         run("chpasswd", "--encrypted", stdin=f"{ADMIN_USER}:{password_hash}\n")
+        note_password(ADMIN_USER, None)
         print(f"Password of {ADMIN_USER} set (the school server's hash).")
 
 
@@ -994,9 +1020,15 @@ def main(args):
         elif args == ["--printers"]:
             return sync_printers()
         elif len(args) == 2 and args[0] == "--setup":
+            # The installer has checked the files. An older stick lets a
+            # shorter admin password pass; the disk is written already, so the
+            # device takes it, and Device setup asks for a longer one.
+            config.ADMIN_PASSWORD_MIN, minimum = 1, config.ADMIN_PASSWORD_MIN
             setup_dir = open_setup_dir(args[1])
             try:
-                apply(read_setup_dir(setup_dir), setup_dir, first_boot=True)
+                package = read_setup_dir(setup_dir)
+                config.ADMIN_PASSWORD_MIN = minimum
+                apply(package, setup_dir, first_boot=True)
             finally:
                 if setup_dir != args[1]:
                     shutil.rmtree(setup_dir, ignore_errors=True)
@@ -1031,6 +1063,7 @@ def main(args):
                 raise SetupError(f"cannot reset {', '.join(unknown)} (only {', '.join(RESETTABLE)})")
             apply({}, CONFIG_DIR, reset=args[1:])
         elif args == ["--authorize"]:
+            print(json.dumps(password_state()))
             return 0
         elif len(args) >= 2 and args[0] == "--server":
             if not os.path.exists(SERVER_ADMIN):

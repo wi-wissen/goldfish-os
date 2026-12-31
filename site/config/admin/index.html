@@ -143,7 +143,7 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="admin.json">
-          <div><dt><code>password</code> <span class="type">text</span></dt><dd>Password of the account <code>admin</code> and of the boot menu (user <code>root</code>). The example value <code>change-me</code> is refused. <span class="default">Default: required</span></dd></div>
+          <div><dt><code>password</code> <span class="type">text</span></dt><dd>Password of the account <code>admin</code> and of the boot menu (user <code>root</code>). At least 12 characters. The example value <code>change-me</code> is refused. <span class="default">Default: required</span></dd></div>
         </dl>
       </div>
     </section>
@@ -177,6 +177,14 @@
   &quot;password&quot;: &quot;change-me&quot;
 }</pre>
             <p class="message"><b>The message:</b> <samp>admin.json, line 3: &quot;password&quot; is still the example value &quot;change-me&quot;.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>A password that is too short</h3>
+            <pre class="code" data-mistake="admin.json">{
+  &quot;version&quot;: 1,
+  &quot;password&quot;: &quot;school-2026&quot;
+}</pre>
+            <p class="message"><b>The message:</b> <samp>admin.json, line 3: &quot;password&quot; needs at least 12 characters.</samp></p>
           </div>
           <div class="mistake card">
             <h3>The key of an older example</h3>

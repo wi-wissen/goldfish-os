@@ -384,7 +384,11 @@ ask_missing_secrets() {
         add_setting network wifi.password "$password"
     fi
     if ! cfg has admin password; then
-        admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
+        while true; do
+            admin=$(ask_secret "$(t "Password for the account admin (at least 12 characters)" "Passwort für das Konto admin (mindestens 12 Zeichen)")" no)
+            [ "${#admin}" -lt 12 ] || break
+            say "$(t "The admin password needs at least 12 characters." "Das Admin-Passwort braucht mindestens 12 Zeichen.")"
+        done
         add_setting admin password "$admin"
     fi
     log "passwords entered on the screen (not on the stick)"

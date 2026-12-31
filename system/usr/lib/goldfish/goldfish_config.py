@@ -115,6 +115,10 @@ ACCOUNT_NAME = re.compile(r"^[^\s:,&\x00-\x1f\x7f-\x9f](?:[^:,&\x00-\x1f\x7f-\x9
 LOCALE_CONF = "/etc/locale.conf"
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
+# The shortest password a device takes for its administration. Too many wrong
+# entries lock nobody out (a pupil could lock out the school that way), so the
+# length has to do it.
+ADMIN_PASSWORD_MIN = 12
 # The placeholder of the example classroom.json: every school makes its own key.
 EXAMPLE_SCHOOL_KEY = "generate-me"
 
@@ -461,6 +465,9 @@ def check_admin(c, obj):
     if password == EXAMPLE_ADMIN_PASSWORD:
         c.add(("password",), "\"password\" is still the example value \"change-me\".",
               "\"password\" ist noch der Beispielwert \"change-me\".")
+    elif password is not None and len(password) < ADMIN_PASSWORD_MIN:
+        c.add(("password",), f"\"password\" needs at least {ADMIN_PASSWORD_MIN} characters.",
+              f"\"password\" braucht mindestens {ADMIN_PASSWORD_MIN} Zeichen.")
 
 
 def stored_network(network):

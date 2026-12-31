@@ -243,7 +243,7 @@ T["admin"] = {
         ],
         "without": "The installer asks for the admin password on every device.",
         "keys": [
-            ("password", "text", "Password of the account <code>admin</code> and of the boot menu (user <code>root</code>). The example value <code>change-me</code> is refused.", "required"),
+            ("password", "text", "Password of the account <code>admin</code> and of the boot menu (user <code>root</code>). At least 12 characters. The example value <code>change-me</code> is refused.", "required"),
         ],
     },
     "de": {
@@ -255,13 +255,15 @@ T["admin"] = {
         ],
         "without": "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.",
         "keys": [
-            ("password", "Text", "Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>). Der Beispielwert <code>change-me</code> wird abgelehnt.", "Pflicht"),
+            ("password", "Text", "Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>). Mindestens 12 Zeichen. Der Beispielwert <code>change-me</code> wird abgelehnt.", "Pflicht"),
         ],
     },
     "minimal": '{\n  "version": 1,\n  "password": "Choose-a-good-one-42"\n}\n',
     "mistakes": [
         ({"en": "The example password left in", "de": "Das Beispielpasswort nicht geändert"},
          '{\n  "version": 1,\n  "password": "change-me"\n}\n'),
+        ({"en": "A password that is too short", "de": "Ein zu kurzes Passwort"},
+         '{\n  "version": 1,\n  "password": "school-2026"\n}\n'),
         ({"en": "The key of an older example", "de": "Der Schlüssel eines älteren Beispiels"},
          '{\n  "version": 1,\n  "admin_password": "Choose-a-good-one-42"\n}\n'),
     ],
