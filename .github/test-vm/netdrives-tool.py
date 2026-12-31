@@ -167,6 +167,11 @@ def qmp_click(path, x, y, press=True, wheel=0, button="left"):
         reader = conn.makefile("r")
         json.loads(reader.readline())  # greeting
         send(conn, "qmp_capabilities")
+        # From a pixel beside it: the VM's kernel does not report a position that
+        # has not changed, and after a sign-out the new session's screen would
+        # not know that the pointer is still where the last click was.
+        events(abs_("x", x - 3 if x > 3 else x + 3, 1920), abs_("y", y, 1080))
+        time.sleep(0.1)
         events(abs_("x", x, 1920), abs_("y", y, 1080))
         time.sleep(0.5)
         # Not "button": btn() below reads that name for the click.
