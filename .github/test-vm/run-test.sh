@@ -3410,6 +3410,9 @@ wait_printers "$since" "rooms.json again" > /dev/null
 pass "check 27: a printer that nobody released appears neither in Avahi nor in CUPS' list, while Goldfish-A prints; with \"only_released_printers\" and an empty list there is no network printer; without it a new one is found; the classroom management is found all the time"
 
 log "check 27: a room not in the list gets \"default_printers\""
+# Avahi has just restarted: until it knows the printer's name again.
+vm_ssh "for _ in \$(seq 15); do getent hosts goldfish-test-b.local && exit 0; sleep 2; done; exit 1" ||
+    fail "goldfish-test-b.local does not resolve any more after Avahi's restart"
 since=$(vm_ssh date +%s)
 apply_json '{"device": {"version": 1, "room": "lab", "number": "02"}}'
 wait_printers "$since" "room lab" > "$artifacts/printers-room-lab.log"
