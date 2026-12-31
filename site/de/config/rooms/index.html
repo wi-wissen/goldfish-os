@@ -170,6 +170,7 @@
           <div><dt><code>printers[].description</code> <span class="type">Text</span></dt><dd>Name in den Druckdialogen. <span class="default">Voreinstellung: der Name der Warteschlange</span></dd></div>
           <div><dt><code>printers[].location</code> <span class="type">Text</span></dt><dd>Standort in den Druckdialogen. <span class="default">Voreinstellung: leer</span></dd></div>
           <div><dt><code>default_printers</code> <span class="type">Liste von Druckernamen</span></dt><dd>Die Drucker eines Geräts, dessen Raum nicht in <code>rooms</code> steht. <span class="default">Voreinstellung: kein Drucker</span></dd></div>
+          <div><dt><code>only_released_printers</code> <span class="type">true oder false</span></dt><dd><code>true</code>: Nur die Drucker dieser Datei gelten, auch wenn sie noch keinen nennt. Dann erscheint kein Drucker aus dem Netz, auch nicht in Druckdialogen. So bleibt ein Laptop außen vor, der sich als Drucker ausgibt. Dasselbe bewirkt der Schalter <em>Nur freigegebene Drucker</em> auf der Seite <em>Räume</em> in der Geräte-Einrichtung des Schulservers. Dort lassen sich Drucker auch suchen und Räumen zuordnen. <span class="default">Voreinstellung: <code>false</code></span></dd></div>
         </dl>
         <p class="note">Weitere Schlüssel in einem Raum werden ignoriert, damit spätere Versionen einem Raum etwas hinzufügen können.</p>
       </div>

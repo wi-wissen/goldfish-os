@@ -1,0 +1,21 @@
+# While automatic printer discovery is off (rooms.json lists printers, or says
+# that only released printers are used), printers in the network do not appear
+# in print dialogs either: see goldfish-printer-filter. In place before Avahi
+# listens to the network.
+[Unit]
+Description=Ignore printers that announce themselves in the network
+ConditionPathExists=/var/lib/goldfish/printer-discovery-off
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service
+Before=avahi-daemon.service network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/goldfish/goldfish-printer-filter on
+ExecStop=/usr/libexec/goldfish/goldfish-printer-filter off
+
+[Install]
+WantedBy=multi-user.target

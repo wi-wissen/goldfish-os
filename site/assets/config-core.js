@@ -844,7 +844,8 @@ var GoldfishCore = (function () {
   }
 
   function checkRooms(c, obj) {
-    c.keys([], obj, ["version", "rooms", "printers", "default_printers"]);
+    c.keys([], obj, ["version", "rooms", "printers", "default_printers", "only_released_printers"]);
+    if (obj.has("only_released_printers")) c.isType(["only_released_printers"], obj.get("only_released_printers"), "bool");
     var names = [];
     if (obj.has("printers") && c.isType(["printers"], obj.get("printers"), "list")) {
       obj.get("printers").forEach(function (printer, index) {

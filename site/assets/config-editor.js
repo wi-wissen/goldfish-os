@@ -103,6 +103,8 @@ var GoldfishEditor = (function () {
       dailyRestart: "Restart for a new day", dailySchool: "As the school says (desktop.json, off without it)", dailyOn: "On", dailyOff: "Off",
       accountName: "Name of the shared account", accountNameHint: "Shown on the login screen, for example School or Library. Empty: Guest, in the language of the system.",
       schoolDaily: "Restart devices for a new day",
+      onlyReleased: "Only released printers",
+      onlyReleasedHint: "Only the printers of this file are used, also while it lists none. Without a printer and without this, every printer in the network appears.",
       keepFiles: "Keep files after signing out", keepFilesSchool: "Keep files after signing out on all devices",
       keepFilesHint: "Files saved only on the device, for a few days. Without browser data and hidden files. In the account admin they are in the folder Kept files.",
       keep_session_mb: "Megabytes per session", keep_session_mbHint: "If it is more, nothing of this session is kept. Without a value: 500.",
@@ -200,6 +202,8 @@ var GoldfishEditor = (function () {
       dailyRestart: "Für einen neuen Tag neu starten", dailySchool: "Wie die Schule vorgibt (desktop.json, sonst aus)", dailyOn: "Ein", dailyOff: "Aus",
       accountName: "Name des gemeinsamen Kontos", accountNameHint: "Steht auf dem Anmeldebildschirm, zum Beispiel Schule oder Bibliothek. Leer: Gast, in der Sprache des Systems.",
       schoolDaily: "Geräte für einen neuen Tag neu starten",
+      onlyReleased: "Nur freigegebene Drucker",
+      onlyReleasedHint: "Nur die Drucker dieser Datei gelten, auch wenn sie noch keinen nennt. Ohne Drucker und ohne diese Einstellung erscheint jeder Drucker im Netz.",
       keepFiles: "Dateien nach dem Abmelden aufheben", keepFilesSchool: "Dateien nach dem Abmelden auf allen Geräten aufheben",
       keepFilesHint: "Nur auf dem Gerät gespeicherte Dateien, für ein paar Tage. Ohne Browserdaten und versteckte Dateien. Im Konto admin liegen sie im Ordner „Aufgehobene Dateien“.",
       keep_session_mb: "Megabyte je Sitzung", keep_session_mbHint: "Ist es mehr, wird von dieser Sitzung nichts aufgehoben. Ohne Angabe: 500.",
@@ -261,7 +265,7 @@ var GoldfishEditor = (function () {
     apps: ["version", "apps", "add", "remove"],
     desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "keep_files", "account_name"], pointer: ["touchpad_speed", "mouse_speed"],
     appearance: ["style", "accent", "wallpaper"], keep_files: ["keep", "session_mb", "days", "disk_percent"],
-    rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
+    rooms: ["version", "rooms", "printers", "default_printers", "only_released_printers"], room: ["name", "printers"],
     service: ["name", "domain", "drives"], drive: ["name", "url", "personal"], netdrives: ["version", "services"]
   };
 
@@ -808,7 +812,13 @@ var GoldfishEditor = (function () {
       }
 
       return [el("p", { cls: "ge-note", text: t("roomsNote") }),
-        el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) })].concat(parts);
+        el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) }),
+        check(t("onlyReleased"), m.get("only_released_printers") === true, function (on) {
+          if (on) C.put(m, "only_released_printers", true, ORDER.rooms);
+          else m.delete("only_released_printers");
+          changed(topic);
+        }),
+        el("p", { cls: "ge-note", text: t("onlyReleasedHint") })].concat(parts);
     };
 
     FORMS.netdrives = function (topic, m) {

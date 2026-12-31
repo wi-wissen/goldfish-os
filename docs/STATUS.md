@@ -35,6 +35,11 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   default). Proven in a container (`.github/test-reset/container-test.sh`, run it
   after every change to the reset); the VM test `reset-only.sh` (SELinux, GDM, Firefox and
   the Flatpak apps on the layer) has not run yet.
+- *Nur freigegebene Drucker* (`only_released_printers` in `rooms.json`, off by default;
+  switch, search and rooms on the school server's page *Räume*, 31 December 2026): network
+  printers that nobody released are kept out of Avahi and so out of print dialogs. Proven
+  with two containers (`.github/test-printers/container-test.sh`), without IPv6; the VM
+  test (check 27, SELinux) has not run yet, and no real printer was searched for.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels

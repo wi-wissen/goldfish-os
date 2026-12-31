@@ -578,11 +578,14 @@ def check_rooms(c, obj):
     {"version": 1,
      "rooms": [{"name": "r204", "printers": ["Room-204"]}, ...],
      "printers": [{"name", "uri", "description", "location"}, ...],
-     "default_printers": [...]}
+     "default_printers": [...],
+     "only_released_printers": true}
 
     Every key is optional. A room object may carry keys this image does not
     know (later versions add to rooms); they are ignored, not refused."""
-    c.keys((), obj, ("version", "rooms", "printers", "default_printers"))
+    c.keys((), obj, ("version", "rooms", "printers", "default_printers", "only_released_printers"))
+    if "only_released_printers" in obj:
+        c.is_type(("only_released_printers",), obj["only_released_printers"], bool)
     names = []
     if "printers" in obj and c.is_type(("printers",), obj["printers"], list):
         for index, printer in enumerate(obj["printers"]):
@@ -1215,10 +1218,11 @@ def room_names(rooms):
 
 
 def printers_from_rooms(rooms):
-    """True if rooms.json lists printers: then the device uses only those
-    of its room (none in a room without printers) and automatic discovery
-    (cups-browsed) is off. A rooms.json with rooms only leaves discovery on."""
-    return bool(rooms and rooms.get("printers"))
+    """True if rooms.json lists printers, or says "only_released_printers":
+    then the device uses only those of its room (none in a room without
+    printers; none at all while the list is empty) and automatic discovery
+    is off. A rooms.json with rooms only leaves discovery on."""
+    return bool(rooms and (rooms.get("printers") or rooms.get("only_released_printers") is True))
 
 
 def printers_for_room(rooms, room):

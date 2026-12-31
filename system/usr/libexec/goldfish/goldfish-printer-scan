@@ -1,0 +1,231 @@
+#!/usr/bin/python3
+"""Looks for printers in the network and prints them as JSON (Device setup of
+the school server, page Rooms: which printers to release). Run as root by
+goldfish-apply-setup --find-printers.
+
+    [{"title": "Kyocera M5526", "uri": "ipp://192.168.10.25/ipp/print",
+      "address": "192.168.10.25", "model": "ECOSYS M5526", "location": "R 204"}]
+
+It asks for driverless printers (IPP Everywhere, AirPrint) with DNS-SD over
+IPv4 itself instead of asking Avahi: where only released printers are used,
+goldfish-printer-filter keeps the answers from Avahi. A packet socket sees
+them before the filter; the queries come from a port of their own, and the
+printers answer to it (RFC 6762, 6.7).
+
+What the network says is not trusted: names are only shown, and the address
+is the one of the printer's record (the printers are released by address,
+because every device in the network can answer for a .local name).
+"""
+
+import fcntl
+import ipaddress
+import json
+import re
+import socket
+import struct
+import sys
+import time
+
+SECONDS = 4
+GROUP = ("224.0.0.251", 5353)
+SERVICES = ("_ipps._tcp.local", "_ipp._tcp.local")
+A, PTR, TXT, SRV = 1, 12, 16, 33
+MAX_PRINTERS = 200
+SIOCGIFADDR, ETH_P_IP = 0x8915, 0x0800
+
+
+# --- DNS messages ---------------------------------------------------------------------
+
+def encode_name(labels):
+    return b"".join(bytes([len(label)]) + label for label in labels) + b"\0"
+
+
+def query(labels, kind):
+    return struct.pack("!6H", 0, 0, 1, 0, 0, 0) + encode_name(labels) + struct.pack("!2H", kind, 1)
+
+
+def read_name(data, pos):
+    """(labels, position after the name). Raises ValueError."""
+    labels, after, jumps = [], None, 0
+    while True:
+        length = data[pos]
+        if length >= 0xC0:
+            jumps += 1
+            if jumps > 20:
+                raise ValueError("a loop in a name")
+            after = pos + 2 if after is None else after
+            pos = (length & 0x3F) << 8 | data[pos + 1]
+            continue
+        if length > 63 or len(labels) > 30:
+            raise ValueError("a wrong name")
+        if length == 0:
+            return tuple(labels), pos + 1 if after is None else after
+        labels.append(bytes(data[pos + 1:pos + 1 + length]))
+        pos += 1 + length
+
+
+def key(labels):
+    return tuple(label.lower() for label in labels)
+
+
+def records(data):
+    """(name, type, value) of the records of a response; the value of a PTR
+    is a name, of SRV (port, name), of TXT {key: text}, of A an address."""
+    _id, flags, questions, *counts = struct.unpack_from("!6H", data)
+    if not flags & 0x8000:
+        return
+    pos = 12
+    for _ in range(questions):
+        pos = read_name(data, pos)[1] + 4
+    for _ in range(min(sum(counts), 500)):
+        name, pos = read_name(data, pos)
+        kind, _class, _ttl, length = struct.unpack_from("!HHIH", data, pos)
+        pos += 10
+        rdata = data[pos:pos + length]
+        if len(rdata) < length:
+            return
+        if kind == PTR:
+            yield name, kind, read_name(data, pos)[0]
+        elif kind == SRV:
+            yield name, kind, (struct.unpack_from("!3H", rdata)[2], read_name(data, pos + 6)[0])
+        elif kind == A and length == 4:
+            yield name, kind, socket.inet_ntoa(rdata)
+        elif kind == TXT:
+            values, at = {}, 0
+            while at < length:
+                entry = rdata[at + 1:at + 1 + rdata[at]]
+                at += 1 + rdata[at]
+                field, _, value = entry.partition(b"=")
+                values.setdefault(field.decode("ascii", "replace").lower(), value.decode("utf-8", "replace"))
+            yield name, kind, values
+        pos += length
+
+
+# --- What was found -------------------------------------------------------------------
+
+class Found:
+    def __init__(self):
+        self.instances = {}     # key -> (labels, service)
+        self.services, self.texts, self.hosts = {}, {}, {}
+
+    def add(self, data):
+        try:
+            for name, kind, value in records(data):
+                name_key = key(name)
+                if kind == PTR and len(self.instances) < MAX_PRINTERS:
+                    for service in SERVICES:
+                        if name_key == key(service.encode().split(b".")) and len(value) == 4:
+                            self.instances[key(value)] = (value, service)
+                elif kind == SRV:
+                    self.services[name_key] = value
+                elif kind == TXT:
+                    self.texts[name_key] = value
+                elif kind == A:
+                    self.hosts[name_key] = value
+        except (ValueError, IndexError, struct.error):
+            pass
+
+    def questions(self):
+        """What is still missing, as (labels, type)."""
+        for name_key, (labels, _service) in self.instances.items():
+            if name_key not in self.services:
+                yield labels, SRV
+            elif key(self.services[name_key][1]) not in self.hosts:
+                yield self.services[name_key][1], A
+            if name_key not in self.texts:
+                yield labels, TXT
+
+    def printers(self):
+        """One entry per printer: many announce ipps and ipp."""
+        result = {}
+        for name_key, (labels, service) in sorted(self.instances.items(), key=lambda i: SERVICES.index(i[1][1])):
+            port, host = self.services.get(name_key, (0, ()))
+            address = self.hosts.get(key(host))
+            text = self.texts.get(name_key, {})
+            path = text.get("rp", "").strip("/") or "ipp/print"
+            if not port or not address or not usable(address) or not re.fullmatch(r"[A-Za-z0-9._~/%-]{1,200}", path):
+                continue
+            scheme = service.split(".")[0].strip("_")
+            place = address if port == 631 else f"{address}:{port}"
+            title = shown(labels[0].decode("utf-8", "replace"))
+            entry = {"title": title or address, "uri": f"{scheme}://{place}/{path}", "address": address,
+                     "model": shown(text.get("ty", "")), "location": shown(text.get("note", ""))}
+            result.setdefault((address, path, key(labels[:1])), entry)
+        return sorted(result.values(), key=lambda p: (p["title"].lower(), p["address"]))
+
+
+def usable(address):
+    address = ipaddress.ip_address(address)
+    return not (address.is_loopback or address.is_multicast or address.is_unspecified or address.is_reserved)
+
+
+def shown(text):
+    """A text of the network for the screen: one line, not endless."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())[:80]
+
+
+# --- The network ----------------------------------------------------------------------
+
+def interfaces():
+    """The IPv4 addresses of the network interfaces, without loopback."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        for _index, name in socket.if_nameindex():
+            try:
+                reply = fcntl.ioctl(probe, SIOCGIFADDR, struct.pack("256s", name.encode()[:15]))
+            except OSError:
+                continue
+            address = socket.inet_ntoa(reply[20:24])
+            if not address.startswith("127."):
+                yield address
+
+
+def udp_from_mdns(packet):
+    """The payload of an IPv4 packet with UDP from port 5353, or None."""
+    if len(packet) < 28 or packet[0] >> 4 != 4 or packet[9] != socket.IPPROTO_UDP:
+        return None
+    if struct.unpack_from("!H", packet, 6)[0] & 0x3FFF:
+        return None     # a fragment
+    start = (packet[0] & 0xF) * 4
+    if len(packet) < start + 8 or struct.unpack_from("!H", packet, start)[0] != 5353:
+        return None
+    return packet[start + 8:]
+
+
+def scan(seconds=SECONDS):
+    found = Found()
+    listener = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(ETH_P_IP))
+    senders = []
+    for address in interfaces():
+        sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(address))
+        sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+        sender.bind((address, 0))
+        senders.append(sender)
+
+    def ask(questions):
+        for labels, kind in questions:
+            for sender in senders:
+                try:
+                    sender.sendto(query(labels, kind), GROUP)
+                except OSError:
+                    pass    # the interface went away
+
+    start = time.monotonic()
+    rounds = [0, 0.5, 1.5, 2.5]
+    while (passed := time.monotonic() - start) < seconds:
+        if rounds and passed >= rounds[0]:
+            rounds.pop(0)
+            ask([(service.encode().split(b"."), PTR) for service in SERVICES] + list(found.questions()))
+        listener.settimeout(max(0.01, min([seconds, *rounds]) - passed))
+        try:
+            data = udp_from_mdns(listener.recv(65535))
+        except TimeoutError:
+            continue
+        if data:
+            found.add(data)
+    return found.printers()
+
+
+if __name__ == "__main__":
+    json.dump(scan(), sys.stdout, ensure_ascii=False)
+    print()

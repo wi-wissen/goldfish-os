@@ -37,6 +37,9 @@ and README.md, "The configuration package"). Run as root.
     goldfish-apply-setup --printers      sets up the printers of rooms.json
                                          for this device's room
                                          (goldfish-printers.service)
+    goldfish-apply-setup --find-printers prints the printers found in the
+                                         network as JSON (goldfish-printer-scan;
+                                         Device setup of the school server)
     goldfish-apply-setup --firefox-policy-only
     goldfish-apply-setup --pair-server ADDRESS FINGERPRINT
                                          "Mit Server verbinden" in Device
@@ -95,8 +98,10 @@ state after --reset, or when the installer's package has no such file):
                     Default: the image's defaults, layout "taskbar".
     rooms.json      stored; goldfish-printers.service sets up the printers of
                     the device's room (or "default_printers"); while it
-                    lists printers, automatic discovery (cups-browsed) stays
-                    off. Default, or rooms only: automatic discovery.
+                    lists printers, or says "only_released_printers",
+                    automatic discovery stays off (cups-browsed, and what
+                    print dialogs find themselves: goldfish-printer-filter).
+                    Default, or rooms only: automatic discovery.
     netdrives.json  stored world-readable for the network drive tool.
                     Default: none.
     classroom.json  the school key of the classroom management; stored
@@ -166,12 +171,14 @@ GRUB_USER_CFG = "/boot/grub2/user.cfg"
 # 10000 by default). More rounds make guessing the password from the hash
 # slower; GRUB needs about two seconds to check it on a slow computer.
 GRUB_PBKDF2_ROUNDS = 200000
+PRINTER_SCAN = "/usr/libexec/goldfish/goldfish-printer-scan"
 PRINTERS_STATE = "/var/lib/goldfish/printers-state.json"
 # GDM reads /run/gdm/custom.conf after /etc/gdm/custom.conf (its runtime
 # configuration; its values win), written with GDM's own tool.
 GDM_RUNTIME_CONFIG = "/usr/libexec/gdm-runtime-config"
-# Present while rooms.json lists printers: cups-browsed does not start
-# (ConditionPathExists in cups-browsed.service.d/50-goldfish.conf).
+# Present while rooms.json lists printers or says "only_released_printers":
+# cups-browsed does not start (ConditionPathExists in
+# cups-browsed.service.d/50-goldfish.conf), goldfish-printer-filter does.
 DISCOVERY_OFF = "/var/lib/goldfish/printer-discovery-off"
 # The topics "Reset to default" can set back (the others have no default
 # without a file: the device name, the admin password, the Wi-Fi).
@@ -640,16 +647,34 @@ def save_printers_state(names):
 
 
 def set_printer_discovery(rooms):
-    """Automatic discovery (cups-browsed) is off while rooms.json lists
-    printers and on otherwise. Returns True if it is off."""
+    """Automatic discovery is off while rooms.json lists printers or says
+    "only_released_printers", and on otherwise. Returns True if it is off."""
     off = config.printers_from_rooms(rooms)
     if off:
         os.makedirs(os.path.dirname(DISCOVERY_OFF), exist_ok=True)
         with open(DISCOVERY_OFF, "w", encoding="utf-8") as f:
-            f.write("rooms.json lists printers: automatic printer discovery is off.\n")
+            f.write("rooms.json says which printers are used: automatic printer discovery is off.\n")
     elif os.path.exists(DISCOVERY_OFF):
         os.remove(DISCOVERY_OFF)
     return off
+
+
+def printer_filter(on):
+    """Starts or stops goldfish-printer-filter.service."""
+    def systemctl(*command):
+        return subprocess.run(["systemctl", *command], capture_output=True, text=True)
+
+    unit = "goldfish-printer-filter.service"
+    running = systemctl("is-active", "--quiet", unit).returncode == 0
+    if on == running:
+        return
+    result = systemctl("start" if on else "stop", unit)
+    if result.returncode != 0:
+        warn(f"print dialogs may still show printers that were not released: {result.stderr.strip()}")
+    elif on:
+        # Avahi remembers the printers it has already heard of. What this
+        # device announces, it announces again.
+        systemctl("try-restart", "avahi-daemon.service")
 
 
 def sync_printers():
@@ -657,11 +682,12 @@ def sync_printers():
     driverless IPP (lpadmin -m everywhere, which asks the printer for its
     capabilities, so it must be reachable) and removes the queues this
     script set up earlier that are no longer wanted. Queues the admin added
-    by hand stay. While rooms.json lists printers, automatic discovery
-    (cups-browsed) is off: its unit does not start (ConditionPathExists in
-    its drop-in), and a running one is stopped (it removes the queues it
-    made). Without rooms.json, or with one that lists rooms only, it is
-    started again. Returns 1 if a printer could not be set up (the service
+    by hand stay. While rooms.json lists printers or says
+    "only_released_printers", automatic discovery is off: cups-browsed does
+    not start (ConditionPathExists in its drop-in), a running one is stopped
+    (it removes the queues it made), and goldfish-printer-filter keeps
+    network printers out of Avahi, whom print dialogs ask themselves.
+    Without rooms.json, or with one that lists rooms only, it is on again. Returns 1 if a printer could not be set up (the service
     then tries again later)."""
     rooms = config.load_applied("rooms")
     room = config.device_room()
@@ -670,6 +696,7 @@ def sync_printers():
     discovery_off = set_printer_discovery(rooms)
     if discovery_off:
         subprocess.run(["systemctl", "stop", "cups-browsed.service"], capture_output=True)
+    printer_filter(discovery_off)
     existing = queues()
     failed = []
     names = [p["name"] for p in wanted]
@@ -960,6 +987,8 @@ def main(args):
             write_layout_db()
             write_login_conf()
             write_roles()
+        elif args == ["--find-printers"]:
+            os.execv(PRINTER_SCAN, [PRINTER_SCAN])
         elif args == ["--printers"]:
             return sync_printers()
         elif len(args) == 2 and args[0] == "--setup":

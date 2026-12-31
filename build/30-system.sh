@@ -90,6 +90,9 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
     /usr/lib/goldfish/goldfish_appearance.py /usr/libexec/goldfish/goldfish-day /usr/lib/goldfish/goldfish_day.py
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
+# goldfish-printer-filter uses it.
+rpm --query iptables-nft > /dev/null
+
 systemctl enable \
     goldfish-rename-account.service \
     goldfish-reset-home.service \
@@ -102,6 +105,7 @@ systemctl enable \
     goldfish-update.timer \
     goldfish-day.timer \
     goldfish-home-cleanup.timer \
+    goldfish-printer-filter.service \
     goldfish-day-sleep.service \
     goldfish-check-now.socket \
     goldfish-account-db.socket

@@ -78,6 +78,8 @@
 #                 a room not in the list gets "default_printers"; an unknown
 #                 key in a room is accepted) are set up with driverless IPP,
 #                 automatic discovery is off; Device setup's page Rooms;
+#                 a faked printer in the network appears nowhere, also with
+#                 "only_released_printers" and no printers, but without it;
 #                 with a rooms.json of rooms only (no printers) discovery is
 #                 on again, and stays on without rooms.json
 #        check 28 apps.json removes an app of the image's list, and without
@@ -3294,6 +3296,52 @@ for text in "Räume" "Printer A" "library"; do
     grep -q "$text" "$artifacts/device-setup-rooms-test.txt" || fail "Device setup's page Rooms does not show ${text} (device-setup-rooms-test.png)"
 done
 pass "check 27: Device setup's page Rooms shows the device's room, its printer Printer A (Goldfish-A) and the room list (device-setup-rooms-test.png)"
+
+log "check 27: a fake printer in the network"
+# Another network inside the VM: a laptop that announces printers and a device
+# of the classroom management (mdns-printer.py), on an interface of its own,
+# so that its packets come in from outside like those of a real network.
+cat "$here/../test-printers/mdns-printer.py" | vm_ssh "cat > /tmp/goldfish-mdns-printer.py"
+vm_root "ip netns add gf-laptop; ip link add gf-dev type veth peer name gf-lap netns gf-laptop
+    nmcli device set gf-dev managed no || true
+    ip addr add 10.98.0.1/24 dev gf-dev; ip link set gf-dev up
+    ip -n gf-laptop addr add 10.98.0.2/24 dev gf-lap; ip -n gf-laptop link set gf-lap up; ip -n gf-laptop link set lo up
+    ip -n gf-laptop route add 224.0.0.0/4 dev gf-lap"
+# What the device hears: Avahi's services and CUPS' list of printers.
+fake_printers_heard() {
+    vm_root "timeout 12 avahi-browse -p _ipp._tcp > /tmp/gf-ipp & timeout 12 avahi-browse -p _goldfish-classroom._tcp > /tmp/gf-room &
+        sleep 3; for kind in plain case query fragments classroom; do
+            ip netns exec gf-laptop python3 -I /tmp/goldfish-mdns-printer.py \$kind; sleep 0.3; done; wait
+        { cut -d ';' -f 4 /tmp/gf-ipp /tmp/gf-room; LC_ALL=C timeout 8 lpstat -e; } | sort -u | tr '\n' ' '"
+}
+heard=$(fake_printers_heard)
+echo "with the printers of rooms.json: ${heard}"
+[[ " $heard" == *" classroom "* ]] || fail "the device does not hear the other network inside the VM (nothing to test): ${heard}"
+for name in plain case query fragments; do
+    [[ " $heard" != *" ${name}"* ]] || fail "the printer ${name}, which nobody released, appears: ${heard}"
+done
+[[ " $heard" == *" Goldfish-A "* ]] || fail "the released printer does not appear: ${heard}"
+[ -n "$(ls -A "$work/ipp-a")" ] || fail "the released printer Goldfish-A did not print the test page"
+since=$(vm_ssh date +%s)
+apply_json '{"rooms": {"version": 1, "only_released_printers": true}}'
+wait_printers "$since" "only released printers, none yet" > /dev/null
+[ -z "$(lp_queues)" ] || fail "with \"only_released_printers\" and no printers there are the queues '$(lp_queues)'"
+heard=$(fake_printers_heard)
+[ "$heard" = "classroom " ] || fail "with an empty list of released printers the device shows: ${heard}"
+vm_root "/usr/libexec/goldfish/goldfish-apply-setup --find-printers" | tee "$artifacts/printers-found.json"
+[ -z "$(vm_root "journalctl -b --no-pager -o cat | grep -i 'avc:.*denied' | grep -E 'iptables|printer' || true")" ] || fail "SELinux denied something of the printer filter"
+since=$(vm_ssh date +%s)
+vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset rooms" > /dev/null
+wait_printers "$since" "without rooms.json" > /dev/null
+sleep 3
+heard=$(fake_printers_heard)
+[[ " $heard" == *" plain "* ]] || fail "without the switch a new printer is not found: ${heard}"
+vm_root "ip netns delete gf-laptop; ip link delete gf-dev 2> /dev/null; true"
+since=$(vm_ssh date +%s)
+printf '%s\n' "$rooms_json" | jq '{rooms: .}' > "$work/rooms-package.json"
+apply_json "$(cat "$work/rooms-package.json")"
+wait_printers "$since" "rooms.json again" > /dev/null
+pass "check 27: a printer that nobody released appears neither in Avahi nor in CUPS' list, while Goldfish-A prints; with \"only_released_printers\" and an empty list there is no network printer; without it a new one is found; the classroom management is found all the time"
 
 log "check 27: a room not in the list gets \"default_printers\""
 since=$(vm_ssh date +%s)

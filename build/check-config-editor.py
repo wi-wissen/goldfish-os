@@ -220,6 +220,8 @@ CASES = [
                      ' {"name": "r2", "printers": "P1", "teacher_pc": "r2-01", "1": 2}], "default_printers": ["P3", null]}')),
     ("rooms.json", j('{"version": 1, "rooms": [{"name": ""}, {"name": "lab", "printers": []}], "colour": "red"}')),
     ("rooms.json", j('{"version": 1}')),
+    ("rooms.json", j('{"version": 1, "only_released_printers": true}')),
+    ("rooms.json", j('{"version": 1, "only_released_printers": "yes", "printers": []}')),
     # netdrives.json
     ("netdrives.json", j('{}')),
     ("netdrives.json", j('[]')),

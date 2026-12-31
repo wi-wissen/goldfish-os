@@ -54,5 +54,5 @@ bash /ctx/build/88-layouts.sh
 # school key (the image build enables and installs them in 30-system.sh and
 # classroom/install.sh).
 bash /ctx/build/login-lock.sh
-systemctl enable goldfish-secrets.service goldfish-account-db.socket goldfish-day.timer goldfish-day-sleep.service goldfish-home-cleanup.timer
+systemctl enable goldfish-secrets.service goldfish-account-db.socket goldfish-day.timer goldfish-day-sleep.service goldfish-home-cleanup.timer goldfish-printer-filter.service
 install -m 0755 /ctx/classroom/goldfish-classroom-prepare /usr/libexec/goldfish-classroom/goldfish-classroom-prepare

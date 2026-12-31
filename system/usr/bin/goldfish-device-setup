@@ -93,12 +93,14 @@ import ipaddress
 import json
 import os
 import pwd
+import re
 import shutil
 import socket
 import threading
 import subprocess
 import sys
 import tarfile
+import unicodedata
 
 import gi
 
@@ -469,6 +471,10 @@ class SetupWindow(Adw.ApplicationWindow):
         self.desktop = config.load_applied("desktop") or {}
         self.apps = config.load_applied("apps")
         self.rooms = config.load_applied("rooms")
+        # The school server's page Rooms changes this copy (see school_rooms).
+        self.rooms_edit = json.loads(json.dumps(self.rooms)) if self.rooms else {"version": 1}
+        self.printers_found = None      # what the last search found
+        self.printers_open = set()      # the printers whose rooms are shown
         self.netdrives = config.netdrive_services(config.load_applied("netdrives"))
         self.roles = read_json(SERVER_ROLES)
         self.server_status = read_json(SERVER_STATUS)
@@ -1115,6 +1121,10 @@ class SetupWindow(Adw.ApplicationWindow):
 
     def rooms_page(self):
         page = Adw.PreferencesPage()
+        if "server" in PAGES and self.roles.get("server"):
+            self.rooms_groups = []
+            self.show_school_printers(page)
+            return page
         room = config.device_room()
         names = config.room_names(self.rooms)
         this = group(title=tr("This device", "Dieses Gerät"))
@@ -1165,6 +1175,180 @@ class SetupWindow(Adw.ApplicationWindow):
         page.add(rooms)
         self.add_reset(page, "rooms")
         return page
+
+    # --- Rooms and printers on the school server ----------------------------------
+
+    def show_school_printers(self, page):
+        """The page Rooms of the school server, whose rooms.json the devices
+        get: which printers they use, and in which rooms. Drawn again after
+        every change; "Apply" saves it (see changes)."""
+        for box in self.rooms_groups:
+            page.remove(box)
+        self.rooms_groups = []
+        rooms = self.rooms_edit
+        released = rooms.get("printers", [])
+
+        def redraw():
+            self.show_school_printers(page)
+            return GLib.SOURCE_REMOVE
+
+        def add(box):
+            self.rooms_groups.append(box)
+            page.add(box)
+
+        box = group(title=tr("Printers of the school", "Drucker der Schule"))
+        only = Adw.SwitchRow(
+            title=tr("Only released printers", "Nur freigegebene Drucker"),
+            subtitle=tr("On as long as printers are released.", "Ein, solange Drucker freigegeben sind.") if released else
+            tr("Off: the devices show every printer in the network, also a faked one. "
+               "On with an empty list: no network printers.",
+               "Aus: Die Geräte zeigen jeden Drucker im Netz, auch einen gefälschten. "
+               "Ein mit leerer Liste: keine Netzwerkdrucker."),
+            active=config.printers_from_rooms(rooms), sensitive=not released)
+        only.connect("notify::active", lambda row, _p: rooms.__setitem__("only_released_printers", row.get_active()))
+        box.add(only)
+        for printer in released:
+            box.add(self.released_printer_row(printer, redraw))
+        add(box)
+
+        found = group(title=tr("Found in the network", "Im Netz gefunden"),
+                      description=tr("Release only printers you know. They need a fixed address.",
+                                     "Nur bekannte Drucker freigeben. Sie brauchen eine feste Adresse."))
+        search = Gtk.Button(label=tr("Search", "Suchen"), valign=Gtk.Align.CENTER)
+        search.connect("clicked", lambda button: self.find_printers(button, redraw))
+        found.set_header_suffix(search)
+        uris = {p["uri"] for p in released}
+        for entry in self.printers_found or []:
+            row = self.info_row(entry["title"], " · ".join(
+                t for t in (entry["model"] if entry["model"] != entry["title"] else "", entry["location"],
+                            entry["address"]) if t))
+            if entry["uri"] in uris:
+                row.add_suffix(Gtk.Image(icon_name="object-select-symbolic", tooltip_text=tr("Released", "Freigegeben")))
+            else:
+                button = Gtk.Button(label=tr("Release", "Freigeben"), valign=Gtk.Align.CENTER)
+                button.connect("clicked", lambda _b, e=entry: (self.release_printer(e), GLib.idle_add(redraw)))
+                row.add_suffix(button)
+            found.add(row)
+        if self.printers_found is not None and not self.printers_found:
+            found.add(self.info_row(tr("No printer found", "Kein Drucker gefunden")))
+        add(found)
+
+        box = group(title=tr("Rooms of the school", "Räume der Schule"))
+        for entry in rooms.get("rooms", []):
+            row = self.info_row(entry["name"], ", ".join(entry.get("printers", [])) or tr("no printer", "kein Drucker"))
+            remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                                tooltip_text=tr("Remove", "Entfernen"))
+            remove.add_css_class("flat")
+            remove.connect("clicked", lambda _b, e=entry: (rooms["rooms"].remove(e), GLib.idle_add(redraw)))
+            row.add_suffix(remove)
+            box.add(row)
+        box.add(self.info_row(tr("Any other room", "Jeder andere Raum"),
+                              ", ".join(rooms.get("default_printers", [])) or tr("no printer", "kein Drucker")))
+        new_room = Adw.EntryRow(title=tr("Add room", "Raum hinzufügen"), show_apply_button=True)
+
+        def add_room(entry):
+            name = entry.get_text().strip().lower()
+            if not config.NAME_PART.match(name):
+                self.show_message(tr("A room has only letters a-z and digits.",
+                                     "Ein Raum hat nur Buchstaben a-z und Ziffern."))
+            elif name not in config.room_names(rooms):
+                rooms.setdefault("rooms", []).append({"name": name})
+                GLib.idle_add(redraw)
+        new_room.connect("apply", add_room)
+        box.add(new_room)
+        add(box)
+        reset = Adw.PreferencesGroup()
+        reset.add(self.reset_row("rooms"))
+        add(reset)
+
+    def released_printer_row(self, printer, redraw):
+        """A released printer, with the rooms that get it."""
+        rooms, name = self.rooms_edit, printer["name"]
+        row = Adw.ExpanderRow(title=printer.get("description") or name, subtitle=printer["uri"], use_markup=False,
+                              expanded=name in self.printers_open)
+        row.connect("notify::expanded", lambda r, _p: (
+            self.printers_open.add(name) if r.get_expanded() else self.printers_open.discard(name)))
+
+        def choose(owner, key, title):
+            box = Gtk.CheckButton(active=name.lower() in [n.lower() for n in owner.get(key, [])],
+                                  valign=Gtk.Align.CENTER)
+
+            def toggled(button):
+                names = [n for n in owner.get(key, []) if n.lower() != name.lower()]
+                owner[key] = names + [name] if button.get_active() else names
+                GLib.idle_add(redraw)
+            box.connect("toggled", toggled)
+            line = Adw.ActionRow(title=title, activatable_widget=box, use_markup=False)
+            line.add_prefix(box)
+            row.add_row(line)
+        for entry in rooms.get("rooms", []):
+            choose(entry, "printers", entry["name"])
+        choose(rooms, "default_printers", tr("Any other room", "Jeder andere Raum") if rooms.get("rooms")
+               else tr("All rooms", "Alle Räume"))
+
+        def withdraw(_button):
+            rooms["printers"].remove(printer)
+            for owner, key in [(rooms, "default_printers")] + [(r, "printers") for r in rooms.get("rooms", [])]:
+                owner[key] = [n for n in owner.get(key, []) if n.lower() != name.lower()]
+            # The last one gone must not switch the search on by itself.
+            if not rooms["printers"]:
+                rooms["only_released_printers"] = True
+            GLib.idle_add(redraw)
+        remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                            tooltip_text=tr("Withdraw", "Freigabe zurücknehmen"))
+        remove.add_css_class("flat")
+        remove.connect("clicked", withdraw)
+        row.add_suffix(remove)
+        return row
+
+    def release_printer(self, entry):
+        """Adds a found printer to the list, at first for every room without
+        a list of its own, with its rooms shown."""
+        rooms = self.rooms_edit
+        used = {p["name"].lower() for p in rooms.get("printers", [])}
+        plain = unicodedata.normalize("NFKD", entry["title"]).encode("ascii", "ignore").decode()
+        base = re.sub(r"[^A-Za-z0-9_.-]+", "-", plain).strip("-.")[:56] or "Printer"
+        name, number = base, 1
+        while name.lower() in used:
+            number += 1
+            name = f"{base}-{number}"
+        printer = {"name": name, "uri": entry["uri"], "description": entry["title"]}
+        if entry["location"]:
+            printer["location"] = entry["location"]
+        rooms.setdefault("printers", []).append(printer)
+        rooms.setdefault("default_printers", []).append(name)
+        self.printers_open.add(name)
+
+    def find_printers(self, button, redraw):
+        button.set_sensitive(False)
+        button.set_label(tr("Searching …", "Suche …"))
+
+        def work():
+            process = subprocess.run(["pkexec", APPLY, "--find-printers"], capture_output=True, text=True)
+            GLib.idle_add(done, process)
+
+        def done(process):
+            if process.returncode == 0:
+                self.printers_found = json.loads(process.stdout)
+            elif process.returncode in (126, 127):
+                self.show_message(tr("Not authorised.", "Nicht berechtigt."))
+            else:
+                self.show_message(tr("The search failed.", "Die Suche ist fehlgeschlagen."))
+            redraw()
+            return GLib.SOURCE_REMOVE
+        threading.Thread(target=work, daemon=True).start()
+
+    def school_rooms(self):
+        """rooms.json as set on the page, without empty lists; None if it is
+        what the device has."""
+        rooms = json.loads(json.dumps(self.rooms_edit))
+        for owner, key in [(r, "printers") for r in rooms.get("rooms", [])] + [
+                (rooms, key) for key in ("rooms", "printers", "default_printers")]:
+            if not owner.get(key):
+                owner.pop(key, None)
+        if not rooms.get("only_released_printers"):
+            rooms.pop("only_released_printers", None)
+        return None if rooms == (self.rooms or {"version": 1}) else rooms
 
     def netdrives_page(self):
         page = Adw.PreferencesPage()
@@ -1773,6 +1957,10 @@ class SetupWindow(Adw.ApplicationWindow):
                 desktop["keep_files"] = {"keep": "on" if keep else "off", **limits}
         if desktop != (dict(self.desktop) or {"version": 1}):
             package["desktop"] = desktop
+        if "server" in PAGES and self.roles.get("server"):
+            rooms = self.school_rooms()
+            if rooms is not None:
+                package["rooms"] = rooms
         if any(sw.get_active() != (self.netdrives[n]["drives"][i].get("personal") is True)
                for n, i, sw in getattr(self, "personal_switches", [])):
             services = json.loads(json.dumps(self.netdrives))

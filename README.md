@@ -765,8 +765,8 @@ Not tested yet, on real computers (the checks before version 1.0):
 - writing the sticks on Windows with Rufus and balenaEtcher;
 - the `GOLDFISH` drive appearing on Windows after writing, and editing the
   configuration files there;
-- printers of `rooms.json` on real printers, and GTK's print dialog with automatic
-  discovery off (it may still list printers it finds itself in the network);
+- printers of `rooms.json` on real printers, and the search for printers on the school
+  server with them;
 - an installation over real Wi-Fi;
 - Secure Boot on real firmware;
 - installing to an eMMC disk;
@@ -982,7 +982,7 @@ many laptops use; these are on the test plan, "At school".
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
 | Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `guest` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
-| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `rooms.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and, while the file lists printers, cups-browsed does not run (flag file `/var/lib/goldfish/printer-discovery-off`) | `build/50-desktop.sh`; `goldfish-printers.service`, `cups-browsed.service.d/50-goldfish.conf` |
+| Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `rooms.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and, while the file lists printers or says `only_released_printers`, cups-browsed does not run and announcements of printers do not reach Avahi (flag file `/var/lib/goldfish/printer-discovery-off`) | `build/50-desktop.sh`; `goldfish-printers.service`, `goldfish-printer-filter.service`, `cups-browsed.service.d/50-goldfish.conf` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed; neither is Parental Controls (`malcontent-control`, "Kindersicherung") | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
 | Goldfish logo in Settings -> About and on the boot screen; Fedora's logos are replaced by `generic-logos` | `build/80-branding.sh` |
 | Apps: installed system-wide from `config/flatpaks.list` (changed or replaced by a device's `apps.json`) at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most, which names each source that cannot be reached (checked against `required-hosts.json`, see [School web filter](#school-web-filter)), the reason and the affected apps, and each app that failed for another reason (*Device Info* shows the same); daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
@@ -1340,13 +1340,28 @@ it shows the address it writes.
 | `printers[].description` | text | name shown in print dialogs | the queue name |
 | `printers[].location` | text | location shown in print dialogs | empty |
 | `default_printers` | list of printer names | the printers of a device whose room is not in `rooms` | no printer |
+| `only_released_printers` | true or false | `true`: only the printers of this file are used, also while it lists none (then no network printer at all); *Nur freigegebene Drucker* on the page *Räume* in *Device setup* of the school server | `false` |
 
 Other keys in a room are ignored rather than refused, so that a later version can add
 to a room without breaking older devices; everywhere else unknown keys are refused.
 `device.json` (or the kernel arguments) still installs unattended, whether its room is
 in the list or not. A file with rooms but without `printers` shows its rooms in the installer and
-leaves automatic printer discovery on; once it lists printers, discovery is off on every
+leaves automatic printer discovery on; once it lists printers, or with
+`only_released_printers`, discovery is off on every
 device, also in a room without printers (that room then has none).
+
+**Only released printers.** Any device in the network can announce itself as a printer,
+also a pupil's laptop, and then gets what people print. On the school server, *Device
+setup*, page *Räume*, has the switch *Nur freigegebene Drucker* (off by default), looks for
+the printers in the network, releases them and assigns them to rooms. The list is this
+file; the devices get it with the other settings, new ones after pairing, and keep it while
+the server is off. Without a school server, write the printers into `rooms.json`.
+While discovery is off, print dialogs show no other network printers either: they ask Avahi
+themselves, so `goldfish-printer-filter.service` drops the announcements of printers before
+Avahi receives them. Everything else in the network is still found, and printers at a USB
+port too. A printer is released by its IP address, which must therefore stay the same
+(reserve it in the router); a `.local` name works too, but every device in the network can
+answer for it. Only IPv4 is searched, the filter covers IPv6 as well.
 
 <!-- example: rooms.json -->
 ```json
