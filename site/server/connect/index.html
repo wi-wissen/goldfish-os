@@ -152,13 +152,13 @@
             <div>
               <h3>Or connect by hand <span class="optional">Without the key</span></h3>
               <p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Connect</em> (Verbinden) next to the school server found.</p>
-              <p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's admin password.</p>
+              <p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's main password.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/connect-dialog-820.webp" data-zoom="server">
-                <img src="../../img/server/connect-dialog-800.webp" srcset="../../img/server/connect-dialog-480.webp 480w, ../../img/server/connect-dialog-800.webp 800w, ../../img/server/connect-dialog-820.webp 820w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="576" loading="lazy" alt="The dialog Ist das der richtige Server? (is this the right server) with the name r12-01, the code to compare, a field for the server&#x27;s admin password and the buttons Abbrechen and Verbinden.">
+                <img src="../../img/server/connect-dialog-800.webp" srcset="../../img/server/connect-dialog-480.webp 480w, ../../img/server/connect-dialog-800.webp 800w, ../../img/server/connect-dialog-820.webp 820w" sizes="(max-width: 48rem) calc(100vw - 5rem), 36rem" width="800" height="576" loading="lazy" alt="The dialog Ist das der richtige Server? (is this the right server) with the name r12-01, the code to compare, a field for the server&#x27;s main password and the buttons Abbrechen and Verbinden.">
               </a>
-              <figcaption>The same code as on the server? Then the admin password.</figcaption>
+              <figcaption>The same code as on the server? Then the main password.</figcaption>
             </figure>
           </li>
           <li class="card" id="list">
@@ -185,6 +185,30 @@
               </a>
               <figcaption>The details of <code>r12-02</code>.</figcaption>
             </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="page-section" id="lost" aria-labelledby="lost-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Device gone</span>
+          <h2 id="lost-title">Remove a device</h2>
+        </div>
+        <ol class="install-steps">
+          <li class="card text-only" id="remove">
+            <div>
+              <h3>Remove the device</h3>
+              <p>In the app <strong>School server</strong>, page <em>Devices</em> (Geräte), open the menu at the right of the device's row and click <em>Remove device</em> (Gerät entfernen). From now on the school server no longer answers the device.</p>
+            </div>
+          </li>
+          <li class="card text-only" id="new-keys">
+            <div>
+              <h3>Lost or stolen: set the keys anew</h3>
+              <p>The device knew keys of the school. The app leads through the steps: pairing key, main password, admin password, school key, Wi-Fi password. Keep this order.</p>
+              <p>Connected devices fetch the new values by themselves if the school server <a href="../../server/settings/">distributes its settings</a>. Only then change the Wi-Fi password in the access points. At the end put the new files on every installer stick.</p>
+            </div>
           </li>
         </ol>
       </div>

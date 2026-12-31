@@ -16,7 +16,12 @@ ConditionPathExists=|/run/goldfish-classroom/power
 [Socket]
 ListenStream=47100
 Accept=yes
-MaxConnections=8
+# A device of the network must not take all places (each holds one until
+# LoginGraceTime in sshd_config). The controlling device needs three:
+# overview, large view, "Bildschirm zeigen", and a fourth for a moment when
+# it changes the large view while the old connection is still ending.
+MaxConnections=64
+MaxConnectionsPerSource=4
 
 [Install]
 WantedBy=multi-user.target

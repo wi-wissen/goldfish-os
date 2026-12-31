@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the registry for a newer Goldfish OS image and stages it with
-# "bootc upgrade". The staged image becomes active at the next restart; this
+# "bootc upgrade". An image without a valid signature is refused before its
+# download. The staged image becomes active at the next restart; this
 # script never restarts the device. Afterwards it tells the logged-in users
 # that an update is waiting (once per staged version and boot), and records
 # the result in /var/lib/goldfish/update-state.json for Device Info.
@@ -75,6 +76,27 @@ boot_id=$(cat /proc/sys/kernel/random/boot_id)
 pending_boots=$(jq -r '.pending_boots // 0' "$state_file" 2> /dev/null || echo 0)
 pending_boot_id=$(jq -r '.pending_boot_id // ""' "$state_file" 2> /dev/null || echo "")
 
+# The newest version this device has had from the image reference it follows
+# (newest_image). An older one under the same reference is refused: the
+# registry or a cache would take the device back unnoticed. Another channel or
+# version chosen by the admin is another reference and starts anew, also with
+# an older version.
+newest_image=$(jq -r '.newest_image // ""' "$state_file" 2> /dev/null || echo "")
+newest_version=$(jq -r '.newest_version // ""' "$state_file" 2> /dev/null || echo "")
+is_older() { /usr/libexec/goldfish/goldfish-update-channel --older "$1" "$2"; }
+
+# Ends the run: the version offered was refused.
+refuse_version() { # MESSAGE
+    result=failed
+    error_message=$1
+    echo "$error_message" >&2
+    write_state
+    exit 1
+}
+older_message() { # VERSION
+    echo "The image source offers version ${1:-unknown}, which is older than ${floor}. It was not installed."
+}
+
 write_state() {
     local status staged_version
     status=$(bootc status --format json 2> /dev/null || echo '{}')
@@ -99,10 +121,13 @@ write_state() {
         --argjson staged "$(jq '.status.staged != null' <<< "$status")" \
         --argjson check_found "$check_found" \
         --arg check_version "$check_version" \
+        --arg newest_image "$newest_image" \
+        --arg newest_version "$newest_version" \
         --argjson pending_boots "$pending_boots" \
         --arg pending_boot_id "$pending_boot_id" \
         '{last_check: $last_check, mode: $mode, result: $result, error: $error, image: $image,
           channel: $channel, channel_source: $channel_source,
+          newest_image: $newest_image, newest_version: $newest_version,
           boot_id: $boot_id, booted_version: $booted_version,
           update_staged: $staged, staged_version: $staged_version,
           update_available: ($staged or ($check_found and ($check_version == "" or $check_version != $booted_version))),
@@ -150,9 +175,18 @@ notify_users() {
 echo "Checking ${target} (channel ${channel}, from ${channel_source})"
 # The image the device follows now, and how bootc fetches it ("registry"
 # means from a container registry over the network).
-spec=$(bootc status --format json | jq -c '.spec.image // {}')
+status=$(bootc status --format json)
+spec=$(jq -c '.spec.image // {}' <<< "$status")
+booted_version=$(jq -r '.status.booted.image.version // empty' <<< "$status")
 followed_ref=$(jq -r '.image // empty' <<< "$spec")
 followed_transport=$(jq -r '.transport // empty' <<< "$spec")
+# The version the image may not be older than; empty after a change of the
+# reference.
+floor=""
+if [ "$followed_ref" = "$target" ]; then
+    floor=$booted_version
+    [ "$newest_image" != "$target" ] || floor=${newest_version:-$booted_version}
+fi
 if [ "$mode" = check ]; then
     if [ "$followed_ref" != "$target" ] || [ "$followed_transport" != registry ]; then
         # The next download switches to the configured image (see below).
@@ -171,6 +205,10 @@ if [ "$mode" = check ]; then
         if grep -q '^Update available' <<< "$output"; then
             check_found=true
             check_version=$(sed -n 's/^ *Version: *//p' <<< "$output" | head -n 1)
+            if is_older "$check_version" "$floor"; then
+                check_found=false
+                refuse_version "$(older_message "$check_version")"
+            fi
         fi
     fi
     if $check_found; then
@@ -200,9 +238,11 @@ trap 'rm -f "$phase_file" "${phase_file}.new"' EXIT
 set_phase checking
 if [ "$followed_ref" = "$target" ] && [ "$followed_transport" = registry ]; then
     command=(bootc upgrade --quiet)
-    # Only for the phase Device Info shows: a newer image means the next step
-    # downloads it. The result does not change what happens below.
+    # An older version is refused before it is downloaded; a newer image
+    # means the next step downloads it (the phase Device Info shows).
     if check_output=$(bootc upgrade --check 2> /dev/null) && grep -q '^Update available' <<< "$check_output"; then
+        offered=$(sed -n 's/^ *Version: *//p' <<< "$check_output" | head -n 1)
+        ! is_older "$offered" "$floor" || refuse_version "$(older_message "$offered")"
         set_phase downloading
     fi
 else
@@ -212,7 +252,11 @@ else
     # registry instead. bootc switch stages it whether it is newer or older
     # than the running version.
     echo "Device follows ${followed_transport:-nothing}:${followed_ref:-nothing}, switching to registry:${target}"
-    command=(bootc switch --quiet --transport registry "$target")
+    # The image must be signed with one of the project's keys
+    # (/usr/share/containers/policy.json, build/image-signing.py). These rules
+    # hold for bootc upgrade too; the option here also makes bootc stop if a
+    # device's rules were ever opened for every image.
+    command=(bootc switch --quiet --enforce-container-sigpolicy --transport registry "$target")
 fi
 
 # Keep the device from falling asleep (for example a laptop on battery after
@@ -228,6 +272,34 @@ if ! output=$("${command[@]}" 2>&1); then
     exit 1
 fi
 echo "$output"
+
+# What was really staged: the answer to the check above and the download are
+# two requests. A fixed version must be the version its tag names.
+status=$(bootc status --format json)
+staged_version=$(jq -r '.status.staged.image.version // empty' <<< "$status")
+if jq -e '.status.staged != null' <<< "$status" > /dev/null; then
+    problem=""
+    if is_older "$staged_version" "$floor"; then
+        problem=$(older_message "$staged_version")
+    elif [ "$channel" != stable ] && [ "$channel" != testing ] && [ "$staged_version" != "$channel" ]; then
+        problem="The image source offers version ${staged_version:-unknown} under the name ${channel}. It was not installed."
+    fi
+    if [ -n "$problem" ]; then
+        # Drops the staged deployment, so that the next restart boots the
+        # running version again.
+        ostree admin undeploy 0 >&2 || true
+        if bootc status --format json | jq -e '.status.staged != null' > /dev/null; then
+            rpm-ostree cleanup --pending >&2 || true
+        fi
+        if bootc status --format json | jq -e '.status.staged != null' > /dev/null; then
+            problem+=" It could not be removed: do not restart the device; start the check again."
+        fi
+        refuse_version "$problem"
+    fi
+fi
+have=${staged_version:-$booted_version}
+if [ -z "$floor" ] || is_older "$floor" "$have"; then newest_version=$have; else newest_version=$floor; fi
+newest_image=$target
 write_state
 
 staged_version=$(jq -r 'if .update_staged then .staged_version else empty end' "$state_file")

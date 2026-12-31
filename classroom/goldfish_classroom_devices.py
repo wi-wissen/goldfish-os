@@ -28,7 +28,7 @@ ID_MEDIA_PLAYER; libmtp's rules set ID_MTP_DEVICE and ID_MEDIA_PLAYER;
 of session, only for devices that still have the tag). The block is a udev
 rule in /run/udev/rules.d between the two files that takes the tag away
 from these devices, removes the ACL (setfacl -b) and gives the node to the
-group wheel (mode 0660): the shared account cannot open it, admin still can.
+the account admin (mode 0660): the shared account cannot open it, admin still can.
 The devices that are plugged in get a
 "change" event, so the rule applies to them at once. A program that had the
 device open before keeps its open file, whatever happens to the node (also
@@ -86,7 +86,7 @@ ENV{ID_MEDIA_PLAYER}=="?*", GOTO="goldfish_classroom_media_block"
 ENV{ID_MTP_DEVICE}=="?*", GOTO="goldfish_classroom_media_block"
 GOTO="goldfish_classroom_media_end"
 LABEL="goldfish_classroom_media_block"
-TAG-="uaccess", GROUP="wheel", MODE="0660", ENV{GOLDFISH_CLASSROOM_MEDIA_BLOCKED}="1", RUN+="/usr/bin/setfacl -b $devnode"
+TAG-="uaccess", OWNER="admin", GROUP="root", MODE="0660", ENV{GOLDFISH_CLASSROOM_MEDIA_BLOCKED}="1", RUN+="/usr/bin/setfacl -b $devnode"
 LABEL="goldfish_classroom_media_end"
 """
 

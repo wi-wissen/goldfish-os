@@ -4,9 +4,10 @@ device of the room, with the school's key, which only root can read; while
 a Lehrer:in is signed in to the school server, with the throw-away key and
 its certificate signed by the server (goldfish_classroom.identity()).
 
-The app starts it with pkexec (action io.github.wi_wissen.GoldfishOS.classroom).
-polkit decides: on a teacher PC the local session may use it without a
-password; on every other device it asks for the admin password, every time.
+The app starts it with pkexec (action io.github.wi_wissen.GoldfishOS.classroom),
+which polkit allows without a password on a teacher PC and while a Lehrer:in
+is signed in. Everywhere else the app starts goldfish-classroom-unlock,
+which opens the key with the admin password and then becomes this program.
 The app never sees the key; it hands this helper which devices to connect
 to and passes messages (goldfish_classroom.py) on stdin and stdout:
 
@@ -82,6 +83,9 @@ output_lock = threading.Lock()
 # (goldfish_classroom_controls.py), and the keys its message may have.
 CONTROL_COMMANDS = ("power", "internet", "drives", "localsend", "storage", "media", "webfilter", "clear-sign",
                     "pictures", "show", "reset", "kiosk", "kiosk-icons")
+# What only this helper tells the app; a device that sends it is cut off.
+OWN_TYPES = ("ready", "unconfigured", "connected", "closed", "rfb", "viewclosed", "showclosed", "known", "woken",
+             "layouts", "webfilter")
 known = None   # wol.Known, in main()
 layouts = None  # layout.Store, in main()
 
@@ -107,8 +111,10 @@ IDENTITY = None  # (key, certificate or None): gc.identity(), in main()
 
 
 def ssh_command(name, address, port, command=()):
+    # setpriv: the kernel ends the connection together with this helper, in
+    # whatever way it ends.
     key, certificate = IDENTITY
-    return ["ssh", "-F", "none", "-T", "-x", "-a",
+    return ["setpriv", "--pdeathsig", "KILL", "--", "ssh", "-F", "none", "-T", "-x", "-a",
             "-i", key, *(("-o", f"CertificateFile={certificate}") if certificate else ()),
             "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
             "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={gc.KNOWN_HOSTS}",
@@ -143,6 +149,9 @@ class Connection:
                         emit({"type": "connected", "name": self.name})
                         announced = True
                     header["name"] = self.name
+                    # The app reads it with the same limit; written again it can be longer.
+                    if header.get("type") in OWN_TYPES or len(gc.encode(header)) > gc.MAX_HEADER:
+                        raise gc.ProtocolError("message refused")
                     if header.get("type") == "state":
                         macs = header.pop("macs", [])
                         if known is not None:
@@ -329,6 +338,17 @@ def handle_locked(name, header, payload):
         emit({"type": "woken", "name": name, "sent": wol.send_magic(macs) if macs else 0})
 
 
+def terminate(*_):
+    """The teacher permission ended (sign-out): end at once with every
+    connection. A signal handler: no lock (the interrupted code may hold it),
+    nothing that can block. What is missed here, ssh_command() covers."""
+    for connection in list(connections.values()):
+        for part in (connection, connection.view, connection.show):
+            if part and part.process:
+                part.process.kill()
+    os._exit(0)
+
+
 def main():
     if os.geteuid() != 0:
         print("goldfish-classroom-link must run as root (pkexec).", file=sys.stderr)
@@ -344,14 +364,6 @@ def main():
     emit({"type": "known", "devices": known.listing()})
     emit({"type": "layouts", "layouts": layouts.rooms})
     emit({"type": "webfilter", "settings": webfilter.load()})
-    def terminate(*_):
-        # The teacher permission ended (sign-out): end every connection.
-        with connections_lock:
-            for connection in list(connections.values()):
-                if connection.view:
-                    connection.view.close()
-                connection.close()
-        os._exit(0)
     signal.signal(signal.SIGTERM, terminate)
     reader = gc.Reader()
     try:

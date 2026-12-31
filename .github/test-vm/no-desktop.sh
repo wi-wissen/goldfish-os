@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the VM tests, after shell-crash.sh.
 #
-# Two helpers for a boot in which schule does not get its graphical session.
+# Two helpers for a boot in which guest does not get its graphical session.
 # Both take the command that runs a script as root in the VM as their last
 # arguments (vm_root, or vm_root VM in the tests with several VMs), and use
 # the variables artifacts and work and the function fail of the sourcing test.
@@ -10,9 +10,9 @@
 #   - an ordering cycle of the units: systemd deletes a start job to break
 #     it, by chance the one of a unit the login screen requires
 #     (goldfish-firstboot-setup.service), and gdm.service is never started;
-#   - schule's GNOME Shell aborted right after the automatic login (the
+#   - guest's GNOME Shell aborted right after the automatic login (the
 #     login screen shows then);
-#   - the login screen started and opened schule's session, but the session's
+#   - the login screen started and opened guest's session, but the session's
 #     programs never ran and the boot splash was never told to quit.
 
 # check_ordering_cycle NAME RUN...
@@ -32,7 +32,7 @@ check_ordering_cycle() {
 
 # no_desktop_report NAME RUN...
 #
-# Saves what is needed to find out why schule has no graphical session: the
+# Saves what is needed to find out why guest has no graphical session: the
 # whole journal of this boot, the sessions, the state of the units, and the
 # processes of the login screen and the boot splash with their kernel stacks
 # (no-desktop[-NAME]-journal.log, -state.txt, -coredumps.txt). Prints one
@@ -68,12 +68,12 @@ no_desktop_report() {
         cause="a unit the login screen requires failed: $(grep -a -o -E 'Failed to start [^ ]+' "$journal" | sort -u | paste -sd, || true)"
     elif ! grep -a -q -E "Start(ing|ed) gdm.service" "$journal"; then
         cause="gdm.service was not started in this boot"
-    elif grep -a -q -E "gdm-autologin.*session opened for user schule" "$journal"; then
-        cause="the login screen opened schule's session, but GNOME Shell did not start"
+    elif grep -a -q -E "gdm-autologin.*session opened for user guest" "$journal"; then
+        cause="the login screen opened guest's session, but GNOME Shell did not start"
     elif grep -a -q -E "New session .* of user 'gdm-greeter' with class 'greeter'" "$journal"; then
-        cause="the login screen shows instead of the automatic login (device.json \"login\": \"screen\", or schule's session ended)"
+        cause="the login screen shows instead of the automatic login (device.json \"login\": \"screen\", or guest's session ended)"
     else
-        cause="the login screen started, but did not open schule's session"
+        cause="the login screen started, but did not open guest's session"
     fi
     echo "$cause ($prefix-journal.log, $prefix-state.txt, $prefix-coredumps.txt)"
 }

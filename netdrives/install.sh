@@ -31,7 +31,7 @@ printf '%s\n' '[{"name": "S", "drives": [{"name": "D", "url": "smb://srv/{user}$
 rm /tmp/netdrives-check.json
 
 # Its window's name and icon (no start menu entry), and the user unit that
-# starts it in the session of schule if the configuration file exists.
+# starts it in the session of guest if the configuration file exists.
 install -D -m 0644 "$src/io.github.wi_wissen.GoldfishOS.NetDrives.desktop" \
     /usr/share/applications/io.github.wi_wissen.GoldfishOS.NetDrives.desktop
 install -D -m 0644 "$src/goldfish-netdrives.service" /usr/lib/systemd/user/goldfish-netdrives.service
@@ -70,7 +70,7 @@ print(f"{uuid}: GNOME Shell {shell} supported")
 PY
 
 # The extension is switched on for every account, next to Dash to Panel and
-# ArcMenu (the list is locked for schule): config/dconf/local.d/ sets the
+# ArcMenu (the list is locked for guest): config/dconf/local.d/ sets the
 # list, and this adds the extension to it in a file of its own, read after
 # the others. Without goldfish-netdrives running, the extension adds nothing
 # to the panel.

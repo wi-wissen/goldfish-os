@@ -50,7 +50,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-from datetime import datetime, timedelta
+import time
+from datetime import datetime, timedelta, timezone
 
 import goldfish_classroom as gc
 import goldfish_config as config
@@ -61,6 +62,8 @@ NAME = re.compile(r"^[a-z0-9]+-[a-z0-9]+$")
 WORK_DIR = "/run/goldfish-server"
 POWER_ACTIONS = ("wake", "reboot", "poweroff", "update")
 SSH_TIMEOUT = 15
+LINK_SECONDS = 2     # for Klassenraum's root helper to end by itself
+NAME_DAYS = 14     # how long a device's name stays its own after its last report
 
 
 def log(text):
@@ -82,6 +85,8 @@ def school_key():
         if config.check_document("classroom", doc):
             return None
     except config.ConfigError:
+        return None
+    if not doc.data.get("private_key"):     # only encrypted: opened in Klassenraum
         return None
     return "\n".join(line.strip() for line in doc.data["private_key"].strip().splitlines()) + "\n"
 
@@ -159,6 +164,28 @@ def user_certificate(public, identity):
     until = next_midnight()
     certificate = sign(public, identity, gc.CERT_PRINCIPAL, valid_before=until)
     return (certificate, until.astimezone().isoformat(timespec="seconds")) if certificate else None
+
+
+def host_certificate(public, device_id, devices):
+    """(HTTP status, answer) for a paired device that asks for the host
+    certificate of its SSH host key PUBLIC: for the name it reported, unless
+    another device used that name lately. DEVICES: {id: entry}."""
+    name = ((devices.get(device_id) or {}).get("inventory") or {}).get("name", "")
+    public = valid_public(public)
+    if not public or not NAME.match(name):
+        return 400, {"error": "bad request"}
+    since = (datetime.now(timezone.utc) - timedelta(days=NAME_DAYS)).isoformat()
+    for other, entry in devices.items():
+        if other != device_id and (entry.get("inventory") or {}).get("name") == name \
+                and str(entry.get("last_seen", "")) > since:
+            log(f"Host certificate for {name} refused: another device has this name. "
+                "Remove the old one in the app Schulserver.")
+            return 409, {"error": "another device has this name"}
+    certificate = sign(public, name, name, host=True)
+    if certificate is None:
+        return 404, {"error": "no usable school key"}
+    log(f"Host certificate for {name}.")
+    return 200, {"certificate": certificate}
 
 
 # --- Power -----------------------------------------------------------------------------
@@ -318,6 +345,20 @@ def certificate_info(path):
     return info
 
 
+def end_link():
+    """Ends the root helper of the app Klassenraum; its connections end with
+    it. One that does not end within LINK_SECONDS is killed."""
+    helper = ["-f", f"^/usr/bin/python3 -I {gc.LIBEXEC}/goldfish-classroom-link"]
+    subprocess.run(["pkill", "-TERM", *helper], capture_output=True)
+    end = time.monotonic() + LINK_SECONDS
+    while subprocess.run(["pgrep", *helper], capture_output=True).returncode == 0:
+        if time.monotonic() > end:
+            log("Klassenraum's root helper did not end, killing it.")
+            subprocess.run(["pkill", "-KILL", *helper], capture_output=True)
+            return
+        time.sleep(0.1)
+
+
 def revoke():
     """Ends this device's teacher permission: the throw-away key, its
     certificate and the polkit rule; the app's root helper ends with it."""
@@ -329,8 +370,7 @@ def revoke():
         pass
     if had and not os.path.exists(gc.TEACHER_MARK):
         # The app's root helper holds open connections: they end too.
-        subprocess.run(["pkill", "-TERM", "-f", f"^/usr/bin/python3 -I {gc.LIBEXEC}/goldfish-classroom-link"],
-                       capture_output=True)
+        end_link()
     if had:
         log("Teacher permission ended.")
 

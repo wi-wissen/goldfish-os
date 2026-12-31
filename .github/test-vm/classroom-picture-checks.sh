@@ -11,9 +11,9 @@ for pi_app in "flathub org.mozilla.firefox" "--from https://dl.flatpark.org/net.
 done
 vm_ssh pupil1 "cat > /tmp/Wasserkreislauf.docx" < "$here/office-samples/Wasserkreislauf.docx"
 vm_ssh pupil1 "cat > /tmp/marmota-probe.py" < "$here/marmota-probe.py"
-vm_root pupil1 "install -o schule -g schule -m 0644 /tmp/Wasserkreislauf.docx /var/home/schule/Downloads/Wasserkreislauf.docx"
-in_session pupil1 goldfish-test-office flatpak run net.wi7.MarmotaOffice --remote-debugging-port=9222 /var/home/schule/Downloads/Wasserkreislauf.docx
-as_schule pupil1 "python3 -I /tmp/marmota-probe.py dismiss" || { screenshot pupil1 picture-office.png; die "Marmota Office did not open the text on r12-02 (picture-office.png)"; }
+vm_root pupil1 "install -o guest -g guest -m 0644 /tmp/Wasserkreislauf.docx /var/home/guest/Downloads/Wasserkreislauf.docx"
+in_session pupil1 goldfish-test-office flatpak run net.wi7.MarmotaOffice --remote-debugging-port=9222 /var/home/guest/Downloads/Wasserkreislauf.docx
+as_guest pupil1 "python3 -I /tmp/marmota-probe.py dismiss" || { screenshot pupil1 picture-office.png; die "Marmota Office did not open the text on r12-02 (picture-office.png)"; }
 sleep 4
 screenshot pupil1 picture-office.png
 app_cmd "open r12-02 watch"

@@ -146,6 +146,7 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="desktop.json">
+          <div><dt><code>account_name</code> <span class="type">text</span></dt><dd>The name of the shared account on the login screen, for example <code>"School"</code> or <code>"Library"</code>: 1 to 40 characters without <code>:</code>, <code>,</code> and <code>&amp;</code>. It applies from the next start. <span class="default">Default: <em>Guest</em>, on a German system <em>Gast</em></span></dd></div>
           <div><dt><code>bookmarks</code> <span class="type">list of <code>{"title", "url"}</code></span></dt><dd>Bookmarks in the Firefox toolbar. <code>url</code> starts with <code>http://</code> or <code>https://</code>. <span class="default">Default: none</span></dd></div>
           <div><dt><code>wallpaper</code> <span class="type">text</span></dt><dd>File name of a JPEG or PNG picture next to <code>desktop.json</code>, at most 20 MB. <span class="default">Default: the system's wallpaper</span></dd></div>
           <div><dt><code>pointer.touchpad_speed</code> <span class="type">number</span></dt><dd>-1.0 (slow) to 1.0 (fast). <span class="default">Default: <code>TOUCHPAD_SPEED</code> of <code>school.env</code></span></dd></div>
@@ -155,6 +156,7 @@
           <div><dt><code>appearance.accent</code> <span class="type">text</span></dt><dd><code>"blue"</code>, <code>"teal"</code>, <code>"green"</code>, <code>"yellow"</code>, <code>"orange"</code>, <code>"red"</code>, <code>"pink"</code>, <code>"purple"</code> or <code>"slate"</code>. <span class="default">Default: <code>"blue"</code></span></dd></div>
           <div><dt><code>appearance.wallpaper</code> <span class="type">text</span></dt><dd>Name of a picture of the selection: its file name in <code>config/wallpapers/</code> without <code>.jpg</code>, for example <code>"beach"</code>. <span class="default">Default: the system's wallpaper</span></dd></div>
           <div><dt><code>daily_restart</code> <span class="type">text</span></dt><dd><code>"on"</code> restarts a device that was used and stayed on or asleep over night as soon as nobody uses it. It is tidy again then, and files saved only on the device are gone. A device can have its own setting in <a href="../device/"><code>device.json</code></a>. The school server itself follows only its own. The switch <em>Restart devices for a new day</em> on the page <em>Server</em> of the school server's Device setup does the same. <span class="default">Default: <code>"off"</code></span></dd></div>
+          <div><dt><code>keep_files</code> <span class="type">object</span></dt><dd><code>keep</code>: <code>"on"</code> keeps files somebody saved only in the shared account after it signed out or the device restarted. Only the main password opens them: in the account <code>admin</code> in <em>Files</em>, entry <em>Kept files</em>, by the device and the time of the session. Browser data and hidden files are not kept. <code>session_mb</code> (default 500): a session with more megabytes is not kept at all. <code>days</code> (default 14): then they are deleted. <code>disk_percent</code> (default 10): what all sessions together may use of the disk, the oldest goes first. The note in <em>Downloads</em> then says that files are kept. <span class="default">Default: <code>{"keep": "off"}</code></span></dd></div>
         </dl>
       </div>
     </section>
@@ -167,6 +169,7 @@
         <p class="note">On the stick: <code>examples/desktop.json</code></p>
         <pre class="code" data-example="desktop.json">{
   &quot;version&quot;: 1,
+  &quot;account_name&quot;: &quot;School&quot;,
   &quot;bookmarks&quot;: [
     { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de&quot; },
     { &quot;title&quot;: &quot;Timetable&quot;, &quot;url&quot;: &quot;https://example.org/plan&quot; }

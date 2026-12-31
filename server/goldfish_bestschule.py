@@ -4,7 +4,7 @@ the school's groups, teachers and pupils, turned into the rows of the
 import of goldfish_accounts (the same preview as a CSV file).
 
 Runs as root only, inside goldfish-server-admin (the app's root helper,
-started with pkexec). The shared account schule never sees a token:
+started with pkexec). The shared account guest never sees a token:
 
 - Sign-in: OAuth 2.0 authorization code with PKCE (RFC 7636, S256) for a
   public client, answer on a loopback redirect (RFC 8252):

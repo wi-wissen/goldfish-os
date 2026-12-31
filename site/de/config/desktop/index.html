@@ -146,6 +146,7 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="desktop.json">
+          <div><dt><code>account_name</code> <span class="type">Text</span></dt><dd>Der Name des gemeinsamen Kontos auf dem Anmeldebildschirm, zum Beispiel <code>"Schule"</code> oder <code>"Bibliothek"</code>: 1 bis 40 Zeichen ohne <code>:</code>, <code>,</code> und <code>&amp;</code>. Er gilt ab dem nächsten Start. <span class="default">Voreinstellung: <em>Gast</em>, auf einem System in einer anderen Sprache <em>Guest</em></span></dd></div>
           <div><dt><code>bookmarks</code> <span class="type">Liste von <code>{"title", "url"}</code></span></dt><dd>Lesezeichen in der Firefox-Leiste. <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>. <span class="default">Voreinstellung: keine</span></dd></div>
           <div><dt><code>wallpaper</code> <span class="type">Text</span></dt><dd>Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB. <span class="default">Voreinstellung: Hintergrundbild des Systems</span></dd></div>
           <div><dt><code>pointer.touchpad_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 (langsam) bis 1.0 (schnell). <span class="default">Voreinstellung: <code>TOUCHPAD_SPEED</code> aus <code>school.env</code></span></dd></div>
@@ -155,6 +156,7 @@
           <div><dt><code>appearance.accent</code> <span class="type">Text</span></dt><dd><code>"blue"</code>, <code>"teal"</code>, <code>"green"</code>, <code>"yellow"</code>, <code>"orange"</code>, <code>"red"</code>, <code>"pink"</code>, <code>"purple"</code> oder <code>"slate"</code>. <span class="default">Voreinstellung: <code>"blue"</code></span></dd></div>
           <div><dt><code>appearance.wallpaper</code> <span class="type">Text</span></dt><dd>Name eines Bildes der Auswahl: sein Dateiname in <code>config/wallpapers/</code> ohne <code>.jpg</code>, zum Beispiel <code>"beach"</code>. <span class="default">Voreinstellung: Hintergrundbild des Systems</span></dd></div>
           <div><dt><code>daily_restart</code> <span class="type">Text</span></dt><dd><code>"on"</code> (ein) startet ein Gerät neu, das nach der Benutzung über Nacht an oder im Ruhezustand blieb, sobald es niemand benutzt. Dann ist es wieder aufgeräumt, und nur auf dem Gerät gespeicherte Dateien sind weg. Ein Gerät kann in seiner <a href="../device/"><code>device.json</code></a> eine eigene Einstellung haben. Der Schulserver selbst folgt nur seiner eigenen. Dasselbe bewirkt der Schalter <em>Geräte für einen neuen Tag neu starten</em> auf der Seite <em>Server</em> in der Geräte-Einrichtung des Schulservers. <span class="default">Voreinstellung: <code>"off"</code></span></dd></div>
+          <div><dt><code>keep_files</code> <span class="type">Objekt</span></dt><dd><code>keep</code>: <code>"on"</code> (ein) hebt Dateien, die jemand nur im gemeinsamen Konto gespeichert hat, nach dem Abmelden oder einem Neustart auf. Öffnen lassen sie sich nur mit dem Hauptpasswort: im Konto <code>admin</code> in <em>Dateien</em> unter <em>Aufgehobene Dateien</em>, nach Gerät und Uhrzeit der Sitzung. Browserdaten und versteckte Dateien werden nicht aufgehoben. <code>session_mb</code> (sonst 500): Von einer Sitzung mit mehr Megabyte wird nichts aufgehoben. <code>days</code> (sonst 14): Danach werden sie gelöscht. <code>disk_percent</code> (sonst 10): So viel Prozent der Festplatte dürfen alle Sitzungen zusammen belegen, die älteste fällt zuerst weg. Der Hinweis in <em>Downloads</em> sagt dann, dass Dateien aufgehoben werden. <span class="default">Voreinstellung: <code>{"keep": "off"}</code></span></dd></div>
         </dl>
       </div>
     </section>
@@ -167,6 +169,7 @@
         <p class="note">Auf dem Stick: <code>examples/desktop.json</code></p>
         <pre class="code" data-example="desktop.json">{
   &quot;version&quot;: 1,
+  &quot;account_name&quot;: &quot;School&quot;,
   &quot;bookmarks&quot;: [
     { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de&quot; },
     { &quot;title&quot;: &quot;Timetable&quot;, &quot;url&quot;: &quot;https://example.org/plan&quot; }

@@ -128,10 +128,16 @@
               <figcaption><em>Updates zwischenspeichern</em> ist an.</figcaption>
             </figure>
           </li>
+          <li class="card text-only" id="approve">
+            <div>
+              <h3>Am Schulserver freigeben</h3>
+              <p>Auf dem Schulserver erscheint der neue Zwischenspeicher in der <em>Geräte-Einrichtung</em> auf der Seite <em>Server</em>. Den Code mit dem auf dem Zwischenspeicher vergleichen und <em>Freigeben</em> wählen. Vorher nutzt ihn kein verbundenes Gerät.</p>
+            </div>
+          </li>
           <li class="card" id="find">
             <div>
               <h3>Die Geräte finden ihn selbst</h3>
-              <p>Verbundene Geräte bekommen die Liste der Zwischenspeicher vom Schulserver. Sie fragen zuerst den Zwischenspeicher im eigenen Raum, dann die anderen und zuletzt das Internet.</p>
+              <p>Verbundene Geräte bekommen die Liste der freigegebenen Zwischenspeicher vom Schulserver. Sie fragen zuerst den Zwischenspeicher im eigenen Raum, dann die anderen und zuletzt das Internet.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/device-caches-640.webp" data-zoom="server">
@@ -143,7 +149,7 @@
           <li class="card" id="server">
             <div>
               <h3>Der Schulserver zeigt alle</h3>
-              <p>Auf dem Schulserver zeigt die Seite <em>Server</em> jeden Zwischenspeicher mit seinem Raum.</p>
+              <p>Auf dem Schulserver zeigt die Seite <em>Server</em> jeden Zwischenspeicher mit seinem Raum. Eine Freigabe lässt sich dort zurücknehmen.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/server-caches-640.webp" data-zoom="server">
@@ -155,7 +161,7 @@
           <li class="card" id="no-server">
             <div>
               <h3>Auch ohne Schulserver <span class="optional">Optional</span></h3>
-              <p>Geräte mit <code>server.json</code> finden die Zwischenspeicher über den Verbindungsschlüssel. Das geht auch, wenn kein Schulserver läuft.</p>
+              <p>Geräte mit <code>server.json</code> finden die Zwischenspeicher über den Verbindungsschlüssel. Das gilt für Schulen ohne Schulserver. Mit Schulserver zählt nur dessen Liste.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../../img/server/cache-by-key-640.webp" data-zoom="server">
@@ -177,7 +183,7 @@
         <div class="next-steps">
           <div class="card">
             <h3>System und Apps</h3>
-            <p>Der Zwischenspeicher hält das System-Image und alle Apps von Flathub und FlatPark bereit. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>
+            <p>Der Zwischenspeicher hält das System-Image und alle Apps der App-Liste bereit, auch selbst ergänzte. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>
           </div>
           <div class="card">
             <h3>Webfilter</h3>

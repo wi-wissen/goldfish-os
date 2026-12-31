@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2154 # artifacts, here: set by run-test.sh
 # VM test of the optional part "My files" (netdrives/), check 30. Sourced by
 # run-test.sh (section "netdrives"), after the apps are installed; uses its
-# helpers (vm_root, as_schule, screenshot, press, ocr, ...).
+# helpers (vm_root, as_guest, screenshot, press, ocr, ...).
 #
 #   check 30a without /etc/goldfish/config/netdrives.json nothing runs or
 #             shows; an invalid file gives one line in the journal and
@@ -120,16 +120,16 @@ nd_config='{"version": 1, "services": [
     {"name": "Cloud {user}", "url": "dav://SchulServer:8088/dav/{user}/"}]}
 ]}'
 
-nd_state() { as_schule "gdbus call ${nd_bus} --method ${nd_iface}.GetState" 2> /dev/null || true; }
-nd_mounts() { as_schule "gio mount -l 2> /dev/null | grep -F -- '-> ' | grep -F schulserver" || true; }
+nd_state() { as_guest "gdbus call ${nd_bus} --method ${nd_iface}.GetState" 2> /dev/null || true; }
+nd_mounts() { as_guest "gio mount -l 2> /dev/null | grep -F -- '-> ' | grep -F schulserver" || true; }
 # The drives goldfish-netdrives-volumes names in Files (it is started by
 # D-Bus activation if need be).
 nd_volumes() {
-    as_schule "gdbus call --session --dest org.gtk.vfs.GoldfishNetDrivesVolumeMonitor --object-path /io/github/wi_wissen/GoldfishOS/NetDrives/Volumes --method io.github.wi_wissen.GoldfishOS.NetDrives.Volumes1.GetDrives" 2>&1 || true
+    as_guest "gdbus call --session --dest org.gtk.vfs.GoldfishNetDrivesVolumeMonitor --object-path /io/github/wi_wissen/GoldfishOS/NetDrives/Volumes --method io.github.wi_wissen.GoldfishOS.NetDrives.Volumes1.GetDrives" 2>&1 || true
 }
 nd_put_probes() { # after a restart, which resets the home
-    put_schule "$here/marmota-probe.py" "Documents/nd-test/marmota-probe.py"
-    put_schule "$here/netdrives-places.py" "Documents/nd-test/netdrives-places.py"
+    put_guest "$here/marmota-probe.py" "Documents/nd-test/marmota-probe.py"
+    put_guest "$here/netdrives-places.py" "Documents/nd-test/netdrives-places.py"
 }
 # The network places of the test servers as Files lists them in its
 # sidebar (netdrives-places.py) must be exactly the drives named, each once
@@ -138,7 +138,7 @@ nd_put_probes() { # after a restart, which resets the home
 nd_expect_places() { # file name...
     local file=$1 want got
     shift
-    as_schule "python3 -I /var/home/schule/Documents/nd-test/netdrives-places.py" > "$artifacts/$file" ||
+    as_guest "python3 -I /var/home/guest/Documents/nd-test/netdrives-places.py" > "$artifacts/$file" ||
         fail "netdrives-places.py failed ($file)"
     cat "$artifacts/$file"
     want=$(printf '%s\n' "$@" | jq -R . | jq -sc 'map(select(. != "")) | sort')
@@ -170,7 +170,7 @@ nd_count() { # word screenshot [left top right bottom]
 # a NOTE for every entry of the test servers that is listed more than once
 # or under the name gvfs gives it (diagnostics).
 nd_computer() { # file
-    as_schule "gio list -a standard::display-name,standard::target-uri computer:///" > "$artifacts/$1" 2>&1 || true
+    as_guest "gio list -a standard::display-name,standard::target-uri computer:///" > "$artifacts/$1" 2>&1 || true
     cat "$artifacts/$1"
     { grep -o "standard::display-name=.*" "$artifacts/$1" || true; } | sort | uniq -d | sed "s/^/NOTE: $1 lists twice: /"
     { grep -i "display-name=.* auf schulserver" "$artifacts/$1" || true; } | sed "s/^/NOTE: $1 lists as gvfs names it: /"
@@ -180,15 +180,15 @@ nd_count_exact() { # word screenshot [left top right bottom]
 }
 # Files in a new window on Downloads (the drives then only in its sidebar).
 nd_files_downloads() { # screenshot
-    as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
+    as_guest "nautilus -q 2> /dev/null || pkill -u guest -x nautilus" || true
     sleep 2
-    in_session "goldfish-test-nd-files-$RANDOM" nautilus --new-window /var/home/schule/Downloads
+    in_session "goldfish-test-nd-files-$RANDOM" nautilus --new-window /var/home/guest/Downloads
     sleep 6
     close_overview
     screenshot "$1"
 }
 nd_fuse_path() { # uri
-    as_schule "python3 -I -c 'import sys; from gi.repository import Gio; print(Gio.File.new_for_uri(sys.argv[1]).get_path())' '$1'"
+    as_guest "python3 -I -c 'import sys; from gi.repository import Gio; print(Gio.File.new_for_uri(sys.argv[1]).get_path())' '$1'"
 }
 
 # Types text on the VM's keyboard (German layout: y and z are swapped).
@@ -257,7 +257,7 @@ nd_click_text() { # word screenshot [left top right bottom]
 }
 
 nd_office_probe() { # command [argument]
-    as_schule "python3 -I /var/home/schule/Documents/nd-test/marmota-probe.py $1 '${2:-}'"
+    as_guest "python3 -I /var/home/guest/Documents/nd-test/marmota-probe.py $1 '${2:-}'"
 }
 # Marmota Office opens the document PATH on a drive, as a double click in
 # Files does, gets TEXT and saves it with Ctrl+S. SERVER_FILE is the same
@@ -279,13 +279,13 @@ nd_office_save() { # path text server-file screenshot
 }
 nd_office_stop() { close_app net.wi7.MarmotaOffice; }
 
-# The password must not be in any file of schule, the journal or a command
+# The password must not be in any file of guest, the journal or a command
 # line. The search pattern is put together in the VM and read from a file,
 # so that no command line of the search contains the password.
 nd_password_nowhere() { # where
     local found
     found=$(vm_root "p='${nd_password:0:6}'; (umask 077; printf '%s\\n' \"\${p}${nd_password:6}\" > /run/goldfish-test-pattern)
-        grep -r -s -l -F -f /run/goldfish-test-pattern --exclude-dir=gvfs --exclude-dir=doc /var/home/schule /run/user/1000 /etc /var/lib/goldfish 2> /dev/null | head
+        grep -r -s -l -F -f /run/goldfish-test-pattern --exclude-dir=gvfs --exclude-dir=doc /var/home/guest /run/user/1000 /etc /var/lib/goldfish 2> /dev/null | head
         journalctl -b --no-pager -o cat | grep -c -F -f /run/goldfish-test-pattern
         ps -eo args= | grep -c -F -f /run/goldfish-test-pattern
         rm -f /run/goldfish-test-pattern") || fail "the search for the password failed"
@@ -325,12 +325,12 @@ vm_ssh "systemctl --global is-enabled goldfish-netdrives.service" | grep -q enab
     fail "goldfish-netdrives.service is not enabled for user sessions"
 vm_ssh "test -f /usr/share/gnome-shell/extensions/goldfish-netdrives@wi-wissen.github.io/extension.js" ||
     fail "the panel extension is not installed"
-condition=$(vm_root "systemctl --user --machine=schule@.host show goldfish-netdrives.service --property=ConditionResult,ActiveState,ExecMainPID")
+condition=$(vm_root "systemctl --user --machine=guest@.host show goldfish-netdrives.service --property=ConditionResult,ActiveState,ExecMainPID")
 echo "$condition"
 grep -qx "ConditionResult=no" <<< "$condition" || fail "goldfish-netdrives.service was not skipped for want of the file"
 vm_root "pgrep -f '/usr/libexec/goldfish-netdrives/goldfish-netdrive[s]( |\$)'" && fail "goldfish-netdrives runs without a configuration file"
 [ -z "$(nd_state)" ] || fail "goldfish-netdrives answers on D-Bus without a configuration file"
-as_schule "gdbus call --session --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions --method org.gnome.Shell.Extensions.GetExtensionInfo goldfish-netdrives@wi-wissen.github.io" \
+as_guest "gdbus call --session --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions --method org.gnome.Shell.Extensions.GetExtensionInfo goldfish-netdrives@wi-wissen.github.io" \
     > "$artifacts/netdrives-extension-info.txt" 2>&1 || true
 grep -q "'state': <1.0>\|'state': <1>" "$artifacts/netdrives-extension-info.txt" ||
     fail "the panel extension is not active (netdrives-extension-info.txt)"
@@ -352,19 +352,19 @@ nd_put_probes
 nd_vols=$(nd_volumes)
 echo "goldfish-netdrives-volumes: ${nd_vols}"
 [ "$nd_vols" = "(@a(ss) [],)" ] || fail "goldfish-netdrives-volumes does not answer with an empty list: ${nd_vols}"
-vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives-volumes.service" ||
+vm_root "systemctl --user --machine=guest@.host is-active goldfish-netdrives-volumes.service" ||
     fail "goldfish-netdrives-volumes.service was not started by D-Bus activation"
 nd_expect_places netdrives-places-none.json
-as_schule "gio mount -l" > "$artifacts/netdrives-gio-none.txt" 2>&1 || true
+as_guest "gio mount -l" > "$artifacts/netdrives-gio-none.txt" 2>&1 || true
 grep -q "IsSupported" "$artifacts/netdrives-gio-none.txt" && fail "a program got no answer from goldfish-netdrives-volumes (netdrives-gio-none.txt)"
 pass "check 30a: goldfish-netdrives-volumes is started by D-Bus activation and answers every program with an empty list: nothing in Files"
 
 log "check 30a: an invalid netdrives.json"
 vm_root "install -d -m 0755 /etc/goldfish/config && printf '%s\n' '[{\"name\": \"Schulserver\", \"drives\": [{\"name\": \"X\", \"url\": \"ftp://srv/x\"}]}]' > /etc/goldfish/config/netdrives.json"
 since=$(vm_ssh date +%s)
-vm_root "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
+vm_root "systemctl --user --machine=guest@.host start goldfish-netdrives.service"
 sleep 5
-vm_root "systemctl --user --machine=schule@.host show goldfish-netdrives.service --property=ActiveState,Result,ExecMainStatus"
+vm_root "systemctl --user --machine=guest@.host show goldfish-netdrives.service --property=ActiveState,Result,ExecMainStatus"
 vm_root "pgrep -f '/usr/libexec/goldfish-netdrives/goldfish-netdrive[s]( |\$)'" && fail "goldfish-netdrives keeps running with an invalid file"
 journal=$(vm_root "journalctl --no-pager -o cat --since=@${since} _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true)
 echo "$journal"
@@ -388,12 +388,12 @@ nd_put_probes
 # Started with graphical-session.target, which can come a little after the
 # desktop is there.
 for _ in $(seq 30); do
-    vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service" > /dev/null && break
+    vm_root "systemctl --user --machine=guest@.host is-active goldfish-netdrives.service" > /dev/null && break
     sleep 2
 done
-if ! vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service"; then
-    vm_root "systemctl --user --machine=schule@.host status goldfish-netdrives.service graphical-session.target; journalctl -b --no-pager _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true
-    fail "goldfish-netdrives.service did not start in schule's session"
+if ! vm_root "systemctl --user --machine=guest@.host is-active goldfish-netdrives.service"; then
+    vm_root "systemctl --user --machine=guest@.host status goldfish-netdrives.service graphical-session.target; journalctl -b --no-pager _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true
+    fail "goldfish-netdrives.service did not start in guest's session"
 fi
 # The USB tablet for nd_click, unplugged again at the end.
 monitor "device_add usb-tablet,bus=xhci.0,id=nd-tablet"
@@ -500,10 +500,10 @@ pass "check 30c: LocalSend, running at the sign-in, was restarted and announces 
 log "check 30c: a file written through the mount arrives on the server"
 home_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/${nd_user}\$/")
 echo "Eigene Dateien in the file system: ${home_path}"
-as_schule "echo 'Von Goldfish OS' > '${home_path}/von-goldfish.txt'"
+as_guest "echo 'Von Goldfish OS' > '${home_path}/von-goldfish.txt'"
 [ "$(sudo cat "$nd_srv/home/von-goldfish.txt")" = "Von Goldfish OS" ] || fail "the file written through the mount is not on the server"
 tausch_path=$(nd_fuse_path "smb://GOLDTEST;${nd_user}@schulserver/tausch/")
-as_schule "cp '${home_path}/von-goldfish.txt' '${tausch_path}/'"
+as_guest "cp '${home_path}/von-goldfish.txt' '${tausch_path}/'"
 sudo test -f "$nd_srv/tausch/von-goldfish.txt" || fail "the file copied to Tausch is not on the server"
 pass "check 30c: files written in ${home_path} and copied to Tausch are on the server"
 
@@ -522,7 +522,7 @@ press ret
 sleep 6
 screenshot netdrives-office-save-dialog.png
 cp "$artifacts/netdrives-office-save-dialog.png" "$artifacts/site-shots/save-dialog-drives.png"
-as_schule "ps -eo args= | grep -E 'xdg-desktop-portal-gnome|nautilus' | grep -v grep" > "$artifacts/netdrives-office-save-dialog-ps.txt" 2>&1 || true
+as_guest "ps -eo args= | grep -E 'xdg-desktop-portal-gnome|nautilus' | grep -v grep" > "$artifacts/netdrives-office-save-dialog-ps.txt" 2>&1 || true
 nd_shows Eigene netdrives-office-save-dialog.png || fail "the Save As dialog does not show Eigene Dateien (netdrives-office-save-dialog.png)"
 count=$(nd_count Tausch netdrives-office-save-dialog.png)
 [ "$count" = 1 ] || fail "the Save As dialog shows Tausch ${count} times, not once (netdrives-office-save-dialog.png)"
@@ -535,12 +535,12 @@ pass "check 30c: Marmota Office opened Wasserkreislauf.docx on Eigene Dateien an
 pass "check 30c: its Save As dialog shows Eigene Dateien and Tausch once each and no drive as gvfs names it (netdrives-office-save-dialog.png)"
 
 log "check 30c: no keyring entry, the password nowhere"
-as_schule "secret-tool search --all --unlock server schulserver 2>&1; secret-tool search --all --unlock protocol smb 2>&1" \
+as_guest "secret-tool search --all --unlock server schulserver 2>&1; secret-tool search --all --unlock protocol smb 2>&1" \
     > "$artifacts/netdrives-keyring.txt" || true
 cat "$artifacts/netdrives-keyring.txt"
 grep -q -E "^(secret|attribute\.)" "$artifacts/netdrives-keyring.txt" && fail "the keyring has an entry for the server (netdrives-keyring.txt)"
 nd_password_nowhere "signed in"
-pass "check 30c: no keyring entry for the server; the password is in no file of schule, in /etc, the journal or a command line"
+pass "check 30c: no keyring entry for the server; the password is in no file of guest, in /etc, the journal or a command line"
 
 log "check 30c: the menu of the indicator and the drives in Files"
 wake_screen
@@ -562,7 +562,7 @@ nd_shows Tausch netdrives-files.png || fail "Files does not show the drive Tausc
     fail "Files' sidebar does not show the name Tausch in full (netdrives-files.png)"
 nd_shows Lesetagebuch netdrives-files.png || fail "Files does not show the content of Eigene Dateien (netdrives-files.png)"
 nd_no_gvfs_names netdrives-files.png
-as_schule "test ! -e ~/.config/gtk-3.0/bookmarks || ! grep -i schulserver ~/.config/gtk-3.0/bookmarks" ||
+as_guest "test ! -e ~/.config/gtk-3.0/bookmarks || ! grep -i schulserver ~/.config/gtk-3.0/bookmarks" ||
     fail "goldfish-netdrives added bookmarks for the drives"
 pass "check 30c: a click on the indicator opens its menu with the drives, 'Dateien öffnen' and 'Abmelden' (netdrives-menu.png); 'Dateien öffnen' shows Eigene Dateien in Files, title and sidebar with the drives' names, no bookmarks (netdrives-files.png)"
 
@@ -587,7 +587,7 @@ cp "$artifacts/netdrives-files-network.png" "$artifacts/site-shots/network-view-
 nd_shows Tausch netdrives-files-network.png || fail "the Network view of Files does not show Tausch (netdrives-files-network.png)"
 nd_no_gvfs_names netdrives-files-network.png
 # The Network view lists the places of gvfs's computer:///.
-as_schule "gio list -a standard::display-name computer:///" > "$artifacts/netdrives-computer.txt" 2>&1 || true
+as_guest "gio list -a standard::display-name computer:///" > "$artifacts/netdrives-computer.txt" 2>&1 || true
 cat "$artifacts/netdrives-computer.txt"
 for drive in "Eigene Dateien" Tausch; do
     [ "$(grep -c -F "standard::display-name=${drive}" "$artifacts/netdrives-computer.txt")" = 1 ] ||
@@ -602,14 +602,14 @@ pass "check 30c: Files on Downloads shows Eigene Dateien and Tausch once each an
 log "check 30g: without goldfish-netdrives-volumes Files shows the names of gvfs"
 nd_files_downloads netdrives-monitor-before.png
 # Masked, so that no program starts it again by D-Bus activation meanwhile.
-vm_root "systemctl --user --machine=schule@.host mask --runtime goldfish-netdrives-volumes.service &&
-    systemctl --user --machine=schule@.host stop goldfish-netdrives-volumes.service"
+vm_root "systemctl --user --machine=guest@.host mask --runtime goldfish-netdrives-volumes.service &&
+    systemctl --user --machine=guest@.host stop goldfish-netdrives-volumes.service"
 sleep 4
 screenshot netdrives-monitor-stopped.png
 nd_gvfs_names_shown netdrives-monitor-stopped.png ||
     fail "with goldfish-netdrives-volumes stopped, Files does not show the drives as gvfs names them (netdrives-monitor-stopped.png)"
-vm_root "systemctl --user --machine=schule@.host unmask --runtime goldfish-netdrives-volumes.service &&
-    systemctl --user --machine=schule@.host start goldfish-netdrives-volumes.service"
+vm_root "systemctl --user --machine=guest@.host unmask --runtime goldfish-netdrives-volumes.service &&
+    systemctl --user --machine=guest@.host start goldfish-netdrives-volumes.service"
 for _ in $(seq 20); do
     grep -q "Tausch" <<< "$(nd_volumes)" && break
     sleep 1
@@ -638,11 +638,11 @@ pass "check 30g: goldfish-netdrives-volumes stopped: Files (still open) shows th
 
 log "check 30g: goldfish-netdrives-volumes killed"
 nd_files_downloads netdrives-monitor-before-kill.png
-pid=$(vm_root "systemctl --user --machine=schule@.host show --value --property=MainPID goldfish-netdrives-volumes.service")
+pid=$(vm_root "systemctl --user --machine=guest@.host show --value --property=MainPID goldfish-netdrives-volumes.service")
 vm_root "kill -KILL ${pid}"
 for _ in $(seq 20); do
     sleep 1
-    new_pid=$(vm_root "systemctl --user --machine=schule@.host show --value --property=MainPID goldfish-netdrives-volumes.service")
+    new_pid=$(vm_root "systemctl --user --machine=guest@.host show --value --property=MainPID goldfish-netdrives-volumes.service")
     [ "$new_pid" != 0 ] && [ "$new_pid" != "$pid" ] && grep -q "Tausch" <<< "$(nd_volumes)" && break
 done
 [ "$new_pid" != 0 ] && [ "$new_pid" != "$pid" ] || fail "goldfish-netdrives-volumes was not restarted after it was killed"
@@ -684,7 +684,7 @@ nd_no_gvfs_names netdrives-unmounted.png
 nd_expect_places netdrives-places-unmounted.json "Eigene Dateien"
 grep -q "Tausch" <<< "$(nd_volumes)" && fail "goldfish-netdrives-volumes still names Tausch: $(nd_volumes)"
 grep -q "Tausch" <<< "$(nd_state)" && fail "the panel's menu still lists Tausch: $(nd_state)"
-as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
+as_guest "nautilus -q 2> /dev/null || pkill -u guest -x nautilus" || true
 sleep 2
 nd_computer netdrives-computer-unmounted.txt
 grep -q "display-name=Tausch" "$artifacts/netdrives-computer-unmounted.txt" &&
@@ -694,9 +694,9 @@ pass "check 30h: 'Aushängen' in Files' sidebar unmounted the drive: gone from F
 # --- 30d: signing out ---------------------------------------------------------
 
 log "check 30d: signing out while a file is open"
-as_schule "setsid -f bash -c 'exec 3< \"${home_path}/von-goldfish.txt\"; exec sleep 600' < /dev/null > /dev/null 2>&1"
+as_guest "setsid -f bash -c 'exec 3< \"${home_path}/von-goldfish.txt\"; exec sleep 600' < /dev/null > /dev/null 2>&1"
 sleep 2
-as_schule "gdbus call ${nd_bus} --method ${nd_iface}.SignOut"
+as_guest "gdbus call ${nd_bus} --method ${nd_iface}.SignOut"
 sleep 8
 screenshot netdrives-busy.png
 mounts=$(nd_mounts)
@@ -707,7 +707,7 @@ grep -q -F "/${nd_user}\$/" <<< "$mounts" || fail "the dialog says 'Nicht abgeme
 grep -q "'signed-in': <true>" <<< "$(nd_state)" || fail "signed out although a file is open"
 press esc
 sleep 2
-vm_root "pkill -u schule -f 'exec sleep 600'; pkill -u schule -x sleep" || true
+vm_root "pkill -u guest -f 'exec sleep 600'; pkill -u guest -x sleep" || true
 pass "check 30d: with a file open, 'Abmelden' says 'Nicht abgemeldet', names the drive and the program, offers 'Trotzdem trennen' and keeps the drive (netdrives-busy.png)"
 
 log "check 30d: 'Abmelden' in the menu"
@@ -731,7 +731,7 @@ screenshot netdrives-guest.png
 cp "$artifacts/netdrives-guest.png" "$artifacts/site-shots/indicator-guest.png"
 python3 "$here/netdrives-tool.py" dot "$artifacts/netdrives-guest.png" grey || fail "the taskbar does not show the grey dot after signing out (netdrives-guest.png)"
 nd_shows Gast netdrives-guest.png 1100 1032 1920 1080 || echo "note: OCR did not read 'Gast' on netdrives-guest.png"
-prefs=/var/home/schule/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json
+prefs=/var/home/guest/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json
 for _ in $(seq 10); do
     alias=$(vm_root "jq -r '.[\"flutter.ls_alias\"]' ${prefs}")
     [ "$alias" = "$device" ] && break
@@ -754,7 +754,7 @@ cp "$artifacts/netdrives-files-guest.png" "$artifacts/site-shots/files-sidebar-g
 nd_shows Eigene netdrives-files-guest.png && fail "Files shows Eigene Dateien after signing out (netdrives-files-guest.png)"
 nd_shows Tausch netdrives-files-guest.png && fail "Files shows Tausch after signing out (netdrives-files-guest.png)"
 nd_no_gvfs_names netdrives-files-guest.png
-as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
+as_guest "nautilus -q 2> /dev/null || pkill -u guest -x nautilus" || true
 sleep 2
 pass "check 30d: after signing out Files shows none of the drives, neither by name nor as gvfs names them (netdrives-files-guest.png)"
 
@@ -792,7 +792,7 @@ grep -q -F "[('Cloud ${nd_user}', 'dav://${nd_user}@schulserver:8088/dav/${nd_us
 grep -q -F "Cloud ${nd_user}" <<< "$(nd_state)" || fail "the panel's menu does not list 'Cloud ${nd_user}': $(nd_state)"
 nd_expect_places netdrives-places-dav.json "Cloud ${nd_user}"
 dav_path=$(nd_fuse_path "dav://${nd_user}@schulserver:8088/dav/${nd_user}/")
-as_schule "echo 'Von Goldfish OS' > '${dav_path}/von-goldfish.txt'"
+as_guest "echo 'Von Goldfish OS' > '${dav_path}/von-goldfish.txt'"
 # gvfsd-fuse uploads a written file (dav: one PUT) when it closes the stream,
 # in FUSE's release, which the kernel sends after close() has returned: the
 # file reaches the server a moment after echo is done.
@@ -809,13 +809,13 @@ nd_files_downloads netdrives-dav.png
 count=$(nd_count Cloud netdrives-dav.png 0 0 1920 1030)
 [ "$count" = 1 ] || fail "Files on Downloads shows 'Cloud ${nd_user}' ${count} times, not once (netdrives-dav.png)"
 nd_no_gvfs_names netdrives-dav.png
-as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
+as_guest "nautilus -q 2> /dev/null || pkill -u guest -x nautilus" || true
 nd_password_nowhere "WebDAV"
-as_schule "secret-tool search --all --unlock server schulserver 2>&1" | grep -q -E "^(secret|attribute\.)" && fail "the keyring has an entry for the WebDAV server"
+as_guest "secret-tool search --all --unlock server schulserver 2>&1" | grep -q -E "^(secret|attribute\.)" && fail "the keyring has an entry for the WebDAV server"
 pass "check 30e: a click on 'Gast' opened the window; signed in to Schulcloud (WebDAV): mounted, a file and a change made in Marmota Office arrived on the server, no keyring entry, the password nowhere (netdrives-office-dav.png)"
 pass "check 30e: Files shows the WebDAV drive once as 'Cloud ${nd_user}' (its name 'Cloud {user}'), also though gvfs mounted the address above it (netdrives-dav.png, netdrives-places-dav.json)"
-put_schule "$here/netdrives-names-check.py" "Documents/nd-test/netdrives-names-check.py"
-as_schule "LANG=de_DE.UTF-8 python3 -I /var/home/schule/Documents/nd-test/netdrives-names-check.py" > "$artifacts/netdrives-names-check.txt" 2>&1 ||
+put_guest "$here/netdrives-names-check.py" "Documents/nd-test/netdrives-names-check.py"
+as_guest "LANG=de_DE.UTF-8 python3 -I /var/home/guest/Documents/nd-test/netdrives-names-check.py" > "$artifacts/netdrives-names-check.txt" 2>&1 ||
     fail "a drive name with {user} and an awkward account name is not cleaned as expected (netdrives-names-check.txt)"
 pass "check 30e: a drive name with {user} and an awkward account name (/, \\, control characters, 100 characters) is cleaned, not refused (netdrives-names-check.txt)"
 
@@ -834,7 +834,7 @@ pass "check 30f: after a restart nothing is mounted and the sign-in window asks 
 
 # The rest of the test runs without My files, as a device without the file.
 vm_root "rm -f /etc/goldfish/config/netdrives.json && sed -i '/ schulserver\$/d' /etc/hosts &&
-    systemctl --user --machine=schule@.host stop goldfish-netdrives.service"
+    systemctl --user --machine=guest@.host stop goldfish-netdrives.service"
 monitor "device_del nd-tablet" || true
 sudo systemctl stop smbd apache2 || true
 sleep 3

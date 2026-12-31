@@ -22,8 +22,9 @@ server) can carry topics an older image does not know yet.
                     discovery in the network)
     netdrives.json  network drives for the sign-in window "My files"
     classroom.json  the school's key of the classroom management (an
-                    OpenSSH Ed25519 private key without passphrase); kept on
-                    the device readable by root only
+                    OpenSSH Ed25519 private key without passphrase); on a
+                    pupil device kept encrypted with the admin password
+                    (goldfish_school_key), readable by root only
     server.json     the school server (or a cache) this device pairs with:
                     its kind, address and the SHA-256 fingerprint of its
                     certificate (see
@@ -74,12 +75,17 @@ SECRET_TOPICS = ("classroom", "server")
 ROLES = ("teacher", "pupil")
 # What device.json's "login" does at the start: "automatic" signs the shared
 # account in (GDM's automatic login), "screen" shows the login screen, where
-# a click on "Schule" signs in without a password.
+# a click on its name signs in without a password.
 LOGINS = ("automatic", "screen")
 # "daily_restart": desktop.json holds the school's value (the school server hands
 # it out), device.json the device's own; "school" (default) follows the school.
 SCHOOL_DAILY_RESTARTS = ("on", "off")
 DAILY_RESTARTS = ("school", "on", "off")
+# "keep_files": whether files saved only in the shared account are kept for a
+# while after its reset (goldfish-home-cleanup). Like "daily_restart",
+# desktop.json holds the school's value and device.json the device's own. The
+# limits: name, default, smallest and largest value.
+KEEP_LIMITS = (("session_mb", 500, 1, 100000), ("days", 14, 1, 365), ("disk_percent", 10, 1, 50))
 # device.json "updates": the update channel, or a fixed version (its version
 # tag); see goldfish_update.py.
 UPDATE_CHANNELS = ("stable", "testing")
@@ -103,8 +109,22 @@ WALLPAPERS_DIR = "/usr/share/backgrounds/goldfish"
 # The layout goldfish-apply-setup --boot wrote into the dconf database
 # goldfish-layout at this start (see booted_layout).
 BOOTED_LAYOUT = "/run/goldfish/device-layout"
+# desktop.json "account_name": the name of the shared account on the screen (the
+# account itself is always "guest"). It is the comment field of /etc/passwd,
+# where ":" ends the field, "," a part of it, and "&" stands for the user name.
+ACCOUNT_NAME = re.compile(r"^[^\s:,&\x00-\x1f\x7f-\x9f](?:[^:,&\x00-\x1f\x7f-\x9f]{0,38}[^\s:,&\x00-\x1f\x7f-\x9f])?\Z")
+LOCALE_CONF = "/etc/locale.conf"
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
+# The shortest password a device takes for its administration. Too many wrong
+# entries lock nobody out (a pupil could lock out the school that way), so the
+# length has to do it. It holds for both passwords of admin.json.
+ADMIN_PASSWORD_MIN = 12
+# What of the configuration the admin password may change (see
+# goldfish_passwords); everything else takes the main password.
+LESSON_TOPICS = ("desktop", "apps")
+# Keys of desktop.json that belong to the main password all the same.
+MAIN_DESKTOP_KEYS = ("account_name", "daily_restart", "keep_files")
 # The placeholder of the example classroom.json: every school makes its own key.
 EXAMPLE_SCHOOL_KEY = "generate-me"
 
@@ -362,8 +382,26 @@ class Checker:
                      f"Version {obj['version']!r} kennt dieses System nicht (es kennt Version {VERSION}).")
 
 
+def check_keep_files(c, obj, choices):
+    """"keep_files" of device.json and desktop.json; CHOICES of "keep"."""
+    if "keep_files" not in obj or not c.is_type(("keep_files",), obj["keep_files"], dict):
+        return
+    keep = obj["keep_files"]
+    c.keys(("keep_files",), keep, ("keep",) + tuple(limit[0] for limit in KEEP_LIMITS), ("keep",))
+    choice = c.text(("keep_files",), keep, "keep")
+    if choice is not None and choice not in choices:
+        names = [f"\"{name}\"" for name in choices]
+        c.add(("keep_files", "keep"), f"\"keep\" is {', '.join(names[:-1])} or {names[-1]}, not \"{choice}\".",
+              f"\"keep\" ist {', '.join(names[:-1])} oder {names[-1]}, nicht \"{choice}\".")
+    for key, _default, low, high in KEEP_LIMITS:
+        if key in keep and c.is_type(("keep_files", key), keep[key], float):
+            if not low <= keep[key] <= high or keep[key] != int(keep[key]):
+                c.add(("keep_files", key), f"\"{key}\" is a whole number from {low} to {high}.",
+                      f"\"{key}\" ist eine ganze Zahl von {low} bis {high}.")
+
+
 def check_device(c, obj):
-    c.keys((), obj, ("version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"), ("room", "number"))
+    c.keys((), obj, ("version", "room", "number", "role", "login", "daily_restart", "keep_files", "cache", "server", "updates"), ("room", "number"))
     for key in ("cache", "server"):
         if key in obj:
             c.is_type((key,), obj[key], bool)
@@ -379,6 +417,7 @@ def check_device(c, obj):
     if daily is not None and daily not in DAILY_RESTARTS:
         c.add(("daily_restart",), f"\"daily_restart\" is \"school\", \"on\" or \"off\", not \"{daily}\".",
               f"\"daily_restart\" ist \"school\", \"on\" oder \"off\", nicht \"{daily}\".")
+    check_keep_files(c, obj, DAILY_RESTARTS)
     updates = c.text((), obj, "updates")
     if updates is not None and updates not in UPDATE_CHANNELS and not UPDATE_VERSION.match(updates):
         c.add(("updates",), f"\"updates\" is \"stable\", \"testing\" or a version such as 2026.12.20.1, "
@@ -415,23 +454,34 @@ def check_network(c, obj):
 
 def check_admin(c, obj):
     if "password_hash" in obj and "password" not in obj:
-        # The form a school server hands out (server/): the two hashes it
-        # holds itself, never the plain password. Not for sticks.
-        c.keys((), obj, ("version", "password_hash", "boot_hash"), ("password_hash",))
-        value = c.text((), obj, "password_hash")
-        if value is not None and not PASSWORD_HASH.match(value):
-            c.add(("password_hash",), "\"password_hash\" is not a password hash.",
-                  "\"password_hash\" ist kein Passwort-Hash.")
+        # The form a school server hands out (server/): the hashes it holds
+        # itself, never a plain password. Not for sticks.
+        c.keys((), obj, ("version", "password_hash", "root_hash", "boot_hash"), ("password_hash",))
+        for key in ("password_hash", "root_hash"):
+            value = c.text((), obj, key)
+            if value is not None and not PASSWORD_HASH.match(value):
+                c.add((key,), f"\"{key}\" is not a password hash.", f"\"{key}\" ist kein Passwort-Hash.")
         value = c.text((), obj, "boot_hash")
         if value is not None and not BOOT_HASH.match(value):
             c.add(("boot_hash",), "\"boot_hash\" is not a boot menu password hash.",
                   "\"boot_hash\" ist kein Hash eines Startmenü-Passworts.")
         return
-    c.keys((), obj, ("version", "password"), ("password",))
-    password = c.text((), obj, "password")
-    if password == EXAMPLE_ADMIN_PASSWORD:
-        c.add(("password",), "\"password\" is still the example value \"change-me\".",
-              "\"password\" ist noch der Beispielwert \"change-me\".")
+    # "password" is the admin password, "root_password" the main password. A
+    # stick may hold one of them only; the installer asks for the other.
+    c.keys((), obj, ("version", "password", "root_password"))
+    values = {key: c.text((), obj, key) for key in ("password", "root_password")}
+    if "password" not in obj and "root_password" not in obj:
+        c.add((), "\"password\" is missing.", "\"password\" fehlt.")
+    for key, value in values.items():
+        if value == EXAMPLE_ADMIN_PASSWORD:
+            c.add((key,), f"\"{key}\" is still the example value \"change-me\".",
+                  f"\"{key}\" ist noch der Beispielwert \"change-me\".")
+        elif value is not None and len(value) < ADMIN_PASSWORD_MIN:
+            c.add((key,), f"\"{key}\" needs at least {ADMIN_PASSWORD_MIN} characters.",
+                  f"\"{key}\" braucht mindestens {ADMIN_PASSWORD_MIN} Zeichen.")
+    if values["password"] not in (None, EXAMPLE_ADMIN_PASSWORD) and values["password"] == values["root_password"]:
+        c.add(("root_password",), "\"root_password\" is the same as \"password\".",
+              "\"root_password\" ist dasselbe wie \"password\".")
 
 
 def stored_network(network):
@@ -484,7 +534,7 @@ def check_wallpaper_file(c, name, package_dir):
 
 
 def check_desktop(c, obj, package_dir=None):
-    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"))
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "keep_files", "account_name"))
     if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
         for index, mark in enumerate(obj["bookmarks"]):
             path = ("bookmarks", index)
@@ -519,6 +569,12 @@ def check_desktop(c, obj, package_dir=None):
     if daily is not None and daily not in SCHOOL_DAILY_RESTARTS:
         c.add(("daily_restart",), f"\"daily_restart\" is \"on\" or \"off\", not \"{daily}\".",
               f"\"daily_restart\" ist \"on\" oder \"off\", nicht \"{daily}\".")
+    check_keep_files(c, obj, SCHOOL_DAILY_RESTARTS)
+    shown = c.text((), obj, "account_name")
+    if shown is not None and not ACCOUNT_NAME.match(shown):
+        c.add(("account_name",), "\"account_name\" is a name of 1 to 40 characters without : , & and without "
+              "spaces at the start or end.",
+              "\"account_name\" ist ein Name aus 1 bis 40 Zeichen ohne : , & und ohne Leerzeichen am Anfang oder Ende.")
     if "appearance" in obj and c.is_type(("appearance",), obj["appearance"], dict):
         look = obj["appearance"]
         c.keys(("appearance",), look, ("style", "accent", "wallpaper"))
@@ -543,11 +599,14 @@ def check_rooms(c, obj):
     {"version": 1,
      "rooms": [{"name": "r204", "printers": ["Room-204"]}, ...],
      "printers": [{"name", "uri", "description", "location"}, ...],
-     "default_printers": [...]}
+     "default_printers": [...],
+     "only_released_printers": true}
 
     Every key is optional. A room object may carry keys this image does not
     know (later versions add to rooms); they are ignored, not refused."""
-    c.keys((), obj, ("version", "rooms", "printers", "default_printers"))
+    c.keys((), obj, ("version", "rooms", "printers", "default_printers", "only_released_printers"))
+    if "only_released_printers" in obj:
+        c.is_type(("only_released_printers",), obj["only_released_printers"], bool)
     names = []
     if "printers" in obj and c.is_type(("printers",), obj["printers"], list):
         for index, printer in enumerate(obj["printers"]):
@@ -789,6 +848,60 @@ def parse_school_key(text):
     return public
 
 
+def parse_locked_key(text):
+    """The public key blob of an Ed25519 key encrypted with a passphrase, as
+    ssh-keygen -p writes it (goldfish_school_key). Raises KeyFormatError."""
+    damaged = KeyFormatError("the encrypted key is damaged.", "der verschlüsselte Schlüssel ist beschädigt.")
+    lines = [line.strip() for line in text.strip().splitlines()]
+    if len(lines) < 3 or lines[0] != KEY_BEGIN or lines[-1] != KEY_END:
+        raise damaged
+    try:
+        data = base64.b64decode("".join(lines[1:-1]), validate=True)
+    except ValueError:
+        raise damaged from None
+    magic = b"openssh-key-v1\0"
+    if not data.startswith(magic):
+        raise damaged
+    cipher, pos = _ssh_string(data, len(magic))
+    kdf, pos = _ssh_string(data, pos)
+    options, pos = _ssh_string(data, pos)
+    if cipher != b"aes256-ctr" or kdf != b"bcrypt":
+        raise KeyFormatError("the key is not encrypted.", "der Schlüssel ist nicht verschlüsselt.")
+    _salt, rounds = _ssh_string(options, 0)
+    # The upper limit: opening it must not keep the device busy for minutes.
+    if len(options) != rounds + 4 or not 16 <= int.from_bytes(options[rounds:], "big") <= 1000 \
+            or data[pos:pos + 4] != b"\0\0\0\1":
+        raise damaged
+    public, pos = _ssh_string(data, pos + 4)
+    _private, pos = _ssh_string(data, pos)
+    key_type, rest = _ssh_string(public, 0)
+    if key_type != b"ssh-ed25519" or len(_ssh_string(public, rest)[0]) != 32 or pos != len(data):
+        raise damaged
+    return public
+
+
+def parse_public_key(text):
+    """The blob of a public Ed25519 key "ssh-ed25519 AAAA..."."""
+    parts = text.split()
+    damaged = KeyFormatError("this is not a public Ed25519 key.", "das ist kein öffentlicher Ed25519-Schlüssel.")
+    if len(parts) < 2 or parts[0] != "ssh-ed25519":
+        raise damaged
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+        key_type, pos = _ssh_string(blob, 0)
+        point, pos = _ssh_string(blob, pos)
+    except ValueError:      # also KeyFormatError
+        raise damaged from None
+    if key_type != b"ssh-ed25519" or len(point) != 32 or pos != len(blob):
+        raise damaged
+    return blob
+
+
+def key_text(text):
+    """A key file as OpenSSH writes it: LF line ends and a final one."""
+    return "\n".join(line.strip() for line in text.strip().splitlines()) + "\n"
+
+
 def school_public_key(text, comment="goldfish-classroom"):
     """The public key line ("ssh-ed25519 AAAA... comment") of the school's key."""
     return f"ssh-ed25519 {base64.b64encode(parse_school_key(text)).decode()} {comment}"
@@ -796,11 +909,37 @@ def school_public_key(text, comment="goldfish-classroom"):
 
 def school_key_fingerprint(text):
     """The fingerprint as ssh-keygen -l shows it (SHA256:...)."""
-    digest = hashlib.sha256(parse_school_key(text)).digest()
-    return "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
+    return _fingerprint(parse_school_key(text))
+
+
+def public_key_fingerprint(text):
+    return _fingerprint(parse_public_key(text))
+
+
+def _fingerprint(blob):
+    return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
 
 
 def check_classroom(c, obj):
+    if "school_public_key" in obj:
+        # The form a device stores and a school server hands out (see
+        # goldfish_school_key). Not for sticks.
+        c.keys((), obj, ("version", "school_public_key", "locked_key", "private_key"),
+               ("school_public_key",))
+        blobs = set()
+        for name, parse_key in (("school_public_key", parse_public_key), ("locked_key", parse_locked_key),
+                                ("private_key", parse_school_key)):
+            value = c.text((), obj, name)
+            if value is None:
+                continue
+            try:
+                blobs.add(parse_key(value))
+            except KeyFormatError as error:
+                c.add((name,), f"\"{name}\": {error.english}", f"\"{name}\": {error.german}")
+        if len(blobs) > 1:
+            c.add(("school_public_key",), "the parts belong to different keys.",
+                  "die Teile gehören zu verschiedenen Schlüsseln.")
+        return
     c.keys((), obj, ("version", "private_key"), ("private_key",))
     key = c.text((), obj, "private_key")
     if key is not None and key.strip() == EXAMPLE_SCHOOL_KEY:
@@ -986,6 +1125,26 @@ def device_login(config_dir=CONFIG_DIR):
     return "screen" if device.get("login") == "screen" else "automatic"
 
 
+def default_account_name(locale_conf=LOCALE_CONF):
+    """The name of the shared account without "account_name": in the language of
+    the system."""
+    try:
+        with open(locale_conf, encoding="utf-8") as f:
+            for line in f:
+                key, _, value = line.strip().partition("=")
+                if key == "LANG":
+                    return "Gast" if re.match(r"de(?![a-z])", value.strip("\"'")) else "Guest"
+    except (OSError, UnicodeDecodeError):
+        pass
+    return "Guest"
+
+
+def account_name(config_dir=CONFIG_DIR, locale_conf=LOCALE_CONF):
+    """The name of the shared account on the screen (goldfish-reset-home sets it)."""
+    name = (load_applied("desktop", config_dir) or {}).get("account_name")
+    return name if isinstance(name, str) and ACCOUNT_NAME.match(name) else default_account_name(locale_conf)
+
+
 def school_daily_restart(config_dir=CONFIG_DIR):
     """Whether this device restarts for a new day if it has no value of its
     own: what the school says in desktop.json, off without it. The school
@@ -999,6 +1158,37 @@ def device_daily_restart(config_dir=CONFIG_DIR):
     earlier day (goldfish-day)."""
     own = (load_applied("device", config_dir) or {}).get("daily_restart")
     return own == "on" if own in ("on", "off") else school_daily_restart(config_dir)
+
+
+def keep_files_values(value):
+    """An object "keep_files" as {"keep": bool, and every limit}, with the
+    defaults for what it does not say."""
+    value = value if isinstance(value, dict) else {}
+    result = {"keep": value.get("keep") == "on"}
+    for key, default, low, high in KEEP_LIMITS:
+        number = value.get(key)
+        valid = isinstance(number, (int, float)) and not isinstance(number, bool) and low <= number <= high
+        result[key] = int(number) if valid else default
+    return result
+
+
+def own_keep_files(config_dir=CONFIG_DIR):
+    """What the device's own "keep_files" chooses: "school" (default), "on" or "off"."""
+    own = (load_applied("device", config_dir) or {}).get("keep_files")
+    choice = own.get("keep") if isinstance(own, dict) else None
+    return choice if choice in ("on", "off") else "school"
+
+
+def school_keep_files(config_dir=CONFIG_DIR):
+    return keep_files_values((load_applied("desktop", config_dir) or {}).get("keep_files"))
+
+
+def keep_files(config_dir=CONFIG_DIR):
+    """Whether files of the shared account are kept, and the limits: the
+    device's own setting, otherwise the school's, otherwise off."""
+    if own_keep_files(config_dir) == "school":
+        return school_keep_files(config_dir)
+    return keep_files_values((load_applied("device", config_dir) or {}).get("keep_files"))
 
 
 def device_layout(config_dir=CONFIG_DIR):
@@ -1129,10 +1319,11 @@ def room_names(rooms):
 
 
 def printers_from_rooms(rooms):
-    """True if rooms.json lists printers: then the device uses only those
-    of its room (none in a room without printers) and automatic discovery
-    (cups-browsed) is off. A rooms.json with rooms only leaves discovery on."""
-    return bool(rooms and rooms.get("printers"))
+    """True if rooms.json lists printers, or says "only_released_printers":
+    then the device uses only those of its room (none in a room without
+    printers; none at all while the list is empty) and automatic discovery
+    is off. A rooms.json with rooms only leaves discovery on."""
+    return bool(rooms and (rooms.get("printers") or rooms.get("only_released_printers") is True))
 
 
 def printers_for_room(rooms, room):

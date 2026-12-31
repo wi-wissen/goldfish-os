@@ -39,6 +39,14 @@ const OFF_MS = 1500;
 // all of them, or the old picture could come back when the session ends.
 const PAINTS = 5;
 
+// When the session ends, GNOME Shell takes the windows and the wallpaper out
+// of the group that holds the cover, removes that group, and may draw once
+// more. So they are transparent as long as the cover is there.
+function showWindows(shown) {
+    for (const group of [global.window_group, global.top_window_group])
+        group.opacity = shown ? 255 : 0;
+}
+
 function read(path) {
     const [, bytes] = GLib.file_get_contents(path);
     return new TextDecoder().decode(bytes);
@@ -72,7 +80,7 @@ export default class GoldfishDayExtension extends Extension {
         this._timeoutId ??= 0;
         this._inhibitor = null;
         this._paintId = this._releaseId = 0;
-        if (GLib.get_user_name() !== 'schule')
+        if (GLib.get_user_name() !== 'guest')
             return;
         this._cancellable = new Gio.Cancellable();
         this._login = LoginManager.getLoginManager();
@@ -208,6 +216,7 @@ export default class GoldfishDayExtension extends Extension {
         const raise = () => Main.uiGroup.set_child_above_sibling(actor, null);
         raise();
         this._cover = {actor, raiseId: Main.uiGroup.connect('child-added', raise), grab: null};
+        showWindows(false);
         this._cover.grab = Main.pushModal(actor, {actionMode: Shell.ActionMode.NONE});
         Main.messageTray.bannerBlocked = true;
     }
@@ -221,6 +230,7 @@ export default class GoldfishDayExtension extends Extension {
             return;
         const {actor, raiseId, grab} = this._cover;
         this._cover = null;
+        showWindows(true);
         Main.uiGroup.disconnect(raiseId);
         if (grab)
             Main.popModal(grab);

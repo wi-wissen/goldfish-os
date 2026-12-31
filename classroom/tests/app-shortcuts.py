@@ -6,7 +6,7 @@ file, as on the device), opens r204-07 in "Steuern" and asks for the
 shortcuts as a click into the picture does. Prints "STEP <name> <JSON>"
 with the shell probe's state ("dialogs", "windows"):
 
-    app-shortcuts.py ALLOW without   the permission removed from schule's
+    app-shortcuts.py ALLOW without   the permission removed from guest's
                store: the question comes (the check of the check); closed
     app-shortcuts.py ALLOW with      a new window, after ALLOW
                (goldfish-allow-shortcuts): no question
@@ -34,10 +34,12 @@ loader.exec_module(app)
 
 new_subprocess = Gio.Subprocess.new
 Gio.Subprocess.new = lambda argv, flags: new_subprocess([a for a in argv if a != "pkexec"], flags)
+# This device is a pupil device: the school key opens with the admin password.
+app.ClassroomWindow.ask_password = lambda window, message="": window.start_link(os.environ["ADMIN_PASSWORD"])
 NAME = "r204-07"
 PROBE = "/tmp/goldfish-shell-probe.json"
 CLOSE = "/tmp/goldfish-shell-probe-close-dialogs"
-SCHULE = ["runuser", "-u", "schule", "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"]
+SCHULE = ["runuser", "-u", "guest", "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"]
 ALLOW, MODE = sys.argv[1], sys.argv[2]
 
 

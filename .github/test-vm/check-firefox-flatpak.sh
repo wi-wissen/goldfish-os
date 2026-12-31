@@ -1,6 +1,6 @@
 # Checks of the Firefox Flatpak (org.mozilla.firefox from Flathub), sourced by
 # run-test.sh in the group "firefox", after check 20. Uses the helpers and
-# variables of run-test.sh (vm_root, as_schule, probe, start_probe_firefox,
+# variables of run-test.sh (vm_root, as_guest, probe, start_probe_firefox,
 # firefox_policy, firefox_home, ...).
 #
 #   20f  packaging: version and commit, policy file and who can write it;
@@ -23,36 +23,36 @@ echo "$policy_stat" | tee "$artifacts/firefox-policy-permissions.txt"
 if awk '$1 != "root:root" || substr($2, length($2) - 1) ~ /[2367]/ { bad = 1 } END { exit !bad }' <<< "$policy_stat"; then
     fail "the Firefox policy or its directories are writable by others than root (firefox-policy-permissions.txt)"
 fi
-[ "$(vm_root_succeeds "runuser -u schule -- sh -c 'echo x > ${firefox_policy}' 2> /dev/null")" = no ] ||
-    fail "schule can write the Firefox policy"
+[ "$(vm_root_succeeds "runuser -u guest -- sh -c 'echo x > ${firefox_policy}' 2> /dev/null")" = no ] ||
+    fail "guest can write the Firefox policy"
 [ "$(vm_root "stat -c '%U:%G %a' ${firefox_policy}")" = "root:root 644" ] ||
     fail "the Firefox policy file is not root:root 644 (firefox-policy-permissions.txt)"
 system_sum=$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)
 # Known limit, no guard by decision (README "Known limits"): Flatpak prefers an
-# extension of the same name in schule's own installation
-# (~/.local/share/flatpak) to the system's, so schule can run Firefox with a
+# extension of the same name in guest's own installation
+# (~/.local/share/flatpak) to the system's, so guest can run Firefox with a
 # policy of their own until the next reboot. Only recorded here, not a failure.
 user_ext=.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies
-as_schule "mkdir -p ~/${user_ext} && echo '{\"policies\": {}}' > ~/${user_ext}/policies.json"
-seen_own=$(as_schule "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
-as_schule "rm -rf ~/.local/share/flatpak/extension"
+as_guest "mkdir -p ~/${user_ext} && echo '{\"policies\": {}}' > ~/${user_ext}/policies.json"
+seen_own=$(as_guest "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
+as_guest "rm -rf ~/.local/share/flatpak/extension"
 if [ "$seen_own" = "$system_sum" ]; then own_ext="does not change"; else own_ext="replaces (known limit)"; fi
-echo "policy seen with an extension in schule's own installation: ${seen_own}; system policy: ${system_sum}; schule's extension ${own_ext} the policy" |
+echo "policy seen with an extension in guest's own installation: ${seen_own}; system policy: ${system_sum}; guest's extension ${own_ext} the policy" |
     tee "$artifacts/firefox-policy-user-extension.txt"
-seen=$(as_schule "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
-[ -n "$seen" ] && [ "$seen" = "$system_sum" ] || fail "Firefox in schule's sandbox does not read the system's policy"
+seen=$(as_guest "flatpak run --command=sha256sum org.mozilla.firefox /app/etc/firefox/policies/policies.json" | cut -d ' ' -f 1)
+[ -n "$seen" ] && [ "$seen" = "$system_sum" ] || fail "Firefox in guest's sandbox does not read the system's policy"
 # A user override cannot replace /app/etc/firefox either.
-as_schule "flatpak override --user --filesystem=/tmp org.mozilla.firefox; flatpak run --command=sh org.mozilla.firefox -c 'touch /app/etc/firefox/policies/policies.json'" 2>&1 |
+as_guest "flatpak override --user --filesystem=/tmp org.mozilla.firefox; flatpak run --command=sh org.mozilla.firefox -c 'touch /app/etc/firefox/policies/policies.json'" 2>&1 |
     tee "$artifacts/firefox-policy-write-attempt.txt" || true
-as_schule "flatpak override --user --reset org.mozilla.firefox" || true
-[ "$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)" = "$system_sum" ] || fail "schule changed the Firefox policy from inside the sandbox"
-pass "check 20f: Firefox $(sed -n 's/^ *Version: //p' "$artifacts/firefox-flatpak-info.txt" | head -n 1) from Flathub, no Firefox RPM; the policy is in the Flatpak's extension point, root:root, not writable by schule; Firefox in schule's sandbox reads it, a user override cannot change it (firefox-policy-permissions.txt); an extension of schule's own ${own_ext} it (firefox-policy-user-extension.txt)"
+as_guest "flatpak override --user --reset org.mozilla.firefox" || true
+[ "$(vm_root "sha256sum ${firefox_policy}" | cut -d ' ' -f 1)" = "$system_sum" ] || fail "guest changed the Firefox policy from inside the sandbox"
+pass "check 20f: Firefox $(sed -n 's/^ *Version: //p' "$artifacts/firefox-flatpak-info.txt" | head -n 1) from Flathub, no Firefox RPM; the policy is in the Flatpak's extension point, root:root, not writable by guest; Firefox in guest's sandbox reads it, a user override cannot change it (firefox-policy-permissions.txt); an extension of guest's own ${own_ext} it (firefox-policy-user-extension.txt)"
 
-# Runs a command in schule's user manager, whose environment (XDG_DATA_DIRS
+# Runs a command in guest's user manager, whose environment (XDG_DATA_DIRS
 # with the Flatpak apps) is that of the session, and prints its output in
-# English; a plain runuser shell (as_schule) does not see the Flatpak apps.
+# English; a plain runuser shell (as_guest) does not see the Flatpak apps.
 session_output() { # command
-    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect --setenv=LC_ALL=C.UTF-8 \
+    vm_root "systemd-run --quiet --user --machine=guest@.host --wait --collect --setenv=LC_ALL=C.UTF-8 \
         --property=StandardOutput=truncate:/var/tmp/goldfish-test-out --property=StandardError=append:/var/tmp/goldfish-test-out \
         sh -c $(printf '%q' "$1")" || true
     vm_root "cat /var/tmp/goldfish-test-out"
@@ -103,12 +103,12 @@ jq -e '.found and .error == null and .videoWidth == 1280 and .hasAudio == true a
 pass "check 20h: Firefox $(jq -r .version <<< "$ff_state") runs in German (language pack ${lp_version}), reads its policies from /app/etc/firefox, all add-ons active; it plays H.264 video with AAC sound ($(jq -r .decodedFrames <<< "$video") frames decoded, firefox-video-h264.png)"
 # Download: saved to ~/Downloads (the Flatpak may write there).
 probe open http://127.0.0.1:8099/en-test > /dev/null || true
-vm_root "rm -f /var/home/schule/Downloads/test-download.bin"
+vm_root "rm -f /var/home/guest/Downloads/test-download.bin"
 probe open http://127.0.0.1:8098/test-download.bin > /dev/null || true
-for _ in $(seq 30); do vm_root "test -s /var/home/schule/Downloads/test-download.bin" && break; sleep 1; done
+for _ in $(seq 30); do vm_root "test -s /var/home/guest/Downloads/test-download.bin" && break; sleep 1; done
 screenshot firefox-download.png
-vm_root "ls -l /var/home/schule/Downloads/" | tee "$artifacts/firefox-downloads.txt"
-[ "$(vm_root "stat -c %s /var/home/schule/Downloads/test-download.bin" 2> /dev/null)" = 1048576 ] ||
+vm_root "ls -l /var/home/guest/Downloads/" | tee "$artifacts/firefox-downloads.txt"
+[ "$(vm_root "stat -c %s /var/home/guest/Downloads/test-download.bin" 2> /dev/null)" = 1048576 ] ||
     fail "the download did not arrive in ~/Downloads (firefox-download.png)"
 # The file dialog: through the desktop portal (GNOME's file chooser).
 portal_mode=$(jq -r .filePickerPortal <<< "$ff_state")
@@ -116,7 +116,7 @@ press ctrl-o
 sleep 5
 screenshot firefox-filechooser.png
 chooser_text=$(ocr firefox-filechooser.png)
-portal_procs=$(vm_root "pgrep -a -u schule -f 'xdg-desktop-portal-(gnome|gtk)'" || true)
+portal_procs=$(vm_root "pgrep -a -u guest -f 'xdg-desktop-portal-(gnome|gtk)'" || true)
 echo "file picker portal pref: ${portal_mode}; portal processes: ${portal_procs}"
 press esc
 sleep 2
@@ -163,7 +163,7 @@ vm_root "flatpak update --system --noninteractive -y --commit=${old_commit} org.
     flatpak update --system --noninteractive -y --commit=${old_locale} org.mozilla.firefox.Locale" > "$artifacts/firefox-downgrade.log" 2>&1 ||
     { cat "$artifacts/firefox-downgrade.log"; fail "Firefox could not be set to the older commit"; }
 old_version=$(vm_ssh "LC_ALL=C flatpak info --system org.mozilla.firefox" | sed -n 's/^ *Version: //p')
-vm_root "rm -rf ${firefox_home%/firefox} && runuser -u schule -- mkdir -p ${firefox_home%/firefox}"
+vm_root "rm -rf ${firefox_home%/firefox} && runuser -u guest -- mkdir -p ${firefox_home%/firefox}"
 start_probe_firefox goldfish-test-firefox-old
 for _ in $(seq 60); do
     old_state=$(probe state 2> /dev/null) &&
@@ -200,7 +200,7 @@ jq -e '.appLocales[0] == "de" and ([.addons[] | select(.id == "langpack-de@firef
 grep -q "Erweiterungen" <<< "$updated_text" || fail "about:addons is not German after the update (firefox-addons-updated.png)"
 jq -e '.failures == {}' <<< "$policy_errors_updated" > /dev/null || fail "about:policies has errors after the update (firefox-policy-errors-updated.json)"
 pass "check 20i: a profile made by Firefox ${old_version} (Flathub commit ${old_commit:0:12}, language pack ${old_lp}) is German after the update to ${new_version}: the language pack was replaced by ${new_lp}; about:addons in German, no policy errors (firefox-addons-old.png, firefox-addons-updated.png)"
-# schule's Firefox profile is the template again only after a restart; the
+# guest's Firefox profile is the template again only after a restart; the
 # checks after this one do not use Firefox.
 
 log "check 20j: first-boot installation, sizes and times"

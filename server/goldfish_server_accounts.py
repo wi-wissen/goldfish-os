@@ -9,14 +9,17 @@ device with the school server role. The store is goldfish_accounts.Store.
 The persons' API (HTTPS on port 47110, as the rest of the protocol in
 goldfish_server.py): every request carries the paired device's token
 ("Authorization: Bearer"); the device side is goldfish-server-session,
-which keeps the person's session token where the shared account schule
+which keeps the person's session token where the shared account guest
 cannot read it.
 
     POST /v1/account/signin   {"username", "password"}
          -> {"session", "state": "active"|"change", "username", "display_name",
              "role", "drives": [{"name", "share"}] (state "active" only)}
             403 wrong username or password (also an expired first password),
-            423 {"seconds"} blocked after 5 wrong attempts (for 5 minutes)
+            423 {"seconds"} blocked after 5 wrong attempts for that account on
+            this device (for 5 minutes), or after 20 on this device within 5
+            minutes, whatever the names; a wrong attempt is answered a second
+            later, without holding up the others
     POST /v1/account/password {"session", "new_password", "old_password"}
          state "change" (signed in with a first password): sets the own
          password without the old one -> {"state": "active", "drives"};
@@ -40,7 +43,7 @@ app's root helper (goldfish-server-admin, through polkit with the admin
 password) forwards them; see AccountService.admin() for the commands.
 
 Samba: the container goldfish-samba (quadlet unit goldfish-samba.service,
-image pinned in server/containers.lock) reads the sambacc configuration
+image pinned in the image's containers.lock) reads the sambacc configuration
 that this service writes (/var/lib/goldfish-server/samba/config.json, root
 only) and the folders (/var/srv/goldfish as /data). After a change the
 service runs "samba-container update-config" in the container (users,
@@ -77,6 +80,7 @@ CONTAINER = "goldfish-samba"
 UNIT = "goldfish-samba.service"
 MAX_FAILURES = 5
 BLOCK_SECONDS = 300
+MAX_DEVICE_FAILURES = 20   # wrong attempts on one device within BLOCK_SECONDS, unknown names included
 TICK = 30            # seconds between checks of the free space
 SCAN_EVERY = 3600    # seconds between scans of the folders
 
@@ -166,15 +170,16 @@ class Samba:
         self.mount_state()
         return result.returncode == 0
 
-    def end_connections(self, username):
-        """Ends the smbd processes that serve USERNAME (signing in ends at once)."""
+    def end_connections(self, username, keep=()):
+        """Ends the smbd processes that serve USERNAME (signing in ends at
+        once), except those for a device with one of the addresses KEEP."""
         result = self.run(["podman", "exec", CONTAINER, "smbstatus", "--processes", "--json"])
         try:
             sessions = json.loads(result.stdout or "{}").get("sessions", {})
         except ValueError:
             return
         for session in sessions.values():
-            if session.get("username") == username:
+            if session.get("username") == username and str(session.get("remote_machine")).split("%")[0] not in keep:
                 pid = str(session.get("server_id", {}).get("pid", ""))
                 if pid.isdigit():
                     self.run(["podman", "exec", CONTAINER, "kill", "-TERM", pid])
@@ -200,9 +205,12 @@ class AccountService:
         self.sessions = self._load_sessions()
         # (account id, device id) -> (count, blocked until, last failure), all monotonic
         self.failures = {}
+        # device id -> times of its wrong attempts, whatever the username (monotonic)
+        self.device_failures = {}
         self.samba = Samba(self.store) if samba else None
         self.usage = self._load_usage()
         self.scanning = False
+        self.devices = None   # goldfish-server's list of paired devices
 
     # --- State ------------------------------------------------------------------------
 
@@ -333,19 +341,55 @@ class AccountService:
         except ga.AccountError:
             return None, None
 
-    def _end_sessions(self, account_id):
-        self.sessions = {k: v for k, v in self.sessions.items() if v.get("account") != account_id}
+    def _end_sessions(self, account_id, but=None):
+        self.sessions = {k: v for k, v in self.sessions.items() if v.get("account") != account_id or v is but}
         self._save_sessions()
+
+    def _addresses(self, device, address):
+        """The addresses of DEVICE: the one it asks from, and those of its last report."""
+        inventory = (self.devices.inventory(device) if self.devices else None) or {}
+        return {address.removeprefix("::ffff:").split("%")[0], *str(inventory.get("ip_addresses", "")).replace(",", " ").split()}
+
+    def remove_device(self, device_id):
+        """A device leaves the school (lost, or no longer in use): its
+        access, its entry as a cache and the sessions opened on it end at
+        once. It can only be paired again."""
+        import goldfish_cache
+        name = self.devices.remove(device_id) if self.devices and isinstance(device_id, str) else None
+        if name is None:
+            raise ga.AccountError("Das Gerät gibt es nicht.")
+        goldfish_cache.withdraw(device_id)
+        self.sessions = {k: v for k, v in self.sessions.items() if v.get("device") != device_id}
+        self._save_sessions()
+        self.failures = {k: v for k, v in self.failures.items() if k[1] != device_id}
+        self.device_failures.pop(device_id, None)
+        ga.audit(f"device {name} removed by the admin")
+        log(f"Device {name} removed.")
+        return {"ok": True, "name": name}
 
     # Wrong passwords count per account and paired device (decided on 19 Dec 2026): a pupil
     # who types a neighbour's name wrongly blocks that name on their own device only.
+    # All wrong attempts on a device count together too, so that names cannot be tried without end.
+    # ACCOUNT: None for an unknown name.
     def _blocked(self, account, device):
-        _, until, _ = self.failures.get((account["id"], device), (0, 0, 0))
+        _, until, _ = self.failures.get((account["id"], device), (0, 0, 0)) if account else (0, 0, 0)
+        times = self.device_failures.get(device, [])
+        if len(times) >= MAX_DEVICE_FAILURES:
+            until = max(until, times[-MAX_DEVICE_FAILURES] + BLOCK_SECONDS)
         left = until - time.monotonic()
         return int(left) + 1 if left > 0 else 0
 
     def _failed(self, account, device, device_name):
         now = time.monotonic()
+        self.device_failures = {key: recent for key, times in self.device_failures.items()
+                                if (recent := [t for t in times if t + BLOCK_SECONDS > now])}
+        times = self.device_failures.setdefault(device, [])
+        times.append(now)
+        if len(times) == MAX_DEVICE_FAILURES:
+            log(f"Sign-in on {device_name} blocked after {MAX_DEVICE_FAILURES} wrong attempts "
+                f"within {BLOCK_SECONDS // 60} minutes.")
+        if account is None:
+            return
         # Entries expire: a block when it ends, a count after BLOCK_SECONDS without a failure.
         self.failures = {key: value for key, value in self.failures.items()
                          if value[1] > now or value[2] + BLOCK_SECONDS > now}
@@ -372,10 +416,17 @@ class AccountService:
 
     # --- The persons' API ----------------------------------------------------------------
 
-    def handle(self, path, data, device, device_name=""):
-        """One request of a paired device: (HTTP status, answer)."""
+    def handle(self, path, data, device, device_name="", address=""):
+        """One request of a paired device at ADDRESS: (HTTP status, answer)."""
         if data is None:
             return 400, {"error": "bad request"}
+        status, answer = self._handle(path, data, device, device_name, address)
+        if answer.get("error") == "wrong":
+            # Only this request waits: the lock is free again.
+            time.sleep(1)
+        return status, answer
+
+    def _handle(self, path, data, device, device_name, address):
         with self.lock:
             if path == "/v1/account/signin":
                 return self.sign_in(data, device, device_name)
@@ -383,7 +434,7 @@ class AccountService:
             if account is None:
                 return 401, {"error": "not signed in"}
             if path == "/v1/account/password":
-                return self.change_password(entry, account, data, device_name)
+                return self.change_password(entry, account, data, device_name, address)
             if path == "/v1/account/signout":
                 self.sessions.pop(_digest(data["session"]), None)
                 self._save_sessions()
@@ -423,18 +474,18 @@ class AccountService:
         if not isinstance(username, str) or not isinstance(password, str) or len(password) > 1024:
             return 400, {"error": "bad request"}
         account = self.store.by_username(username)
-        if account is None:
-            time.sleep(1)
-            log(f"Sign-in on {device_name} refused: unknown username.")
-            return 403, {"error": "wrong"}
         left = self._blocked(account, device)
         if left:
-            log(f"Sign-in of {account['username']} on {device_name} refused: blocked.")
+            log(f"Sign-in of {account['username'] if account else 'an unknown username'} on {device_name} "
+                "refused: blocked.")
             return 423, {"error": "locked", "seconds": left}
+        if account is None:
+            self._failed(None, device, device_name)
+            log(f"Sign-in on {device_name} refused: unknown username.")
+            return 403, {"error": "wrong"}
         kind = self.store.check_sign_in(account, password)
         if kind is None:
             self._failed(account, device, device_name)
-            time.sleep(1)
             log(f"Sign-in of {account['username']} on {device_name} refused: wrong password.")
             left = self._blocked(account, device)
             if left:
@@ -454,7 +505,7 @@ class AccountService:
         return 200, self._person(account, {"session": token, "state": "active",
                                            "drives": self.store.drives(account)})
 
-    def change_password(self, entry, account, data, device_name):
+    def change_password(self, entry, account, data, device_name, address):
         new = data.get("new_password")
         try:
             ga.check_new_password(new)
@@ -466,13 +517,15 @@ class AccountService:
                 return 423, {"error": "locked", "seconds": left}
             if not ga.password_matches(data.get("old_password"), account.get("password_hash")):
                 self._failed(account, entry["device"], device_name)
-                time.sleep(1)
                 log(f"Password change of {account['username']} on {device_name} refused: wrong old password.")
                 return 403, {"error": "wrong"}
         self.store.set_password(account, new)
         entry["state"] = "active"
-        self._save_sessions()
+        # Whoever else is signed in with the old password is signed out: sessions and drives.
+        self._end_sessions(account["id"], but=entry)
         self.save()
+        if self.samba:
+            self.samba.end_connections(account["username"], self._addresses(entry["device"], address))
         log(f"{account['username']} set a new password on {device_name}.")
         return 200, {"ok": True, "state": "active", "drives": self.store.drives(account)}
 
@@ -582,6 +635,8 @@ class AccountService:
                         removed.append(account["username"])
                 self.save(removed=removed)
                 return {"account": store.public(account)}
+            if command == "remove_device":
+                return self.remove_device(request.get("id"))
             if command == "delete_account":
                 account = store.account(request.get("id"))
                 store.delete_account(account)
@@ -592,6 +647,11 @@ class AccountService:
                 return {"ok": True}
             if command == "reset_password":
                 account = store.account(request.get("id"))
+                if "role" in request and account["role"] != request["role"]:
+                    # The admin password resets only those of Schüler:innen.
+                    log(f"Refused: password reset for {account['username']} ({ga.ROLE_NAMES[account['role']]}) "
+                        "without the main password.")
+                    return {"error": "Dafür ist das Hauptpasswort nötig.", "main_password": True}
                 password = self.reset(account)
                 ga.audit(f"password reset by the admin for {account['username']}")
                 log(f"Password of {account['username']} reset by the admin.")

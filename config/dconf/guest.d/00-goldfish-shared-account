@@ -1,10 +1,10 @@
-# Settings only for the shared account schule, on top of the defaults in
+# Settings only for the shared account guest, on top of the defaults in
 # local.d/ (see local.d/00-goldfish-desktop for how these files work). The
 # admin account does not read this database.
 #
-# The device selects it for schule at every boot with a dconf profile that
+# The device selects it for guest at every boot with a dconf profile that
 # the account cannot replace (see goldfish-reset-home). Keys listed in
-# locks/goldfish cannot be changed by schule; their values may also come
+# locks/goldfish cannot be changed by guest; their values may also come
 # from local.d/.
 
 [org/gnome/desktop/screensaver]
@@ -14,6 +14,9 @@ lock-enabled=false
 
 [org/gnome/desktop/lockdown]
 disable-lock-screen=true
+# No "switch user": the login screen comes after signing out, which ends the
+# account's programs and resets its home (see goldfish-reset-home).
+disable-user-switching=true
 
 [org/gnome/shell/extensions/arcmenu]
 # The start menu's power options without "lock" (see local.d/).

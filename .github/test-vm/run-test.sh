@@ -13,16 +13,16 @@
 #      speed, netdrives.json, classroom.json with a school key made for this
 #      run) in /var/lib/goldfish/setup/ for the first boot.
 #   2. Boots the disk in QEMU and checks, over SSH as admin:
-#        check 1  schule is logged in automatically into a graphical session
-#        check 2  a file created as schule is gone after a restart, a file of
+#        check 1  guest is logged in automatically into a graphical session
+#        check 2  a file created as guest is gone after a restart, a file of
 #                 admin stays
 #        check 3  a newer image in the registry is staged by goldfish-update
 #                 and is active after the next restart
 #        check 4  Device Info shows the right version before and after
-#        check 5  root is locked, schule has no sudo, bootc's timer is off
-#        check 6  schule cannot keep anything over a restart: lingering, user
+#        check 5  root is locked, guest has no sudo, bootc's timer is off
+#        check 6  guest cannot keep anything over a restart: lingering, user
 #                 services, files outside the home, real name, network and
-#                 Bluetooth state; polkit denies what schule may not do and
+#                 Bluetooth state; polkit denies what guest may not do and
 #                 allows what it needs; the Wi-Fi password stays secret
 #        check 7  the boot menu asks for a password before an entry can be
 #                 edited (the admin password works, timed), and boots the
@@ -31,13 +31,13 @@
 #                 :testing with bootc switch (and, before the VM starts,
 #                 .github/promote-image.sh gives the tags of the channels in
 #                 the local registry)
-#        check 9  if the reset or the first-boot setup fails, schule is not
+#        check 9  if the reset or the first-boot setup fails, guest is not
 #                 logged in and the screen shows a message
 #        check 10 system language, keyboard and time zone from school.env;
-#                 schule's session runs in the system language; every
+#                 guest's session runs in the system language; every
 #                 language of LANGUAGES is installed
-#        check 11 Dash to Panel and ArcMenu are active in schule's session;
-#                 locked settings cannot be changed by schule, not even with
+#        check 11 Dash to Panel and ArcMenu are active in guest's session;
+#                 locked settings cannot be changed by guest, not even with
 #                 another dconf profile; admin keeps the lock screen and can
 #                 change the settings; the Super key opens the start menu
 #                 (sent as a key press to the VM)
@@ -50,11 +50,11 @@
 #        check 14 a wallpaper from the installer stick replaces the default
 #        check 16 goldfish-apps installs every app of config/flatpaks.list at
 #                 the first boot, continues after being killed, notifies
-#                 schule; Flathub, languages, override, daily update timer;
+#                 guest; Flathub, languages, override, daily update timer;
 #                 admin can run the apps; after an update that changed the
 #                 list, an unlisted app is removed although another cannot be
 #                 installed, with one notice and growing pauses
-#        check 17 every app starts in schule's session and shows a window
+#        check 17 every app starts in guest's session and shows a window
 #        check 18 Video Player plays H.264 (MP4), H.265 (MKV) and VP9 (WebM)
 #        check 19 Concat cuts and exports a video (through its MCP interface)
 #        check 20 Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, the Unhook
@@ -66,7 +66,7 @@
 #        check 22 the update timers have the random delays of school.env, the
 #                 check after boot runs within minutes; a changed key changes
 #                 the timers, an invalid one fails the build
-#        check 23 "Check for updates now" in Device Info: schule starts the
+#        check 23 "Check for updates now" in Device Info: guest starts the
 #                 image update and the app update without a password (twice
 #                 at once runs them once; again right after starts nothing)
 #                 and nothing else; the window shows the result
@@ -78,6 +78,8 @@
 #                 a room not in the list gets "default_printers"; an unknown
 #                 key in a room is accepted) are set up with driverless IPP,
 #                 automatic discovery is off; Device setup's page Rooms;
+#                 a faked printer in the network appears nowhere, also with
+#                 "only_released_printers" and no printers, but without it;
 #                 with a rooms.json of rooms only (no printers) discovery is
 #                 on again, and stays on without rooms.json
 #        check 28 apps.json removes an app of the image's list, and without
@@ -89,7 +91,7 @@
 #                 Samba and WebDAV, each once under its name in Files, the
 #                 file dialog and the Network view (volume monitor), panel
 #                 indicator (netdrives-test.sh)
-#        check 31 only Downloads among the standard folders of schule (the
+#        check 31 only Downloads among the standard folders of guest (the
 #                 others are the home itself, Files shows only Downloads),
 #                 with a note that sorts first and comes back at every
 #                 restart, naming Meine Dateien only with netdrives.json
@@ -97,9 +99,9 @@
 #                 controlling device with the school key gets pictures and
 #                 locks the screen, what is refused, the teacher PC, nothing
 #                 without classroom.json (classroom-test.sh)
-#        check 33 after logging out, a click on "Schule" on the login screen
+#        check 33 after logging out, a click on "Gast" on the login screen
 #                 signs in without a password, admin needs its password, no
-#                 other way in as schule (su, console, SSH); the power
+#                 other way in as guest (su, console, SSH); the power
 #                 button and its menu on the login screen (login-test.sh)
 #        check 34 Device setup's page USB stick: without and with a stick
 #                 plugged in (live), files switched off stay unchanged, a
@@ -198,6 +200,10 @@ wait_for_ssh() {
         id=$(boot_id)
         if [ -n "$id" ] && [ "$id" != "$old_boot" ]; then
             log "VM is up (boot ${id})"
+            # admin's user manager stays between the test's many short sessions: it
+            # ends with the last one (logind.conf.d/50-goldfish-guest.conf), and a
+            # session that starts in the same moment would end with it.
+            vm_root "loginctl enable-linger admin" > /dev/null 2>&1 || true
             return 0
         fi
         sleep 5
@@ -255,17 +261,17 @@ press() {
     done
 }
 
-# Runs a command line as schule, with the D-Bus session bus of schule's
+# Runs a command line as guest, with the D-Bus session bus of guest's
 # graphical session.
-as_schule() {
-    vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
+as_guest() {
+    vm_root "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 
 # GNOME Shell's overview: true, false, or unknown (no answer). The property
-# OverviewActive of org.gnome.Shell is readable and settable on schule's
+# OverviewActive of org.gnome.Shell is readable and settable on guest's
 # session bus without the shell's unsafe mode.
 overview_state() {
-    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null |
+    as_guest "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null |
         grep -o -m 1 'true\|false' || echo unknown
 }
 
@@ -281,7 +287,7 @@ close_overview() {
         unknown) fail "GNOME Shell does not report whether its overview is open" ;;
     esac
     echo "GNOME's overview is open; closing it through org.gnome.Shell OverviewActive"
-    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null
+    as_guest "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null
     for _ in $(seq 10); do
         sleep 1
         if [ "$(overview_state)" = false ]; then
@@ -300,7 +306,7 @@ desktop_start_extensions="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com 
 desktop_start_check() {
     local uuid state deadline=$((SECONDS + 120))
     for uuid in $desktop_start_extensions; do
-        until as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${uuid}" 2> /dev/null | grep -q "State: ACTIVE"; do
+        until as_guest "env LC_ALL=C.UTF-8 gnome-extensions info ${uuid}" 2> /dev/null | grep -q "State: ACTIVE"; do
             [ $SECONDS -lt $deadline ] || fail "${uuid} is not active 2 minutes after the login"
             sleep 2
         done
@@ -321,19 +327,19 @@ check_desktop_start() {
     fi
 }
 
-# Waits until schule has an active graphical session with a running GNOME
+# Waits until guest has an active graphical session with a running GNOME
 # Shell, then checks that it started on the desktop (check_desktop_start).
-# A crash of schule's GNOME Shell fails with the crash (check_shell_crash).
+# A crash of guest's GNOME Shell fails with the crash (check_shell_crash).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     check_ordering_cycle "" vm_root
     while [ $SECONDS -lt $deadline ]; do
         check_shell_crash
-        session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Type --value)" = wayland ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh pgrep -u guest -x gnome-shell > /dev/null; then
             vm_ssh loginctl show-session "$session"
             check_shell_crash
             check_desktop_start
@@ -344,25 +350,25 @@ wait_for_desktop() {
     desktop_timeout_report
 }
 
-# Saves what is needed to find out why schule has no graphical session and
+# Saves what is needed to find out why guest has no graphical session and
 # fails with the cause as far as the journal shows it (no_desktop_report).
 desktop_timeout_report() {
     screenshot no-desktop.png || true
-    fail "schule did not reach a graphical session within 5 minutes: $(no_desktop_report "" vm_root) (no-desktop.png)"
+    fail "guest did not reach a graphical session within 5 minutes: $(no_desktop_report "" vm_root) (no-desktop.png)"
 }
 
-# Opens Device Info in the session of schule, takes a screenshot, closes it.
+# Opens Device Info in the session of guest, takes a screenshot, closes it.
 device_info_screenshot() {
-    vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-device-info goldfish-device-info"
+    vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-device-info goldfish-device-info"
     sleep 8
     screenshot "$1"
-    vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info" || true
+    vm_root "systemctl --user --machine=guest@.host stop goldfish-test-device-info" || true
 }
 
-# Shows a tool as root on the screen of schule's session, for screenshots of
-# the admin tools, which schule itself cannot start. The tool runs in root's
+# Shows a tool as root on the screen of guest's session, for screenshots of
+# the admin tools, which guest itself cannot start. The tool runs in root's
 # own user manager (kept running with linger), so it has its own D-Bus
-# session bus, and draws on schule's Wayland display.
+# session bus, and draws on guest's Wayland display.
 show_as_root() { # unit command
     vm_root "loginctl enable-linger root && systemctl start user@0.service &&
         systemd-run --quiet --user --machine=root@.host --unit=$1 --setenv=WAYLAND_DISPLAY=/run/user/1000/wayland-0 $2"
@@ -409,13 +415,13 @@ read_stick() { # log-file
 serial_mark() { sudo stat -c %s "$artifacts/serial.log"; }
 serial_since() { sudo tail -c "+$(($1 + 1))" "$artifacts/serial.log" | tr -d '\r'; }
 
-# Asks polkit whether schule's graphical session may do something
+# Asks polkit whether guest's graphical session may do something
 # (prints yes, no or auth for "needs a password"). Further arguments are
 # details of the request, as pkcheck takes them ("--detail unit x.service").
 polkit_check() { # action [pkcheck-detail-arguments...]
     local result action=$1
     shift
-    result=$(vm_root "pkcheck --action-id ${action} $* --process \$(pgrep -u schule -x gnome-shell | head -n 1) > /dev/null 2>&1; echo \$?") ||
+    result=$(vm_root "pkcheck --action-id ${action} $* --process \$(pgrep -u guest -x gnome-shell | head -n 1) > /dev/null 2>&1; echo \$?") ||
         fail "pkcheck could not be run"
     case "$result" in
         0) echo yes ;;
@@ -427,7 +433,7 @@ polkit_check() { # action [pkcheck-detail-arguments...]
 
 # --- Helpers for the apps (stage 4) ----------------------------------------
 
-# Starts a command in schule's user manager, where the apps of the session
+# Starts a command in guest's user manager, where the apps of the session
 # run. Only the command itself belongs to the unit (KillMode=process): what
 # it starts keeps running when it ends. Apps are started with "flatpak run"
 # (what their menu entries run), not with "gio launch": for apps started over
@@ -435,13 +441,13 @@ polkit_check() { # action [pkcheck-detail-arguments...]
 in_session() { # unit command...
     local unit=$1
     shift
-    vm_root "systemd-run --quiet --user --machine=schule@.host --collect --unit=${unit} --property=KillMode=process $*"
+    vm_root "systemd-run --quiet --user --machine=guest@.host --collect --unit=${unit} --property=KillMode=process $*"
 }
 
-# Copies a file of the runner into schule's home, owned by schule.
-put_schule() { # local-file path-below-home
+# Copies a file of the runner into guest's home, owned by guest.
+put_guest() { # local-file path-below-home
     vm_ssh "cat > /tmp/goldfish-test-upload" < "$1"
-    vm_root "runuser -u schule -- install -D -m 0644 /tmp/goldfish-test-upload /var/home/schule/$2 && rm /tmp/goldfish-test-upload"
+    vm_root "runuser -u guest -- install -D -m 0644 /tmp/goldfish-test-upload /var/home/guest/$2 && rm /tmp/goldfish-test-upload"
 }
 
 image_tool() { python3 "$here/image-tool.py" "$@"; }
@@ -484,19 +490,19 @@ ocr_taskbar() { # screenshot
     cat "$artifacts/${1%.png}-taskbar.txt"
 }
 
-# Closes a Flatpak app of schule.
+# Closes a Flatpak app of guest.
 close_app() { # app-id
-    as_schule "flatpak kill $1" 2> /dev/null || true
+    as_guest "flatpak kill $1" 2> /dev/null || true
     sleep 2
 }
 
-# Starts LocalSend in schule's session and checks that it tells other
+# Starts LocalSend in guest's session and checks that it tells other
 # devices the device name as its alias, both in its multicast announcement
 # and in the answer of its HTTP API (localsend-probe.py), and that its
 # settings still hold that alias afterwards. Screenshot of its window.
 localsend_alias_check() { # expected-name screenshot
     local expected=$1 shot=$2 info="" announced="" alias
-    local prefs=/var/home/schule/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json
+    local prefs=/var/home/guest/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json
     [ "$(vm_ssh hostname)" = "$expected" ] || fail "the device name is $(vm_ssh hostname), not ${expected}"
     close_app org.localsend.localsend_app
     vm_ssh "cat > /tmp/goldfish-localsend-probe.py" < "$here/localsend-probe.py"
@@ -560,9 +566,9 @@ localsend_alias_check() { # expected-name screenshot
 finish() {
     vm_root "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u gdm.service -u bootc-fetch-apply-updates.timer -u getty@tty1.service -u kmsconvt@tty1.service" \
         > "$artifacts/journal-goldfish.log" 2>&1 || true
-    vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-schule.log" 2>&1 || true
+    vm_root "journalctl --no-pager -o short-monotonic -b _UID=1000" > "$artifacts/journal-guest.log" 2>&1 || true
     vm_root "coredumpctl --no-pager list" > "$artifacts/coredumps.txt" 2>&1 || true
-    # A crash of schule's GNOME Shell after the last login fails the run too.
+    # A crash of guest's GNOME Shell after the last login fails the run too.
     local crash_check=0
     (check_shell_crash) || crash_check=1
     sudo chown -R "$(id -u):$(id -g)" "$artifacts" || true
@@ -580,7 +586,7 @@ reboot_vm() {
     wait_for_ssh "$old"
 }
 
-# Asks gnome-session in schule's session to restart or power off, with the
+# Asks gnome-session in guest's session to restart or power off, with the
 # D-Bus call that GNOME Shell's system menu and ArcMenu's power buttons make
 # (both call systemActions.js, which calls org.gnome.SessionManager.Reboot
 # or .Shutdown without arguments). The call is answered only when the
@@ -589,9 +595,9 @@ reboot_vm() {
 # since 1970) at the request.
 session_end_request() { # Reboot|Shutdown
     local requested
-    requested=$(as_schule "date +%s.%N; setsid -f timeout 10 gdbus call --session --dest org.gnome.SessionManager \
+    requested=$(as_guest "date +%s.%N; setsid -f timeout 10 gdbus call --session --dest org.gnome.SessionManager \
         --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.$1 > /dev/null 2>&1 < /dev/null" | tail -n 1) || true
-    [[ $requested =~ ^[0-9]+\.[0-9]+$ ]] || fail "the request $1 could not be sent in schule's session" >&2
+    [[ $requested =~ ^[0-9]+\.[0-9]+$ ]] || fail "the request $1 could not be sent in guest's session" >&2
     echo "$requested"
 }
 
@@ -618,13 +624,17 @@ end_request_delay() { # request-time log-file
 }
 
 # Runs only some groups of checks if GOLDFISH_TEST_ONLY lists them (comma
-# separated: timers, system, desktop, apps, firefox, office, netdrives,
-# classroom, login, stick, layout); all by
+# separated: timers, system, printers, desktop, apps, firefox, office, netdrives,
+# classroom, reset, login, stick, layout); all by
 # default. The device setup, the first boot, check 1 and the installation
 # of the apps (check 16) always run. Meant for trial branches, to save time.
 section() { [ -z "${GOLDFISH_TEST_ONLY:-}" ] || [[ ",${GOLDFISH_TEST_ONLY}," == *",$1,"* ]]; }
 
 # --- 1. Registry, update image and disk -----------------------------------
+
+# The VM's port 47100 is in the range from which the runner takes the ports of
+# its own connections: without this one of them may hold it when QEMU starts.
+sudo sysctl -q -w net.ipv4.ip_local_reserved_ports=47100
 
 log "local registry"
 sudo podman run --detach --name registry --publish 5000:5000 docker.io/library/registry:2
@@ -640,6 +650,10 @@ else
     skopeo copy --preserve-digests --dest-tls-verify=false \
         "docker://${image}" "docker://${registry_host}/${repo}:latest"
 fi
+# shellcheck source=signing.sh
+source "$here/signing.sh"
+signing_new_keys "$work"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
 installed_image="${registry_host}/${repo}:latest"
 version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' "$installed_image")
@@ -657,6 +671,9 @@ log "building the newer image ${next_version}"
 sudo podman build --file "$here/Containerfile.next" \
     --build-arg BASE="$installed_image" --build-arg NEXT_VERSION="$next_version" \
     --tag "${registry_host}/${repo}:next" "$here"
+sudo podman build --file "$here/Containerfile.next" \
+    --build-arg BASE="$installed_image" --build-arg NEXT_VERSION=2020.1.1.1 \
+    --tag "${registry_host}/${repo}:older" "$here"
 
 fi # section system
 if section timers; then
@@ -778,6 +795,9 @@ sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0
 # ssh in /etc, which firewalld prefers to the one in /usr/lib.
 [ -z "$(sudo ls -A "$deploy_etc/firewalld/zones")" ] || fail "the image has firewall zone files in /etc"
 zone_with_ssh=$(sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$here/../../system/usr/lib/firewalld/zones/goldfish.xml")
+# sudo for admin, for the test only: on a device admin has no root rights.
+put_file "$deploy_etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
 put_file "$deploy_etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
 put_file "$deploy_etc/containers/registries.conf.d/90-goldfish-test.conf" 0644 etc_t "[[registry]]
 location = \"${registry_guest}\"
@@ -785,6 +805,9 @@ insecure = true
 "
 put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${repo}:latest
 "
+sudo jq -e '.default == [{type: "reject"}]' "$(dirname "$deploy_etc")/usr/share/containers/policy.json" > /dev/null ||
+    fail "the image accepts images without a signature (containers-policy.json)"
+signing_prepare_disk "$(dirname "$deploy_etc")" "${registry_guest}/${repo}"
 # The host of the untrusted app source of check 16c is the runner.
 echo "${registry_guest%:*} untrusted.goldfish.test" | sudo tee -a "$deploy_etc/hosts" > /dev/null
 # For the picture of a device before its apps are installed (check 20e, as
@@ -839,7 +862,7 @@ wait_for_ssh
 log "first boot: the installer's settings"
 vm_ssh "hostname; id admin; cat /etc/os-release | grep -E '^(NAME|PRETTY_NAME|GOLDFISH_VERSION)='"
 [ "$(vm_ssh hostname)" = test-01 ] || fail "device name is not test-01"
-vm_ssh id -nG admin | grep -qw wheel || fail "admin is not in wheel"
+vm_ssh id -nG admin | grep -qw wheel && fail "admin is in wheel"
 vm_root "test ! -e /var/lib/goldfish/setup" || fail "the setup directory with the passwords was not removed"
 vm_root "nmcli --get-values connection.id,802-11-wireless.ssid connection show goldfish-wifi" ||
     fail "the Wi-Fi connection is missing"
@@ -847,7 +870,7 @@ vm_root "nmcli --get-values connection.id,802-11-wireless.ssid connection show g
 firefox_policy=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
 vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null ||
     fail "the Firefox bookmarks policy is missing"
-pass "device setup from the installer's package applied (name test-01, admin in wheel, Wi-Fi, 2 bookmarks)"
+pass "device setup from the installer's package applied (name test-01, admin without the group wheel, Wi-Fi, 2 bookmarks)"
 
 log "check 29a: the applied package in /etc/goldfish/config"
 vm_root "ls -la /etc/goldfish/config; ls -la /etc/goldfish" | tee "$artifacts/etc-goldfish-config.txt"
@@ -864,11 +887,11 @@ done
 [ "$(vm_root_succeeds "grep -r -q -F -e ${admin_password} -e test-wifi-password /etc/goldfish /var/lib/goldfish")" = no ] ||
     fail "a password of admin.json or network.json is stored in /etc/goldfish or /var/lib/goldfish"
 [ "$(vm_root_succeeds "test -e /etc/goldfish/device.env")" = no ] || fail "/etc/goldfish/device.env (version 1) was written"
-# The network drive tool runs in the users' sessions: schule must read it.
+# The network drive tool runs in the users' sessions: guest must read it.
 [ "$(vm_ssh stat -c %a /etc/goldfish/config/netdrives.json)" = 644 ] || fail "netdrives.json is not mode 644"
-[ "$(as_schule "jq -r '.services[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
-    fail "schule cannot read netdrives.json"
-pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by schule; network.json without the Wi-Fi password, no admin.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
+[ "$(as_guest "jq -r '.services[0].drives[0].url' /etc/goldfish/config/netdrives.json")" = 'smb://server/{user}$' ] ||
+    fail "guest cannot read netdrives.json"
+pass "check 29: device, network, desktop and netdrives.json are in /etc/goldfish/config; netdrives.json is readable by guest; network.json without the Wi-Fi password, no admin.json and no password stored, the setup directory is gone (etc-goldfish-config.txt)"
 # With netdrives.json, My files (netdrives/) opens its sign-in window at every
 # session start. The checks run as a device without it: the file is kept
 # aside in /root and only put back for reading the stick in check 14a;
@@ -889,40 +912,40 @@ grub_hash_1=$(grep '^GRUB2_PASSWORD=' <<< "$grub_user_cfg")
 pass "check 7: /boot/grub2/user.cfg has a PBKDF2 hash (200000 rounds) of the admin password (mode 600), and grub.cfg loads it for the superuser root"
 
 fi # section system
-log "check 1: automatic login of schule"
+log "check 1: automatic login of guest"
 wait_for_desktop
-vm_root "systemctl --user --machine=schule@.host stop goldfish-netdrives.service" || true
+vm_root "systemctl --user --machine=guest@.host stop goldfish-netdrives.service" || true
 sleep 20
 screenshot desktop-1.png
-pass "check 1: schule is logged in automatically into a graphical (Wayland) session"
+pass "check 1: guest is logged in automatically into a graphical (Wayland) session"
 
 # Check 31 (goldfish-home-folders): only Downloads among the standard
-# folders of schule, with the note. The login has run xdg-user-dirs-update
+# folders of guest, with the note. The login has run xdg-user-dirs-update
 # (and xdg-user-dirs-gtk-update, if installed) by now.
 # home_folders_check LABEL TEXT: the folders, the files of .config and the
 # note, whose text must contain TEXT.
 home_folders_check() {
     local dirs listing
-    dirs=$(as_schule "for d in DESKTOP DOCUMENTS DOWNLOAD MUSIC PICTURES PUBLICSHARE TEMPLATES VIDEOS; do echo \"\$d=\$(xdg-user-dir \$d)\"; done")
+    dirs=$(as_guest "for d in DESKTOP DOCUMENTS DOWNLOAD MUSIC PICTURES PUBLICSHARE TEMPLATES VIDEOS; do echo \"\$d=\$(xdg-user-dir \$d)\"; done")
     echo "$dirs" | tee "$artifacts/home-folders-$1.txt"
-    as_schule "cat ~/.config/user-dirs.dirs ~/.config/gtk-3.0/bookmarks; ls -la ~ ~/Downloads" | tee -a "$artifacts/home-folders-$1.txt"
-    grep -qx "DOWNLOAD=/var/home/schule/Downloads" <<< "$dirs" || fail "Downloads is not schule's download folder (home-folders-$1.txt)"
+    as_guest "cat ~/.config/user-dirs.dirs ~/.config/gtk-3.0/bookmarks; ls -la ~ ~/Downloads" | tee -a "$artifacts/home-folders-$1.txt"
+    grep -qx "DOWNLOAD=/var/home/guest/Downloads" <<< "$dirs" || fail "Downloads is not guest's download folder (home-folders-$1.txt)"
     # Pictures and Videos are Downloads: screenshots and screen recordings.
-    grep -qx "PICTURES=/var/home/schule/Downloads" <<< "$dirs" && grep -qx "VIDEOS=/var/home/schule/Downloads" <<< "$dirs" ||
-        fail "Pictures and Videos of schule are not Downloads (home-folders-$1.txt)"
-    [ "$(grep -c "=/var/home/schule/\?$" <<< "$dirs")" = 5 ] ||
-        fail "not every other standard folder of schule is the home itself (home-folders-$1.txt)"
-    listing=$(vm_root "ls -A /var/home/schule")
+    grep -qx "PICTURES=/var/home/guest/Downloads" <<< "$dirs" && grep -qx "VIDEOS=/var/home/guest/Downloads" <<< "$dirs" ||
+        fail "Pictures and Videos of guest are not Downloads (home-folders-$1.txt)"
+    [ "$(grep -c "=/var/home/guest/\?$" <<< "$dirs")" = 5 ] ||
+        fail "not every other standard folder of guest is the home itself (home-folders-$1.txt)"
+    listing=$(vm_root "ls -A /var/home/guest")
     for name in Desktop Schreibtisch Documents Dokumente Music Musik Pictures Bilder Public Öffentlich Templates Vorlagen Videos Projects Projekte; do
-        grep -qx "$name" <<< "$listing" && fail "schule's home has the folder ${name} after the login (home-folders-$1.txt)"
+        grep -qx "$name" <<< "$listing" && fail "guest's home has the folder ${name} after the login (home-folders-$1.txt)"
     done
-    [ "$(as_schule "cat ~/.config/gtk-3.0/bookmarks")" = "file:///var/home/schule/Downloads" ] ||
+    [ "$(as_guest "cat ~/.config/gtk-3.0/bookmarks")" = "file:///var/home/guest/Downloads" ] ||
         fail "the bookmarks of Files are not only Downloads (home-folders-$1.txt)"
-    vm_root "test -f '/var/home/schule/Downloads/0 BITTE LESEN.txt'" || fail "the note '0 BITTE LESEN.txt' is not in Downloads"
-    [ "$(vm_root "stat -c %U '/var/home/schule/Downloads/0 BITTE LESEN.txt'")" = schule ] || fail "the note does not belong to schule"
-    vm_root "cat '/var/home/schule/Downloads/0 BITTE LESEN.txt'" | tee "$artifacts/home-folders-note-$1.txt" | grep -q "$2" ||
+    vm_root "test -f '/var/home/guest/Downloads/0 BITTE LESEN.txt'" || fail "the note '0 BITTE LESEN.txt' is not in Downloads"
+    [ "$(vm_root "stat -c %U '/var/home/guest/Downloads/0 BITTE LESEN.txt'")" = guest ] || fail "the note does not belong to guest"
+    vm_root "cat '/var/home/guest/Downloads/0 BITTE LESEN.txt'" | tee "$artifacts/home-folders-note-$1.txt" | grep -q "$2" ||
         fail "the note does not mention '$2' (home-folders-note-$1.txt)"
-    grep -q "bei jedem Neustart geleert" "$artifacts/home-folders-note-$1.txt" || fail "the note does not say that the folder is emptied"
+    grep -q "bei jedem Abmelden und Neustart geleert" "$artifacts/home-folders-note-$1.txt" || fail "the note does not say that the folder is emptied"
 }
 log "check 31a: only Downloads among the standard folders, with the note (netdrives.json at this boot)"
 home_folders_check first-boot "Meine Dateien"
@@ -937,7 +960,7 @@ print(sorted(names, key=lambda n: GLib.utf8_collate_key_for_filename(n, -1))[0])
 # Files with the new sidebar and the note (picture for the website too).
 mkdir -p "$artifacts/site-shots"
 wake_screen
-in_session goldfish-test-files nautilus --new-window /var/home/schule/Downloads
+in_session goldfish-test-files nautilus --new-window /var/home/guest/Downloads
 sleep 10
 screenshot files-downloads.png
 cp "$artifacts/files-downloads.png" "$artifacts/site-shots/files-downloads.png"
@@ -948,19 +971,19 @@ grep -q "Persönlicher Ordner" "$artifacts/files-downloads.txt" && fail "Files s
 for name in Dokumente Bilder Musik Videos; do
     grep -qw "$name" "$artifacts/files-downloads.txt" && fail "Files shows ${name} in its sidebar (files-downloads.png)"
 done
-as_schule "nautilus -q 2> /dev/null || pkill -u schule -x nautilus" || true
-pass "check 31a: schule has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it and names the home folder Lokaler Ordner in its sidebar and path bar (home-folders-first-boot.txt, files-downloads.png)"
+as_guest "nautilus -q 2> /dev/null || pkill -u guest -x nautilus" || true
+pass "check 31a: guest has only Downloads among its standard folders (Pictures and Videos are Downloads, the others the home itself, no such folder after the login, only Downloads bookmarked); the note '0 BITTE LESEN.txt' in German names Meine Dateien and sorts first; Files shows it and names the home folder Lokaler Ordner in its sidebar and path bar (home-folders-first-boot.txt, files-downloads.png)"
 # Shift+Print: GNOME Shell saves a screenshot of the whole screen at once,
 # to <Pictures>/Bildschirmfotos.
 wake_screen
 press shift-print
 sleep 5
-shot=$(vm_root "find /var/home/schule -name '*.png' -newer '/var/home/schule/Downloads/0 BITTE LESEN.txt' -path '*Bildschirmfotos*'" | head -n 1)
-echo "screenshot of schule: ${shot}"
-[ "${shot%/*}" = "/var/home/schule/Downloads/Bildschirmfotos" ] ||
+shot=$(vm_root "find /var/home/guest -name '*.png' -newer '/var/home/guest/Downloads/0 BITTE LESEN.txt' -path '*Bildschirmfotos*'" | head -n 1)
+echo "screenshot of guest: ${shot}"
+[ "${shot%/*}" = "/var/home/guest/Downloads/Bildschirmfotos" ] ||
     fail "GNOME's screenshot did not land in Downloads/Bildschirmfotos (${shot:-none})"
-vm_root "rm -rf /var/home/schule/Downloads/Bildschirmfotos"
-pass "check 31a: a screenshot (Shift+Print) of schule lands in Downloads/Bildschirmfotos"
+vm_root "rm -rf /var/home/guest/Downloads/Bildschirmfotos"
+pass "check 31a: a screenshot (Shift+Print) of guest lands in Downloads/Bildschirmfotos"
 
 # --- Stage 4: installing the apps at the first boot ---------------------------
 
@@ -973,10 +996,10 @@ if section firefox; then
     sleep 3
     screenshot no-apps-startmenu.png
     press esc
-    as_schule "gio open https://example.org" > "$artifacts/no-apps-open-link.txt" 2>&1 || true
+    as_guest "gio open https://example.org" > "$artifacts/no-apps-open-link.txt" 2>&1 || true
     cat "$artifacts/no-apps-open-link.txt"
     pass "check 20e: before goldfish-apps has installed the apps there is no browser: taskbar and start menu without Firefox (no-apps-desktop.png, no-apps-startmenu.png), opening a link gives: $(head -c 200 "$artifacts/no-apps-open-link.txt")"
-fi
+fi # section firefox
 vm_root "rm /etc/systemd/system/goldfish-apps.service /etc/systemd/system/goldfish-apps-update.service &&
     systemctl daemon-reload && systemctl start --no-block goldfish-apps.service &&
     systemctl restart goldfish-apps-update.timer"
@@ -1008,38 +1031,38 @@ vm_ssh "systemctl show goldfish-apps.service --property=ActiveState,SubState,Res
 log "killed goldfish-apps after: $(tr '\n' ' ' <<< "$installed_before")"
 
 # The restarted run updates the notification of this boot. The screenshot
-# shows it in GNOME's notification list (Super+V), as schule would open it.
+# shows it in GNOME's notification list (Super+V), as guest would open it.
 # (The killed run may have notified in the same second as the kill, so the
 # restart is awaited first.)
 deadline=$((SECONDS + 300))
 until [ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] &&
     restart_time=$(vm_ssh "systemctl show goldfish-apps.service --property=ExecMainStartTimestamp --value | xargs -I{} date -d {} +%s") &&
-    vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep -q '^Notified schule'"; do
-    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not restart and notify schule within 5 minutes"
+    vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep -q '^Notified guest'"; do
+    [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not restart and notify guest within 5 minutes"
     sleep 2
 done
 press meta_l-v
 sleep 2
 screenshot apps-notification.png
 press esc
-# What the restarted run told schule, from its journal: a progress
+# What the restarted run told guest, from its journal: a progress
 # notification ("3 von 14: ...", in German). The screenshot is evidence
 # only: when the remaining apps install quickly, the final notification has
 # already replaced the progress one when it is taken.
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep '^Notified schule'" |
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${restart_time} | grep '^Notified guest'" |
     tee "$artifacts/apps-notification-journal.txt"
-grep -q -E '^Notified schule: .*: [0-9]+ von [0-9]+: ' "$artifacts/apps-notification-journal.txt" ||
-    fail "the restarted goldfish-apps did not send schule a progress notification in German (apps-notification-journal.txt)"
+grep -q -E '^Notified guest: .*: [0-9]+ von [0-9]+: ' "$artifacts/apps-notification-journal.txt" ||
+    fail "the restarted goldfish-apps did not send guest a progress notification in German (apps-notification-journal.txt)"
 notification_text=$(ocr apps-notification.png)
 grep -q -z -E "Goldfish OS.*([0-9]+ von [0-9]+: |Alle Apps sind installiert)" <<< "$notification_text" ||
     echo "note: OCR did not read the notification on apps-notification.png; see the screenshot"
 [ "$(vm_ssh systemctl show goldfish-apps.service --property=NRestarts --value)" -ge 1 ] ||
     fail "goldfish-apps.service was not restarted"
-pass "check 16: after a hard kill systemd restarted goldfish-apps, which notified schule of its progress in German (apps-notification-journal.txt, apps-notification.png)"
+pass "check 16: after a hard kill systemd restarted goldfish-apps, which notified guest of its progress in German (apps-notification-journal.txt, apps-notification.png)"
 
 # Waiting for the end; then the final notification in the notification list.
 deadline=$((SECONDS + 2700))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q 'apps of the list are installed'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${kill_time} | grep -q 'apps of the list are installed'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not finish within 45 minutes"
     sleep 5
 done
@@ -1051,8 +1074,8 @@ press esc
 vm_root "journalctl --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps.log"
 grep -q "^All ${app_count} apps of the list are installed." "$artifacts/goldfish-apps.log" ||
     fail "goldfish-apps did not report all ${app_count} apps as installed"
-grep -q "^Notified schule: Apps installiert: Alle Apps sind installiert und bereit." "$artifacts/goldfish-apps.log" ||
-    fail "schule was not told (in German) that the apps are installed"
+grep -q "^Notified guest: Apps installiert: Alle Apps sind installiert und bereit." "$artifacts/goldfish-apps.log" ||
+    fail "guest was not told (in German) that the apps are installed"
 [ "$(vm_ssh systemctl is-active goldfish-apps.service || true)" != failed ] || fail "goldfish-apps.service failed"
 # Resumed, not started again: the apps installed before the kill were not
 # installed a second time.
@@ -1151,29 +1174,29 @@ vm_ssh timedatectl
 [ "$(vm_ssh timedatectl show --property=Timezone --value)" = "$timezone" ] || fail "the time zone is not ${timezone}"
 pass "check 10: system language ${system_lang}, keyboard ${keymap} (layout ${xkb_layout}${xkb_variant:+, variant ${xkb_variant}}), time zone ${timezone}"
 
-# The session of schule: its AccountsService data is reset at every boot, so
+# The session of guest: its AccountsService data is reset at every boot, so
 # the language must come from the system default.
 # shellcheck disable=SC2016 # expanded in the VM
-shell_lang=$(vm_root 'pid=$(pgrep -u schule -x gnome-shell | head -n 1); tr "\0" "\n" < "/proc/${pid}/environ" | sed -n "s/^LANG=//p"')
-manager_lang=$(vm_root "systemctl --user --machine=schule@.host show-environment" | sed -n 's/^LANG=//p')
-echo "GNOME Shell of schule: LANG=${shell_lang}; user manager of schule: LANG=${manager_lang}"
-[[ "$shell_lang" == "${system_lang}"[_.]* ]] || fail "schule's session runs with LANG=${shell_lang}"
-[[ "$manager_lang" == "${system_lang}"[_.]* ]] || fail "schule's apps start with LANG=${manager_lang}"
-pass "check 10: schule's session and the apps it starts use ${shell_lang}"
+shell_lang=$(vm_root 'pid=$(pgrep -u guest -x gnome-shell | head -n 1); tr "\0" "\n" < "/proc/${pid}/environ" | sed -n "s/^LANG=//p"')
+manager_lang=$(vm_root "systemctl --user --machine=guest@.host show-environment" | sed -n 's/^LANG=//p')
+echo "GNOME Shell of guest: LANG=${shell_lang}; user manager of guest: LANG=${manager_lang}"
+[[ "$shell_lang" == "${system_lang}"[_.]* ]] || fail "guest's session runs with LANG=${shell_lang}"
+[[ "$manager_lang" == "${system_lang}"[_.]* ]] || fail "guest's apps start with LANG=${manager_lang}"
+pass "check 10: guest's session and the apps it starts use ${shell_lang}"
 
 # The home folder label "Lokaler Ordner" (build/home-label): LANGUAGE names
-# the variant <lang>@goldfish first, for schule's session and its apps only;
+# the variant <lang>@goldfish first, for guest's session and its apps only;
 # gettext takes the label from it and every other message from the language.
-manager_language=$(vm_root "systemctl --user --machine=schule@.host show-environment" | sed -n 's/^LANGUAGE=//p')
+manager_language=$(vm_root "systemctl --user --machine=guest@.host show-environment" | sed -n 's/^LANGUAGE=//p')
 # shellcheck disable=SC2016 # expanded in the VM
 admin_language=$(vm_ssh 'bash -l -c "echo \${LANGUAGE-unset}"')
 # shellcheck disable=SC2016 # expanded in the VM
-english_language=$(vm_root 'runuser -u schule -- env -i LANG=en_US.UTF-8 sh -c ". /etc/profile.d/goldfish-home-label.sh; echo \${LANGUAGE-unset}"')
-echo "LANGUAGE: schule's user manager ${manager_language:-unset}; admin ${admin_language}; schule in English ${english_language}"
+english_language=$(vm_root 'runuser -u guest -- env -i LANG=en_US.UTF-8 sh -c ". /etc/profile.d/goldfish-home-label.sh; echo \${LANGUAGE-unset}"')
+echo "LANGUAGE: guest's user manager ${manager_language:-unset}; admin ${admin_language}; guest in English ${english_language}"
 [ "$manager_language" = "${system_lang%%_*}@goldfish:${manager_lang%%.*}" ] ||
-    fail "schule's apps start with LANGUAGE=${manager_language:-unset}, not ${system_lang%%_*}@goldfish:${manager_lang%%.*}"
+    fail "guest's apps start with LANGUAGE=${manager_language:-unset}, not ${system_lang%%_*}@goldfish:${manager_lang%%.*}"
 [ "$admin_language" = unset ] || fail "admin's login shell has LANGUAGE=${admin_language}"
-[ "$english_language" = "en@goldfish:en_US" ] || fail "an English session of schule would get LANGUAGE=${english_language}"
+[ "$english_language" = "en@goldfish:en_US" ] || fail "an English session of guest would get LANGUAGE=${english_language}"
 labels=$(vm_ssh "python3 -I -c 'import ctypes, os
 libc = ctypes.CDLL(\"libc.so.6\"); libc.dgettext.restype = ctypes.c_char_p; libc.setlocale.restype = ctypes.c_char_p
 for lang, language in ((\"${manager_lang}\", \"${manager_language}\"), (\"en_US.UTF-8\", \"en@goldfish:en_US\")):
@@ -1182,10 +1205,10 @@ for lang, language in ((\"${manager_lang}\", \"${manager_language}\"), (\"en_US.
     print(\"|\".join(libc.dgettext(d, m).decode() for d, m in ((b\"nautilus\", b\"Home\"), (b\"gtk40\", b\"Home\"), (b\"nautilus\", b\"Trash\"), (b\"gtk40\", b\"_Cancel\"))))'")
 echo "$labels" | tee "$artifacts/home-label.txt"
 [ "$(sed -n 1p <<< "$labels")" = "Lokaler Ordner|Lokaler Ordner|Papierkorb|_Abbrechen" ] ||
-    fail "gettext with schule's LANGUAGE does not give the home label and German otherwise (home-label.txt)"
+    fail "gettext with guest's LANGUAGE does not give the home label and German otherwise (home-label.txt)"
 [ "$(sed -n 2p <<< "$labels")" = "Local folder|Local folder|Trash|_Cancel" ] ||
     fail "gettext in English does not give the home label Local folder and English otherwise (home-label.txt)"
-pass "check 10: schule's session has LANGUAGE=${manager_language}: Files and GTK name the home folder Lokaler Ordner, everything else stays German; in English Local folder; admin keeps the system's labels (home-label.txt)"
+pass "check 10: guest's session has LANGUAGE=${manager_language}: Files and GTK name the home folder Lokaler Ordner, everything else stays German; in English Local folder; admin keeps the system's labels (home-label.txt)"
 
 for lang in "${langs[@]}"; do
     base=${lang%%_*}
@@ -1201,17 +1224,17 @@ pass "check 10: languages ${langs[*]} installed (locale, language packs, diction
 
 log "check 11: taskbar and start menu"
 for uuid in $desktop_start_extensions; do
-    info=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info ${uuid}")
+    info=$(as_guest "env LC_ALL=C.UTF-8 gnome-extensions info ${uuid}")
     echo "$info"
-    grep -q "State: ACTIVE" <<< "$info" || fail "${uuid} is not active in schule's session"
+    grep -q "State: ACTIVE" <<< "$info" || fail "${uuid} is not active in guest's session"
 done
-pass "check 11: Dash to Panel, ArcMenu and goldfish-desktop-start are ACTIVE in schule's session"
+pass "check 11: Dash to Panel, ArcMenu and goldfish-desktop-start are ACTIVE in guest's session"
 
-# Every key in the image's lock list must refuse a write by schule; an
+# Every key in the image's lock list must refuse a write by guest; an
 # unlocked key must accept one (control).
 vm_ssh "cat > /tmp/goldfish-lock-check.sh" <<'SH'
 failed=0
-for key in $(grep -h -v -e '^#' -e '^[[:space:]]*$' /etc/dconf/db/schule.d/locks/*); do
+for key in $(grep -h -v -e '^#' -e '^[[:space:]]*$' /etc/dconf/db/guest.d/locks/*); do
     value=$(dconf read "$key")
     if [ -z "$value" ]; then
         echo "no value: ${key}"
@@ -1232,26 +1255,26 @@ else
 fi
 exit "$failed"
 SH
-as_schule "bash /tmp/goldfish-lock-check.sh" || fail "schule can change a locked setting"
+as_guest "bash /tmp/goldfish-lock-check.sh" || fail "guest can change a locked setting"
 # Another dconf profile (DCONF_PROFILE, as a user could set it) does not help:
 # dconf reads /run/dconf/user/<uid> first.
-[ "$(vm_ssh readlink /run/dconf/user/1000)" = /etc/dconf/profile/schule ] || fail "schule has no mandatory dconf profile"
-escape=$(as_schule "DCONF_PROFILE=user gsettings writable org.gnome.desktop.screensaver lock-enabled; DCONF_PROFILE=user gsettings get org.gnome.desktop.screensaver lock-enabled")
-echo "schule with DCONF_PROFILE=user: ${escape//$'\n'/ }"
+[ "$(vm_ssh readlink /run/dconf/user/1000)" = /etc/dconf/profile/guest ] || fail "guest has no mandatory dconf profile"
+escape=$(as_guest "DCONF_PROFILE=user gsettings writable org.gnome.desktop.screensaver lock-enabled; DCONF_PROFILE=user gsettings get org.gnome.desktop.screensaver lock-enabled")
+echo "guest with DCONF_PROFILE=user: ${escape//$'\n'/ }"
 [ "$escape" = "false
-false" ] || fail "schule escapes the locks with DCONF_PROFILE=user"
-as_schule "gnome-extensions disable dash-to-panel@jderose9.github.com" || true
+false" ] || fail "guest escapes the locks with DCONF_PROFILE=user"
+as_guest "gnome-extensions disable dash-to-panel@jderose9.github.com" || true
 # GNOME Shell turns the extension back on, which rebuilds the taskbar; while
 # it does, gnome-extensions may not reach the Shell. Ask up to 30 seconds.
 taskbar_state=unknown
 for _ in $(seq 10); do
     sleep 3
-    taskbar_state=$(as_schule "env LC_ALL=C.UTF-8 gnome-extensions info dash-to-panel@jderose9.github.com" 2>&1 | sed -n 's/^ *State: //p' || true)
+    taskbar_state=$(as_guest "env LC_ALL=C.UTF-8 gnome-extensions info dash-to-panel@jderose9.github.com" 2>&1 | sed -n 's/^ *State: //p' || true)
     [ -n "$taskbar_state" ] && break
 done
-echo "Dash to Panel after schule tried to switch it off: ${taskbar_state:-no answer}"
-[ "$taskbar_state" = ACTIVE ] || fail "schule could switch off Dash to Panel"
-pass "check 11: schule cannot change the locked settings (not even with DCONF_PROFILE=user) or switch off the taskbar"
+echo "Dash to Panel after guest tried to switch it off: ${taskbar_state:-no answer}"
+[ "$taskbar_state" = ACTIVE ] || fail "guest could switch off Dash to Panel"
+pass "check 11: guest cannot change the locked settings (not even with DCONF_PROFILE=user) or switch off the taskbar"
 
 # The admin account reads the normal profile "user" (no /run/dconf/user file
 # of its own): GNOME's lock screen, nothing locked. Read the way the admin's
@@ -1270,7 +1293,7 @@ true
 'nothing'" ] || fail "admin has no lock screen, or a setting is locked for admin"
 pass "check 11: admin keeps the lock screen (lock-enabled true and writable), the wallpaper is not locked for admin, no suspend on mains power"
 
-settings=$(as_schule "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.interface gtk-theme; gsettings get org.gnome.desktop.interface enable-hot-corners; gsettings get org.gnome.desktop.screensaver lock-enabled; gsettings get org.gnome.desktop.peripherals.touchpad tap-to-click; gsettings get org.gnome.desktop.background picture-uri; gsettings get org.gnome.desktop.input-sources sources; gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type")
+settings=$(as_guest "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.interface gtk-theme; gsettings get org.gnome.desktop.interface enable-hot-corners; gsettings get org.gnome.desktop.screensaver lock-enabled; gsettings get org.gnome.desktop.peripherals.touchpad tap-to-click; gsettings get org.gnome.desktop.background picture-uri; gsettings get org.gnome.desktop.input-sources sources; gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type")
 echo "$settings"
 [ "$settings" = "'appmenu:minimize,maximize,close'
 'adw-gtk3'
@@ -1279,41 +1302,41 @@ false
 true
 'file:///run/goldfish/wallpaper.jpg'
 [('xkb', '${gnome_source}')]
-'nothing'" ] || fail "the desktop settings of schule are not the defaults"
+'nothing'" ] || fail "the desktop settings of guest are not the defaults"
 [ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /usr/share/goldfish/wallpaper.jpg ] ||
     fail "the wallpaper is not the default from the image"
 pass "check 11: window buttons, adw-gtk3, no hot corner, no lock screen, tap-to-click, wallpaper from the image, keyboard ${gnome_source}, no suspend on mains power"
 
 log "check 11b: pointer speeds from school.env (TOUCHPAD_SPEED, MOUSE_SPEED) and desktop.json"
-# The state of the mouse and touchpad settings in schule's session, for
+# The state of the mouse and touchpad settings in guest's session, for
 # the record (which are set, which are locked).
 # shellcheck disable=SC2016 # expanded in the VM
-as_schule 'for schema in org.gnome.desktop.peripherals.touchpad org.gnome.desktop.peripherals.mouse; do
+as_guest 'for schema in org.gnome.desktop.peripherals.touchpad org.gnome.desktop.peripherals.mouse; do
     for key in $(gsettings list-keys $schema); do
         echo "$schema $key $(gsettings get $schema $key) writable=$(gsettings writable $schema $key)"
     done
 done' | sort > "$artifacts/pointer-settings.txt"
 cat "$artifacts/pointer-settings.txt"
 # The build writes the speeds with build/pointer-speed.sh. Run it on the
-# device with a school.env that sets them: schule's running session must
+# device with a school.env that sets them: guest's running session must
 # get them; then the device's own state is put back.
 vm_ssh "cat > /tmp/goldfish-pointer-speed.sh" < "$here/../../build/pointer-speed.sh"
 printf '%s\n' 'TOUCHPAD_SPEED=0.4' 'MOUSE_SPEED="-0.5"' | vm_ssh "cat > /tmp/goldfish-pointer.env"
 printf '%s\n' 'TOUCHPAD_SPEED=1.5' | vm_ssh "cat > /tmp/goldfish-pointer-invalid.env"
 vm_root "bash /tmp/goldfish-pointer-speed.sh /tmp/goldfish-pointer.env / && dconf update"
 sleep 2
-speeds=$(as_schule "gsettings get org.gnome.desktop.peripherals.touchpad speed; gsettings get org.gnome.desktop.peripherals.mouse speed")
+speeds=$(as_guest "gsettings get org.gnome.desktop.peripherals.touchpad speed; gsettings get org.gnome.desktop.peripherals.mouse speed")
 echo "$speeds"
 pointer_invalid=$(vm_root "bash /tmp/goldfish-pointer-speed.sh /tmp/goldfish-pointer-invalid.env /tmp/goldfish-pointer-root 2>&1 && echo accepted || echo refused")
 echo "$pointer_invalid"
-vm_root "rm -rf /etc/dconf/db/schule.d/50-goldfish-pointer /tmp/goldfish-pointer* && dconf update"
+vm_root "rm -rf /etc/dconf/db/guest.d/50-goldfish-pointer /tmp/goldfish-pointer* && dconf update"
 sleep 2
-speeds_after=$(as_schule "gsettings get org.gnome.desktop.peripherals.touchpad speed; gsettings get org.gnome.desktop.peripherals.mouse speed")
+speeds_after=$(as_guest "gsettings get org.gnome.desktop.peripherals.touchpad speed; gsettings get org.gnome.desktop.peripherals.mouse speed")
 # The touchpad speed of the device's desktop.json (-0.3) wins over
 # TOUCHPAD_SPEED; the mouse speed is the school's.
 [ "$speeds" = "-0.29999999999999999
 -0.5" ] || [ "$speeds" = "-0.3
--0.5" ] || fail "the pointer speeds of desktop.json and school.env did not arrive in schule's session (${speeds//$'\n'/ })"
+-0.5" ] || fail "the pointer speeds of desktop.json and school.env did not arrive in guest's session (${speeds//$'\n'/ })"
 if ! grep -q "TOUCHPAD_SPEED='1.5' in config/school.env is not a number from -1.0 to 1.0" <<< "$pointer_invalid" ||
     ! grep -q refused <<< "$pointer_invalid"; then
     fail "an invalid TOUCHPAD_SPEED does not fail the build"
@@ -1321,7 +1344,7 @@ fi
 [ "$speeds_after" = "-0.29999999999999999
 0.0" ] || [ "$speeds_after" = "-0.3
 0.0" ] || fail "without TOUCHPAD_SPEED and MOUSE_SPEED the speeds are not desktop.json's touchpad speed and GNOME's default (${speeds_after//$'\n'/ })"
-pass "check 11b: MOUSE_SPEED=-0.5 arrives in schule's session, the touchpad speed -0.3 of desktop.json wins over TOUCHPAD_SPEED=0.4, 1.5 fails the build, without them desktop.json's speed and GNOME's default 0 (pointer-settings.txt)"
+pass "check 11b: MOUSE_SPEED=-0.5 arrives in guest's session, the touchpad speed -0.3 of desktop.json wins over TOUCHPAD_SPEED=0.4, 1.5 fails the build, without them desktop.json's speed and GNOME's default 0 (pointer-settings.txt)"
 
 screenshot desktop-start.png
 cp "$artifacts/desktop-start.png" "$artifacts/screenshot-desktop.png"
@@ -1335,16 +1358,16 @@ press esc
 sleep 2
 
 log "a window with minimise, maximise and close"
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-files nautilus --new-window"
+vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-files nautilus --new-window"
 sleep 6
 screenshot window-buttons.png
-vm_root "systemctl --user --machine=schule@.host stop goldfish-test-files" || true
+vm_root "systemctl --user --machine=guest@.host stop goldfish-test-files" || true
 
 log "Settings -> About in the system language"
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-about-1 gnome-control-center system about"
+vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-about-1 gnome-control-center system about"
 sleep 10
 screenshot settings-about-1.png
-vm_root "systemctl --user --machine=schule@.host stop goldfish-test-about-1" || true
+vm_root "systemctl --user --machine=guest@.host stop goldfish-test-about-1" || true
 sleep 2
 
 log "check 12: fonts"
@@ -1396,6 +1419,10 @@ for package in gnome-remote-desktop gnome-user-share rygel; do
     [ "$(vm_root_succeeds "rpm -q --quiet ${package}")" = no ] || fail "${package} is installed"
 done
 pass "check 13: gnome-remote-desktop, gnome-user-share and rygel are not installed"
+# systemd's own SSH sockets (systemd-ssh-generator; a VM would get both).
+[ -z "$(vm_root "systemctl list-units --all --plain --no-legend 'sshd-unix*' 'sshd-vsock*'")" ] ||
+    fail "systemd-ssh-generator made SSH sockets"
+pass "check 13: systemd makes no SSH sockets of its own"
 # Feedback 9: Parental Controls ("Kindersicherung") is not in the start menu.
 parental_controls_check() {
     [ "$(vm_root_succeeds "rpm -q --quiet malcontent-control")" = no ] || fail "malcontent-control is installed"
@@ -1405,24 +1432,24 @@ parental_controls_check() {
 }
 run_check parental-controls parental_controls_check
 # Feedback 7 and 8: Connections starts without its welcome assistant and may
-# take the keyboard shortcuts without asking (schule's permission store,
+# take the keyboard shortcuts without asking (guest's permission store,
 # set at login by an autostart entry).
 connections_check() {
-    vm_root "grep -qx 'first-run=false' /var/home/schule/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile" ||
-        fail "schule's home has no Connections setting first-run=false"
-    # The autostart entry runs as a unit of schule's user manager (systemd-xdg-autostart-generator).
-    vm_root "systemctl --user --machine=schule@.host status --no-pager --all 'app-*KeyboardShortcuts*'" \
+    vm_root "grep -qx 'first-run=false' /var/home/guest/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile" ||
+        fail "guest's home has no Connections setting first-run=false"
+    # The autostart entry runs as a unit of guest's user manager (systemd-xdg-autostart-generator).
+    vm_root "systemctl --user --machine=guest@.host status --no-pager --all 'app-*KeyboardShortcuts*'" \
         > "$artifacts/connections-shortcuts-unit.txt" 2>&1 || true
     # The entry may come a little after the session (autostart); up to 60 s.
     local deadline=$((SECONDS + 60))
-    until as_schule "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup gnome shortcuts-inhibitor 2>&1" |
+    until as_guest "gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore --method org.freedesktop.impl.portal.PermissionStore.Lookup gnome shortcuts-inhibitor 2>&1" |
         tee "$artifacts/connections-shortcuts.txt" | grep "'org.gnome.Connections.desktop': \['GRANTED'\]" |
         grep -q "'io.github.wi_wissen.GoldfishOS.Classroom.desktop': \['GRANTED'\]"; do
         [ $SECONDS -lt $deadline ] ||
-            fail "the permission store of schule does not let Connections and Klassenraum take the keyboard shortcuts (connections-shortcuts.txt, connections-shortcuts-unit.txt)"
+            fail "the permission store of guest does not let Connections and Klassenraum take the keyboard shortcuts (connections-shortcuts.txt, connections-shortcuts-unit.txt)"
         sleep 5
     done
-    pass "check 13: Connections has first-run=false; Connections and Klassenraum (\"Steuern\") may take the keyboard shortcuts in schule's session"
+    pass "check 13: Connections has first-run=false; Connections and Klassenraum (\"Steuern\") may take the keyboard shortcuts in guest's session"
 }
 run_check connections connections_check
 vm_ssh "systemctl is-active avahi-daemon.service cups-browsed.service cups.socket" || fail "a printer discovery service is not running"
@@ -1441,7 +1468,7 @@ log "typing the password into the prompt"
 # shellcheck disable=SC2046 # one key per letter
 press $(fold -w 1 <<< "$bitlk_password") ret
 sleep 10
-mounts=$(vm_root "findmnt --list --noheadings --output SOURCE,TARGET,FSTYPE | grep ' /run/media/schule/'" || true)
+mounts=$(vm_root "findmnt --list --noheadings --output SOURCE,TARGET,FSTYPE | grep ' /run/media/guest/'" || true)
 if [ -z "$mounts" ]; then
     screenshot bitlocker-files.png
     vm_root "lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS; journalctl -b --no-pager -n 50 -u udisks2.service" || true
@@ -1452,20 +1479,20 @@ vm_root "lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS"
 # The files on cryptsetup's test image are not meant to be read (random
 # names); what matters is that the volume is unlocked and mounted.
 mountpoint=$(awk '{print $2}' <<< "$mounts" | head -n 1)
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-bitlk nautilus --new-window ${mountpoint}"
+vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-bitlk nautilus --new-window ${mountpoint}"
 sleep 6
 screenshot bitlocker-files.png
-vm_root "systemctl --user --machine=schule@.host stop goldfish-test-bitlk" || true
-pass "check 13: after the password prompt the BitLocker stick is unlocked and mounted for schule (${mounts})"
-vm_root "pkill -u schule -x nautilus" || true
+vm_root "systemctl --user --machine=guest@.host stop goldfish-test-bitlk" || true
+pass "check 13: after the password prompt the BitLocker stick is unlocked and mounted for guest (${mounts})"
+vm_root "pkill -u guest -x nautilus" || true
 monitor "device_del bitlkstick"
 sleep 3
 
-# --- Stage 4: the apps in schule's session -------------------------------------
+# --- Stage 4: the apps in guest's session -------------------------------------
 
 fi # section desktop
 if section apps; then
-log "check 17: every app of the list starts in schule's session"
+log "check 17: every app of the list starts in guest's session"
 coredump_since=$(vm_ssh date +%s)
 wake_screen
 screenshot apps-baseline.png
@@ -1482,7 +1509,7 @@ for app in "${app_ids[@]}"; do
         changed=$(image_tool changed "$artifacts/apps-baseline.png" "$artifacts/app-${app}.png")
         awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' && break
     done
-    running=$(as_schule "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
+    running=$(as_guest "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
     echo "${app}: screen changed ${changed}; running: ${running}"
     if ! grep -qw "$app" <<< "$running" && [ "$app" = "$known_crash_app" ]; then
         app_unit="goldfish-test-app-${app//./-}.service"
@@ -1490,7 +1517,7 @@ for app in "${app_ids[@]}"; do
         known_abort=$(vm_root "journalctl --no-pager -o cat --since @${coredump_since} | grep -v 'COMMAND=' | grep -F \"${known_crash_signature}\" | tail -n 1" || true)
         if grep -q 'status=134' <<< "$app_exit" && [ -n "$known_abort" ]; then
             echo "${app} aborted with the known libpulse assertion; starting it once more"
-            vm_root "systemctl --user --machine=schule@.host reset-failed ${app_unit}" > /dev/null 2>&1 || true
+            vm_root "systemctl --user --machine=guest@.host reset-failed ${app_unit}" > /dev/null 2>&1 || true
             in_session "goldfish-test-app-${app//./-}" flatpak run "$app"
             for wait in 10 10 10; do
                 sleep "$wait"
@@ -1498,7 +1525,7 @@ for app in "${app_ids[@]}"; do
                 changed=$(image_tool changed "$artifacts/apps-baseline.png" "$artifacts/app-${app}.png")
                 awk -v c="$changed" 'BEGIN { exit !(c > 0.03) }' && break
             done
-            running=$(as_schule "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
+            running=$(as_guest "flatpak ps --columns=application" | sort -u | tr '\n' ' ')
             echo "${app} (second start): screen changed ${changed}; running: ${running}"
             if grep -qw "$app" <<< "$running"; then
                 warn "known issue, see issues/2: ${app} aborted at its first start (${known_abort}), the second start runs (${known_crash_issue})"
@@ -1529,16 +1556,16 @@ if [ -n "${known_crash_seen:-}" ]; then
 fi
 [ -z "$coredumps" ] || fail "an app crashed: ${coredumps}"
 # Apps that store a secret (through the secret portal) must not stop at a
-# password prompt: schule's login keyring is open without a password.
-keyring=$(as_schule "gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets/aliases/default --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked")
-echo "login keyring of schule, locked: ${keyring}"
-[ "$keyring" = "(<false>,)" ] || fail "schule's login keyring is locked; apps would ask for a keyring password"
-pass "check 17: every app of the list started in schule's session and showed a window, without a crash or a keyring password prompt (app-*.png)"
+# password prompt: guest's login keyring is open without a password.
+keyring=$(as_guest "gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets/aliases/default --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked")
+echo "login keyring of guest, locked: ${keyring}"
+[ "$keyring" = "(<false>,)" ] || fail "guest's login keyring is locked; apps would ask for a keyring password"
+pass "check 17: every app of the list started in guest's session and showed a window, without a crash or a keyring password prompt (app-*.png)"
 
 log "check 17b: Parabolic starts without its copyright notice"
 # config/home-template/ carries Parabolic's setting as config.json; Parabolic
 # imports that file into its database at the first start and deletes it.
-parabolic_config="/var/home/schule/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic"
+parabolic_config="/var/home/guest/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic"
 vm_root "test ! -e '${parabolic_config}/config.json' && test -f '${parabolic_config}/app.db'" ||
     fail "Parabolic did not import config.json from the home template"
 parabolic_text=$(ocr app-org.nickvision.tubeconverter.png)
@@ -1556,9 +1583,9 @@ pass "check 26a: LocalSend announces test-01 (multicast and HTTP API) and keeps 
 
 log "check 18: Video Player plays H.264, H.265 and VP9 (the default app for videos)"
 "$here/make-test-videos.sh" "$work/videos"
-# Asked in schule's user manager, whose environment (XDG_DATA_DIRS with the
+# Asked in guest's user manager, whose environment (XDG_DATA_DIRS with the
 # Flatpak apps) is that of the session; a plain runuser shell lacks it.
-vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect --setenv=LC_ALL=C.UTF-8 \
+vm_root "systemd-run --quiet --user --machine=guest@.host --wait --collect --setenv=LC_ALL=C.UTF-8 \
     --property=StandardOutput=truncate:/var/tmp/goldfish-test-mime sh -c 'gio mime video/mp4; gio mime application/pdf;
     gio mime application/vnd.openxmlformats-officedocument.wordprocessingml.document'"
 mime=$(vm_root "cat /var/tmp/goldfish-test-mime")
@@ -1574,7 +1601,7 @@ vm_ssh "flatpak info --show-runtime org.gnome.Showtime; flatpak list --runtime -
 grep -q "^org.freedesktop.Platform.codecs-extra" "$artifacts/video/codecs.txt" ||
     fail "the codecs extension org.freedesktop.Platform.codecs-extra is not installed (video/codecs.txt)"
 for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
-    put_schule "$work/videos/$file" "Videos/$file"
+    put_guest "$work/videos/$file" "Videos/$file"
     # As a double click does: the file is handed over through the document
     # portal. Started with a file, Video Player sometimes stays without a
     # window in the VM (no 3D graphics there; its GPU set-up fails and falls
@@ -1585,11 +1612,11 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     for attempt in 1 2; do
         wake_screen
         if [ "$attempt" = 1 ]; then
-            in_session "goldfish-test-video-${file%%.*}-1" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/schule/Videos/${file}" @@
+            in_session "goldfish-test-video-${file%%.*}-1" flatpak run --file-forwarding org.gnome.Showtime @@ "/var/home/guest/Videos/${file}" @@
         else
             in_session "goldfish-test-video-${file%%.*}-window" flatpak run org.gnome.Showtime
             sleep 8
-            in_session "goldfish-test-video-${file%%.*}-2" flatpak run --file-forwarding org.gnome.Showtime --new-window @@ "/var/home/schule/Videos/${file}" @@
+            in_session "goldfish-test-video-${file%%.*}-2" flatpak run --file-forwarding org.gnome.Showtime --new-window @@ "/var/home/guest/Videos/${file}" @@
             sleep 3
         fi
         for _ in 1 2 3 4 5 6; do
@@ -1612,7 +1639,7 @@ for file in test-h264.mp4 test-h265.mkv test-vp9.webm; do
     sound=no
     for _ in 1 2 3 4 5 6 7 8; do
         sleep 1
-        as_schule "wpctl status" > "$artifacts/video/${file}-audio.txt" || true
+        as_guest "wpctl status" > "$artifacts/video/${file}-audio.txt" || true
         if python3 -c '
 import sys
 text = open(sys.argv[1]).read()
@@ -1664,11 +1691,11 @@ pass "check 18: Video Player decoded and played the H.264/AAC MP4, the H.265/AAC
 
 log "check 19: Concat cuts and exports a video"
 vm_ssh "cat > /tmp/goldfish-concat-export.py" < "$here/concat-export.py"
-put_schule "$work/videos/concat-h264.mp4" Videos/concat-h264.mp4
-as_schule "python3 /tmp/goldfish-concat-export.py /var/home/schule/Videos/concat-h264.mp4 /var/home/schule/Videos/concat-export.mp4" \
+put_guest "$work/videos/concat-h264.mp4" Videos/concat-h264.mp4
+as_guest "python3 /tmp/goldfish-concat-export.py /var/home/guest/Videos/concat-h264.mp4 /var/home/guest/Videos/concat-export.mp4" \
     > "$artifacts/concat-export.log" 2>&1 || { tail -n 30 "$artifacts/concat-export.log"; fail "Concat could not cut and export the video"; }
 grep -E "^(clips after|exported)" "$artifacts/concat-export.log"
-vm_root "cat /var/home/schule/Videos/concat-export.mp4" > "$work/concat-export.mp4"
+vm_root "cat /var/home/guest/Videos/concat-export.mp4" > "$work/concat-export.mp4"
 export_info=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -show_entries format=duration -of default=nw=1 "$work/concat-export.mp4")
 echo "$export_info"
 duration=$(sed -n 's/^duration=//p' <<< "$export_info")
@@ -1678,13 +1705,13 @@ read -r colour _ < <(image_tool colour-file "$work/concat-frame.png")
 [ "$colour" = red ] || fail "the exported video does not show the first part of the test video (${colour})"
 # The project in Concat's window.
 wake_screen
-in_session goldfish-test-concat flatpak run app.concat.editor --project /var/home/schule/Videos/Concat-Test
+in_session goldfish-test-concat flatpak run app.concat.editor --project /var/home/guest/Videos/Concat-Test
 sleep 15
 screenshot concat-project.png
 close_app app.concat.editor
 # Concat's language does not follow LANG: the home template sets "locale"
 # in its settings.json (Concat keeps the value when it rewrites the file).
-concat_settings=/var/home/schule/.var/app/app.concat.editor/config/app.concat.editor/settings.json
+concat_settings=/var/home/guest/.var/app/app.concat.editor/config/app.concat.editor/settings.json
 vm_root "cat ${concat_settings}" > "$artifacts/concat-settings.json" || true
 [ "$(jq -r .locale "$artifacts/concat-settings.json" 2> /dev/null)" = de ] ||
     fail "Concat's settings.json does not have the locale de of the home template (concat-settings.json)"
@@ -1698,12 +1725,12 @@ grep -q -E "Willkommen|Projekt ?.?ffnen|Tastenk" <<< "$concat_text" || fail "Con
 pass "check 19: Concat starts in German (locale de from the home template, concat-start.png)"
 pass "check 19: Concat imported the test video, split it at 2 s, deleted the rest and exported 2 s of H.264 (concat-export.log; its window with the project: concat-project.png)"
 
-log "Files with the home folder of schule (for the website)"
+log "Files with the home folder of guest (for the website)"
 wake_screen
-in_session goldfish-test-files-home nautilus --new-window /var/home/schule
+in_session goldfish-test-files-home nautilus --new-window /var/home/guest
 sleep 6
 screenshot files-home.png
-vm_root "pkill -TERM -u schule -x nautilus" || true
+vm_root "pkill -TERM -u guest -x nautilus" || true
 sleep 2
 
 fi # section apps
@@ -1719,12 +1746,12 @@ start_text=$(ocr firefox-start.png)
 grep -q "Neuer Tab" <<< "$start_text" && grep -q "Suche oder Adresse" <<< "$start_text" ||
     fail "the first new tab page of Firefox is not German (firefox-start.png)"
 # The Flatpak keeps the profile below ~/.var/app/org.mozilla.firefox.
-firefox_home=/var/home/schule/.var/app/org.mozilla.firefox/config/mozilla/firefox
+firefox_home=/var/home/guest/.var/app/org.mozilla.firefox/config/mozilla/firefox
 firefox_profile=$(vm_root "sed -n 's/^Default=//p' ${firefox_home}/installs.ini | head -n 1")
 [ -n "$firefox_profile" ] || fail "Firefox has no default profile for its installation"
 profile_dir=${firefox_home}/${firefox_profile}
 firefox_tab() { # url screenshot
-    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect timeout 30 flatpak run org.mozilla.firefox --new-tab '$1'" || true
+    vm_root "systemd-run --quiet --user --machine=guest@.host --wait --collect timeout 30 flatpak run org.mozilla.firefox --new-tab '$1'" || true
     sleep 6
     wake_screen
     screenshot "$2"
@@ -1793,7 +1820,7 @@ grep -q "127.0.0.1:8099" <<< "$history" || fail "Firefox records no history, so 
 if grep -q -i "wasserkreislauf" <<< "$history"; then
     fail "the search term is in Firefox's history"
 fi
-test_cookies() { # prints the number of goldfish_test cookies in schule's profile
+test_cookies() { # prints the number of goldfish_test cookies in guest's profile
     vm_root "rm -rf /tmp/goldfish-cookies && mkdir /tmp/goldfish-cookies && cp ${profile_dir}/cookies.sqlite* /tmp/goldfish-cookies/ &&
         python3 -c 'import sqlite3; print(sqlite3.connect(\"/tmp/goldfish-cookies/cookies.sqlite\").execute(\"select count(*) from moz_cookies where name = ?\", (\"goldfish_test\",)).fetchone()[0])'"
 }
@@ -1805,7 +1832,7 @@ history_count() { # prints the number of history entries of the test pages
         python3 -c 'import sqlite3; print(sqlite3.connect(\"/tmp/goldfish-places/places.sqlite\").execute(\"select count(*) from moz_places where url like ?\", (\"http://127.0.0.1:8099%\",)).fetchone()[0])'"
 }
 # The Flatpak's main process is /app/lib/firefox/firefox, named firefox-bin.
-firefox_running() { [ "$(vm_root_succeeds "pgrep -u schule -x firefox-bin > /dev/null")" = yes ]; }
+firefox_running() { [ "$(vm_root_succeeds "pgrep -u guest -x firefox-bin > /dev/null")" = yes ]; }
 # Waits up to 30 s for Firefox to end; fails if it is still running.
 wait_firefox_closed() { # what-was-done screenshot
     local _
@@ -1816,10 +1843,10 @@ wait_firefox_closed() { # what-was-done screenshot
 # Firefox for the probe (firefox-probe.py): Marionette on, allowed to read the
 # browser window, and without Marionette's own preferences (which would, for
 # example, switch off restoring tabs after a crash). The file user.js is a
-# test-only change in schule's home; it is gone at the next boot.
+# test-only change in guest's home; it is gone at the next boot.
 vm_ssh "cat > /tmp/goldfish-firefox-probe.py" < "$here/firefox-probe.py"
 printf 'user_pref("remote.prefs.recommended", false);\n' > "$work/user.js"
-put_schule "$work/user.js" "${profile_dir#/var/home/schule/}/user.js"
+put_guest "$work/user.js" "${profile_dir#/var/home/guest/}/user.js"
 probe() { vm_root "timeout 300 python3 /tmp/goldfish-firefox-probe.py $*"; }
 start_probe_firefox() { # unit
     wake_screen
@@ -1872,7 +1899,7 @@ fi
 echo "before the kill: ${kill_file_note}"
 sleep 2
 [ "$(test_cookies)" = 1 ] || fail "the test page could not set its cookie before the kill"
-vm_root "pkill -KILL -u schule -x firefox-bin" || fail "Firefox was not running"
+vm_root "pkill -KILL -u guest -x firefox-bin" || fail "Firefox was not running"
 wait_firefox_closed "kill -9" firefox-kill-failed.png
 # Firefox cannot delete anything when it is killed; it finishes the deletion
 # when it is started again (a pending sanitization, by design).
@@ -1954,7 +1981,7 @@ vm_root "ls -d ${profile_dir}/storage/default/moz-extension* | wc -l" | tee "$wo
 vm_root "jq -c '.addons[] | select(.location == \"app-profile\") | {id, version, active, userDisabled}' ${profile_dir}/extensions.json" |
     tee "$artifacts/firefox-extensions.txt"
 for id in uBlock0@raymondhill.net myallychou@gmail.com qrbeam@wi-wissen.github.io idcac-pub@guus.ninja classroom-webfilter@wi-wissen.github.io; do
-    grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in schule's Firefox"
+    grep -q "\"id\":\"${id}\",.*\"active\":true" "$artifacts/firefox-extensions.txt" || fail "${id} is not active in guest's Firefox"
 done
 # I still don't care about cookies is pinned to one reviewed version
 # (README, "Firefox"): the installed version is the one of the policy's
@@ -1991,7 +2018,7 @@ print(f"Unhook: {len(wanted)} switches checked; wrong: {wrong}")
 sys.exit(1 if wrong else 0)
 PY
 pass "check 20: address bar search on DuckDuckGo by POST, search term not in the history (firefox-search.png); no password saving (about:logins blocked), no card or address autofill, no translation offer for English, cookies gone after closing and reopening Firefox, bookmarks kept (firefox-logins.png, firefox-settings-*.png, firefox-english.png, firefox-restart.png)"
-pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin, Unhook and the cookie extension in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in schule's profile are those of the configuration; I still don't care about cookies is the pinned version ${idcac_installed} without updates"
+pass "check 20: Firefox shows uBlock Origin, Unhook, QR Beam and I still don't care about cookies, all active (German about:addons, firefox-addons.png; uBlock Origin, Unhook and the cookie extension in the toolbar, QR Beam in the address bar), the Unhook popup (firefox-unhook.png) and the policies (firefox-policies.png); the Unhook switches in guest's profile are those of the configuration; I still don't care about cookies is the pinned version ${idcac_installed} without updates"
 
 # shellcheck source=check-firefox-flatpak.sh
 source "$here/check-firefox-flatpak.sh"
@@ -2008,9 +2035,9 @@ until vm_ssh "flatpak info --system ${office_app} > /dev/null 2>&1" &&
     sleep 10
 done
 sleep 5
-put_schule "$here/marmota-probe.py" Documents/office-test/marmota-probe.py
+put_guest "$here/marmota-probe.py" Documents/office-test/marmota-probe.py
 office_probe() { # command [argument]
-    as_schule "python3 -I /var/home/schule/Documents/office-test/marmota-probe.py $1 '${2:-}'"
+    as_guest "python3 -I /var/home/guest/Documents/office-test/marmota-probe.py $1 '${2:-}'"
 }
 # Starts Marmota Office as its menu entry does, with Chromium's DevTools for
 # marmota-probe.py. ARGUMENT: a file or --app=KIND.
@@ -2034,13 +2061,18 @@ press esc esc
 sleep 2
 mkdir -p "$artifacts/site-shots"
 # Without the dot beside the clock: closes the messages of goldfish-apps.
-as_schule 'for id in $(seq 60); do gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "$id"; done' > /dev/null 2>&1 || true
+as_guest 'for id in $(seq 60); do gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "$id"; done' > /dev/null 2>&1 || true
 sleep 2
 screenshot site-shots/desktop.png
 press meta_l
 sleep 3
 screenshot site-shots/startmenu.png
-startmenu_text=$(ocr site-shots/startmenu.png)
+# Read a second time as scattered words: names below icons are no paragraphs,
+# and the first reading sometimes leaves one out.
+startmenu_text=$(
+    ocr site-shots/startmenu.png
+    tesseract "$work/ocr.png" - -l deu+eng --psm 11 2> /dev/null | tee -a "$artifacts/site-shots/startmenu.txt"
+)
 press esc
 sleep 2
 # The menu breaks the long name: "Präsentation-en".
@@ -2049,7 +2081,7 @@ shows_words "$startmenu_text" Texte Tabellen 'Pr.\{1,2\}sentation\(en\)\?' ||
 for kind in Documents Spreadsheets Presentations; do
     vm_ssh "test -f /var/lib/flatpak/exports/share/applications/${office_app}.${kind}.desktop" ||
         fail "Marmota Office has no menu entry ${kind}"
-    grep -q "'${office_app}.${kind}.desktop'" <<< "$(as_schule "gsettings get org.gnome.shell favorite-apps")" ||
+    grep -q "'${office_app}.${kind}.desktop'" <<< "$(as_guest "gsettings get org.gnome.shell favorite-apps")" ||
         fail "${kind} is not on the taskbar"
 done
 ! vm_ssh "flatpak info --system org.libreoffice.LibreOffice > /dev/null 2>&1" || fail "LibreOffice is still installed"
@@ -2060,8 +2092,8 @@ pass "check 21: Texte, Tabellen and Präsentationen are on the taskbar and in th
 log "check 21: Marmota Office keeps the page breaks of Word files with Aptos, Calibri and Arial"
 python3 "$here/make-test-docx.py" "$work/docx"
 for name in test reference control; do
-    put_schule "$work/docx/${name}.docx" "Documents/office-test/${name}.docx"
-    office_start "$name" "/var/home/schule/Documents/office-test/${name}.docx"
+    put_guest "$work/docx/${name}.docx" "Documents/office-test/${name}.docx"
+    office_start "$name" "/var/home/guest/Documents/office-test/${name}.docx"
     office_probe pages > "$artifacts/office-pages-${name}.txt" ||
         { screenshot "office-pages-${name}.png"; fail "Marmota Office did not open ${name}.docx (office-pages-${name}.png)"; }
     screenshot "office-pages-${name}.png"
@@ -2077,7 +2109,7 @@ pass "check 21: Marmota Office lays out test.docx (Aptos, Calibri, Arial) with t
 
 log "check 21: the three office apps start in German with an empty file, without a first-start dialog"
 # The profile as after a restart of the device.
-vm_root "rm -rf /var/home/schule/.var/app/${office_app}"
+vm_root "rm -rf /var/home/guest/.var/app/${office_app}"
 for kind in documents spreadsheets presentations; do
     office_start "new-${kind}" "--app=${kind}"
     office_probe saved > /dev/null || { screenshot "office-new-${kind}.png"; fail "${kind} did not start (office-new-${kind}.png)"; }
@@ -2092,13 +2124,13 @@ pass "check 21: Texte, Tabellen and Präsentationen start with their ribbon in G
 
 log "check 21: Word, Excel and PowerPoint files, opened as by a double click"
 for file in "$here"/office-samples/*; do
-    put_schule "$file" "Downloads/${file##*/}"
+    put_guest "$file" "Downloads/${file##*/}"
 done
 for shot in documents:Wasserkreislauf.docx spreadsheets:Klassenfahrt.xlsx presentations:Wasserkreislauf.pptx; do
     kind=${shot%%:*}
     wake_screen
     # The default app of the file type (config/mimeapps.list).
-    in_session "goldfish-test-office-open-${kind}" gio open "/var/home/schule/Downloads/${shot#*:}"
+    in_session "goldfish-test-office-open-${kind}" gio open "/var/home/guest/Downloads/${shot#*:}"
     for _ in 1 2 3 4 5 6; do
         sleep 5
         screenshot "office-${kind}.png"
@@ -2110,7 +2142,7 @@ for shot in documents:Wasserkreislauf.docx spreadsheets:Klassenfahrt.xlsx presen
 done
 # For the website: the window as it opens, without a message bar.
 office_site_shot() { # name file [option of flatpak run...]
-    office_start "site-$1" "/var/home/schule/Downloads/$2" "${@:3}"
+    office_start "site-$1" "/var/home/guest/Downloads/$2" "${@:3}"
     office_probe dismiss || { screenshot "site-shots/office-$1.png"; fail "$2 did not open, or its message bar stays (site-shots/office-$1.png)"; }
     sleep 4
     screenshot "site-shots/office-$1.png"
@@ -2129,7 +2161,7 @@ cp "$artifacts/site-shots/office-documents.png" "$artifacts/screenshot-office.pn
 pass "check 21: DOCX, XLSX and PPTX files open in Marmota Office; with LANG=en_GB.UTF-8 it is in English (office-*.png, site-shots/office-*.png)"
 
 log "check 21: the text fills the window after maximising"
-office_start maximised /var/home/schule/Downloads/Wasserkreislauf.docx
+office_start maximised /var/home/guest/Downloads/Wasserkreislauf.docx
 office_probe dismiss || fail "Wasserkreislauf.docx did not open"
 sleep 5
 press meta_l-up
@@ -2144,16 +2176,16 @@ pass "check 21: after maximising the text fills the window (office-maximised-25s
 office_stop
 
 log "check 21: a changed Word file is saved in its place"
-office_start save /var/home/schule/Downloads/Wasserkreislauf.docx
+office_start save /var/home/guest/Downloads/Wasserkreislauf.docx
 office_probe type "Von Goldfish OS. " || fail "marmota-probe.py could not write into the document"
 press ctrl-s
 office_probe saved || { screenshot office-save.png; fail "Ctrl+S did not save the document (office-save.png)"; }
 screenshot office-save.png
 office_stop
-vm_root "cat /var/home/schule/Downloads/Wasserkreislauf.docx" > "$work/saved.docx"
+vm_root "cat /var/home/guest/Downloads/Wasserkreislauf.docx" > "$work/saved.docx"
 unzip -p "$work/saved.docx" word/document.xml | grep -q "Von Goldfish OS" || fail "the saved file does not have the new text"
 pass "check 21: Ctrl+S writes the change into the DOCX file (office-save.png)"
-vm_root "cd /var/home/schule/Downloads && rm -f Wasserkreislauf.* Klassenfahrt.xlsx Water-cycle.* Class-trip.xlsx && rm -rf /var/home/schule/Documents/office-test"
+vm_root "cd /var/home/guest/Downloads && rm -f Wasserkreislauf.* Klassenfahrt.xlsx Water-cycle.* Class-trip.xlsx && rm -rf /var/home/guest/Documents/office-test"
 
 fi # section office
 if [[ ",${GOLDFISH_TEST_ONLY:-}," == *",pictures,"* ]]; then
@@ -2176,6 +2208,15 @@ if section classroom; then
     # shellcheck source=classroom-test.sh
     source "$here/classroom-test.sh"
 fi # section classroom
+if section login || section reset; then
+    # shellcheck source=login-lib.sh
+    source "$here/login-lib.sh"
+fi
+if section reset; then
+    # check 35: signing out resets the shared account: see reset-test.sh.
+    # shellcheck source=reset-test.sh
+    source "$here/reset-test.sh"
+fi # section reset
 if section login; then
     # check 33: signing in on the login screen, its power button: see login-test.sh.
     # shellcheck source=login-test.sh
@@ -2198,20 +2239,22 @@ if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
 case "$root_password" in
-    '!'* | '*'*) pass "check 5: root is locked (password field '${root_password}')" ;;
-    *) fail "root has a usable password" ;;
+    '!'* | '*'*) fail "root has no password: the main password opens nothing" ;;
+    "$(vm_root "getent shadow admin | cut -d: -f2")") pass "check 5: root has the admin password of the installer's package until one of them is changed" ;;
+    *) fail "root has another password than the one of the installer's package" ;;
 esac
 # English messages, whatever the system language.
-sudo_schule=$(vm_root "LC_ALL=C.UTF-8 sudo -l -U schule" || true)
-echo "$sudo_schule"
-grep -q "not allowed" <<< "$sudo_schule" || fail "schule may use sudo"
-schule_groups=$(vm_ssh id -nG schule) || fail "could not read the groups of schule"
-echo "groups of schule: ${schule_groups}"
-! grep -qw wheel <<< "$schule_groups" || fail "schule is in wheel"
-pass "check 5: schule has no sudo and is not in wheel"
-[ "$(vm_root_succeeds "runuser -u schule -- test -x /usr/bin/goldfish-update-now")" = no ] ||
-    fail "schule can run the admin tools"
-pass "check 5: schule cannot run the admin tools"
+sudo_guest=$(vm_root "LC_ALL=C.UTF-8 sudo -l -U guest" || true)
+echo "$sudo_guest"
+grep -q "not allowed" <<< "$sudo_guest" || fail "guest may use sudo"
+guest_groups=$(vm_ssh id -nG guest) || fail "could not read the groups of guest"
+echo "groups of guest: ${guest_groups}"
+! grep -qw wheel <<< "$guest_groups" || fail "guest is in wheel"
+pass "check 5: guest has no sudo and is not in wheel"
+[ "$(vm_root_succeeds "runuser -u guest -- test -x /run/goldfish/admin/goldfish-update-now")" = no ] ||
+    fail "guest can run the admin tools"
+vm_ssh "test -x /run/goldfish/admin/goldfish-update-now" || fail "admin has no menu entry Update now"
+pass "check 5: guest cannot run the admin tools, admin can"
 [ "$(vm_ssh systemctl is-enabled bootc-fetch-apply-updates.timer || true)" = masked ] ||
     fail "bootc-fetch-apply-updates.timer is not masked"
 [ "$(vm_ssh systemctl is-active bootc-fetch-apply-updates.timer || true)" != active ] ||
@@ -2304,13 +2347,13 @@ vm_ssh goldfish-device-info --text
 pass "check 4: Device Info shows version ${version} and device name test-01"
 
 log "check 2a: files before the restart"
-vm_root "runuser -u schule -- bash -c 'echo test > /var/home/schule/created-by-schule.txt; mkdir -p /var/home/schule/Downloads; echo test > /var/home/schule/Downloads/download.txt; echo test > /var/tmp/schule-was-here.txt'"
+vm_root "runuser -u guest -- bash -c 'echo test > /var/home/guest/created-by-guest.txt; mkdir -p /var/home/guest/Downloads; echo test > /var/home/guest/Downloads/download.txt; echo test > /var/tmp/guest-was-here.txt'"
 # Check 31b: the note comes back after the restart even if deleted.
-vm_root "rm '/var/home/schule/Downloads/0 BITTE LESEN.txt'"
+vm_root "rm '/var/home/guest/Downloads/0 BITTE LESEN.txt'"
 vm_ssh "echo keep > ~/created-by-admin.txt"
-vm_root "ls -la /var/home/schule /var/home/schule/Downloads /var/tmp/schule-was-here.txt /var/home/admin/created-by-admin.txt"
+vm_root "ls -la /var/home/guest /var/home/guest/Downloads /var/tmp/guest-was-here.txt /var/home/admin/created-by-admin.txt"
 
-log "check 6a: what polkit allows schule's graphical session"
+log "check 6a: what polkit allows guest's graphical session"
 for action in \
     org.freedesktop.login1.set-self-linger \
     org.freedesktop.login1.set-user-linger \
@@ -2326,7 +2369,7 @@ for action in \
     org.freedesktop.color-manager.install-system-wide; do
     answer=$(polkit_check "$action")
     echo "${action}: ${answer}"
-    [ "$answer" = no ] || fail "polkit does not deny ${action} to schule (${answer})"
+    [ "$answer" = no ] || fail "polkit does not deny ${action} to guest (${answer})"
 done
 for action in \
     org.freedesktop.udisks2.filesystem-mount \
@@ -2338,31 +2381,31 @@ for action in \
     org.fedoraproject.FirewallD1.config.info; do
     answer=$(polkit_check "$action")
     echo "${action}: ${answer}"
-    [ "$answer" = yes ] || fail "polkit does not allow ${action} to schule (${answer})"
+    [ "$answer" = yes ] || fail "polkit does not allow ${action} to guest (${answer})"
 done
-pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Goldfish's other actions to schule; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
+pass "check 6: polkit denies lingering, firmware and boot menu restarts, system network settings, firewall changes, system-wide colour profiles, firmware updates, software installs and Goldfish's other actions to guest; mounting and unlocking USB sticks, restart, shutdown, own network connections and reading the firewall settings stay allowed"
 
-# Feedback 11: Device setup is in schule's menu too and asks for the admin
+# Feedback 11: Device setup is in guest's menu too and asks for the admin
 # password (every time) before it shows anything.
-device_setup_schule_check() {
+device_setup_guest_check() {
     local answer
     answer=$(polkit_check io.github.wi_wissen.GoldfishOS.device-setup)
     echo "io.github.wi_wissen.GoldfishOS.device-setup: ${answer}"
-    [ "$answer" = auth ] || fail "polkit does not ask schule for the admin password for Device setup (${answer})"
-    [ "$(vm_root "stat -c %a /usr/bin/goldfish-device-setup")" = 755 ] || fail "goldfish-device-setup is not executable for schule"
-    as_schule "python3 -c 'from gi.repository import Gio; print(any(a.get_id() == \"io.github.wi_wissen.GoldfishOS.DeviceSetup.desktop\" for a in Gio.AppInfo.get_all()))'" |
-        grep -qx True || fail "Device setup is not in schule's menu"
-    # What the window could read before the password: no secret is readable by schule.
+    [ "$answer" = auth ] || fail "polkit does not ask guest for the admin password for Device setup (${answer})"
+    [ "$(vm_root "stat -c %a /usr/bin/goldfish-device-setup")" = 755 ] || fail "goldfish-device-setup is not executable for guest"
+    as_guest "python3 -c 'from gi.repository import Gio; print(any(a.get_id() == \"io.github.wi_wissen.GoldfishOS.DeviceSetup.desktop\" for a in Gio.AppInfo.get_all()))'" |
+        grep -qx True || fail "Device setup is not in guest's menu"
+    # What the window could read before the password: no secret is readable by guest.
     for secret in /etc/goldfish/config/classroom.json /etc/NetworkManager/system-connections/goldfish-wifi.nmconnection /etc/shadow; do
-        [ "$(vm_root_succeeds "test ! -e ${secret} || ! runuser -u schule -- head -c 1 ${secret} > /dev/null 2>&1")" = yes ] ||
-            fail "schule can read ${secret}"
+        [ "$(vm_root_succeeds "test ! -e ${secret} || ! runuser -u guest -- head -c 1 ${secret} > /dev/null 2>&1")" = yes ] ||
+            fail "guest can read ${secret}"
     done
-    pass "check 6: Device setup is in schule's menu and asks for the admin password (polkit: auth); schule cannot read the school key, the Wi-Fi connection or /etc/shadow"
+    pass "check 6: Device setup is in guest's menu and asks for the admin password (polkit: auth); guest cannot read the school key, the Wi-Fi connection or /etc/shadow"
 }
-run_check device-setup-schule device_setup_schule_check
+run_check device-setup-guest device_setup_guest_check
 
 # "Check for updates now" goes through goldfish-check-now.socket, so polkit
-# allows schule nothing of systemd's units: a start through polkit would let
+# allows guest nothing of systemd's units: a start through polkit would let
 # the caller choose the job mode, which polkit does not see.
 vm_root "test -s /usr/share/polkit-1/rules.d/10-goldfish.rules" || fail "the polkit rules of Goldfish OS are missing"
 ! vm_root "grep -v '^ *//' /usr/share/polkit-1/rules.d/10-goldfish.rules | grep -q goldfish-check-now" ||
@@ -2370,7 +2413,7 @@ vm_root "test -s /usr/share/polkit-1/rules.d/10-goldfish.rules" || fail "the pol
 while read -r unit verb; do
     answer=$(polkit_check org.freedesktop.systemd1.manage-units --detail unit "$unit" --detail verb "$verb")
     echo "manage-units ${verb} ${unit}: ${answer}"
-    [ "$answer" != yes ] || fail "polkit lets schule ${verb} ${unit} without a password"
+    [ "$answer" != yes ] || fail "polkit lets guest ${verb} ${unit} without a password"
 done <<'UNITS'
 goldfish-check-now@1.service start
 goldfish-check-now.service start
@@ -2386,71 +2429,71 @@ UNITS
 for action in org.freedesktop.systemd1.manage-unit-files org.freedesktop.systemd1.reload-daemon org.freedesktop.systemd1.set-environment; do
     answer=$(polkit_check "$action")
     echo "${action}: ${answer}"
-    [ "$answer" != yes ] || fail "polkit allows ${action} to schule without a password"
+    [ "$answer" != yes ] || fail "polkit allows ${action} to guest without a password"
 done
-pass "check 6: polkit lets schule start, stop or restart no unit without a password (not the check, the update services, its socket or other units), and not enable unit files, reload systemd or change its environment; the polkit rules have no rule for the check"
+pass "check 6: polkit lets guest start, stop or restart no unit without a password (not the check, the update services, its socket or other units), and not enable unit files, reload systemd or change its environment; the polkit rules have no rule for the check"
 
 log "check 6b: the Wi-Fi password stays secret"
 [ "$(vm_root "nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi")" = test-wifi-password ] ||
     fail "root cannot read the Wi-Fi password (the check below would prove nothing)"
-psk_runuser=$(vm_root "runuser -u schule -- nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi 2>&1 || true") ||
+psk_runuser=$(vm_root "runuser -u guest -- nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi 2>&1 || true") ||
     fail "the VM did not answer"
-# The same from a program in schule's graphical session (its user manager).
-vm_root "systemd-run --quiet --user --machine=schule@.host --wait --property=StandardOutput=truncate:/var/tmp/goldfish-test-psk \
+# The same from a program in guest's graphical session (its user manager).
+vm_root "systemd-run --quiet --user --machine=guest@.host --wait --property=StandardOutput=truncate:/var/tmp/goldfish-test-psk \
     nmcli -s -g 802-11-wireless-security.psk connection show goldfish-wifi || true"
-psk_session=$(vm_root "cat /var/tmp/goldfish-test-psk") || fail "nmcli did not run in schule's session"
-echo "as schule: '${psk_runuser}' / in schule's session: '${psk_session}'"
-! grep -q test-wifi-password <<< "${psk_runuser}${psk_session}" || fail "schule can read the Wi-Fi password"
-pass "check 6: schule cannot read the Wi-Fi password, neither with runuser nor in its session"
+psk_session=$(vm_root "cat /var/tmp/goldfish-test-psk") || fail "nmcli did not run in guest's session"
+echo "as guest: '${psk_runuser}' / in guest's session: '${psk_session}'"
+! grep -q test-wifi-password <<< "${psk_runuser}${psk_session}" || fail "guest can read the Wi-Fi password"
+pass "check 6: guest cannot read the Wi-Fi password, neither with runuser nor in its session"
 
-log "check 6: schule cannot give itself a password"
-shadow_before=$(vm_root "getent shadow schule | cut -d: -f2")
-echo "schule's password field: ${shadow_before}"
+log "check 6: guest cannot give itself a password"
+shadow_before=$(vm_root "getent shadow guest | cut -d: -f2")
+echo "guest's password field: ${shadow_before}"
 for call in "SetPassword ss goldfishtest hint" "SetPasswordMode i 2"; do
-    answer=$(as_schule "busctl --system call --allow-interactive-authorization=no org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User ${call} 2>&1; echo exit=\$?" || true)
+    answer=$(as_guest "busctl --system call --allow-interactive-authorization=no org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User ${call} 2>&1; echo exit=\$?" || true)
     echo "AccountsService ${call%% *}: ${answer//$'\n'/ }"
-    grep -q "^exit=0" <<< "$answer" && fail "schule could call ${call%% *} on its own account"
+    grep -q "^exit=0" <<< "$answer" && fail "guest could call ${call%% *} on its own account"
 done
-answer=$(as_schule "printf 'x\nGoldfish-Test-7\nGoldfish-Test-7\n' | passwd 2>&1; echo exit=\$?" || true)
+answer=$(as_guest "printf 'x\nGoldfish-Test-7\nGoldfish-Test-7\n' | passwd 2>&1; echo exit=\$?" || true)
 echo "passwd: ${answer//$'\n'/ }"
-grep -q "^exit=0" <<< "$answer" && fail "schule could change its password with passwd"
-[ "$(vm_root "getent shadow schule | cut -d: -f2")" = "$shadow_before" ] || fail "schule's password field changed"
-# Settings -> Users in schule's session, for the record.
+grep -q "^exit=0" <<< "$answer" && fail "guest could change its password with passwd"
+[ "$(vm_root "getent shadow guest | cut -d: -f2")" = "$shadow_before" ] || fail "guest's password field changed"
+# Settings -> Users in guest's session, for the record.
 in_session goldfish-test-users gnome-control-center system users
 sleep 8
 screenshot settings-users.png
-vm_root "systemctl --user --machine=schule@.host stop goldfish-test-users" || true
-pass "check 6: schule cannot set a password, neither with AccountsService (SetPassword, SetPasswordMode) nor with passwd; its password field stays '${shadow_before}' (settings-users.png)"
+vm_root "systemctl --user --machine=guest@.host stop goldfish-test-users" || true
+pass "check 6: guest cannot set a password, neither with AccountsService (SetPassword, SetPasswordMode) nor with passwd; its password field stays '${shadow_before}' (settings-users.png)"
 
-log "check 6c: things schule could keep over a restart"
-linger=$(vm_root "runuser -u schule -- loginctl enable-linger 2>&1; echo \"exit=\$?\"") || fail "the VM did not answer"
+log "check 6c: things guest could keep over a restart"
+linger=$(vm_root "runuser -u guest -- loginctl enable-linger 2>&1; echo \"exit=\$?\"") || fail "the VM did not answer"
 echo "$linger"
-grep -q '^exit=[1-9]' <<< "$linger" || fail "schule could switch on lingering"
-[ "$(vm_root_succeeds "test -e /var/lib/systemd/linger/schule")" = no ] || fail "the linger file of schule exists"
+grep -q '^exit=[1-9]' <<< "$linger" || fail "guest could switch on lingering"
+[ "$(vm_root_succeeds "test -e /var/lib/systemd/linger/guest")" = no ] || fail "the linger file of guest exists"
 # A device where lingering was switched on before the polkit rule existed,
-# with a service of schule that would start at boot.
-vm_root "touch /var/lib/systemd/linger/schule"
-units=/var/home/schule/.config/systemd/user
-vm_root "runuser -u schule -- bash -c 'mkdir -p ${units}/default.target.wants &&
-    printf \"[Service]\nExecStart=/usr/bin/touch /var/tmp/schule-service-ran\n[Install]\nWantedBy=default.target\n\" > ${units}/goldfish-test.service &&
+# with a service of guest that would start at boot.
+vm_root "touch /var/lib/systemd/linger/guest"
+units=/var/home/guest/.config/systemd/user
+vm_root "runuser -u guest -- bash -c 'mkdir -p ${units}/default.target.wants &&
+    printf \"[Service]\nExecStart=/usr/bin/touch /var/tmp/guest-service-ran\n[Install]\nWantedBy=default.target\n\" > ${units}/goldfish-test.service &&
     ln -s ../goldfish-test.service ${units}/default.target.wants/goldfish-test.service'"
 # The real name, changed the way Settings does it (AccountsService).
-vm_root "runuser -u schule -- busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetRealName s 'Somebody Else'"
-[ "$(vm_root "getent passwd schule | cut -d: -f5")" = "Somebody Else" ] || fail "the real name of schule could not be changed for the test"
-# A network connection made by schule the way GNOME makes one when a pupil
+vm_root "runuser -u guest -- busctl call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetRealName s 'Somebody Else'"
+[ "$(vm_root "getent passwd guest | cut -d: -f5")" = "Somebody Else" ] || fail "the real name of guest could not be changed for the test"
+# A network connection made by guest the way GNOME makes one when a pupil
 # joins a Wi-Fi network: in its session, for itself only. And one made by
 # root (as the admin would), which must stay.
-vm_root "systemd-run --quiet --user --machine=schule@.host --wait \
-    nmcli connection add type ethernet ifname eth9 con-name schule-test connection.permissions schule" ||
-    fail "schule could not add a network connection for itself"
+vm_root "systemd-run --quiet --user --machine=guest@.host --wait \
+    nmcli connection add type ethernet ifname eth9 con-name guest-test connection.permissions guest" ||
+    fail "guest could not add a network connection for itself"
 vm_root "nmcli connection add type ethernet ifname eth8 con-name admin-test > /dev/null" || fail "root could not add a network connection"
-vm_root "grep -H '^permissions=' /etc/NetworkManager/system-connections/schule-test.nmconnection" | tee "$artifacts/schule-connection.txt"
-grep -q 'permissions=user:schule' "$artifacts/schule-connection.txt" || fail "the connection of schule is not restricted to schule"
-# Files of schule outside its home, a file in /var/tmp under a user ID of a
+vm_root "grep -H '^permissions=' /etc/NetworkManager/system-connections/guest-test.nmconnection" | tee "$artifacts/guest-connection.txt"
+grep -q 'permissions=user:guest' "$artifacts/guest-connection.txt" || fail "the connection of guest is not restricted to guest"
+# Files of guest outside its home, a file in /var/tmp under a user ID of a
 # user namespace (as rootless containers or systemd-nsresourced use them) and
 # one of root, a crash dump, Wi-Fi switched off, a paired Bluetooth device.
-vm_root "install -o schule -g schule -m 0644 /dev/null /var/lib/goldfish-test-of-schule &&
-    install -o schule -g schule -d /etc/goldfish-test-of-schule &&
+vm_root "install -o guest -g guest -m 0644 /dev/null /var/lib/goldfish-test-of-guest &&
+    install -o guest -g guest -d /etc/goldfish-test-of-guest &&
     install -o 600000 -g 600000 -d /var/tmp/goldfish-test-userns && touch /var/tmp/goldfish-test-userns/file &&
     install -m 0644 /dev/null /var/tmp/goldfish-test-of-root &&
     mkdir -p /var/lib/systemd/coredump && touch /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst &&
@@ -2459,8 +2502,35 @@ vm_root "install -o schule -g schule -m 0644 /dev/null /var/lib/goldfish-test-of
     touch /var/lib/bluetooth/00:11:22:33:44:55/settings /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB/info"
 [ "$(vm_ssh nmcli radio wifi)" = disabled ] || fail "Wi-Fi could not be switched off for the test"
 
+log "check 3d: an older version under the same tag is refused"
+sudo podman push --tls-verify=false "${registry_host}/${repo}:older" "docker://${registry_host}/${repo}:latest"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
+! vm_ssh systemctl start goldfish-update.service || fail "goldfish-update went back to an older version"
+vm_root "journalctl -b -u goldfish-update.service --no-pager -o cat -n 20; cat /var/lib/goldfish/update-state.json; goldfish-device-info --json" > "$artifacts/older-version.txt"
+grep -q "offers version 2020.1.1.1, which is older than ${version}" "$artifacts/older-version.txt" || fail "the older version was refused for another reason (older-version.txt)"
+[ "$(vm_ssh "jq -r '[.result, .update_staged] | @tsv' /var/lib/goldfish/update-state.json")" = "$(printf 'failed\tfalse')" ] ||
+    fail "the refused older version is staged or not reported (older-version.txt)"
+pass "check 3d: goldfish-update refuses the signed older version 2020.1.1.1 under the tag the device follows (older-version.txt)"
+
 log "check 3b: a newer image appears in the registry"
 sudo podman push --tls-verify=false "${registry_host}/${repo}:next" "docker://${registry_host}/${repo}:latest"
+
+log "check 3c: the newer image without a valid signature is refused"
+refused() { # WHAT FILE REASON
+    ! vm_ssh systemctl start goldfish-update.service || fail "goldfish-update accepted the image $1"
+    vm_root "journalctl -b -u goldfish-update.service --no-pager -o cat -n 20; cat /var/lib/goldfish/update-state.json" > "$artifacts/$2"
+    [ "$(vm_ssh "jq -r '[.result, .update_staged] | @tsv' /var/lib/goldfish/update-state.json")" = "$(printf 'failed\tfalse')" ] ||
+        fail "the image $1 was not refused ($2)"
+    grep -q "$3" "$artifacts/$2" || fail "the image $1 was refused for another reason ($2)"
+}
+refused "without a signature" signature-missing.txt "signature was required"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}" spare
+refused "signed with a key the device does not know" signature-wrong.txt "signature verification failed"
+vm_root "mv /etc/containers/policy.json /root/policy.json.test"
+refused "of a registry the image's own rules do not know" signature-unknown.txt "rejected by policy"
+vm_root "mv /root/policy.json.test /etc/containers/policy.json && restorecon /etc/containers/policy.json"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
+pass "check 3c: goldfish-update refuses the newer image without a signature, signed with an unknown key and from a registry its rules do not know; nothing is staged (signature-*.txt)"
 
 log "check 24: a device that is on only briefly downloads a found update from its third boot on"
 # The check counts the boots on which it found an update that was not
@@ -2475,17 +2545,17 @@ vm_root "systemctl start goldfish-update-check.service && systemctl start goldfi
     fail "goldfish-update-check.service failed"
 [ "$(vm_ssh "jq -r .pending_boots /var/lib/goldfish/update-state.json")" = 2 ] ||
     fail "two checks in the same boot did not count this boot exactly once"
-! vm_ssh "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since} | grep -q 'downloading it now'" ||
+! vm_root "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since} | grep -q 'downloading it now'" ||
     fail "the update was downloaded at once on the second boot"
 [ "$(vm_ssh "jq -r .update_staged /var/lib/goldfish/update-state.json")" = false ] || fail "an update was staged on the second boot"
 plant_pending 2
 catchup_since=$(vm_ssh date +%s)
 vm_root "systemctl start goldfish-update-check.service" || fail "goldfish-update-check.service failed"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since}" | tee "$artifacts/catch-up-image.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-update-check.service --since=@${catchup_since}" | tee "$artifacts/catch-up-image.log"
 grep -q "^The update was found on 3 boots without a download; downloading it now instead of after the random delay." "$artifacts/catch-up-image.log" ||
     fail "the check did not start the download on the third boot"
 deadline=$((SECONDS + 900))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-update.service --since=@${catchup_since} | grep -q '^Notified schule'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-update.service --since=@${catchup_since} | grep -q '^Notified guest'"; do
     [ $SECONDS -lt $deadline ] || fail "the download started by the check did not stage the update within 15 minutes"
     sleep 1
 done
@@ -2495,7 +2565,7 @@ screenshot update-notification.png
 pass "check 24: the check counts a boot once (two checks: count 2, nothing downloaded); on the third boot it downloads the update at once and the staged update sets the count back to 0 (catch-up-image.log)"
 
 log "check 3b: Update now starts goldfish-update"
-# As admin, without sudo: the polkit rule lets wheel start the service (this
+# As admin, without sudo: the polkit rule lets admin start the service (this
 # is what the "Update now" tool does).
 vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
 state=$(vm_ssh cat /var/lib/goldfish/update-state.json)
@@ -2507,14 +2577,21 @@ bootc_status=$(vm_root "bootc status --format json")
     fail "bootc status shows no staged ${next_version}"
 vm_root "bootc status"
 vm_root "journalctl -b -u goldfish-update.service --no-pager" | tee "$artifacts/goldfish-update.log"
-grep -q "Notified schule" "$artifacts/goldfish-update.log" || fail "schule was not notified"
-pass "check 3: goldfish-update staged ${next_version} with bootc upgrade and notified schule (update-notification.png); Update now as admin works; no restart"
-# A second check finds the same staged version and does not notify again.
-vm_ssh systemctl start goldfish-update.service || fail "the second run of goldfish-update.service failed"
+grep -q "Notified guest" "$artifacts/goldfish-update.log" || fail "guest was not notified"
+pass "check 3: goldfish-update staged ${next_version} with bootc upgrade and notified guest (update-notification.png); Update now as admin works; no restart"
+# goldfish-update drops a staged version it must not keep with this command;
+# the next run stages the newer version again.
+vm_root "ostree admin undeploy 0" || fail "ostree admin undeploy does not drop a staged deployment"
+[ "$(json_value .status.staged "$(vm_root "bootc status --format json")")" = null ] || fail "the staged deployment is still there after ostree admin undeploy"
+vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed after the staged version was dropped"
+[ "$(json_value .status.staged.image.version "$(vm_root "bootc status --format json")")" = "$next_version" ] ||
+    fail "${next_version} is not staged again"
+# Another check finds the same staged version and does not notify again.
+vm_ssh systemctl start goldfish-update.service || fail "another run of goldfish-update.service failed"
 vm_root "journalctl -b -u goldfish-update.service --no-pager" > "$artifacts/goldfish-update.log"
-[ "$(grep -c "Notified schule" "$artifacts/goldfish-update.log")" = 1 ] || fail "schule was notified twice about ${next_version}"
+[ "$(grep -c "Notified guest" "$artifacts/goldfish-update.log")" = 1 ] || fail "guest was notified twice about ${next_version}"
 grep -q "already been told about ${next_version}" "$artifacts/goldfish-update.log" || fail "the second run did not recognise the notified version"
-pass "check 3: a second check does not notify schule again about ${next_version}"
+pass "check 3: a second check does not notify guest again about ${next_version}"
 
 info=$(vm_ssh goldfish-device-info --json)
 echo "$info"
@@ -2534,17 +2611,17 @@ restart_button_check() {
 }
 run_check device-info-restart restart_button_check
 
-log "check 23: Check for updates now, as schule, without a password"
-# What the button does, from schule's session (its user manager, where the
+log "check 23: Check for updates now, as guest, without a password"
+# What the button does, from guest's session (its user manager, where the
 # apps of the session run): twice at the same time, as a double press would.
-check_as_schule() { # numbers...
+check_as_guest() { # numbers...
     # One transient unit that starts the presses at the same time: several
     # systemd-run --machine calls in parallel fail in the transport.
     local n cmd=""
     for n in "$@"; do
         cmd+="( LANG=de_DE.UTF-8 goldfish-device-info --check-updates --text; echo exit=\$? ) > /var/tmp/goldfish-test-check-${n} 2>&1 & "
     done
-    vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect bash -c '${cmd} wait'" || true
+    vm_root "systemd-run --quiet --user --machine=guest@.host --wait --collect bash -c '${cmd} wait'" || true
     for n in "$@"; do
         vm_root "cat /var/tmp/goldfish-test-check-${n}" | tee "$artifacts/check-updates-${n}.txt"
     done
@@ -2573,7 +2650,7 @@ apps_runs_before=$(apps_runs)
 update_timer_before=$(timer_trigger goldfish-update.timer)
 apps_timer_before=$(timer_trigger goldfish-apps-update.timer)
 cursor=$(journal_cursor)
-check_as_schule 1 2
+check_as_guest 1 2
 for n in 1 2; do
     grep -qx "exit=0" "$artifacts/check-updates-${n}.txt" || fail "Check for updates now (run ${n}) did not succeed"
     grep -q "^image: staged: System: Update bereit – bitte neu starten: Version ${next_version} " "$artifacts/check-updates-${n}.txt" ||
@@ -2588,21 +2665,21 @@ vm_root "journalctl --after-cursor='${cursor}' --no-pager -o short-monotonic _PI
 update_timer_now=$(timer_trigger goldfish-update.timer)
 apps_timer_now=$(timer_trigger goldfish-apps-update.timer)
 echo "timers (last trigger after boot): goldfish-update.timer ${update_timer_before:-never} -> ${update_timer_now:-never}, goldfish-apps-update.timer ${apps_timer_before:-never} -> ${apps_timer_now:-never}"
-[ "$(grep -c '^Request from schule' "$artifacts/check-now-presses.log")" = 2 ] &&
+[ "$(grep -c '^Request from guest' "$artifacts/check-now-presses.log")" = 2 ] &&
     [ "$(grep -c '^Starting goldfish-update.service and goldfish-apps-update.service' "$artifacts/check-now-presses.log")" = 1 ] &&
     [ "$(grep -c '^A check is running; waiting for it' "$artifacts/check-now-presses.log")" = 1 ] ||
     fail "two presses at the same time did not give one check and one press that waits for it (check-now-presses.log)"
 runs_ok "$update_runs_before" "$(update_runs)" 1 "$update_timer_before" "$update_timer_now" &&
     runs_ok "$apps_runs_before" "$(apps_runs)" 1 "$apps_timer_before" "$apps_timer_now" ||
     fail "two presses at the same time did not run the image update and the app update exactly once (runs: image ${update_runs_before} -> $(update_runs), apps ${apps_runs_before} -> $(apps_runs); check-now-presses.log)"
-pass "check 23: schule pressed Check for updates now twice at the same time without a password: one check (the second press waited for it), one run of the image update and of the app update, both presses report the staged ${next_version} and the app update (check-updates-1.txt, check-updates-2.txt, check-now-presses.log)"
+pass "check 23: guest pressed Check for updates now twice at the same time without a password: one check (the second press waited for it), one run of the image update and of the app update, both presses report the staged ${next_version} and the app update (check-updates-1.txt, check-updates-2.txt, check-now-presses.log)"
 # A third press right after: within five minutes nothing is started again.
 update_runs_before=$(update_runs)
 apps_runs_before=$(apps_runs)
 update_timer_before=$(timer_trigger goldfish-update.timer)
 apps_timer_before=$(timer_trigger goldfish-apps-update.timer)
 cursor=$(journal_cursor)
-check_as_schule 3
+check_as_guest 3
 check_now_log "$cursor" | tee "$artifacts/check-now-press-3.log"
 update_timer_now=$(timer_trigger goldfish-update.timer)
 apps_timer_now=$(timer_trigger goldfish-apps-update.timer)
@@ -2618,11 +2695,11 @@ runs_ok "$update_runs_before" "$(update_runs)" 0 "$update_timer_before" "$update
 pass "check 23: a press right after a check starts nothing and says when the next check is possible (check-updates-3.txt)"
 # The same mechanism must not start, stop or restart anything else.
 while read -r verb unit; do
-    answer=$(vm_root "systemd-run --quiet --user --machine=schule@.host --wait --collect \
+    answer=$(vm_root "systemd-run --quiet --user --machine=guest@.host --wait --collect \
         --property=StandardOutput=truncate:/var/tmp/goldfish-test-deny --property=StandardError=truncate:/var/tmp/goldfish-test-deny \
         systemctl ${verb} --no-ask-password ${unit} > /dev/null 2>&1; echo \$?; cat /var/tmp/goldfish-test-deny")
-    echo "schule: systemctl ${verb} ${unit}: ${answer//$'\n'/ }"
-    [ "$(head -n 1 <<< "$answer")" != 0 ] || fail "schule could ${verb} ${unit}"
+    echo "guest: systemctl ${verb} ${unit}: ${answer//$'\n'/ }"
+    [ "$(head -n 1 <<< "$answer")" != 0 ] || fail "guest could ${verb} ${unit}"
 done <<'UNITS'
 start goldfish-update.service
 start goldfish-apps-update.service
@@ -2637,24 +2714,24 @@ stop goldfish-update.timer
 stop goldfish-apps-update.timer
 UNITS
 [ "$(vm_ssh systemctl is-active goldfish-update.timer goldfish-apps-update.timer goldfish-check-now.socket | sort -u)" = active ] ||
-    fail "an update timer or the socket of the check was stopped by schule"
+    fail "an update timer or the socket of the check was stopped by guest"
 # Not even root can start the check's service directly (RefuseManualStart):
 # it runs only for a connection to the socket.
 [ "$(vm_root_succeeds "systemctl start goldfish-check-now@1.service 2> /dev/null")" = no ] ||
     fail "goldfish-check-now@1.service could be started directly"
-# The service answers only root, schule and members of wheel.
+# The service answers only root, guest and admin.
 refused=$(vm_root "runuser -u nobody -- python3 -c 'import socket; s = socket.socket(socket.AF_UNIX); s.connect(\"/run/goldfish/check-now.sock\"); print(s.makefile().read().strip().splitlines()[-1])'")
 echo "nobody: ${refused}"
 [ "$(json_value .refused "$refused")" = true ] || fail "the check did not refuse the account nobody"
 # The waiting time counts from the end of the last check, on the clock since boot.
 [ "$(vm_ssh "jq -r '.finished_uptime >= .started_uptime and .finished_uptime > 0' /run/goldfish/check-now.json")" = true ] ||
     fail "the result of the check has no end time on the clock since boot"
-pass "check 23: schule cannot start the update services or the check's service directly (in any job mode: replace-irreversibly, flush, isolate) or stop its socket and the timers; root cannot start the check's service directly; the account nobody is refused; the waiting time counts from the end of the last check"
+pass "check 23: guest cannot start the update services or the check's service directly (in any job mode: replace-irreversibly, flush, isolate) or stop its socket and the timers; root cannot start the check's service directly; the account nobody is refused; the waiting time counts from the end of the last check"
 # The window, in the system language, after pressing the button. The result
 # of the earlier presses is removed first, so that this is a full check.
 vm_root "rm -f /run/goldfish/check-now.json /var/tmp/goldfish-info-report.json"
 wake_screen
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-device-info-check --setenv=GOLDFISH_INFO_REPORT=/var/tmp/goldfish-info-report.json goldfish-device-info --check-updates"
+vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-device-info-check --setenv=GOLDFISH_INFO_REPORT=/var/tmp/goldfish-info-report.json goldfish-device-info --check-updates"
 check_text=""
 for _ in $(seq 24); do
     sleep 5
@@ -2669,7 +2746,7 @@ for _ in $(seq 10); do
     vm_root "test -s /var/tmp/goldfish-info-report.json" && break
     sleep 1
 done
-vm_root "systemctl --user --machine=schule@.host stop goldfish-test-device-info-check" || true
+vm_root "systemctl --user --machine=guest@.host stop goldfish-test-device-info-check" || true
 grep -q "Jetzt nach Updates suchen" <<< "$(ocr_inverted device-info-check.png)" || fail "Device Info has no button Jetzt nach Updates suchen (device-info-check.png)"
 # The status rows as the window reports them (test hook), next to the OCR
 # text: tesseract sometimes drops a whole line of the screenshot.
@@ -2705,7 +2782,7 @@ plant_apps_pending() { # count
 }
 wait_apps_run() { # since
     local deadline=$((SECONDS + 300))
-    until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@$1 | grep -q '^All ${app_count} apps of the list are installed.'"; do
+    until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@$1 | grep -q '^All ${app_count} apps of the list are installed.'"; do
         [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes"
         sleep 5
     done
@@ -2715,7 +2792,7 @@ plant_apps_pending 1
 apps_since=$(vm_ssh date +%s)
 vm_root "systemctl restart goldfish-apps.service"
 wait_apps_run "$apps_since"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-2.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-2.log"
 grep -q "^The app update is due (2 boot(s) without a completed update)." "$artifacts/catch-up-apps-2.log" ||
     fail "goldfish-apps did not count the second boot with a due app update"
 ! grep -q "^Starting the app update now" "$artifacts/catch-up-apps-2.log" || fail "the app update was started at once on the second boot"
@@ -2723,7 +2800,7 @@ plant_apps_pending 2
 apps_since=$(vm_ssh date +%s)
 vm_root "systemctl restart goldfish-apps.service"
 wait_apps_run "$apps_since"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-3.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since}" | tee "$artifacts/catch-up-apps-3.log"
 grep -q "^Starting the app update now instead of after the random delay." "$artifacts/catch-up-apps-3.log" ||
     fail "goldfish-apps did not start the app update on the third boot with a due update"
 deadline=$((SECONDS + 900))
@@ -2739,11 +2816,11 @@ log "check 16b: a new start of goldfish-apps finds every app installed"
 apps_since=$(vm_ssh date +%s)
 vm_root "systemctl restart goldfish-apps.service"
 deadline=$((SECONDS + 300))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q '^All ${app_count} apps of the list are installed.'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q '^All ${app_count} apps of the list are installed.'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not confirm the apps within 5 minutes"
     sleep 5
 done
-! vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q -e '^Notified' -e '^+ flatpak install'" ||
+! vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${apps_since} | grep -q -e '^Notified' -e '^+ flatpak install'" ||
     fail "goldfish-apps installed or notified again although every app is installed"
 pass "check 16: started again with every app installed, goldfish-apps had nothing to install and showed no notification"
 
@@ -2780,9 +2857,9 @@ esp=$(vm_root "lsblk --noheadings --raw --paths -o NAME,PARTTYPE | awk 'tolower(
 [ -z "$(vm_root "findmnt --noheadings --source ${esp} -o TARGET" || true)" ] || fail "the EFI system partition ${esp} stays mounted after bootupctl"
 pass "check 14: with boot.automount masked, bootupctl status and update work (they mount the EFI system partition while they need it; bootupctl-status.txt, bootupctl-update.txt), and the partition is not mounted afterwards"
 
-# What root (or a gap) could leave in schule's account; the reset at boot
+# What root (or a gap) could leave in guest's account; the reset at boot
 # must put it back as sysusers defines it.
-vm_root "usermod --password goldfish-planted-hash --append --groups audio --shell /bin/sh schule && getent shadow schule | cut -d: -f1,2 && id schule"
+vm_root "usermod --password goldfish-planted-hash --append --groups audio --shell /bin/sh guest && getent shadow guest | cut -d: -f1,2 && id guest"
 
 log "check 6e: a power mode, waiting print jobs and switched-off radios, for the reset"
 # The power mode as Settings switches it (tuned-ppd's D-Bus interface).
@@ -2821,11 +2898,11 @@ vm_root "install -o root -g lp -m 0600 /dev/null /var/spool/cups/c09999 &&
 log "check 23b: the device restarts while a check runs"
 old_boot_23b=$(boot_id)
 # The app update of the check is held for 15 minutes (a drop-in in /run,
-# gone after the restart), and schule presses the button.
+# gone after the restart), and guest presses the button.
 vm_root "mkdir -p /run/systemd/system/goldfish-apps-update.service.d &&
     printf '[Service]\nExecStartPre=/usr/bin/sleep 900\n' > /run/systemd/system/goldfish-apps-update.service.d/goldfish-test-slow.conf &&
     systemctl daemon-reload && rm -f /run/goldfish/check-now.json"
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-check-busy goldfish-device-info --check-updates --text"
+vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-check-busy goldfish-device-info --check-updates --text"
 deadline=$((SECONDS + 300))
 until vm_ssh "systemctl list-units --no-legend --state=active 'goldfish-check-now@*' | grep -q . &&
     [ \"\$(systemctl show goldfish-apps-update.service --property=ActiveState --value)\" = activating ]"; do
@@ -2834,12 +2911,12 @@ until vm_ssh "systemctl list-units --no-legend --state=active 'goldfish-check-no
 done
 vm_ssh "systemctl list-units --no-legend 'goldfish-check-now@*' goldfish-apps-update.service"
 
-log "check 25a: Restart in schule's session acts at once, without the countdown dialog"
+log "check 25a: Restart in guest's session acts at once, without the countdown dialog"
 wake_screen
-[ "$(as_schule "gsettings get org.gnome.SessionManager logout-prompt")" = false ] ||
-    fail "logout-prompt is not false in schule's session"
+[ "$(as_guest "gsettings get org.gnome.SessionManager logout-prompt")" = false ] ||
+    fail "logout-prompt is not false in guest's session"
 # Ctrl+Alt+Del would now log out at once; it does nothing.
-shell_pid=$(vm_ssh pgrep -u schule -x gnome-shell)
+shell_pid=$(vm_ssh pgrep -u guest -x gnome-shell)
 monitor "sendkey ctrl-alt-delete"
 sleep 5
 screenshot ctrl-alt-delete.png
@@ -2847,12 +2924,12 @@ if shows_countdown ctrl-alt-delete.png; then
     press esc
     fail "Ctrl+Alt+Del brought up the log out dialog (ctrl-alt-delete.png)"
 fi
-[ "$(vm_ssh pgrep -u schule -x gnome-shell || true)" = "$shell_pid" ] || fail "Ctrl+Alt+Del ended schule's session"
-pass "check 25a: Ctrl+Alt+Del does nothing in schule's session (ctrl-alt-delete.png)"
+[ "$(vm_ssh pgrep -u guest -x gnome-shell || true)" = "$shell_pid" ] || fail "Ctrl+Alt+Del ended guest's session"
+pass "check 25a: Ctrl+Alt+Del does nothing in guest's session (ctrl-alt-delete.png)"
 # Control: with GNOME's default (logout-prompt true) the same request brings
 # up the dialog that restarts after a countdown; Escape cancels it. This
 # shows that the screenshot below would show the dialog if it came.
-as_schule "gsettings set org.gnome.SessionManager logout-prompt true"
+as_guest "gsettings set org.gnome.SessionManager logout-prompt true"
 session_end_request Reboot > /dev/null
 sleep 5
 screenshot restart-dialog-default.png
@@ -2860,10 +2937,10 @@ dialog_shown=no
 if shows_countdown restart-dialog-default.png; then dialog_shown=yes; fi
 press esc
 sleep 3
-as_schule "gsettings reset org.gnome.SessionManager logout-prompt"
+as_guest "gsettings reset org.gnome.SessionManager logout-prompt"
 [ "$dialog_shown" = yes ] ||
     fail "control: with logout-prompt true the countdown dialog was not found on restart-dialog-default.png"
-[ "$(as_schule "gsettings get org.gnome.SessionManager logout-prompt")" = false ] ||
+[ "$(as_guest "gsettings get org.gnome.SessionManager logout-prompt")" = false ] ||
     fail "logout-prompt is not false again after the control"
 [ "$(boot_id)" = "$old_boot_23b" ] || fail "the VM restarted although the dialog was cancelled"
 pass "check 25a control: with GNOME's default the restart request shows the countdown dialog (restart-dialog-default.png); Escape cancels it"
@@ -2884,7 +2961,7 @@ echo "the restart took ${restart_seconds} s"
 restart_delay=$(end_request_delay "$restart_requested" restart-request.log)
 echo "logind started the restart ${restart_delay} s after the request"
 [ "$(echo "$restart_delay < 15" | bc)" = 1 ] || fail "the restart started ${restart_delay} s after the request (the countdown dialog takes 60 s)"
-pass "check 25a: Restart from schule's session (the call of the system menu and the start menu) started the restart after ${restart_delay} s, without a dialog (restart-no-dialog.png, restart-request.log)"
+pass "check 25a: Restart from guest's session (the call of the system menu and the start menu) started the restart after ${restart_delay} s, without a dialog (restart-no-dialog.png, restart-request.log)"
 pass "check 23b: the device restarted in ${restart_seconds} s while a check ran (its app update held), so a running check does not block a restart"
 
 log "after the restart"
@@ -2895,37 +2972,37 @@ screenshot desktop-2.png
 log "check 14b: the device's wallpaper is used after the restart"
 [ "$(vm_ssh readlink /run/goldfish/wallpaper.jpg)" = /etc/goldfish/config/wallpaper.jpg ] ||
     fail "the wallpaper of this device is not used"
-[ "$(as_schule "gsettings get org.gnome.desktop.background picture-uri")" = "'file:///run/goldfish/wallpaper.jpg'" ] ||
+[ "$(as_guest "gsettings get org.gnome.desktop.background picture-uri")" = "'file:///run/goldfish/wallpaper.jpg'" ] ||
     fail "the wallpaper setting changed"
 vm_root "journalctl -b -u goldfish-wallpaper.service --no-pager"
 pass "check 14: the wallpaper from the installer stick replaces the default (desktop-2.png shows it)"
 
 log "check 16c: the update changed the app list: Text Editor removed, two apps that cannot be installed"
 deadline=$((SECONDS + 300))
-until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^Error: not installed: org.example.GoldfishTestDoesNotExist'"; do
+until vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^Error: not installed: org.example.GoldfishTestDoesNotExist'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not try the new list within 5 minutes after the restart"
     sleep 5
 done
-vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service" | tee "$artifacts/goldfish-apps-changed-list.log"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service" | tee "$artifacts/goldfish-apps-changed-list.log"
 grep -q "^org.gnome.TextEditor is no longer in the list and was uninstalled." "$artifacts/goldfish-apps-changed-list.log" ||
     fail "goldfish-apps did not uninstall Text Editor, which the update removed from the list"
 [ "$(vm_root_succeeds "flatpak info --system org.gnome.TextEditor > /dev/null 2>&1")" = no ] || fail "Text Editor is still installed"
-# Further attempts follow; the users are told once (as soon as schule's
+# Further attempts follow; the users are told once (as soon as guest's
 # session is there), and a failure after that does not tell them again.
 deadline=$((SECONDS + 900))
-until vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^The users were already told today that apps are missing.'"; do
+until vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service | grep -q '^The users were already told today that apps are missing.'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not try again after telling the users"
     sleep 10
 done
-vm_ssh "journalctl -b --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps-changed-list.log"
-[ "$(grep -c '^Notified schule: Apps noch nicht installiert: ' "$artifacts/goldfish-apps-changed-list.log")" = 1 ] ||
-    fail "schule was not told exactly once that apps could not be installed"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-apps.service" > "$artifacts/goldfish-apps-changed-list.log"
+[ "$(grep -c '^Notified guest: Apps noch nicht installiert: ' "$artifacts/goldfish-apps-changed-list.log")" = 1 ] ||
+    fail "guest was not told exactly once that apps could not be installed"
 # The notice names each source that cannot be reached, why, and its apps;
 # and each app that failed for another reason. For the source with the
 # untrusted certificate Flatpak itself only says "No such ref", so
 # goldfish-apps must find the real cause (remote-ls, the host check of
 # required-hosts.json) and log it.
-notice=$(grep '^Notified schule: Apps noch nicht installiert: ' "$artifacts/goldfish-apps-changed-list.log")
+notice=$(grep '^Notified guest: Apps noch nicht installiert: ' "$artifacts/goldfish-apps-changed-list.log")
 echo "$notice"
 grep -q 'Die Quelle untrusted.goldfish.test ist nicht erreichbar: das Zertifikat von untrusted.goldfish.test wurde abgelehnt (vermutlich prüft ein Webfilter die verschlüsselten Verbindungen). Betroffene Apps: Goldfish Test. Der Webfilter der Schule muss untrusted.goldfish.test durchlassen.' <<< "$notice" ||
     fail "the notice does not say that the certificate of the source untrusted.goldfish.test was rejected"
@@ -2936,7 +3013,7 @@ grep -q '^Problem: The source untrusted.goldfish.test cannot be reached: the cer
 grep -q 'While fetching https://untrusted.goldfish.test:8443/summary.idx: \[60\]' "$artifacts/goldfish-apps-changed-list.log" ||
     fail "the journal does not contain Flatpak's own error about the certificate"
 # Device Info shows the same, in both accounts' languages.
-as_schule "goldfish-device-info --text" | tee "$artifacts/device-info-missing-apps.txt"
+as_guest "goldfish-device-info --text" | tee "$artifacts/device-info-missing-apps.txt"
 if ! grep -q '^Noch nicht installierte Apps: ' "$artifacts/device-info-missing-apps.txt" ||
     ! grep -q 'Grund: Der Webfilter lehnt das Zertifikat von untrusted.goldfish.test ab.' "$artifacts/device-info-missing-apps.txt" ||
     ! grep -q -F 'Freizugeben: untrusted.goldfish.test (für Goldfish Test): untrusted.goldfish.test' "$artifacts/device-info-missing-apps.txt"; then
@@ -2951,44 +3028,44 @@ vm_ssh "LANG=en_US.UTF-8 goldfish-device-info --text" | tee -a "$artifacts/devic
 next_restart=$(vm_ssh systemctl show goldfish-apps.service --property=RestartUSecNext --value)
 echo "goldfish-apps.service: next attempt after ${next_restart}"
 [ "$(usec "$next_restart")" -gt "$(usec 1min)" ] || fail "the pause before the next attempt does not grow (${next_restart})"
-pass "check 16: after an update that changed the app list, Text Editor was uninstalled although two other apps could not be installed; schule was told once which source cannot be reached and why (the rejected certificate of untrusted.goldfish.test, with its app) and which app was not found, and Device Info shows the same (device-info-missing-apps.txt); the next attempt waits ${next_restart} (goldfish-apps-changed-list.log)"
+pass "check 16: after an update that changed the app list, Text Editor was uninstalled although two other apps could not be installed; guest was told once which source cannot be reached and why (the rejected certificate of untrusted.goldfish.test, with its app) and which app was not found, and Device Info shows the same (device-info-missing-apps.txt); the next attempt waits ${next_restart} (goldfish-apps-changed-list.log)"
 
 log "check 2b: reset"
-vm_root "ls -laZ /var/home/schule; ls -la /var/home/admin"
-vm_root "test ! -e /var/home/schule/created-by-schule.txt" || fail "the file of schule survived the restart"
-vm_root "test ! -e /var/home/schule/Downloads/download.txt" || fail "the download of schule survived the restart"
-vm_root "test ! -e /var/tmp/schule-was-here.txt" || fail "the file of schule in /var/tmp survived the restart"
+vm_root "ls -laZ /var/home/guest; ls -la /var/home/admin"
+vm_root "test ! -e /var/home/guest/created-by-guest.txt" || fail "the file of guest survived the restart"
+vm_root "test ! -e /var/home/guest/Downloads/download.txt" || fail "the download of guest survived the restart"
+vm_root "test ! -e /var/tmp/guest-was-here.txt" || fail "the file of guest in /var/tmp survived the restart"
 vm_root "test -f /var/home/admin/created-by-admin.txt" || fail "the file of admin is gone"
-[ "$(vm_root "stat -c '%U %a' /var/home/schule")" = "schule 700" ] || fail "the new home of schule has the wrong owner or mode"
-vm_root "ls -Zd /var/home/schule" | grep -q user_home_dir_t || fail "the new home of schule has the wrong SELinux label"
+[ "$(vm_root "stat -c '%U %a' /var/home/guest")" = "guest 700" ] || fail "the new home of guest has the wrong owner or mode"
+vm_root "ls -Zd /var/home/guest" | grep -q user_home_dir_t || fail "the new home of guest has the wrong SELinux label"
 vm_root "journalctl -b -u goldfish-reset-home.service --no-pager" | tee "$artifacts/goldfish-reset-home.log"
-pass "check 2: the files of schule are gone after the restart, the file of admin stays; new home owned by schule, mode 700, labelled user_home_dir_t"
+pass "check 2: the files of guest are gone after the restart, the file of admin stays; new home owned by guest, mode 700, labelled user_home_dir_t"
 
 log "check 31b: after the restart the deleted note is back; without netdrives.json it names a USB stick"
 sleep 20
 home_folders_check after-restart "USB-Stick"
 pass "check 31b: the note deleted before the restart is back, now without netdrives.json naming a USB stick or a cloud; still only Downloads among the standard folders (home-folders-after-restart.txt)"
 
-log "check 6d: nothing of schule survived the restart"
-shadow_after=$(vm_root "getent shadow schule | cut -d: -f2")
-[ "$shadow_after" = '*' ] || fail "schule's password field is '${shadow_after}' after the restart, not '*'"
+log "check 6d: nothing of guest survived the restart"
+shadow_after=$(vm_root "getent shadow guest | cut -d: -f2")
+[ "$shadow_after" = '*' ] || fail "guest's password field is '${shadow_after}' after the restart, not '*'"
 # The reset must have done this without a warning (chage of shadow-utils 4.20
 # refused --mindays, so the expiry fields stayed and every reset warned), in
 # this boot and in every earlier one; and no expiry data is left.
 reset_warnings=$(vm_root "journalctl --no-pager -o cat -u goldfish-reset-home.service | grep -i -E 'chage|could not lock the password' || true")
-[ -z "$reset_warnings" ] || fail "goldfish-reset-home warned about the password of schule: ${reset_warnings//$'\n'/ | }"
-vm_root "journalctl -b --no-pager -o cat -u goldfish-reset-home.service" | grep -q "^Password of schule set to '\*'" ||
-    fail "goldfish-reset-home did not report that it reset the planted password of schule"
-shadow_aging=$(vm_root "getent shadow schule | cut -d: -f3-8")
-[ "$shadow_aging" = ':::::' ] || fail "schule's account has password expiry data after the restart: '${shadow_aging}'"
-[ "$(vm_ssh "id -nG schule")" = schule ] || fail "schule is still in other groups after the restart: $(vm_ssh "id -nG schule")"
-[ "$(vm_ssh "getent passwd schule | cut -d: -f6,7")" = /var/home/schule:/bin/bash ] || fail "schule's home or shell was not restored"
-vm_ssh "loginctl list-sessions --no-legend" | awk '$3 == "schule"' | grep -q . || fail "schule is not logged in automatically after the reset of its account"
-pass "check 6: a password hash, a group and a shell planted into schule's account are gone after the restart (password field '${shadow_after}', no expiry data, no warning of the reset in any boot, only group schule, /bin/bash); schule still logs in automatically"
-for path in /var/lib/systemd/linger/schule /var/home/schule/.config/systemd/user/goldfish-test.service \
-    /var/tmp/schule-service-ran /var/lib/goldfish-test-of-schule /etc/goldfish-test-of-schule \
+[ -z "$reset_warnings" ] || fail "goldfish-reset-home warned about the password of guest: ${reset_warnings//$'\n'/ | }"
+vm_root "journalctl -b --no-pager -o cat -u goldfish-reset-home.service" | grep -q "^Password of guest set to '\*'" ||
+    fail "goldfish-reset-home did not report that it reset the planted password of guest"
+shadow_aging=$(vm_root "getent shadow guest | cut -d: -f3-8")
+[ "$shadow_aging" = ':::::' ] || fail "guest's account has password expiry data after the restart: '${shadow_aging}'"
+[ "$(vm_ssh "id -nG guest")" = guest ] || fail "guest is still in other groups after the restart: $(vm_ssh "id -nG guest")"
+[ "$(vm_ssh "getent passwd guest | cut -d: -f6,7")" = /var/home/guest:/bin/bash ] || fail "guest's home or shell was not restored"
+vm_ssh "loginctl list-sessions --no-legend" | awk '$3 == "guest"' | grep -q . || fail "guest is not logged in automatically after the reset of its account"
+pass "check 6: a password hash, a group and a shell planted into guest's account are gone after the restart (password field '${shadow_after}', no expiry data, no warning of the reset in any boot, only group guest, /bin/bash); guest still logs in automatically"
+for path in /var/lib/systemd/linger/guest /var/home/guest/.config/systemd/user/goldfish-test.service \
+    /var/tmp/guest-service-ran /var/lib/goldfish-test-of-guest /etc/goldfish-test-of-guest \
     /var/lib/systemd/coredump/core.test.1000.0123.42.1700000000000000.zst \
-    /etc/NetworkManager/system-connections/schule-test.nmconnection /var/tmp/goldfish-test-userns \
+    /etc/NetworkManager/system-connections/guest-test.nmconnection /var/tmp/goldfish-test-userns \
     /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB; do
     [ "$(vm_root_succeeds "test -e $path")" = no ] || fail "${path} survived the restart"
 done
@@ -3005,14 +3082,14 @@ done
 [ "$(vm_root_succeeds "test -e /etc/NetworkManager/system-connections/admin-test.nmconnection && test -e /var/tmp/goldfish-test-of-root")" = yes ] ||
     fail "the network connection made by root or root's file in /var/tmp was removed"
 vm_root "nmcli --get-values connection.id connection show goldfish-wifi" > /dev/null || fail "the device's Wi-Fi connection was removed"
-[ "$(vm_root "getent passwd schule | cut -d: -f5")" = Schule ] || fail "the real name of schule was not restored"
+[ "$(vm_root "getent passwd guest | cut -d: -f5")" = Gast ] || fail "the real name of guest was not restored"
 [ "$(vm_ssh nmcli radio wifi)" = enabled ] || fail "Wi-Fi is still switched off after the restart"
 [ "$(vm_root "systemctl show user@1000.service --property=ActiveEnterTimestampMonotonic --value")" -gt \
   "$(vm_root "systemctl show goldfish-reset-home.service --property=ActiveEnterTimestampMonotonic --value")" ] ||
-    fail "the user manager of schule started before the reset had finished"
-[ "$(vm_root_succeeds "ls /var/log/journal/*/user-1000*.journal")" = no ] || fail "schule has its own journal file"
-vm_root "systemd-analyze cat-config systemd/journald.conf" | grep -q '^SplitMode=none' || fail "journald does not keep schule's messages in the system journal"
-pass "check 6: after the restart lingering, schule's user service, its files in /var and /etc, a /var/tmp directory of a user namespace ID, the crash dump, its network connection (made with nmcli in its session), the paired Bluetooth device and the adapter's settings, the waiting print job and the changed real name are gone; the power mode is ${power_before} again; root's connection, goldfish-wifi and root's /var/tmp file stay; Wi-Fi is on (systemd-rfkill masked); schule has no readable journal file"
+    fail "the user manager of guest started before the reset had finished"
+[ "$(vm_root_succeeds "ls /var/log/journal/*/user-1000*.journal")" = no ] || fail "guest has its own journal file"
+vm_root "systemd-analyze cat-config systemd/journald.conf" | grep -q '^SplitMode=none' || fail "journald does not keep guest's messages in the system journal"
+pass "check 6: after the restart lingering, guest's user service, its files in /var and /etc, a /var/tmp directory of a user namespace ID, the crash dump, its network connection (made with nmcli in its session), the paired Bluetooth device and the adapter's settings, the waiting print job and the changed real name are gone; the power mode is ${power_before} again; root's connection, goldfish-wifi and root's /var/tmp file stay; Wi-Fi is on (systemd-rfkill masked); guest has no readable journal file"
 
 log "check 3c / 4b: the new version is active"
 bootc_status=$(vm_root "bootc status --format json")
@@ -3060,10 +3137,10 @@ restore_update_state() {
 run_check device-info-stale stale_state_check restore_update_state
 
 log "Settings -> About (OS name and version from os-release)"
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-about gnome-control-center system about"
+vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-about gnome-control-center system about"
 sleep 10
 screenshot settings-about.png
-vm_root "systemctl --user --machine=schule@.host stop goldfish-test-about" || true
+vm_root "systemctl --user --machine=guest@.host stop goldfish-test-about" || true
 
 log "check 15: logos"
 # rpm answers in the system language, so only its exit code is used.
@@ -3081,10 +3158,10 @@ pass "check 15: generic-logos instead of fedora-logos; the initramfs's boot scre
 
 log "Goldfish's own texts in the system language (no LANG set by the test)"
 vm_ssh "goldfish-device-info --text"
-vm_root "systemd-run --quiet --user --machine=schule@.host --unit=goldfish-test-de goldfish-device-info"
+vm_root "systemd-run --quiet --user --machine=guest@.host --unit=goldfish-test-de goldfish-device-info"
 sleep 8
 screenshot device-info-de.png
-vm_root "systemctl --user --machine=schule@.host stop goldfish-test-de" || true
+vm_root "systemctl --user --machine=guest@.host stop goldfish-test-de" || true
 
 log "admin tools (shown as root on the session screen)"
 show_as_root goldfish-test-update-now goldfish-update-now
@@ -3105,7 +3182,7 @@ done
 # Page Device: both choices of At the start are shown in full (information:
 # the page may need scrolling on a small screen).
 ocr device-setup-device.png > /dev/null
-for text in "Schule automatisch anmelden" "Anmeldebildschirm zeigen"; do
+for text in "Gast automatisch anmelden" "Anmeldebildschirm zeigen"; do
     grep -q -F "$text" "$artifacts/device-setup-device.txt" ||
         echo "note: OCR did not find '${text}' on device-setup-device.png"
 done
@@ -3191,7 +3268,8 @@ apply_json '{"desktop": {"version": 1, "pointer": {"touchpad_speed": -0.3}}}'
     fail "removing the wallpaper did not switch to the image's wallpaper"
 pass "Device setup: without a wallpaper in desktop.json the device's wallpaper is removed and the image's used at once"
 
-if section system; then
+fi # section system
+if section printers; then
 log "check 27: rooms.json sets up the printers of the device's room"
 # Two IPP Everywhere printers on the runner (ippeveprinter of CUPS, without
 # DNS-SD), which the VM reaches at 10.0.2.2. Room "test" gets Goldfish-A,
@@ -3232,7 +3310,7 @@ rooms_json='{"version": 1,
 # Waits until goldfish-printers.service has run since a moment and prints the queues.
 wait_printers() { # since what
     local deadline=$((SECONDS + 180))
-    until vm_ssh "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No rooms.json' -e '^rooms.json lists no printers'"; do
+    until vm_root "journalctl --no-pager -o cat -u goldfish-printers.service --since=@$1 | grep -q -e '^Room ' -e '^No rooms.json' -e '^rooms.json lists no printers'"; do
         [ $SECONDS -lt $deadline ] || {
             vm_root "journalctl -b --no-pager -u goldfish-printers.service" > "$artifacts/goldfish-printers.log" 2>&1 || true
             fail "goldfish-printers.service did not finish within 3 minutes ($2; goldfish-printers.log)"
@@ -3286,7 +3364,59 @@ for text in "Räume" "Printer A" "library"; do
 done
 pass "check 27: Device setup's page Rooms shows the device's room, its printer Printer A (Goldfish-A) and the room list (device-setup-rooms-test.png)"
 
+log "check 27: a fake printer in the network"
+# Another network inside the VM: a laptop that announces printers and a device
+# of the classroom management (mdns-printer.py), on an interface of its own,
+# so that its packets come in from outside like those of a real network.
+cat "$here/../test-printers/mdns-printer.py" | vm_ssh "cat > /tmp/goldfish-mdns-printer.py"
+vm_root "ip netns add gf-laptop; ip link add gf-dev type veth peer name gf-lap netns gf-laptop
+    nmcli device set gf-dev managed no || true
+    ip addr add 10.98.0.1/24 dev gf-dev; ip link set gf-dev up
+    ip -n gf-laptop addr add 10.98.0.2/24 dev gf-lap; ip -n gf-laptop link set gf-lap up; ip -n gf-laptop link set lo up
+    ip -n gf-laptop route add 224.0.0.0/4 dev gf-lap"
+# What the device hears: Avahi's services and CUPS' list of printers, without
+# the device itself (its own classroom management, if that already runs).
+fake_printers_heard() {
+    vm_root "timeout 12 avahi-browse -p _ipp._tcp > /tmp/gf-ipp & timeout 12 avahi-browse -p _goldfish-classroom._tcp > /tmp/gf-room &
+        sleep 3; for kind in plain case query fragments classroom; do
+            ip netns exec gf-laptop python3 -I /tmp/goldfish-mdns-printer.py \$kind; sleep 0.3; done; wait
+        { cut -d ';' -f 4 /tmp/gf-ipp /tmp/gf-room; LC_ALL=C timeout 8 lpstat -e; } | grep -vxF \"\$(hostname)\" | sort -u | tr '\n' ' '"
+}
+heard=$(fake_printers_heard)
+echo "with the printers of rooms.json: ${heard}"
+[[ " $heard" == *" classroom "* ]] || fail "the device does not hear the other network inside the VM (nothing to test): ${heard}"
+for name in plain case query fragments; do
+    [[ " $heard" != *" ${name}"* ]] || fail "the printer ${name}, which nobody released, appears: ${heard}"
+done
+[[ " $heard" == *" Goldfish-A "* ]] || fail "the released printer does not appear: ${heard}"
+[ -n "$(ls -A "$work/ipp-a")" ] || fail "the released printer Goldfish-A did not print the test page"
+since=$(vm_ssh date +%s)
+apply_json '{"rooms": {"version": 1, "only_released_printers": true}}'
+wait_printers "$since" "only released printers, none yet" > /dev/null
+[ -z "$(lp_queues)" ] || fail "with \"only_released_printers\" and no printers there are the queues '$(lp_queues)'"
+heard=$(fake_printers_heard)
+[ "$heard" = "classroom " ] || fail "with an empty list of released printers the device shows: ${heard}"
+vm_root "/usr/libexec/goldfish/goldfish-apply-setup --find-printers" | tee "$artifacts/printers-found.json"
+vm_root "journalctl -b --no-pager -o cat | grep -v COMMAND= | grep -i 'avc:.*denied' | grep -E 'iptables|printer' || true" | tee "$artifacts/printers-avc.txt"
+vm_root "ausearch -m avc,user_avc -ts boot -i" > "$artifacts/printers-ausearch.txt" 2>&1 || true
+[ ! -s "$artifacts/printers-avc.txt" ] || fail "SELinux denied something of the printer filter (printers-avc.txt)"
+since=$(vm_ssh date +%s)
+vm_root "/usr/libexec/goldfish/goldfish-apply-setup --reset rooms" > /dev/null
+wait_printers "$since" "without rooms.json" > /dev/null
+sleep 3
+heard=$(fake_printers_heard)
+[[ " $heard" == *" plain "* ]] || fail "without the switch a new printer is not found: ${heard}"
+vm_root "ip netns delete gf-laptop; ip link delete gf-dev 2> /dev/null; true"
+since=$(vm_ssh date +%s)
+printf '%s\n' "$rooms_json" | jq '{rooms: .}' > "$work/rooms-package.json"
+apply_json "$(cat "$work/rooms-package.json")"
+wait_printers "$since" "rooms.json again" > /dev/null
+pass "check 27: a printer that nobody released appears neither in Avahi nor in CUPS' list, while Goldfish-A prints; with \"only_released_printers\" and an empty list there is no network printer; without it a new one is found; the classroom management is found all the time"
+
 log "check 27: a room not in the list gets \"default_printers\""
+# Avahi has just restarted: until it knows the printer's name again.
+vm_ssh "for _ in \$(seq 15); do getent hosts goldfish-test-b.local && exit 0; sleep 2; done; exit 1" ||
+    fail "goldfish-test-b.local does not resolve any more after Avahi's restart"
 since=$(vm_ssh date +%s)
 apply_json '{"device": {"version": 1, "room": "lab", "number": "02"}}'
 wait_printers "$since" "room lab" > "$artifacts/printers-room-lab.log"
@@ -3332,6 +3462,8 @@ kill %ippeveprinter 2> /dev/null || pkill -f 'ippeveprinter -p 863' || true
 vm_root "systemctl stop goldfish-test-mdns.service" || true
 pass "check 27: after Reset to default of rooms.json: no queues, cups-browsed runs"
 
+fi # section printers
+if section system; then
 log "check 28: apps.json removes an app of the image's list"
 since=$(vm_ssh date +%s)
 stick_from_config
@@ -3339,11 +3471,11 @@ vm_root "echo '{\"version\": 1, \"remove\": [\"org.gnome.Calculator\"]}' > /root
 read_stick read-stick-apps.txt || fail "reading the stick with apps.json failed"
 vm_root "systemctl restart --no-block goldfish-apps.service"
 deadline=$((SECONDS + 600))
-until vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since} | grep -q '^org.gnome.Calculator is no longer in the list and was uninstalled.'"; do
+until vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since} | grep -q '^org.gnome.Calculator is no longer in the list and was uninstalled.'"; do
     [ $SECONDS -lt $deadline ] || fail "goldfish-apps did not uninstall Calculator within 10 minutes after apps.json removed it"
     sleep 5
 done
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" | tee "$artifacts/apps-json-remove.log" |
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" | tee "$artifacts/apps-json-remove.log" |
     grep -q '^App list: .*(apps.json+image)' || fail "goldfish-apps did not use apps.json with the image's list"
 [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/null 2>&1")" = no ] || fail "Calculator is still installed"
 stick_from_config
@@ -3360,11 +3492,10 @@ until [ "$(vm_root_succeeds "flatpak info --system org.gnome.Calculator > /dev/n
     sleep 10
 done
 vm_root "rm -rf /root/stick"
-vm_ssh "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" > "$artifacts/apps-json-restore.log"
+vm_root "journalctl --no-pager -o cat -u goldfish-apps.service --since=@${since}" > "$artifacts/apps-json-restore.log"
 grep -q '^App list: .*(image)' "$artifacts/apps-json-restore.log" || fail "without apps.json goldfish-apps did not use the image's list"
 pass "check 28: apps.json with \"remove\" uninstalled Calculator (apps-json-remove.log); a stick without apps.json kept it; after Reset to default it was installed again from the image's list (apps-json-restore.log)"
 
-fi # section system
 log "website screenshots: default wallpaper, no notification, names as at a school"
 # Only pictures for the website (site-*.png), no checks. goldfish-apps keeps
 # trying the app of check 16c that cannot be installed, and its notification
@@ -3375,7 +3506,7 @@ log "website screenshots: default wallpaper, no notification, names as at a scho
 # set up, no app changes).
 vm_root "systemctl stop goldfish-apps.service;
     for id in \$(jq -r '.[]' /run/goldfish/apps-notifications.json 2> /dev/null); do
-        runuser -u schule -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus gdbus call --session \
+        runuser -u guest -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus gdbus call --session \
             --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
             --method org.freedesktop.Notifications.CloseNotification \$id > /dev/null;
     done" || true
@@ -3441,20 +3572,20 @@ device_info_screenshot site-device-info.png
 # Concat with a project of the test video under a neutral name.
 if [ -f "$work/videos/concat-h264.mp4" ]; then
     vm_ssh "cat > /tmp/goldfish-concat-export.py" < "$here/concat-export.py"
-    put_schule "$work/videos/concat-h264.mp4" Videos/wasserkreislauf.mp4
-    as_schule "CONCAT_PROJECT=Wasserkreislauf python3 /tmp/goldfish-concat-export.py /var/home/schule/Videos/wasserkreislauf.mp4 /var/home/schule/Videos/wasserkreislauf-export.mp4" \
+    put_guest "$work/videos/concat-h264.mp4" Videos/wasserkreislauf.mp4
+    as_guest "CONCAT_PROJECT=Wasserkreislauf python3 /tmp/goldfish-concat-export.py /var/home/guest/Videos/wasserkreislauf.mp4 /var/home/guest/Videos/wasserkreislauf-export.mp4" \
         > "$artifacts/site-concat.log" 2>&1 || true
     wake_screen
     in_session goldfish-site-concat flatpak run app.concat.editor
     sleep 15
     screenshot site-concat-start.png
     close_app app.concat.editor
-    in_session goldfish-site-concat-project flatpak run app.concat.editor --project /var/home/schule/Videos/Wasserkreislauf
+    in_session goldfish-site-concat-project flatpak run app.concat.editor --project /var/home/guest/Videos/Wasserkreislauf
     sleep 15
     screenshot site-concat.png
     close_app app.concat.editor
 fi
-# Firefox as schule starts it (without Marionette, so without the striped
+# Firefox as guest starts it (without Marionette, so without the striped
 # address bar of remote control), on its start page.
 wake_screen
 in_session goldfish-site-firefox flatpak run org.mozilla.firefox
@@ -3467,15 +3598,39 @@ vm_root "rm -rf /etc/goldfish/config && mv /root/config.site /etc/goldfish/confi
     fail "the settings changed for the website screenshots could not be put back"
 [ "$(vm_ssh hostname)" = test-02 ] || fail "the device name was not put back after the website screenshots"
 
-log "Device setup: only a new admin password (the boot menu password follows)"
+log "Device setup: the main password and the admin password, one after the other"
+main_password=$(openssl rand -hex 16)
+echo "::add-mask::${main_password}"
+[ "$(vm_root "jq .same /var/lib/goldfish/password-state.json")" = true ] || fail "a device installed with one password does not say that the two are the same"
+apply_json "{\"admin\": {\"version\": 1, \"root_password\": \"${main_password}\"}}"
+[ "$(vm_root "jq .same /var/lib/goldfish/password-state.json")" = false ] || fail "the two passwords still count as the same"
+grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "user.cfg is gone"
+[ "$grub_hash_2" != "$grub_hash_1" ] || fail "the boot menu password did not change with the main password"
 new_admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${new_admin_password}"
-apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}}"
+# The school's key is encrypted with the admin password: with the old one the
+# key is encrypted anew, with a wrong one nothing changes.
+apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}, \"current_admin_password\": \"falsch-falsch-falsch\"}" > "$artifacts/admin-password-wrong.txt" 2>&1 &&
+    fail "the admin password changed although the old one was wrong (admin-password-wrong.txt)"
+apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}, \"current_admin_password\": \"${admin_password}\"}"
 admin_password=$new_admin_password
 [ "$(vm_ssh hostname)" = test-02 ] || fail "changing only the password changed the device name"
-grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work for sudo, or user.cfg is gone"
-[ "$grub_hash_2" != "$grub_hash_1" ] || fail "the boot menu password did not change with the admin password"
-pass "Device setup: only the admin password changed; sudo works with the new one, and the boot menu password changed with it"
+grub_hash_3=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work, or user.cfg is gone"
+[ "$grub_hash_3" = "$grub_hash_2" ] || fail "the boot menu password changed with the admin password"
+pass "Device setup: the main password changed alone, and the boot menu password with it; then the admin password alone, and the boot menu password stayed"
+
+log "the two passwords: rights-probe.py with the device's own polkit, PAM and logind"
+sshpass -p "$admin_password" scp -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$here/rights-probe.py" admin@127.0.0.1:/tmp/rights-probe.py ||
+    fail "rights-probe.py could not be copied to the VM"
+# The test's own sudo for admin is a right no device has: away while it runs.
+# The probe's sessions have consoles of their own; guest's desktop comes back
+# afterwards (it is on console 2: the login screen would start on console 1).
+vm_root "desktop=\$(sed s/tty// /sys/class/tty/tty0/active)
+    mv /etc/sudoers.d/goldfish-test /root/goldfish-test.sudoers
+    trap 'mv /root/goldfish-test.sudoers /etc/sudoers.d/goldfish-test; chvt \$desktop' EXIT
+    ADMIN_PW=$(printf '%q' "$admin_password") MAIN_PW=$(printf '%q' "$main_password") python3 -B /tmp/rights-probe.py --separate" > "$artifacts/rights.txt" 2>&1 ||
+    fail "a password opens what it should not, or does not open what it should ($(grep '^FAIL' "$artifacts/rights.txt" | head -n 3); rights.txt)"
+pass "the admin password opens the desktop, the apps and Klassenraum only; everything else takes the main password ($(tail -n 1 "$artifacts/rights.txt"))"
 
 log "Device setup: a new Wi-Fi name without a password keeps the saved password"
 apply_json '{"network": {"version": 1, "wifi": {"ssid": "Goldfish Other"}}}'
@@ -3499,7 +3654,7 @@ bootc_status=$(vm_root "bootc status --format json")
 [ "$(json_value .status.staged.image.version "$bootc_status")" = "$version" ] || fail "${version} is not staged after the switch"
 pass "check 8: device.json \"updates\": \"testing\" makes goldfish-update follow :testing with bootc switch; ${version} is staged"
 
-log "check 25b: Power Off in schule's session acts at once, without the countdown dialog"
+log "check 25b: Power Off in guest's session acts at once, without the countdown dialog"
 wait_for_desktop
 wake_screen
 qemu_pid=$(sudo cat "$work/qemu.pid")
@@ -3528,7 +3683,7 @@ echo "logind started the power off ${poweroff_delay} s after the request"
 booted=$(json_value .status.booted.image.version "$(vm_root "bootc status --format json")")
 [ "$booted" = "$version" ] || fail "after Power Off and switching on, ${booted} runs instead of the staged ${version}"
 wait_for_desktop
-pass "check 25b: Power Off from schule's session (the call of the system menu and the start menu) started the power off after ${poweroff_delay} s, without a dialog; the VM was off after ${poweroff_seconds} s, and the staged update ${version} runs after switching on (poweroff-no-dialog.png, poweroff-request.log)"
+pass "check 25b: Power Off from guest's session (the call of the system menu and the start menu) started the power off after ${poweroff_delay} s, without a dialog; the VM was off after ${poweroff_seconds} s, and the staged update ${version} runs after switching on (poweroff-no-dialog.png, poweroff-request.log)"
 
 log "check 26b: after the device was renamed (test-02) and restarted, LocalSend uses the new name"
 localsend_alias_check test-02 localsend-alias-2.png
@@ -3536,13 +3691,13 @@ jq -e '.whats_new != null' "$artifacts/localsend-alias-2-settings.json" > /dev/n
     fail "the reset did not write LocalSend's installed version (flutter.ls_whats_new)"
 vm_root "journalctl -b -u goldfish-reset-home.service --no-pager -o cat" | grep "LocalSend alias" ||
     fail "the reset did not log LocalSend's alias"
-pass "check 26b: after Device setup renamed the device and a restart, LocalSend announces test-02 (multicast and HTTP API) in schule's fresh home (localsend-alias-2.png, localsend-alias-2-settings.json)"
+pass "check 26b: after Device setup renamed the device and a restart, LocalSend announces test-02 (multicast and HTTP API) in guest's fresh home (localsend-alias-2.png, localsend-alias-2-settings.json)"
 
 # --- 3. Failures at boot and the boot menu (last restart) ------------------
 
 log "check 9a: preparing a failing reset and a failing first-boot setup"
-# A file in schule's home that cannot be deleted makes the reset fail.
-vm_root "touch /var/home/schule/goldfish-test-undeletable && chattr +i /var/home/schule/goldfish-test-undeletable"
+# The layer of guest's home cannot be taken away: the reset fails.
+vm_root "chattr +i /var/lib/goldfish/home"
 # Installer settings with an invalid room make the first-boot setup fail.
 vm_root "install -d -m 0700 /var/lib/goldfish/setup && printf '{\"version\": 1, \"room\": \"no-good!\", \"number\": \"01\"}' > /var/lib/goldfish/setup/device.json"
 
@@ -3592,7 +3747,7 @@ if serial_since "$mark" | grep -q -F "Press any key"; then
 fi
 pass "check 7: an empty user name and password are denied"
 
-# The real user name and the admin password (GRUB has the US keyboard
+# The real user name and the main password (GRUB has the US keyboard
 # layout; the generated password only has digits and a-f): the editor opens.
 # The time GRUB needs to check the PBKDF2 hash is measured.
 monitor "sendkey e"
@@ -3600,17 +3755,17 @@ wait_serial "Enter username" 2 15 || fail "the boot menu did not ask for a user 
 press r o o t ret
 wait_serial "Enter password" 2 15 || fail "the boot menu did not ask for the password the second time"
 # shellcheck disable=SC2046 # one key per letter
-press $(fold -w 1 <<< "$admin_password")
+press $(fold -w 1 <<< "$main_password")
 started=$(date +%s.%N)
 monitor "sendkey ret"
 wait_serial "Emacs-like" 1 120 || {
     serial_since "$mark" > "$artifacts/serial-grub.log"
     screenshot grub-password.png
-    fail "the boot menu did not open the editor with user root and the admin password"
+    fail "the boot menu did not open the editor with user root and the main password"
 }
 grub_seconds=$(echo "$(date +%s.%N) - ${started}" | bc)
 screenshot grub-editor.png
-pass "check 7: user root with the admin password opens the entry editor; GRUB needed ${grub_seconds} s to check the password (200000 PBKDF2 rounds, in the VM)"
+pass "check 7: user root with the main password opens the entry editor; GRUB needed ${grub_seconds} s to check the password (200000 PBKDF2 rounds, in the VM)"
 
 # Back to the menu without changes, then start the second entry (the
 # previous version) without any password.
@@ -3631,7 +3786,7 @@ sleep 30
 [ "$(vm_ssh systemctl is-active goldfish-reset-home.service || true)" = failed ] || fail "goldfish-reset-home.service did not fail"
 [ "$(vm_ssh systemctl is-active goldfish-firstboot-setup.service || true)" = failed ] || fail "goldfish-firstboot-setup.service did not fail"
 [ "$(vm_ssh systemctl is-active gdm.service || true)" != active ] || fail "the login screen started although the reset failed"
-[ -z "$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"'")" ] || fail "schule is logged in although the reset failed"
+[ -z "$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"guest\"'")" ] || fail "guest is logged in although the reset failed"
 [ "$(vm_ssh systemctl is-active getty@tty1.service || true)" = active ] || fail "the text console with the message is not running"
 vm_root "cat /etc/issue.d/50-goldfish-goldfish-reset-home.issue /etc/issue.d/50-goldfish-goldfish-firstboot-setup.issue" |
     tee "$artifacts/boot-failure-messages.txt"
@@ -3640,7 +3795,7 @@ grep -q "konnte nicht zurückgesetzt werden" "$artifacts/boot-failure-messages.t
 grep -q "could not be applied" "$artifacts/boot-failure-messages.txt" || fail "no message about the failed setup"
 grep -q 'device.json, line 1: "room"' "$artifacts/boot-failure-messages.txt" || fail "the setup message does not show the error with file and line"
 screenshot boot-failure.png
-pass "check 9: with a failed reset and setup, schule is not logged in, the login screen does not start, and tty1 shows the messages in English and German"
+pass "check 9: with a failed reset and setup, guest is not logged in, the login screen does not start, and tty1 shows the messages in English and German"
 
 fi # section system
 echo

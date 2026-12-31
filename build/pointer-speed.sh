@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes the pointer speeds of the shared account from config/school.env into
-# a dconf default of its database (schule.d) below ROOT:
+# a dconf default of its database (guest.d) below ROOT:
 #
 #   pointer-speed.sh SCHOOL_ENV ROOT
 #
@@ -11,14 +11,14 @@
 # empty or missing keeps GNOME's default (0). Defaults only, not locked. An
 # invalid value fails the build. Called by build/50-desktop.sh with ROOT=/
 # before the dconf databases are compiled; the VM test calls it on a device
-# with another school.env to check that a value arrives in schule's session.
+# with another school.env to check that a value arrives in guest's session.
 set -euo pipefail
 
 school_env=$1
 root=$2
 env_value="$(dirname "$0")/../system/usr/libexec/goldfish/env-value"
 [ -f "$env_value" ] || env_value=/usr/libexec/goldfish/env-value
-file=$root/etc/dconf/db/schule.d/50-goldfish-pointer
+file=$root/etc/dconf/db/guest.d/50-goldfish-pointer
 
 settings=""
 for setting in TOUCHPAD_SPEED:touchpad MOUSE_SPEED:mouse; do

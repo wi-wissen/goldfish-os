@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2015,SC2086,SC2154 # sourced by in-container.sh: pass, fail, peer, prop, schule, bus, out, src, shell_probe, shell_shows
+# shellcheck shell=bash disable=SC2015,SC2086,SC2154 # sourced by in-container.sh: pass, fail, peer, prop, guest, bus, out, src, shell_probe, shell_shows
 # The large view and stage 2 together, in the container: what the pupil's
 # indicator shows in each combination (viewed, controlled, internet blocked,
 # drives locked, locked), and that "Melden" stays in its menu while the
@@ -27,7 +27,7 @@ if shell_shows 10 "p['indicator'] and 'Fernsteuerung aktiv' in p['indicator'] an
 else
     fail "controlled and blocked: $(cat $shell_probe)"
 fi
-raised=$(schule busctl call $bus SetSign s question 2>&1 || true)
+raised=$(guest busctl call $bus SetSign s question 2>&1 || true)
 touch /tmp/goldfish-shell-probe-open
 if shell_shows 6 "p['open'] and p['controlled'] and [i['text'] for i in p['menu']][:1] == ['Melden'] and [i['text'] for i in p['menu']][1:] == $signs and any(i['text'] == 'Frage' and i['ornament'] == 2 for i in p['menu'])"; then
     pass "controlled: the menu of \"Fernsteuerung aktiv\" has \"Melden\" (no blocks); a sign raised meanwhile is checked ($raised)"

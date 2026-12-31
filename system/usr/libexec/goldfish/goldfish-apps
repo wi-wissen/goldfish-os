@@ -40,8 +40,8 @@ listed are uninstalled. Apps installed by hand (by admin) are left alone.
 Also applied at every run: the languages of the Flatpak apps (LANGUAGES in
 school.env), the Flatpak overrides from config/flatpak-overrides/, the
 Flathub remote (enabled, without a filter), and, on a device that knows
-caches of the school server feature, which cache the remotes flathub and
-flatpark point to (server/goldfish-cache-client apps).
+caches of the school server feature, which cache the remotes of the app
+sources point to (server/goldfish-cache-client apps).
 
 Extra data through a cache: an app with Flatpak extra-data (files it
 downloads at installation from the absolute URL in its signed commit, for
@@ -93,9 +93,12 @@ FAILURE_SHOWN = "/var/lib/goldfish/apps-failure-shown"
 APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # The caches of the school (server/, optional): chooses the source of the apps.
 CACHE_CLIENT = "/usr/libexec/goldfish-server/goldfish-cache-client"
+# Which remote has which origin, also while it points to a cache (written there).
+APP_SOURCES = "/var/lib/goldfish/app-sources.json"
 # FLATPAK_USER_DIR of the flatpak runs that get extra data from a cache: its
-# extra-data/ is Flatpak's local lookaside. Removed after each run.
-LOOKASIDE = "/var/tmp/goldfish-apps-extra-data"
+# extra-data/ is Flatpak's local lookaside. Removed after each run. In a
+# directory only root can write to.
+LOOKASIDE = "/var/lib/goldfish/apps-extra-data"
 LOOKASIDE_USED = "Loading extra-data from local file"
 
 
@@ -301,14 +304,33 @@ def remote_exists(name):
     return name in result.stdout.split()
 
 
-def use_cache(ref_files=()):
-    """With the school server part (server/): point the remotes flathub
-    and flatpark to the first cache of the school that answers, or back to
-    their origins (goldfish-cache-client apps). Only the app sources go
-    through a cache, never other traffic. REF_FILES: .flatpakref files of
-    apps to install whose remote may not exist yet."""
+def remote_of_entry(entry):
+    """The remote of the source of a .flatpakref, "" if there is none yet."""
+    origin = flatpakref_value(entry, "Url").rstrip("/")
+    try:
+        with open(APP_SOURCES, encoding="utf-8") as f:
+            known = dict(json.load(f)["remotes"])
+    except (OSError, ValueError, KeyError, TypeError):
+        known = {}
+    for remote, address in known.items():
+        if str(address).rstrip("/") == origin and remote_exists(remote):
+            return remote
+    remote = remote_of_url(origin)
+    if remote:
+        return remote
+    # A name alone, unless it is known to belong to another source.
+    remote = flatpakref_value(entry, "SuggestRemoteName")
+    return remote if remote and remote not in known and remote_exists(remote) else ""
+
+
+def use_cache(entries):
+    """With the school server part (server/): point the remotes of the app
+    sources in the list ENTRIES to the first cache of the school that
+    answers, or back to their origins (goldfish-cache-client apps). Only the
+    app sources go through a cache, never other traffic."""
     if os.path.exists(CACHE_CLIENT):
-        subprocess.run([CACHE_CLIENT, "apps", *ref_files], check=False)
+        paths = [flatpakref_path(entry, download=False) for entry in entries if is_url(entry)]
+        subprocess.run([CACHE_CLIENT, "apps", *filter(os.path.exists, paths)], check=False)
 
 
 def remove_lookaside():
@@ -357,8 +379,7 @@ def is_online():
 def remote_errors(entry):
     """For a .flatpakref: the remote's own error (remote-ls), logged; "" if
     the remote can be read."""
-    url = flatpakref_value(entry, "Url")
-    remote = remote_of_url(url) or flatpakref_value(entry, "SuggestRemoteName")
+    remote = remote_of_entry(entry)
     print("Diagnosis: the system's remotes:", flush=True)
     subprocess.run(["flatpak", "remotes", "--system", "--show-details"], check=False, env=FLATPAK_ENV)
     if not remote:
@@ -608,6 +629,19 @@ def notify_failure(notifier, failures):
         f.write(today + "\n")
 
 
+def remote_ref(entry, app_id):
+    """"remote:ref" of an app of the list; "" if its remote does not exist
+    (yet) or its .flatpakref could not be downloaded."""
+    if not is_url(entry):
+        return f"flathub:{app_id}"
+    if app_id == entry:
+        return ""
+    remote, branch = remote_of_entry(entry), flatpakref_value(entry, "Branch")
+    if not remote:
+        return ""
+    return f"{remote}:{app_id}//{branch}" if branch else f"{remote}:{app_id}"
+
+
 def install(notifier):
     """Install missing apps, remove unlisted ones. Raises on failure."""
     state = load_state()
@@ -625,13 +659,16 @@ def install(notifier):
 
     remove_unlisted(state, wanted_ids)
 
-    # Remotes of .flatpakref apps that do not exist yet: added through the
-    # cache if one answers, so that the first installation uses it too.
-    new_refs = [read_flatpakref(entry)[0] for entry, app_id in missing
-                if is_url(entry) and app_id != entry
-                and not remote_exists(flatpakref_value(entry, "SuggestRemoteName"))]
-    if new_refs:
-        use_cache(new_refs)
+    # Once more, now that the .flatpakref files are here: remotes that do not
+    # exist yet are added through the cache if one answers, so that the first
+    # installation uses it too.
+    if any(is_url(entry) and app_id != entry and not remote_of_entry(entry) for entry, app_id in missing):
+        use_cache(entries)
+
+    if missing and os.path.exists(CACHE_CLIENT):
+        # A cache may then fetch these apps' extra data for other devices.
+        refs = [ref for entry, app_id in missing if (ref := remote_ref(entry, app_id))]
+        subprocess.run([CACHE_CLIENT, "publishers", *refs], check=False)
 
     failed = []
     total = len(missing)
@@ -652,20 +689,17 @@ def install(notifier):
                "new apps appear in the start menu.",
                f"{number} von {total}: {name}. Sie können weiterarbeiten; "
                "neue Apps erscheinen im Startmenü."))
-        remote = flatpakref_value(entry, "SuggestRemoteName") if is_url(entry) else ""
-        refs = []
-        if is_url(entry) and remote and remote_exists(remote):
+        ref = remote_ref(entry, app_id)
+        refs = [ref] if ref else []
+        if is_url(entry) and ref:
             # Its remote is there already (an earlier app of the same
             # source, or added for the cache): install from it, also while
             # it points to a cache.
-            command = ["install", "--system", "--noninteractive", "-y", remote, app_id]
-            branch = flatpakref_value(entry, "Branch")
-            refs = [f"{remote}:{app_id}//{branch}" if branch else f"{remote}:{app_id}"]
+            command = ["install", "--system", "--noninteractive", "-y", ref.partition(":")[0], app_id]
         elif is_url(entry):
             command = ["install", "--system", "--noninteractive", "-y", "--from", ref_file]
         else:
             command = ["install", "--system", "--noninteractive", "-y", "flathub", app_id]
-            refs = [f"flathub:{app_id}"]
         result, output = flatpak_with_extra_data(command, refs)
         if result != 0 or not is_installed(app_id):
             if is_url(entry):
@@ -795,8 +829,8 @@ def main(args):
     fcntl.flock(lock, fcntl.LOCK_EX)
 
     configure()
-    use_cache()
     try:
+        use_cache(read_app_list())
         install(Notifier())
     except (RuntimeError, OSError) as error:
         print(f"Error: {error}", file=sys.stderr)

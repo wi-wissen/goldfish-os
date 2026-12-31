@@ -1,11 +1,11 @@
 #!/usr/bin/python3
 """The standard folders and the note in Downloads of the shared account.
-Run as root by goldfish-reset-home at every boot, after the home directory
-was rebuilt and before anyone can log in.
+Run as root by goldfish-reset-home for every new home (at boot and after a
+sign-out), before anyone can log in.
 
     goldfish-home-folders HOME
 
-The home is emptied at every boot, so folders such as Documents or Pictures
+The home is emptied at every sign-out and restart, so folders such as Documents or Pictures
 would suggest a place to keep work. Only Downloads stays:
 
 - ~/.config/user-dirs.dirs points Pictures and Videos at Downloads (so that
@@ -21,9 +21,10 @@ would suggest a place to keep work. Only Downloads stays:
   file dialogs show the standard folders through these bookmarks, which
   xdg-user-dirs-gtk-update would otherwise write for every folder.
 - Downloads gets a short note for pupils (from config/downloads-note/, in
-  the system language): this folder is emptied at every restart; keep your
+  the system language): this folder is emptied; keep your
   work on the network drive ("Meine Dateien", if this device has
   netdrives.json and My files is installed) or on a USB stick or in a cloud.
+  Where files are kept for a while (goldfish-home-cleanup), it says so.
 
 The name of Downloads is the one xdg-user-dirs gives it in the system
 language (its translation of "Downloads").
@@ -33,6 +34,9 @@ import gettext
 import os
 import sys
 import urllib.parse
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
 
 NOTES = "/usr/share/goldfish/downloads-note"
 LOCALE_CONF = "/etc/locale.conf"
@@ -95,7 +99,7 @@ def main():
     if not downloads or "/" in downloads or downloads.startswith("."):
         downloads = "Downloads"
 
-    lines = ["# Written by goldfish-home-folders at every boot: only Downloads is a",
+    lines = ["# Written by goldfish-home-folders: only Downloads is a",
              "# folder; Pictures and Videos are Downloads (screenshots, screen",
              "# recordings); every other standard folder is the home itself (disabled).",
              f'XDG_DOWNLOAD_DIR="$HOME/{downloads}"']
@@ -121,6 +125,10 @@ def main():
     text_file = "with-netdrives.txt" if netdrives else "without-netdrives.txt"
     with open(os.path.join(source, text_file), encoding="utf-8") as f:
         text = f.read()
+    keep = config.keep_files()
+    if keep["keep"]:
+        with open(os.path.join(source, "kept.txt"), encoding="utf-8") as f:
+            text += f.read().replace("{days}", str(keep["days"]))
     write(os.path.join(downloads_path, name), text)
     print(f"Standard folders: only {downloads}; note {downloads}/{name} "
           f"({os.path.basename(source)}, {'with' if netdrives else 'without'} network drives).")

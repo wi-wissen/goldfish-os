@@ -1,4 +1,5 @@
 {
   "version": 1,
-  "password": "change-me"
+  "password": "change-me",
+  "root_password": "change-me"
 }

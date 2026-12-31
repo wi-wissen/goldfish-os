@@ -2,16 +2,18 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!-- The app "Schulserver" starts its root helper with pkexec, which asks
-     for the admin password: the admin account's answer is remembered for a
+     for a password: the admin password for server-lessons (the devices, new
+     passwords for Schüler:innen), the main password (root) for server
+     (whose password: 10-goldfish.rules). The admin account's answer is remembered for a
      few minutes (auth_admin_keep), as for Device setup; the shared account
-     schule is asked every time (09-goldfish-server.rules). -->
+     guest is asked every time (09-goldfish-server.rules). -->
 <policyconfig>
   <vendor>Goldfish OS</vendor>
   <action id="io.github.wi_wissen.GoldfishOS.server">
     <description>Manage the school server</description>
     <description xml:lang="de">Den Schulserver verwalten</description>
-    <message>Authentication is required to open the school server</message>
-    <message xml:lang="de">Zum Öffnen des Schulservers ist eine Anmeldung nötig</message>
+    <message>The main password is needed to manage the school server</message>
+    <message xml:lang="de">Zum Verwalten des Schulservers ist das Hauptpasswort nötig</message>
     <icon_name>io.github.wi_wissen.GoldfishOS.Server</icon_name>
     <defaults>
       <allow_any>no</allow_any>
@@ -19,5 +21,18 @@
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/goldfish-server/goldfish-server-admin</annotate>
+  </action>
+  <action id="io.github.wi_wissen.GoldfishOS.server-lessons">
+    <description>Devices and pupils' passwords on the school server</description>
+    <description xml:lang="de">Geräte und Schülerpasswörter am Schulserver</description>
+    <message>The admin password is needed to open the school server</message>
+    <message xml:lang="de">Zum Öffnen des Schulservers ist das Admin-Passwort nötig</message>
+    <icon_name>io.github.wi_wissen.GoldfishOS.Server</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/goldfish-server/goldfish-server-lessons</annotate>
   </action>
 </policyconfig>

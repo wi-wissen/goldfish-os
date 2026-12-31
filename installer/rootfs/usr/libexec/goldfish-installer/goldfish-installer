@@ -9,7 +9,7 @@
 #      goldfish_config.py) and copies it, with the wallpaper desktop.json
 #      names, into memory. A file that cannot be used stops the installation
 #      here, with the file, the line and the reason. Without admin.json it
-#      asks for the admin password, and for the Wi-Fi password if
+#      asks for the main and the admin password, and for the Wi-Fi password if
 #      network.json names a Wi-Fi without a password.
 #   2. Asks for room and number (skipped if the kernel arguments
 #      goldfish.room= and goldfish.number= are given, or device.json). With
@@ -362,12 +362,31 @@ ask_secret() { # prompt allow_empty
     done
 }
 
-# admin.json is missing on the stick, or network.json names a Wi-Fi without
-# its password: ask for them.
+# Asks for KEY of admin.json if the stick has none: at least 12 characters, and
+# not the same as OTHER.
+ask_password() { # key other prompt
+    local value
+    ! cfg has admin "$1" || return 0
+    while true; do
+        value=$(ask_secret "$3" no)
+        if [ "${#value}" -lt 12 ]; then
+            say "$(t "This password needs at least 12 characters." "Dieses Passwort braucht mindestens 12 Zeichen.")"
+        elif cfg has admin "$2" && [ "$value" = "$(cfg get admin "$2")" ]; then
+            say "$(t "The main password and the admin password must be different." "Hauptpasswort und Admin-Passwort müssen verschieden sein.")"
+        else
+            break
+        fi
+    done
+    add_setting admin "$1" "$value"
+}
+
+# A password of admin.json is missing on the stick (the main password of root,
+# the admin password), or network.json names a Wi-Fi without its password: ask
+# for them.
 ask_missing_secrets() {
-    local ssid password admin
+    local ssid password
     ssid=$(cfg get network wifi.ssid)
-    if cfg has admin password && { [ -z "$ssid" ] || cfg has network wifi.password; }; then
+    if cfg has admin password && cfg has admin root_password && { [ -z "$ssid" ] || cfg has network wifi.password; }; then
         return
     fi
     header
@@ -383,10 +402,10 @@ ask_missing_secrets() {
         done
         add_setting network wifi.password "$password"
     fi
-    if ! cfg has admin password; then
-        admin=$(ask_secret "$(t "Password for the account admin" "Passwort für das Konto admin")" no)
-        add_setting admin password "$admin"
-    fi
+    ask_password root_password password \
+        "$(t "Main password, for everything (user root)" "Hauptpasswort, für alles (Benutzer root)")"
+    ask_password password root_password \
+        "$(t "Admin password, for teaching (account admin)" "Admin-Passwort, für den Unterricht (Konto admin)")"
     log "passwords entered on the screen (not on the stick)"
 }
 
@@ -613,6 +632,32 @@ image_reads_config() {
         "Das Image ${image_version:-?} kann die Konfigurationsdateien dieses Sticks noch nicht lesen: Sie brauchen Konfigurationsversion ${needed}, das Image liest ${reads_de}. Von einem Stick aus dem Release des Images installieren oder später, wenn ein neueres Image erschienen ist. Es wurde nichts gelöscht.")"
 }
 
+# Stops before anything is erased if the image in the registry is not signed
+# with one of the project's keys (build/image-signing.py; the live system
+# has the same rules as the device). bootc checks it again while installing.
+image_is_signed() {
+    local output status=0 i
+    for i in 1 2 3; do
+        status=0
+        output=$("$here/goldfish-image-signature" "${image}@${image_digest}" 2>&1) || status=$?
+        [ "$status" = 1 ] || break
+        log "signature: attempt ${i}: ${output}"
+        sleep 5
+    done
+    if [ "$status" = 0 ]; then
+        log "the image has a valid signature"
+        return 0
+    fi
+    if [ "$status" = 3 ]; then
+        log "STATE image-not-signed: ${output}"
+        fail "$(t "The image ${image_version:-?} has no valid signature and is not installed. Nothing was erased." \
+            "Das Image ${image_version:-?} hat keine gültige Signatur und wird nicht installiert. Es wurde nichts gelöscht.")"
+    fi
+    log "STATE signature-unknown"
+    fail "$(t "The signature of the image could not be checked. Start the installation again. Nothing was erased." \
+        "Die Signatur des Images konnte nicht geprüft werden. Bitte die Installation neu starten. Es wurde nichts gelöscht.")"
+}
+
 # Asks every host of the sources of ROLE (image: the registry; apps: Flathub
 # and the other app sources) with one plain HTTPS GET, with certificate
 # checks, as the device will (goldfish_hosts.py with the image's
@@ -735,7 +780,10 @@ payload_dir() {
 }
 
 run_bootc_install() {
-    local args=(install to-disk --wipe --filesystem xfs --target-imgref "${image}:${image_tag}") extra
+    # --enforce-container-sigpolicy: the installed system follows the image
+    # only with a valid signature.
+    local args=(install to-disk --wipe --filesystem xfs --enforce-container-sigpolicy --target-imgref "${image}:${image_tag}")
+    local extra
     # goldfish.karg=ARG (repeatable): a kernel argument for the installed
     # system, for example for unusual hardware or a serial console.
     for extra in $(karg goldfish.karg); do
@@ -928,6 +976,7 @@ if [ "$source_kind" = network ]; then
         press_enter
     done
     image_reads_config
+    image_is_signed
 fi
 
 check_app_sources

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Asks a PAM service whether a user may sign in with a password (VM test).
 
-    pam-probe.py SERVICE USER
+    pam-probe.py SERVICE USER [account]
 
 Reads the password from stdin (one line; an empty line is "no password"),
 runs pam_authenticate and pam_acct_mgmt of SERVICE for USER, and prints
 "success" or the PAM error. Run as root in the VM, the way GDM's session
 worker or login(1) run the stack. Every prompt of the conversation is
 answered with the password and printed, so that the log shows whether a
-password was asked for at all.
+password was asked for at all. Messages the stack shows (why an account is
+refused) are printed too. With "account" only pam_acct_mgmt runs: whether the
+account may sign in at the moment, whoever it is.
 """
 
 import ctypes
@@ -44,6 +46,7 @@ def main():
     libc.strdup.restype = ctypes.c_void_p
     libpam.pam_strerror.restype = ctypes.c_char_p
     prompts = []
+    shown = []
 
     @CONV_FUNC
     def conv(n, messages, responses, _data):
@@ -54,18 +57,22 @@ def main():
             if message.msg_style in (PAM_PROMPT_ECHO_OFF, PAM_PROMPT_ECHO_ON):
                 prompts.append((message.msg or b"").decode(errors="replace"))
                 responses[0][i].resp = ctypes.cast(libc.strdup(password.encode()), ctypes.c_char_p)
+            else:
+                shown.append((message.msg or b"").decode(errors="replace").strip())
         return 0
 
     handle = ctypes.c_void_p()
     rc = libpam.pam_start(service.encode(), user.encode(),
                           ctypes.byref(PamConv(conv, None)), ctypes.byref(handle))
-    if rc == 0:
+    if rc == 0 and sys.argv[3:] != ["account"]:
         rc = libpam.pam_authenticate(handle, 0)
     if rc == 0:
         rc = libpam.pam_acct_mgmt(handle, 0)
     result = "success" if rc == 0 else libpam.pam_strerror(handle, rc).decode()
     libpam.pam_end(handle, rc)
     print(f"{service} {user}: {result} (prompts: {prompts or 'none'})", file=sys.stderr)
+    for text in shown:
+        print(f"message: {text}", file=sys.stderr)
     print(result)
 
 

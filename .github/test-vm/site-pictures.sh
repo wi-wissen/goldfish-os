@@ -56,19 +56,19 @@ if sp_wait_app app.concat.editor; then
     ffmpeg -v error -y -loop 1 -i "$here/../../config/wallpaper.jpg" -t 24 -r 30 \
         -vf "scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='1+0.0004*on':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=30" \
         -c:v libx264 -pix_fmt yuv420p "$work/Eisvogel.mp4"
-    put_schule "$work/Eisvogel.mp4" Videos/Eisvogel.mp4
+    put_guest "$work/Eisvogel.mp4" Videos/Eisvogel.mp4
     vm_ssh "cat > /tmp/goldfish-concat-export.py" < "$here/concat-export.py"
-    if as_schule "CONCAT_PROJECT=Eisvogel-Film CONCAT_SPLIT=14 python3 /tmp/goldfish-concat-export.py /var/home/schule/Videos/Eisvogel.mp4 /var/home/schule/Videos/Film.mp4" \
+    if as_guest "CONCAT_PROJECT=Eisvogel-Film CONCAT_SPLIT=14 python3 /tmp/goldfish-concat-export.py /var/home/guest/Videos/Eisvogel.mp4 /var/home/guest/Videos/Film.mp4" \
         > "$artifacts/site-concat.log" 2>&1; then
         wake_screen
-        in_session goldfish-test-site-concat flatpak run app.concat.editor --project /var/home/schule/Videos/Eisvogel-Film
+        in_session goldfish-test-site-concat flatpak run app.concat.editor --project /var/home/guest/Videos/Eisvogel-Film
         sleep 20
         screenshot site-shots/start-concat.png
         close_app app.concat.editor
     else
         warn "website pictures: Concat could not make the project (site-concat.log)"
     fi
-    vm_root "rm -rf /var/home/schule/Videos"
+    vm_root "rm -rf /var/home/guest/Videos"
 else
     warn "website pictures: Concat was not installed"
 fi

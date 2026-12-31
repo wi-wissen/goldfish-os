@@ -1,0 +1,115 @@
+#!/usr/bin/python3 -I
+"""Opens the school's key with the admin password and then is
+goldfish-classroom-link (root, started by the app Klassenraum with pkexec).
+
+polkit asks nothing for it (09-goldfish-classroom.rules: the local, active
+session): the password is the question here, because only it opens the key
+of a pupil device (goldfish_school_key). The first line of the standard
+input is the password; everything after it belongs to the link.
+
+The key opened here is on no disk and in no directory: the link reads it
+from memory that ends with it.
+
+It also finishes what was waiting for the password: encrypts a key the
+device holds in usable form, keeps it usable on a teacher PC and on the
+school server, and makes the device's host certificate for a new name.
+
+Exit status when nothing was opened: 3 another password, 4 the password is
+right, but the key was encrypted with an earlier one or is not here, 5 no
+classroom.json.
+"""
+
+import fcntl
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_classroom as gc  # noqa: E402
+import goldfish_passwords as passwords  # noqa: E402
+import goldfish_school_key as school_key  # noqa: E402
+
+LINK = gc.LIBEXEC + "/goldfish-classroom-link"
+# One attempt at a time, whoever starts how many of these.
+ATTEMPT = "/run/goldfish-classroom-unlock.lock"
+WAIT = 2     # seconds after a wrong password
+MAX_LINE = 4096
+
+
+def read_password():
+    """The first line, byte by byte: what follows is for the link."""
+    line = b""
+    while len(line) < MAX_LINE:
+        byte = os.read(0, 1)
+        if byte in (b"", b"\n"):
+            break
+        line += byte
+    try:
+        return line.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+
+
+def open_key(state, password):
+    """(usable private key or None, exit status)."""
+    if state["locked"]:
+        private = school_key.unlock(state["locked"], password)
+        if private:
+            return private, 0
+    if not password or not passwords.matches(password, passwords.stored_hash(passwords.ADMIN_USER)):
+        return None, 3
+    state["locked"] = None      # encrypted with an earlier password
+    return state["private"], 0 if state["private"] else 4
+
+
+def finish(before, state, private, password):
+    """Stores what the password made possible."""
+    state["locked"] = state["locked"] or school_key.lock(private, password)
+    keep = school_key.usable_here() or not state["locked"]
+    state["private"] = private if keep else None
+    new_certificate = not school_key.certificate_valid(state["public"])
+    if new_certificate:
+        school_key.sign_host(private, state["public"])
+    if state != before:
+        school_key.save(state)
+    if state != before or new_certificate:
+        subprocess.run(["systemctl", "restart", "goldfish-classroom-prepare.service"], capture_output=True)
+        subprocess.run(["systemctl", "restart", "--no-block", "goldfish-classroomd.service",
+                        "goldfish-classroom-ssh.socket", "goldfish-classroom-power.socket"], capture_output=True)
+
+
+def main():
+    if os.geteuid() != 0:
+        print("goldfish-classroom-unlock must run as root (pkexec).", file=sys.stderr)
+        return 2
+    os.umask(0o022)     # pkexec hands on that of the session
+    password = read_password()
+    with open(ATTEMPT, "w", encoding="ascii") as attempt:
+        fcntl.flock(attempt, fcntl.LOCK_EX)
+        state = school_key.load()
+        if state is None:
+            return 5
+        before = dict(state)
+        private, status = open_key(state, password)
+        if private is None:
+            if status == 3:
+                time.sleep(WAIT)
+            elif state != before:
+                # Useless now; classroom.json from the stick takes its place.
+                school_key.save(state)
+            return status
+        try:
+            finish(before, state, private, password)
+        except (OSError, subprocess.SubprocessError) as error:
+            # The key is open: the room overview works all the same.
+            print(f"Storing the school key again failed: {error}", file=sys.stderr)
+    key = os.memfd_create("school-key", 0)      # no CLOEXEC: the link keeps it
+    os.fchmod(key, 0o600)
+    os.write(key, private.encode("ascii"))
+    os.execve(LINK, [LINK], dict(os.environ, **{gc.KEY_FD: str(key)}))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,39 +1,153 @@
 #!/usr/bin/env bash
-# Deletes the home directory of the shared account and rebuilds it from the
-# template in the image (config/home-template/ in the repository), and removes
-# what the account can leave behind elsewhere on the disk.
+# Gives the shared account a new home directory and removes what the account
+# can leave behind elsewhere on the device: at every boot, and whenever the
+# account has signed out. The device never restarts for it.
 #
-# Called by goldfish-reset-home.service at every boot. The service runs
-# before systemd-logind, so no session and no user manager of the account
-# can run yet, and before NetworkManager, bluetoothd, colord, tuned and
-# cupsd, whose files it cleans up. If this script fails, the login screen
-# does not start (see gdm.service.d/goldfish.conf) and
+#   goldfish-reset-home            at boot (goldfish-reset-home.service)
+#   goldfish-reset-home sign-in    the account's user manager is about to
+#                                  start (goldfish-guest-session.service)
+#   goldfish-reset-home sign-out   the last session of the account and its
+#                                  user manager have ended (the same unit)
+#
+# The home is an overlay file system. Below lies the template, read-only:
+# /etc/skel and the image's config/home-template/, prepared on the disk once
+# per system update. Everything a session writes goes into a layer of its own.
+# A reset takes the layer away with a rename and starts an empty one, which
+# takes no time however much was written; goldfish-home-cleanup.service
+# deletes the old layers in the background.
+#
+#   /var/lib/goldfish/home/            root only
+#       template-<checksum>/           the template
+#       current/files, current/work    the layer in use (upperdir, workdir)
+#       old/                           layers and templates to delete
+#
+# At boot the service runs before systemd-logind, so no session and no user
+# manager of the account can run yet, and before NetworkManager, bluetoothd,
+# colord, tuned and cupsd, whose files it cleans up. If this script fails,
+# the login screen does not start (see gdm.service.d/goldfish.conf) and
 # goldfish-boot-failure@.service shows a message on the screen.
+#
+# From the sign-in on, the file $locked keeps the account from signing in
+# (again) on the login screen, which shows its text (pam_nologin, see
+# build/login-lock.sh). It goes away only when the reset after the sign-out
+# has succeeded. If something is left over, only the shared account stays
+# locked, until the next start; every other account can sign in.
 set -euo pipefail
 
-user=schule
+mode=${1:-boot}
+user=guest
 home=/var/home/${user}
 template=/usr/share/goldfish/home-template
+layers=/var/lib/goldfish/home
+current=${layers}/current
+old=${layers}/old
+locked=/run/goldfish/guest-locked
+
+case "$mode" in
+    boot | sign-in | sign-out) ;;
+    *)
+        echo "usage: goldfish-reset-home [sign-in | sign-out]" >&2
+        exit 2
+        ;;
+esac
 
 uid=$(id -u "$user") || {
     echo "User ${user} does not exist." >&2
     exit 1
 }
 
+# What must not fail stops the script; the clean-up further below only
+# warns, so that a small problem does not keep the account locked.
+warn() { echo "Warning: $*" >&2; }
+
+# Settings that need goldfish_config.
+config_value() { # function
+    python3 -I -c '
+import sys
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config
+print(getattr(goldfish_config, sys.argv[1])())' "$1"
+}
+
+# --- Locking the account on the login screen -----------------------------------
+
+# Writes the text the login screen shows instead of signing the account in.
+# It is in place at once or not at all. pam_nologin runs in GDM's SELinux
+# domain, which may read files of GDM's own type in /run, but not others.
+lock_account() { # waiting|failed
+    local name text
+    name=$(config_value account_name) || name=$user
+    case "$(sed -n 's/^LANG=//p' /etc/locale.conf 2> /dev/null):$1" in
+        de*:waiting) text="„${name}“ wird noch abgemeldet. Bitte in ein paar Sekunden noch einmal versuchen." ;;
+        de*:failed) text="„${name}“ konnte nicht zurückgesetzt werden und ist bis zum nächsten Neustart gesperrt. Andere Konten können sich anmelden." ;;
+        *:waiting) text="“${name}” is still being signed out. Please try again in a few seconds." ;;
+        *) text="“${name}” could not be reset and is locked until the next restart. Other accounts can sign in." ;;
+    esac
+    install -d -m 0755 "${locked%/*}"
+    printf '%s\n' "$text" > "${locked}.new"
+    chmod 0644 "${locked}.new"
+    if selinuxenabled; then
+        chcon -t xdm_var_run_t "${locked}.new"
+    fi
+    mv "${locked}.new" "$locked"
+}
+
+if [ "$mode" = sign-in ]; then
+    # Never into a home that somebody has used: the lock is still there after
+    # a failed reset, and the overlay is missing after an interrupted one.
+    if [ -e "$locked" ]; then
+        echo "The home of ${user} has not been reset, no session." >&2
+        exit 1
+    fi
+    if [ "$(findmnt --noheadings --output FSTYPE --mountpoint "$home")" != overlay ]; then
+        echo "${home} is not mounted, no session." >&2
+        exit 1
+    fi
+    # When the session began, in case its files are kept (goldfish-home-cleanup).
+    date +%s > "${current}/start"
+    lock_account waiting
+    exit 0
+fi
+
+if [ "$mode" = sign-out ]; then
+    date +%s > "${current}/end" || warn "could not note the time of the sign-out."
+    # The device powers off or restarts: the next start resets everything.
+    if [ "$(systemctl is-system-running)" = stopping ]; then
+        exit 0
+    fi
+    trap '[ $? -eq 0 ] || lock_account failed' EXIT
+fi
+
+# --- What must succeed -----------------------------------------------------------
+
 # 1. Lingering would let systemd-logind start the account's own services at
 #    boot, without a login (loginctl enable-linger). Polkit no longer allows
 #    the account to switch it on; remove it in case it was switched on before.
 rm -f "/var/lib/systemd/linger/${user}"
 
-# 2. Nothing of the account may run while its files are removed. At this
-#    point nothing should; stop whatever does.
-if pkill -KILL -u "$user"; then
-    echo "Stopped leftover processes of ${user}."
+# 2. Nothing of the account may run while its home is replaced. At boot
+#    nothing should; after a sign-out logind and systemd have ended the
+#    session and the user manager (see logind.conf.d/50-goldfish-guest.conf),
+#    but a program that does not react may be left. The slice holds all
+#    processes of its sessions, also those with another user ID (set-user-ID
+#    programs, user namespaces).
+account_runs() { pgrep -u "$user" > /dev/null || pgrep -U "$user" > /dev/null; }
+end_processes() {
+    local slice=/sys/fs/cgroup/user.slice/user-${uid}.slice
+    if [ -e "${slice}/cgroup.kill" ]; then
+        echo 1 > "${slice}/cgroup.kill" || true
+    fi
+    pkill -KILL -u "$user" || true
+    pkill -KILL -U "$user" || true
+}
+if account_runs; then
+    echo "Stopping leftover processes of ${user}."
     for _ in $(seq 50); do
-        pgrep -u "$user" > /dev/null || break
+        end_processes
         sleep 0.1
+        account_runs || break
     done
-    if pgrep -u "$user" > /dev/null; then
+    if account_runs; then
         echo "Processes of ${user} are still running, not resetting." >&2
         exit 1
     fi
@@ -41,40 +155,215 @@ fi
 
 # 3. The home directory.
 echo "Resetting ${home}"
-# Deleting a home with very many files can take a while; say so on the boot
-# screen (if the boot splash is shown).
-if plymouth --ping 2> /dev/null; then
-    plymouth display-message --text="Goldfish OS: resetting the shared account ..." || true
-fi
-# --one-file-system: never follow a mount point (for example a USB stick)
-# out of the home directory.
-rm -rf --one-file-system "$home"
 
-# The usual shell start files first, then the Goldfish template on top.
-install -d -m 0700 -o "$user" -g "$user" "$home"
-cp -a /etc/skel/. "$home/"
-cp -a "$template/." "$home/"
-chown -R "${user}:${user}" "$home"
-# Copying the template's top directory also copied its mode; homes are private.
-chmod 0700 "$home"
-# Files copied from /usr carry the wrong SELinux label for a home directory.
-restorecon -R "$home"
+# Moves PATH to the old layers, under a name of its own. It appears there
+# complete: goldfish-home-cleanup may be at work.
+discard() { # path
+    local place
+    place=$(mktemp -d "${layers}/discard-XXXXXXXXXX")
+    mv -T "$1" "${place}/${1##*/}"
+    mv "$place" "${old}/"
+}
+
+# Labels and owner of a directory of the home, as if it lay at $home: files
+# copied from /usr or made by root carry the wrong ones. Done below the
+# overlay: changed through it, every file would be copied into the layer.
+as_home() { # directory command...
+    local dir=$1 result=0
+    shift
+    mount --bind "$dir" "$home"
+    { [ $# -eq 0 ] || "$@"; } && chown -R "${user}:${user}" "$home" && chmod 0700 "$home" && restorecon -RF "$home" || result=$?
+    umount "$home"
+    return "$result"
+}
+
+install -d -m 0755 /var/lib/goldfish
+install -d -m 0700 "$layers" "$old"
+for path in "$layers"/discard-*; do     # an interrupted reset
+    if [ -e "$path" ]; then
+        mv "$path" "${old}/"
+    fi
+done
+
+# A home that is still mounted. Without a process of the account only a
+# program of the system can have a file open in it; it keeps the old layer
+# then, and nobody else sees it.
+while mountpoint --quiet "$home"; do
+    for _ in $(seq 20); do
+        umount "$home" 2> /dev/null && continue 2
+        sleep 0.1
+    done
+    warn "${home} is in use, detaching it."
+    umount --lazy "$home"
+done
+# The home of a device from before the overlay, or what root put there while
+# no overlay was mounted.
+if [ -d "$home" ] && [ -n "$(ls -A "$home")" ]; then
+    discard "$home"
+fi
+# What the account left in /var under its name before 2027
+# (goldfish-rename-account).
+if [ "$mode" = boot ] && ! id schule > /dev/null 2>&1; then
+    if [ -d /var/home/schule ]; then
+        discard /var/home/schule
+    fi
+    rm -f /var/lib/systemd/linger/schule /var/lib/AccountsService/users/schule /var/lib/AccountsService/icons/schule
+fi
+# Only the mount point: it belongs to root, so without the overlay the
+# account has no home it could write to.
+install -d -m 0700 -o root -g root "$home"
+restorecon "$home"
+
+if [ -e "$current" ]; then
+    discard "$current"
+fi
+# Room for the new layer: an account that filled the disk must not lock
+# itself out. Otherwise the old layers are deleted in the background, below.
+if [ "$(df --output=avail --block-size=1M "$layers" | tail -n 1)" -lt 500 ]; then
+    if [ "$mode" = boot ] && plymouth --ping 2> /dev/null; then
+        plymouth display-message --text="Goldfish OS: resetting the shared account ..." || true
+    fi
+    systemctl restart goldfish-home-cleanup.service || warn "could not make room."
+fi
+
+# The template, made again when the image's files or SELinux' labels for a
+# home changed. Its name is a checksum, so a half-made one is never used.
+if [ "$mode" = boot ]; then
+    wanted=template-$({
+        tar --create --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --directory=/etc/skel .
+        tar --create --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --directory="$template" .
+        cat /etc/selinux/targeted/contexts/files/file_contexts* 2> /dev/null || true
+    } | sha256sum | cut -c 1-32)
+    for path in "$layers"/template-*; do
+        if [ -e "$path" ] && [ "$path" != "${layers}/${wanted}" ]; then
+            discard "$path"
+        fi
+    done
+    if [ ! -d "${layers}/${wanted}" ]; then
+        echo "Preparing the template of the home."
+        rm -rf "${layers}/new-template"
+        install -d -m 0700 "${layers}/new-template"
+        # The usual shell start files first, then the Goldfish template on top.
+        cp -a /etc/skel/. "${layers}/new-template/"
+        cp -a "$template/." "${layers}/new-template/"
+        as_home "${layers}/new-template"
+        sync --file-system "$layers"
+        mv -T "${layers}/new-template" "${layers}/${wanted}"
+    fi
+fi
+lower=$(echo "$layers"/template-*)
+[ -d "$lower" ] || {
+    echo "There is no template of the home in ${layers}." >&2
+    exit 1
+}
+
+# The new layer, with what depends on this device: LocalSend's name and the
+# standard folders. The account may remove or change them like any file.
+
+# LocalSend shows other devices this device's name (for example r310-01)
+# instead of a random alias such as "Schöne Erdbeere". The alias is one
+# of LocalSend's settings: the key "flutter.ls_alias" in
+# shared_preferences.json in its Flatpak data directory. LocalSend makes
+# up a random alias only when the key is missing, and fills in the
+# settings it does not find with its defaults. The file is written here,
+# for every new home, so that a new device name (Device setup) is used from
+# the next start on; it cannot be part of the home template.
+# Any key "flutter.ls_*" tells LocalSend that this is not its first
+# start, so it would show its "What's new" page; "flutter.ls_whats_new"
+# with the installed version (what LocalSend itself stores after the
+# first start) prevents that. Before the apps are installed (the first
+# boot) the version is unknown and only the alias is written.
+# The service runs after goldfish-firstboot-setup.service, which sets
+# the device name at the first boot.
+localsend_alias() {
+    local app=org.localsend.localsend_app device_name version dir
+    # The static host name, as Device setup sets it (comment lines ignored);
+    # the kernel's if the file has none.
+    device_name=$(sed -n '/^[[:space:]]*[^#[:space:]]/{s/[[:space:]]//g;p;q}' /etc/hostname 2> /dev/null || true)
+    [ -n "$device_name" ] || device_name=$(uname -n)
+    case "$device_name" in
+        '' | localhost | localhost.*)
+            echo "No device name set; LocalSend keeps its random alias."
+            return 0
+            ;;
+    esac
+    version=$(LC_ALL=C timeout 30 flatpak info --system "$app" 2> /dev/null | sed -n 's/^[[:space:]]*Version:[[:space:]]*//p' | head -n 1) || true
+    dir=$home/.var/app/$app/data/$app
+    mkdir -p "$dir" || return 1
+    python3 -I -c '
+import json, sys
+alias, version, path = sys.argv[1:]
+prefs = {"flutter.ls_alias": alias}
+if version:
+    prefs["flutter.ls_whats_new"] = version
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(prefs, f)
+' "$device_name" "$version" "$dir/shared_preferences.json" || return 1
+    chmod 0600 "$dir/shared_preferences.json" || return 1
+    echo "LocalSend alias: ${device_name} (LocalSend ${version:-not installed yet})"
+}
+
+# Only Downloads among the standard folders (Documents, Pictures, ... would
+# suggest a place to keep work, but the home is emptied), and a note in
+# Downloads that says so, in the system language (see goldfish-home-folders;
+# the texts are in config/downloads-note/).
+device_files() {
+    localsend_alias || warn "could not set LocalSend's alias to the device name."
+    /usr/libexec/goldfish/goldfish-home-folders "$home" ||
+        warn "could not set up the standard folders of ${user}."
+}
+install -d -m 0700 "$current" "$current/files" "$current/work"
+as_home "$current/files" device_files
+# Whether files of this session are kept is decided here, because its note says so.
+/usr/libexec/goldfish/goldfish-home-cleanup --new-home "$current" ||
+    warn "could not prepare keeping the files of the next session."
+# redirect_dir: without it, folders of the template could not be renamed.
+mount -t overlay goldfish-home \
+    -o "lowerdir=${lower},upperdir=${current}/files,workdir=${current}/work,redirect_dir=on" "$home"
 
 # 4. Desktop settings that bind only this account: the dconf profile
-#    /etc/dconf/profile/schule adds the database "schule" (no lock screen,
-#    locked settings; from config/dconf/schule.d/) in front of the one all
+#    /etc/dconf/profile/guest adds the database "guest" (no lock screen,
+#    locked settings; from config/dconf/guest.d/) in front of the one all
 #    accounts use. dconf reads /run/dconf/user/<uid> before anything a user
 #    can set (such as DCONF_PROFILE), and /run is root's and new at every
 #    boot, so the account cannot escape it. Other accounts (admin) have no
 #    such file and get the normal profile "user", with GNOME's lock screen.
 install -d -m 0755 /run/dconf /run/dconf/user
-ln -sfn /etc/dconf/profile/schule "/run/dconf/user/${uid}"
-echo "dconf profile for ${user}: /etc/dconf/profile/schule"
+ln -sfn /etc/dconf/profile/guest "/run/dconf/user/${uid}"
+echo "dconf profile for ${user}: /etc/dconf/profile/guest"
 
-# Steps 1 to 4 must succeed, otherwise the account is not logged in. The
-# clean-up below only warns if something goes wrong, so that a small problem
-# does not keep the device from starting.
-warn() { echo "Warning: $*" >&2; }
+# --- What only warns if it goes wrong ----------------------------------------------
+
+# After a sign-out the services whose files are cleaned up below are running.
+# They are asked themselves then; no answer within some seconds is a warning.
+ask() { timeout 20 "$@" > /dev/null; }
+
+# The person signed in to the school server (Meine Dateien) and a teacher
+# permission of the classroom management end with the session.
+if [ "$mode" = sign-out ] && [ -S /run/goldfish-server-session.sock ] && [ -e /run/goldfish/server-session.json ]; then
+    ask python3 -I -c '
+import socket
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(15)
+s.connect("/run/goldfish-server-session.sock")
+s.sendall(b"{\"command\": \"signout\"}\n")
+s.recv(4096)' || warn "could not sign out at the school server."
+    rm -f /run/goldfish/server-session.json
+fi
+
+# USB sticks the account left plugged in and open. A BitLocker stick is
+# locked again, so that the next user is asked for its password.
+if [ "$mode" = sign-out ]; then
+    findmnt --noheadings --raw --output SOURCE,TARGET | while read -r device place; do
+        case "$place" in "/run/media/${user}/"*) ;; *) continue ;; esac
+        echo "Unmounting a drive of ${user}."
+        umount "$(printf '%b' "$place")" || umount --lazy "$(printf '%b' "$place")" || warn "could not unmount a drive."
+        crypt=$(lsblk --noheadings --nodeps --output TYPE "$device" 2> /dev/null || true)
+        if [ "$crypt" = crypt ]; then
+            cryptsetup close "$device" || warn "could not lock an encrypted drive."
+        fi
+    done
+fi
 
 # The profile's database "goldfish-account" (the wallpaper a person signed
 # in to the school server chose, see server/goldfish-server-session) starts
@@ -86,50 +375,72 @@ rm -rf /run/goldfish/dconf
     warn "the empty database goldfish-account could not be made."
 
 # 5. Files of the account outside its home, for example in /var/tmp or a mail
-#    spool (/tmp and /dev/shm are in memory anyway). Directories that are
+#    spool. After a sign-out only where the account can write: /tmp, /var/tmp
+#    and /dev/shm; at boot, when the first two are new, everywhere on the
+#    disk, for what it got by another way. Directories that are
 #    large and never belong to the account are skipped. Only the number of
 #    removed paths is logged: printing each name would let a file name with
 #    a line break forge journal lines, and would slow down the boot when
 #    there are very many files.
-count=$(find /etc /var -xdev \
-    \( -path /var/home -o -path /var/lib/flatpak -o -path /var/lib/containers \
-       -o -path /var/lib/ostree -o -path /var/log/journal \) -prune \
-    -o -uid "$uid" -printf . 2> /dev/null | wc -c) || true
+if [ "$mode" = boot ]; then
+    places=(/etc /var)
+else
+    places=(/tmp /var/tmp /dev/shm)
+fi
+skip=(-path /var/home -o -path "$layers" -o -path /var/lib/flatpak -o -path /var/lib/containers
+    -o -path /var/lib/ostree -o -path /var/log/journal)
+count=$(find "${places[@]}" -xdev \( "${skip[@]}" \) -prune -o -uid "$uid" -printf . 2> /dev/null | wc -c) || true
 if [ "$count" -gt 0 ]; then
     echo "Removing ${count} file(s) and directories of ${user} outside its home."
-    find /etc /var -xdev \
-        \( -path /var/home -o -path /var/lib/flatpak -o -path /var/lib/containers \
-           -o -path /var/lib/ostree -o -path /var/log/journal \) -prune \
+    find "${places[@]}" -xdev \( "${skip[@]}" \) -prune \
         -o -uid "$uid" -prune -exec rm -rf --one-file-system {} + ||
         warn "could not remove all files of ${user} outside its home."
 fi
 # /var/tmp is the only directory on the disk that every account may write
 # to. Programs of the account can also create files there under other user
 # IDs: the extra ID ranges of rootless containers, or the transient ranges
-# that systemd-nsresourced hands out to unprivileged user namespaces. So
-# everything at the top of /var/tmp that belongs neither to root nor to the
-# admin account is removed as well. Nothing that must survive a restart
+# that systemd-nsresourced hands out to unprivileged user namespaces. So at
+# boot everything at the top of /var/tmp that belongs neither to root nor to
+# the admin account is removed as well. Nothing that must survive a restart
 # lives there: root's own entries (for example the private /tmp directories
-# of services that already started in this boot) are kept.
-keep_uids=(-uid 0)
-if admin_uid=$(id -u admin 2> /dev/null); then
-    keep_uids+=(-o -uid "$admin_uid")
+# of services that already started in this boot) are kept. After a sign-out
+# other accounts and services may be at work: only what belongs to those
+# ranges is removed, which start at 524288 (login.defs, systemd's uid ranges).
+if [ "$mode" = boot ]; then
+    foreign=(! -uid 0)
+    if admin_uid=$(id -u admin 2> /dev/null); then
+        foreign+=(! -uid "$admin_uid")
+    fi
+    places=(/var/tmp)
+else
+    foreign=(-uid +524287)
 fi
-count=$(find /var/tmp -xdev -mindepth 1 -maxdepth 1 ! \( "${keep_uids[@]}" \) -printf . | wc -c) || true
+count=$(find "${places[@]}" -xdev -mindepth 1 -maxdepth 1 "${foreign[@]}" -printf . | wc -c) || true
 if [ "$count" -gt 0 ]; then
-    echo "Removing ${count} entries of other user IDs from /var/tmp."
-    find /var/tmp -xdev -mindepth 1 -maxdepth 1 ! \( "${keep_uids[@]}" \) \
-        -exec rm -rf --one-file-system {} + ||
-        warn "could not clean up /var/tmp."
+    echo "Removing ${count} entries of other user IDs from ${places[*]}."
+    find "${places[@]}" -xdev -mindepth 1 -maxdepth 1 "${foreign[@]}" -exec rm -rf --one-file-system {} + ||
+        warn "could not clean up ${places[*]}."
 fi
 
 # 6. Files that belong to root but hold data of the account.
-# Settings GNOME keeps for each account (language, picture, real name).
-rm -f "/var/lib/AccountsService/users/${user}" "/var/lib/AccountsService/icons/${user}"
-# The real name is kept in /etc/passwd; Settings lets the account change it.
-if [ "$(getent passwd "$user" | cut -d: -f5)" != Schule ]; then
-    if usermod --comment Schule "$user"; then
-        echo "Real name of ${user} restored."
+# Settings GNOME keeps for each account (language, picture, real name). A
+# running AccountsService has them in memory and would write them again.
+if [ "$mode" = sign-out ] && [ -e "/var/lib/AccountsService/users/${user}" ]; then
+    account=(busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User${uid}" org.freedesktop.Accounts.User)
+    ask "${account[@]}" SetLanguages as 0 || warn "could not reset the languages of ${user} in AccountsService."
+    for method in SetIconFile SetEmail SetLocation SetPasswordHint SetSession SetSessionType; do
+        ask "${account[@]}" "$method" s "" || warn "could not reset the settings of ${user} in AccountsService (${method})."
+    done
+else
+    rm -f "/var/lib/AccountsService/users/${user}" "/var/lib/AccountsService/icons/${user}"
+fi
+# The name on the screen: "account_name" of desktop.json, otherwise Gast or
+# Guest (goldfish_config.account_name). It is kept in /etc/passwd; Settings
+# lets the account change it.
+shown_name=$(config_value account_name) || { warn "could not read the name of the shared account."; shown_name=Guest; }
+if [ "$(getent passwd "$user" | cut -d: -f5)" != "$shown_name" ]; then
+    if usermod --comment "$shown_name" "$user"; then
+        echo "Real name of ${user} set to ${shown_name}."
     else
         warn "could not restore the real name of ${user}."
     fi
@@ -142,7 +453,7 @@ fi
 # text console and SSH with a password all fail), but unlike "!*" (what
 # systemd-sysusers writes) it does not mark the account as locked.
 # AccountsService reports a field starting with "!" as locked, and the login
-# screen leaves locked accounts out of its list, so "Schule" could not be
+# screen leaves locked accounts out of its list, so the account could not be
 # chosen there after logging out. Clicking it signs in without a password
 # through /etc/security/sepermit.conf (see build/30-system.sh).
 # usermod --password also writes today as the day of the last change; chage
@@ -177,9 +488,13 @@ if [ "$(getent passwd "$user" | cut -d: -f6,7)" != "/var/home/${user}:/bin/bash"
     fi
 fi
 # Colour profiles that a user assigned to a screen or printer in Settings
-# (colord's saved devices and assignments). colord is not running yet (the
-# service starts after this one) and recreates both files; printers register
+# (colord's saved devices and assignments). colord must not be running: at
+# boot it starts after this script, after a sign-out it is stopped and starts
+# again when it is asked. It recreates both files; printers register
 # themselves again.
+if [ "$mode" = sign-out ]; then
+    ask systemctl stop colord.service || warn "could not stop colord."
+fi
 rm -f /var/lib/colord/mapping.db /var/lib/colord/storage.db
 # Crash dumps of the account's programs (memory contents) ...
 rm -f /var/lib/systemd/coredump/core.*."${uid}".*
@@ -191,7 +506,7 @@ rm -f /var/log/journal/*/user-"${uid}".journal /var/log/journal/*/user-"${uid}"@
 # Network connections the account created for itself, for example a Wi-Fi
 # network or a phone's hotspot it joined in GNOME. NetworkManager keeps them
 # in /etc, with the account in the "permissions" list of the [connection]
-# section, written as "user:schule:;" (or "user:schule;" by hand). The polkit
+# section, written as "user:guest:;" (or "user:guest;" by hand). The polkit
 # rule (10-goldfish.rules) lets the account create only such connections, so
 # every connection without it in that list was made by root or the admin and
 # stays: the device's own Wi-Fi (goldfish-wifi) and connections the admin
@@ -220,6 +535,12 @@ removed=0
 for connection in /etc/NetworkManager/system-connections/*; do
     [ -f "$connection" ] || continue
     if connection_belongs_to_user "$connection"; then
+        if [ "$mode" = sign-out ]; then
+            # Also ends the connection if it is in use.
+            ask nmcli --wait 10 connection delete uuid \
+                "$(sed -n 's/^[[:space:]]*uuid[[:space:]]*=[[:space:]]*//p' "$connection" | head -n 1)" ||
+                warn "NetworkManager did not delete a connection."
+        fi
         rm -f "$connection"
         removed=$((removed + 1))
     fi
@@ -227,13 +548,40 @@ done
 echo "Removed ${removed} network connection(s) of ${user}."
 # Wi-Fi or mobile data switched off by a user stays off after a restart
 # unless NetworkManager's state file is removed; without it, all are on.
-rm -f /var/lib/NetworkManager/NetworkManager.state
+if [ "$mode" = sign-out ]; then
+    if systemctl --quiet is-active NetworkManager.service; then
+        { ask nmcli networking on && ask nmcli radio all on; } || warn "could not switch the network on."
+        # A device that a user disconnected connects by itself again.
+        while IFS=: read -r device type; do
+            case "$type" in
+                wifi | ethernet) ask nmcli device set "$device" autoconnect yes || warn "could not set ${device} to connect by itself." ;;
+            esac
+        done < <(timeout 20 nmcli --terse --fields DEVICE,TYPE device)
+    fi
+else
+    rm -f /var/lib/NetworkManager/NetworkManager.state
+fi
 # Bluetooth devices paired by a user (one directory per device address in
 # the adapter's directory), and the adapter's settings: its name (Alias) and
 # whether it is visible to others (Discoverable) can be changed by any
-# account over D-Bus. bluetoothd starts after this service and uses its
-# defaults without the file.
-rm -rf /var/lib/bluetooth/*/[0-9A-F][0-9A-F]:*:* /var/lib/bluetooth/*/cache /var/lib/bluetooth/*/settings
+# account over D-Bus. bluetoothd uses its defaults without the file. It must
+# not be running: at boot it starts after this script, after a sign-out it is
+# restarted if there is something to remove.
+bluetooth=()
+for path in /var/lib/bluetooth/*/[0-9A-F][0-9A-F]:*:* /var/lib/bluetooth/*/cache /var/lib/bluetooth/*/settings; do
+    [ ! -e "$path" ] || bluetooth+=("$path")
+done
+if [ "${#bluetooth[@]}" -gt 0 ]; then
+    running=no
+    if [ "$mode" = sign-out ] && systemctl --quiet is-active bluetooth.service; then
+        running=yes
+        ask systemctl stop bluetooth.service || warn "could not stop bluetoothd."
+    fi
+    rm -rf "${bluetooth[@]}"
+    if [ "$running" = yes ]; then
+        ask systemctl start bluetooth.service || warn "could not start bluetoothd again."
+    fi
+fi
 
 # 8. The power mode (Settings -> Power: balanced, power saver, performance).
 #    The account may switch it (polkit allows the active session), and
@@ -241,82 +589,41 @@ rm -rf /var/lib/bluetooth/*/[0-9A-F][0-9A-F]:*:* /var/lib/bluetooth/*/cache /var
 #    profile in /etc/tuned/active_profile and profile_mode. They are set
 #    back to the image's files (/usr/etc is the image's /etc), or removed if
 #    the image has none. tuned and tuned-ppd start after this service.
-for file in ppd_base_profile active_profile profile_mode; do
-    if [ -e "/usr/etc/tuned/${file}" ]; then
-        cp -a "/usr/etc/tuned/${file}" "/etc/tuned/${file}" || warn "could not restore /etc/tuned/${file}."
-    else
-        rm -f "/etc/tuned/${file}"
-    fi
-done
+#    After a sign-out tuned-ppd itself is asked for the image's mode.
+if [ "$mode" = boot ]; then
+    for file in ppd_base_profile active_profile profile_mode; do
+        if [ -e "/usr/etc/tuned/${file}" ]; then
+            cp -a "/usr/etc/tuned/${file}" "/etc/tuned/${file}" || warn "could not restore /etc/tuned/${file}."
+        else
+            rm -f "/etc/tuned/${file}"
+        fi
+    done
+elif systemctl --quiet is-active tuned-ppd.service; then
+    ask busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles \
+        org.freedesktop.UPower.PowerProfiles ActiveProfile s \
+        "$(sed -n 's/^default=//p' /etc/tuned/ppd.conf)" || warn "could not restore the power mode."
+fi
 
 # 9. Print jobs still waiting in the queue: the next user would see their
 #    titles, and the printer would print them. CUPS keeps a waiting job as
 #    a control file (c<number>) and its document (d<number>-<n>) in
-#    /var/spool/cups, owned by root and the group lp. cupsd starts after
-#    this service.
-count=$(find /var/spool/cups -maxdepth 1 -type f \( -name 'c[0-9]*' -o -name 'd[0-9]*' \) -printf . 2> /dev/null | wc -c) || true
-if [ "$count" -gt 0 ]; then
-    echo "Removing ${count} file(s) of waiting print jobs."
-    find /var/spool/cups -maxdepth 1 -type f \( -name 'c[0-9]*' -o -name 'd[0-9]*' \) -delete ||
-        warn "could not remove the waiting print jobs."
+#    /var/spool/cups, owned by root and the group lp. At boot cupsd starts
+#    after this script; after a sign-out it cancels the account's jobs itself.
+if [ "$mode" = sign-out ] && [ -n "$(find /var/spool/cups -maxdepth 1 -type f -name '[cd][0-9]*' -print -quit 2> /dev/null)" ]; then
+    # "-u" first: cancel applies it only to the options after it.
+    ask cancel -u "$user" -a -x || warn "could not cancel the waiting print jobs."
 fi
-
-# 10. LocalSend shows other devices this device's name (for example r310-01)
-#     instead of a random alias such as "Schöne Erdbeere". The alias is one
-#     of LocalSend's settings: the key "flutter.ls_alias" in
-#     shared_preferences.json in its Flatpak data directory. LocalSend makes
-#     up a random alias only when the key is missing, and fills in the
-#     settings it does not find with its defaults. The file is written here,
-#     at every boot, so that a new device name (Device setup) is used from
-#     the next start on; it cannot be part of the home template.
-#     Any key "flutter.ls_*" tells LocalSend that this is not its first
-#     start, so it would show its "What's new" page; "flutter.ls_whats_new"
-#     with the installed version (what LocalSend itself stores after the
-#     first start) prevents that. Before the apps are installed (the first
-#     boot) the version is unknown and only the alias is written.
-#     The service runs after goldfish-firstboot-setup.service, which sets
-#     the device name at the first boot.
-localsend_alias() {
-    local app=org.localsend.localsend_app device_name version dir
-    # The static host name, as Device setup sets it (comment lines ignored);
-    # the kernel's if the file has none.
-    device_name=$(sed -n '/^[[:space:]]*[^#[:space:]]/{s/[[:space:]]//g;p;q}' /etc/hostname 2> /dev/null || true)
-    [ -n "$device_name" ] || device_name=$(uname -n)
-    case "$device_name" in
-        '' | localhost | localhost.*)
-            echo "No device name set; LocalSend keeps its random alias."
-            return 0
-            ;;
-    esac
-    version=$(LC_ALL=C timeout 30 flatpak info --system "$app" 2> /dev/null | sed -n 's/^[[:space:]]*Version:[[:space:]]*//p' | head -n 1) || true
-    dir=$home/.var/app/$app/data/$app
-    mkdir -p "$dir" && chown -R "${user}:${user}" "$home/.var" || return 1
-    python3 -I -c '
-import json, sys
-alias, version, path = sys.argv[1:]
-prefs = {"flutter.ls_alias": alias}
-if version:
-    prefs["flutter.ls_whats_new"] = version
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(prefs, f)
-' "$device_name" "$version" "$dir/shared_preferences.json" || return 1
-    chown "${user}:${user}" "$dir/shared_preferences.json" &&
-        chmod 0600 "$dir/shared_preferences.json" &&
-        restorecon -R "$home/.var" || return 1
-    echo "LocalSend alias: ${device_name} (LocalSend ${version:-not installed yet})"
-}
-localsend_alias || warn "could not set LocalSend's alias to the device name."
-
-# 11. Only Downloads among the standard folders (Documents, Pictures, ...
-#     would suggest a place to keep work, but the home is emptied at every
-#     boot), and a note in Downloads that says so, in the system language
-#     (see goldfish-home-folders; the texts are in config/downloads-note/).
-if /usr/libexec/goldfish/goldfish-home-folders "$home"; then
-    if ! { chown -R "${user}:${user}" "$home" && restorecon -R "$home"; }; then
-        warn "could not set the owner and label of the standard folders of ${user}."
+if [ "$mode" = boot ]; then
+    count=$(find /var/spool/cups -maxdepth 1 -type f \( -name 'c[0-9]*' -o -name 'd[0-9]*' \) -printf . 2> /dev/null | wc -c) || true
+    if [ "$count" -gt 0 ]; then
+        echo "Removing ${count} file(s) of waiting print jobs."
+        find /var/spool/cups -maxdepth 1 -type f \( -name 'c[0-9]*' -o -name 'd[0-9]*' \) -delete ||
+            warn "could not remove the waiting print jobs."
     fi
-else
-    warn "could not set up the standard folders of ${user}."
 fi
 
+# Old layers are deleted in the background, also while somebody works.
+systemctl restart --no-block goldfish-home-cleanup.service || warn "could not start the deletion of old homes."
+
+rm -f "$locked"
 echo "Done."

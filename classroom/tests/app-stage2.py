@@ -8,7 +8,7 @@ Goes through stage 2 step by step and prints after each step
     blocked   the room's switches Internet and Laufwerke are on
     rejoined  the device's service was restarted without the block (as
               after a restart of the device): the app has blocked it again
-    sign      schule raised the sign "Frage"
+    sign      guest raised the sign "Frage"
     cleared   the app removed the sign and switched both switches off;
               then "Alle ausschalten", confirmed
 
@@ -34,8 +34,10 @@ loader.exec_module(app)
 
 new_subprocess = Gio.Subprocess.new
 Gio.Subprocess.new = lambda argv, flags: new_subprocess([a for a in argv if a != "pkexec"], flags)
+# This device is a pupil device: the school key opens with the admin password.
+app.ClassroomWindow.ask_password = lambda window, message="": window.start_link(os.environ["ADMIN_PASSWORD"])
 STATE = os.environ["GOLDFISH_CLASSROOM_TEST_STATE"]
-SCHULE = ["runuser", "-u", "schule", "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"]
+SCHULE = ["runuser", "-u", "guest", "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"]
 BUS = ["io.github.wi_wissen.GoldfishOS.Classroom", "/io/github/wi_wissen/GoldfishOS/Classroom",
        "io.github.wi_wissen.GoldfishOS.Classroom1"]
 

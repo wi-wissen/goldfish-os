@@ -10,12 +10,14 @@ var GoldfishCore = (function () {
   var VERSION = 1;
   var TOPICS = ["device", "network", "admin", "apps", "desktop", "rooms", "netdrives", "classroom", "server"];
   var EXAMPLE_ADMIN_PASSWORD = "change-me";
+  var ADMIN_PASSWORD_MIN = 12;
   var EXAMPLE_SCHOOL_KEY = "generate-me";
   var ROLES = ["teacher", "pupil"];
   var LOGINS = ["automatic", "screen"];
   var UPDATE_CHANNELS = ["stable", "testing"];
   var UPDATE_VERSION = /^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$/;
   var LAYOUTS = ["taskbar", "dock"];
+  var ACCOUNT_NAME = /^[^\s:,&\x00-\x1f\x7f-\x9f](?:[^:,&\x00-\x1f\x7f-\x9f]{0,38}[^\s:,&\x00-\x1f\x7f-\x9f])?$/u;
   var STYLES = ["light", "dark"];
   var ACCENTS = ["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"];
   var WALLPAPER_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -467,8 +469,31 @@ var GoldfishCore = (function () {
     }
   };
 
+  // "keep_files" of device.json and desktop.json; choices of "keep".
+  var KEEP_LIMITS = [["session_mb", 500, 1, 100000], ["days", 14, 1, 365], ["disk_percent", 10, 1, 50]];
+  function checkKeepFiles(c, obj, choices) {
+    if (!obj.has("keep_files") || !c.isType(["keep_files"], obj.get("keep_files"), "dict")) return;
+    var keep = obj.get("keep_files");
+    c.keys(["keep_files"], keep, ["keep"].concat(KEEP_LIMITS.map(function (l) { return l[0]; })), ["keep"]);
+    var choice = c.text(["keep_files"], keep, "keep");
+    if (choice !== null && choices.indexOf(choice) < 0) {
+      var names = choices.map(function (n) { return '"' + n + '"'; }), last = names.pop();
+      c.add(["keep_files", "keep"], '"keep" is ' + names.join(", ") + " or " + last + ', not "' + choice + '".',
+        '"keep" ist ' + names.join(", ") + " oder " + last + ', nicht "' + choice + '".');
+    }
+    KEEP_LIMITS.forEach(function (l) {
+      if (keep.has(l[0]) && c.isType(["keep_files", l[0]], keep.get(l[0]), "float")) {
+        var v = num(keep.get(l[0]));
+        if (!(v >= l[2] && v <= l[3]) || v !== Math.floor(v)) {
+          c.add(["keep_files", l[0]], '"' + l[0] + '" is a whole number from ' + l[2] + " to " + l[3] + ".",
+            '"' + l[0] + '" ist eine ganze Zahl von ' + l[2] + " bis " + l[3] + ".");
+        }
+      }
+    });
+  }
+
   function checkDevice(c, obj) {
-    c.keys([], obj, ["version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"], ["room", "number"]);
+    c.keys([], obj, ["version", "room", "number", "role", "login", "daily_restart", "keep_files", "cache", "server", "updates"], ["room", "number"]);
     ["cache", "server"].forEach(function (key) {
       if (obj.has(key)) c.isType([key], obj.get(key), "bool");
     });
@@ -487,6 +512,7 @@ var GoldfishCore = (function () {
       c.add(["daily_restart"], '"daily_restart" is "school", "on" or "off", not "' + daily + '".',
         '"daily_restart" ist "school", "on" oder "off", nicht "' + daily + '".');
     }
+    checkKeepFiles(c, obj, ["school", "on", "off"]);
     var updates = c.text([], obj, "updates");
     if (updates !== null && UPDATE_CHANNELS.indexOf(updates) < 0 && !matches(UPDATE_VERSION, updates)) {
       c.add(["updates"], '"updates" is "stable", "testing" or a version such as 2026.12.20.1, not "' + updates + '".',
@@ -525,11 +551,25 @@ var GoldfishCore = (function () {
   }
 
   function checkAdmin(c, obj) {
-    c.keys([], obj, ["version", "password"], ["password"]);
-    var password = c.text([], obj, "password");
-    if (password === EXAMPLE_ADMIN_PASSWORD) {
-      c.add(["password"], '"password" is still the example value "change-me".',
-        '"password" ist noch der Beispielwert "change-me".');
+    // The admin password and the main password; a stick may hold only one of them.
+    var names = ["password", "root_password"];
+    c.keys([], obj, ["version"].concat(names));
+    var values = names.map(function (key) { return c.text([], obj, key); });
+    if (!obj.has("password") && !obj.has("root_password")) {
+      c.add([], '"password" is missing.', '"password" fehlt.');
+    }
+    names.forEach(function (key, index) {
+      if (values[index] === EXAMPLE_ADMIN_PASSWORD) {
+        c.add([key], '"' + key + '" is still the example value "change-me".',
+          '"' + key + '" ist noch der Beispielwert "change-me".');
+      } else if (values[index] !== null && codePoints(values[index]) < ADMIN_PASSWORD_MIN) {
+        c.add([key], '"' + key + '" needs at least ' + ADMIN_PASSWORD_MIN + " characters.",
+          '"' + key + '" braucht mindestens ' + ADMIN_PASSWORD_MIN + " Zeichen.");
+      }
+    });
+    if (values[0] !== null && values[0] !== EXAMPLE_ADMIN_PASSWORD && values[0] === values[1]) {
+      c.add(["root_password"], '"root_password" is the same as "password".',
+        '"root_password" ist dasselbe wie "password".');
     }
   }
 
@@ -749,7 +789,7 @@ var GoldfishCore = (function () {
   }
 
   function checkDesktop(c, obj) {
-    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"]);
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "keep_files", "account_name"]);
     if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
       obj.get("bookmarks").forEach(function (mark, index) {
         var path = ["bookmarks", index];
@@ -790,6 +830,12 @@ var GoldfishCore = (function () {
       c.add(["daily_restart"], '"daily_restart" is "on" or "off", not "' + daily + '".',
         '"daily_restart" ist "on" oder "off", nicht "' + daily + '".');
     }
+    checkKeepFiles(c, obj, ["on", "off"]);
+    var shown = c.text([], obj, "account_name");
+    if (shown !== null && !ACCOUNT_NAME.test(shown)) {
+      c.add(["account_name"], '"account_name" is a name of 1 to 40 characters without : , & and without spaces at the start or end.',
+        '"account_name" ist ein Name aus 1 bis 40 Zeichen ohne : , & und ohne Leerzeichen am Anfang oder Ende.');
+    }
     if (obj.has("appearance") && c.isType(["appearance"], obj.get("appearance"), "dict")) {
       var look = obj.get("appearance");
       c.keys(["appearance"], look, ["style", "accent", "wallpaper"]);
@@ -813,7 +859,8 @@ var GoldfishCore = (function () {
   }
 
   function checkRooms(c, obj) {
-    c.keys([], obj, ["version", "rooms", "printers", "default_printers"]);
+    c.keys([], obj, ["version", "rooms", "printers", "default_printers", "only_released_printers"]);
+    if (obj.has("only_released_printers")) c.isType(["only_released_printers"], obj.get("only_released_printers"), "bool");
     var names = [];
     if (obj.has("printers") && c.isType(["printers"], obj.get("printers"), "list")) {
       obj.get("printers").forEach(function (printer, index) {
@@ -1105,11 +1152,13 @@ var GoldfishCore = (function () {
     entries.forEach(function (e) { m.set(e[0], e[1]); });
   }
 
-  function newModel(topic) {
+  // LANG ("en" or "de"): the language of the page, for the name of the shared account.
+  function newModel(topic, lang) {
     var m = new Map([["version", VERSION]]);
     if (topic === "device") { m.set("room", ""); m.set("number", ""); }
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
-    if (topic === "admin") m.set("password", "");
+    if (topic === "admin") { m.set("password", ""); m.set("root_password", ""); }
+    if (topic === "desktop") m.set("account_name", lang === "de" ? "Schule" : "School");
     if (topic === "classroom") m.set("private_key", "");
     if (topic === "server") m.set("key", "");
     if (topic === "netdrives") m.set("services", [newService()]);

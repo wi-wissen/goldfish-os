@@ -2,7 +2,7 @@
 # in front of zot (the system image) and as a proxy_cache of Flathub and
 # FlatPark (server/cache/nginx.conf). Started and stopped by
 # goldfish-server.service, never enabled: its image is pulled when the role
-# is switched on. @IMAGE@ is set from server/containers.lock by
+# is switched on. @IMAGE@ is set from the image's containers.lock by
 # server/install.sh. The master process reads the key (root's, mounted
 # read-only); the workers run as the image's user nginx.
 [Unit]
@@ -26,11 +26,19 @@ Volume=/var/cache/goldfish-server/apps:/var/cache/nginx/apps:Z
 Volume=/var/cache/goldfish-server/extra-data:/var/cache/nginx/extra-data:ro,z
 # The tablets' apps, written by goldfish-server too.
 Volume=/var/cache/goldfish-server/android:/var/cache/nginx/android:ro,z
+# The root file system is read-only, /tmp in memory. The capabilities: giving
+# the workers their account and their folders, and ending them.
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+AddCapability=CAP_CHOWN CAP_DAC_OVERRIDE CAP_KILL CAP_SETGID CAP_SETUID
 
 [Service]
 # PartOf= passes a restart of goldfish-server.service on to this unit,
 # also when the role was just switched off.
 ExecCondition=/usr/libexec/goldfish-server/goldfish-server --has-role cache
 TimeoutStartSec=900
+# The version before a system update leaves the disk.
+ExecStartPost=-/usr/libexec/goldfish-server/goldfish-old-containers
 Restart=on-failure
 RestartSec=30

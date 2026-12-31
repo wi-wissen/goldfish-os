@@ -465,7 +465,7 @@ class CacheTest(Checks):
         with mock.patch.object(ga, "APK_MAX", 2 ** 20):
             self.assertEqual(self.get(self.fixed)[0], 502)
         self.later(gac.PAUSE)
-        with mock.patch.object(gc, "make_room", lambda size, log: False):
+        with mock.patch.object(gc, "max_size_gib", lambda: 0):
             self.assertEqual(self.get(self.fixed)[0], 502)
         self.assertIsNone(gac.small_part(f"bytes=0-{gac.PART_MAX}"))
         self.assertIsNone(gac.small_part("bytes=5-1"))
@@ -503,12 +503,24 @@ class CacheTest(Checks):
         self.assertEqual(names(), {gac.id_of(self.fixed)})
         self.assertEqual(self.get(self.fixed)[0], 200)
 
+    def apps(self):
+        return [n for n in os.listdir(self.dir + "/android") if not n.endswith(".json")]
+
     def test_make_room(self):
         self.web.files["/p/app.apk?key=geheim"] = apk()
         self.get(self.fixed)
         with mock.patch.object(gc, "max_size_gib", lambda: 0):
-            gc.make_room(1, self.log.append)
-        self.assertEqual([n for n in os.listdir(self.dir + "/android") if not n.endswith(".json")], [])
+            with self.assertRaises(ValueError):                   # nothing goes for what does not fit
+                with gc.reserved_room(1):
+                    pass
+        self.assertEqual(len(self.apps()), 1)
+        small = apk()
+        self.web.files["/p/second.apk"] = small
+        self.lists["addresses"].append(second := self.fixed.split("/p/")[0] + "/p/second.apk")
+        self.store.forget()
+        with mock.patch.object(gc, "max_size_gib", lambda: (len(small) + 2 ** 20) / 2 ** 30):
+            self.assertEqual(self.get(second)[0], 200)            # the older one made room for it
+        self.assertEqual([n.split(".")[0] for n in self.apps()], [gac.id_of(second)])
         self.assertTrue(os.path.isdir(self.dir + "/android"))
         self.assertEqual(self.get(self.fixed)[0], 200)            # loaded again
 

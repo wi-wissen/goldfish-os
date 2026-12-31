@@ -3,7 +3,7 @@
 # only; nginx (goldfish-cache-nginx) serves it on port 47111 with TLS.
 # Started and stopped by goldfish-server.service, never enabled: its image
 # is pulled when the role is switched on. @IMAGE@ is set from
-# server/containers.lock by server/install.sh.
+# the image's containers.lock by server/install.sh.
 [Unit]
 Description=Goldfish OS cache: system image (zot)
 PartOf=goldfish-server.service
@@ -17,6 +17,7 @@ Pull=missing
 Network=host
 Volume=/var/lib/goldfish-server/cache/zot.json:/etc/zot/config.json:ro,Z
 Volume=/var/cache/goldfish-server/image:/var/lib/registry:Z
+ReadOnly=true
 NoNewPrivileges=true
 DropCapability=all
 
@@ -25,5 +26,7 @@ DropCapability=all
 # also when the role was just switched off.
 ExecCondition=/usr/libexec/goldfish-server/goldfish-server --has-role cache
 TimeoutStartSec=900
+# The version before a system update leaves the disk.
+ExecStartPost=-/usr/libexec/goldfish-server/goldfish-old-containers
 Restart=on-failure
 RestartSec=30

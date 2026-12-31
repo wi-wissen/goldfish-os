@@ -78,7 +78,7 @@ programs run. Property WebfilterOn. A restarted daemon goes on with it.
 D-Bus (read by the extension, see io.github.wi_wissen.GoldfishOS.Classroom.conf):
     properties InternetBlocked (b), DrivesLocked (b), LocalSendBlocked (b),
     StorageBlocked (b), MediaBlocked (b), WebfilterOn (b), Sign (s)
-    method SetSign(s): only the shared account schule, only while a
+    method SetSign(s): only the shared account guest, only while a
     controlling device is connected; "" takes the sign back.
     property User (s), method SetUser(s): who is signed in to "Meine
     Dateien" (netdrives tells it; only the shared account may), shown on the

@@ -1,4 +1,4 @@
-# Settings the shared account schule cannot change, one key per line (see
+# Settings the shared account guest cannot change, one key per line (see
 # local.d/00-goldfish-desktop). The admin account can change them all.
 
 # Taskbar and start menu stay on.
@@ -15,6 +15,9 @@
 # No lock screen.
 /org/gnome/desktop/screensaver/lock-enabled
 /org/gnome/desktop/lockdown/disable-lock-screen
+
+# No switching to another account without signing out.
+/org/gnome/desktop/lockdown/disable-user-switching
 
 # One workspace.
 /org/gnome/desktop/wm/preferences/num-workspaces

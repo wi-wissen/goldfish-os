@@ -73,6 +73,9 @@ source "$(dirname "$0")/no-desktop.sh"
 
 admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${admin_password}"
+# r12-01's main password: the devices get only the admin password, which is both
+# until server-s2-test.sh changes them.
+main_password=$admin_password
 pairing_key=$(openssl rand -base64 32)
 echo "::add-mask::${pairing_key}"
 
@@ -110,6 +113,10 @@ wait_for_ssh() {
     while [ $SECONDS -lt $deadline ]; do
         if vm_ssh "$1" true 2> /dev/null; then
             log "$1 VM is up"
+            # admin's user manager stays between the test's many short sessions: it
+            # ends with the last one (logind.conf.d/50-goldfish-guest.conf), and a
+            # session that starts in the same moment would end with it.
+            vm_root "$1" "loginctl enable-linger admin" > /dev/null 2>&1 || true
             return 0
         fi
         sleep 5
@@ -117,23 +124,23 @@ wait_for_ssh() {
     tail -n 50 "$artifacts/serial-$1.log" || true
     fail "the $1 VM did not come up over SSH within 10 minutes"
 }
-# Waits for schule's graphical session on a VM. An ordering cycle of the units
+# Waits for guest's graphical session on a VM. An ordering cycle of the units
 # fails at once (check_ordering_cycle); a timeout saves the state of the VM
 # and names the cause as far as the journal shows it (no_desktop_report).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     check_ordering_cycle "$1" vm_root "$1"
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u guest -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
     screenshot "$1" "no-desktop-$1.png" || true
-    fail "schule did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
+    fail "guest did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
@@ -141,7 +148,7 @@ screenshot() { # VM FILE
     sudo chown "$(id -u):$(id -g)" "$artifacts/$2"
     log "screenshot $2"
 }
-# gui VM UNIT COMMAND: runs COMMAND as root on schule's screen.
+# gui VM UNIT COMMAND: runs COMMAND as root on guest's screen.
 gui() {
     vm_root "$1" "loginctl enable-linger root && systemctl start user@0.service" > /dev/null 2>&1 || true
     vm_root "$1" "systemd-run --quiet --user --machine=root@.host --unit=$2 --setenv=WAYLAND_DISPLAY=/run/user/1000/wayland-0 $3"
@@ -175,6 +182,8 @@ unpair_device() {
 finish() {
     for vm in server device second fresh; do
         vm_root "$vm" "journalctl --no-pager -o short-monotonic -u 'goldfish-*' -u avahi-daemon" > "$artifacts/journal-$vm.log" 2>&1 || true
+        # Why a connection of the test ended: sign-ins, sign-outs, the network.
+        vm_root "$vm" "journalctl -b --no-pager -o short-monotonic -u systemd-logind -u 'user@*' -u 'user-runtime-dir@*' -u sshd -u NetworkManager | tail -n 600; uptime" > "$artifacts/journal-sessions-$vm.log" 2>&1 || true
         vm_root "$vm" "cat /var/lib/goldfish-server/devices.json 2> /dev/null | jq 'map_values(del(.token_sha256))'" > "$artifacts/devices-$vm.json" 2>&1 || true
     done
     # shellcheck disable=SC2024 # sudo reads the root-owned log; the copy is the runner's
@@ -282,6 +291,9 @@ ExecStart=
 ExecStart=/usr/bin/echo 'VM test: no system image download, the VM keeps the image under test'
 "
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
+    # sudo for admin, for the test only: on a device admin has no root rights.
+    put_file "$deploy/etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish
     sudo losetup --detach "$loop"
@@ -377,8 +389,8 @@ read -r slot_left slot_right <<< "$(python3 "$tools/image-tool.py" taskbar-icons
 icon_box() { python3 "$tools/image-tool.py" icon-box "$artifacts/$1" "$slot_left" "$slot_right" || echo none; }
 read -r -a idle <<< "$(icon_box taskbar-files-idle.png)"
 pointer click $(((slot_left + slot_right) / 2)) 1056
-for _ in $(seq 20); do vm_ssh server "pgrep -u schule -x nautilus > /dev/null" && break; sleep 1; done
-vm_ssh server "pgrep -u schule -x nautilus > /dev/null" || fail "the click on the second taskbar icon did not start Files (taskbar-files-idle.png)"
+for _ in $(seq 20); do vm_ssh server "pgrep -u guest -x nautilus > /dev/null" && break; sleep 1; done
+vm_ssh server "pgrep -u guest -x nautilus > /dev/null" || fail "the click on the second taskbar icon did not start Files (taskbar-files-idle.png)"
 pointer move 960 400
 sleep 6
 screenshot server taskbar-files-focused.png
@@ -389,7 +401,7 @@ sleep 10
 screenshot server taskbar-files-running.png
 read -r -a running <<< "$(icon_box taskbar-files-running.png)"
 gui_stop server goldfish-test-taskbar
-vm_root server "pkill -u schule -x nautilus" || true
+vm_root server "pkill -u guest -x nautilus" || true
 sleep 3
 {
     echo "state: left top right bottom, brightness beside the icon, lit pixels in the dot rows"
@@ -513,12 +525,12 @@ entry=$(jq -c '.[] | select(.name == "r12-01")' <<< "$found" | head -n 1)
 address=$(jq -r .connect <<< "$entry")
 printf '%s\n%s\n' "$admin_password" "wrong-$admin_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server $(printf '%q' "$address") ${server_fp}" > "$artifacts/6-wrong-password.txt" 2>&1 &&
-    fail "a wrong admin password paired (6-wrong-password.txt)"
-grep -q "Falsches Admin-Passwort\|Wrong admin password" "$artifacts/6-wrong-password.txt" || fail "no message for the wrong admin password (6-wrong-password.txt)"
-[ -z "$(pairing)" ] || fail "a wrong admin password paired"
-printf '%s\n%s\n' "$admin_password" "$admin_password" |
+    fail "a wrong main password paired (6-wrong-password.txt)"
+grep -q "Falsches Hauptpasswort\|Wrong main password" "$artifacts/6-wrong-password.txt" || fail "no message for the wrong main password (6-wrong-password.txt)"
+[ -z "$(pairing)" ] || fail "a wrong main password paired"
+printf '%s\n%s\n' "$admin_password" "$main_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server $(printf '%q' "$address") ${server_fp}" > "$artifacts/6-pair.txt" 2>&1 ||
-    fail "pairing with the admin password failed (6-pair.txt)"
+    fail "pairing with the main password failed (6-pair.txt)"
 jq -e '.name == "r12-01" and .by == "password" and .fingerprint == "'"$server_fp"'"' <<< "$(pairing)" > /dev/null ||
     fail "the device is not paired with r12-01 by the admin password (6-pair.txt)"
 vm_root device "/usr/libexec/goldfish-server/goldfish-server-client report" >> "$artifacts/6-pair.txt" 2>&1 || fail "the report after pairing failed (6-pair.txt)"
@@ -661,6 +673,6 @@ fi
 # A check that is skipped without a word must not look like success: some
 # stages do more or less depending on what ran before them. Whoever adds or
 # removes a check changes the number here.
-declare -A checks=([all]=71 [accounts]=44 [channel]=15 [s5]=12 [look]=19 [s7]=8)
+declare -A checks=([all]=74 [accounts]=47 [channel]=15 [s5]=12 [look]=19 [s7]=8)
 [ "$passes" = "${checks[$stages]}" ] || fail "${passes} checks passed in the part \"${stages}\", expected ${checks[$stages]}"
 echo "All school server checks passed (${passes} PASS)."

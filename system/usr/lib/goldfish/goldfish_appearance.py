@@ -1,6 +1,6 @@
 """Darstellung: the appearance of a signed-in person (docs/SPEC.md,
 "Appearance of a signed-in person"). Used by Meine Dateien
-(netdrives/goldfish-netdrives) in the session of the shared account schule.
+(netdrives/goldfish-netdrives) in the session of the shared account guest.
 
 Exactly these values and nothing else (FIELDS; clean() is the one check of
 them, for the file and for every other caller):
@@ -14,14 +14,14 @@ them, for the file and for every other caller):
 They are kept in one place for everyone: the file .goldfish.json in the
 root of the person's own network drive (FILE_NAME; the drive "Persönlicher Ordner" of
 the school server, or the drive marked "personal" in netdrives.json). Meine
-Dateien reads it through the mounted drive as schule, and writes it back
+Dateien reads it through the mounted drive as guest, and writes it back
 there; the file is the person's, so it is hostile input (parse()). A key
 that is missing or not valid is the device's default.
 
 While a person is signed in, these values are theirs wherever they are
 changed: in the window "Darstellung", or in GNOME Settings for style,
 accent colour and the pointer speeds (Appearance gives the wallpaper no
-choice: schule cannot change it, config/dconf/schule.d/locks/).
+choice: guest cannot change it, config/dconf/guest.d/locks/).
 AccountAppearance applies style, accent colour and speeds in the session's
 own settings (the dconf user database, which the reset at boot deletes),
 notices every change of them and stores it; the wallpaper is applied by

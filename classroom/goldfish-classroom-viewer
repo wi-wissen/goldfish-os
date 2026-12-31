@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Shows the teacher's screen on a pupil device ("Bildschirm zeigen").
-Started by goldfish-classroomd (root) as the shared account schule in
-schule's session, with the connection to the teacher PC as an open file
+Started by goldfish-classroomd (root) as the shared account guest in
+guest's session, with the connection to the teacher PC as an open file
 descriptor (its number in GOLDFISH_CLASSROOM_FD; bytes that already came in
 GOLDFISH_CLASSROOM_REST, hex): RFB with the teacher PC as the server
 (goldfish_rfb.py, goldfish_classroom_show.py). It only shows: it sends no

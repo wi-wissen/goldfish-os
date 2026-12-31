@@ -10,7 +10,7 @@ import os
 import re
 import socket
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 
 ICON_NAME = "goldfish-os"
 SCHOOL_ENV = "/usr/share/goldfish/school.env"
@@ -283,6 +283,48 @@ def apps_update_failure_text():
                      "Eine App konnte nicht aktualisiert werden. Das Update wird automatisch wiederholt."))
 
 
+# What the containers library says about an image without a valid signature
+# (build/image-signing.py).
+SIGNATURE_ERROR = re.compile(r"signature was required|signature verification failed|is not accepted|rejected by policy")
+
+
+# goldfish-update's own words about a version it refused.
+VERSION_ERROR = re.compile(r"The image source offers version (\S+?),? (?:which is older than (\S+?)|under the name (\S+?))\. ")
+
+
+def update_error(text):
+    """The error of an update check as Device Info shows it."""
+    match = VERSION_ERROR.search(text or "")
+    if match and match.group(2):
+        return tr("The image source offers the older version {}. It was not installed; this device keeps its version.",
+                  "Die Quelle des Systems bietet die ältere Version {} an. Sie wurde nicht installiert, "
+                  "dieses Gerät behält seine Version.").format(match.group(1))
+    if match:
+        return tr("The image source offers version {} instead of {}. It was not installed.",
+                  "Die Quelle des Systems bietet Version {} statt {} an. Sie wurde nicht installiert."
+                  ).format(match.group(1), match.group(3))
+    if SIGNATURE_ERROR.search(text or ""):
+        return tr("The image has no valid signature and was not installed. This device keeps its version.",
+                  "Das Image hat keine gültige Signatur und wurde nicht installiert. Dieses Gerät behält seine Version.")
+    return text
+
+
+# From this age on Device Info warns that the system is old.
+OLD_SYSTEM_DAYS = 60
+
+
+def system_age_days(build_date, now=None):
+    """How many days ago the running image was built; None if unknown (a
+    local build) or in the future (a wrong clock)."""
+    try:
+        built = datetime.fromisoformat(build_date.replace("Z", "+00:00"))
+        now = now or datetime.now(timezone.utc)
+        days = (now - built).days
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return days if days >= 0 else None
+
+
 def device_info():
     """Everything Device Info shows, as a dict (also printed by --json)."""
     os_release = read_env_file("/usr/lib/os-release")
@@ -311,13 +353,14 @@ def device_info():
         "image": state.get("image") or school.get("IMAGE", "") + ":latest",
         "last_check": state.get("last_check", ""),
         "last_check_result": state.get("result", ""),
-        "last_check_error": state.get("error", ""),
+        "last_check_error": update_error(state.get("error", "")),
         "update_staged": bool(state.get("update_staged", False)),
         "staged_version": state.get("staged_version", ""),
         # A newer image exists but is not downloaded yet (found by the check
         # after boot; the download follows after a random delay).
         "update_available": available,
         "available_version": available_version,
+        "age_days": system_age_days(os_release.get("GOLDFISH_BUILD_DATE", "")),
     }
 
 

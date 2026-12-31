@@ -1,0 +1,26 @@
+# Resets the shared account when it signs out (see goldfish-reset-home). The
+# device does not restart for it.
+#
+# The unit runs from the account's sign-in to its sign-out: the runtime
+# directory of user ID 1000, which systemd-logind sets up before the first
+# session and removes after the last one, requires it
+# (user-runtime-dir@1000.service.d/50-goldfish.conf), and it stops when
+# nothing requires it any more. By then the session, the account's user
+# manager and their processes have ended.
+#
+# A failed reset leaves the account locked until the next start: the login
+# screen refuses it (build/login-lock.sh), and this unit does not start.
+# Other accounts can sign in.
+[Unit]
+Description=Reset the shared account when it signs out
+StopWhenUnneeded=yes
+# At shutdown the session ends before the home is unmounted.
+After=goldfish-reset-home.service var-home-guest.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/goldfish/goldfish-reset-home sign-in
+ExecStop=/usr/libexec/goldfish/goldfish-reset-home sign-out
+# A slow USB stick may still have to write.
+TimeoutStopSec=5min

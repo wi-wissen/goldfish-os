@@ -2,7 +2,7 @@
 # Removes the wallpapers of GNOME and Fedora: Settings -> Appearance would
 # offer them (it lists the pictures named in
 # /usr/share/gnome-background-properties/*.xml), but the shared account
-# cannot set a wallpaper there (locked, config/dconf/schule.d/locks/), and
+# cannot set a wallpaper there (locked, config/dconf/guest.d/locks/), and
 # the only choice a person has is the school's selection in "Darstellung"
 # (build/install-wallpapers.py). The packages that own these lists are
 # removed as a whole; nothing else may depend on them ("rpm -e --test"),

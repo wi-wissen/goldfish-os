@@ -4,7 +4,7 @@ downloads it immediately, instead of waiting for the next regular check.
 
 It starts goldfish-update.service, the same service the timer starts, and
 shows the result. The device does not restart; the new version becomes active
-at the next restart. A polkit rule (10-goldfish.rules) lets members of wheel
+at the next restart. A polkit rule (10-goldfish.rules) lets the account admin
 start the service without a password.
 """
 

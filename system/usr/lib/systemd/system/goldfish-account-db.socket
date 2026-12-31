@@ -1,5 +1,5 @@
 # The wallpaper and layout chosen in "Darstellung" by the person signed in to Meine
-# Dateien, which the shared account schule cannot set itself
+# Dateien, which the shared account guest cannot set itself
 # (system/usr/libexec/goldfish/goldfish-account-db).
 [Unit]
 Description=Goldfish OS: wallpaper and layout of the signed-in person
@@ -7,7 +7,7 @@ Description=Goldfish OS: wallpaper and layout of the signed-in person
 [Socket]
 ListenStream=/run/goldfish-account-db.sock
 SocketUser=root
-SocketGroup=schule
+SocketGroup=guest
 SocketMode=0660
 Accept=yes
 

@@ -1,0 +1,19 @@
+# Renames the shared account of an already installed device to "guest" (see
+# goldfish-rename-account). Must run before systemd-sysusers, which makes the
+# account "guest" where it is missing. Like systemd-sysusers it runs early in
+# the boot, once the file systems are writable.
+[Unit]
+Description=Give the shared account its current name
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=systemd-remount-fs.service
+Before=systemd-sysusers.service sysinit.target shutdown.target
+ConditionPathIsReadWrite=/etc
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/goldfish/goldfish-rename-account
+
+[Install]
+WantedBy=sysinit.target

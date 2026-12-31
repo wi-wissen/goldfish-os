@@ -9,22 +9,15 @@
 
 # The same Fedora release as the image: build-stick.sh stops if this tag
 # differs from the release in the Containerfile in the repository root.
-# Pinned by digest, so that a stick built twice from the same commit starts
-# from the same base (the packages from packages.list still come from
-# Fedora's repositories as they are on the day of the build). To move to Fedora's newest
-# build of the release, replace the digest with the output of
-#   skopeo inspect --format '{{.Digest}}' docker://quay.io/fedora/fedora:45
-# (Dependabot's "docker" ecosystem could do this; it is not configured,
-# because a change to .github/dependabot.yml starts a full image build.)
-# Fedora removes old builds from quay.io within about a day (the previous
-# pin, set on 12 December 2026, was gone on 13 December). If the pinned
-# digest no longer exists, build-stick.sh builds from the tag as it is that
-# day and warns, so that a release does not fail for this.
-FROM quay.io/fedora/fedora:45@sha256:9e74c1bcea5afb52fea10ec755be5bb08454d4bcd8df496df82789d59129d725
+# Not pinned to one build: like the image itself, every build of the stick takes
+# Fedora's newest one of this release. Moving to another release of Fedora is
+# a commit by a person.
+FROM quay.io/fedora/fedora:45
 
 # The packages of the live system, one per line, with comments.
 COPY installer/packages.list /tmp/packages.list
-RUN grep -v -E '^\s*(#|$)' /tmp/packages.list | xargs dnf -y install --setopt=install_weak_deps=False && \
+RUN dnf -y upgrade --setopt=install_weak_deps=False && \
+    grep -v -E '^\s*(#|$)' /tmp/packages.list | xargs dnf -y install --setopt=install_weak_deps=False && \
     dnf clean all && \
     rm -rf /tmp/packages.list /var/cache/dnf /var/lib/dnf/repos /boot/*
 
@@ -39,6 +32,14 @@ COPY system/usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish-installer/gold
 # required-hosts.json, comes from the image, see below), so that the
 # installer reports a blocked host with the same words as the device.
 COPY system/usr/lib/goldfish/goldfish_hosts.py /usr/lib/goldfish-installer/goldfish_hosts.py
+# The rules for the image's signature, as on the device: the image from the
+# registry only with a signature by one of the keys in config/signing/. The
+# image on the stick is a local file.
+COPY config/school.env /tmp/image-signing/config/school.env
+COPY config/signing/ /tmp/image-signing/config/signing/
+COPY build/image-signing.py /tmp/image-signing/build/image-signing.py
+RUN python3 /tmp/image-signing/build/image-signing.py install --installer && rm -r /tmp/image-signing
+COPY --chmod=0755 system/usr/libexec/goldfish/goldfish-image-signature /usr/libexec/goldfish-installer/goldfish-image-signature
 # Settings of the Goldfish OS image that "bootc install" reads from the system
 # it runs on (ostree/prepare-root.conf, bootc/install/), and the image's
 # required-hosts.json, app-titles.json and flatpaks.list (/usr/share/goldfish/), taken from the image

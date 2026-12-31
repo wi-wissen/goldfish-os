@@ -4,8 +4,8 @@
 # resolved once, then each TAG gets exactly that digest (skopeo copy
 # --preserve-digests of IMAGE@DIGEST; within one repository only the
 # manifest is written, the layers are already there). Every tag is checked
-# afterwards. The build makes no signatures or attestations, so there is
-# nothing else to carry along.
+# afterwards. The signature (.github/sign-image.sh) is stored under the digest,
+# so it holds for the new tags too and needs no copying.
 #
 #   promote-image.sh [--expect-version VERSION] IMAGE:SOURCE TAG...
 #

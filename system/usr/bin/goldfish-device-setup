@@ -2,13 +2,16 @@
 """Device setup: shows the configuration package this device uses
 (/etc/goldfish/config/, see goldfish_config.py), one page per topic, and
 changes it. In the admin account it opens at once; in any other account
-(the shared account schule) it first asks for the admin password (pkexec
-goldfish-apply-setup --authorize; 09-goldfish-device-setup.rules) and shows
-nothing before. It reads only world-readable files: no Wi-Fi password, no
+(the shared account guest) it first asks for the admin password (pkexec
+goldfish-apply-lessons --authorize; 09-goldfish-device-setup.rules), or for
+the main password (root), and shows nothing before. Applying asks for the
+password the change needs: the admin password for the desktop, the bookmarks
+and the apps, the main password for everything else (goldfish_passwords); a
+window opened with the main password asks only for that one. It reads only world-readable files: no Wi-Fi password, no
 admin password hash, no school key.
 
     Device         room (from the room list of rooms.json or free  editable
-                   input) and number (device name), admin password,
+                   input) and number (device name), both passwords,
                    teacher PC (role in device.json), what it shows at
                    the start (login in device.json), the update
                    channel ("updates" in device.json: Stable, Testing
@@ -41,7 +44,7 @@ admin password hash, no school key.
                    on other devices the server this one is paired
                    with (with its settings and
                    an announced change), the servers found in the
-                   network and "Mit Server verbinden" (admin
+                   network and "Mit Server verbinden" (main
                    password of the server, after the code). Only
                    with server/ in the image.
     USB stick      the GOLDFISH drive of an installer stick (name   switches,
@@ -60,15 +63,16 @@ off. "Reset to default" on a page sets its topic back (goldfish-apply-setup
 
 Changes are handed to /usr/libexec/goldfish/goldfish-apply-setup, the same
 script that applies the installer's package on the first boot, as a partial
-package on stdin. It runs as root through pkexec, which asks for the admin
-password. Passwords travel on stdin and are never written to a file.
+package on stdin. It runs as root through pkexec, which asks for the main
+password, or for the admin password with goldfish-apply-lessons, which
+refuses everything the admin password may not change. Passwords travel on stdin and are never written to a file.
 
-    goldfish-device-setup [--page device|network|apps|desktop|bookmarks|rooms|netdrives|server|stick]
+    goldfish-device-setup [--main] [--page device|network|apps|desktop|bookmarks|rooms|netdrives|server|stick]
                           [--read-stick DIR] [--stick-off TOPIC,...] [--confirm]
                           [--connect NAME] [--change ADDRESS]
                           [--backup FILE] [--restore FILE [--confirm]]
 
---page opens a page; --read-stick opens the page USB stick with DIR as the
+--main opens it with the main password. --page opens a page; --read-stick opens the page USB stick with DIR as the
 stick's drive instead of a plugged-in stick (VM test); --stick-off switches
 the rows of these topics off there, and --confirm presses its "Apply" once
 the page shows a stick with files (VM test). With GOLDFISH_SETUP_REPORT set to a file name,
@@ -87,24 +91,25 @@ Sicherung wiederherstellen" for FILE, with --confirm it restores at once
 
 import base64
 import datetime
-import grp
 import hashlib
 import ipaddress
 import json
 import os
 import pwd
+import re
 import shutil
 import socket
 import threading
 import subprocess
 import sys
 import tarfile
+import unicodedata
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
@@ -117,7 +122,9 @@ except ImportError:
 from goldfish_common import SCHOOL_ENV, read_env_file, tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceSetup"
-APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
+APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"              # the main password
+APPLY_LESSONS = "/usr/libexec/goldfish/goldfish-apply-lessons"    # the admin password
+PASSWORD_STATE = "/var/lib/goldfish/password-state.json"          # readable by admin (goldfish-apply-setup)
 APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # The wallpapers the page Desktop shows (see goldfish-wallpaper).
 DEFAULT_WALLPAPER = "/usr/share/goldfish/wallpaper.jpg"
@@ -125,6 +132,8 @@ DEVICE_WALLPAPER = "/etc/goldfish/config/wallpaper.jpg"
 # The school key's public half, written by goldfish-classroom-prepare (the
 # key itself and classroom.json are readable by root only).
 SCHOOL_PUB = "/etc/goldfish/classroom/school.pub"
+# In which form this device has the key (goldfish_school_key.report).
+KEY_STATE = "/run/goldfish-classroom/state.json"
 # The school server (server/; missing in an image built without it): this
 # device's roles (written by goldfish-apply-setup, world-readable: server.json
 # itself is root's), the pairing state and the server's own fingerprint.
@@ -153,7 +162,7 @@ STICK_FILES = (
     ("desktop", ("Desktop", "Desktop")),
     ("rooms", ("Rooms", "Räume")),
     ("netdrives", ("Network drives", "Netzlaufwerke")),
-    ("admin", ("Admin password", "Admin-Passwort")),
+    ("admin", ("Passwords", "Passwörter")),
     ("classroom", ("School key", "Schulschlüssel")),
     ("server", ("Pairing key", "Verbindungsschlüssel")),
 )
@@ -195,13 +204,8 @@ RESETS = {
 
 
 def is_admin():
-    """True for root and the members of wheel (the admin account)."""
-    if os.geteuid() == 0:
-        return True
-    try:
-        return grp.getgrnam("wheel").gr_gid in os.getgroups()
-    except KeyError:
-        return False
+    """True in the account admin (and for root)."""
+    return os.geteuid() == 0 or pwd.getpwuid(os.geteuid()).pw_name == ADMIN_USER
 
 
 def german_ui():
@@ -275,6 +279,27 @@ def school_key_fingerprint():
     except (OSError, IndexError, ValueError):
         return None
     return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+
+
+def school_key_hint(state):
+    """What the admin password in Klassenraum still has to do here, or None."""
+    if not state:
+        return None
+    if state.get("usable") and not state.get("private"):
+        return tr("Open Klassenraum here once with the admin password: the key then stays usable on this device.",
+                  "Klassenraum hier einmal mit dem Admin-Passwort öffnen, dann bleibt der Schlüssel hier nutzbar.")
+    if state.get("private") and not state.get("locked"):
+        return tr("Open Klassenraum here once with the admin password: this encrypts the key.",
+                  "Klassenraum hier einmal mit dem Admin-Passwort öffnen, das verschlüsselt den Schlüssel.")
+    if not state.get("private") and not state.get("locked"):
+        return tr("The key does not open here with the admin password: read classroom.json from the stick.",
+                  "Der Schlüssel lässt sich hier nicht mit dem Admin-Passwort öffnen: classroom.json vom Stick einlesen.")
+    if not state.get("certificate") and not state.get("usable"):
+        return tr("Klassenraum does not show this device yet. The school server settles this, or open Klassenraum "
+                  "here once with the admin password.",
+                  "Klassenraum zeigt dieses Gerät noch nicht. Das erledigt der Schulserver, oder Klassenraum hier "
+                  "einmal mit dem Admin-Passwort öffnen.")
+    return None
 
 
 def mono(text, bold=False):
@@ -379,14 +404,28 @@ DAILY_RESTART_TEXT = tr("A device that was used and stayed on or asleep over nig
                         "Files saved only on the device are gone then.",
                         "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es "
                         "niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.")
+KEEP_FILES_TEXT = tr("Files somebody saved only on the device, for a few days. In the account admin, Files lists them as "
+                     "Kept files and asks for the main password. Without browser data and hidden files. Applies from the next session.",
+                     "Nur auf dem Gerät gespeicherte Dateien, für ein paar Tage. Im Konto admin stehen sie in Dateien unter "
+                     "„Aufgehobene Dateien“ und brauchen das Hauptpasswort. Ohne Browserdaten und versteckte Dateien. Gilt ab der nächsten Sitzung.")
+KEEP_LIMIT_TEXTS = {
+    "session_mb": (tr("Megabytes per session", "Megabyte je Sitzung"),
+                   tr("If it is more, nothing of this session is kept.", "Ist es mehr, wird von dieser Sitzung nichts aufgehoben.")),
+    "days": (tr("Days", "Tage"), tr("Then they are deleted.", "Danach werden sie gelöscht.")),
+    "disk_percent": (tr("Percent of the disk", "Prozent der Festplatte"),
+                     tr("For all sessions together. The oldest goes first.",
+                        "Für alle Sitzungen zusammen. Die älteste fällt zuerst weg.")),
+}
 
 
 class SetupWindow(Adw.ApplicationWindow):
     def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None, stick_off=(),
-                 backup=None, restore=None):
+                 backup=None, restore=None, main=False):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
         self.toasts = None
+        self.password_state = None    # PASSWORD_STATE, or what --authorize printed
+        self.main = main              # opened with the main password: it applies everything
         self.stack = None
         self.start_page = "stick" if stick and not page else page
         self.stick, self.confirm, self.stick_off = stick, confirm, set(stick_off)
@@ -397,6 +436,7 @@ class SetupWindow(Adw.ApplicationWindow):
         self.change_to = change
         self.backup_to, self.restore_from = backup, restore
         if is_admin():
+            self.password_state = read_json(PASSWORD_STATE) or None
             self.open()
         else:
             self.authorize()
@@ -410,12 +450,15 @@ class SetupWindow(Adw.ApplicationWindow):
         if self.restore_from:
             GLib.timeout_add(1500, lambda: self.confirm_restore(self.restore_from, self.confirm) and False)
 
-    def authorize(self, _button=None):
-        """Other accounts than admin: ask for the admin password first (pkexec,
-        in a thread so that the window stays responsive) and show nothing of
-        the configuration before."""
+    def authorize(self):
+        """Other accounts than admin: ask for the admin password first, or for
+        the main password (pkexec, in a thread so that the window stays
+        responsive) and show nothing of the configuration before. GNOME's
+        dialog takes the password of one account only, so the main password
+        has a button of its own."""
         status = Adw.StatusPage(icon_name="system-lock-screen-symbolic",
-                                title=tr("Admin password needed", "Admin-Passwort nötig"),
+                                title=tr("Main password needed", "Hauptpasswort nötig") if self.main
+                                else tr("Admin password needed", "Admin-Passwort nötig"),
                                 description=tr("Device setup changes the whole device.",
                                                "Die Geräte-Einrichtung verändert das ganze Gerät."))
         status.set_child(Adw.Spinner(width_request=32, height_request=32, halign=Gtk.Align.CENTER))
@@ -424,27 +467,46 @@ class SetupWindow(Adw.ApplicationWindow):
         toolbar.set_content(status)
         self.set_content(toolbar)
 
-        def done(returncode):
+        def done(returncode, state):
             if returncode == 0:
+                self.password_state = state
                 self.open()
                 return GLib.SOURCE_REMOVE
             status.set_title(tr("Not authorised", "Nicht berechtigt"))
-            status.set_description(tr("The admin password is needed to open Device setup.",
-                                      "Zum Öffnen der Geräte-Einrichtung ist das Admin-Passwort nötig."))
-            again = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER)
-            again.add_css_class("pill")
-            again.add_css_class("suggested-action")
-            again.connect("clicked", self.authorize)
-            status.set_child(again)
+            status.set_description(tr("The admin password or the main password is needed to open Device setup.",
+                                      "Zum Öffnen der Geräte-Einrichtung ist das Admin-Passwort oder das "
+                                      "Hauptpasswort nötig."))
+            buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER)
+            for main, text in ((False, tr("With the admin password", "Mit dem Admin-Passwort")),
+                               (True, tr("With the main password", "Mit dem Hauptpasswort"))):
+                button = Gtk.Button(label=text)
+                button.add_css_class("pill")
+                button.connect("clicked", self.authorize_with, main)
+                buttons.append(button)
+            status.set_child(buttons)
             return GLib.SOURCE_REMOVE
 
         def work():
+            state = None
             try:
-                returncode = subprocess.run(["pkexec", APPLY, "--authorize"], capture_output=True).returncode
+                process = subprocess.run(["pkexec", self.helper(True), "--authorize"], capture_output=True, text=True)
+                returncode = process.returncode
+                state = json.loads(process.stdout or "null")
             except OSError:
                 returncode = 127
-            GLib.idle_add(done, returncode)
+            except ValueError:
+                pass
+            GLib.idle_add(done, returncode, state if isinstance(state, dict) else None)
         threading.Thread(target=work, daemon=True).start()
+
+    def authorize_with(self, _button, main):
+        self.main = main
+        self.authorize()
+
+    def helper(self, lessons):
+        """The program that applies a change; LESSONS: the admin password is
+        enough for it. pkexec asks for the password of the program."""
+        return APPLY_LESSONS if lessons and not self.main else APPLY
 
     # --- Pages -------------------------------------------------------------------
 
@@ -457,6 +519,10 @@ class SetupWindow(Adw.ApplicationWindow):
         self.desktop = config.load_applied("desktop") or {}
         self.apps = config.load_applied("apps")
         self.rooms = config.load_applied("rooms")
+        # The school server's page Rooms changes this copy (see school_rooms).
+        self.rooms_edit = json.loads(json.dumps(self.rooms)) if self.rooms else {"version": 1}
+        self.printers_found = None      # what the last search found
+        self.printers_open = set()      # the printers whose rooms are shown
         self.netdrives = config.netdrive_services(config.load_applied("netdrives"))
         self.roles = read_json(SERVER_ROLES)
         self.server_status = read_json(SERVER_STATUS)
@@ -467,6 +533,7 @@ class SetupWindow(Adw.ApplicationWindow):
         # Combo rows that list versions (filled when the registry answered).
         self.version_combos = []
         self.versions = None
+        self.versions_error = ""
 
     def page_list(self):
         return (
@@ -499,6 +566,7 @@ class SetupWindow(Adw.ApplicationWindow):
             if scroller is not None:
                 scroller.set_overlay_scrolling(False)
             self.stack.add_named(page, name)
+        self.same_banner.set_revealed(bool(self.password_state and self.password_state.get("same")))
         self.poll_stick(force=True)
         self.show_page(self.start_page if self.start_page in SIDEBAR else "device",
                        show_content=self.start_page in SIDEBAR)
@@ -542,6 +610,11 @@ class SetupWindow(Adw.ApplicationWindow):
         self.apply_button.connect("clicked", self.on_apply)
         content_header.pack_end(self.apply_button)
         content_view.add_top_bar(content_header)
+        self.same_banner = Adw.Banner(
+            title=tr("The admin password and the main password are the same. Change one to separate the rights.",
+                     "Admin-Passwort und Hauptpasswort sind gleich. Zum Trennen der Rechte eines ändern."), button_label=tr("Change", "Ändern"))
+        self.same_banner.connect("button-clicked", lambda _b: self.show_page("device"))
+        content_view.add_top_bar(self.same_banner)
         self.content_page = Adw.NavigationPage(title="", tag="content", child=content_view)
         self.split = Adw.NavigationSplitView(sidebar=sidebar_page, content=self.content_page,
                                              min_sidebar_width=200, max_sidebar_width=260)
@@ -609,7 +682,7 @@ class SetupWindow(Adw.ApplicationWindow):
         dialog.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")
         dialog.connect("response", lambda _d, response: response == "reset"
-                       and self.run_apply(["--reset", topic]))
+                       and self.run_apply(["--reset", topic], lessons=topic in config.LESSON_TOPICS))
         dialog.present(self)
 
     def device_page(self):
@@ -639,16 +712,32 @@ class SetupWindow(Adw.ApplicationWindow):
         device.add(self.room)
         device.add(self.number)
         page.add(device)
-        admin = group(
-            title=tr("Admin password", "Admin-Passwort"),
-            description=tr("Also the password of the boot menu (user root). Leave empty to keep the current password.",
-                           "Auch das Passwort des Bootmenüs (Benutzer root). Leer lassen, um das aktuelle "
-                           "Passwort zu behalten."))
-        self.admin_password = Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort"))
-        self.admin_repeat = Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen"))
-        admin.add(self.admin_password)
-        admin.add(self.admin_repeat)
-        page.add(admin)
+        # The two passwords (goldfish_passwords): {user: (password, repeat)}.
+        self.password_rows = {}
+        for user, title, text in (
+                ("root", tr("Main password", "Hauptpasswort"),
+                 tr("For everything, also the boot menu (user root). At least 12 characters. Leave empty to keep it.",
+                    "Für alles, auch das Bootmenü (Benutzer root). Mindestens 12 Zeichen. Leer lassen, um es zu "
+                    "behalten.")),
+                ("admin", tr("Admin password", "Admin-Passwort"),
+                 tr("For teaching: desktop, bookmarks, apps, Klassenraum and updates. At least 12 characters. Leave "
+                    "empty to keep it.",
+                    "Für den Unterricht: Desktop, Lesezeichen, Apps, Klassenraum und Updates. Mindestens 12 Zeichen. "
+                    "Leer lassen, um es zu behalten."))):
+            box = group(title=title, description=text)
+            if self.password_state is not None and self.password_state.get(user) not in ("long", "server"):
+                # Set before the length was checked: nobody is locked out, only told.
+                short = Adw.ActionRow(title=tr("This password may be too short", "Dieses Passwort ist vielleicht zu kurz"),
+                                      subtitle=tr("Please set one with at least 12 characters.",
+                                                  "Bitte eines mit mindestens 12 Zeichen setzen."), use_markup=False)
+                short.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
+                box.add(short)
+            rows = (Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort")),
+                    Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen")))
+            for row in rows:
+                box.add(row)
+            self.password_rows[user] = rows
+            page.add(box)
 
         start = group(
             title=tr("At the start", "Beim Start"),
@@ -659,12 +748,22 @@ class SetupWindow(Adw.ApplicationWindow):
                                                valign=Gtk.Align.CENTER)
         self.login_screen = Gtk.CheckButton(active=self.device.get("login") == "screen",
                                             group=self.login_automatic, valign=Gtk.Align.CENTER)
-        for button, text in ((self.login_automatic, tr("Sign Schule in automatically", "Schule automatisch anmelden")),
+        for button, text in ((self.login_automatic, tr("Sign {} in automatically", "{} automatisch anmelden").format(
+                                 config.account_name())),
                              (self.login_screen, tr("Show the login screen", "Anmeldebildschirm zeigen"))):
-            row = Adw.ActionRow(title=text, activatable_widget=button)
+            row = Adw.ActionRow(title=text, activatable_widget=button, use_markup=False)
             row.add_prefix(button)
             start.add(row)
         page.add(start)
+
+        # In desktop.json, which the school server hands out.
+        shared = group(title=tr("Shared account", "Gemeinsames Konto"),
+                       description=tr("The name on the login screen, from the next start. Empty: {}.",
+                                      "Der Name auf dem Anmeldebildschirm, ab dem nächsten Start. Leer: {}.").format(
+                                          config.default_account_name()))
+        self.account_name = Adw.EntryRow(title=tr("Name", "Name"), text=self.desktop.get("account_name") or "")
+        shared.add(self.account_name)
+        page.add(shared)
 
         new_day = group(title=tr("New day", "Neuer Tag"))
         default = tr("on", "ein") if config.school_daily_restart() else tr("off", "aus")
@@ -675,6 +774,24 @@ class SetupWindow(Adw.ApplicationWindow):
             selected=config.DAILY_RESTARTS.index(self.own_daily_restart()))
         new_day.add(self.daily_restart)
         page.add(new_day)
+
+        kept = group(title=tr("Forgotten files", "Vergessene Dateien"), description=KEEP_FILES_TEXT)
+        school = config.school_keep_files()
+        default = tr("on", "ein") if school["keep"] else tr("off", "aus")
+        self.keep_files = Adw.ComboRow(
+            title=tr("Keep files after signing out", "Dateien nach dem Abmelden aufheben"),
+            model=Gtk.StringList.new([tr("Default ({})", "Vorgabe ({})").format(default), tr("On", "Ein"), tr("Off", "Aus")]),
+            selected=config.DAILY_RESTARTS.index(config.own_keep_files()))
+        kept.add(self.keep_files)
+        self.keep_limits = self.keep_limit_rows(
+            kept, config.keep_files() if config.own_keep_files() != "school" else school)
+
+        def show_limits(*_args):
+            for row in self.keep_limits.values():
+                row.set_visible(config.DAILY_RESTARTS[self.keep_files.get_selected()] == "on")
+        self.keep_files.connect("notify::selected", show_limits)
+        show_limits()
+        page.add(kept)
 
         page.add(self.updates_group())
 
@@ -690,6 +807,9 @@ class SetupWindow(Adw.ApplicationWindow):
         classroom.add(self.info_row(
             tr("School key", "Schulschlüssel"),
             fingerprint or tr("Not set up: no classroom.json.", "Nicht eingerichtet: keine classroom.json.")))
+        hint = school_key_hint(read_json(KEY_STATE) or {}) if fingerprint else None
+        if hint:
+            classroom.add(self.info_row(tr("To do", "Noch zu tun"), hint))
         # In the same group, so that "school key" is not a second heading.
         classroom.add(self.reset_row("classroom"))
         page.add(classroom)
@@ -698,6 +818,23 @@ class SetupWindow(Adw.ApplicationWindow):
     def own_daily_restart(self):
         own = self.device.get("daily_restart")
         return own if own in config.DAILY_RESTARTS else "school"
+
+    def keep_limit_rows(self, box, values):
+        """The three limits of kept files as rows of BOX: {key: row}."""
+        rows = {}
+        for key, _default, low, high in config.KEEP_LIMITS:
+            row = Adw.SpinRow.new_with_range(low, high, 50 if key == "session_mb" else 1)
+            title, subtitle = KEEP_LIMIT_TEXTS[key]
+            row.set_title(title)
+            row.set_subtitle(subtitle)
+            row.set_value(values[key])
+            box.add(row)
+            rows[key] = row
+        return rows
+
+    @staticmethod
+    def keep_limit_values(rows):
+        return {key: int(row.get_value()) for key, row in rows.items()}
 
     # --- Update channels ---------------------------------------------------------
 
@@ -743,6 +880,7 @@ class SetupWindow(Adw.ApplicationWindow):
         with VALUE selected; it is filled again when the versions arrive."""
         self.version_combos.append((row, first, value))
         self.fill_version_combo(row, first, value)
+        row.connect("notify::selected", lambda r, _p: self.show_version_hint(r))
         if self.versions is None:
             self.versions = []
             self.load_versions()
@@ -756,6 +894,19 @@ class SetupWindow(Adw.ApplicationWindow):
         row.channels = list(first) + versions
         if value in row.channels:
             row.set_selected(row.channels.index(value))
+        self.show_version_hint(row)
+
+    def show_version_hint(self, row):
+        """Says so while an older fixed version is chosen: that is allowed,
+        but not without knowing it."""
+        selected = row.get_selected()
+        chosen = row.channels[selected] if selected < len(row.channels) else None
+        newest = self.versions[0] if self.versions else ""
+        if chosen and update.kind(chosen) == "fixed" and newest and update.older(chosen, newest):
+            row.set_subtitle(tr("Older version: it lacks the security updates since then",
+                                "Ältere Version: Ihr fehlen die Sicherheitsaktualisierungen seitdem"))
+        else:
+            row.set_subtitle(self.versions_error)
 
     def load_versions(self):
         def work():
@@ -768,10 +919,10 @@ class SetupWindow(Adw.ApplicationWindow):
 
         def done(found, error):
             self.versions = found
+            self.versions_error = error or ""
             for row, first, _value in self.version_combos:
                 current = row.channels[row.get_selected()] if row.get_selected() < len(row.channels) else None
                 self.fill_version_combo(row, first, current)
-                row.set_subtitle(error or "")
             return GLib.SOURCE_REMOVE
         threading.Thread(target=work, daemon=True).start()
 
@@ -1058,6 +1209,10 @@ class SetupWindow(Adw.ApplicationWindow):
 
     def rooms_page(self):
         page = Adw.PreferencesPage()
+        if "server" in PAGES and self.roles.get("server"):
+            self.rooms_groups = []
+            self.show_school_printers(page)
+            return page
         room = config.device_room()
         names = config.room_names(self.rooms)
         this = group(title=tr("This device", "Dieses Gerät"))
@@ -1109,6 +1264,180 @@ class SetupWindow(Adw.ApplicationWindow):
         self.add_reset(page, "rooms")
         return page
 
+    # --- Rooms and printers on the school server ----------------------------------
+
+    def show_school_printers(self, page):
+        """The page Rooms of the school server, whose rooms.json the devices
+        get: which printers they use, and in which rooms. Drawn again after
+        every change; "Apply" saves it (see changes)."""
+        for box in self.rooms_groups:
+            page.remove(box)
+        self.rooms_groups = []
+        rooms = self.rooms_edit
+        released = rooms.get("printers", [])
+
+        def redraw():
+            self.show_school_printers(page)
+            return GLib.SOURCE_REMOVE
+
+        def add(box):
+            self.rooms_groups.append(box)
+            page.add(box)
+
+        box = group(title=tr("Printers of the school", "Drucker der Schule"))
+        only = Adw.SwitchRow(
+            title=tr("Only released printers", "Nur freigegebene Drucker"),
+            subtitle=tr("On as long as printers are released.", "Ein, solange Drucker freigegeben sind.") if released else
+            tr("Off: the devices show every printer in the network, also a faked one. "
+               "On with an empty list: no network printers.",
+               "Aus: Die Geräte zeigen jeden Drucker im Netz, auch einen gefälschten. "
+               "Ein mit leerer Liste: keine Netzwerkdrucker."),
+            active=config.printers_from_rooms(rooms), sensitive=not released)
+        only.connect("notify::active", lambda row, _p: rooms.__setitem__("only_released_printers", row.get_active()))
+        box.add(only)
+        for printer in released:
+            box.add(self.released_printer_row(printer, redraw))
+        add(box)
+
+        found = group(title=tr("Found in the network", "Im Netz gefunden"),
+                      description=tr("Release only printers you know. They need a fixed address.",
+                                     "Nur bekannte Drucker freigeben. Sie brauchen eine feste Adresse."))
+        search = Gtk.Button(label=tr("Search", "Suchen"), valign=Gtk.Align.CENTER)
+        search.connect("clicked", lambda button: self.find_printers(button, redraw))
+        found.set_header_suffix(search)
+        uris = {p["uri"] for p in released}
+        for entry in self.printers_found or []:
+            row = self.info_row(entry["title"], " · ".join(
+                t for t in (entry["model"] if entry["model"] != entry["title"] else "", entry["location"],
+                            entry["address"]) if t))
+            if entry["uri"] in uris:
+                row.add_suffix(Gtk.Image(icon_name="object-select-symbolic", tooltip_text=tr("Released", "Freigegeben")))
+            else:
+                button = Gtk.Button(label=tr("Release", "Freigeben"), valign=Gtk.Align.CENTER)
+                button.connect("clicked", lambda _b, e=entry: (self.release_printer(e), GLib.idle_add(redraw)))
+                row.add_suffix(button)
+            found.add(row)
+        if self.printers_found is not None and not self.printers_found:
+            found.add(self.info_row(tr("No printer found", "Kein Drucker gefunden")))
+        add(found)
+
+        box = group(title=tr("Rooms of the school", "Räume der Schule"))
+        for entry in rooms.get("rooms", []):
+            row = self.info_row(entry["name"], ", ".join(entry.get("printers", [])) or tr("no printer", "kein Drucker"))
+            remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                                tooltip_text=tr("Remove", "Entfernen"))
+            remove.add_css_class("flat")
+            remove.connect("clicked", lambda _b, e=entry: (rooms["rooms"].remove(e), GLib.idle_add(redraw)))
+            row.add_suffix(remove)
+            box.add(row)
+        box.add(self.info_row(tr("Any other room", "Jeder andere Raum"),
+                              ", ".join(rooms.get("default_printers", [])) or tr("no printer", "kein Drucker")))
+        new_room = Adw.EntryRow(title=tr("Add room", "Raum hinzufügen"), show_apply_button=True)
+
+        def add_room(entry):
+            name = entry.get_text().strip().lower()
+            if not config.NAME_PART.match(name):
+                self.show_message(tr("A room has only letters a-z and digits.",
+                                     "Ein Raum hat nur Buchstaben a-z und Ziffern."))
+            elif name not in config.room_names(rooms):
+                rooms.setdefault("rooms", []).append({"name": name})
+                GLib.idle_add(redraw)
+        new_room.connect("apply", add_room)
+        box.add(new_room)
+        add(box)
+        reset = Adw.PreferencesGroup()
+        reset.add(self.reset_row("rooms"))
+        add(reset)
+
+    def released_printer_row(self, printer, redraw):
+        """A released printer, with the rooms that get it."""
+        rooms, name = self.rooms_edit, printer["name"]
+        row = Adw.ExpanderRow(title=printer.get("description") or name, subtitle=printer["uri"], use_markup=False,
+                              expanded=name in self.printers_open)
+        row.connect("notify::expanded", lambda r, _p: (
+            self.printers_open.add(name) if r.get_expanded() else self.printers_open.discard(name)))
+
+        def choose(owner, key, title):
+            box = Gtk.CheckButton(active=name.lower() in [n.lower() for n in owner.get(key, [])],
+                                  valign=Gtk.Align.CENTER)
+
+            def toggled(button):
+                names = [n for n in owner.get(key, []) if n.lower() != name.lower()]
+                owner[key] = names + [name] if button.get_active() else names
+                GLib.idle_add(redraw)
+            box.connect("toggled", toggled)
+            line = Adw.ActionRow(title=title, activatable_widget=box, use_markup=False)
+            line.add_prefix(box)
+            row.add_row(line)
+        for entry in rooms.get("rooms", []):
+            choose(entry, "printers", entry["name"])
+        choose(rooms, "default_printers", tr("Any other room", "Jeder andere Raum") if rooms.get("rooms")
+               else tr("All rooms", "Alle Räume"))
+
+        def withdraw(_button):
+            rooms["printers"].remove(printer)
+            for owner, key in [(rooms, "default_printers")] + [(r, "printers") for r in rooms.get("rooms", [])]:
+                owner[key] = [n for n in owner.get(key, []) if n.lower() != name.lower()]
+            # The last one gone must not switch the search on by itself.
+            if not rooms["printers"]:
+                rooms["only_released_printers"] = True
+            GLib.idle_add(redraw)
+        remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                            tooltip_text=tr("Withdraw", "Freigabe zurücknehmen"))
+        remove.add_css_class("flat")
+        remove.connect("clicked", withdraw)
+        row.add_suffix(remove)
+        return row
+
+    def release_printer(self, entry):
+        """Adds a found printer to the list, at first for every room without
+        a list of its own, with its rooms shown."""
+        rooms = self.rooms_edit
+        used = {p["name"].lower() for p in rooms.get("printers", [])}
+        plain = unicodedata.normalize("NFKD", entry["title"]).encode("ascii", "ignore").decode()
+        base = re.sub(r"[^A-Za-z0-9_.-]+", "-", plain).strip("-.")[:56] or "Printer"
+        name, number = base, 1
+        while name.lower() in used:
+            number += 1
+            name = f"{base}-{number}"
+        printer = {"name": name, "uri": entry["uri"], "description": entry["title"]}
+        if entry["location"]:
+            printer["location"] = entry["location"]
+        rooms.setdefault("printers", []).append(printer)
+        rooms.setdefault("default_printers", []).append(name)
+        self.printers_open.add(name)
+
+    def find_printers(self, button, redraw):
+        button.set_sensitive(False)
+        button.set_label(tr("Searching …", "Suche …"))
+
+        def work():
+            process = subprocess.run(["pkexec", APPLY, "--find-printers"], capture_output=True, text=True)
+            GLib.idle_add(done, process)
+
+        def done(process):
+            if process.returncode == 0:
+                self.printers_found = json.loads(process.stdout)
+            elif process.returncode in (126, 127):
+                self.show_message(tr("Not authorised.", "Nicht berechtigt."))
+            else:
+                self.show_message(tr("The search failed.", "Die Suche ist fehlgeschlagen."))
+            redraw()
+            return GLib.SOURCE_REMOVE
+        threading.Thread(target=work, daemon=True).start()
+
+    def school_rooms(self):
+        """rooms.json as set on the page, without empty lists; None if it is
+        what the device has."""
+        rooms = json.loads(json.dumps(self.rooms_edit))
+        for owner, key in [(r, "printers") for r in rooms.get("rooms", [])] + [
+                (rooms, key) for key in ("rooms", "printers", "default_printers")]:
+            if not owner.get(key):
+                owner.pop(key, None)
+        if not rooms.get("only_released_printers"):
+            rooms.pop("only_released_printers", None)
+        return None if rooms == (self.rooms or {"version": 1}) else rooms
+
     def netdrives_page(self):
         page = Adw.PreferencesPage()
         if not self.netdrives:
@@ -1154,6 +1483,17 @@ class SetupWindow(Adw.ApplicationWindow):
         if usage.get("used") is not None:
             roles.add(self.info_row(tr("Used: {}", "Belegt: {}").format(size_text(usage["used"])),
                                     tr("{} free", "noch {} frei").format(size_text(usage.get("free", 0)))))
+        if self.roles.get("cache") and not self.roles.get("server"):
+            # To compare when the cache is approved on the school server.
+            try:
+                with open(SERVER_FINGERPRINT, encoding="ascii") as f:
+                    roles.add(self.code_row(tr("Code to compare", "Code zum Vergleichen"),
+                                            server.short_code(f.read().strip())))
+            except OSError:
+                pass
+            if read_json(CACHE_LIST).get("approval") == "waiting":
+                roles.add(self.info_row(tr("Waits for the approval on the school server",
+                                           "Wartet auf die Freigabe am Schulserver")))
         self.server_switch = Adw.SwitchRow(title=tr("School server", "Schulserver"),
                                            active=bool(self.roles.get("server")))
         roles.add(self.server_switch)
@@ -1220,13 +1560,22 @@ class SetupWindow(Adw.ApplicationWindow):
         caches = status.get("caches") or []
         if self.roles.get("server"):
             announced = read_json(CACHES_ON_SERVER)
-            caches = sorted((c for c in announced.values() if isinstance(c, dict)),
-                            key=lambda c: (str(c.get("room", "")), str(c.get("name", ""))))
+            # Those that wait for the approval come first.
+            caches = sorted((dict(c, device_id=device) for device, c in announced.items() if isinstance(c, dict)),
+                            key=lambda c: (c.get("approved") is True, str(c.get("room", "")), str(c.get("name", ""))))
         if not caches:
             return
         box = group(title=tr("Caches", "Zwischenspeicher"))
+        if any("device_id" in c and c.get("approved") is not True for c in caches):
+            box.set_description(tr("Devices use a cache only after its approval. The same code is on the page Server "
+                                   "of Device setup on the cache.",
+                                   "Geräte nutzen einen Zwischenspeicher erst nach der Freigabe. Derselbe Code steht "
+                                   "in der Geräte-Einrichtung des Zwischenspeichers auf der Seite Server."))
         for cache in caches:
             room = cache.get("room") or ""
+            if "device_id" in cache:
+                box.add(self.approval_row(cache, room))
+                continue
             row = Adw.ActionRow(title=cache.get("name", "?"),
                                 subtitle=tr("Room {}", "Raum {}").format(room) if room else "", use_markup=False)
             row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
@@ -1235,6 +1584,24 @@ class SetupWindow(Adw.ApplicationWindow):
                                          tooltip_text=tr("In use", "In Verwendung")))
             box.add(row)
         page.add(box)
+
+    def approval_row(self, cache, room):
+        """On the school server: a cache that announced itself, with the
+        button that approves it or takes the approval back."""
+        approved = cache.get("approved") is True
+        row = Adw.ActionRow(title=str(cache.get("name", "?")), use_markup=False, subtitle=" · ".join(
+            t for t in (tr("Room {}", "Raum {}").format(room) if room else "",
+                        "" if approved else server.short_code(str(cache.get("fingerprint", "")))) if t))
+        row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
+        button = Gtk.Button(label=tr("Withdraw", "Zurücknehmen") if approved else tr("Approve", "Freigeben"),
+                            valign=Gtk.Align.CENTER)
+        if not approved:
+            button.add_css_class("suggested-action")
+        button.connect("clicked", lambda _b: self.run_apply(
+            ["--server", "cache", "withdraw" if approved else "approve", cache["device_id"],
+             str(cache.get("fingerprint", ""))]))
+        row.add_suffix(button)
+        return row
 
     def school_server_groups(self, page):
         """On the school server: distributing settings, the server change,
@@ -1267,6 +1634,17 @@ class SetupWindow(Adw.ApplicationWindow):
             active=self.desktop.get("daily_restart") == "on")
         new_day.add(self.school_daily)
         page.add(new_day)
+        kept = group(title=tr("Forgotten files", "Vergessene Dateien"), description=KEEP_FILES_TEXT)
+        school = config.school_keep_files()
+        self.school_keep = Adw.SwitchRow(
+            title=tr("Keep files after signing out", "Dateien nach dem Abmelden aufheben"),
+            subtitle=tr("A device can have its own setting.", "Ein Gerät kann eine eigene Einstellung haben."),
+            active=school["keep"])
+        kept.add(self.school_keep)
+        self.school_keep_limits = self.keep_limit_rows(kept, school)
+        for row in self.school_keep_limits.values():
+            self.school_keep.bind_property("active", row, "visible", GObject.BindingFlags.SYNC_CREATE)
+        page.add(kept)
         self.add_caches(page)
 
         backup = group(title=tr("Backup", "Sicherung"))
@@ -1485,6 +1863,8 @@ class SetupWindow(Adw.ApplicationWindow):
         self.found_group.add(self.address_row)
         self.found_rows.append(searching)
 
+        # With a school server only its list of caches counts.
+        only_servers = bool(self.server_status.get("fingerprint")) or bool(self.roles.get("server"))
         # Already connected or used: not offered again.
         known = {c.get("name") for c in read_json(CACHE_LIST).get("caches") or []}
         if self.server_status.get("fingerprint") and self.server_status.get("name"):
@@ -1493,7 +1873,7 @@ class SetupWindow(Adw.ApplicationWindow):
         def work():
             found, hidden = [], 0
             for entry in server.discover(4):
-                if "server" not in entry["roles"] and "cache" not in entry["roles"]:
+                if "server" not in entry["roles"] and (only_servers or "cache" not in entry["roles"]):
                     continue
                 if entry["name"] == socket.gethostname():
                     continue  # this device itself (a cache)
@@ -1554,7 +1934,7 @@ class SetupWindow(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def confirm_connect(self, entry):
-        """The security notice with the code, and the server's admin
+        """The security notice with the code, and the server's main
         password; nothing has to be done at the server."""
         dialog = Adw.AlertDialog(
             heading=tr("Is this the right server?", "Ist das der richtige Server?"),
@@ -1566,9 +1946,9 @@ class SetupWindow(Adw.ApplicationWindow):
         code.set_markup(mono(server.short_code(entry["fingerprint"]), bold=True))
         box.append(code)
         password = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True,
-                                     placeholder_text=tr("Admin password of the server", "Admin-Passwort des Servers"))
-        password.update_property([Gtk.AccessibleProperty.LABEL], [tr("Admin password of the server",
-                                                                       "Admin-Passwort des Servers")])
+                                     placeholder_text=tr("Main password of the server", "Hauptpasswort des Servers"))
+        password.update_property([Gtk.AccessibleProperty.LABEL], [tr("Main password of the server",
+                                                                       "Hauptpasswort des Servers")])
         box.append(password)
         dialog.set_extra_child(box)
         dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
@@ -1611,6 +1991,10 @@ class SetupWindow(Adw.ApplicationWindow):
         login = "screen" if self.login_screen.get_active() else "automatic"
         daily_restart = config.DAILY_RESTARTS[self.daily_restart.get_selected()]
         daily_changed = daily_restart != self.own_daily_restart()
+        keep = config.DAILY_RESTARTS[self.keep_files.get_selected()]
+        keep_files = {"keep": keep, **(self.keep_limit_values(self.keep_limits) if keep != "school" else {})}
+        keep_changed = keep != config.own_keep_files() or (
+            keep == "on" and {**keep_files, "keep": True} != config.keep_files())
         server_role = self.server_switch.get_active() if "server" in PAGES else None
         server_changed = server_role is not None and server_role != bool(self.roles.get("server"))
         cache_role = self.cache_switch.get_active() if "server" in PAGES else None
@@ -1622,20 +2006,24 @@ class SetupWindow(Adw.ApplicationWindow):
                 raise ValueError(tr("Choose a version.", "Bitte eine Version wählen."))
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
                 or role != (self.device.get("role") or "pupil")
-                or login != (self.device.get("login") or "automatic") or daily_changed or server_changed or cache_changed
+                or login != (self.device.get("login") or "automatic") or daily_changed or keep_changed or server_changed or cache_changed
                 or updates != (self.device.get("updates") or "stable")):
             package["device"] = {"version": 1, "room": room, "number": number, "role": role, "login": login}
             if updates != "stable" or self.device.get("updates"):
                 package["device"]["updates"] = updates
             if daily_changed:
                 package["device"]["daily_restart"] = daily_restart
+            if keep_changed:
+                package["device"]["keep_files"] = keep_files
             if server_changed:
                 # Kept as an explicit true or false: it wins over server.json's rule.
                 package["device"]["server"] = server_role
             if cache_changed:
                 package["device"]["cache"] = cache_role
-        if self.admin_password.get_text():
-            package["admin"] = {"version": 1, "password": self.admin_password.get_text()}
+        new = {key: self.password_rows[user][0].get_text()
+               for user, key in (("admin", "password"), ("root", "root_password"))}
+        if any(new.values()):
+            package["admin"] = {"version": 1, **{key: value for key, value in new.items() if value}}
         wifi = self.network.get("wifi") or {}
         ssid = self.ssid.get_text().strip()
         password = None  # None: keep the saved password
@@ -1656,6 +2044,11 @@ class SetupWindow(Adw.ApplicationWindow):
             desktop["bookmarks"] = marks
         else:
             desktop.pop("bookmarks", None)
+        account_name = self.account_name.get_text().strip()
+        if account_name:
+            desktop["account_name"] = account_name
+        else:
+            desktop.pop("account_name", None)
         layout = next(name for name, button in self.layout_buttons.items() if button.get_active())
         if layout != (self.desktop.get("layout") or config.LAYOUTS[0]):
             desktop["layout"] = layout
@@ -1687,8 +2080,17 @@ class SetupWindow(Adw.ApplicationWindow):
         if "server" in PAGES and self.roles.get("server") and \
                 self.school_daily.get_active() != (self.desktop.get("daily_restart") == "on"):
             desktop["daily_restart"] = "on" if self.school_daily.get_active() else "off"
+        if "server" in PAGES and self.roles.get("server"):
+            limits = self.keep_limit_values(self.school_keep_limits)
+            keep = self.school_keep.get_active()
+            if {"keep": keep, **limits} != config.school_keep_files():
+                desktop["keep_files"] = {"keep": "on" if keep else "off", **limits}
         if desktop != (dict(self.desktop) or {"version": 1}):
             package["desktop"] = desktop
+        if "server" in PAGES and self.roles.get("server"):
+            rooms = self.school_rooms()
+            if rooms is not None:
+                package["rooms"] = rooms
         if any(sw.get_active() != (self.netdrives[n]["drives"][i].get("personal") is True)
                for n, i, sw in getattr(self, "personal_switches", [])):
             services = json.loads(json.dumps(self.netdrives))
@@ -1699,10 +2101,43 @@ class SetupWindow(Adw.ApplicationWindow):
             package["netdrives"] = {"version": 1, "services": services}
         return package
 
-    def on_apply(self, _button):
-        if self.admin_password.get_text() != self.admin_repeat.get_text():
-            self.show_message(tr("The two admin passwords differ.", "Die beiden Admin-Passwörter sind verschieden."))
-            return
+    def key_needs_password(self, package):
+        """Whether PACKAGE touches the school's key while only the admin
+        password until now opens it: a new admin password, name or role."""
+        state = read_json(KEY_STATE) or {}
+        device = package.get("device")
+        roles = {"role": self.device.get("role") or "pupil", "server": self.device.get("server")}
+        return bool(state.get("locked") and not state.get("private") and (
+            package.get("admin", {}).get("password")
+            or device and any(device.get(key) != self.device.get(key) for key in ("room", "number"))
+            or device and any(device.get(key, roles[key]) != roles[key] for key in roles)))
+
+    def ask_current(self, new_password):
+        """The admin password until now, for the school's key."""
+        text = tr("The school key on this device is encrypted with it.",
+                  "Damit ist der Schulschlüssel auf diesem Gerät verschlüsselt.") + " "
+        text += tr("Forgotten: leave it empty, then read classroom.json from the stick.",
+                   "Vergessen: leer lassen, danach classroom.json vom Stick einlesen.") if new_password else \
+            tr("Left empty, Klassenraum asks for it on this device.", "Bleibt es leer, fragt Klassenraum hier danach.")
+        dialog = Adw.AlertDialog(heading=tr("Admin password until now", "Bisheriges Admin-Passwort")
+                                 if new_password else tr("Admin password", "Admin-Passwort"), body=text)
+        entry = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True)
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("apply", tr("Apply", "Übernehmen"))
+        dialog.set_response_appearance("apply", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("apply")
+        dialog.connect("response", lambda _d, response: response == "apply"
+                       and self.on_apply(None, current=entry.get_text()))
+        dialog.present(self)
+        GLib.idle_add(entry.grab_focus)
+
+    def on_apply(self, _button, current=None):
+        for password, repeat in self.password_rows.values():
+            if password.get_text() != repeat.get_text():
+                self.show_message(tr("A password and its repetition differ.",
+                                     "Ein Passwort und seine Wiederholung sind verschieden."))
+                return
         if self.wifi_open.get_active() and self.wifi_password.get_text():
             self.show_message(tr("An open network has no password.", "Ein offenes Netzwerk hat kein Passwort."))
             return
@@ -1726,20 +2161,41 @@ class SetupWindow(Adw.ApplicationWindow):
             except config.ConfigError as error:
                 self.show_message(error.text(german_ui()))
                 return
+        if current is None and self.key_needs_password(package):
+            self.ask_current("admin" in package)
+            return
         if distribute is not None and not self.run_apply(["--server", "distribute", "on" if distribute else "off"]):
             return
         if policy is not None and not self.run_apply(["--server", "updates"], json.dumps(policy)):
             return
         if package:
-            self.run_apply(["-"], json.dumps(package))
+            desktop = package.get("desktop", self.desktop)
+            lessons = set(package) <= set(config.LESSON_TOPICS) and \
+                all(desktop.get(key) == self.desktop.get(key) for key in config.MAIN_DESKTOP_KEYS)
+            self.run_apply(["-"], json.dumps(dict(package, current_admin_password=current) if current else package),
+                           lessons)
 
-    def run_apply(self, args, stdin=None):
-        process = subprocess.run(["pkexec", APPLY, *args], input=stdin, capture_output=True, text=True)
+    def run_apply(self, args, stdin=None, lessons=False):
+        """LESSONS: the admin password is enough for this change."""
+        process = subprocess.run(["pkexec", self.helper(lessons), *args], input=stdin, capture_output=True, text=True)
         if process.returncode == 0:
+            new = json.loads(stdin).get("admin") if args == ["-"] else None
+            if new and self.password_state is not None:
+                self.password_state = dict(self.password_state, same="still the same." in process.stderr,
+                                           **{user: "long" for user, key in (("admin", "password"), ("root", "root_password"))
+                                              if key in new})
+            elif args[0] == "--package" and is_admin():
+                self.password_state = read_json(PASSWORD_STATE) or None
             # Steps that only warn (boot menu password, wallpaper).
             warnings = [line for line in process.stderr.splitlines() if line.startswith("Warning:")]
             notes = [line for line in process.stdout.splitlines() if line.startswith("device.json on the stick")]
+            warnings = [tr("The school key does not open with the new admin password. Read classroom.json from the stick.",
+                           "Der Schulschlüssel lässt sich mit dem neuen Admin-Passwort nicht öffnen. classroom.json vom "
+                           "Stick einlesen.") if "the school key does not open" in line else line for line in warnings]
             message = "\n".join(warnings) or tr("Settings applied.", "Einstellungen übernommen.")
+            if "account_name, daily_restart and keep_files stay" in process.stdout:
+                message += " " + tr("The account's name, the daily restart and keeping files need the main password.",
+                                    "Kontoname, täglicher Neustart und das Aufheben von Dateien brauchen das Hauptpasswort.")
             if notes:
                 message += " " + tr("The device keeps its name.", "Das Gerät behält seinen Namen.")
                 if "the role teacher" in notes[0]:
@@ -1750,8 +2206,8 @@ class SetupWindow(Adw.ApplicationWindow):
                     message += " " + tr("From the next start it shows the login screen.",
                                         "Ab dem nächsten Start zeigt es den Anmeldebildschirm.")
                 elif "the login setting automatic" in notes[0]:
-                    message += " " + tr("From the next start it signs Schule in automatically.",
-                                        "Ab dem nächsten Start meldet es Schule automatisch an.")
+                    message += " " + tr("From the next start it signs {} in automatically.",
+                                        "Ab dem nächsten Start meldet es {} automatisch an.").format(config.account_name())
                 if "the daily restart on" in notes[0]:
                     message += " " + tr("It restarts for a new day.", "Es startet für einen neuen Tag neu.")
                 elif "the daily restart off" in notes[0]:
@@ -1759,6 +2215,14 @@ class SetupWindow(Adw.ApplicationWindow):
                 elif "the daily restart school" in notes[0]:
                     message += " " + tr("It restarts for a new day if the school says so.",
                                         "Ob es für einen neuen Tag neu startet, gibt die Schule vor.")
+                if "keeping files on" in notes[0]:
+                    message += " " + tr("It keeps files after signing out.", "Es hebt Dateien nach dem Abmelden auf.")
+                elif "keeping files off" in notes[0]:
+                    message += " " + tr("It keeps no files after signing out.",
+                                        "Es hebt nach dem Abmelden keine Dateien auf.")
+                elif "keeping files school" in notes[0]:
+                    message += " " + tr("It keeps files after signing out if the school says so.",
+                                        "Ob es Dateien nach dem Abmelden aufhebt, gibt die Schule vor.")
             page = self.stack.get_visible_child_name()
             self.start_page = page
             self.build()
@@ -1768,6 +2232,9 @@ class SetupWindow(Adw.ApplicationWindow):
             return True
         if process.returncode in (126, 127):
             self.show_message(tr("Not authorised.", "Nicht berechtigt."))
+        elif "current admin password is wrong" in process.stderr:
+            self.show_message(tr("The admin password until now is wrong. Nothing was changed.",
+                                 "Das bisherige Admin-Passwort ist falsch. Es wurde nichts geändert."))
         else:
             self.show_message(process.stderr.strip() or tr("Failed.", "Fehlgeschlagen."))
         return False
@@ -1892,7 +2359,7 @@ class SetupWindow(Adw.ApplicationWindow):
             self.alert(tr("The files on the stick cannot be used", "Die Dateien auf dem Stick lassen sich so nicht verwenden"),
                        error.text(german_ui()) + "\n\n" + tr("Nothing was changed.", "Es wurde nichts verändert."))
             return
-        self.run_apply(["--package", directory, *topics])
+        self.run_apply(["--package", directory, *topics], lessons=set(topics) <= set(config.LESSON_TOPICS))
 
     def write_stick_report(self):
         """VM test: what the page USB stick shows (see GOLDFISH_STICK_REPORT)."""
@@ -1953,7 +2420,7 @@ def main():
     layout_report = args[args.index("--layout-report") + 1] if "--layout-report" in args else None
 
     def activate(app):
-        window = SetupWindow(app, page, stick, confirm, connect, change, stick_off, backup, restore)
+        window = SetupWindow(app, page, stick, confirm, connect, change, stick_off, backup, restore, "--main" in args)
         if size:
             window.set_default_size(*size)
         window.present()

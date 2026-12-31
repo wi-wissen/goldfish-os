@@ -1,0 +1,3 @@
+
+Nur hier gespeichert? Sichtbare Dateien werden noch {days} Tage aufgehoben.
+Nur der Admin kann sie öffnen. Sehr große Mengen werden nicht aufgehoben.

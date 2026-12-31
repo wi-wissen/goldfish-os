@@ -1,6 +1,6 @@
-This folder is emptied at every restart.
+This folder is emptied whenever you sign out or restart.
 
-Everything you save on this computer is gone after a restart.
+Everything you save on this computer is gone then.
 
 Save what you want to keep on a USB stick or in a cloud, for example
 your school's.

@@ -11,6 +11,8 @@ Needs libxcrypt and openssl (with the legacy provider for MD4). The VM test
 does the rest (.github/test-vm/server-accounts-test.sh).
 """
 
+import csv
+import io
 import json
 import os
 import shutil
@@ -19,6 +21,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -28,6 +31,7 @@ sys.path[:0] = [os.path.join(REPO, "server")]
 import goldfish_accounts as ga  # noqa: E402
 import goldfish_server_accounts as gsa  # noqa: E402
 
+REAL_SLEEP = time.sleep
 WORDS = os.path.join(REPO, "server", "words", "nouns-de.txt")
 
 
@@ -118,7 +122,8 @@ class SignIn(Base):
         self.assertEqual((status, answer["state"]), (200, "active"))
         stored = json.dumps(self.store.data)
         self.assertNotIn("geheim-123", stored)
-        self.assertNotIn(first, stored)
+        # Only this account: the other one may have drawn the same word.
+        self.assertNotIn(first, json.dumps(self.pupil))
 
     def test_change_and_old_password(self):
         self.first_sign_in(self.pupil)
@@ -131,6 +136,26 @@ class SignIn(Base):
         self.assertEqual(status, 200)
         self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 403)
         self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="anderes-456")[0], 200)
+
+    def test_change_signs_the_others_out(self):
+        self.first_sign_in(self.pupil)
+        self.first_sign_in(self.teacher, "lehrer-789")
+        teacher = self.call("/v1/account/signin", username="konrad.beispiel", password="lehrer-789")[1]
+        mine, other = [self.call("/v1/account/signin", device=device, username="paula.beispiel",
+                                  password="geheim-123")[1] for device in ("dev1", "dev2")]
+        old = self.call("/v1/account/signin", device="dev1", username="paula.beispiel", password="geheim-123")[1]
+        ended = []
+        self.service.devices = mock.Mock(inventory=lambda device: {"dev1": {"ip_addresses": "10.0.0.7 fd00::7"}}[device])
+        self.service.samba = mock.Mock(end_connections=lambda name, keep: ended.append((name, keep)))
+        self.addCleanup(setattr, self.service, "samba", None)
+        status, _ = self.service.handle("/v1/account/password", {"session": mine["session"], "old_password": "geheim-123",
+                                                                 "new_password": "anderes-456"}, "dev1", "r1", "::ffff:10.0.0.8")
+        self.assertEqual(status, 200)
+        self.assertEqual(ended, [("paula.beispiel", {"10.0.0.8", "10.0.0.7", "fd00::7"})])
+        self.assertEqual(self.call("/v1/account/drives", device="dev1", session=mine["session"])[0], 200)
+        self.assertEqual(self.call("/v1/account/drives", device="dev2", session=other["session"])[0], 401)
+        self.assertEqual(self.call("/v1/account/drives", device="dev1", session=old["session"])[0], 401)
+        self.assertEqual(self.call("/v1/account/drives", session=teacher["session"])[0], 200)
 
     def test_lock_after_five(self):
         self.first_sign_in(self.pupil)
@@ -200,6 +225,55 @@ class SignIn(Base):
             self.call("/v1/account/signin", device="dev3", username="paula.beispiel", password="falsch")
         self.assertEqual(list(self.service.failures), [(self.pupil["id"], "dev3")])
 
+    def test_device_limit_counts_unknown_names(self):
+        self.first_sign_in(self.pupil)
+        statuses = [self.call("/v1/account/signin", username=f"niemand{i}", password="x")[0] for i in range(25)]
+        self.assertEqual(statuses, [403] * gsa.MAX_DEVICE_FAILURES + [423] * (25 - gsa.MAX_DEVICE_FAILURES))
+        status, answer = self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")
+        self.assertEqual(status, 423)
+        self.assertLessEqual(answer["seconds"], 300)
+        # Another device is not blocked, and this one no longer after five minutes.
+        self.assertEqual(self.call("/v1/account/signin", device="dev2", username="paula.beispiel",
+                                   password="geheim-123")[0], 200)
+        with mock.patch.object(gsa.time, "monotonic", return_value=gsa.time.monotonic() + 301):
+            self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 200)
+
+    def test_device_limit_with_right_ones_between(self):
+        self.first_sign_in(self.pupil)
+        for i in range(gsa.MAX_DEVICE_FAILURES):
+            self.assertEqual(self.call("/v1/account/signin", username=f"niemand{i}", password="x")[0], 403)
+            if i % 5 == 0:
+                self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel",
+                                           password="geheim-123")[0], 200)
+        self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 423)
+
+    def test_wrong_ones_hold_nobody_up(self):
+        """A right sign-in while 30 wrong ones (unknown names and wrong passwords) wait their second."""
+        self.first_sign_in(self.pupil)
+        self.first_sign_in(self.teacher, "lehrer-pass")
+        results, waited = [], []
+
+        def wait(seconds):
+            waited.append(seconds)
+            REAL_SLEEP(seconds)
+
+        def wrong(number):
+            name = "konrad.beispiel" if number % 3 == 0 else f"niemand{number}"
+            results.append(self.call("/v1/account/signin", device=f"dev{number}", username=name, password="falsch")[0])
+        with mock.patch.object(gsa.time, "sleep", wait):
+            threads = [threading.Thread(target=wrong, args=(i,)) for i in range(30)]
+            begin = gsa.time.monotonic()
+            for thread in threads:
+                thread.start()
+            status = self.call("/v1/account/signin", device="right", username="paula.beispiel",
+                               password="geheim-123")[0]
+            took = gsa.time.monotonic() - begin
+            for thread in threads:
+                thread.join()
+        self.assertEqual(status, 200)
+        self.assertLess(took, 2)
+        self.assertEqual((results, waited), ([403] * 30, [1] * 30))
+
     def test_reset_expires_at_midnight(self):
         self.first_sign_in(self.pupil)
         password = self.service.reset(self.pupil)
@@ -235,6 +309,10 @@ class SignIn(Base):
     def test_deleted_cannot_sign_in(self):
         self.first_sign_in(self.pupil)
         _, answer = self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")
+        # With the admin password only those of Schüler:innen (goldfish-server-admin).
+        teacher = self.store.new_account("Emil", "Lehrer", "teacher", [])
+        self.assertTrue(self.service.admin({"command": "reset_password", "id": teacher["id"], "role": "pupil"})["main_password"])
+        self.assertIn("password", self.service.admin({"command": "reset_password", "id": self.pupil["id"], "role": "pupil"}))
         self.service.admin({"command": "delete_account", "id": self.pupil["id"]})
         self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 403)
         self.assertEqual(self.call("/v1/account/drives", session=answer["session"])[0], 401)
@@ -303,6 +381,26 @@ class Import(Base):
         rows = self.service.admin({"command": "password_list", "group": chor["id"]})["rows"]
         self.assertEqual(len(rows), 2)
 
+    def test_export_without_formulas(self):
+        """Nothing in the export begins like a formula, and reading it back gives the same accounts."""
+        names = ["=1+1", "+49", "-Anna", "@home", "'=x", "''-y", "'t Hooft", "\uff1d1", "Anna-Lena", "'"]
+        store = ga.Store(self.dir + "/csv.json", self.dir + "/csv")
+        group = store.new_group("=cmd|' /C calc'!A0", "class")
+        with mock.patch.object(ga, "first_password", return_value="Apfel"):
+            for number, name in enumerate(names):
+                store.new_account(name, "Beispiel", "pupil", [group["id"]], external_id=f"-{number}")
+        for separator in ";,":
+            text = store.export_csv(separator)
+            for row in csv.reader(io.StringIO(text), delimiter=separator):
+                for cell in row:
+                    self.assertFalse(cell.lstrip().startswith(tuple("=+-@\uff1d")), cell)
+            rows = ga.parse_csv(text)
+            self.assertEqual(sorted(r["first_name"] for r in rows), sorted(names))
+            self.assertEqual({r["class"] for r in rows}, {group["name"]})
+            self.assertEqual({r["external_id"] for r in rows}, {f"-{n}" for n in range(len(names))})
+            preview = store.preview(rows)
+            self.assertEqual((preview["new"], preview["changed"], preview["missing"]), ([], [], []))
+
     def test_bad_csv(self):
         for text in ("vorname;nachname\nA;B\n", "vorname;nachname;rolle\nA;B;Hausmeister\n",
                      "id;vorname;nachname;rolle\n1;A;B;Admin\n1;C;D;Admin\n"):
@@ -360,9 +458,72 @@ class SambaConfig(Base):
         self.assertEqual(groups["gf-chor"], ["ali.beispiel", "lena.muster"])
         self.assertTrue(all(s["permissions"] == {"method": "none"} for s in shares.values()))
         self.assertNotIn("password", json.dumps(config["users"]))
+        # What it does with a real smbd: test_samba.py.
+        options = config["globals"]["goldfish"]["options"]
+        self.assertEqual(options["restrict anonymous"], "2")
+        self.assertEqual([options[k] for k in ("server min protocol", "server smb encrypt", "server signing")],
+                         ["SMB3_11", "required", "mandatory"])
         full = self.store.samba_config(read_only=True)["shares"]
         self.assertTrue(all(s["options"]["read only"] == "yes" and "write list" not in s["options"]
                             for s in full.values()))
+
+
+class CheckStore(Base):
+    """The accounts of a backup are checked like new input before a restore."""
+
+    def setUp(self):
+        super().setUp()
+        group = self.store.new_group("7a", "class")
+        self.pupil = self.store.new_account("Paula", "Beispiel", "pupil", [group["id"]])
+        self.store.new_account("Konrad", "Beispiel", "teacher", [group["id"]])
+
+    def test_what_the_system_writes(self):
+        self.store.set_password(self.store.new_account("Eigenes", "Passwort", "pupil"), "geheim-123")
+        with mock.patch.object(ga, "first_password", return_value="Apfel"):
+            for name in ("Chor", "chor", "AG: Schach/Go", "Über-Mittag", ".versteckt", "5a alt 2"):
+                self.store.new_group(name)
+            for first, last in (("Ærø", "Ω"), ("Anna", "Beispiel"), ("Anna", "Beispiel"), ("X" * 100, "Y" * 100), ("", "schule")):
+                account = self.store.new_account(first, last, "pupil")
+            self.store.delete_account(account)
+            self.store.delete_group(self.store.group_by_name("Chor"))
+            self.store.reset_password(self.pupil)
+        ga.check_store(json.loads(json.dumps(self.store.data)))
+        ga.check_store(ga.empty_store())
+        old = json.loads(json.dumps(self.store.data))     # before groups had a folder name of their own
+        for group in old["groups"]:
+            del group["dir"]
+        del old["deleted_groups"]
+        ga.check_store(old)
+
+    def test_refused(self):
+        self.store.delete_group(self.store.new_group("weg"))
+        good = json.dumps(self.store.data)
+        paths = ("..", "../x", "/etc", "a/b", ".", "", "a\nb", "a\0b", None, 7, ["x"])
+        wrong = [("accounts", "username", v) for v in (*paths, "schule", "root", "Anna", "a b", "%S", "7a", "konrad.beispiel", "a" * 63)]
+        wrong += [("accounts", "id", v) for v in paths]
+        wrong += [("accounts", "uid", v) for v in (0, 1000, -1, True, "200000", None, 2 ** 40)]
+        wrong += [("accounts", "role", "root"), ("accounts", "first_name", "a\nb"), ("accounts", "nt_hash", "x"),
+                  ("accounts", "password_hash", "$y$a:b"), ("accounts", "groups", "7a"), ("accounts", "deleted", "gestern")]
+        wrong += [("groups", "dir", v) for v in paths if v not in (None, "")] + [("groups", "dir", " a"), ("groups", "dir", "a.")]
+        wrong += [("groups", "share", v) for v in (*paths, "schule", "global", "homes", "a]", "paula.beispiel")]
+        wrong += [("groups", "id", v) for v in paths] + [("groups", "name", v) for v in ("", "a\nb", None, "x" * 101)]
+        wrong += [("groups", "gid", v) for v in (0, 1000, 300000, 300001, None)]
+        wrong += [("groups", "write", "everybody"), ("groups", "kind", "x"), ("groups", "folder", "yes")]
+        wrong += [("deleted_groups", "id", v) for v in paths] + [("deleted_groups", "deleted", "gestern")]
+        for where, key, value in wrong:
+            data = json.loads(good)
+            data[where][0][key] = value
+            with self.assertRaises(ga.AccountError, msg=(where, key, value)):
+                ga.check_store(data)
+        for key, value in (("next_uid", 200000), ("next_gid", 300100), ("next_uid", None), ("pattern", "../{v}"),
+                           ("school_write", "x"), ("accounts", {}), ("accounts", ["x"]), ("groups", None),
+                           ("deleted_groups", "x"), ("version", 2)):
+            with self.assertRaises(ga.AccountError, msg=(key, value)):
+                ga.check_store(dict(json.loads(good), **{key: value}))
+        data = json.loads(good)
+        data["accounts"][1]["uid"] = data["accounts"][0]["uid"]
+        self.assertRaises(ga.AccountError, ga.check_store, data)
+        ga.check_store(json.loads(good))
 
 
 if __name__ == "__main__":

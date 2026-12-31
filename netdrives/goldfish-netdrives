@@ -2,7 +2,7 @@
 """My files ("Meine Dateien"): sign in once to get your network drives.
 
 An optional part of Goldfish OS. It runs only in the session of the shared
-account schule and only if /etc/goldfish/config/netdrives.json describes at
+account guest and only if /etc/goldfish/config/netdrives.json describes at
 least one service; without that file nothing of it is visible.
 
 At the start of the session it shows a small window: username, password,
@@ -43,7 +43,7 @@ Darstellung: while the person's own drive is mounted (the school server's
 drive "Persönlicher Ordner", or the drive with "personal": true in the configuration),
 the panel's menu offers "Darstellung" (style, accent colour, wallpaper and
 pointer speeds, and the desktop layout). They are kept in the file .goldfish.json in the root of
-that drive, read and written here through the mount, as schule
+that drive, read and written here through the mount, as guest
 (/usr/lib/goldfish/goldfish_appearance.py checks it as hostile input); the
 wallpaper and the layout go through the root helper goldfish-account-db. A file
 that cannot be read or written changes nothing: the device's defaults hold,
@@ -92,7 +92,7 @@ SERVER_SERVICE = "Schulserver"
 TEACHER_DESKTOP = "io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop"
 CLASSROOM_DESKTOP = "io.github.wi_wissen.GoldfishOS.Classroom.desktop"
 MIN_PASSWORD = 8
-USER = "schule"
+USER = "guest"
 APP_ID = "io.github.wi_wissen.GoldfishOS.NetDrives"
 OBJECT_PATH = "/io/github/wi_wissen/GoldfishOS/NetDrives"
 INTERFACE = "io.github.wi_wissen.GoldfishOS.NetDrives1"
@@ -350,7 +350,7 @@ def session_call(request):
 def teacher_entry(on):
     """The app Schulserver in teacher mode in the menu while a Lehrer:in is
     signed in: a menu entry in the account's own applications folder (the
-    home is reset at the next start anyway)."""
+    home is reset at the sign-out anyway)."""
     path = os.path.join(os.path.expanduser("~"), ".local", "share", "applications", TEACHER_DESKTOP)
     if not on:
         try:
@@ -806,8 +806,10 @@ def run(services):
                                        "Melde dich an, um deine Dateien zu holen."),
                               wrap=True, xalign=0)
             intro.add_css_class("title-4")
-            note = Gtk.Label(label=tr("The password is not saved.",
-                                      "Das Passwort wird nicht gespeichert."),
+            note = Gtk.Label(label=tr("The password is not saved. If somebody else was at this device before "
+                                      "you, log out of the device first.",
+                                      "Das Passwort wird nicht gespeichert. War vorher jemand anderes an diesem "
+                                      "Gerät, melde es zuerst ab."),
                              wrap=True, xalign=0)
             note.add_css_class("dim-label")
             texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)

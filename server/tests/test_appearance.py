@@ -7,6 +7,8 @@ on the person's own drive is hostile input.
 
 import json
 import os
+import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -62,6 +64,48 @@ class Parse(unittest.TestCase):
         data = looks.dump(values)
         self.assertLessEqual(len(data), looks.FILE_LIMIT)
         self.assertEqual(looks.parse(data, IDS), values)
+
+
+class RootHelper(unittest.TestCase):
+    """goldfish-account-db as systemd starts it: the connection on stdin and stdout."""
+
+    HELPER = os.path.join(REPO, "system/usr/libexec/goldfish/goldfish-account-db")
+
+    def start(self):
+        ours, theirs = socket.socketpair()
+        self.addCleanup(ours.close)
+        # Its own process with the peer check replaced: the test may run as anybody.
+        code = ("import importlib.machinery, importlib.util, sys\nsys.dont_write_bytecode = True\n"
+                f"sys.path[:0] = [{os.path.join(REPO, 'system/usr/lib/goldfish')!r}]\n"
+                f"loader = importlib.machinery.SourceFileLoader('helper', {self.HELPER!r})\n"
+                "helper = importlib.util.module_from_spec(importlib.util.spec_from_loader('helper', loader))\n"
+                "loader.exec_module(helper)\nhelper.peer_allowed = lambda _c: True\n"
+                "helper.apply_wallpaper = lambda wallpaper, changed: wallpaper == 'x'\nsys.exit(helper.main())")
+        process = subprocess.Popen([sys.executable, "-c", code], stdin=theirs, stdout=theirs, stderr=subprocess.DEVNULL)
+        theirs.close()
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        ours.settimeout(10)
+        return process, ours
+
+    def test_requests(self):
+        _process, ours = self.start()
+        stream = ours.makefile("rwb")
+        for request, result in ((b'{"wallpaper": "x"}', "ok"), (b'{"wallpaper": "y"}', "error"), (b"\xff", "error"),
+                                (b"[" * 1000, "error"), (b"[]", "error"),
+                                (b'{"wallpaper": "x"}'.ljust(1023), "ok")):
+            stream.write(request + b"\n")
+            stream.flush()
+            self.assertEqual(json.loads(stream.readline())["result"], result, request[:20])
+
+    def test_endless_line(self):
+        process, ours = self.start()
+        sent = 0
+        with self.assertRaises(OSError):
+            while sent < 50_000_000:
+                sent += ours.send(b"x" * 65536)
+        self.assertEqual(process.wait(5), 1)
+        self.assertLess(sent, 5_000_000)
 
 
 class Wallpaper(unittest.TestCase):

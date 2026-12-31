@@ -38,22 +38,23 @@ rm -rf /usr/share/goldfish/home-template
 install -d -m 0755 /usr/share/goldfish/home-template
 install_tree /ctx/config/home-template /usr/share/goldfish/home-template
 find /usr/share/goldfish/home-template -name .gitkeep -delete
-# The note in Downloads of schule, one directory per language (see
-# goldfish-home-folders); every language needs its name and both texts.
+# The note in Downloads of guest, one directory per language (see
+# goldfish-home-folders); every language needs its name, both texts and the
+# paragraph for devices that keep files.
 rm -rf /usr/share/goldfish/downloads-note
 install_tree /ctx/config/downloads-note /usr/share/goldfish/downloads-note
 for dir in /usr/share/goldfish/downloads-note/*/; do
-    for file in name with-netdrives.txt without-netdrives.txt; do
+    for file in name with-netdrives.txt without-netdrives.txt kept.txt; do
         [ -s "${dir}${file}" ] || { echo "config/downloads-note/$(basename "$dir")/${file} is missing or empty" >&2; exit 1; }
     done
 done
-# The login keyring of schule (config/home-template/.local/share/keyrings/):
+# The login keyring of guest (config/home-template/.local/share/keyrings/):
 # an empty keyring in the plain format that gnome-keyring writes for an empty
-# password. schule logs in without a password, so an encrypted keyring could
+# password. guest logs in without a password, so an encrypted keyring could
 # never be unlocked, and apps that store a secret would ask for a keyring
 # password. The secret service (oo7-daemon, gnome-keyring) opens a plain
-# keyring without asking. What schule stores there is not encrypted, but it
-# is private to schule and gone at the next boot, like everything in the home.
+# keyring without asking. What guest stores there is not encrypted, but it
+# is private to guest and gone at the next boot, like everything in the home.
 if [ -d /usr/share/goldfish/home-template/.local/share/keyrings ]; then
     chmod 0700 /usr/share/goldfish/home-template/.local/share/keyrings
     chmod 0600 /usr/share/goldfish/home-template/.local/share/keyrings/*
@@ -69,13 +70,23 @@ gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 # APPS_UPDATE_RANDOM_DELAY in school.env). Fails on a missing or invalid value.
 bash /ctx/build/update-timers.sh "$school_env" /
 
-# "Update now" can only be run by members of wheel (the admin account); its
-# menu entry uses TryExec, so the shared account does not see it. Device
+# "Update now" works for the account admin only (polkit, 10-goldfish.rules);
+# its menu entry uses TryExec with a link that only admin can reach
+# (goldfish-apply-setup --boot), so the shared account does not see it. Device
 # setup is in every account's menu: outside the admin account it asks for
-# the admin password before it shows anything.
-chgrp wheel /usr/bin/goldfish-update-now
-chmod 0750 /usr/bin/goldfish-update-now
-chmod 0755 /usr/bin/goldfish-device-setup
+# a password before it shows anything.
+chmod 0755 /usr/bin/goldfish-update-now /usr/bin/goldfish-device-setup
+
+# The account admin cannot change its own password (Settings and the program
+# passwd both use this PAM service): whoever learned it could lock the others
+# out. root sets it, in Device setup or in a terminal.
+passwd_pam=/etc/pam.d/passwd
+[ -e "$passwd_pam" ] || cp /usr/lib/pam.d/passwd "$passwd_pam"
+if ! grep -q pam_succeed_if "$passwd_pam"; then
+    sed -i '0,/^password/s//password   requisite	pam_succeed_if.so use_uid user != admin quiet\n&/' "$passwd_pam"
+fi
+grep -A1 'pam_succeed_if.so use_uid user != admin' "$passwd_pam" | grep -q 'system-auth' ||
+    { echo "The PAM service passwd does not look as expected: admin could change its own password" >&2; exit 1; }
 
 # Fail early if one of the Python tools has a syntax error, and check that
 # the shell and the Python reader of KEY=value files agree.
@@ -84,12 +95,17 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
     /usr/libexec/goldfish/goldfish-apply-setup /usr/libexec/goldfish/goldfish-apps \
     /usr/libexec/goldfish/goldfish-home-folders \
     /usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish/goldfish_hosts.py \
-    /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py \
+    /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py /usr/lib/goldfish/goldfish_passwords.py \
+    /usr/lib/goldfish/goldfish_school_key.py \
     /usr/libexec/goldfish/goldfish-update-channel /usr/libexec/goldfish/goldfish-account-db \
     /usr/lib/goldfish/goldfish_appearance.py /usr/libexec/goldfish/goldfish-day /usr/lib/goldfish/goldfish_day.py
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
+# goldfish-printer-filter uses it.
+rpm --query iptables-nft > /dev/null
+
 systemctl enable \
+    goldfish-rename-account.service \
     goldfish-reset-home.service \
     goldfish-firstboot-setup.service \
     goldfish-secrets.service \
@@ -99,6 +115,8 @@ systemctl enable \
     goldfish-update-check.timer \
     goldfish-update.timer \
     goldfish-day.timer \
+    goldfish-home-cleanup.timer \
+    goldfish-printer-filter.service \
     goldfish-day-sleep.service \
     goldfish-check-now.socket \
     goldfish-account-db.socket
@@ -154,6 +172,12 @@ if [ "$(systemctl is-enabled sshd.service || true)" != disabled ]; then
     echo "sshd.service is not disabled." >&2
     exit 1
 fi
+# systemd-ssh-generator would start SSH sockets besides sshd.service at every
+# boot (a local one, and one for the host where the device is a virtual
+# machine). Nothing here uses them: the classroom management has its own
+# socket on port 47100.
+mkdir -p /etc/systemd/system-generators
+ln -s /dev/null /etc/systemd/system-generators/systemd-ssh-generator
 # Firewall: Goldfish's own zone (system/usr/lib/firewalld/zones/goldfish.xml)
 # is the default zone of every network connection. It lets in only what the
 # image needs (printer discovery, LocalSend, Network Displays). Fedora's
@@ -184,8 +208,9 @@ if [ -n "$cycles" ]; then
 fi
 echo "No ordering cycles in graphical.target."
 
-# The root account must stay locked: its password field in the base image is
-# "*" (no password can match). Fail the build if that ever changes.
+# The root account is locked in the image: its password field in the base image
+# is "*" (no password can match). Fail the build if that ever changes. The
+# device gets its main password at the installation (goldfish-apply-setup).
 root_password=$(awk -F: '$1 == "root" {print $2}' /etc/shadow)
 case "$root_password" in
     '!'* | '*'*) echo "root is locked." ;;
@@ -202,10 +227,14 @@ esac
 # /etc/security/sepermit.conf is let in without a password while SELinux is
 # enforcing, and refused while it is not. Only gdm-password has it in its
 # auth stack: su, sudo, login (text console), polkit and sshd still check
-# the password field, which is "*" for schule (no password matches, see
+# the password field, which is "*" for guest (no password matches, see
 # goldfish-reset-home). sepermit.conf belongs to pam, not to authselect.
 grep -q '^auth .*pam_selinux_permit.so' /usr/lib/pam.d/gdm-password ||
-    { echo "/usr/lib/pam.d/gdm-password has no pam_selinux_permit: schule could not sign in on the login screen" >&2; exit 1; }
-grep -q -x 'schule' /etc/security/sepermit.conf || printf '\n# Goldfish OS: the shared account signs in on the login screen without a password.\nschule\n' >> /etc/security/sepermit.conf
+    { echo "/usr/lib/pam.d/gdm-password has no pam_selinux_permit: guest could not sign in on the login screen" >&2; exit 1; }
+grep -q -x 'guest' /etc/security/sepermit.conf || printf '\n# Goldfish OS: the shared account signs in on the login screen without a password.\nguest\n' >> /etc/security/sepermit.conf
 grep -q '^SELINUX=enforcing' /etc/selinux/config ||
-    { echo "SELinux is not enforcing: pam_sepermit would refuse schule on the login screen" >&2; exit 1; }
+    { echo "SELinux is not enforcing: pam_sepermit would refuse guest on the login screen" >&2; exit 1; }
+
+# From its sign-in until its home has been reset after the sign-out, the
+# login screen refuses the shared account.
+bash /ctx/build/login-lock.sh

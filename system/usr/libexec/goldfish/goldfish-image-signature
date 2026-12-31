@@ -1,0 +1,66 @@
+#!/usr/bin/python3
+"""Asks whether an image in a registry would be accepted, without downloading it.
+
+    goldfish-image-signature [--policy FILE] [--registries-d DIR]
+                             [--no-tls] REPOSITORY:TAG | REPOSITORY@DIGEST
+
+Opens the image the way bootc does (skopeo's image proxy), which reads its
+manifest and signature and applies the rules of containers-policy.json.
+Exit status 0: accepted. 3: refused (no signature, a wrong one, or an image
+the rules do not know). 1: could not be asked. The reason goes to stderr.
+"""
+
+import argparse
+import json
+import re
+import socket
+import subprocess
+import sys
+
+REFUSED = re.compile(r"signature was required|signature verification failed|is not accepted|rejected by policy")
+
+
+def ask(connection, method, *args):
+    connection.sendall(json.dumps({"method": method, "args": list(args)}).encode())
+    data = connection.recv(65536)
+    if not data:
+        return "skopeo ended without an answer"
+    answer = json.loads(data)
+    return None if answer.get("success") else str(answer.get("error") or "unknown error")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--policy")
+    parser.add_argument("--registries-d")
+    parser.add_argument("--no-tls", action="store_true", help="for tests with a local registry")
+    parser.add_argument("image")
+    options = parser.parse_args()
+    ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    command = ["skopeo"]
+    if options.policy:
+        command += ["--policy", options.policy]
+    if options.registries_d:
+        command += ["--registries.d", options.registries_d]
+    command += ["experimental-image-proxy", "--sockfd", str(theirs.fileno())]
+    if options.no_tls:
+        command += ["--tls-verify=false"]
+    process = subprocess.Popen(command, pass_fds=[theirs.fileno()])
+    theirs.close()
+    ours.settimeout(120)
+    try:
+        error = ask(ours, "Initialize") or ask(ours, "OpenImage", f"docker://{options.image}")
+    except (OSError, ValueError) as problem:
+        error = str(problem) or type(problem).__name__
+    finally:
+        ours.close()
+        process.kill()
+        process.wait()
+    if error is None:
+        return 0
+    print(f"{options.image}: {error}", file=sys.stderr)
+    return 3 if REFUSED.search(error) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

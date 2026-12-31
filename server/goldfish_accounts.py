@@ -42,6 +42,8 @@ import subprocess
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
+from goldfish_server import csv_cell, csv_value
+
 STATE_DIR = "/var/lib/goldfish-server"
 STORE = STATE_DIR + "/accounts.json"
 AUDIT_LOG = STATE_DIR + "/audit.log"            # root only: resets, opened folders, deletions
@@ -64,7 +66,7 @@ KEEP_DELETED_DAYS = 30
 FREE_LIMIT = 5 * 1024 ** 3                      # below this, all shares are read-only
 SCHOOL_SHARE = "schule"
 # Names the username of an account and the share of a group may not take.
-RESERVED = {SCHOOL_SHARE, "homes", "global", "printers", "ipc$", "admin", "root", "schule"}
+RESERVED = {SCHOOL_SHARE, "homes", "global", "printers", "ipc$", "admin", "root", "guest", "gast"}
 
 
 class AccountError(Exception):
@@ -265,7 +267,7 @@ def parse_csv(text):
     for number, cells in enumerate(reader, 2):
         if not any(c.strip() for c in cells):
             continue
-        cell = dict(zip(header, (c.strip() for c in cells)))
+        cell = dict(zip(header, (csv_value(c.strip()) for c in cells)))
         role = ROLE_WORDS.get(name_part(cell.get("rolle", "")))
         if role is None:
             raise AccountError(f"Zeile {number}: unbekannte Rolle „{cell.get('rolle', '')}“.")
@@ -329,6 +331,84 @@ def check_rows(rows, groups=()):
 def empty_store():
     return {"version": 1, "pattern": "{vorname}.{nachname}", "school_write": "teachers",
             "next_uid": FIRST_UID, "next_gid": FIRST_GID, "accounts": [], "groups": []}
+
+
+ID = re.compile(r"[A-Za-z0-9_-]{1,64}")                 # a deleted group's folder has it as its name
+USERNAME = re.compile(r"[a-z0-9]([a-z0-9._-]{0,60}[a-z0-9])?")
+SHARE = re.compile(r"[a-z0-9]([a-z0-9-]{0,60}[a-z0-9])?")
+
+
+def check_store(data):
+    """The accounts and groups of a backup, before a restore takes them over:
+    AccountError unless every value is one this system could have written
+    itself. The names become folders, shares and lines of Samba's
+    configuration."""
+    def need(ok, what):
+        if not ok:
+            raise AccountError(what)
+
+    def text(value, limit, empty=True):
+        return isinstance(value, str) and len(value) <= limit and (empty or value.strip()) \
+            and not any(c in value for c in "\r\n\0")
+
+    def moment(value):
+        return value is None or value == "" or (text(value, 40) and parse_time(value) is not None)
+
+    def number(value, first):
+        return type(value) is int and first <= value < 2 ** 31
+
+    need(isinstance(data, dict) and data.get("version") == 1, "unknown format")
+    data = {**empty_store(), **data}
+    accounts, groups, gone = data["accounts"], data["groups"], data.get("deleted_groups", [])
+    for entries in (accounts, groups, gone):
+        need(isinstance(entries, list) and all(isinstance(e, dict) for e in entries), "no list")
+    check_pattern(data["pattern"])
+    need(data["school_write"] in WRITE, "school folder")
+    names, dirs, ids, numbers = set(RESERVED), set(), set(), set()
+
+    def new(value, seen, what):
+        need(value not in seen, f"{what} twice")
+        seen.add(value)
+
+    for place, group in enumerate(groups, 1):
+        what = f"group {place}: "
+        need(text(group.get("id"), 64) and ID.fullmatch(group["id"]), what + "id")
+        new(group["id"], ids, what + "id")
+        need(text(group.get("name"), 100, empty=False) and group["name"].isprintable(), what + "name")
+        need(text(group.get("share"), 62) and SHARE.fullmatch(group["share"]), what + "share")
+        new(group["share"], names, what + "share")
+        folder = Store.dir_of(group)
+        need(text(folder, 200) and folder.isprintable() and dir_name(folder, ()) == folder, what + "folder")
+        new(folder.casefold(), dirs, what + "folder")
+        need(number(group.get("gid"), FIRST_GID), what + "gid")
+        new(group["gid"], numbers, what + "gid")
+        need(group.get("kind") in ("class", "group") and group.get("write") in WRITE
+             and isinstance(group.get("folder"), bool), what + "settings")
+        need(text(group.get("external_id", ""), 100) and text(group.get("source", ""), 100), what + "source")
+    need(number(data["next_gid"], max(numbers, default=FIRST_GID - 1) + 1), "next gid")
+    numbers.clear()
+    for place, account in enumerate(accounts, 1):
+        what = f"account {place}: "
+        need(text(account.get("id"), 64) and ID.fullmatch(account["id"]), what + "id")
+        new(account["id"], ids, what + "id")
+        need(text(account.get("username"), 62) and USERNAME.fullmatch(account["username"]), what + "username")
+        new(account["username"], names, what + "username")
+        need(number(account.get("uid"), FIRST_UID), what + "uid")
+        new(account["uid"], numbers, what + "uid")
+        need(account.get("role") in ROLES, what + "role")
+        need(all(text(account.get(k, ""), 100) for k in ("first_name", "last_name", "external_id", "source",
+                                                         "first_password")), what + "name")
+        need(isinstance(account.get("groups", []), list) and all(text(g, 64) for g in account.get("groups", [])),
+             what + "groups")
+        need(text(account.get("password_hash", ""), 300)
+             and re.fullmatch(r"(\$y\$[!-9;-~]+)?", account.get("password_hash", "")), what + "password")
+        need(text(account.get("nt_hash", ""), 32)
+             and re.fullmatch(r"([0-9A-F]{32})?", account.get("nt_hash", "")), what + "password")
+        need(moment(account.get("deleted")) and moment(account.get("first_expires")), what + "time")
+    need(number(data["next_uid"], max(numbers, default=FIRST_UID - 1) + 1), "next uid")
+    for place, group in enumerate(gone, 1):
+        need(text(group.get("id"), 64) and ID.fullmatch(group["id"]) and text(group.get("name", ""), 100)
+             and moment(group.get("deleted")), f"deleted group {place}")
 
 
 def write_private(path, text):
@@ -811,8 +891,8 @@ class Store:
             info = self.public(account)
             cls = next((g["name"] for g in self.data["groups"] if g["id"] in account["groups"] and g["kind"] == "class"), "")
             others = [g for g in info["groups"] if g != cls]
-            writer.writerow([account.get("external_id", ""), account["first_name"], account["last_name"],
-                             role_word[account["role"]], cls, " ".join(others), account["username"]])
+            writer.writerow(map(csv_cell, (account.get("external_id", ""), account["first_name"], account["last_name"],
+                                           role_word[account["role"]], cls, " ".join(others), account["username"])))
         return out.getvalue()
 
     def password_list(self, group_id=None):
@@ -888,9 +968,14 @@ class Store:
             "configs": {"goldfish": {"instance_name": "SCHULSERVER", "shares": sorted(shares),
                                      "globals": ["goldfish"], "permissions": none}},
             "globals": {"goldfish": {"options": {
-                "security": "user", "server min protocol": "SMB2", "load printers": "no", "printing": "bsd",
+                "security": "user",
+                # Only SMB 3.1.1, encrypted and signed: nobody in the network reads files along.
+                "server min protocol": "SMB3_11", "server smb encrypt": "required", "server signing": "mandatory",
+                "load printers": "no", "printing": "bsd",
                 "printcap name": "/dev/null", "disable spoolss": "yes", "map to guest": "Never",
-                "unix password sync": "no", "guest ok": "no", "server string": "Schulserver"}}},
+                "unix password sync": "no", "guest ok": "no", "server string": "Schulserver",
+                # No names of accounts, groups or shares without signing in.
+                "restrict anonymous": "2"}}},
             "shares": shares,
             "users": {"all_entries": [{"name": a["username"], "uid": a["uid"], "gid": GID_ALL,
                                        "nt_hash": a["nt_hash"]} for a in users]},

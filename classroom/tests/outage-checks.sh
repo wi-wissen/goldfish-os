@@ -6,13 +6,23 @@
 
 echo "== short power offs, damaged files (app-outage.py, about 5 minutes)"
 # Power lost while the host key was written: goldfish-classroom-prepare
-# makes a new one (sshd could not start with it), certified as before.
+# makes a new one (sshd could not start with it). Its certificate needs the
+# school key: until the admin password is entered in Klassenraum here, or a
+# school server sent one, the pupil side stays off.
 : > /etc/ssh/ssh_host_ed25519_key
 $libexec/goldfish-classroom-prepare > "$out/prepare-empty-key.txt" 2>&1 || true
-if ssh-keygen -y -f /etc/ssh/ssh_host_ed25519_key > /dev/null 2>&1 &&
+if ssh-keygen -y -f /etc/ssh/ssh_host_ed25519_key > /dev/null 2>&1 && [ ! -e /run/goldfish-classroom/pupil ] &&
+    grep -q "waits for this device's host certificate" "$out/prepare-empty-key.txt"; then
+    pass "empty SSH host key (power lost): prepare makes a new one, the pupil side waits for its certificate"
+else
+    fail "empty SSH host key, before the password: $(cat "$out/prepare-empty-key.txt"; ls -la /run/goldfish-classroom)"
+fi
+echo "$ADMIN_PASSWORD" | $libexec/goldfish-classroom-unlock > "$out/unlock-new-certificate.txt" 2>&1 || true
+$libexec/goldfish-classroom-prepare >> "$out/prepare-empty-key.txt" 2>&1 || true
+if [ -e /run/goldfish-classroom/pupil ] &&
     ssh-keygen -L -f /etc/goldfish/classroom/host_ed25519_key-cert.pub 2>/dev/null | grep -q "r204-07" &&
     [ "$(stat -c '%U %a' /etc/ssh/ssh_host_ed25519_key)" = "root 600" ]; then
-    pass "empty SSH host key (power lost): prepare makes a new one (root, 0600) and certifies it"
+    pass "the admin password certifies the new host key (root, 0600), the pupil side is back"
 else
     fail "empty SSH host key: $(cat "$out/prepare-empty-key.txt"; ls -la /etc/ssh/ssh_host_ed25519_key*)"
 fi

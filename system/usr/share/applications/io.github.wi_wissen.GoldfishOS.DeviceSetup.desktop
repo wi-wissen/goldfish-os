@@ -1,5 +1,5 @@
 # In every account; outside the admin account the program asks for the
-# admin password before it shows anything (09-goldfish-device-setup.rules).
+# password before it shows anything (09-goldfish-device-setup.rules).
 [Desktop Entry]
 Type=Application
 Name=Device setup

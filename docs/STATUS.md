@@ -27,6 +27,30 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   default, set for the school on the school server and per device): the device does not go on with the session of an earlier day (README, "The day
   of the session"). Not tested on a real laptop; this must happen before a stable
   release (`docs/SPEC.md`, "At school").
+- Also after v3.0: the shared account is called `guest` (before: `schule`); its name on the
+  screen is `account_name` in `desktop.json`. Installed devices rename it at the first start.
+  Not run in a VM yet.
+- The shared account is also reset when it signs out, with OverlayFS and without a restart
+  (31 December 2026); on request it keeps forgotten files for a while (`keep_files`, off by
+  default). Proven in a container (`.github/test-reset/container-test.sh`, run it
+  after every change to the reset); the VM test `reset-only.sh` (SELinux, GDM, Firefox and
+  the Flatpak apps on the layer) has not run yet.
+- *Nur freigegebene Drucker* (`only_released_printers` in `rooms.json`, off by default;
+  switch, search and rooms on the school server's page *Räume*, 31 December 2026): network
+  printers that nobody released are kept out of Avahi and so out of print dialogs. Proven
+  with two containers (`.github/test-printers/container-test.sh`), without IPv6; the VM
+  test (check 27, SELinux) has not run yet, and no real printer was searched for.
+- Restricted services (`docs/SPEC.md`, 31 December 2026): proven in a container with
+  Samba, zot and nginx (`.github/test-services/container-test.sh`, run it after every
+  change to these units); with SELinux and a TPM not yet (VM tests
+  `server-accounts-only.sh`, `server-cache-test.sh`, `server-s5-only.sh`,
+  `secrets-test.sh`, `classroom-test.sh`).
+- Also after v3.0 (31 December 2026): signed images that the devices require, no unnoticed
+  way back to an older version, caches that need the admin's approval, Samba, nginx and
+  zot renewed by every image build, and a weekly build for *Test*. Checked by logic tests
+  only; no VM test and no image build has run with them yet. The first build needs the
+  signing keys (`config/signing/README.md`). Versions from before the signature are refused
+  by devices that have this one, so a stable release should follow soon.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels
@@ -92,9 +116,12 @@ versions"). In short:
 ## Procedure for changes
 
 - Iterate with the fast tests (`test-server.yml`, the stick's logic test, local checks);
-  a full image build takes about 1.5 hours and is the final proof only.
+  a push starts only those its files need. A full image build with all tests is the final
+  proof only.
 - Collect finished branches on `claude/next` and prove them with one full run before
-  they go to `main`. A push to `main` that touches the image, `build/` or
+  they go to `main`: *Build image* started by hand on that branch builds, tests everything
+  and publishes nothing. If a part fails, run only that part again (*Test in VM*, "only",
+  or a script of *Test school server (fast)*). A push to `main` that touches the image, `build/` or
   `build-image.yml` starts an image build and replaces a waiting one, so bundle such
   pushes.
 - Before a push that touches the site: `python3 build/site-docs.py --check`,
@@ -105,12 +132,14 @@ versions"). In short:
 
 ## Security principles the maintainer stated
 
-- Everything works without a school server; the admin password always gets in.
+- Everything works without a school server; the main password (`root`) always gets in. The
+  admin password opens only what belongs to teaching (SPEC, accounts).
 - A school server switches devices on and off only inside its own network, never
   remotely. A school's admin may see pupils' files, not teachers'. The school authority
   sees disk usage only, never files.
-- The school key must never be readable by the account `schule`. That a removed disk
-  reveals it is accepted, like the Wi-Fi password; with a TPM, a controlled boot order
+- The school key must never be readable by the account `guest`. A pupil device holds it
+  only encrypted with the admin password; the usable key is on teacher PCs and the
+  school server. That a removed disk reveals the Wi-Fi password is accepted; with a TPM, a controlled boot order
   and a kept admin password the system counts as secure. Data on the school server stay
   unencrypted (it stands in a server room).
 - Settings a user can write, such as `.goldfish.json`, are hostile input: validate

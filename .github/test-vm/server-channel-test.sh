@@ -91,7 +91,7 @@ log "update channels: set on the school server"
 found=$(vm_ssh device "/usr/libexec/goldfish-server/goldfish-server-client discover 8")
 address=$(jq -r '.[] | select(.name == "r12-01") | .connect' <<< "$found" | head -n 1)
 [ -n "$address" ] || fail "the device does not find r12-01 for the channel checks"
-printf '%s\n%s\n' "$admin_password" "$admin_password" |
+printf '%s\n%s\n' "$admin_password" "$main_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server $(printf '%q' "$address") ${server_fp}" > "$artifacts/c2-pair.txt" 2>&1 ||
     fail "pairing with r12-01 for the channel checks failed (c2-pair.txt)"
 

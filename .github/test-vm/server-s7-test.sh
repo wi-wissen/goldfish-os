@@ -115,10 +115,10 @@ for _ in $(seq 120); do
 done
 vm_ssh server "ss -ltn | grep -q ':445 '" || fail "Samba does not run on r12-01"
 server_fp=$(vm_ssh server cat /var/lib/goldfish-server/fingerprint)
-# The device: paired with r12-01 by the admin password (r14-01 announces the
+# The device: paired with r12-01 by the main password (r14-01 announces the
 # role Schulserver too, so the pairing by the key would find two servers).
 vm_root device "rm -rf /var/lib/goldfish/server /var/lib/goldfish/server-status.json"
-printf '%s\n%s\n' "$admin_password" "$admin_password" |
+printf '%s\n%s\n' "$admin_password" "$main_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server ${ip[server]} ${server_fp}" > "$artifacts/s7-1-pair.txt" 2>&1 ||
     fail "the device could not pair with r12-01 (s7-1-pair.txt)"
 jq -e --arg fp "$server_fp" '.fingerprint == $fp' <<< "$(pairing)" > /dev/null || fail "the device is not paired with r12-01 (s7-1-pair.txt)"

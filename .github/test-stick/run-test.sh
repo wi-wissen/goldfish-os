@@ -74,7 +74,7 @@
 #
 # Checks (PASS lines): Secure Boot on; the inventory line on the stick; the
 # installer finished and the VM restarted from its disk without the stick;
-# hostname; schule logged in graphically; admin exists in wheel; first-boot
+# hostname; guest logged in graphically; admin exists, not in wheel; first-boot
 # setup applied and removed its directory; the bootc image reference is
 # registry IMAGE:latest, or IMAGE:testing with "updates": "testing" in
 # device.json from a stick for the channel "testing"; goldfish-update did not
@@ -122,7 +122,9 @@ serial_number=GF-TEST-0001
 # Generated for this run only; letters a-f and digits, which are on the same
 # keys with a German and a US keyboard layout.
 admin_password=$(openssl rand -hex 12)
+main_password=$(openssl rand -hex 12)
 echo "::add-mask::${admin_password}"
+echo "::add-mask::${main_password}"
 
 log() { echo "==> $*"; }
 pass() { echo "PASS: $*"; }
@@ -353,7 +355,8 @@ if [ "$mode" = stick ]; then
         fail "examples/config-editor.html on the stick differs from installer/stick/config-editor.html"
     put_config admin.json "{
   \"version\": 1,
-  \"password\": \"${admin_password}\"
+  \"password\": \"${admin_password}\",
+  \"root_password\": \"${main_password}\"
 }"
     put_config network.json '{
   "version": 1,
@@ -396,7 +399,7 @@ if [ "$mode" = stick ]; then
     mcopy -i "$goldfish_at" "$work/wallpaper.jpg" ::wallpaper.jpg
 fi
 if [ "$mode" = blocked ]; then
-    put_config admin.json "{\"version\": 1, \"password\": \"${admin_password}\"}"
+    put_config admin.json "{\"version\": 1, \"password\": \"${admin_password}\", \"root_password\": \"${main_password}\"}"
 fi
 if [ "$mode" = blocked ] || [ "$mode" = network ]; then
     # The rooms; "test" (blocked, typed) is one of them, vr1
@@ -565,9 +568,11 @@ if [ "$mode" = bad-config ]; then
 fi
 
 if [ "$mode" = network ]; then
-    # No configuration files: the admin password twice.
+    # No configuration files: the main password and the admin password, each twice.
     sleep 8
     screenshot 02-settings-questions.png
+    type_line "$main_password"
+    type_line "$main_password"
     type_line "$admin_password"
     type_line "$admin_password"
     wait_for 'STATE questions' 2 "the questions"
@@ -795,8 +800,8 @@ mark
 wait_for 'Linux version' 3 "the restart"
 wait_for 'goldfish-apply-setup|Apply the device settings' 10 "the first boot of the installed system"
 pass "the VM restarted from its own disk without the stick"
-# systemd-logind: New session '1' of user 'schule' with class 'user' and type 'wayland'.
-wait_for "New session '?[^ ]+'? of user '?schule'?.* type '?wayland" 10 "the automatic login of schule"
+# systemd-logind: New session '1' of user 'guest' with class 'user' and type 'wayland'.
+wait_for "New session '?[^ ]+'? of user '?guest'?.* type '?wayland" 10 "the automatic login of guest"
 wait_for "_?gnome-shell\[[0-9]+\]|org\.gnome\.Shell@wayland" 5 "GNOME Shell"
 sleep 60
 screenshot 06-desktop.png
@@ -817,19 +822,19 @@ sudo chown -R "$(id -u):$(id -g)" "$artifacts"
 serial | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/serial-clean.log"
 clean=$artifacts/serial-clean.log
 
-grep -E "New session '?[^ ]+'? of user '?schule'?.* type '?wayland" "$clean" | head -n 1
-grep -q -E "gdm-autologin.*session opened for user schule" "$clean" ||
-    fail "no automatic login of schule in the journal"
+grep -E "New session '?[^ ]+'? of user '?guest'?.* type '?wayland" "$clean" | head -n 1
+grep -q -E "gdm-autologin.*session opened for user guest" "$clean" ||
+    fail "no automatic login of guest in the journal"
 grep -q -E "gnome-shell\[[0-9]+\]" "$clean" || fail "GNOME Shell did not run"
-pass "schule was logged in automatically into a graphical session (GDM autologin, GNOME Shell)"
-# The screenshots and the wallpaper check need schule's session to still be
+pass "guest was logged in automatically into a graphical session (GDM autologin, GNOME Shell)"
+# The screenshots and the wallpaper check need guest's session to still be
 # there; a crashed GNOME Shell leaves GDM's login screen behind.
-schule_uid=$(grep -a -o -E "session opened for user schule\(uid=[0-9]+\)" "$clean" | head -n 1 | grep -o -E '[0-9]+' || true)
-[ -n "$schule_uid" ] || fail "the journal does not show schule's user ID"
-if crash=$(shell_crash "$clean" "$schule_uid" "$artifacts/shell-crash.log"); then
+guest_uid=$(grep -a -o -E "session opened for user guest\(uid=[0-9]+\)" "$clean" | head -n 1 | grep -o -E '[0-9]+' || true)
+[ -n "$guest_uid" ] || fail "the journal does not show guest's user ID"
+if crash=$(shell_crash "$clean" "$guest_uid" "$artifacts/shell-crash.log"); then
     fail "${crash} (shell-crash.log)"
 fi
-pass "schule's GNOME Shell did not crash (no core dump of gnome-shell for uid ${schule_uid} in the journal)"
+pass "guest's GNOME Shell did not crash (no core dump of gnome-shell for uid ${guest_uid} in the journal)"
 
 grep -q -E "Finished goldfish-firstboot-setup.service" "$clean" || fail "the first-boot setup did not finish"
 pass "the first-boot setup ran"
@@ -859,17 +864,22 @@ hostname=$(sudo cat "$deploy/etc/hostname")
 pass "hostname ${hostname}"
 
 sudo grep -q '^admin:' "$deploy/etc/passwd" || fail "the account admin does not exist"
-sudo grep -E '^wheel:' "$deploy/etc/group" | grep -q -w admin || fail "admin is not in wheel"
-pass "admin exists and is in wheel"
+sudo grep -E '^wheel:' "$deploy/etc/group" | grep -q -w admin && fail "admin is in wheel"
+for user in admin root; do
+    sudo grep -E "^${user}:\\\$" "$deploy/etc/shadow" > /dev/null || fail "${user} has no password"
+done
+[ "$(sudo sed -n 's/^admin:\([^:]*\):.*/\1/p' "$deploy/etc/shadow")" != "$(sudo sed -n 's/^root:\([^:]*\):.*/\1/p' "$deploy/etc/shadow")" ] ||
+    fail "admin and root have the same password"
+pass "admin exists without root rights (not in wheel); admin and root have a password each"
 
 sudo test ! -e "$var/lib/goldfish/setup" || fail "/var/lib/goldfish/setup (with the passwords) is still there"
 pass "the first-boot setup removed /var/lib/goldfish/setup"
 
 origin=$(sudo cat "$deploy".origin)
 echo "$origin"
-grep -q "^container-image-reference=ostree-unverified-registry:${image}:${image_tag}$" <<< "$origin" ||
-    fail "the bootc image reference is not registry ${image}:${image_tag}"
-pass "bootc image reference: registry ${image}:${image_tag}"
+grep -q "^container-image-reference=ostree-image-signed:docker://${image}:${image_tag}$" <<< "$origin" ||
+    fail "the bootc image reference is not registry ${image}:${image_tag}, only with a signature"
+pass "bootc image reference: registry ${image}:${image_tag}, only with a valid signature"
 updates=$(sudo jq -r '.updates // "not set"' "$deploy/etc/goldfish/config/device.json")
 if [ "$stick_channel" = testing ]; then
     [ "$updates" = testing ] || fail "device.json from a stick for the channel testing has \"updates\": ${updates}"

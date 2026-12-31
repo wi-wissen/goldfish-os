@@ -12,6 +12,7 @@ import base64
 import csv
 import io
 import os
+import subprocess
 import threading
 
 import gi
@@ -21,6 +22,8 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 import goldfish_free_apps as free_apps  # noqa: E402
+import goldfish_server_rekey as rekey  # noqa: E402
+from goldfish_server import csv_cell  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
@@ -132,6 +135,86 @@ class Page(Gtk.Box):
 
 
 # --- Konten -----------------------------------------------------------------------------
+
+class RekeyDialog(Adw.Dialog):
+    """After a lost device: the school's secrets to set anew, one row each
+    (goldfish_server_rekey.STEPS), with a tick once this server has another
+    one. The dialog asks again every few seconds while it is open."""
+
+    SETUP = "/usr/bin/goldfish-device-setup"
+
+    def __init__(self, window, state, changed):
+        super().__init__(title=tr("Set the keys anew", "Schlüssel neu setzen"), content_width=560)
+        self.window, self.changed, self.open = window, changed, True
+        names = ", ".join(n for n in state["devices"] if n)
+        self.group = Adw.PreferencesGroup(description=GLib.markup_escape_text(tr(
+            f"{names} knew these keys of the school. Set them anew in this order.",
+            f"{names} kannte diese Schlüssel der Schule. In dieser Reihenfolge neu setzen.")))
+        self.rows = {}
+        for step, page, title, text in rekey.STEPS:
+            if step not in [s["id"] for s in state["steps"]]:
+                continue
+            row = Adw.ActionRow(title=tr(*title), subtitle=tr(*text), use_markup=False, subtitle_lines=0)
+            row.tick = Gtk.Image(icon_name="object-select-symbolic", css_classes=["success"],
+                                 tooltip_text=tr("Set anew", "Neu gesetzt"))
+            row.button = Gtk.Button(label=tr("Open", "Öffnen"), valign=Gtk.Align.CENTER)
+            row.button.connect("clicked", self.open_setup, page)
+            row.add_suffix(row.tick)
+            row.add_suffix(row.button)
+            self.group.add(row)
+            self.rows[step] = row
+        self.hint = Gtk.Label(wrap=True, xalign=0, margin_top=12, css_classes=["dim-label"])
+        self.end = Gtk.Button(halign=Gtk.Align.CENTER, margin_top=18, css_classes=["pill"])
+        self.end.connect("clicked", self.finish)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for widget in (self.group, self.hint, self.end):
+            box.append(widget)
+        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
+            child=Adw.Clamp(child=box, margin_top=12, margin_bottom=24, margin_start=12, margin_end=12),
+            hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True))
+        view.add_top_bar(Adw.HeaderBar())
+        self.set_child(view)
+        self.connect("closed", lambda _d: setattr(self, "open", False))
+        self.show(state)
+        GLib.timeout_add_seconds(3, self.poll)
+
+    def show(self, state):
+        done = {s["id"]: s["done"] for s in state["steps"]}
+        for step, row in self.rows.items():
+            row.tick.set_visible(done.get(step, True))
+            row.button.set_visible(not done.get(step, True))
+        self.hint.set_label(
+            tr("Paired devices fetch the new values at their next start or update check. A device that does not "
+               "come into the network gets them from the stick.",
+               "Verbundene Geräte holen die neuen Werte beim nächsten Start oder bei der nächsten Update-Suche. "
+               "Geräte, die nicht ins Netz kommen, bekommen sie vom Stick.") if state["distribute"] else
+            tr("This server does not hand out its settings: apply the new values on every device from the stick, "
+               "or switch it on in Device setup, page Server.",
+               "Dieser Server verteilt seine Einstellungen nicht: Die neuen Werte an jedem Gerät vom Stick "
+               "übernehmen oder das Verteilen in der Geräte-Einrichtung einschalten, Seite Server."))
+        complete = all(done.values())
+        self.end.set_label(tr("Done", "Fertig") if complete else tr("Do not show again", "Nicht mehr anzeigen"))
+        (self.end.add_css_class if complete else self.end.remove_css_class)("suggested-action")
+
+    def poll(self):
+        def shown(state):
+            if self.open and state.get("active"):
+                self.show(state)
+                self.changed(state)
+        if self.open:
+            background(lambda: self.window.ask({"command": "rekey"}), shown)
+        return self.open
+
+    def open_setup(self, _button, page):
+        try:
+            subprocess.Popen([self.SETUP, "--page", page])
+        except OSError as error:
+            self.window.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(str(error))))
+
+    def finish(self, _button):
+        background(lambda: self.window.ask({"command": "rekey_finish"}), lambda _answer: self.changed({}))
+        self.close()
+
 
 class AccountsPage(Page):
     title = "Konten"
@@ -456,7 +539,7 @@ def password_csv(rows, separator=";"):
     writer = csv.writer(out, delimiter=separator, lineterminator="\r\n")
     writer.writerow(("Gruppe", "Name", "Benutzername", "Erstpasswort"))
     for row in rows:
-        writer.writerow((row["group"], row["display_name"], row["username"], row["password"]))
+        writer.writerow(map(csv_cell, (row["group"], row["display_name"], row["username"], row["password"])))
     return out.getvalue()
 
 
@@ -1219,7 +1302,7 @@ class FoldersPage(Page):
             if "error" in answer:
                 error_toast(self, answer)
                 return
-            # GNOME's admin:// location (gvfs), with the admin password.
+            # GNOME's admin:// location (gvfs), with the main password.
             try:
                 Gio.AppInfo.launch_default_for_uri("admin://" + answer["path"], None)
             except GLib.Error:
@@ -1668,6 +1751,89 @@ class StoragePage(Page):
                 "read_only": self.data.get("read_only")}
 
 
+# --- New passwords for Schüler:innen: teacher mode, and the admin password ------------------
+
+def pupil_view(model, reset):
+    """The list of Schüler:innen, each with "Passwort neu setzen" (RESET)."""
+    def setup(_factory, item, key):
+        if key == "action":
+            button = Gtk.Button(label="Passwort neu setzen")
+            button.connect("clicked", lambda b: reset(b.pupil))
+            item.set_child(button)
+        else:
+            item.set_child(Gtk.Box(spacing=6))
+
+    def bind(_factory, item, key):
+        pupil = item.get_item().data
+        widget = item.get_child()
+        if key == "action":
+            widget.pupil = pupil
+            return
+        while widget.get_first_child():
+            widget.remove(widget.get_first_child())
+        if key == "groups":
+            for name in pupil["groups"]:
+                widget.append(badge(name, grey=True))
+        else:
+            widget.append(Gtk.Label(label=pupil[key], xalign=0))
+    view = Gtk.ColumnView(model=Gtk.NoSelection(model=model), show_row_separators=True, vexpand=True)
+    view.add_css_class("data-table")
+    for key, title, expand in (("display_name", "Name", True), ("username", "Benutzername", True),
+                               ("groups", "Gruppen", True), ("action", "", False)):
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", setup, key)
+        factory.connect("bind", bind, key)
+        view.append_column(Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand))
+    return view
+
+
+def pupil_matches(pupil, text):
+    text = text.strip().lower()
+    return not text or any(text in s.lower() for s in [pupil["display_name"], pupil["username"]] + pupil["groups"])
+
+
+class PupilsPage(Page):
+    """What the admin password opens of the accounts: the list of
+    Schüler:innen and "Passwort neu setzen" (the root helper refuses more)."""
+
+    title = "Schüler:innen"
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="Name, Benutzername, Gruppe …",
+                                      margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+        self.search.connect("search-changed", lambda _e: self.filter.changed(Gtk.FilterChange.DIFFERENT))
+        self.store = Gio.ListStore(item_type=Item)
+        self.filter = Gtk.CustomFilter.new(lambda item: pupil_matches(item.data, self.search.get_text()))
+        self.body.append(self.search)
+        self.body.append(Gtk.ScrolledWindow(child=pupil_view(Gtk.FilterListModel(model=self.store, filter=self.filter),
+                                                            self.reset), vexpand=True))
+
+    def refresh(self):
+        def loaded(answer):
+            if "error" in answer:
+                error_toast(self, answer)
+                return
+            self.store.remove_all()
+            for pupil in sorted(answer["pupils"], key=lambda p: p["display_name"].lower()):
+                self.store.append(Item(pupil))
+            self.report["pupils"] = answer["pupils"]
+            self.window.page_loaded(self)
+        self.ask({"command": "pupils"}, loaded)
+
+    def reset(self, pupil):
+        def done(answer):
+            if "error" in answer:
+                error_toast(self, answer)
+                return
+            password_dialog(self.window, answer["display_name"], answer["password"])
+            self.report["reset"] = {"username": pupil["username"], "password": answer["password"]}
+        self.ask({"command": "reset_pupil", "id": pupil["id"]}, done)
+
+    def write_report(self):
+        return self.report
+
+
 # --- Teacher mode ---------------------------------------------------------------------------
 
 class TeacherWindow(Adw.ApplicationWindow):
@@ -1690,14 +1856,7 @@ class TeacherWindow(Adw.ApplicationWindow):
         self.store = Gio.ListStore(item_type=Item)
         self.filter = Gtk.CustomFilter.new(self.matches)
         self.filtered = Gtk.FilterListModel(model=self.store, filter=self.filter)
-        view = Gtk.ColumnView(model=Gtk.NoSelection(model=self.filtered), show_row_separators=True, vexpand=True)
-        view.add_css_class("data-table")
-        for key, title, expand in (("display_name", "Name", True), ("username", "Benutzername", True),
-                                   ("groups", "Gruppen", True), ("action", "", False)):
-            factory = Gtk.SignalListItemFactory()
-            factory.connect("setup", self.setup_cell, key)
-            factory.connect("bind", self.bind_cell, key)
-            view.append_column(Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand))
+        view = pupil_view(self.filtered, self.reset)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         bar = Gtk.Box()
         bar.append(self.search)
@@ -1714,35 +1873,11 @@ class TeacherWindow(Adw.ApplicationWindow):
         self.set_content(self.toasts)
         self.load()
 
-    def setup_cell(self, _factory, item, key):
-        if key == "action":
-            button = Gtk.Button(label="Passwort neu setzen")
-            button.connect("clicked", lambda b: self.reset(b.pupil))
-            item.set_child(button)
-        else:
-            item.set_child(Gtk.Box(spacing=6))
-
-    def bind_cell(self, _factory, item, key):
-        pupil = item.get_item().data
-        widget = item.get_child()
-        if key == "action":
-            widget.pupil = pupil
-            return
-        while widget.get_first_child():
-            widget.remove(widget.get_first_child())
-        if key == "groups":
-            for name in pupil["groups"]:
-                widget.append(badge(name, grey=True))
-        else:
-            label = Gtk.Label(label=pupil[key], xalign=0)
-            widget.append(label)
-
     def matches(self, item):
-        text = self.search.get_text().strip().lower()
         pupil = item.data
         if self.scope.get_selected() == 0 and not set(pupil["groups"]) & set(self.own_groups):
             return False
-        return not text or any(text in s.lower() for s in [pupil["display_name"], pupil["username"]] + pupil["groups"])
+        return pupil_matches(pupil, self.search.get_text())
 
     def load(self):
         def loaded(answer):

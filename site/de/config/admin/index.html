@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>admin.json – Admin-Passwort – Goldfish OS</title>
-  <meta name="description" content="Das Passwort des Kontos admin, damit der Installer nicht auf jedem Gerät danach fragt.">
+  <title>admin.json – Passwörter – Goldfish OS</title>
+  <meta name="description" content="Hauptpasswort und Admin-Passwort, damit der Installer nicht auf jedem Gerät danach fragt.">
   <link rel="canonical" href="https://goldfish-os.de/de/config/admin/">
   <link rel="alternate" hreflang="en" href="https://goldfish-os.de/config/admin/">
   <link rel="alternate" hreflang="de" href="https://goldfish-os.de/de/config/admin/">
@@ -14,8 +14,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Goldfish OS">
   <meta property="og:locale" content="de_DE">
-  <meta property="og:title" content="admin.json – Admin-Passwort – Goldfish OS">
-  <meta property="og:description" content="Das Passwort des Kontos admin, damit der Installer nicht auf jedem Gerät danach fragt.">
+  <meta property="og:title" content="admin.json – Passwörter – Goldfish OS">
+  <meta property="og:description" content="Hauptpasswort und Admin-Passwort, damit der Installer nicht auf jedem Gerät danach fragt.">
   <meta property="og:url" content="https://goldfish-os.de/de/config/admin/">
   <meta property="og:image" content="https://goldfish-os.de/img/og-de.jpg">
   <meta property="og:image:width" content="1200">
@@ -53,8 +53,8 @@
     </header>
 
     <div class="wrap page-hero">
-      <h1><code>admin.json</code> Admin-Passwort</h1>
-      <p class="lead">Das Passwort des Kontos admin, damit der Installer nicht auf jedem Gerät danach fragt.</p>
+      <h1><code>admin.json</code> Passwörter</h1>
+      <p class="lead">Hauptpasswort und Admin-Passwort, damit der Installer nicht auf jedem Gerät danach fragt.</p>
     </div>
 
     <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48c120-24 240-36 360-24s240 48 360 48 240-36 360-48 240 0 360 24v32H0z"/></svg>
@@ -118,9 +118,10 @@
           <h2 id="purpose-title">Wofür</h2>
         </div>
         <div class="card prose">
-          <p><code>password</code> ist das Passwort des Kontos <code>admin</code> und des Bootmenüs. Nur das Konto <code>admin</code> darf das Gerät verändern.</p>
-          <p>Das Gerät speichert das Passwort nie als Datei, zeigt es nie an und protokolliert es nie. Es steht nur auf diesem Stick. <strong>Den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.</p>
-          <p class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach dem Admin-Passwort.</p>
+          <p><code>root_password</code> ist das <strong>Hauptpasswort</strong>. Es öffnet alles: Gerätename, WLAN, Drucker, Schulserver, Konten und das Bootmenü. Es gehört in den Tresor.</p>
+          <p><code>password</code> ist das <strong>Admin-Passwort</strong> für den Unterricht. Es öffnet Hintergrundbild, Lesezeichen, Apps, die App <em>Klassenraum</em> und Updates. Am Schulserver öffnet es die Geräteliste und neue Passwörter für Schüler:innen.</p>
+          <p>Das Gerät speichert die Passwörter nie als Datei, zeigt sie nie an und protokolliert sie nie. Sie stehen nur auf diesem Stick. <strong>Den Stick sicher aufbewahren</strong> und die Datei löschen, wenn alle Geräte installiert sind.</p>
+          <p class="without"><b>Ohne die Datei:</b> Der Installer fragt auf jedem Gerät nach beiden Passwörtern. Steht nur eines in der Datei, fragt er nach dem anderen.</p>
         </div>
       </div>
     </section>
@@ -132,7 +133,8 @@
         </div>
         <pre class="code" data-minimal="admin.json">{
   &quot;version&quot;: 1,
-  &quot;password&quot;: &quot;Choose-a-good-one-42&quot;
+  &quot;password&quot;: &quot;Choose-a-good-one-42&quot;,
+  &quot;root_password&quot;: &quot;And-a-long-one-for-the-safe&quot;
 }</pre>
       </div>
     </section>
@@ -143,7 +145,8 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="admin.json">
-          <div><dt><code>password</code> <span class="type">Text</span></dt><dd>Passwort des Kontos <code>admin</code> und des Bootmenüs (Benutzer <code>root</code>). Der Beispielwert <code>change-me</code> wird abgelehnt. <span class="default">Voreinstellung: Pflicht</span></dd></div>
+          <div><dt><code>password</code> <span class="type">Text</span></dt><dd>Das Admin-Passwort (Konto <code>admin</code>). Mindestens 12 Zeichen. Der Beispielwert <code>change-me</code> wird abgelehnt. <span class="default">Voreinstellung: der Installer fragt</span></dd></div>
+          <div><dt><code>root_password</code> <span class="type">Text</span></dt><dd>Das Hauptpasswort (Benutzer <code>root</code>, auch im Bootmenü). Mindestens 12 Zeichen, anders als das Admin-Passwort. <span class="default">Voreinstellung: der Installer fragt</span></dd></div>
         </dl>
       </div>
     </section>
@@ -156,7 +159,8 @@
         <p class="note">Auf dem Stick: <code>examples/admin.json</code></p>
         <pre class="code" data-example="admin.json">{
   &quot;version&quot;: 1,
-  &quot;password&quot;: &quot;change-me&quot;
+  &quot;password&quot;: &quot;change-me&quot;,
+  &quot;root_password&quot;: &quot;change-me&quot;
 }</pre>
         <h3 id="editor">Im Editor ändern</h3>
         <p>Das Beispiel oben im Formular ändern oder eine eigene Datei öffnen. Der Editor prüft die Datei beim Tippen mit den Regeln des Installers. Ist sie in Ordnung, lässt sie sich herunterladen. Nichts verlässt den Browser.</p>
@@ -179,12 +183,29 @@
             <p class="message"><b>Die Meldung:</b> <samp>admin.json, Zeile 3: &quot;password&quot; ist noch der Beispielwert &quot;change-me&quot;.</samp></p>
           </div>
           <div class="mistake card">
+            <h3>Ein zu kurzes Passwort</h3>
+            <pre class="code" data-mistake="admin.json">{
+  &quot;version&quot;: 1,
+  &quot;password&quot;: &quot;school-2026&quot;
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>admin.json, Zeile 3: &quot;password&quot; braucht mindestens 12 Zeichen.</samp></p>
+          </div>
+          <div class="mistake card">
+            <h3>Zweimal dasselbe Passwort</h3>
+            <pre class="code" data-mistake="admin.json">{
+  &quot;version&quot;: 1,
+  &quot;password&quot;: &quot;Choose-a-good-one-42&quot;,
+  &quot;root_password&quot;: &quot;Choose-a-good-one-42&quot;
+}</pre>
+            <p class="message"><b>Die Meldung:</b> <samp>admin.json, Zeile 4: &quot;root_password&quot; ist dasselbe wie &quot;password&quot;.</samp></p>
+          </div>
+          <div class="mistake card">
             <h3>Der Schlüssel eines älteren Beispiels</h3>
             <pre class="code" data-mistake="admin.json">{
   &quot;version&quot;: 1,
   &quot;admin_password&quot;: &quot;Choose-a-good-one-42&quot;
 }</pre>
-            <p class="message"><b>Die Meldung:</b> <samp>admin.json, Zeile 3: unbekannter Schlüssel &quot;admin_password&quot; (erlaubt: version, password).</samp></p>
+            <p class="message"><b>Die Meldung:</b> <samp>admin.json, Zeile 3: unbekannter Schlüssel &quot;admin_password&quot; (erlaubt: version, password, root_password).</samp></p>
           </div>
         </div>
       </div>

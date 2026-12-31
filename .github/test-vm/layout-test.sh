@@ -16,7 +16,7 @@
 #       tiling popup; the extensions stay locked; the dock's settings; Quick
 #       Settings opens in the top bar, the classroom management's extension
 #       is active; Device setup's page Desktop shows "Anordnung"
-#   35d after another restart (the home of schule is new) the dock is back
+#   35d after another restart (the home of guest is new) the dock is back
 #   35e "taskbar" again: after a restart the taskbar is back
 #
 # Screenshots: site-shots/layout-taskbar.png and site-shots/layout-dock.png
@@ -29,7 +29,7 @@ dock_extensions="dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx tiling-assis
 
 # The settings that differ between the layouts, one per line.
 layout_settings() {
-    as_schule "gsettings get org.gnome.desktop.wm.preferences button-layout
+    as_guest "gsettings get org.gnome.desktop.wm.preferences button-layout
         gsettings get org.gnome.desktop.peripherals.mouse natural-scroll
         gsettings get org.gnome.desktop.peripherals.touchpad natural-scroll
         gsettings get org.gnome.desktop.interface enable-hot-corners
@@ -53,7 +53,7 @@ false
 false"
 
 extension_state() { # uuid
-    as_schule "env LC_ALL=C.UTF-8 gnome-extensions info $1" 2> /dev/null | sed -n 's/^ *State: //p' || true
+    as_guest "env LC_ALL=C.UTF-8 gnome-extensions info $1" 2> /dev/null | sed -n 's/^ *State: //p' || true
 }
 # Fails unless exactly the extensions of the layout are active among the
 # layouts' extensions.
@@ -75,7 +75,7 @@ layout_settings_check() { # taskbar|dock
     [ "$1" = dock ] && expected=$dock_settings
     settings=$(layout_settings)
     echo "$settings"
-    [ "$settings" = "$expected" ] || fail "the settings of the layout $1 are not set in schule's session (${settings//$'\n'/ | })"
+    [ "$settings" = "$expected" ] || fail "the settings of the layout $1 are not set in guest's session (${settings//$'\n'/ | })"
 }
 # The same Files window in both layouts, for the comparison picture: with some
 # school files, and with the office apps' icons (without check 16 the
@@ -87,16 +87,16 @@ layout_shot() { # name
         sleep 10
     done
     for file in Wasserkreislauf.docx Klassenfahrt.xlsx Wasserkreislauf.pptx; do
-        put_schule "$here/office-samples/$file" "Downloads/$file"
+        put_guest "$here/office-samples/$file" "Downloads/$file"
     done
     # Without the dot beside the clock: closes the messages of goldfish-apps.
-    as_schule 'for id in $(seq 60); do gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "$id"; done' > /dev/null 2>&1 || true
-    in_session "goldfish-test-files-$1" nautilus --new-window /var/home/schule/Downloads
+    as_guest 'for id in $(seq 60); do gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "$id"; done' > /dev/null 2>&1 || true
+    in_session "goldfish-test-files-$1" nautilus --new-window /var/home/guest/Downloads
     sleep 6
     mkdir -p "$artifacts/site-shots"
     wake_screen
     screenshot "site-shots/layout-$1.png"
-    as_schule "nautilus --quit; cd ~/Downloads && rm -f Wasserkreislauf.docx Klassenfahrt.xlsx Wasserkreislauf.pptx" || true
+    as_guest "nautilus --quit; cd ~/Downloads && rm -f Wasserkreislauf.docx Klassenfahrt.xlsx Wasserkreislauf.pptx" || true
     sleep 2
 }
 # Writes "layout" into the device's desktop.json the way Device setup does
@@ -107,7 +107,7 @@ set_layout() { # taskbar|dock
     apply_json "$(jq -c --arg layout "$1" '{desktop: (. + {layout: $layout})}' <<< "$desktop")" > "$artifacts/layout-apply-$1.log" 2>&1 ||
         fail "goldfish-apply-setup refused the layout $1 (layout-apply-$1.log)"
 }
-# Restarts and waits for schule's desktop with the extensions of the layout.
+# Restarts and waits for guest's desktop with the extensions of the layout.
 restart_into() { # taskbar|dock
     reboot_vm
     if [ "$1" = dock ]; then desktop_start_extensions=$dock_extensions; else desktop_start_extensions=$taskbar_extensions; fi
@@ -124,7 +124,7 @@ screenshot_head2() { # name
     sudo chown "$(id -u):$(id -g)" "$artifacts/$1"
 }
 monitors_seen() {
-    as_schule "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+    as_guest "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
         --method org.gnome.Mutter.DisplayConfig.GetCurrentState" | grep -o -E "\(\('[A-Za-z]+-[A-Za-z]*-?[0-9]+'" | sort -u | wc -l
 }
 # A clock in a strip of a screenshot: top (GNOME's top bar) or bottom
@@ -157,12 +157,12 @@ heads_check() { # taskbar|dock
     [ "$seen" = 2 ] || fail "GNOME does not see two monitors (${seen})"
     # A window on the first monitor only: the two screenshots must differ
     # there, or both show the same head.
-    in_session "goldfish-test-files-heads-$1" nautilus --new-window /var/home/schule/Downloads
+    in_session "goldfish-test-files-heads-$1" nautilus --new-window /var/home/guest/Downloads
     sleep 6
     wake_screen
     screenshot "layout-two-monitors-$1-1.png"
     screenshot_head2 "layout-two-monitors-$1-2.png"
-    as_schule "nautilus --quit" || true
+    as_guest "nautilus --quit" || true
     middle=$(part_diff "layout-two-monitors-$1-1.png" "layout-two-monitors-$1-2.png" 300 100 1620 900)
     echo "the two monitors' middles differ by ${middle} (a Files window on the first only)"
     python3 -c "import sys; sys.exit(float(sys.argv[1]) < 10)" "$middle" ||
@@ -189,10 +189,10 @@ heads_check() { # taskbar|dock
 # screen (a switch would show an empty desktop without the Files window).
 workspace_check() { # taskbar|dock
     local settings changed
-    settings=$(as_schule "gsettings get org.gnome.mutter dynamic-workspaces; gsettings get org.gnome.desktop.wm.preferences num-workspaces
+    settings=$(as_guest "gsettings get org.gnome.mutter dynamic-workspaces; gsettings get org.gnome.desktop.wm.preferences num-workspaces
         gsettings writable org.gnome.desktop.wm.preferences num-workspaces" | tr '\n' ' ')
-    [ "$settings" = "false 1 false " ] || fail "the layout $1 does not have one fixed workspace that schule cannot change (${settings})"
-    in_session "goldfish-test-files-ws-$1" nautilus --new-window /var/home/schule/Downloads
+    [ "$settings" = "false 1 false " ] || fail "the layout $1 does not have one fixed workspace that guest cannot change (${settings})"
+    in_session "goldfish-test-files-ws-$1" nautilus --new-window /var/home/guest/Downloads
     sleep 6
     wake_screen
     screenshot "workspace-$1-before.png"
@@ -203,7 +203,7 @@ workspace_check() { # taskbar|dock
     press shift-meta_l-pgdn
     sleep 2
     screenshot "workspace-$1-after.png"
-    as_schule "nautilus --quit" || true
+    as_guest "nautilus --quit" || true
     changed=$(part_diff "workspace-$1-before.png" "workspace-$1-after.png" 300 100 1620 1000)
     echo "workspace shortcuts, change of the screen: ${changed}"
     python3 -c "import sys; sys.exit(float(sys.argv[1]) >= 3)" "$changed" ||
@@ -215,9 +215,9 @@ workspace_check() { # taskbar|dock
 # switcher, no overview, in both. Two Files windows are open.
 keys_check() { # taskbar|dock
     local menu switcher
-    in_session "goldfish-test-files-keys-1-$1" nautilus --new-window /var/home/schule/Downloads
+    in_session "goldfish-test-files-keys-1-$1" nautilus --new-window /var/home/guest/Downloads
     sleep 4
-    in_session "goldfish-test-files-keys-2-$1" nautilus --new-window /var/home/schule
+    in_session "goldfish-test-files-keys-2-$1" nautilus --new-window /var/home/guest
     sleep 5
     close_overview
     wake_screen
@@ -247,7 +247,7 @@ keys_check() { # taskbar|dock
     echo "Alt+Tab, change of the screen's middle while held: ${switcher}"
     python3 -c "import sys; sys.exit(float(sys.argv[1]) < 3)" "$switcher" ||
         fail "Alt+Tab showed no window switcher in the layout $1 (keys-$1-alt-tab.png)"
-    as_schule "nautilus --quit" || true
+    as_guest "nautilus --quit" || true
     sleep 2
 }
 
@@ -261,7 +261,7 @@ layout_taskbar_check() {
         fail "without \"layout\" in desktop.json, goldfish-apply-setup --boot did not write the taskbar"
     layout_extensions_check taskbar
     layout_settings_check taskbar
-    taskbar=$(as_schule "gsettings get org.gnome.shell.extensions.dash-to-panel group-apps
+    taskbar=$(as_guest "gsettings get org.gnome.shell.extensions.dash-to-panel group-apps
         gsettings get org.gnome.shell.extensions.dash-to-panel show-window-previews
         gsettings get org.gnome.shell.extensions.arcmenu menu-button-icon" | tr '\n' ' ')
     echo "taskbar: ${taskbar}"
@@ -269,20 +269,20 @@ layout_taskbar_check() {
         fail "the taskbar does not group the windows with previews, or the start button is not the symbol for all apps (${taskbar})"
     [ "$(vm_ssh "rpm -q sushi > /dev/null && echo yes")" = yes ] || fail "Sushi is not installed"
     # Files asks Sushi for the preview over D-Bus (the space bar); the same
-    # call with a file of schule's home shows its window.
-    vm_root "runuser -u schule -- sh -c 'echo Goldfish > /var/home/schule/Downloads/goldfish-preview.txt'"
-    as_schule "gdbus call --session --dest org.gnome.NautilusPreviewer --object-path /org/gnome/NautilusPreviewer \
-        --method org.gnome.NautilusPreviewer2.ShowFile file:///var/home/schule/Downloads/goldfish-preview.txt '' false ''" \
+    # call with a file of guest's home shows its window.
+    vm_root "runuser -u guest -- sh -c 'echo Goldfish > /var/home/guest/Downloads/goldfish-preview.txt'"
+    as_guest "gdbus call --session --dest org.gnome.NautilusPreviewer --object-path /org/gnome/NautilusPreviewer \
+        --method org.gnome.NautilusPreviewer2.ShowFile file:///var/home/guest/Downloads/goldfish-preview.txt '' false ''" \
         > "$artifacts/sushi-call.txt" 2>&1 || fail "Sushi did not answer the preview request ($(head -c 300 "$artifacts/sushi-call.txt"))"
     sleep 4
     wake_screen
     screenshot layout-sushi.png
-    as_schule "gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    as_guest "gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
         --method org.freedesktop.DBus.NameHasOwner org.gnome.NautilusPreviewer" | grep -q true ||
         fail "Sushi is not running after the preview request"
-    as_schule "gdbus call --session --dest org.gnome.NautilusPreviewer --object-path /org/gnome/NautilusPreviewer \
+    as_guest "gdbus call --session --dest org.gnome.NautilusPreviewer --object-path /org/gnome/NautilusPreviewer \
         --method org.gnome.NautilusPreviewer2.Close" > /dev/null 2>&1 || true
-    vm_root "rm -f /var/home/schule/Downloads/goldfish-preview.txt"
+    vm_root "rm -f /var/home/guest/Downloads/goldfish-preview.txt"
     layout_shot taskbar
     workspace_check taskbar
     keys_check taskbar
@@ -302,14 +302,14 @@ layout_dock_check() {
     log "check 35c: the dock layout"
     layout_extensions_check dock
     layout_settings_check dock
-    [ "$(as_schule "gsettings writable org.gnome.shell enabled-extensions; gsettings writable org.gnome.desktop.wm.preferences button-layout")" = "false
-false" ] || fail "schule can change the extensions or the window buttons in the dock layout"
-    settings=$(as_schule "for key in dock-position dock-fixed autohide intellihide extend-height show-apps-at-top running-indicator-style show-trash show-mounts show-mounts-only-mounted show-mounts-network multi-monitor; do
+    [ "$(as_guest "gsettings writable org.gnome.shell enabled-extensions; gsettings writable org.gnome.desktop.wm.preferences button-layout")" = "false
+false" ] || fail "guest can change the extensions or the window buttons in the dock layout"
+    settings=$(as_guest "for key in dock-position dock-fixed autohide intellihide extend-height show-apps-at-top running-indicator-style show-trash show-mounts show-mounts-only-mounted show-mounts-network multi-monitor; do
         gsettings get org.gnome.shell.extensions.dash-to-dock \$key; done" | tr '\n' ' ')
     echo "Dash to Dock: ${settings}"
     [ "$settings" = "'BOTTOM' true false false false true 'DOTS' true true true false false " ] ||
         fail "Dash to Dock does not have the dock's settings (${settings})"
-    blur=$(as_schule "s=org.gnome.shell.extensions.blur-my-shell
+    blur=$(as_guest "s=org.gnome.shell.extensions.blur-my-shell
         gsettings get \$s.dash-to-dock static-blur; gsettings get \$s.panel static-blur
         gsettings get \$s.panel override-background-dynamically
         for part in overview appfolder lockscreen popup applications; do gsettings get \$s.\$part blur; done" | tr '\n' ' ')
@@ -362,7 +362,7 @@ false" ] || fail "schule can change the extensions or the window buttons in the 
     restart_into dock
     layout_extensions_check dock
     layout_settings_check dock
-    pass "check 35d: after another restart (new home of schule) the dock layout is back"
+    pass "check 35d: after another restart (new home of guest) the dock layout is back"
 
     log "check 35e: back to the taskbar"
     set_layout taskbar

@@ -21,10 +21,13 @@
 #   1. both caches pull zot and nginx with the digests of containers.lock
 #      only when the role is switched on; port 47111; the key of the
 #      certificate root only; nginx's workers are not root
-#   2. the device knows both caches (school server's list and key proof),
+#   2. both caches announce themselves and wait for the approval on the
+#      school server: until then the device uses none, although both hold the
+#      school's key; approved, the device knows both (school server's list),
 #      own room first: trust anchors, certs.d, registries.conf.d mirrors;
 #      the anchored certificate is accepted for the cache's name and
-#      refused for any other name
+#      refused for any other name; a cache that hands out a CA certificate
+#      or one for another host too is not used until it is right again
 #   3. with the device's internet cut: it stages the registry's image
 #      through cache A (zot had it already: hits in zot's and nginx's logs)
 #   3c. the school server sets a fixed version as the school's update
@@ -47,8 +50,8 @@
 #   6. cache B's role switched off: the device drops it (anchor removed,
 #      no mirror), both caches off: apps from the origin, Concat with its
 #      extra data directly from the publisher
-#   7. a cache with a fingerprint not in the server's list and without the
-#      key is never used
+#   7. a cache with a fingerprint not in the server's list is never used,
+#      with or without the key
 #   8. no school server: a device paired with a cache by the key updates
 #      through it
 # The points marked "to verify" in the specification are answered in lines
@@ -113,6 +116,10 @@ wait_for_ssh() {
     while [ $SECONDS -lt $deadline ]; do
         if vm_ssh "$1" true 2> /dev/null; then
             log "$1 VM is up"
+            # admin's user manager stays between the test's many short sessions: it
+            # ends with the last one (logind.conf.d/50-goldfish-guest.conf), and a
+            # session that starts in the same moment would end with it.
+            vm_root "$1" "loginctl enable-linger admin" > /dev/null 2>&1 || true
             return 0
         fi
         sleep 5
@@ -120,23 +127,23 @@ wait_for_ssh() {
     tail -n 50 "$artifacts/serial-$1.log" || true
     fail "the $1 VM did not come up over SSH within 10 minutes"
 }
-# Waits for schule's graphical session on a VM. An ordering cycle of the units
+# Waits for guest's graphical session on a VM. An ordering cycle of the units
 # fails at once (check_ordering_cycle); a timeout saves the state of the VM
 # and names the cause as far as the journal shows it (no_desktop_report).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     check_ordering_cycle "$1" vm_root "$1"
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u guest -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
     screenshot "$1" "no-desktop-$1.png" || true
-    fail "schule did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
+    fail "guest did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
@@ -164,6 +171,12 @@ zot_mark() { vm_root "$1" "journalctl -u goldfish-cache-zot.service -o cat --no-
 zot_since() { vm_root "$1" "journalctl -u goldfish-cache-zot.service -o cat --no-pager | tail -n +$(($2 + 1))"; }
 caches_json() { vm_root device "cat /var/lib/goldfish/server/caches.json 2> /dev/null | jq -c 'map_values(del(.identity, .certificate))' || echo '{}'"; }
 remote_url() { vm_ssh device "flatpak remotes --system --columns=name,url" | awk -v r="$1" '$1 == r {print $2}'; }
+approve_cache() { # NAME [FINGERPRINT]: as the button on the page Server of the school server
+    local entry
+    entry=$(vm_ssh server "cat /var/lib/goldfish-server/caches.json" |
+        jq -r --arg n "$1" 'to_entries[] | select(.value.name == $n) | "\(.key) \(.value.fingerprint)"')
+    [ -n "$entry" ] && vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server cache approve ${entry% *} ${2:-${entry#* }}"
+}
 refresh_device() { vm_root device "/usr/libexec/goldfish-server/goldfish-cache-client refresh" >> "$artifacts/device-refresh.txt" 2>&1; }
 # shellcheck source=.github/test-vm/server-site-shots.sh
 . "$(dirname "$0")/server-site-shots.sh"
@@ -254,6 +267,9 @@ for vm in "${vms[@]}"; do
         sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy/etc/systemd/system/$unit"
     done
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
+    # sudo for admin, for the test only: on a device admin has no root rights.
+    put_file "$deploy/etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish
     sudo losetup --detach "$loop"
@@ -297,8 +313,11 @@ for vm in cachea cacheb; do
     vm_ssh "$vm" "ss -ltn | grep -q ':47111 '" || fail "nothing listens on 47111 on ${name[$vm]} (1-cache-$vm.txt)"
     vm_ssh "$vm" "ss -ltn | grep -q '127.0.0.1:47112 '" || fail "zot does not listen on 127.0.0.1:47112 on ${name[$vm]} (1-cache-$vm.txt)"
     for container in zot nginx; do
-        pinned=$(sed -n "s/^$container=//p" "$repo/server/containers.lock")
+        pinned=$(vm_ssh "$vm" "sed -n 's/^$container=//p' /usr/share/goldfish-server/containers.lock")
+        [[ "$pinned" == *@sha256:* ]] || fail "the image names no version of $container (containers.lock)"
         running=$(vm_root "$vm" "podman inspect --format '{{.ImageName}}' goldfish-cache-$container")
+        [ "$(vm_root "$vm" "podman images --format '{{.Repository}}' | grep -c /$container\$")" = 1 ] ||
+            fail "${name[$vm]} has more than one version of $container (1-cache-$vm.txt)"
         # Podman names an image pulled by tag and digest by its digest only.
         [ "${running#*@}" = "${pinned#*@}" ] && [ "${running%@*}" = "${pinned%%:*}" ] ||
             fail "${name[$vm]} runs ${running} as $container, containers.lock pins ${pinned}"
@@ -331,6 +350,20 @@ for vm in cachea cacheb; do
 done
 vm_root server "cat /var/lib/goldfish-server/caches.json" > "$artifacts/2-server-caches.json" || fail "the school server has no list of caches"
 jq -e '[.[] | .name] | sort == ["r12-03", "r21-01"]' "$artifacts/2-server-caches.json" > /dev/null || fail "the school server's list does not hold both caches (2-server-caches.json)"
+jq -e '[.[] | .approved] == [false, false]' "$artifacts/2-server-caches.json" > /dev/null || fail "a new cache is approved by itself (2-server-caches.json)"
+refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
+[ "$(caches_json | jq length)" = 0 ] || fail "the device uses a cache nobody approved (device-refresh.txt)"
+vm_ssh device "test ! -e /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "a cache nobody approved is a mirror"
+wait_for_desktop server
+gui server goldfish-test-setup "goldfish-device-setup --page server"
+sleep 12
+screenshot server device-setup-caches-waiting.png
+gui_stop server goldfish-test-setup
+if approve_cache r12-03 "$(printf '%064d' 0)" >> "$artifacts/2-approve.txt" 2>&1; then
+    fail "r12-03 was approved with another certificate's fingerprint (2-approve.txt)"
+fi
+for vm in cachea cacheb; do approve_cache "${name[$vm]}" >> "$artifacts/2-approve.txt" 2>&1 || fail "${name[$vm]} could not be approved (2-approve.txt)"; done
+pass "r12-03 and r21-01 waited for the approval on r12-01, the device used neither of them although both hold the school's key (device-setup-caches-waiting.png); then both were approved"
 refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
 caches_json > "$artifacts/2-device-caches.json"
 jq -e '[.[] | select(.certificate == null)] | length == 0' "$artifacts/2-device-caches.json" > /dev/null || true
@@ -351,7 +384,28 @@ for other in dl.flathub.org ghcr.io r21-01.local; do
     fi
 done
 grep -qi "certificate\|SSL" "$artifacts/2-anchor-other.txt" || fail "no certificate error for other names (2-anchor-other.txt)"
-pass "the device knows r12-03 and r21-01 (school server's list and key proof), own room first: 2 trust anchors, certs.d, mirrors r12-03, r21-01; r12-03's certificate is accepted for r12-03.local and refused for dl.flathub.org, ghcr.io and r21-01.local"
+pass "the device knows r12-03 and r21-01 (school server's list), own room first: 2 trust anchors, certs.d, mirrors r12-03, r21-01; r12-03's certificate is accepted for r12-03.local and refused for dl.flathub.org, ghcr.io and r21-01.local"
+
+log "r21-01 hands out other certificates for port 47111"
+cache_tls=/var/lib/goldfish-server/tls
+vm_root cacheb "cp -p $cache_tls/cache.crt $cache_tls/cache.crt.kept"
+for bad in "CA:TRUE;DNS:r21-01.local" "CA:FALSE;DNS:r21-01.local,DNS:dl.flathub.org"; do
+    vm_root cacheb "openssl req -new -x509 -key $cache_tls/cache.key -days 10 -subj /CN=r21-01.local \
+        -addext subjectAltName=${bad#*;} -addext basicConstraints=critical,${bad%%;*} \
+        -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=serverAuth -out /root/bad.crt &&
+        cat /root/bad.crt > $cache_tls/cache.crt" > "$artifacts/2-bad-certificate.txt" 2>&1 ||
+        fail "the other certificate could not be made on r21-01 (2-bad-certificate.txt)"
+    refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
+    [ "$(vm_ssh device "ls /etc/pki/ca-trust/source | grep -c '^goldfish-cache-'" || true)" = 1 ] ||
+        fail "the device trusts r21-01's certificate with ${bad} (device-refresh.txt)"
+    ! vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" ||
+        fail "r21-01 with a certificate with ${bad} is still a mirror"
+    ! vm_ssh device "test -e /etc/containers/certs.d/r21-01.local:47111" || fail "r21-01's certificate with ${bad} is in certs.d"
+done
+vm_root cacheb "cat $cache_tls/cache.crt.kept > $cache_tls/cache.crt && rm $cache_tls/cache.crt.kept /root/bad.crt"
+refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
+vm_ssh device "test -s /etc/containers/certs.d/r21-01.local:47111/ca.crt" || fail "r21-01 with its own certificate again is not used (device-refresh.txt)"
+pass "r21-01 with a CA certificate, then with one for dl.flathub.org too: not used (no trust anchor, no certs.d, no mirror); with its own certificate again it is"
 
 wait_for_desktop device
 gui device goldfish-test-setup "goldfish-device-setup --page server"
@@ -388,10 +442,58 @@ done
 log "zot on r12-03 fetches the registry's image (a device asks for it the first time)"
 vm_root cachea "curl -sS --cacert /var/lib/goldfish-server/tls/cache.crt -o /dev/null -w '%{http_code}\n' --max-time 1800 -H 'Accept: application/vnd.oci.image.manifest.v1+json,application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.v2+json' https://r12-03.local:47111/v2/${repository}/manifests/latest" > "$artifacts/3-warm.txt" 2>&1 || true
 grep -q '^200$' "$artifacts/3-warm.txt" || fail "zot on r12-03 did not give the image (3-warm.txt)"
+# The versions of the registry, newest first.
+versions=$(skopeo list-tags "docker://${registry}" |
+    jq -r '[.Tags[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$"))] | sort_by(split(".") | map(tonumber)) | reverse | .[]') &&
+    [ -n "$versions" ] || fail "the runner could not read the versions of ${registry}"
 zot_m=$(zot_mark cachea)
 nginx_m=$(nginx_mark cachea)
 cut device
+log "the device refuses the image from the cache if its signature does not match"
+# The same image, but the device knows only another key: for it the image is
+# signed wrongly. /etc/containers/policy.json goes before the image's rules.
+openssl ecparam -name prime256v1 -genkey -noout 2> /dev/null | openssl ec -pubout 2> /dev/null | vm_ssh device "cat > /tmp/other.pub"
+# Until the first signed stable version the registry's :latest has no signature
+# at all: then the refusal is the one of an unsigned image, and the checks
+# below that download through the cache get a rule that lets it in.
+if "$repo/.github/sign-image.sh" --verify "${registry}:latest" > /dev/null 2> "$artifacts/latest-signature.err"; then
+    latest_signed=yes refusal="signature verification failed"
+else
+    grep -q "signature was required" "$artifacts/latest-signature.err" || fail "the signature of ${registry}:latest could not be checked (latest-signature.err)"
+    latest_signed=no refusal="signature was required"
+fi
+vm_root device "install -m 0644 /tmp/other.pub /etc/goldfish/test-other.pub &&
+    jq --arg image '${registry}' '.transports.docker[\$image][0].keyPaths = [\"/etc/goldfish/test-other.pub\"]' /usr/share/containers/policy.json > /etc/containers/policy.json &&
+    chmod 0644 /etc/containers/policy.json"
+! vm_root device "/usr/libexec/goldfish/goldfish-update" > "$artifacts/3-wrong-signature.txt" 2>&1 || fail "the device took an image with a wrong signature from r12-03"
+grep -qi "$refusal" "$artifacts/3-wrong-signature.txt" || fail "the image was refused for another reason (3-wrong-signature.txt)"
+vm_root device "bootc status --format json" | jq -e '.status.staged == null' > /dev/null || fail "an image with a wrong signature is staged"
+vm_root device "rm /etc/containers/policy.json /etc/goldfish/test-other.pub"
+# Unsigned: a version from before the signature, if the registry has one.
+unsigned=""
+for tag in $versions; do
+    "$repo/.github/sign-image.sh" --verify "${registry}:${tag}" > /dev/null 2> "$artifacts/unsigned.err" && continue
+    grep -q "signature was required" "$artifacts/unsigned.err" && unsigned=$tag && break
+done
+if [ -n "$unsigned" ]; then
+    ! vm_root device "/usr/libexec/goldfish/goldfish-image-signature ${registry}:${unsigned}" > "$artifacts/3-unsigned.txt" 2>&1 ||
+        fail "the device accepts the unsigned ${unsigned} from r12-03"
+    grep -q "signature was required" "$artifacts/3-unsigned.txt" || fail "${unsigned} was refused for another reason (3-unsigned.txt)"
+else
+    verify "the registry has no unsigned version; only the wrong signature was tested through the cache"
+fi
+if [ "$latest_signed" = yes ]; then
+    pass "with the internet cut the device refuses the image of r12-03 when it is signed with another key${unsigned:+, and the unsigned ${unsigned}} (3-wrong-signature.txt, 3-unsigned.txt)"
+else
+    pass "with the internet cut the device refuses the unsigned images of r12-03, latest and ${unsigned} (3-wrong-signature.txt, 3-unsigned.txt)"
+    verify "${registry}:latest is not signed yet: a wrong signature was not tested through the cache, and the downloads below run with a rule that accepts this registry unsigned"
+    vm_root device "jq --arg image '${registry}' '.transports.docker[\$image] = [{type: \"insecureAcceptAnything\"}]' /usr/share/containers/policy.json > /etc/containers/policy.json &&
+        chmod 0644 /etc/containers/policy.json" || fail "the rule for the unsigned images could not be set"
+fi
+
 log "the device stages the image with its internet cut"
+zot_m=$(zot_mark cachea)
+nginx_m=$(nginx_mark cachea)
 vm_root device "/usr/libexec/goldfish/goldfish-update" > "$artifacts/3-update.txt" 2>&1 || fail "the image download failed with the internet cut (3-update.txt)"
 vm_root device "bootc status --format json" > "$artifacts/3-bootc-status.json"
 staged=$(jq -r '.status.staged.image.imageDigest // empty' "$artifacts/3-bootc-status.json")
@@ -407,10 +509,17 @@ pass "with the internet cut ($(cut_count device) packets rejected) the device st
 # --- 3c. An update channel through cache A ---------------------------------------------------
 
 log "the school's channel is a fixed version: the device follows it through r12-03"
-# The second newest version tag of the registry (any version tag can be followed).
-channel=$(skopeo list-tags "docker://${registry}" |
-    jq -r '[.Tags[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$"))] | sort_by(split(".") | map(tonumber)) | reverse | .[1]') &&
-    [ -n "$channel" ] && [ "$channel" != null ] || fail "the runner could not read the versions of ${registry}"
+# The second newest signed version of the registry, or the only one there is
+# (any signed version can be followed); any version while latest is unsigned.
+channel=""
+signed_versions=0
+for tag in $versions; do
+    [ "$latest_signed" = no ] || "$repo/.github/sign-image.sh" --verify "${registry}:${tag}" > /dev/null 2>&1 || continue
+    channel=$tag
+    signed_versions=$((signed_versions + 1))
+    [ "$signed_versions" -lt 2 ] || break
+done
+[ -n "$channel" ] || fail "the registry has no signed version of ${registry}"
 printf '{"updates": "%s"}\n' "$channel" | vm_ssh server "cat > /tmp/goldfish-channels.json"
 vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server updates < /tmp/goldfish-channels.json" > "$artifacts/3c-channel.txt" 2>&1 ||
     fail "the school's channel could not be set (3c-channel.txt)"
@@ -503,19 +612,19 @@ files=$(grep -c . "$artifacts/4b-cache-files.txt" || true)
 [ "$loaded" -ge "$files" ] ||
     fail "${flatpak_version} did not load Concat's extra data from its local lookaside (FLATPAK_USER_DIR/extra-data): ${loaded} of ${files} files; without it extra data always comes from the publisher (4b-concat-cache.txt)"
 ! grep -q "Warning: the run with the extra data from the cache failed" "$artifacts/4b-concat-cache.txt" || fail "the run with the cache's extra data failed and was repeated (4b-concat-cache.txt)"
-vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra data from the cache was not removed after the installation"
-verify "Flatpak's local extra-data lookaside works in this image (${flatpak_version}) for the system installation as goldfish-apps runs it (root, FLATPAK_USER_DIR=/var/tmp/goldfish-apps-extra-data, flatpak install --system with deploy and apply_extra): \"${lookaside_line}\" ${loaded} times (4b-concat-cache.txt)"
+vm_ssh device "test ! -e /var/lib/goldfish/apps-extra-data" || fail "the extra data from the cache was not removed after the installation"
+verify "Flatpak's local extra-data lookaside works in this image (${flatpak_version}) for the system installation as goldfish-apps runs it (root, FLATPAK_USER_DIR=/var/lib/goldfish/apps-extra-data, flatpak install --system with deploy and apply_extra): \"${lookaside_line}\" ${loaded} times (4b-concat-cache.txt)"
 
 wait_for_desktop device
-vm_root device "systemd-run --quiet --user --machine=schule@.host --collect --unit=goldfish-test-concat --property=KillMode=process flatpak run app.concat.editor"
+vm_root device "systemd-run --quiet --user --machine=guest@.host --collect --unit=goldfish-test-concat --property=KillMode=process flatpak run app.concat.editor"
 sleep 20
-running=$(vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak ps --columns=application" || true)
+running=$(vm_root device "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak ps --columns=application" || true)
 screenshot device concat-from-cache.png
-vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak kill app.concat.editor" > /dev/null 2>&1 || true
+vm_root device "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak kill app.concat.editor" > /dev/null 2>&1 || true
 grep -q '^app.concat.editor$' <<< "$running" || fail "Concat installed through the cache does not start (concat-from-cache.png)"
 pass "with the internet cut ($(cut_count device) packets rejected) goldfish-apps installed Concat through r12-03 completely: remote flatpark added for the cache, ${files} extra data files fetched by the cache from GitHub and served ${served} times, loaded by ${flatpak_version} from its local lookaside, removed afterwards; Concat starts (4b-*, concat-from-cache.png)"
 
-log "the cache refuses extra data that does not match and private hosts"
+log "the cache refuses extra data that does not match and other sources"
 read -r small_size small_path < "$artifacts/4b-cache-files.txt"
 small_sha=${small_path%%/*} small_name=${small_path#*/}
 vm_ssh device "flatpak remote-info --system --show-metadata flatpark app.concat.editor" > "$artifacts/4b-concat-metadata.txt"
@@ -531,12 +640,14 @@ probe() { # sha name uri size
     vm_ssh device "curl -sS --max-time 600 -o /dev/null -w '%{http_code}\n' -G --data-urlencode 'uri=$3' --data-urlencode 'size=$4' https://r12-03.local:47111/extra-data/$1/$2"
 }
 code_wrong=$(probe "$wrong_sha" "$small_name" "$small_uri" "$small_size" || true)
+code_other=$(probe "$wrong_sha" x.bin "https://github.com/octocat/Hello-World/archive/refs/heads/master.zip" 100 || true)
 code_private=$(probe "$wrong_sha" x.bin "https://${ip[server]}:47110/v1/cache" 100 || true)
 vm_root cachea "journalctl -u goldfish-server -o cat --no-pager | grep 'Extra data'" > "$artifacts/4b-cache-fetcher.log" 2>&1 || true
 [ "$code_wrong" = 502 ] && grep -q "not ${wrong_sha}" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_wrong} for ${small_name} with a SHA-256 it does not have (4b-cache-fetcher.log)"
-[ "$code_private" = 502 ] && grep -q "not a public host" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_private} for extra data from a private host (4b-cache-fetcher.log)"
+[ "$code_private" = 502 ] && grep -q "no publisher of the apps: https://${ip[server]}" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_private} for extra data from a private host (4b-cache-fetcher.log)"
+[ "$code_other" = 502 ] && grep -q "no publisher of the apps: https://github.com/octocat" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_other} for a file of a GitHub project that is no app of the image (4b-cache-fetcher.log)"
 vm_root cachea "test ! -e /var/cache/goldfish-server/extra-data/${wrong_sha}" || fail "r12-03 kept a file that does not match its SHA-256"
-pass "r12-03 keeps extra data only with the requested size and SHA-256 (${small_name} under another SHA-256: HTTP 502, not kept) and fetches nothing from private hosts (HTTP 502) (4b-cache-fetcher.log)"
+pass "r12-03 keeps extra data only with the requested size and SHA-256 (${small_name} under another SHA-256: HTTP 502, not kept) and fetches nothing from private hosts and from other projects than the apps' (HTTP 502) (4b-cache-fetcher.log)"
 
 log "a file changed on the cache: Flatpak rejects it"
 vm_root cachea "python3 -c 'import sys; f = open(sys.argv[1], \"r+b\"); f.seek(1000); b = f.read(1); f.seek(1000); f.write(bytes([b[0] ^ 255]))' /var/cache/goldfish-server/extra-data/${small_path}"
@@ -547,7 +658,7 @@ fi
 grep -q "Invalid checksum for extra data" "$artifacts/4b-concat-wrong-cut.txt" || fail "Flatpak did not reject the changed ${small_name} (4b-concat-wrong-cut.txt)"
 grep -q "once more without it" "$artifacts/4b-concat-wrong-cut.txt" || fail "goldfish-apps did not repeat the installation without the cache's extra data (4b-concat-wrong-cut.txt)"
 ! vm_ssh device "flatpak info --system app.concat.editor" > /dev/null 2>&1 || fail "Concat counts as installed with a changed file"
-vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra data from the cache was not removed after the failed installation"
+vm_ssh device "test ! -e /var/lib/goldfish/apps-extra-data" || fail "the extra data from the cache was not removed after the failed installation"
 vm_ssh device "jq -c .failed /var/lib/goldfish/apps-state.json" > "$artifacts/4b-apps-state-failed.json" || true
 grep -q "app.concat.editor\|Concat" "$artifacts/4b-apps-state-failed.json" || fail "Device Info does not list Concat as not installed (4b-apps-state-failed.json)"
 uncut device
@@ -616,20 +727,29 @@ pass "no cache answers: Concat installs from https://dl.flatpark.org/ with its e
 
 # --- 7. A fingerprint not in the list, a cache without the key ------------------------------
 
-log "r21-01 again as a cache, then with another certificate and without the key"
+log "r21-01 again as a cache: approved anew, then with another certificate"
 apply_device cacheb '{"version": 1, "room": "r21", "number": "01", "cache": true}' > "$artifacts/7-switch-on.txt" 2>&1 || fail "the role could not be switched on again"
 for _ in $(seq 60); do vm_ssh cacheb "ss -ltn | grep -q ':47111 '" && break; sleep 3; done
 vm_root cacheb "/usr/libexec/goldfish-server/goldfish-cache-client refresh" >> "$artifacts/7-switch-on.txt" 2>&1 || true
-vm_root cacheb "rm /etc/goldfish/config/server.json /var/lib/goldfish-server/tls/server.crt /var/lib/goldfish-server/tls/server.key && systemctl restart goldfish-server.service"
+refresh_device
+! vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "r21-01 is used although its approval ended with its role"
+approve_cache r21-01 >> "$artifacts/7-switch-on.txt" 2>&1 || fail "r21-01 could not be approved again (7-switch-on.txt)"
+refresh_device
+vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "r21-01 approved again is no mirror (device-refresh.txt)"
+# Another certificate, the school's key still there; it announces itself again.
+vm_root cacheb "rm /var/lib/goldfish-server/tls/server.crt /var/lib/goldfish-server/tls/server.key && systemctl restart goldfish-server.service"
 for _ in $(seq 60); do vm_ssh cacheb "ss -ltn | grep -q ':47110 '" && break; sleep 3; done
+vm_root cacheb "/usr/libexec/goldfish-server/goldfish-cache-client refresh" >> "$artifacts/7-switch-on.txt" 2>&1 || true
+vm_root server "cat /var/lib/goldfish-server/caches.json" > "$artifacts/7-server-caches.json"
+jq -e '[.[] | select(.name == "r21-01") | .approved] == [false]' "$artifacts/7-server-caches.json" > /dev/null || fail "r21-01 with another certificate kept its approval (7-server-caches.json)"
 refresh_device
 caches_json > "$artifacts/7-device-caches.json"
-grep -q "r21-01.*another certificate\|r21-01 not used\|Cache r21-01 not used" "$artifacts/device-refresh.txt" || fail "the device did not refuse r21-01 (device-refresh.txt)"
+! grep -q r21-01 "$artifacts/7-device-caches.json" || fail "the device still knows r21-01 (7-device-caches.json)"
 ! vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "r21-01 with a fingerprint not in the list became a mirror"
 ! vm_ssh device "ls /etc/containers/certs.d" | grep -q r21-01 || fail "r21-01 with a fingerprint not in the list got into certs.d"
 vm_root device "/usr/libexec/goldfish-server/goldfish-cache-client apps" > "$artifacts/7-apps.txt" 2>&1
-[ "$(remote_url flathub)" = "https://dl.flathub.org/repo/" ] || fail "the device uses $(remote_url flathub) although r21-01 is not in the list and has no key"
-pass "r21-01 announced as a cache with a fingerprint not in the school server's list and without the key: never used (no mirror, no anchor, apps from the origin)"
+[ "$(remote_url flathub)" = "https://dl.flathub.org/repo/" ] || fail "the device uses $(remote_url flathub) although r21-01 is not in the list"
+pass "r21-01's approval ended with its role; approved again it was a mirror; with another certificate it waits for a new approval and, although it holds the school's key, is not used (no mirror, no anchor, apps from the origin)"
 
 # --- 8. No school server: a cache paired by the key ----------------------------------------
 

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """TEST ONLY (netdrives-smb-checks.sh): "Meine Dateien" (a copy of
-netdrives/goldfish-netdrives with its own configuration, PROGRAM) as schule
+netdrives/goldfish-netdrives with its own configuration, PROGRAM) as guest
 against a real Samba server with two shares on one host (anna's home
 "anna$" and "tausch", as a school's Windows server has them). Prints
 "STEP <name> <JSON>" after each step:

@@ -566,7 +566,8 @@ class RequestTest(StoreTest):
         for name, room in (("r12-01", "R12"), ("r13-01", "r13"), ("cache", "")):
             self.tokens[name] = self.server.devices.pair(name.replace("-", ""), name)
             self.server.devices.report(self.tokens[name], {"name": name, "room": room})
-        gc.announce("cache", {"name": "cache"})
+        gc.announce("cache", {"name": "cache", "address": "cache.local", "fingerprint": "a" * 64})
+        gc.approve("cache", "a" * 64)
 
     def get(self, path, name="r12-01", **headers):
         connection = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=10)

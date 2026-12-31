@@ -36,13 +36,13 @@ PAGE = {
                     "id": "admin", "title": ("An jedem anderen Gerät", "At any other device"),
                     "tag": ("Admin-Passwort", "Admin password"),
                     "text": (
-                        "<p>Ein Dialog fragt nach dem Admin-Passwort. Mit dem richtigen Passwort öffnet sich die App. Das Gerät merkt sich das Passwort nicht und fragt bei jedem Öffnen wieder.</p>",
-                        "<p>A dialog asks for the admin password. The right password opens the app. The device does not remember the password and asks again every time.</p>"),
+                        "<p>Die App fragt nach dem Admin-Passwort. Mit dem richtigen Passwort öffnet sich die Raumübersicht. Das Gerät merkt sich das Passwort nicht und fragt bei jedem Öffnen wieder.</p>",
+                        "<p>The app asks for the admin password. The right password opens the room overview. The device does not remember the password and asks again every time.</p>"),
                     "shots": [{
-                        "img": "open-admin", "src": "classroom-polkit-dialog", "crop": [650, 300, 620, 480], "narrow": True,
-                        "alt": ("Der GNOME-Dialog Anmeldung erforderlich: Zum Öffnen der Raumübersicht ist eine Anmeldung nötig, mit dem Konto Admin und einem Feld für das Passwort.",
-                                "GNOME's dialog Anmeldung erforderlich (authentication required): to open the room overview a sign-in is needed, with the account Admin and a field for the password."),
-                        "caption": ("Der Dialog von GNOME.", "GNOME's dialog."),
+                        "img": "open-admin", "src": "klassenraum-passwort", "crop": [502, 336, 620, 480], "narrow": True,
+                        "alt": ("Die App Klassenraum: Gesperrt, die Raumübersicht braucht auf diesem Gerät das Admin-Passwort, mit einem Feld für das Passwort und dem Knopf Öffnen.",
+                                "The app Classroom: Gesperrt (locked), the room overview needs the admin password on this device, with a field for the password and the button Öffnen (open)."),
+                        "caption": ("Die App fragt nach dem Admin-Passwort.", "The app asks for the admin password."),
                     }],
                 },
                 {

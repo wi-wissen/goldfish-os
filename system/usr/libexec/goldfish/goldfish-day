@@ -29,7 +29,7 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_day as rules  # noqa: E402
 
-USER = "schule"
+USER = "guest"
 STATE = "/run/goldfish/day.json"
 BUSY_UNITS = {
     "goldfish-update.service": "an update",
@@ -70,7 +70,7 @@ def sessions():
     """The sessions of people (not the login screen) that are not ending, or
     None if logind does not say it."""
     found = []
-    # There is always one: of schule, or of the login screen.
+    # There is always one: of guest, or of the login screen.
     lines = run("loginctl", "list-sessions", "--no-legend").splitlines()
     for line in lines:
         shown = run("loginctl", "show-session", line.split()[0], "-p", "Class", "-p", "Name", "-p", "State")

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Renames the shared account of a device installed before 2027 from "schule"
+# to "guest", once, at the first boot of an image with the new name.
+#
+# Called by goldfish-rename-account.service before systemd-sysusers, which
+# would otherwise try to make a second account with the same user ID. The
+# user ID stays, so files keep their owner. /var is not mounted yet at that
+# time (its mount waits for systemd-sysusers), so only files in /etc change
+# here; goldfish-reset-home removes what the old name left in /var later in
+# the same boot.
+set -euo pipefail
+
+old=schule
+new=guest
+
+# "files": this runs before any other source of accounts is up.
+entry() { getent -s files "$1" "$2"; }
+
+if ! entry passwd "$old" > /dev/null; then
+    echo "No account ${old}, nothing to rename."
+    exit 0
+fi
+if [ "$(entry passwd "$old" | cut -d: -f3)" != 1000 ]; then
+    echo "The account ${old} is not the shared account (user ID 1000), it stays."
+    exit 0
+fi
+if entry passwd "$new" > /dev/null; then
+    echo "The accounts ${old} and ${new} both exist, not renaming." >&2
+    exit 1
+fi
+
+# The group first: if the device loses power in between, the account still
+# has its old name and the next boot goes on here.
+if entry group "$old" > /dev/null && ! entry group "$new" > /dev/null; then
+    groupmod --new-name "$new" "$old"
+fi
+# The account's own network connections name it; goldfish-reset-home removes
+# those of the new name.
+for file in /etc/NetworkManager/system-connections/*; do
+    [ -f "$file" ] || continue
+    sed -i -E "/^[[:space:]]*permissions[[:space:]]*=/s/(=|;)([[:space:]]*)user:${old}(:|;|\$)/\1\2user:${new}\3/g" "$file"
+done
+# Ranges for rootless containers, if the device has any.
+for file in /etc/subuid /etc/subgid; do
+    [ -f "$file" ] && sed -i "s/^${old}:/${new}:/" "$file"
+done
+# Last, because it ends the work above for good.
+usermod --login "$new" --home "/var/home/${new}" "$old"
+echo "Renamed the shared account ${old} to ${new}."

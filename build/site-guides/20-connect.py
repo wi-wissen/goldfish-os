@@ -54,13 +54,13 @@ PAGE = {
                     "id": "by-hand", "title": ("Oder von Hand verbinden", "Or connect by hand"),
                     "tag": ("Ohne Schlüssel", "Without the key"),
                     "text": (
-                        "<p>Auf dem Gerät die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> neben dem gefundenen Schulserver auf <em>Verbinden</em> klicken.</p>\n<p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem Schulserver vergleichen. Stimmt er, das Admin-Passwort des Schulservers eingeben.</p>",
-                        "<p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Connect</em> (Verbinden) next to the school server found.</p>\n<p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's admin password.</p>"),
+                        "<p>Auf dem Gerät die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> neben dem gefundenen Schulserver auf <em>Verbinden</em> klicken.</p>\n<p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem Schulserver vergleichen. Stimmt er, das Hauptpasswort des Schulservers eingeben.</p>",
+                        "<p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Connect</em> (Verbinden) next to the school server found.</p>\n<p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's main password.</p>"),
                     "shots": [{
                         "img": "connect-dialog", "src": "connect-dialog", "crop": ["window", 260, 0, 820, 590],
-                        "alt": ("Dialog Ist das der richtige Server? mit dem Namen r12-01, dem Code zum Vergleichen, einem Feld für das Admin-Passwort des Servers und den Knöpfen Abbrechen und Verbinden.",
-                                "The dialog Ist das der richtige Server? (is this the right server) with the name r12-01, the code to compare, a field for the server's admin password and the buttons Abbrechen and Verbinden."),
-                        "caption": ("Derselbe Code wie auf dem Server? Dann das Admin-Passwort.", "The same code as on the server? Then the admin password."),
+                        "alt": ("Dialog Ist das der richtige Server? mit dem Namen r12-01, dem Code zum Vergleichen, einem Feld für das Hauptpasswort des Servers und den Knöpfen Abbrechen und Verbinden.",
+                                "The dialog Ist das der richtige Server? (is this the right server) with the name r12-01, the code to compare, a field for the server's main password and the buttons Abbrechen and Verbinden."),
+                        "caption": ("Derselbe Code wie auf dem Server? Dann das Hauptpasswort.", "The same code as on the server? Then the main password."),
                     }],
                 },
                 {
@@ -86,6 +86,24 @@ PAGE = {
                                 "The details of the device r12-02 in the app Schulserver: room, seat, model, maker, processor, memory, disk, MAC address, IP address and version."),
                         "caption": ("Die Einzelheiten von <code>r12-02</code>.", "The details of <code>r12-02</code>."),
                     }],
+                },
+            ],
+        },
+        {
+            "id": "lost", "eyebrow": ("Gerät weg", "Device gone"),
+            "heading": ("Ein Gerät entfernen", "Remove a device"),
+            "steps": [
+                {
+                    "id": "remove", "title": ("Das Gerät entfernen", "Remove the device"),
+                    "text": (
+                        "<p>In der App <strong>Schulserver</strong>, Seite <em>Geräte</em>, rechts in der Zeile des Geräts das Menü öffnen und auf <em>Gerät entfernen</em> klicken. Der Schulserver antwortet dem Gerät ab sofort nicht mehr.</p>",
+                        "<p>In the app <strong>School server</strong>, page <em>Devices</em> (Geräte), open the menu at the right of the device's row and click <em>Remove device</em> (Gerät entfernen). From now on the school server no longer answers the device.</p>"),
+                },
+                {
+                    "id": "new-keys", "title": ("Verloren oder gestohlen: Schlüssel neu setzen", "Lost or stolen: set the keys anew"),
+                    "text": (
+                        "<p>Das Gerät kannte Schlüssel der Schule. Die App führt durch die Schritte: Verbindungsschlüssel, Hauptpasswort, Admin-Passwort, Schulschlüssel, WLAN-Passwort. Diese Reihenfolge einhalten.</p>\n<p>Verbundene Geräte holen die neuen Werte selbst, wenn der Schulserver seine <a href=\"{home}server/settings/\">Einstellungen verteilt</a>. Das WLAN-Passwort erst danach in den Access Points ändern. Zuletzt die neuen Dateien auf jeden Installations-Stick legen.</p>",
+                        "<p>The device knew keys of the school. The app leads through the steps: pairing key, main password, admin password, school key, Wi-Fi password. Keep this order.</p>\n<p>Connected devices fetch the new values by themselves if the school server <a href=\"{home}server/settings/\">distributes its settings</a>. Only then change the Wi-Fi password in the access points. At the end put the new files on every installer stick.</p>"),
                 },
             ],
         },

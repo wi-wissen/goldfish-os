@@ -30,11 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The nginx schools get
-        run: docker pull "$(sed -n 's/^nginx=//p' server/containers.lock)"
+        run: |
+          image=$(python3 server/newest-containers.py nginx)
+          docker pull "$image"
+          echo "NGINX_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Unit tests
         run: |
-          image=$(sed -n 's/^nginx=//p' server/containers.lock)
-          export GOLDFISH_NGINX="docker run --rm --network host --user $(id -u):$(id -g) --volume DIR:DIR --entrypoint /usr/sbin/nginx $image"
+          export GOLDFISH_NGINX="docker run --rm --network host --user $(id -u):$(id -g) --volume DIR:DIR --entrypoint /usr/sbin/nginx $NGINX_IMAGE"
           python3 -m unittest -v server/tests/test_android.py server/tests/test_android_cache.py server/tests/test_cache.py
   page:
     name: The page Tablets

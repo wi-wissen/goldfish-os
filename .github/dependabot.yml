@@ -1,7 +1,8 @@
-# Keeps the pinned GitHub Actions in .github/workflows/ up to date.
-# Dependabot opens a pull request once a month when a new version exists.
+# Keeps up to date what is pinned: Dependabot opens a pull request when a new
+# version exists.
 version: 2
 updates:
+  # The GitHub Actions in .github/workflows/.
   - package-ecosystem: github-actions
     directory: /
     schedule:

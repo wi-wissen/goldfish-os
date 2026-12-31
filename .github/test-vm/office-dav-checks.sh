@@ -104,12 +104,12 @@ od_has() { # apache|nextcloud name text: within 15 s, a whole DOCX with the text
     done
     return 1
 }
-od_probe() { as_schule "python3 -I /var/home/schule/marmota-probe.py $1 '${2:-}'"; }
+od_probe() { as_guest "python3 -I /var/home/guest/marmota-probe.py $1 '${2:-}'"; }
 # Ctrl+S; succeeds if the app then has no unsaved changes. Otherwise a
 # screenshot, and the message is closed.
 od_save() { # screenshot
     press ctrl-s
-    if as_schule "MARMOTA_PROBE_TIMEOUT=40 python3 -I /var/home/schule/marmota-probe.py saved" > /dev/null 2>&1; then return 0; fi
+    if as_guest "MARMOTA_PROBE_TIMEOUT=40 python3 -I /var/home/guest/marmota-probe.py saved" > /dev/null 2>&1; then return 0; fi
     screenshot "$1"
     press ret
     sleep 2
@@ -123,14 +123,14 @@ od_fileid() { # [name]
 od_shares() { od_curl "$od_nc/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json" | jq -c '[.ocs.data[] | {id, share_type, path, file_source}] | sort'; }
 od_versions() { od_curl -X PROPFIND -H "Depth: 1" "$od_nc/remote.php/dav/versions/$od_user/versions/$1" | grep -oP '(?<=<d:href>)[^<]+/versions/[0-9]+/[0-9]+' || true; }
 
-put_schule "$here/marmota-probe.py" marmota-probe.py
+put_guest "$here/marmota-probe.py" marmota-probe.py
 for od_kind in apache nextcloud; do
     log "Marmota Office on WebDAV: ${od_kind}"
     if [ "$od_kind" = apache ]; then od_uri="dav://${od_user}@schulserver:8088/dav/"
     else od_uri="dav://${od_user}@schulserver:8089/remote.php/dav/files/${od_user}/"; fi
     od_put "$od_kind" Wasserkreislauf.docx > /dev/null || fail "the document could not be put on the ${od_kind} server"
-    as_schule "printf '%s\\n' '${od_password}' | gio mount '${od_uri}'" > /dev/null || fail "${od_uri} could not be mounted"
-    od_path=$(as_schule "python3 -I -c 'import sys; from gi.repository import Gio; print(Gio.File.new_for_uri(sys.argv[1]).get_path())' '${od_uri}'")
+    as_guest "printf '%s\\n' '${od_password}' | gio mount '${od_uri}'" > /dev/null || fail "${od_uri} could not be mounted"
+    od_path=$(as_guest "python3 -I -c 'import sys; from gi.repository import Gio; print(Gio.File.new_for_uri(sys.argv[1]).get_path())' '${od_uri}'")
     od_result INFO "${od_kind}: ${od_path}"
     if [ "$od_kind" = nextcloud ]; then
         for od_share in "shareType=0&shareWith=lena.beispiel" "shareType=3"; do
@@ -201,7 +201,7 @@ for od_kind in apache nextcloud; do
     log "Marmota Office on WebDAV: the server is gone (${od_kind})"
     rm -f "$work/before.docx" "$work/after.docx"
     od_get "$od_kind" Wasserkreislauf.docx "$work/before.docx"
-    od_stat() { as_schule "stat -c 'inode %i size %s mtime %Y' '${od_path%/}/Wasserkreislauf.docx'" 2>&1; }
+    od_stat() { as_guest "stat -c 'inode %i size %s mtime %Y' '${od_path%/}/Wasserkreislauf.docx'" 2>&1; }
     od_inode=$(od_stat)
     od_server "$od_kind" stop
     od_probe type "Ohneserver. " > /dev/null
@@ -273,7 +273,7 @@ for od_kind in apache nextcloud; do
     close_app "$od_app"
     od_result INFO "${od_kind}: at the end on the server: $(od_names "$od_kind" | tr '\n' ' ')"
     od_requests "$od_kind" > "$artifacts/office-dav-${od_kind}-requests.txt"
-    as_schule "gio mount -u '${od_uri}'" || true
+    as_guest "gio mount -u '${od_uri}'" || true
 done
 if grep -q "^WRONG" "$artifacts/office-dav.txt"; then
     fail "Marmota Office on WebDAV: $(grep -c '^WRONG' "$artifacts/office-dav.txt") results are wrong (office-dav.txt)"

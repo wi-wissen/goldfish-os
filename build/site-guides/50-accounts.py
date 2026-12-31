@@ -127,8 +127,8 @@ PAGE = {
                 },
             ],
             "callout": (
-                "<p>Nach fünf falschen Passwörtern ist das Konto auf diesem Gerät fünf Minuten gesperrt. Ein neu gesetztes Passwort hebt die Sperre sofort auf. Der Schulserver protokolliert jedes Neusetzen.</p>",
-                "<p>After five wrong passwords the account is blocked on that device for five minutes. A reset password lifts the block at once. The school server logs every reset.</p>"),
+                "<p>Nach fünf falschen Passwörtern ist das Konto auf diesem Gerät fünf Minuten gesperrt, nach 20 falschen Anmeldungen mit beliebigen Namen das ganze Gerät. Ein neu gesetztes Passwort hebt die Sperre sofort auf. Der Schulserver protokolliert jedes Neusetzen.</p>",
+                "<p>After five wrong passwords the account is blocked on that device for five minutes, after 20 wrong sign-ins with any names the whole device. A reset password lifts the block at once. The school server logs every reset.</p>"),
         },
     ],
 }

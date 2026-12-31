@@ -106,6 +106,10 @@ wait_for_ssh() {
     while [ $SECONDS -lt $deadline ]; do
         if vm_ssh "$1" true 2> /dev/null; then
             log "$1 VM is up"
+            # admin's user manager stays between the test's many short sessions: it
+            # ends with the last one (logind.conf.d/50-goldfish-guest.conf), and a
+            # session that starts in the same moment would end with it.
+            vm_root "$1" "loginctl enable-linger admin" > /dev/null 2>&1 || true
             return 0
         fi
         sleep 5
@@ -113,18 +117,18 @@ wait_for_ssh() {
     tail -n 50 "$artifacts/serial-$1.log" || true
     fail "the $1 VM did not come up over SSH within 10 minutes"
 }
-wait_for_desktop() {
-    local deadline=$((SECONDS + 300)) session
+wait_for_desktop() { # VM [ACCOUNT]
+    local deadline=$((SECONDS + 300)) session account=${2:-guest}
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"${account}\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u "$account" -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
-    fail "schule did not reach a graphical session on the $1 VM within 5 minutes"
+    fail "${account} did not reach a graphical session on the $1 VM within 5 minutes"
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
@@ -181,19 +185,20 @@ reboot_vm() {
     wait_for_ssh "$1"
 }
 
-# vm_file VM NAME: stdin becomes /dev/shm/stick/NAME on the VM (memory, root only).
+# vm_file VM NAME: stdin becomes /tmp/stick-in/NAME on the VM (memory, admin only).
+# Not /dev/shm: logind empties it for an account that has signed out (RemoveIPC).
 vm_file() {
-    vm_ssh "$1" "umask 077; mkdir -p /dev/shm/stick-in && cat > /dev/shm/stick-in/$2"
+    vm_ssh "$1" "umask 077; mkdir -p /tmp/stick-in && cat > /tmp/stick-in/$2"
 }
 # "reading the stick" with network.json, classroom.json and server.json; the
 # files exist only in memory on the VM.
 read_stick() { # VM
-    vm_ssh "$1" "rm -rf /dev/shm/stick-in"
+    vm_ssh "$1" "rm -rf /tmp/stick-in"
     printf '%s' "$network_json" | vm_file "$1" network.json
     printf '%s' "$classroom_json" | vm_file "$1" classroom.json
     printf '%s' "$server_json" | vm_file "$1" server.json
     vm_root "$1" "rm -rf /run/stick && install -d -m 0700 /run/stick &&
-        install -m 0600 -t /run/stick /dev/shm/stick-in/*.json && rm -rf /dev/shm/stick-in &&
+        install -m 0600 -t /run/stick /tmp/stick-in/*.json && rm -rf /tmp/stick-in &&
         /usr/libexec/goldfish/goldfish-apply-setup --package /run/stick 2>&1; status=\$?; rm -rf /run/stick; exit \$status"
 }
 status_of() { vm_root "$1" "/usr/libexec/goldfish/goldfish-secrets status"; }
@@ -232,8 +237,8 @@ wifi_settled() {
     done
     printf '%s\n' "$wifi"
 }
-school_key_of() { # the public half of the key the classroom management uses
-    vm_root "$1" "ssh-keygen -y -f /run/goldfish-classroom/key | cut -d ' ' -f 1-2"
+school_key_of() { # the school's public key the classroom management uses
+    vm_root "$1" "cut -d ' ' -f 1-2 /etc/goldfish/classroom/school.pub"
 }
 wait_paired() { # VM
     for _ in $(seq 45); do [ -n "$(pairing_of "$1")" ] && return 0; sleep 2; done
@@ -356,6 +361,9 @@ install_disk "$image" "$image" disk-server.raw
 copy_disk "$disks/disk-server.raw" "$disks/disk-device.raw"
 sudo skopeo copy --dest-tls-verify=false "containers-storage:${old_image}" "docker://${registry_host}/${repo}:latest"
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
+# shellcheck source=signing.sh
+source "$(dirname "$0")/signing.sh"
+signing_new_keys "$work"
 install_disk "${registry_host}/${repo}:latest" "${registry_guest}/${repo}:latest" disk-old.raw
 
 put_file() { # path mode label content
@@ -396,6 +404,7 @@ insecure = true
 "
         put_file "$deploy/etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${repo}:latest
 "
+        signing_prepare_disk "$deploy" "${registry_guest}/${repo}"
     fi
     sudo chmod 0700 "$setup"
     sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$(dirname "$setup")"
@@ -417,6 +426,9 @@ ExecStart=/usr/bin/echo 'VM test: no system image download, the VM keeps the ima
 "
     fi
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
+    # sudo for admin, for the test only: on a device admin has no root rights.
+    put_file "$deploy/etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish
     sudo losetup --detach "$loop"
@@ -524,7 +536,7 @@ if grep -E 'goldfish|NetworkManager' "$artifacts/5-failed-units.txt"; then
     fail "a unit failed with the emptied TPM (5-failed-units.txt)"
 fi
 [ -z "$(vm_root device "nmcli -g NAME connection show | grep -x goldfish-wifi || true")" ] || fail "with an emptied TPM NetworkManager still has the Wi-Fi connection"
-vm_root device "test ! -e /run/goldfish-classroom/key" || fail "with an emptied TPM the classroom management still has a key"
+vm_root device "test ! -e /run/goldfish-classroom && test ! -e /etc/goldfish/classroom" || fail "with an emptied TPM the classroom management still has a key"
 vm_ssh device "! ss -ltn | grep -q ':47100 '" || fail "with an emptied TPM the classroom management listens"
 [ -z "$(pairing_of device)" ] || fail "with an emptied TPM the device still has a pairing"
 pass "TPM emptied: the device starts to the desktop and the admin password works; no unit failed; Wi-Fi connection, school key and pairing count as missing (5-status.txt, 5-desktop-emptied-tpm.png)"
@@ -539,6 +551,7 @@ stop_vm device
 version_of() { vm_root "$1" "bootc status --format json" | jq -r '.status.booted.image.version'; }
 update_to() { # IMAGE in the runner's storage: becomes :latest, the device stages it and restarts
     sudo skopeo copy --dest-tls-verify=false "containers-storage:$1" "docker://${registry_host}/${repo}:latest"
+    signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
     vm_ssh old systemctl start goldfish-update.service || fail "goldfish-update.service failed"
     vm_root old "bootc status --format json" | jq -e '.status.staged != null' > /dev/null || {
         vm_root old "journalctl -b --no-pager -o cat -u goldfish-update.service | tail -n 30" || true
@@ -549,7 +562,8 @@ update_to() { # IMAGE in the runner's storage: becomes :latest, the device stage
 log "starting r12-03 with ${old_image}"
 start_vm old
 wait_for_ssh old
-wait_for_desktop old
+# The shared account is "schule" in images before 2027; the update renames it.
+wait_for_desktop old "$(vm_ssh old "id -un 1000")"
 old_version=$(version_of old)
 plain_wifi=/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection
 if [ "$old_has_feature" = no ]; then

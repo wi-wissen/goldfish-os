@@ -1,0 +1,6 @@
+# For container-test.sh: a published image with the branch's files for the
+# reset of the shared account laid over it. Only for tests, never published.
+ARG BASE
+FROM ${BASE}
+COPY . /ctx
+RUN bash /ctx/.github/test-reset/overlay.sh

@@ -128,10 +128,16 @@
               <figcaption><em>Cache updates</em> is on.</figcaption>
             </figure>
           </li>
+          <li class="card text-only" id="approve">
+            <div>
+              <h3>Approve it on the school server</h3>
+              <p>On the school server the new cache appears in <em>Device setup</em> on the page <em>Server</em>. Compare the code with the one on the cache and choose <em>Approve</em> (Freigeben). Before that no connected device uses it.</p>
+            </div>
+          </li>
           <li class="card" id="find">
             <div>
               <h3>The devices find it by themselves</h3>
-              <p>Connected devices get the list of caches from the school server. They ask the cache in their own room first, then the others and last the internet.</p>
+              <p>Connected devices get the list of the approved caches from the school server. They ask the cache in their own room first, then the others and last the internet.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/device-caches-640.webp" data-zoom="server">
@@ -143,7 +149,7 @@
           <li class="card" id="server">
             <div>
               <h3>The school server shows all</h3>
-              <p>On the school server the page <em>Server</em> shows every cache with its room.</p>
+              <p>On the school server the page <em>Server</em> shows every cache with its room. An approval can be taken back there.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/server-caches-640.webp" data-zoom="server">
@@ -155,7 +161,7 @@
           <li class="card" id="no-server">
             <div>
               <h3>Also without a school server <span class="optional">Optional</span></h3>
-              <p>Devices with <code>server.json</code> find the caches by the pairing key. This also works when no school server runs.</p>
+              <p>Devices with <code>server.json</code> find the caches by the pairing key. This is for schools without a school server. With one, only its list counts.</p>
             </div>
             <figure class="shot">
               <a class="zoom" href="../../img/server/cache-by-key-640.webp" data-zoom="server">
@@ -177,7 +183,7 @@
         <div class="next-steps">
           <div class="card">
             <h3>System and apps</h3>
-            <p>The cache keeps the system image and all apps from Flathub and FlatPark ready. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>
+            <p>The cache keeps the system image and all apps of the app list ready, including those you added. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>
           </div>
           <div class="card">
             <h3>Web filter</h3>

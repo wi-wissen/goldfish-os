@@ -12,11 +12,14 @@ On the cache (root):
             the registry at each request, and keeps a tag while devices
             pulled it in the last 30 days (retention "pulledWithin")
     nginx   HTTPS on port 47111 (goldfish-cache-nginx.container): /v2/ to
-            zot, /flathub/ and /flatpark/ a proxy_cache of the app sources
-            (server/cache/nginx.conf)
+            zot, /flathub/, /flatpark/ and /source-ID/ a proxy_cache of the
+            app sources (server/cache/nginx.conf). /source-ID/ is another
+            source of an app in the school's list; ID stands for its address
+            (source_path), and only a source of the cache's own app list
+            has one, so no request can name an address
 
 Both are Podman containers (quadlets shipped in the image, pinned by digest
-in server/containers.lock); their images are pulled when the role is
+in the image's containers.lock); their images are pulled when the role is
 switched on, never before. State in /var/lib/goldfish-server/cache/, the
 cached data in /var/cache/goldfish-server/.
 
@@ -29,19 +32,24 @@ CA (basicConstraints CA:FALSE, extendedKeyUsage serverAuth), valid only
 for the cache's own names (NAME.local, NAME) and its current IP addresses;
 it is made again (same key) when they change. Its private key stays root's.
 A device gets it over the pinned connection to port 47110 (GET /v1/cache),
-so the identity fingerprint vouches for it, and puts exactly this
-certificate into its trust anchors (a p11-kit object in
-/etc/pki/ca-trust/source/) and /etc/containers/certs.d/. As it is no CA, it
-can vouch for nothing but the cache's own names.
+so the identity fingerprint vouches for it. The device checks what the
+certificate is valid for (checked_certificate): exactly one certificate of
+the form above, for this cache's own names and addresses and nothing else.
+Only then it puts exactly this certificate into its trust anchors (a p11-kit
+object in /etc/pki/ca-trust/source/) and /etc/containers/certs.d/. As it is
+no CA, it can vouch for nothing but the cache's own names.
 
 The protocol additions (JSON, see goldfish_server.py for the rest):
 
     GET  /v1/cache            on a cache: {"name", "room", "port", "certificate"};
                               404 without the cache role
     POST /v1/caches/announce  on the school server, from a paired cache (token):
-                              {"address", "fingerprint", "room", "name"}
+                              {"address", "fingerprint", "room", "name"} -> {"ok",
+                              "approved"}; the school server asks the cache at that
+                              address itself before it keeps the entry
     GET  /v1/caches           on the school server, for a paired device (token):
-                              {"caches": [{"name", "address", "fingerprint", "room"}]}
+                              {"caches": [{"name", "address", "fingerprint", "room"}]},
+                              only those the admin approved (Device setup, page Server)
 
 Extra data (Flatpak's "extra-data": files an app downloads at installation
 from the absolute URL in its signed commit, for example FlatPark's Concat
@@ -49,19 +57,26 @@ from GitHub; a remote's URL does not change it). On port 47111:
 
     GET  /extra-data/SHA256/NAME?uri=URL&size=BYTES
 
-The cache fetches the file once from URL (https only, public hosts only, at
-most EXTRA_DATA_MAX bytes), keeps it only if its size and SHA-256 match the
+The cache fetches the file once from URL (https only, only below the
+addresses where the apps of this image, or the apps the school installs on
+the cache itself, have their files, public hosts only,
+at most EXTRA_DATA_MAX bytes), keeps it only if its size and SHA-256 match the
 request, and serves it from then on by SHA256 and NAME. nginx hands the
 request to the fetcher on 127.0.0.1:47113 (part of goldfish-server), which
 answers with X-Accel-Redirect to the stored file. Extra data and the app
-cache together stay below max_size(); the least recently used extra data
-goes first. The cache needs no trust for this: the device puts the file
+cache together stay below max_size(): the space for a file is reserved
+before its download, and the least recently used extra data goes only once
+the new file is complete and checked. The cache needs no trust for this: the device puts the file
 into Flatpak's local lookaside (FLATPAK_USER_DIR/extra-data/SHA256/NAME,
 flatpak-dir.c, flatpak_dir_pull_extra_data_to_bytes), and Flatpak checks
 size and SHA-256 against the signed commit (goldfish-cache-client
 extra-data, goldfish-apps).
 """
 
+import configparser
+import contextlib
+import glob
+import fcntl
 import hashlib
 import ipaddress
 import json
@@ -74,6 +89,7 @@ import threading
 import time
 import urllib.parse
 
+import goldfish_hosts
 import goldfish_server as gs
 
 CACHE_PORT = 47111
@@ -83,6 +99,8 @@ EXTRA_DATA_MAX = 4 * 2 ** 30                          # bytes per extra data fil
 
 # --- On the cache (root) ------------------------------------------------------------------
 CACHE_STATE = gs.STATE_DIR + "/cache"                 # configuration of the containers
+SCHOOL_PUBLISHERS = CACHE_STATE + "/publishers.json"  # of the apps being installed on this cache
+INSTALLED_APPS = "/var/lib/flatpak"
 CACHE_TLS = gs.TLS_DIR                                # root only
 CACHE_CERT = CACHE_TLS + "/cache.crt"
 CACHE_KEY = CACHE_TLS + "/cache.key"
@@ -100,6 +118,12 @@ NGINX_UID = 101  # the user "nginx" of the nginx image: its workers write the ap
 # The app sources: remote name, origin URL, path on the cache.
 SOURCES = (("flathub", "https://dl.flathub.org/repo/", "flathub"),
            ("flatpark", "https://dl.flatpark.org/", "flatpark"))
+# The sources of the apps this device installs, world-readable: {"sources":
+# [origin] of the signed ones in the app list, "remotes": {remote: origin} of
+# the remotes that go through a cache} (goldfish-cache-client apps).
+APP_SOURCES = "/var/lib/goldfish/app-sources.json"
+# What may stand in nginx.conf as an origin.
+ORIGIN_RE = re.compile(r"https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?/[A-Za-z0-9._~/%+@-]*")
 # The registry and repository of the system image (IMAGE of school.env).
 DEFAULT_IMAGE = "ghcr.io/wi-wissen/goldfish-os"
 
@@ -146,6 +170,31 @@ def read_json(path, default=None):
         return default
 
 
+def clean_origin(url):
+    """The address of an app source as it is compared and written into
+    nginx.conf (https, with a slash at the end), or "" if it cannot go
+    through a cache."""
+    url = str(url or "").strip().rstrip("/") + "/"
+    return url if len(url) <= 500 and ORIGIN_RE.fullmatch(url) else ""
+
+
+def source_path(origin):
+    """The first part of the path of an app source on every cache."""
+    for _remote, known, path in SOURCES:
+        if origin == known:
+            return path
+    return "source-" + hashlib.sha256(origin.encode()).hexdigest()[:24]
+
+
+def app_sources():
+    """(origins of the school's list, {remote: origin}) of APP_SOURCES."""
+    data = read_json(APP_SOURCES, {})
+    data = data if isinstance(data, dict) else {}
+    origins, remotes = data.get("sources"), data.get("remotes")
+    return ([o for o in origins if isinstance(o, str) and o and o == clean_origin(o)] if isinstance(origins, list) else [],
+            {r: o for r, o in remotes.items() if isinstance(o, str)} if isinstance(remotes, dict) else {})
+
+
 def image_repository():
     """(registry, repository) of the system image, from IMAGE in school.env."""
     image = DEFAULT_IMAGE
@@ -178,9 +227,13 @@ def own_names():
             continue
         for info in link.get("addr_info", []):
             try:
-                addresses.add(str(ipaddress.ip_address(info.get("local", ""))))
+                address = ipaddress.ip_address(info.get("local", ""))
             except ValueError:
-                pass
+                continue
+            # A device reaches a cache by its name or by its IPv4 address; it
+            # cannot tell whose a public IPv6 address is (checked_certificate).
+            if address.version == 4 or not address.is_global:
+                addresses.add(str(address))
     return names + [f"IP:{a}" for a in sorted(addresses)]
 
 
@@ -196,6 +249,93 @@ def certificate_names(pem):
         if item:
             names.append(item)
     return sorted(names)
+
+
+CERTIFICATE_RE = re.compile(r"\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----\s*")
+# A device name: one label, so that a cache cannot call itself like a website.
+NAME_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+# The extensions as openssl prints them.
+KEY_USAGES = {"Digital Signature", "Key Encipherment", "Key Agreement"}
+
+
+def current_addresses(address):
+    """The IP addresses ADDRESS (a host name or an IP address) stands for now."""
+    try:
+        infos = socket.getaddrinfo(address, CACHE_PORT, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return []
+    return sorted({info[4][0].split("%")[0] for info in infos})
+
+
+def checked_certificate(pem, name, addresses=()):
+    """The certificate PEM of the cache NAME, written anew, if a device may
+    trust it; ValueError (with the reason) if not. It must be exactly one
+    certificate that is no CA (CA:FALSE, no certificate signing), is for TLS
+    servers only (serverAuth) and is valid for nothing but NAME.local, NAME
+    and the cache's addresses: one of ADDRESSES (those it is reached at) or
+    another one of a private network."""
+    if not isinstance(pem, str) or len(pem) > 64 * 1024 or not CERTIFICATE_RE.fullmatch(pem):
+        raise ValueError("not exactly one certificate")
+    name = str(name or "").strip().lower()
+    if not NAME_RE.fullmatch(name):
+        raise ValueError(f"{name[:80]!r} is no device name")
+
+    def openssl(*args, text=pem):
+        result = subprocess.run(["openssl", "x509", *args], input=text, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise ValueError("not a readable certificate")
+        return result.stdout
+
+    # From here on only what openssl read, not what came with it.
+    pem = openssl("-outform", "PEM")
+    allowed_names = {f"{name}.local", name}
+    # The common name counts for some programs too.
+    subject = openssl("-noout", "-subject", "-nameopt", "RFC2253", text=pem).strip().partition("=")[2].strip()
+    if subject.lower() not in {f"cn={n}" for n in allowed_names}:
+        raise ValueError(f"its subject is {subject[:200]!r}")
+
+    # Each extension: a line with its name, then its value indented by four.
+    extensions, key = {}, None
+    listing = openssl("-noout", "-ext", "basicConstraints,keyUsage,extendedKeyUsage,subjectAltName", text=pem)
+    for line in listing.splitlines():
+        if line.startswith("    ") and key:
+            extensions[key][-1] += line.strip()
+        elif line.startswith("X509v3 "):
+            key = line[len("X509v3 "):].partition(":")[0]
+            extensions.setdefault(key, []).append("")
+    if extensions.get("Basic Constraints") != ["CA:FALSE"]:
+        raise ValueError("it is a CA or does not say that it is none")
+    if extensions.get("Extended Key Usage") != ["TLS Web Server Authentication"]:
+        raise ValueError("it is not only for TLS servers")
+    usages = extensions.get("Key Usage", [""])
+    if len(usages) != 1 or not {u.strip() for u in usages[0].split(",")} <= KEY_USAGES:
+        raise ValueError(f"its key usage is {', '.join(usages)[:200]!r}")
+
+    if len(extensions.get("Subject Alternative Name", [])) != 1:
+        raise ValueError("it names no host")
+    names = [n.strip() for n in extensions["Subject Alternative Name"][0].split(",")]
+    reached = set()
+    for address in addresses:
+        try:
+            reached.add(ipaddress.ip_address(address))
+        except ValueError:
+            pass
+    for entry in names:
+        kind, _, value = entry.partition(":")
+        if kind == "DNS" and value.lower() in allowed_names:
+            continue
+        if kind == "IP Address":
+            try:
+                address = ipaddress.ip_address(value)
+            except ValueError:
+                address = None
+            if address in reached or (address is not None and not address.is_global and not address.is_loopback
+                                      and not address.is_multicast and not address.is_unspecified):
+                continue
+        raise ValueError(f"it is also valid for {entry[:200]!r}")
+    if not any(n.startswith("DNS:") for n in names):
+        raise ValueError("it names no host")
+    return pem
 
 
 def ensure_cache_certificate():
@@ -286,10 +426,11 @@ def write_configs(templates=TEMPLATES):
     with open(os.path.join(templates, "nginx.conf"), encoding="utf-8") as f:
         nginx = f.read()
     listen = f"listen {CACHE_PORT} ssl;" + (f"\n        listen [::]:{CACHE_PORT} ssl;" if ipv6_available() else "")
-    origins = {source: origin for source, origin, _path in SOURCES}
+    origins = {path: origin for _remote, origin, path in SOURCES}
+    origins.update((source_path(origin), origin) for origin in app_sources()[0])
     nginx = (nginx.replace("@RESOLVER@", resolver()).replace("@MAX_SIZE@", max_size())
-             .replace("@LISTEN@", listen).replace("@ORIGIN_FLATHUB@", origins["flathub"])
-             .replace("@ORIGIN_FLATPARK@", origins["flatpark"]))
+             .replace("@LISTEN@", listen)
+             .replace("@ORIGINS@", "\n".join(f'        {path} "{origin}";' for path, origin in origins.items())))
     registry, repository = image_repository()
     with open(os.path.join(templates, "zot.json"), encoding="utf-8") as f:
         zot = json.load(f)
@@ -390,6 +531,61 @@ def check_source_url(url):
         raise ValueError(f"not a public host: {parts.hostname}")
 
 
+def parse_extra_data(metadata):
+    """[{"uri", "name", "checksum", "size"}] of the [Extra Data] in an
+    app's METADATA (each further file's keys have the same suffix). The
+    values are not checked. configparser.Error if it cannot be read."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read_string(metadata)
+    if not parser.has_section("Extra Data"):
+        return []
+    group = parser["Extra Data"]
+    return [{"uri": group[key], **{k: group.get(k + key[3:], "") for k in ("name", "checksum", "size")}}
+            for key in group if key.startswith("uri")]
+
+
+def publisher_address(url):
+    """https://github.com/OWNER/PROJECT/ of a file somewhere below it (as
+    extra_data_prefix in build/required-hosts.py); "" if it is not https."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or not parts.netloc:
+        return ""
+    return f"https://{parts.netloc}/" + "".join(f"{d}/" for d in parts.path.split("/")[1:-1][:2])
+
+
+def school_publishers():
+    """The same addresses for the apps that are installed on this cache, or
+    being installed (goldfish-cache-client publishers). Only the admin's app
+    list brings an app there, so a request alone cannot add an address."""
+    known = read_json(SCHOOL_PUBLISHERS, [])
+    addresses = {a for a in known if isinstance(a, str)} if isinstance(known, list) else set()
+    for path in glob.glob(INSTALLED_APPS + "/app/*/*/*/active/metadata") \
+            + glob.glob(INSTALLED_APPS + "/runtime/*/*/*/active/metadata"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                addresses |= {publisher_address(e["uri"]) for e in parse_extra_data(f.read())}
+        except (OSError, ValueError, configparser.Error):
+            continue
+    return addresses - {""}
+
+
+def check_publisher(url):
+    """Extra data comes only from the publishers of the apps: a file's own
+    address must lie below one the apps use (for GitHub the project).
+    Returns the hosts a redirect may lead to: for the apps of this image
+    those the build found (required-hosts.json), for an app the school
+    added None, any public host (check_source_url)."""
+    sources = [s for s in goldfish_hosts.load_sources() or [] if s.get("extra_data")]
+    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+    if not any(part in (".", "..") for part in re.split(r"[/\\]", path)):
+        if any(url.startswith(prefix) for s in sources for prefix in s["extra_data"]):
+            return {host["host"] for s in sources for host in s["hosts"]}
+        if any(url.startswith(prefix) for prefix in school_publishers()):
+            return None
+    raise ValueError(f"no publisher of the apps: {url}")
+
+
 def extra_data_path(sha256, name):
     return os.path.join(EXTRA_DATA, sha256, name)
 
@@ -399,6 +595,8 @@ def extra_data_files():
     files = []
     for root, _dirs, names in os.walk(EXTRA_DATA):
         for name in names:
+            if name.startswith(".fetch-"):  # a download, see reserved_room
+                continue
             path = os.path.join(root, name)
             try:
                 stat = os.lstat(path)
@@ -412,7 +610,7 @@ def android_files():
     """The same for the tablets' apps. What is known about them stays: it
     is small, and it names the files that are allowed."""
     try:
-        names = [n for n in os.listdir(ANDROID_DATA) if not n.endswith(".json")]
+        names = [n for n in os.listdir(ANDROID_DATA) if not n.endswith(".json") and not n.startswith(".fetch-")]
     except OSError:
         return []
     files = []
@@ -426,31 +624,59 @@ def android_files():
     return files
 
 
-def make_room(size, log=print):
-    """Remove the least recently used extra data and tablets' apps until SIZE
-    more bytes fit below max_size() together with the app cache. False if
-    they cannot."""
-    limit = max_size_gib() * 2 ** 30
-    files = sorted(extra_data_files() + android_files())
-    used = disk_usage(APPS_DATA) + sum(f[1] for f in files)
-    for _mtime, blocks, path in files:
-        if used + size <= limit:
-            break
-        if os.path.basename(path).startswith(".fetch-"):
-            continue
-        try:
-            os.remove(path)
-        except FileNotFoundError:  # another download made room as well
-            continue
-        if os.path.dirname(path) != ANDROID_DATA:
+ROOM = threading.RLock()  # one download after the other reserves and takes its place
+RESERVED = {}             # {download: bytes} of the downloads that run
+
+
+@contextlib.contextmanager
+def reserved_room(size):
+    """Space for a download of SIZE bytes, before it starts: all running
+    downloads and the app cache together fit below max_size(), and the disk
+    has the space now, as nothing is removed for a file that is not here and
+    checked yet. ValueError if there is no room."""
+    download = object()
+    with ROOM:
+        stat = os.statvfs(CACHE_DATA)
+        waiting = sum(RESERVED.values()) + size
+        if (disk_usage(APPS_DATA) + waiting > max_size_gib() * 2 ** 30
+                or waiting >= stat.f_bavail * stat.f_frsize):
+            raise ValueError("no room in the cache")
+        RESERVED[download] = size
+    try:
+        yield
+    finally:
+        with ROOM:
+            del RESERVED[download]
+
+
+def keep_download(temporary, path, log=print):
+    """Move the complete and checked download TEMPORARY to PATH. Only now
+    the least recently used extra data and tablets' apps go, until
+    everything fits below max_size() together with the app cache."""
+    with ROOM:
+        size = os.lstat(temporary).st_blocks * 512
+        limit = max_size_gib() * 2 ** 30
+        files = sorted(extra_data_files() + android_files())
+        apps = disk_usage(APPS_DATA)  # may have grown during the download
+        if apps + size > limit:
+            raise ValueError("no room in the cache")
+        used = apps + sum(f[1] for f in files)
+        for _mtime, blocks, old in files:
+            if used + size <= limit:
+                break
             try:
-                os.rmdir(os.path.dirname(path))
-            except OSError:
+                os.remove(old)
+            except FileNotFoundError:
                 pass
-        used -= blocks
-        log(f"Removed to make room: {path}")
-    stat = os.statvfs(CACHE_DATA)
-    return used + size <= limit and size < stat.f_bavail * stat.f_frsize
+            if os.path.dirname(old) != ANDROID_DATA:
+                try:
+                    os.rmdir(os.path.dirname(old))
+                except OSError:
+                    pass
+            used -= blocks
+            log(f"Removed to make room: {old}")
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
 
 
 def fetch_extra_data(sha256, name, url, size, log=print):
@@ -461,12 +687,13 @@ def fetch_extra_data(sha256, name, url, size, log=print):
 
     class Redirects(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if redirects is not None and urllib.parse.urlsplit(newurl).netloc not in redirects:
+                raise ValueError(f"redirect to an unknown host: {newurl}")
             check_source_url(newurl)
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
+    redirects = check_publisher(url)
     check_source_url(url)
-    if not make_room(size, log):
-        raise ValueError("no room in the cache")
     directory = os.path.join(EXTRA_DATA, sha256)
     os.makedirs(directory, mode=0o755, exist_ok=True)
     temporary = os.path.join(directory, f".fetch-{os.getpid()}-{threading.get_ident()}")
@@ -476,7 +703,9 @@ def fetch_extra_data(sha256, name, url, size, log=print):
     digest = hashlib.sha256()
     received = 0
     try:
-        with opener.open(request, timeout=60) as response, open(temporary, "wb") as f:
+        with reserved_room(size), opener.open(request, timeout=60) as response, open(temporary, "wb") as f:
+            if response.headers.get("Content-Length") not in (None, str(size)):
+                raise ValueError(f"{url} has {response.headers['Content-Length']} bytes, not {size}")
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
@@ -486,12 +715,12 @@ def fetch_extra_data(sha256, name, url, size, log=print):
                     raise ValueError(f"{url} is larger than {size} bytes")
                 digest.update(chunk)
                 f.write(chunk)
-        if received != size:
-            raise ValueError(f"{url} has {received} bytes, not {size}")
-        if digest.hexdigest() != sha256:
-            raise ValueError(f"{url} has the SHA-256 {digest.hexdigest()}, not {sha256}")
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, extra_data_path(sha256, name))
+            f.flush()
+            if received != size:
+                raise ValueError(f"{url} has {received} bytes, not {size}")
+            if digest.hexdigest() != sha256:
+                raise ValueError(f"{url} has the SHA-256 {digest.hexdigest()}, not {sha256}")
+            keep_download(temporary, extra_data_path(sha256, name), log)
     finally:
         try:
             os.remove(temporary)
@@ -560,6 +789,10 @@ def start_extra_data_fetcher(log=print):
         do_HEAD = do_GET
 
     os.makedirs(EXTRA_DATA, mode=0o755, exist_ok=True)
+    for root, _dirs, names in os.walk(EXTRA_DATA):
+        for name in names:
+            if name.startswith(".fetch-"):  # of a download the last stop cut off
+                os.remove(os.path.join(root, name))
     server = ThreadingHTTPServer(("127.0.0.1", FETCH_PORT), Fetcher)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -570,28 +803,60 @@ def start_extra_data_fetcher(log=print):
 # --- On the school server: the list of caches -----------------------------------------------
 
 def announced_caches():
+    """{device id: entry} of every cache that announced itself."""
     data = read_json(CACHES_ON_SERVER, {})
     return data if isinstance(data, dict) else {}
 
 
+def approved_caches():
+    """Those of them the admin approved: only they are handed out."""
+    return {device: entry for device, entry in announced_caches().items()
+            if isinstance(entry, dict) and entry.get("approved") is True and clean_entry(entry)}
+
+
+@contextlib.contextmanager
+def changed_caches():
+    """The announced caches to change. The service and the admin's helper
+    both write them, one after the other."""
+    os.makedirs(os.path.dirname(CACHES_ON_SERVER), mode=0o755, exist_ok=True)
+    with open(CACHES_ON_SERVER + ".lock", "w", encoding="ascii") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = announced_caches()
+        yield data
+        write_text(CACHES_ON_SERVER, json.dumps(data, indent=1) + "\n")
+
+
 def announce(device_id, entry):
     """Keep a cache that announced itself (a paired device): checked by
-    the caller. ENTRY: name, address, fingerprint, room."""
-    data = announced_caches()
-    data[device_id] = entry
-    fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
-    os.replace(CACHES_ON_SERVER + ".new", CACHES_ON_SERVER)
+    the caller. ENTRY: name, address, fingerprint, room. A new one waits for
+    the admin's approval; an approval holds for this device with this name,
+    address and certificate. Returns True if the cache is approved."""
+    entry = {key: entry.get(key, "") for key in ("name", "address", "fingerprint", "room")}
+    with changed_caches() as data:
+        old = data.get(device_id)
+        entry["approved"] = isinstance(old, dict) and old.get("approved") is True and all(
+            old.get(key) == entry[key] for key in ("name", "address", "fingerprint"))
+        data[device_id] = entry
+    return entry["approved"]
+
+
+def approve(device_id, fingerprint, approved=True):
+    """The admin approves the cache with FINGERPRINT that the device
+    DEVICE_ID announced, or takes the approval back. Returns its entry, or
+    None if the device announced no such cache."""
+    with changed_caches() as data:
+        entry = data.get(device_id)
+        if not isinstance(entry, dict) or entry.get("fingerprint") != gs.normal_fingerprint(fingerprint):
+            return None
+        entry["approved"] = approved
+        return dict(entry)
 
 
 def withdraw(device_id):
-    data = announced_caches()
-    if data.pop(device_id, None) is not None:
-        fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=1)
-        os.replace(CACHES_ON_SERVER + ".new", CACHES_ON_SERVER)
+    """The device is no cache any more: its entry goes, with the approval."""
+    if device_id in announced_caches():
+        with changed_caches() as data:
+            data.pop(device_id, None)
 
 
 def clean_entry(data):
@@ -639,9 +904,20 @@ def apply_trust(caches, registry, repository, log=print):
     anchors (exactly each cache's own certificate), the certificates for
     containers (certs.d/HOST:47111/ca.crt) and the registries.conf.d file
     naming the caches as mirrors of the image's repository in this order.
-    Removes what belongs to caches no longer in CACHES. Returns True if
-    the trust store changed."""
-    usable = [c for c in caches if c.get("certificate")]
+    Removes what belongs to caches no longer in CACHES. A certificate that
+    is valid for more than its cache is taken out of CACHES (checked_certificate).
+    Returns True if the trust store changed."""
+    usable = []
+    for cache in caches:
+        if not cache.get("certificate"):
+            continue
+        try:
+            certificate = checked_certificate(cache["certificate"], cache.get("name"), cache.get("addresses") or ())
+        except ValueError as error:
+            log(f"Cache {cache.get('name')} not used: its certificate for port {CACHE_PORT} is refused: {error}.")
+            del cache["certificate"]
+            continue
+        usable.append(dict(cache, certificate=certificate))
     anchors_changed = False
     wanted_anchors = set()
     os.makedirs(ANCHORS, exist_ok=True)

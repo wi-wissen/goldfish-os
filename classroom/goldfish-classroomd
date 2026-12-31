@@ -35,7 +35,7 @@ Runs as root (goldfish-classroomd.service) on every device with
 - "Bildschirm zeigen", the other direction: a connection "view show" on
   the view socket carries the teacher's screen to this device; see
   goldfish_classroom_show_pupil.py.
-- Runs goldfish-classroom-capture as schule while a controlling device is
+- Runs goldfish-classroom-capture as guest while a controlling device is
   connected or a large view is open, and starts it again if it ends (the
   pupil can end it: it is the pupil's own process).
 
@@ -490,8 +490,9 @@ class Daemon:
         self.hand_over_views()
 
     def hand_over_views(self):
-        """Gives the waiting large views to the running capture agent."""
-        while self.capture and self.pending_views:
+        """Gives the waiting large views to the running capture agent. One
+        that is ending takes none: they wait for the next (on_capture_exit)."""
+        while self.capture and not self.capture["ending"] and self.pending_views:
             sock, mode, rest = self.pending_views.pop(0)
             fds = array.array("i", [sock.fileno()])
             try:
@@ -549,8 +550,8 @@ class Daemon:
             self.broadcast_state()
 
     def session_environment(self):
-        """The environment of a program in schule's graphical session, or None
-        while schule has no session bus."""
+        """The environment of a program in guest's graphical session, or None
+        while guest has no session bus."""
         try:
             user = pwd.getpwnam(gc.SHARED_USER)
         except KeyError:
@@ -592,7 +593,8 @@ class Daemon:
         reader = gc.Reader()
         watch = GLib.io_add_watch(ours.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                                   self.on_capture_data)
-        self.capture = {"pid": pid, "process": process, "sock": ours, "reader": reader, "watch": watch}
+        self.capture = {"pid": pid, "process": process, "sock": ours, "reader": reader, "watch": watch,
+                        "ending": False}
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, self.on_capture_exit)
         log(f"capture started (pid {pid})")
         self.send_capture({"cmd": "locked", "on": self.locked})
@@ -658,13 +660,20 @@ class Daemon:
         self.sync_viewed()
         if self.wants_pictures() or self.pending_views:
             self.set_picture("starting")
-            self.capture_timer = GLib.timeout_add_seconds(CAPTURE_RESTART_SECONDS, self.capture_timer_done)
+            if capture["ending"]:       # wanted again while it ended
+                self.ensure_capture()
+            else:
+                self.capture_timer = GLib.timeout_add_seconds(CAPTURE_RESTART_SECONDS, self.capture_timer_done)
 
     def stop_capture(self):
         if self.capture_timer:
             GLib.source_remove(self.capture_timer)
             self.capture_timer = 0
         if self.capture:
+            self.capture["ending"] = True
+            if self.capture["watch"]:
+                GLib.source_remove(self.capture["watch"])
+                self.capture["watch"] = 0
             self.capture["sock"].close()   # the agent ends on EOF
             try:
                 os.kill(self.capture["pid"], 15)

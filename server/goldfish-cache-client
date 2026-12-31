@@ -11,12 +11,21 @@ goldfish_cache.py). Runs as root.
         role that is paired with the school server announces itself there.
     goldfish-cache-client apps [FLATPAKREF...]
         before every app installation and update (goldfish-apps): points
-        the remotes flathub and flatpark to the first cache in that order
-        that answers, or back to their origins when none answers. When a
-        cache answers, a remote of these two that a given .flatpakref names
-        (SuggestRemoteName, with its Url and GPGKey) and that does not
-        exist yet is added first, so that the first installation of such an
-        app goes through the cache too.
+        the remotes flathub and flatpark, and those of the other sources in
+        the app list, to the first cache in that order that answers, or back
+        to their origins when none answers. FLATPAKREF: the files of all apps
+        of the list that have one (Url and GPGKey name the source). A source
+        that signs nothing never goes through a cache: only the connection
+        to the source itself protects it. A cache that does not have another
+        source (its app list is not the same yet, or it cannot reach it) is
+        not used for it. When a cache answers, a remote that does not exist
+        yet is added first, so that the first installation of such an app
+        goes through the cache too. On a cache, the sources of the list are
+        what it offers to the other devices (goldfish_cache.source_path).
+    goldfish-cache-client publishers REMOTE:REF...
+        on a cache, before goldfish-apps installs these apps: notes where
+        they have their extra data, so that the cache fetches it for the
+        other devices too
     goldfish-cache-client extra-data DIR REMOTE:REF...
         before goldfish-apps installs or updates these refs: for each ref
         whose remote points to a cache, reads its Flatpak extra data from
@@ -27,19 +36,24 @@ goldfish_cache.py). Runs as root.
         against the signed commit. A file the cache cannot give is left out:
         Flatpak then downloads it from its publisher. Always exits 0.
 
-A device trusts a cache only by its certificate fingerprint, from one of:
-  - the school server's list (a paired device asks it, GET /v1/caches);
+A device trusts a cache only by its certificate fingerprint. In a school with
+a school server its list alone counts: the caches the admin approved there
+(a paired device asks for it, GET /v1/caches; the school server itself reads
+it). A device that is not paired with a school server takes them from:
   - the key proof of server.json: every cache announced by mDNS that
     proves it holds the school's pairing key is pinned;
-  - pairing in Device setup with the cache's admin password.
+  - pairing in Device setup with the cache's main password.
 A cache whose fingerprint is not known this way is never used. The
 certificate of the cache's port 47111 is taken only over the pinned
-connection to its port 47110.
+connection to its port 47110, and only if it is valid for this cache's own
+names and addresses alone (goldfish_cache.checked_certificate).
 
 A cache is dropped (and its trust anchor removed) when the school server no
-longer lists it, when it answers that it has no cache role, or when its
-name is announced with another certificate. A cache that is only switched
-off is kept and skipped while it does not answer.
+longer lists it, when it answers that it has no cache role, or when another
+cache of its name has proved the school's key. While another certificate is
+announced under its name or answers at its address, it is kept but not used.
+A cache that is only switched off is kept and skipped while it does not
+answer.
 """
 
 import base64
@@ -47,6 +61,7 @@ import configparser
 import http.client
 import json
 import os
+import re
 import shutil
 import tempfile
 import urllib.parse
@@ -63,6 +78,7 @@ import goldfish_server as gs  # noqa: E402
 import goldfish_cache as gc  # noqa: E402
 
 FLATPAK_ENV = dict(os.environ, LC_ALL="C.UTF-8")
+REMOTE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
 
 
 def now():
@@ -116,12 +132,18 @@ def key_proof(entry, key):
     return address, pem, fingerprint
 
 
-def from_server():
-    """The school server's list of caches, or None if this device is not
-    paired with a school server or it cannot be reached."""
+def school_server():
+    """True if a school server decides on this device's caches: it is paired
+    with one, or it is the school server."""
     pairing = gs.read_pairing()
-    if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
-        return None
+    return roles()["server"] or bool(pairing and pairing.get("kind") == "server" and pairing.get("token"))
+
+
+def from_server():
+    """The school server's list of caches, or None if it cannot be reached."""
+    if roles()["server"]:
+        return [gc.clean_entry(entry) for entry in gc.approved_caches().values()]
+    pairing = gs.read_pairing()
     try:
         with open(gs.PAIRED_CERT, encoding="ascii") as f:
             pem = f.read()
@@ -139,8 +161,9 @@ def from_server():
 def cache_info(cache):
     """Ask a cache over its pinned port 47110 for the certificate of port
     47111. Returns the answer (dict), "no-role" if it has no cache role,
-    "mismatch" if another certificate answers at its address, or None if
-    it cannot be reached."""
+    "mismatch" if another certificate answers at its address, "refused" if
+    the certificate of port 47111 is valid for more than this cache, or None
+    if it cannot be reached."""
     try:
         pem = cache.get("identity") or gs.fetch_certificate(cache["address"], timeout=5)
         if gs.pem_fingerprint(pem) != cache["fingerprint"]:
@@ -153,32 +176,43 @@ def cache_info(cache):
     cache["identity"] = pem
     if code == 404:
         return "no-role"
-    if code != 200 or not str(data.get("certificate", "")).startswith("-----BEGIN CERTIFICATE-----"):
+    if code != 200:
         return None
-    return data
+    addresses = gc.current_addresses(cache["address"])
+    try:
+        certificate = gc.checked_certificate(data.get("certificate"), cache["name"], addresses)
+    except ValueError as error:
+        log(f"Cache {cache['name']} not used: its certificate for port {gc.CACHE_PORT} is refused: {error}.")
+        return "refused"
+    return dict(data, certificate=certificate, addresses=addresses)
 
 
-def refresh():
-    caches = load_caches()
-    mine = own_fingerprint()
-    found = [e for e in gs.discover(4) if "cache" in e["roles"]]
-
-    # 1. The school server's list (replaces the earlier entries it gave).
+def by_the_server(caches):
+    """The school server's list replaces CACHES; while it cannot be reached,
+    what it gave before stays."""
+    for fingerprint in [f for f, c in caches.items() if c.get("by") != "server"]:
+        log(f"Cache {caches[fingerprint].get('name')} is not from the school server's list; dropped.")
+        del caches[fingerprint]
     listed = from_server()
-    if listed is not None:
-        for fingerprint in [f for f, c in caches.items() if c.get("by") == "server"]:
-            if fingerprint not in {e["fingerprint"] for e in listed}:
-                log(f"Cache {caches[fingerprint]['name']} is no longer in the school server's list.")
-                del caches[fingerprint]
-        for entry in listed:
-            cache = caches.setdefault(entry["fingerprint"], {"by": "server", "added": now()})
-            if cache.get("by") == "server":
-                cache.update(entry)
+    if listed is None:
+        return
+    for fingerprint in [f for f in caches if f not in {e["fingerprint"] for e in listed}]:
+        log(f"Cache {caches[fingerprint]['name']} is no longer in the school server's list.")
+        del caches[fingerprint]
+    for entry in listed:
+        caches.setdefault(entry["fingerprint"], {"by": "server", "added": now()}).update(entry)
 
-    # 2. The key proof with every cache announced in the network.
+
+def by_the_key(caches, mine):
+    """Without a school server: the key proof with every cache announced in
+    the network, besides those paired in Device setup."""
+    for fingerprint in [f for f, c in caches.items() if c.get("by") == "server"]:
+        log(f"Cache {caches[fingerprint].get('name')} is from the list of a school server this device "
+            "is no longer paired with; dropped.")
+        del caches[fingerprint]
     server_json = config.load_applied("server") or {}
     key = server_json.get("key") if isinstance(server_json.get("key"), str) else ""
-    for entry in found:
+    for entry in [e for e in gs.discover(4) if "cache" in e["roles"]]:
         address = gs.server_address(entry)
         try:
             pem = gs.fetch_certificate(address, timeout=5)
@@ -187,11 +221,6 @@ def refresh():
         fingerprint = gs.pem_fingerprint(pem)
         if fingerprint == mine:
             continue
-        # The name now has another certificate: drop what was pinned for it.
-        for old in [f for f, c in caches.items() if c.get("name") == entry["name"] and f != fingerprint
-                    and c.get("by") in ("key", "password")]:
-            log(f"Cache {entry['name']} is announced with another certificate; the old one is dropped.")
-            del caches[old]
         if fingerprint in caches:
             caches[fingerprint].update(address=address, room=entry.get("room", caches[fingerprint].get("room", "")))
             continue
@@ -203,10 +232,24 @@ def refresh():
             log(f"Cache {entry['name']} not used: {error}")
             continue
         log(f"Cache {entry['name']} ({address}) proved the school's key; pinned.")
+        # Only now it replaces what was pinned under this name: an
+        # announcement alone could come from anyone in the network.
+        for old in [f for f, c in caches.items() if c.get("name") == entry["name"] and f != fingerprint]:
+            log(f"The former certificate of {entry['name']} is dropped.")
+            del caches[old]
         caches[fingerprint] = {"by": "key", "name": entry["name"], "address": address, "fingerprint": fingerprint,
                                "room": entry.get("room", ""), "identity": pem, "added": now()}
 
-    # 3. Each cache's certificate of port 47111, over its pinned port 47110.
+
+def refresh():
+    caches = load_caches()
+    mine = own_fingerprint()
+    if school_server():
+        by_the_server(caches)
+    else:
+        by_the_key(caches, mine)
+
+    # Each cache's certificate of port 47111, over its pinned port 47110.
     for fingerprint, cache in list(caches.items()):
         if fingerprint == mine:
             del caches[fingerprint]
@@ -216,40 +259,44 @@ def refresh():
             log(f"{cache['name']} has no cache role any more; dropped.")
             del caches[fingerprint]
         elif info == "mismatch":
-            # Not the pinned cache: never used, its anchor goes. An entry of
-            # the school server's list stays (without certificate) until the
-            # list changes; a pinned one is dropped.
-            if cache.get("by") == "server":
-                cache.pop("certificate", None)
-            else:
-                del caches[fingerprint]
+            # Not the pinned cache: never used, its anchor goes. The entry
+            # stays (without certificate) and is used again as soon as the
+            # pinned cache answers; another device at its address could be
+            # anyone's. It goes with the school server's list, or when a
+            # new cache of this name proves the school's key.
+            cache.pop("certificate", None)
+        elif info == "refused":
+            cache.pop("certificate", None)
         elif info:
             cache["certificate"] = info["certificate"]
+            cache["addresses"] = info["addresses"]
             cache["room"] = str(info.get("room") or cache.get("room", "")).lower()
             cache["seen"] = now()
-    save_caches(caches)
 
     order = gc.ordered(list(caches.values()), config.device_room())
     registry, repository = gc.image_repository()
     gc.apply_trust(order, registry, repository, log)
-    status(order)
-    announce_self()
+    save_caches(caches)
+    status(order, approval=announce_self() or "")
     log("Caches in order: " + (", ".join(f"{c['name']} ({c.get('room') or '-'})" for c in order) or "none"))
     return 0
 
 
-def status(order, apps_source=None):
+def status(order, apps_source=None, approval=None):
     old = gc.read_json(gc.DEVICE_CACHE_STATUS, {}) or {}
     data = {"caches": [{"name": c["name"], "room": c.get("room", ""), "address": c["address"],
                         "by": c.get("by", ""), "ready": bool(c.get("certificate"))} for c in order],
             "apps_source": apps_source if apps_source is not None else old.get("apps_source", ""),
+            # On a cache: "approved" or "waiting" at the school server.
+            "approval": approval if approval is not None else old.get("approval", ""),
             "updated": now()}
     gc.write_text(gc.DEVICE_CACHE_STATUS, json.dumps(data, ensure_ascii=False) + "\n")
 
 
 def announce_self():
     """A device with the cache role that is paired with the school server
-    tells it its address and fingerprint (or that the role is off)."""
+    tells it its address and fingerprint (or that the role is off). Returns
+    "approved" or "waiting" as the server answered, else None."""
     pairing = gs.read_pairing()
     if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
         return
@@ -264,15 +311,19 @@ def announce_self():
     try:
         with open(gs.PAIRED_CERT, encoding="ascii") as f:
             pem = f.read()
-        code, _data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/caches/announce",
+        code, data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/caches/announce",
                               body, token=pairing["token"])
     except (OSError, gs.ServerError) as error:
         log(f"Could not announce this cache to the school server: {error}")
         return
     if code == 200:
         gc.write_text(gs.CLIENT_DIR + "/announced.json", json.dumps({"announced": is_cache}) + "\n", mode=0o600)
-        log("Announced this cache to the school server." if is_cache else
-            "Told the school server that this device is no cache any more.")
+        if is_cache:
+            approved = data.get("approved") is True
+            log("Announced this cache to the school server"
+                + (", which hands it out." if approved else "; it waits for the approval there."))
+            return "approved" if approved else "waiting"
+        log("Told the school server that this device is no cache any more.")
     else:
         log(f"The school server refused the announcement of this cache (HTTP {code}).")
 
@@ -303,31 +354,75 @@ def flatpakref_values(path):
     return values
 
 
-def add_remotes(ref_files, urls):
-    """Add the remote a .flatpakref names if it is one of the cached
-    sources (same name and origin URL) and does not exist yet, with the
-    signing key of the .flatpakref (as flatpak install --from would)."""
-    sources = {remote: origin for remote, origin, _path in gc.SOURCES}
+def unsigned_remotes():
+    """The remotes whose content Flatpak accepts without a signature."""
+    result = subprocess.run(["flatpak", "remotes", "--system", "--columns=name,options"],
+                            capture_output=True, text=True, env=FLATPAK_ENV)
+    return {parts[0] for parts in map(str.split, result.stdout.splitlines())
+            if len(parts) >= 2 and "no-gpg-verify" in parts[1].split(",")}
+
+
+def listed_sources(ref_files):
+    """{origin: values of a .flatpakref} of the signed sources in the list."""
+    sources = {}
     for path in ref_files:
         values = flatpakref_values(path)
-        remote, url, key = values.get("SuggestRemoteName", ""), values.get("Url", ""), values.get("GPGKey", "")
-        if remote in urls or remote not in sources or url.rstrip("/") != sources[remote].rstrip("/") or not key:
+        origin = gc.clean_origin(values.get("Url"))
+        if not origin or not values.get("GPGKey"):
+            log(f"The source of {os.path.basename(path)} does not go through a cache: "
+                + ("it is not signed." if origin else "its address cannot be used for that."))
             continue
-        with tempfile.NamedTemporaryFile(suffix=".gpg") as keyfile:
-            try:
-                keyfile.write(base64.b64decode(key))
-            except ValueError:
-                log(f"{path}: GPGKey is not base64")
-                continue
-            keyfile.flush()
-            result = subprocess.run(["flatpak", "remote-add", "--system", "--if-not-exists",
-                                     f"--gpg-import={keyfile.name}", remote, url],
-                                    capture_output=True, text=True, env=FLATPAK_ENV)
-        if result.returncode == 0:
-            urls[remote] = url
-            log(f"Remote {remote} added from {os.path.basename(path)}.")
-        else:
-            log(f"Could not add the remote {remote}: {result.stderr.strip()}")
+        sources.setdefault(origin, values)
+    return sources
+
+
+def points_to(url, origin):
+    """True if a remote's URL is ORIGIN, or a cache's address of it."""
+    parts = urllib.parse.urlsplit(url)
+    return (url.rstrip("/") == origin.rstrip("/")
+            or parts.port == gc.CACHE_PORT and parts.path.strip("/") == gc.source_path(origin))
+
+
+def offers(cache, origin):
+    """True if the cache has this source of the school's list and reaches it."""
+    connection = http.client.HTTPSConnection(cache["address"], gc.CACHE_PORT, timeout=20,
+                                             context=gc.tls_context(cache["certificate"]))
+    try:
+        connection.request("HEAD", f"/{gc.source_path(origin)}/summary", headers={"User-Agent": "goldfish-os"})
+        return connection.getresponse().status == 200
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def add_remote(origin, values, urls):
+    """Add the remote of a .flatpakref with its signing key (as flatpak
+    install --from would). Returns its name, "" if that is left to Flatpak."""
+    runtimes = values.get("RuntimeRepo", "")
+    if runtimes and urllib.parse.urlsplit(runtimes).hostname not in ("dl.flathub.org", "flathub.org"):
+        return ""  # Flatpak itself adds that second source
+    remote = {o: r for r, o, _path in gc.SOURCES}.get(origin) or values.get("SuggestRemoteName", "")
+    if not REMOTE_NAME.fullmatch(remote) or remote in urls:
+        remote = gc.source_path(origin)
+    if remote in urls:
+        return ""
+    with tempfile.NamedTemporaryFile(suffix=".gpg") as keyfile:
+        try:
+            keyfile.write(base64.b64decode(values["GPGKey"]))
+        except ValueError:
+            log(f"The GPGKey of {origin} is not base64")
+            return ""
+        keyfile.flush()
+        result = subprocess.run(["flatpak", "remote-add", "--system", "--if-not-exists",
+                                 f"--gpg-import={keyfile.name}", remote, origin],
+                                capture_output=True, text=True, env=FLATPAK_ENV)
+    if result.returncode != 0:
+        log(f"Could not add the remote {remote}: {result.stderr.strip()}")
+        return ""
+    urls[remote] = origin
+    log(f"Remote {remote} added for {origin}.")
+    return remote
 
 
 def apps(ref_files=()):
@@ -340,16 +435,42 @@ def apps(ref_files=()):
             break
         log(f"Cache {cache['name']} does not answer.")
     urls = remote_urls()
-    if chosen:
-        add_remotes(ref_files, urls)
-    for remote, origin, path in gc.SOURCES:
-        if remote not in urls:
+    unsigned = unsigned_remotes()
+    listed = listed_sources(ref_files)
+    fixed = {origin: remote for remote, origin, _path in gc.SOURCES}
+
+    remotes = {remote: origin for origin, remote in fixed.items() if remote in urls}
+    direct = set()
+    for origin, values in listed.items():
+        if fixed.get(origin) in remotes:
             continue
-        url = f"https://{gc.host_port(chosen['address'])}/{path}/" if chosen else origin
+        if chosen and origin not in fixed and not offers(chosen, origin):
+            log(f"Cache {chosen['name']} does not have {origin}; loaded from there directly.")
+            direct.add(origin)
+        found = [r for r, url in urls.items() if points_to(url, origin)]
+        if not found and chosen and origin not in direct:
+            found = [add_remote(origin, values, urls)]
+        remotes.update({r: origin for r in found if r and r not in unsigned})
+    # Remotes of apps that left the list go back to their origin.
+    old_sources, old_remotes = gc.app_sources()
+    for remote, origin in old_remotes.items():
+        if remote not in remotes and points_to(urls.get(remote, ""), origin):
+            remotes[remote] = origin
+            direct.add(origin)
+
+    for remote, origin in remotes.items():
+        url = (f"https://{gc.host_port(chosen['address'])}/{gc.source_path(origin)}/"
+               if chosen and origin not in direct else origin)
         if urls[remote].rstrip("/") != url.rstrip("/"):
             subprocess.run(["flatpak", "remote-modify", "--system", f"--url={url}", remote],
                            check=False, env=FLATPAK_ENV)
         log(f"Remote {remote}: {url}")
+    sources = sorted(origin for origin in listed if origin not in fixed)
+    gc.write_text(gc.APP_SOURCES, json.dumps({"sources": sources, "remotes": remotes}, indent=1) + "\n")
+    if sources != old_sources and roles()["cache"] and os.path.exists(gc.CACHE_STATE + "/nginx.conf") \
+            and gc.write_configs():
+        log("The cache offers these sources of the app list: " + (", ".join(sources) or "none") + ".")
+        gc.systemctl("try-restart", "goldfish-cache-nginx.service")
     status(order, apps_source=chosen["name"] if chosen else "")
     return 0
 
@@ -364,33 +485,24 @@ def extra_data_of(remote, ref):
     if result.returncode != 0:
         log(f"Could not read the metadata of {ref} from {remote}: {result.stderr.strip()}")
         return []
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    parser.optionxform = str
     try:
-        parser.read_string(result.stdout)
+        entries = gc.parse_extra_data(result.stdout)
     except configparser.Error as error:
         log(f"The metadata of {ref} cannot be read: {error}")
         return []
-    if not parser.has_section("Extra Data"):
-        return []
-    group = parser["Extra Data"]
     files = []
-    for key in group:
-        if not key.startswith("uri"):
-            continue
-        suffix = key[3:]
-        uri = group[key]
-        name = group.get("name" + suffix) or urllib.parse.unquote(
-            urllib.parse.urlsplit(uri).path.rsplit("/", 1)[-1])
-        sha256 = group.get("checksum" + suffix, "").lower()
+    for entry in entries:
+        uri = entry["uri"]
+        name = entry["name"] or urllib.parse.unquote(urllib.parse.urlsplit(uri).path.rsplit("/", 1)[-1])
+        sha256 = entry["checksum"].lower()
         try:
-            size = int(group.get("size" + suffix, ""))
+            size = int(entry["size"])
         except ValueError:
             size = 0
         if gc.SHA256_RE.match(sha256) and gc.valid_extra_data_name(name) and 0 < size <= gc.EXTRA_DATA_MAX:
             files.append((sha256, name, size, uri))
         else:
-            log(f"Extra data {key} of {ref} left out (no valid name, checksum or size).")
+            log(f"Extra data {uri} of {ref} left out (no valid name, checksum or size).")
     return files
 
 
@@ -460,6 +572,24 @@ def extra_data(directory, specs):
     return 0
 
 
+def publishers(specs):
+    """On a cache: where the apps REMOTE:REF, which are about to be
+    installed here, have their extra data. The other devices of the school
+    get the same apps at the same time, so the cache has to know it before
+    its own installation ends."""
+    if not roles()["cache"]:
+        return 0
+    found = set()
+    for spec in specs:
+        remote, _sep, ref = spec.partition(":")
+        found |= {gc.publisher_address(uri) for _sha256, _name, _size, uri in extra_data_of(remote, ref)}
+    os.makedirs(gc.CACHE_STATE, exist_ok=True)
+    with open(gc.SCHOOL_PUBLISHERS + ".new", "w", encoding="utf-8") as f:
+        json.dump(sorted(found - {""}), f)
+    os.replace(gc.SCHOOL_PUBLISHERS + ".new", gc.SCHOOL_PUBLISHERS)
+    return 0
+
+
 def main(args):
     if os.geteuid() != 0:
         print("goldfish-cache-client must run as root.", file=sys.stderr)
@@ -468,6 +598,8 @@ def main(args):
         return refresh()
     if args[:1] == ["apps"]:
         return apps(args[1:])
+    if args[:1] == ["publishers"]:
+        return publishers(args[1:])
     if args[:1] == ["extra-data"] and len(args) >= 2:
         try:
             return extra_data(args[1], args[2:])

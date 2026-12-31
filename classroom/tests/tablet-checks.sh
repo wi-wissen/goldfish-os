@@ -10,6 +10,9 @@ else
     cat "$out/features-test.txt"; fail "features-test.py ($out/features-test.txt)"
 fi
 
+echo "== the root helper ends with its connections (signout-test.py)"
+python3 "$src/classroom/tests/signout-test.py" || fail "signout-test.py"
+
 echo "== a tablet with Android in the room (app-tablet.py, about 20 seconds)"
 printf '%s\n' 'echo r204-lehrer > /proc/sys/kernel/hostname' \
     "exec env LANG=de_DE.UTF-8 OUT=$out GOLDFISH_CLASSROOM_TEST_STATE=/tmp/app-state8.json python3 $src/classroom/tests/app-tablet.py \"\$1\"" \

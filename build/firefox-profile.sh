@@ -40,7 +40,7 @@ set -euo pipefail
 policy_source=/ctx/config/firefox/policies.json
 settings_source=/ctx/config/firefox/extension-settings.json
 flathub_repo=/ctx/system/usr/share/flatpak/remotes.d/flathub.flatpakrepo
-home=/var/home/schule
+home=/var/home/guest
 app=org.mozilla.firefox
 appdata=$home/.var/app/$app
 out=/out

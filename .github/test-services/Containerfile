@@ -1,0 +1,6 @@
+# For container-test.sh: a published image with the branch's school server,
+# classroom management and system files laid over it. Only for tests.
+ARG BASE
+FROM ${BASE}
+COPY . /ctx
+RUN bash /ctx/.github/test-services/overlay.sh

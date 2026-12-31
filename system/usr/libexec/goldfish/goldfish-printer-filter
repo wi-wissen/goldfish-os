@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Keeps printers that announce themselves in the network out of this device
+# (goldfish-printer-filter.service, while automatic discovery is off: see
+# goldfish-apply-setup, set_printer_discovery).
+#
+#   goldfish-printer-filter on|off
+#
+# Print dialogs (GTK, CUPS' library) ask Avahi for printers themselves and
+# offer them without a queue; there is no setting for that. So the device does
+# not hear of them: mDNS responses from the network that name a printer
+# service are dropped before Avahi, or a program with a socket of its own,
+# receives them. In a DNS name every part is its length and its letters, in
+# any case, and always whole somewhere in the packet, so that is what the
+# rules look for. The kernel puts fragments together first (firewalld needs
+# that too); kmp finds a text also across the parts of such a packet.
+#
+# Everything else in the network is still found (the classroom management,
+# the school server, projectors), and so are printers at a USB port, which
+# ipp-usb announces on the loopback interface. Queries pass: one packet of
+# another device may ask for printers and for something else, and Avahi takes
+# no records from them.
+#
+# The rules are in the table mangle, which firewalld leaves alone.
+set -euo pipefail
+
+chain=GOLDFISH-PRINTERS
+match=(INPUT ! -i lo -p udp --dport 5353 -j "$chain")
+# _ipp, _ipps, _ipp-tls, _printer (LPD) and _pdl-datastream (port 9100);
+# AirPrint's _universal is a part of the first two.
+services=('|04|_ipp' '|05|_ipps' '|08|_ipp-tls' '|08|_printer' '|0f|_pdl-datastream')
+
+off() { # iptables|ip6tables
+    while "$1" --wait -t mangle -D "${match[@]}" 2> /dev/null; do :; done
+    "$1" --wait -t mangle -F "$chain" 2> /dev/null || true
+    "$1" --wait -t mangle -X "$chain" 2> /dev/null || true
+}
+
+on() { # iptables|ip6tables
+    local query service
+    "$1" --wait -t mangle -N "$chain"
+    # A query: the first bit after the DNS message's ID is not set. IPv6
+    # packets with extension headers are never taken for one.
+    if [ "$1" = iptables ]; then
+        query='0>>22&0x3C@8&0x8000=0'
+    else
+        query='4>>8&0xFF=17&&48&0x8000=0'
+    fi
+    "$1" --wait -t mangle -A "$chain" -m u32 --u32 "$query" -j RETURN
+    for service in "${services[@]}"; do
+        "$1" --wait -t mangle -A "$chain" -m string --algo kmp --icase --hex-string "$service" -j DROP
+    done
+    "$1" --wait -t mangle -I "${match[@]}"
+}
+
+case "${1:-}" in
+    on)
+        for tool in iptables ip6tables; do
+            # A kernel without IPv6 has nothing to filter there.
+            [ "$tool" = iptables ] || [ -e /proc/net/if_inet6 ] || continue
+            off "$tool"
+            on "$tool"
+        done
+        ;;
+    off)
+        off iptables
+        off ip6tables
+        ;;
+    *)
+        echo "usage: goldfish-printer-filter on|off" >&2
+        exit 2
+        ;;
+esac

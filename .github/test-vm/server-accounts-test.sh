@@ -25,8 +25,11 @@
 #       teacher's account, for deleting and every other call; the reset is
 #       in the log; the pupil signs in with the new first password; a pupil
 #       session is refused entirely
-#   15. "Passwort ändern" in the menu next to the clock: new works, old not
-#   16. permission matrix over SMB (write per folder, no foreign own folder)
+#   15. "Passwort ändern" in the menu next to the clock: new works, old not,
+#       the account's other connections end
+#   16. permission matrix over SMB (write per folder, no foreign own folder);
+#       without signing in Samba shows no names (16b); only SMB 3.1.1,
+#       encrypted (16c)
 #   17. five wrong passwords block an account on that device for five
 #       minutes; a reset lifts the block at once; a reset password expires
 #       at midnight
@@ -41,7 +44,7 @@
 #       files get the folder's owner and mode, nothing is deleted
 #   23. the role switched off: server and Samba stop, 445/tcp closed
 #
-# Needs on the runner: smbclient, tesseract-ocr(-deu), python3-pil (text on
+# Needs on the runner: smbclient (with rpcclient), tesseract-ocr(-deu), python3-pil (text on
 # screenshots and clicks, netdrives-tool.py) and the USB tablet and QMP socket
 # start_vm gives each VM.
 
@@ -119,11 +122,11 @@ type_text() {
     done
     press "${keys[@]}"
 }
-as_schule() {
-    vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
+as_guest() {
+    vm_root device "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 close_overview() {
-    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
+    as_guest "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
     sleep 1
 }
 shot() { # FILE: a screenshot of the device, on the desktop
@@ -145,7 +148,7 @@ click_text() { # WORD SCREENSHOT [box]: clicks a word on a fresh screenshot
     click $xy
 }
 nd_journal() { vm_root device "journalctl --no-pager -o cat --since=@$1 _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true; }
-nd_mounts() { as_schule "gio mount -l 2> /dev/null | grep -F -- '-> smb://'" || true; }
+nd_mounts() { as_guest "gio mount -l 2> /dev/null | grep -F -- '-> smb://'" || true; }
 # The app Schulserver on the server's screen: a page, its report and a screenshot.
 server_app() { # PAGE SCREENSHOT [OPTIONS]
     vm_root server "rm -f /root/s4-report.json"
@@ -163,8 +166,8 @@ server_app_stop() { gui_stop server goldfish-test-s4; }
 # Signs in through Meine Dateien with a first password and sets a new one.
 gui_first_sign_in() { # USERNAME FIRST NEW TAG
     local user=$1 first=$2 new=$3 tag=$4 since journal
-    as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 ||
-        vm_root device "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
+    as_guest "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 ||
+        vm_root device "systemctl --user --machine=guest@.host start goldfish-netdrives.service"
     sleep 6
     # For the website: the window before anything is typed.
     [ "$tag" != schueler ] || site_shot device meine-dateien-anmelden
@@ -203,9 +206,9 @@ gui_first_sign_in() { # USERNAME FIRST NEW TAG
 
 log "S4 check 9: Samba in the Samba project's container"
 # S2 set the device's login to the login screen; the checks below need
-# schule's session on it.
-if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"' | grep -q ."; then
-    log "the device has no session of schule: login back to the default, restart"
+# guest's session on it.
+if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"guest\"' | grep -q ."; then
+    log "the device has no session of guest: login back to the default, restart"
     printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "number": "02"}}' |
         vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/s4-9-login.txt" 2>&1 ||
         fail "the device's login could not be set back (s4-9-login.txt)"
@@ -227,17 +230,18 @@ done
 vm_root server "systemctl status --no-pager goldfish-samba.service; podman ps -a; podman image ls --digests; ls -la /var/lib/goldfish-server /var/lib/goldfish-server/samba /var/srv/goldfish; journalctl --no-pager -u goldfish-samba.service | tail -n 40" > "$artifacts/s4-9-samba.txt" 2>&1 || true
 vm_ssh server "systemctl is-active goldfish-samba.service" > /dev/null || fail "goldfish-samba.service does not run (s4-9-samba.txt)"
 vm_ssh server "ss -ltn | grep -q ':445 '" || fail "nothing listens on 445 on the server (s4-9-samba.txt)"
-pinned=$(sed -n 's/^samba=//p' "$here/../../server/containers.lock")
+pinned=$(vm_ssh server "sed -n 's/^samba=//p' /usr/share/goldfish-server/containers.lock")
+[[ "$pinned" == *@sha256:* ]] || fail "the image names no Samba version (containers.lock)"
 [ "$(vm_root server "podman inspect --format '{{.ImageDigest}}' goldfish-samba")" = "${pinned##*@}" ] ||
     fail "the container does not run the pinned image ${pinned} (s4-9-samba.txt)"
 [ "$(vm_root server "stat -c '%U %a' /var/lib/goldfish-server/accounts.json /var/lib/goldfish-server/samba/config.json | sort -u")" = "root 600" ] ||
     fail "the account store or the Samba configuration is not root's with mode 0600 (s4-9-samba.txt)"
-vm_root server "runuser -u schule -- cat /var/lib/goldfish-server/accounts.json" > /dev/null 2>&1 && fail "schule can read the account store"
+vm_root server "runuser -u guest -- cat /var/lib/goldfish-server/accounts.json" > /dev/null 2>&1 && fail "guest can read the account store"
 rules445() { vm_root "$1" "firewall-cmd --zone=goldfish --list-rich-rules | grep -c 'port=\"445\"' || true"; }
 [ "$(rules445 server)" = 5 ] || fail "the server does not open 445/tcp for the five private networks ($(rules445 server) rules)"
 [ "$(rules445 device)" = 0 ] || fail "the device (no server role) opens 445/tcp"
 vm_root device "grep -q 'port=\"445\"' /usr/lib/firewalld/zones/goldfish.xml /etc/firewalld/zones/goldfish.xml" && fail "445 is in the zone goldfish of the image"
-pass "Samba runs in the Samba project's container (${pinned##*@}), port 445 open on the server only (5 runtime rules, none on the device, not in the image's zone); accounts.json and the Samba configuration root 0600, not readable by schule"
+pass "Samba runs in the Samba project's container (${pinned##*@}), port 445 open on the server only (5 runtime rules, none on the device, not in the image's zone); accounts.json and the Samba configuration root 0600, not readable by guest"
 
 # --- 10. CSV import -------------------------------------------------------------------------
 
@@ -352,7 +356,7 @@ done
 [ "$(helper "$(jq -nc --arg p "${first[ali.beispiel]}" '{command: "signin", username: "ali.beispiel", password: $p}')" | jq -r .result)" = wrong ] ||
     fail "the first password of ali.beispiel works a second time"
 pass "Schüler:in ali.beispiel: first password in Meine Dateien, asked for a new one (Samba did not know the account before), then own, group (7a, Chor) and school folders mounted; the first password does not work again (meine-dateien-neues-passwort-schueler.png, meine-dateien-angemeldet-schueler.png)"
-as_schule "gdbus call ${nd_bus} --method ${nd_iface}.SignOut" > /dev/null 2>&1 || true
+as_guest "gdbus call ${nd_bus} --method ${nd_iface}.SignOut" > /dev/null 2>&1 || true
 sleep 5
 
 log "S4 check 13: a Lehrer:in signs in through Meine Dateien"
@@ -367,15 +371,15 @@ pass "Lehrer:in dora.lehrbeispiel: first password in Meine Dateien, new password
 # --- 14. Teacher mode -----------------------------------------------------------------------
 
 log "S4 check 14: teacher mode on the device"
-vm_root device "test -f /home/schule/.local/share/applications/io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop" ||
+vm_root device "test -f /home/guest/.local/share/applications/io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop" ||
     fail "the signed-in Lehrer:in has no menu entry of Schulserver (teacher mode)"
 vm_root device "rm -f /run/user/1000/s4-teacher.json"
-vm_root device "systemd-run --quiet --user --machine=schule@.host --collect --unit=goldfish-test-teacher /usr/libexec/goldfish-server/goldfish-server-app --teacher --reset ali.beispiel --report /run/user/1000/s4-teacher.json"
+vm_root device "systemd-run --quiet --user --machine=guest@.host --collect --unit=goldfish-test-teacher /usr/libexec/goldfish-server/goldfish-server-app --teacher --reset ali.beispiel --report /run/user/1000/s4-teacher.json"
 for _ in $(seq 30); do vm_root device "test -s /run/user/1000/s4-teacher.json" && break; sleep 2; done
 sleep 3
 shot app-lehrermodus.png
 teacher=$(vm_root device "cat /run/user/1000/s4-teacher.json; rm -f /run/user/1000/s4-teacher.json" 2> /dev/null || true)
-vm_root device "systemctl --user --machine=schule@.host stop goldfish-test-teacher" > /dev/null 2>&1 || true
+vm_root device "systemctl --user --machine=guest@.host stop goldfish-test-teacher" > /dev/null 2>&1 || true
 reset_pw=$(jq -r '.reset.password // empty' <<< "$teacher")
 [ -n "$reset_pw" ] && keep_noun "$reset_pw"
 jq 'del(.reset.password)' <<< "$teacher" > "$artifacts/s4-14-teacher.json" 2> /dev/null || true
@@ -386,7 +390,7 @@ vm_root server "cat /var/lib/goldfish-server/audit.log" > "$artifacts/s4-14-audi
 grep -q "password reset by dora.lehrbeispiel (Lehrer:in, device r12-02) for ali.beispiel" "$artifacts/s4-14-audit.log" ||
     fail "the reset by the Lehrer:in is not in the log (s4-14-audit.log)"
 [ "$(vm_root device "stat -c '%U %a' /run/goldfish/server-session.json")" = "root 600" ] || fail "the device keeps the session not root only"
-vm_root device "runuser -u schule -- cat /run/goldfish/server-session.json" > /dev/null 2>&1 && fail "schule can read the session at the server"
+vm_root device "runuser -u guest -- cat /run/goldfish/server-session.json" > /dev/null 2>&1 && fail "guest can read the session at the server"
 emil=$(account_id emil.testlehrer)
 refused=()
 for call in "/v1/teacher/reset {\"account\": \"${emil}\"}" "/v1/teacher/delete {\"account\": \"$(account_id bea.muster)\"}" \
@@ -406,6 +410,18 @@ pass "teacher mode: the app lists the three Schüler:innen, by default only thos
 log "S4 check 15: Passwort ändern in the menu next to the clock"
 new_dora="Dora$(openssl rand -hex 4)z"
 keep_secret "$new_dora"
+# The same account signed in elsewhere (here: the runner) with the old password.
+printf 'username=dora.lehrbeispiel\npassword=%s\n' "$own_dora" > "$work/smb-elsewhere"
+chmod 600 "$work/smb-elsewhere"
+{ echo ls; sleep 180; } | timeout 200 smbclient "//${server_ip}/schule" -A "$work/smb-elsewhere" -m SMB3 > "$artifacts/s4-15-elsewhere.txt" 2>&1 &
+elsewhere=$!
+dora_connections() { # the addresses dora.lehrbeispiel is connected from
+    vm_root server "podman exec goldfish-samba smbstatus --processes --json" |
+        jq -r '.sessions[] | select(.username == "dora.lehrbeispiel") | .remote_machine' | sort -u
+}
+for _ in $(seq 10); do [ "$(dora_connections | wc -l)" -ge 2 ] && break; sleep 1; done
+dora_connections > "$artifacts/s4-15-connections.txt"
+[ "$(wc -l < "$artifacts/s4-15-connections.txt")" -ge 2 ] || fail "dora.lehrbeispiel is not connected from two places (s4-15-connections.txt)"
 since=$(vm_ssh device date +%s)
 shot s4-indicator.png
 if xy=$(python3 "$here/netdrives-tool.py" dot "$artifacts/s4-indicator.png" green); then
@@ -416,7 +432,7 @@ if xy=$(python3 "$here/netdrives-tool.py" dot "$artifacts/s4-indicator.png" gree
     click_text Passwort meine-dateien-menu-2.png 0 0 1920 1040 || fail "the menu next to the clock has no 'Passwort ändern' (meine-dateien-menu.png)"
 else
     echo "no green dot read on s4-indicator.png; opening the window through D-Bus"
-    as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ChangePassword" > /dev/null
+    as_guest "gdbus call ${nd_bus} --method ${nd_iface}.ChangePassword" > /dev/null
 fi
 sleep 4
 shot meine-dateien-passwort-aendern.png
@@ -435,8 +451,13 @@ nd_journal "$since" > "$artifacts/s4-15-journal.txt"
 grep -q "password changed at Schulserver" "$artifacts/s4-15-journal.txt" || fail "the password was not changed (s4-15-journal.txt)"
 smb_reads dora.lehrbeispiel "$new_dora" dora.lehrbeispiel || fail "the new password of dora.lehrbeispiel does not work over SMB"
 smb dora.lehrbeispiel "$own_dora" dora.lehrbeispiel ls | grep -q NT_STATUS_LOGON_FAILURE || fail "the old password of dora.lehrbeispiel still works over SMB"
+dora_connections > "$artifacts/s4-15-connections-after.txt"
+[ "$(cat "$artifacts/s4-15-connections-after.txt")" = "${ip[device]}" ] ||
+    fail "after the password change dora.lehrbeispiel is not connected from the device alone (s4-15-connections-after.txt)"
+kill "$elsewhere" 2> /dev/null || true
+rm -f "$work/smb-elsewhere"
 own_dora=$new_dora
-pass "Passwort ändern in the menu next to the clock (meine-dateien-menu.png, meine-dateien-passwort-aendern.png): the new password works over SMB, the old one not"
+pass "Passwort ändern in the menu next to the clock (meine-dateien-menu.png, meine-dateien-passwort-aendern.png): the new password works over SMB, the old one not, and only the device it was changed on stays connected"
 
 log "S4 check 15b: the pupil signs in with the new first password; a pupil session is refused"
 own_ali2="Neu$(openssl rand -hex 4)y"
@@ -479,6 +500,39 @@ check_cell dora.lehrbeispiel "$own_dora" "$s7b" -
 check_cell dora.lehrbeispiel "$own_dora" schule rw
 echo "$matrix" > "$artifacts/s4-16-matrix.txt"
 pass "permission matrix over SMB (s4-16-matrix.txt): own folder rw, foreign own folder none, class 7a rw for its members, 7b none, Chor (Lehrer:innen write) r for the Schüler:in and rw for the Lehrer:in, Schule r and rw"
+
+log "S4 check 16b: no names over SMB without signing in"
+{
+    for command in enumdomusers querydispinfo enumdomgroups netshareenumall "lookupnames ali.beispiel" "lookupsids S-1-22-1-200000"; do
+        echo "\$ ${command%% *}"
+        timeout 60 rpcclient -U % -c "$command" "$server_ip" || true
+    done
+    echo "\$ list"
+    timeout 60 smbclient -N -L "//${server_ip}" || true
+} > "$artifacts/s4-16b-anonymous.txt" 2>&1
+grep -q 'NT_STATUS_' "$artifacts/s4-16b-anonymous.txt" || fail "rpcclient got no answer of Samba (s4-16b-anonymous.txt)"
+grep -i 'beispiel\|muster\|probe\|gf-\|Unix User\|netname:\|Sharename' "$artifacts/s4-16b-anonymous.txt" &&
+    fail "Samba shows names without signing in (s4-16b-anonymous.txt)"
+pass "without signing in, Samba's container shows no name of an account, group or share (s4-16b-anonymous.txt)"
+
+log "S4 check 16c: only SMB 3.1.1, encrypted"
+printf 'username = %s\npassword = %s\n' ali.beispiel "$own_ali2" > "$work/smb-auth"
+chmod 600 "$work/smb-auth"
+for dialect in SMB2_10 SMB3_02; do
+    timeout 60 smbclient "//${server_ip}/schule" -A "$work/smb-auth" -m "$dialect" -c ls > "$artifacts/s4-16c-${dialect}.txt" 2>&1 &&
+        fail "Samba speaks ${dialect} (s4-16c-${dialect}.txt)"
+    grep -q NT_STATUS_ "$artifacts/s4-16c-${dialect}.txt" || fail "no answer of Samba to ${dialect} (s4-16c-${dialect}.txt)"
+done
+# Kept open while the container says what it serves.
+{ echo ls; sleep 15; } | timeout 60 smbclient "//${server_ip}/schule" -A "$work/smb-auth" > "$artifacts/s4-16c-open.txt" 2>&1 &
+open_client=$!
+sleep 5
+vm_root server "podman exec goldfish-samba smbstatus --json" > "$artifacts/s4-16c-smbstatus.json" 2> /dev/null || true
+wait "$open_client" || true
+rm -f "$work/smb-auth"
+jq -e '[.sessions[] | select(.username == "ali.beispiel")] | length > 0 and all(.[]; .session_dialect == "SMB3_11" and .encryption.degree == "full")' \
+    "$artifacts/s4-16c-smbstatus.json" > /dev/null || fail "a connection is not SMB 3.1.1 with full encryption (s4-16c-smbstatus.json)"
+pass "Samba refuses SMB 2.1 and 3.0.2; open connections are SMB 3.1.1, fully encrypted (s4-16c-*); the checks of Meine Dateien above and below use the same Samba"
 
 # --- 17. Lock and expiry --------------------------------------------------------------------
 
@@ -531,7 +585,7 @@ for _ in $(seq 30); do [ "$(admin '{"command": "status"}' | jq -r .read_only)" =
 [ "$(admin '{"command": "status"}' | jq -r .read_only)" = true ] || fail "the server did not notice that less than 5 GiB are free"
 smb_writes ali.beispiel "$own_ali2" ali.beispiel && fail "below the limit a new connection can still write"
 mount_uri=$(nd_mounts | grep -o 'smb://[^ ]*/dora.lehrbeispiel/\?' | head -n 1)
-as_schule "echo test | gio save '${mount_uri%/}/s4-voll.txt'" > "$artifacts/s4-19-open.txt" 2>&1 &&
+as_guest "echo test | gio save '${mount_uri%/}/s4-voll.txt'" > "$artifacts/s4-19-open.txt" 2>&1 &&
     fail "below the limit the open connection of the device can still write (s4-19-open.txt)"
 server_app speicher app-speicher-voll.png
 server_app_stop
@@ -540,7 +594,7 @@ smb_reads ali.beispiel "$own_ali2" ali.beispiel || fail "below the limit the fol
 vm_root server "rm -f /var/lib/goldfish-s4-filler"
 for _ in $(seq 30); do [ "$(admin '{"command": "status"}' | jq -r .read_only)" = false ] && break; sleep 3; done
 smb_writes ali.beispiel "$own_ali2" ali.beispiel || fail "above the limit the folders are not writable again"
-as_schule "echo test | gio save '${mount_uri%/}/s4-wieder.txt'" > "$artifacts/s4-19-open-again.txt" 2>&1 ||
+as_guest "echo test | gio save '${mount_uri%/}/s4-wieder.txt'" > "$artifacts/s4-19-open-again.txt" 2>&1 ||
     fail "above the limit the open connection of the device cannot write again (s4-19-open-again.txt)"
 pass "below 5 GiB free all shares are read-only, also for the open connection of the device, and the app says so (app-speicher-voll.png); with space again writable"
 

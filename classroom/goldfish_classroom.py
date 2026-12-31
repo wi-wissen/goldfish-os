@@ -7,7 +7,7 @@ Paths, names and the message format between the programs:
                                 the SSH connections to the devices
     goldfish-classroomd         the root service on every other device
                                 (pupil side)
-    goldfish-classroom-capture  takes the pictures of the screen, as schule,
+    goldfish-classroom-capture  takes the pictures of the screen, as guest,
                                 and serves the large view (RFB, goldfish_rfb.py)
     goldfish-classroom-session  what sshd runs for a connection (as the
                                 system user goldfish-classroom)
@@ -21,6 +21,7 @@ the large view's own SSH connection: after its first line it carries RFB.
 import json
 import os
 import re
+import struct
 
 # --- Paths -----------------------------------------------------------------------
 
@@ -28,7 +29,9 @@ CONFIG = "/etc/goldfish/config/classroom.json"
 LIBEXEC = "/usr/libexec/goldfish-classroom"
 # Written at every boot by goldfish-classroom-prepare (tmpfs, root):
 RUN_DIR = "/run/goldfish-classroom"
-KEY = RUN_DIR + "/key"                      # the school's key, root only
+KEY = RUN_DIR + "/key"                      # the school's key, root only: teacher PC, school server
+KEY_STATE = RUN_DIR + "/state.json"         # goldfish_school_key.report()
+KEY_FD = "GOLDFISH_CLASSROOM_KEY_FD"        # goldfish-classroom-unlock -> goldfish-classroom-link
 KNOWN_HOSTS = RUN_DIR + "/known_hosts"      # "@cert-authority * <school key>"
 PUPIL_MARK = RUN_DIR + "/pupil"             # this device is shown to others
 TEACHER_MARK = RUN_DIR + "/teacher"         # this device is the teacher PC
@@ -46,7 +49,7 @@ HOST_PUB = STATE_DIR + "/host_ed25519_key.pub"
 HOST_CERT = STATE_DIR + "/host_ed25519_key-cert.pub"
 
 # A school with a school server (server/, stage S5 of the school server).
-# Every device keeps the school's key as before; the server adds the teacher
+# The classroom works without one too; the server adds the teacher
 # permission: a throw-away key and the OpenSSH user certificate the server
 # signed for it with the school's key (principal CERT_PRINCIPAL, valid until
 # midnight). Written by the school server's device side while a Lehrer:in is
@@ -70,7 +73,7 @@ CERT_PRINCIPAL = "goldfish-classroom"
 SSH_USER = "goldfish-classroom"
 SSH_PORT = 47100
 SERVICE_TYPE = "_goldfish-classroom._tcp"
-SHARED_USER = "schule"
+SHARED_USER = "guest"
 # The large view: watch only, or with the controlling device's keyboard and
 # mouse. The SSH command of its connection is "view <mode>".
 VIEW_MODES = ("watch", "control")
@@ -110,16 +113,29 @@ def teacher_rule(writer, why):
 
 def identity():
     """(key, certificate or None) the root helper authenticates with; None
-    without classroom.json. While a Lehrer:in is signed in to the school
-    server (and this is no teacher PC), the throw-away key with its
-    certificate, so that the permission ends on the pupil side too when the
-    certificate expires; otherwise (teacher PC, admin password) the school's
-    key."""
-    if not os.path.exists(KEY):
+    without any. After goldfish-classroom-unlock the school's key that the
+    admin password opened, in the memory it handed over; on a teacher PC the
+    school's key; while a Lehrer:in is signed in to the school server, the
+    throw-away key with its certificate, so that the permission ends on the
+    pupil side too when the certificate expires."""
+    if not os.path.exists(KNOWN_HOSTS):
         return None
-    if not os.path.exists(TEACHER_MARK) and os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
+    if os.environ.get(KEY_FD, "").isdigit():
+        # This process's own descriptor, for the ssh processes it starts.
+        return f"/proc/{os.getpid()}/fd/{os.environ[KEY_FD]}", None
+    if os.path.exists(TEACHER_MARK):
+        return (KEY, None) if os.path.exists(KEY) else None
+    if os.path.exists(TEACHER_KEY) and os.path.exists(TEACHER_CERT):
         return TEACHER_KEY, TEACHER_CERT
-    return KEY, None
+    return None
+
+
+def needs_password():
+    """Whether Klassenraum needs the admin password on this device. For the
+    app: every account sees that these paths exist, not what they hold."""
+    if os.path.exists(TEACHER_MARK):
+        return not os.path.exists(KEY)
+    return not os.path.exists(TEACHER_DIR)
 
 
 # --- What a device offers -----------------------------------------------------------
@@ -260,10 +276,45 @@ def kiosk_minutes(value):
 
 MAX_HEADER = 64 * 1024
 MAX_PAYLOAD = 8 * 1024 * 1024
+# How deep a header may be nested (objects and lists); ours need 4.
+MAX_DEPTH = 16
+# A picture for the overview (the devices send 480 pixels width).
+MAX_THUMB_SIDE, MAX_THUMB_BYTES = 2048, 1024 * 1024
 
 
 class ProtocolError(Exception):
     pass
+
+
+def _depth_ok(value, left=MAX_DEPTH):
+    if not isinstance(value, (dict, list)):
+        return True
+    return left > 0 and all(_depth_ok(v, left - 1) for v in (value.values() if isinstance(value, dict) else value))
+
+
+def webp_size(data):
+    """(width, height) in the header of a WebP picture; None if DATA is
+    anything else or an animation."""
+    if len(data) < 30 or data[:4] != b"RIFF" or data[8:12] != b"WEBP" \
+            or struct.unpack("<I", data[4:8])[0] + 8 > len(data):
+        return None
+    kind = data[12:16]
+    if kind == b"VP8 " and not data[20] & 1 and data[23:26] == b"\x9d\x01\x2a":
+        width, height = struct.unpack("<HH", data[26:30])
+        return width & 0x3fff, height & 0x3fff
+    if kind == b"VP8L" and data[20] == 0x2f:
+        bits = struct.unpack("<I", data[21:25])[0]
+        return (bits & 0x3fff) + 1, (bits >> 14 & 0x3fff) + 1
+    if kind == b"VP8X" and not data[20] & 0x02:
+        return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+    return None
+
+
+def thumb_ok(payload):
+    """Whether a device's overview picture may go to the picture loader: only
+    WebP, and no larger than MAX_THUMB_SIDE and MAX_THUMB_BYTES."""
+    size = webp_size(payload) if len(payload) <= MAX_THUMB_BYTES else None
+    return size is not None and 0 < size[0] <= MAX_THUMB_SIDE and 0 < size[1] <= MAX_THUMB_SIDE
 
 
 def encode(header, payload=None):
@@ -289,17 +340,21 @@ class Reader:
         while True:
             if self.header is None:
                 end = self.buffer.find(b"\n")
+                if (len(self.buffer) if end < 0 else end) > MAX_HEADER:
+                    raise ProtocolError("header too long")
                 if end < 0:
-                    if len(self.buffer) > MAX_HEADER:
-                        raise ProtocolError("header too long")
                     break
                 try:
                     header = json.loads(bytes(self.buffer[:end]))
                 except ValueError as error:
                     raise ProtocolError(f"not JSON: {error}") from None
+                except RecursionError:
+                    raise ProtocolError("header nested too deeply") from None
                 del self.buffer[:end + 1]
                 if not isinstance(header, dict):
                     raise ProtocolError("header is not an object")
+                if not _depth_ok(header):
+                    raise ProtocolError("header nested too deeply")
                 size = header.get("size")
                 if size is None:
                     messages.append((header, None))

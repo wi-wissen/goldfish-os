@@ -33,10 +33,16 @@ PAGE = {
                     }],
                 },
                 {
+                    "id": "approve", "title": ("Am Schulserver freigeben", "Approve it on the school server"),
+                    "text": (
+                        "<p>Auf dem Schulserver erscheint der neue Zwischenspeicher in der <em>Geräte-Einrichtung</em> auf der Seite <em>Server</em>. Den Code mit dem auf dem Zwischenspeicher vergleichen und <em>Freigeben</em> wählen. Vorher nutzt ihn kein verbundenes Gerät.</p>",
+                        "<p>On the school server the new cache appears in <em>Device setup</em> on the page <em>Server</em>. Compare the code with the one on the cache and choose <em>Approve</em> (Freigeben). Before that no connected device uses it.</p>"),
+                },
+                {
                     "id": "find", "title": ("Die Geräte finden ihn selbst", "The devices find it by themselves"),
                     "text": (
-                        "<p>Verbundene Geräte bekommen die Liste der Zwischenspeicher vom Schulserver. Sie fragen zuerst den Zwischenspeicher im eigenen Raum, dann die anderen und zuletzt das Internet.</p>",
-                        "<p>Connected devices get the list of caches from the school server. They ask the cache in their own room first, then the others and last the internet.</p>"),
+                        "<p>Verbundene Geräte bekommen die Liste der freigegebenen Zwischenspeicher vom Schulserver. Sie fragen zuerst den Zwischenspeicher im eigenen Raum, dann die anderen und zuletzt das Internet.</p>",
+                        "<p>Connected devices get the list of the approved caches from the school server. They ask the cache in their own room first, then the others and last the internet.</p>"),
                     "shots": [{
                         "img": "device-caches", "src": "device-caches", "crop": ["window", 350, 44, 640, 684],
                         "alt": ("Geräte-Einrichtung auf einem Gerät, Seite Server: Verbunden mit r12-01, darunter die Gruppe Zwischenspeicher mit r12-03 im Raum r12 und r21-01 im Raum r21.",
@@ -47,8 +53,8 @@ PAGE = {
                 {
                     "id": "server", "title": ("Der Schulserver zeigt alle", "The school server shows all"),
                     "text": (
-                        "<p>Auf dem Schulserver zeigt die Seite <em>Server</em> jeden Zwischenspeicher mit seinem Raum.</p>",
-                        "<p>On the school server the page <em>Server</em> shows every cache with its room.</p>"),
+                        "<p>Auf dem Schulserver zeigt die Seite <em>Server</em> jeden Zwischenspeicher mit seinem Raum. Eine Freigabe lässt sich dort zurücknehmen.</p>",
+                        "<p>On the school server the page <em>Server</em> shows every cache with its room. An approval can be taken back there.</p>"),
                     "shots": [{
                         "img": "server-caches", "src": "server-caches", "crop": ["window", 350, 44, 640, 601],
                         "alt": ("Geräte-Einrichtung auf dem Schulserver, Seite Server: die Gruppe Zwischenspeicher mit r12-03, Raum r12, und r21-01, Raum r21.",
@@ -60,8 +66,8 @@ PAGE = {
                     "id": "no-server", "title": ("Auch ohne Schulserver", "Also without a school server"),
                     "tag": ("Optional", "Optional"),
                     "text": (
-                        "<p>Geräte mit <code>server.json</code> finden die Zwischenspeicher über den Verbindungsschlüssel. Das geht auch, wenn kein Schulserver läuft.</p>",
-                        "<p>Devices with <code>server.json</code> find the caches by the pairing key. This also works when no school server runs.</p>"),
+                        "<p>Geräte mit <code>server.json</code> finden die Zwischenspeicher über den Verbindungsschlüssel. Das gilt für Schulen ohne Schulserver. Mit Schulserver zählt nur dessen Liste.</p>",
+                        "<p>Devices with <code>server.json</code> find the caches by the pairing key. This is for schools without a school server. With one, only its list counts.</p>"),
                     "shots": [{
                         "img": "cache-by-key", "src": "cache-by-key", "crop": ["window", 350, 44, 640, 541],
                         "alt": ("Geräte-Einrichtung auf einem Gerät, Seite Server: Nicht verbunden, darunter die Gruppe Zwischenspeicher mit r21-01 und einem Haken.",
@@ -79,8 +85,8 @@ PAGE = {
                 {
                     "title": ("System und Apps", "System and apps"),
                     "text": (
-                        "<p>Der Zwischenspeicher hält das System-Image und alle Apps von Flathub und FlatPark bereit. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>",
-                        "<p>The cache keeps the system image and all apps from Flathub and FlatPark ready. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>"),
+                        "<p>Der Zwischenspeicher hält das System-Image und alle Apps der App-Liste bereit, auch selbst ergänzte. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>",
+                        "<p>The cache keeps the system image and all apps of the app list ready, including those you added. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>"),
                 },
                 {
                     "title": ("Webfilter", "Web filter"),

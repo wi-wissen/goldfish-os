@@ -17,7 +17,7 @@ there; the last section lists what only real hardware shows.
   The page *USB-Stick* of *Device setup* applies the files switched on there; files
   missing on the stick stay as they are on the device.
 - A computer with a current browser (Firefox, Chrome, Edge or Safari) for the editor.
-- The admin password of the devices.
+- The admin password and the main password of the devices.
 
 ## The way in: four steps
 
@@ -54,6 +54,8 @@ On each device, the teacher PC included:
       on. Press **Übernehmen**.
 - [ ] The page *Gerät* shows under *Klassenraum-Verwaltung*, *Schulschlüssel* the
       fingerprint you noted (not *Nicht eingerichtet*).
+- [ ] If the stick had no `admin.json`: open **Klassenraum** once with the admin password
+      on every device but the teacher PC. The hint on the page *Gerät* is gone then.
 - [ ] Apps, bookmarks, rooms and network drives are as before.
 
 ### 4. Switch on *Lehrerrechner* on the teacher PC
@@ -62,7 +64,7 @@ On the teacher's device only:
 
 - [ ] *Device setup*, page *Gerät*: switch on **Lehrerrechner**, press **Übernehmen**.
       The message says that it is now the teacher PC.
-- [ ] Sign out of `admin` (or restart); the shared account `schule` signs in. The start
+- [ ] Sign out of `admin` (or restart); the shared account `guest` signs in. The start
       menu has **Klassenraum** (*All apps*).
 
 ## Checklist of every function
@@ -239,7 +241,7 @@ knows it.
 - [ ] Restart a pupil device with all switches off in the app: stick and phone open.
 - [ ] One device only: tile menu, the four check items; the other devices are not
       affected.
-- [ ] On a blocked pupil device, as `schule` in a terminal:
+- [ ] On a blocked pupil device, as `guest` in a terminal:
       `firewall-cmd --policy goldfish-classroom-nointernet --add-disable` is refused
       and the internet stays blocked.
 
@@ -254,11 +256,24 @@ knows it.
 - [ ] Click a sign on a tile: it is removed. **Geräte**, **Alle Meldungen entfernen**
       removes the rest. Close the app: the pupils' indicators and signs disappear.
 
+### The two passwords
+
+- [ ] *Device setup* → *Gerät* on a device installed before the main password existed says
+      that the admin password is still the main password. Set another main password: the
+      note goes away.
+- [ ] Signed in as `admin`: changing the wallpaper asks for the **admin password**, the
+      Wi-Fi for the **main password** (GNOME shows the account as *Administrator*). The
+      other password is refused each time.
+- [ ] The boot menu (key *e*, user `root`) takes only the main password.
+
 ### Who may use it
 
-- [ ] On a **pupil device** (signed in as `schule`) open **Klassenraum**: it asks for
-      the **admin password**. *Cancel* gives *Nicht berechtigt*; the right password
-      opens the app. Open it again: it asks again.
+- [ ] On a **pupil device** (signed in as `guest`) open **Klassenraum**: it asks for
+      the **admin password** in its window. Another password is refused after about two
+      seconds; the right one opens the room overview. Open it again: it asks again.
+- [ ] *Device setup*, page *Gerät*: change the **admin password**. It asks for the
+      password until now; a wrong one changes nothing. Afterwards *Klassenraum* opens
+      with the new password and the device is still a tile on the teacher PC.
 - [ ] On the teacher PC switch **Lehrerrechner** off (*Übernehmen*): the app asks for
       the admin password there too, and the device appears as a tile on other devices.
       Switch it back on.
@@ -284,8 +299,8 @@ knows it.
 - Real printers are out of scope of this test.
 
 - [ ] **Secrets and the TPM** (a device with a TPM 2.0 and Wi-Fi, installed from the
-  stick with `network.json`, or updated): `sudo
-  /usr/libexec/goldfish/goldfish-secrets status` says `TPM 2.0: yes` and `encrypted`
+  stick with `network.json`, or updated): `su -c
+  "/usr/libexec/goldfish/goldfish-secrets status"` with the main password says `TPM 2.0: yes` and `encrypted`
   for every file that is there; the device **joins the Wi-Fi** after a restart (the VM
   tests have no Wi-Fi card: this is checked only here); after a firmware update it
   still does. On a device without a TPM 2.0 the status says `TPM 2.0: no` and `plain`,
@@ -328,7 +343,9 @@ stage; this list is what only real hardware, a real network and a real day show.
 
 ### Caches
 
-- [ ] On the cache PC switch on **Updates zwischenspeichern**. On a device of that room
+- [ ] On the cache PC switch on **Updates zwischenspeichern**. After its next start the page
+      *Server* on the school server lists it with a code, the same as on the cache PC:
+      **Freigeben**. Before that no device uses it. On a device of that room
       an app update (*Check for updates now* in Device Info) and the next image update
       come from it: the page *Server* of the device shows a check mark next to the cache.
 - [ ] With the cache switched off, the same device updates from the internet.

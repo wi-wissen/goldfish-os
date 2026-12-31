@@ -1,0 +1,11 @@
+# Kept files of the shared account go after their time also on a device that
+# runs for weeks without a sign-out.
+[Unit]
+Description=Delete kept files after their time
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

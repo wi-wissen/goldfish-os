@@ -20,15 +20,18 @@ which Device setup shows as the code to compare. Switching the role off
 stops the service and keeps all data, the certificate included.
 
 Pairing with the school's key of server.json: the mutual proof described
-in goldfish_server.py (/v1/key/start, /v1/key/finish); a wrong proof counts
-as a wrong attempt like a wrong password. Without a key in its own
-server.json the server refuses this way of pairing.
+in goldfish_server.py (/v1/key/start, /v1/key/finish). Wrong proofs are
+counted by themselves, per address only, so that wrong passwords never
+stop the pairing with the key. Without a key in its own server.json the
+server refuses this way of pairing.
 
-Pairing in Device setup: POST /v1/pair with the admin password of this device (checked
-against the admin account's password hash with libcrypt). A wrong password
+Pairing in Device setup: POST /v1/pair with the main password of this device (checked
+against root's password hash with libcrypt). A wrong password
 pairs nothing; after 5 wrong attempts from one address within 10 minutes,
 or 20 from anywhere, further attempts are refused (429) until the window
-has passed. A paired device gets a random token; only its SHA-256 hash is
+has passed. An attempt counts before its password is checked and is given
+back if the password was right, so attempts at the same time are counted
+too; at most two passwords are checked at once. A paired device gets a random token; only its SHA-256 hash is
 stored (devices.json, root only), with the device's inventory and the time
 it was last seen. The server lists itself too, refreshed every hour.
 
@@ -39,7 +42,8 @@ and makes the certificate of port 47111 again if the device's names or
 addresses changed; it stops the containers when the role is switched off
 (the data stays). It also runs the fetcher of the apps' extra data on
 127.0.0.1:47113 (behind nginx's /extra-data/). A cache paired with the
-school server announces itself there; the school server hands the list of caches to its paired devices.
+school server announces itself there; the school server hands the list of
+the caches the admin approved to its paired devices.
 
 Settings distribution (switch "Einstellungen verteilen" in Device setup,
 /var/lib/goldfish-server/settings.json): GET /v1/settings answers a paired
@@ -61,6 +65,8 @@ accounts, folders and Samba (requests under /v1/account/ and /v1/teacher/,
 the admin's local socket) in goldfish_server_accounts.py.
 """
 
+import collections
+import copy
 import ctypes
 import errno
 import ctypes.util
@@ -94,11 +100,16 @@ import goldfish_cache as gc  # noqa: E402
 import goldfish_update as gu  # noqa: E402
 
 APP = "/usr/libexec/goldfish-server/goldfish-server-app"
-ADMIN_USER = "admin"
+MAIN_USER = "root"
 SHADOW = "/etc/shadow"
 FAIL_WINDOW = 600          # seconds
 FAIL_PER_ADDRESS = 5
 FAIL_TOTAL = 20
+PASSWORD_CHECKS = 2        # main passwords checked at the same time
+# Connections at the same time, each a thread and ended by the server after
+# its answer; more are closed at once and the device asks again later.
+MAX_CONNECTIONS = 512
+MAX_CONNECTIONS_PER_ADDRESS = 32
 SELF_REFRESH = 3600        # seconds between the server's own inventory entries
 CACHE_REFRESH = 600        # seconds between the cache's disk usage and certificate checks
 
@@ -214,7 +225,7 @@ _crypt_lock = threading.Lock()
 
 
 def admin_password_ok(password):
-    """True if PASSWORD is the password of the admin account."""
+    """True if PASSWORD is this server's main password (root)."""
     if not isinstance(password, str) or not password or len(password) > 1024:
         return False
     stored = ""
@@ -222,7 +233,7 @@ def admin_password_ok(password):
         with open(SHADOW, encoding="utf-8") as f:
             for line in f:
                 fields = line.rstrip("\n").split(":")
-                if fields[0] == ADMIN_USER and len(fields) > 1:
+                if fields[0] == MAIN_USER and len(fields) > 1:
                     stored = fields[1]
                     break
     except OSError:
@@ -235,26 +246,30 @@ def admin_password_ok(password):
 
 
 class Attempts:
-    """Wrong admin passwords per source address and in total."""
+    """Attempts per source address and, with TOTAL, from anywhere. An
+    attempt is reserved before it is checked and given back if it was right:
+    what stays are the wrong ones and those being checked now."""
 
-    def __init__(self):
+    def __init__(self, total=None):
         self.lock = threading.Lock()
-        self.failures = []  # (time, address)
+        self.total = total
+        self.attempts = []  # [time, address]
 
-    def _recent(self):
-        limit = time.monotonic() - FAIL_WINDOW
-        self.failures = [f for f in self.failures if f[0] > limit]
-        return self.failures
-
-    def blocked(self, address):
+    def reserve(self, address):
+        """The attempt to hand to succeeded(), or None: too many."""
         with self.lock:
-            recent = self._recent()
-            return (len(recent) >= FAIL_TOTAL
-                    or sum(1 for _t, a in recent if a == address) >= FAIL_PER_ADDRESS)
+            limit = time.monotonic() - FAIL_WINDOW
+            self.attempts = [a for a in self.attempts if a[0] > limit]
+            if self.total is not None and len(self.attempts) >= self.total \
+                    or sum(1 for _t, a in self.attempts if a == address) >= FAIL_PER_ADDRESS:
+                return None
+            attempt = [time.monotonic(), address]
+            self.attempts.append(attempt)
+            return attempt
 
-    def failed(self, address):
+    def succeeded(self, attempt):
         with self.lock:
-            self.failures.append((time.monotonic(), address))
+            self.attempts = [a for a in self.attempts if a is not attempt]
 
 
 # --- Devices ----------------------------------------------------------------------------
@@ -309,6 +324,10 @@ class Devices:
                     return device_id, (entry.get("inventory") or {}).get("name", "")
         return None
 
+    def entries(self):
+        with self.lock:
+            return copy.deepcopy(self.data)
+
     def inventory(self, device_id):
         with self.lock:
             return dict((self.data.get(device_id) or {}).get("inventory") or {})
@@ -328,6 +347,17 @@ class Devices:
         with self.lock:
             return any(entry.get("token_sha256") and hmac.compare_digest(entry["token_sha256"], digest)
                        for entry in self.data.values())
+
+    def remove(self, device_id):
+        """Forgets a device: its token is worth nothing from now on. Its
+        name, or None if it is not there; never the server's own entry."""
+        with self.lock:
+            entry = self.data.get(device_id)
+            if entry is None or entry.get("self"):
+                return None
+            del self.data[device_id]
+            self.save()
+            return (entry.get("inventory") or {}).get("name", "")
 
     def own(self, inventory):
         with self.lock:
@@ -422,10 +452,10 @@ class Handler(BaseHTTPRequestHandler):
         if name == "apps":
             self.answer(200, ga.apps_answer())
         elif name == "sources":
-            # The addresses may hold a secret: only for a device that has
-            # proved that it is a cache.
-            if device not in gc.announced_caches():
-                self.answer(403, {"error": "not an announced cache"})
+            # The addresses may hold a secret: only for a cache the admin
+            # approved.
+            if device not in gc.approved_caches():
+                self.answer(403, {"error": "not an approved cache"})
             else:
                 self.answer(200, ga.sources())
         elif name.startswith("apps/") and name.endswith(".apk"):
@@ -510,21 +540,24 @@ class Handler(BaseHTTPRequestHandler):
         # would reset the connection before the client reads the answer.
         self.data = self.body()
         if self.path == "/v1/pair":
-            if self.server.attempts.blocked(address):
-                log(f"Pairing from {address} refused: too many wrong passwords.")
-                self.answer(429, {"error": "too many attempts"})
-                return
             data = self.data
             if data is None or not isinstance(data.get("device_id"), str) or not data["device_id"].isalnum() \
                     or len(data["device_id"]) > 64:
                 self.answer(400, {"error": "bad request"})
                 return
-            if not admin_password_ok(data.get("password")):
-                self.server.attempts.failed(address)
-                log(f"Pairing from {address} refused: wrong admin password.")
+            attempt = self.server.attempts.reserve(address)
+            if attempt is None:
+                log(f"Pairing from {address} refused: too many wrong passwords.")
+                self.answer(429, {"error": "too many attempts"})
+                return
+            with self.server.password_checks:
+                right = admin_password_ok(data.get("password"))
+            if not right:
+                log(f"Pairing from {address} refused: wrong main password.")
                 time.sleep(1)
                 self.answer(403, {"error": "wrong password"})
                 return
+            self.server.attempts.succeeded(attempt)
             name = str(data.get("name", ""))[:63]
             token = self.server.devices.pair(data["device_id"], name)
             log(f"Paired {name} ({address}).")
@@ -533,6 +566,8 @@ class Handler(BaseHTTPRequestHandler):
             self.accounts_request()
         elif self.path == "/v1/classroom/certificate":
             self.classroom_certificate(address)
+        elif self.path == "/v1/classroom/host-certificate":
+            self.classroom_host_certificate()
         elif self.path == "/v1/caches/announce":
             self.caches_announce(address)
         elif self.path in ("/v1/key/start", "/v1/key/finish"):
@@ -574,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
         if device is None:
             self.answer(401, {"error": "not paired"})
             return
-        status, answer = accounts.handle(self.path, self.data, device[0], device[1])
+        status, answer = accounts.handle(self.path, self.data, device[0], device[1], self.client_address[0])
         self.answer(status, answer)
 
     def classroom_certificate(self, address):
@@ -614,6 +649,17 @@ class Handler(BaseHTTPRequestHandler):
         log(f"Teacher permission for {identity} until {signed[1]}.")
         self.answer(200, {"certificate": signed[0], "valid_before": signed[1]})
 
+    def classroom_host_certificate(self):
+        """The host certificate a pupil device shows, for its own name
+        (goldfish_server_classroom.host_certificate)."""
+        device = self.paired_device() if gsc is not None else None
+        if device is None:
+            if gsc is None:
+                self.answer(404, {"error": "no classroom management"})
+            return
+        self.answer(*gsc.host_certificate((self.data or {}).get("public_key"), device,
+                                          self.server.devices.entries()))
+
     def paired_device(self):
         """The id of the paired device that sent this request, or None
         (then answered with 401). Only on the school server (404)."""
@@ -627,11 +673,11 @@ class Handler(BaseHTTPRequestHandler):
         return device
 
     def caches_list(self):
-        """The caches of the school for a paired device: the announced
-        ones and the server itself if it is a cache."""
+        """The caches of the school for a paired device: those the admin
+        approved and the server itself if it is a cache."""
         if self.paired_device() is None:
             return
-        caches = [entry for entry in gc.announced_caches().values() if gc.clean_entry(entry)]
+        caches = [gc.clean_entry(entry) for entry in gc.approved_caches().values()]
         if "cache" in self.server.roles:
             caches.append({"name": socket.gethostname(), "address": socket.gethostname() + ".local",
                            "fingerprint": self.server.fingerprint, "room": config.device_room()})
@@ -639,8 +685,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def caches_announce(self, address):
         """A paired cache announces itself (or that its role is off: an
-        empty fingerprint). Kept only if the certificate at its address
-        has the fingerprint it gives."""
+        empty fingerprint). Kept only if the device at its address has the
+        certificate with the fingerprint it gives, is a cache and has a
+        proper certificate for port 47111; handed out only once the admin
+        has approved it."""
         device = self.paired_device()
         if device is None:
             return
@@ -654,24 +702,26 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(400, {"error": "bad request"})
             return
         try:
-            found = gs.pem_fingerprint(gs.fetch_certificate(entry["address"], timeout=5))
-        except gs.ServerError:
-            found = None
-        if found != entry["fingerprint"]:
-            log(f"Cache announcement from {address} refused: {entry['address']} does not have its certificate.")
-            self.answer(409, {"error": "certificate does not match"})
+            pem = gs.fetch_certificate(entry["address"], timeout=5)
+            if gs.pem_fingerprint(pem) != entry["fingerprint"]:
+                raise ValueError("it does not have this certificate")
+            status, info = gs.call(entry["address"], entry["fingerprint"], pem, "GET", "/v1/cache", timeout=8)
+            if status != 200:
+                raise ValueError("it is no cache")
+            gc.checked_certificate(info.get("certificate"), entry["name"], gc.current_addresses(entry["address"]))
+        except (gs.ServerError, ValueError) as error:
+            log(f"Cache announcement from {address} refused: {entry['address']}: {error}.")
+            self.answer(409, {"error": "not the cache it says"})
             return
-        gc.announce(device, entry)
-        log(f"Cache {entry['name']} ({entry['address']}, room {entry['room'] or '-'}) announced.")
-        self.answer(200, {"ok": True})
+        approved = gc.announce(device, entry)
+        log(f"Cache {entry['name']} ({entry['address']}, room {entry['room'] or '-'}) announced, "
+            f"{'approved' if approved else 'waits for the approval in Device setup'}.")
+        self.answer(200, {"ok": True, "approved": approved})
 
     def key_pairing(self, address):
         key = pairing_key()
         if key is None:
             self.answer(404, {"error": "no pairing key"})
-            return
-        if self.server.attempts.blocked(address):
-            self.answer(429, {"error": "too many attempts"})
             return
         data = self.data
         nonce = data.get("device_nonce") if data else None
@@ -689,12 +739,17 @@ class Handler(BaseHTTPRequestHandler):
                 or len(device) > 64:
             self.answer(400, {"error": "bad request"})
             return
+        attempt = self.server.key_attempts.reserve(address)
+        if attempt is None:
+            log(f"Key pairing from {address} refused: too many wrong proofs.")
+            self.answer(429, {"error": "too many attempts"})
+            return
         expected = gs.key_mac(key, "device", fingerprint, nonce, server_nonce, device)
         if not self.server.nonces.use(server_nonce) or not hmac.compare_digest(proof, expected):
-            self.server.attempts.failed(address)
             log(f"Key pairing from {address} refused: wrong proof.")
             self.answer(403, {"error": "wrong proof"})
             return
+        self.server.key_attempts.succeeded(attempt)
         name = str(data.get("name", ""))[:63]
         token = self.server.devices.pair(device, name)
         log(f"Paired {name} ({address}) with the school's key.")
@@ -734,6 +789,39 @@ class Server(ThreadingHTTPServer):
         # IPv4 and IPv6 on one socket.
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         super().server_bind()
+
+    def __init__(self, *args):
+        self.places, self.places_lock = collections.Counter(), threading.Lock()
+        super().__init__(*args)
+
+    def process_request(self, request, client_address):
+        # Each connection is a thread: no more than the device can carry, and
+        # one address cannot take the places of all others.
+        address = client_address[0]
+        with self.places_lock:
+            full = self.places[address] >= MAX_CONNECTIONS_PER_ADDRESS or self.places.total() >= MAX_CONNECTIONS
+            if not full:
+                self.places[address] += 1
+        if full:
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except RuntimeError:        # no thread to be had
+            self.free_place(address)
+            self.shutdown_request(request)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.free_place(client_address[0])
+
+    def free_place(self, address):
+        with self.places_lock:
+            self.places[address] -= 1
+            if self.places[address] <= 0:
+                del self.places[address]
 
     def handle_error(self, request, client_address):
         # A client that went away (for example one that only read the
@@ -785,7 +873,9 @@ def serve():
         server = Server4(("0.0.0.0", gs.PORT), Handler)
     server.context = context
     server.roles = role_list
-    server.attempts = Attempts()
+    server.attempts = Attempts(FAIL_TOTAL)
+    server.key_attempts = Attempts()
+    server.password_checks = threading.BoundedSemaphore(PASSWORD_CHECKS)
     server.devices = Devices()
     server.nonces = Nonces()
     server.fingerprint = fingerprint
@@ -803,6 +893,7 @@ def serve():
         # Accounts, folders and Samba (stage S4).
         import goldfish_server_accounts  # noqa: E402
         server.accounts = goldfish_server_accounts.AccountService()
+        server.accounts.devices = server.devices
         server.accounts.start()
         threading.Thread(target=goldfish_server_accounts.samba_port, args=(True,), daemon=True).start()
         menu_entry(True)

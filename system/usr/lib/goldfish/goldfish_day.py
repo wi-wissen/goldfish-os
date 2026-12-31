@@ -4,8 +4,8 @@ switched that on ("daily_restart" in desktop.json or device.json; off otherwise)
 anything from the system, so that it can be tested by itself
 (.github/test-vm/test-day-logic.py).
 
-The shared account is reset at every boot, and only there. So "the session
-of an earlier day" is: the device was started on an earlier day and somebody
+The shared account is reset at every boot and when it signs out. Somebody
+who just leaves does neither. So "the session of an earlier day" is: the device was started on an earlier day and somebody
 has used it since. The start is not remembered as a time: a laptop with an
 empty clock battery starts in some other year and is set right by the
 network later. It is counted back from now by the time that has really

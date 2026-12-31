@@ -9,7 +9,7 @@
 # - the layouts themselves, config/dconf/layouts/, in /usr/share/goldfish/
 #   layouts/: goldfish-apply-setup --boot writes the one a device's
 #   desktop.json chooses into the dconf database goldfish-layout of the
-#   shared account (see system/etc/dconf/profile/schule).
+#   shared account (see system/etc/dconf/profile/guest).
 #
 # Runs after the optional parts (build/85-netdrives.sh, 86-classroom.sh),
 # which add their own extensions to the list of config/dconf/local.d/: both
@@ -141,7 +141,7 @@ for name in parsed:
 print("Layouts taskbar and dock checked.")
 PY
 
-# The database goldfish-layout that schule's profile names, with the default
+# The database goldfish-layout that guest's profile names, with the default
 # layout, until goldfish-apply-setup --boot writes the device's at the first
 # start.
 keyfiles=$(mktemp -d)

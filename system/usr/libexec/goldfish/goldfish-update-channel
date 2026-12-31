@@ -4,6 +4,9 @@ follows, as one JSON object: {"channel", "source", "image"} (see
 /usr/lib/goldfish/goldfish_update.py). Called by goldfish-update.
 
     goldfish-update-channel
+    goldfish-update-channel --older VERSION THAN    exit status 0 if an image
+                                                    of VERSION is older than
+                                                    THAN, otherwise 1
 """
 
 import json
@@ -13,6 +16,8 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
 import goldfish_update as update  # noqa: E402
 
+if len(sys.argv) == 4 and sys.argv[1] == "--older":
+    sys.exit(0 if update.older(sys.argv[2], sys.argv[3]) else 1)
 found = update.current(config)
 found["image"] = update.reference(found["channel"])
 print(json.dumps(found))

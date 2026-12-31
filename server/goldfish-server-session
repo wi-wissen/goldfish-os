@@ -2,10 +2,10 @@
 """The device side of a person's sign-in at the school server (stage S4).
 Runs as root, started by systemd for each connection to the socket
 /run/goldfish-server-session.sock (goldfish-server-session.socket, group
-schule): Meine Dateien (netdrives/goldfish-netdrives) and the app
+guest): Meine Dateien (netdrives/goldfish-netdrives) and the app
 Schulserver in teacher mode talk to it, one JSON object per line.
 
-It adds what the shared account schule must not hold: the device's token
+It adds what the shared account guest must not hold: the device's token
 (the pairing, /var/lib/goldfish/server/, root only) and the person's session
 token, which it keeps in /run/goldfish/server-session.json (root only) from
 the sign-in until the sign-out or the next start. Passwords pass through to
@@ -51,7 +51,7 @@ except ImportError:  # an image without the classroom management
     gc = gsc = None
 
 SESSION = "/run/goldfish/server-session.json"
-ALLOWED_USERS = ("schule", "root")
+ALLOWED_USERS = ("guest", "root")
 
 
 def read_json(path):
@@ -93,7 +93,7 @@ def classroom_permission(session, role):
     """The classroom permission for a signed-in Lehrer:in, on a device with
     the classroom management (classroom.json) that is no teacher PC, which
     needs none."""
-    if gsc is None or role != "teacher" or not os.path.exists(gc.KEY) or os.path.exists(gc.TEACHER_MARK):
+    if gsc is None or role != "teacher" or not os.path.exists(gc.KNOWN_HOSTS) or os.path.exists(gc.TEACHER_MARK):
         return False
     try:
         return gsc.grant(lambda path, body: server_call(path, body)[:2], session=session)

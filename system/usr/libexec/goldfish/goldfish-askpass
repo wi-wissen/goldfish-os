@@ -1,0 +1,5 @@
+#!/usr/bin/sh
+# Hands ssh-keygen the passphrase of goldfish_school_key.py (SSH_ASKPASS):
+# from the environment, which only root and the same account can read, not
+# from the command line, which every account can.
+printf '%s\n' "$GOLDFISH_PASSPHRASE"

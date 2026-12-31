@@ -170,6 +170,7 @@
           <div><dt><code>printers[].description</code> <span class="type">text</span></dt><dd>Name shown in print dialogs. <span class="default">Default: the queue name</span></dd></div>
           <div><dt><code>printers[].location</code> <span class="type">text</span></dt><dd>Location shown in print dialogs. <span class="default">Default: empty</span></dd></div>
           <div><dt><code>default_printers</code> <span class="type">list of printer names</span></dt><dd>The printers of a device whose room is not in <code>rooms</code>. <span class="default">Default: no printer</span></dd></div>
+          <div><dt><code>only_released_printers</code> <span class="type">true or false</span></dt><dd><code>true</code>: only the printers of this file are used, also while it lists none. Then no printer of the network appears, not even in print dialogs. That keeps out a laptop that pretends to be a printer. The switch <em>Only released printers</em> (Nur freigegebene Drucker) on the page <em>Rooms</em> of the school server's Device setup does the same; there you also search for printers and assign them to rooms. <span class="default">Default: <code>false</code></span></dd></div>
         </dl>
         <p class="note">Other keys in a room are ignored, so that later versions can add to a room.</p>
       </div>
